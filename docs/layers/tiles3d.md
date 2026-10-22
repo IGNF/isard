@@ -60,8 +60,8 @@ A failed download is reported (the console shows it as an uncaught error); the 3
 next one added tries again.
 
 Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the RAF20 geoid height so
-that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on what
-is drawn under its center: a mesh can be shown alone (`basemap: 'none'`), with no relief nor imagery to load under it.
+that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on the mesh
+under its center (its lowest surface around it, the street rather than a roof): a mesh can be shown alone (`basemap: 'none'`), with no relief nor imagery to load under it.
 The decoders come from gstatic.com and jsDelivr by default: `decoders` to self-host them.
 
 ::: warning Content Security Policy

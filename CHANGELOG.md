@@ -16,9 +16,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `vectorTiles().extrusions()`: the buildings of vector tiles (PLAN IGN's `bati_surf`, OpenMapTiles' `building`)
   raised by the style given, their tiles following the view (decoded in the basemap workers, handed over as typed
   arrays); the Globe IGN example's buildings everywhere the map goes.
-- Without relief, the camera settles on what is drawn under its center (a mesh, buildings) rather than at sea
-  level: a mesh shown alone (`basemap: 'none'`), as in the example Swipe on a mesh, which no longer loads relief
-  nor imagery under its meshes.
+- Without relief, the camera settles on the 3D Tiles mesh under its center rather than at sea level, on its lowest
+  surface around the center (the street, not a roof or a spire, nothing jumping as the map zooms): a mesh shown alone
+  (`basemap: 'none'`), as in the example Swipe on a mesh, which no longer loads relief nor imagery under its meshes.
+  The layers standing on the map's ground (blocks, models) leave the camera at sea level.
 - 3D Tiles in the legacy `CESIUM_RTC` glTF extension (ContextCapture's exports), its center applied as `RTC_CENTER`.
 
 ### Fixed

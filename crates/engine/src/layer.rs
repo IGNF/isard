@@ -110,6 +110,12 @@ pub trait Layer: Any {
     /// viewpoint than the frame's; what is drawn is what the frame selected
     fn draw_depth(&self, _frame: &Frame) {}
 
+    /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
+    /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
+    fn carries_ground(&self) -> bool {
+        false
+    }
+
     /// Feature at a ground position (Mercator), for the layers picked on the CPU (fills), at the camera's zoom
     fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<u32> {
         None

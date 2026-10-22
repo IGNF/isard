@@ -1005,13 +1005,18 @@ impl Engine {
         }
     }
 
-    /// Without relief, the altitude of the surface under the camera's center (the top of a mesh, of buildings), the
-    /// ground the camera settles on: measured again (a one-pixel pass) when the center moved and at most every
-    /// `SURFACE_PROBE_MS`, the last one kept over nothing; None without layers or before anything was found
+    /// Without relief, the altitude of a mesh under the camera's center (the lowest around it: the street between its
+    /// roofs, `surface_floor`), the ground the camera settles on: measured again when the center moved and at most
+    /// every `SURFACE_PROBE_MS`, the last one kept over nothing; None without a layer carrying its own ground (3D
+    /// Tiles) or before anything was found
     fn surface_under_center(&mut self) -> Option<f64> {
         const SURFACE_PROBE_MS: f64 = 250.0;
 
-        if self.layers.is_empty() {
+        if !self
+            .layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground()))
+        {
             return None;
         }
 
@@ -1025,7 +1030,7 @@ impl Engine {
         }
 
         let at = geo::camera::lon_lat(self.camera.center);
-        let h = self.surface_height(at.x, at.y).or(last.map(|(_, _, h)| h))?;
+        let h = self.surface_floor(at.x, at.y).or(last.map(|(_, _, h)| h))?;
 
         self.surface_ground = Some((self.camera.center, now, h));
 

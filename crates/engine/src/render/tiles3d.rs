@@ -840,6 +840,10 @@ impl Tiles3dLayer {
 }
 
 impl Layer for Tiles3dLayer {
+    fn carries_ground(&self) -> bool {
+        true
+    }
+
     fn draw(&mut self, frame: &Frame) -> bool {
         self.draw_tiles(
             frame.gl,

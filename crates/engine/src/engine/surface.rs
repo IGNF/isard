@@ -70,27 +70,47 @@ impl Engine {
     /// Depth (0-1) of the solid scene of the last frame seen with `view` at a device pixel of a `viewport` (from the
     /// corner), None where nothing was drawn
     fn surface_depth(&mut self, view: &View, cursor: (i32, i32), viewport: (i32, i32)) -> Option<f64> {
+        self.surface_depths(view, cursor, (1, 1), viewport, false)
+            .into_iter()
+            .next()
+            .flatten()
+    }
+
+    /// Depths (0-1) of the solid scene seen with `view` over a block of device pixels of a `viewport` (from its
+    /// corner `origin`, row by row from the bottom), None where nothing was drawn; one pass and one read back for all.
+    /// `ground_only`: of the layers that carry their own ground only (`Layer::carries_ground`)
+    fn surface_depths(
+        &mut self,
+        view: &View,
+        origin: (i32, i32),
+        block: (i32, i32),
+        viewport: (i32, i32),
+        ground_only: bool,
+    ) -> Vec<Option<f64>> {
         let size = self.canvas_size();
         let mut probe = match self.surface.take() {
             Some(probe) => probe,
-            None => Probe::new(&self.gl).ok()?,
+            None => match Probe::new(&self.gl) {
+                Ok(probe) => probe,
+                Err(_) => return Vec::new(),
+            },
         };
         let read = probe.target.at(&self.gl, size).ok().and_then(|(framebuffer, texture)| {
             let pick = self.pick_target(size).ok()?;
             let gl = &self.gl;
-            let mut pixel = [0u8; 4];
+            let mut pixels = vec![0u8; 4 * usize::try_from(block.0 * block.1).unwrap_or(0)];
 
             // SAFETY: offscreen passes on the live context, the default framebuffer bound again after
             unsafe {
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
                 gl.viewport(0, 0, viewport.0, viewport.1);
-                self.draw_solid_depth(view);
+                self.draw_depth_of(view, ground_only);
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(pick));
                 gl.viewport(0, 0, viewport.0, viewport.1);
                 gl.disable(glow::BLEND);
                 gl.disable(glow::CULL_FACE);
                 gl.enable(glow::SCISSOR_TEST);
-                gl.scissor(cursor.0, cursor.1, 1, 1);
+                gl.scissor(origin.0, origin.1, block.0, block.1);
                 gl.use_program(Some(probe.program));
                 gl.uniform_1_i32(probe.depth_u.as_ref(), 0);
                 gl.active_texture(glow::TEXTURE0);
@@ -100,24 +120,31 @@ impl Engine {
                 gl.bind_vertex_array(None);
                 gl.bind_texture(glow::TEXTURE_2D, None);
                 gl.read_pixels(
-                    cursor.0,
-                    cursor.1,
-                    1,
-                    1,
+                    origin.0,
+                    origin.1,
+                    block.0,
+                    block.1,
                     glow::RGBA,
                     glow::UNSIGNED_BYTE,
-                    glow::PixelPackData::Slice(Some(&mut pixel)),
+                    glow::PixelPackData::Slice(Some(&mut pixels)),
                 );
                 gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             }
             gl::reset_state(gl);
 
-            (pixel[3] != 0).then(|| unpack_depth(pixel))
+            Some(
+                pixels
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|p| (p[3] != 0).then(|| unpack_depth(*p)))
+                    .collect(),
+            )
         });
 
         self.surface = Some(probe);
 
-        read
+        read.unwrap_or_default()
     }
 }
 
@@ -185,5 +212,56 @@ impl Engine {
         let p = down.inverse * glam::DVec4::new(0.0, 0.0, 2.0 * depth - 1.0, 1.0);
 
         Some(Camera::altitude_of(&view, p.truncate() / p.w))
+    }
+
+    /// The altitude (metres above the ellipsoid) of the lowest surface of the layers carrying their own ground (3D
+    /// Tiles meshes) that the last frame drew around a position (degrees), within some 60 metres of it, seen from
+    /// above: the street between roofs, not the roof or the spire that happens to stand at the position. The ground a
+    /// camera without relief settles on; None where nothing is there
+    pub(super) fn surface_floor(&mut self, lon: f64, lat: f64) -> Option<f64> {
+        const ABOVE: f64 = 2000.0;
+        // Pixels across the face looking down (90°): some 30 m each at the height of a city, a block of `AROUND`
+        // pixels each side of the middle one read
+        const SIDE: i32 = 125;
+        const AROUND: i32 = 2;
+        let view = self.drawn.clone()?;
+
+        if !lon.is_finite() || !lat.is_finite() {
+            return None;
+        }
+
+        let k = view.pixels_per_metre(lat);
+        let top = view.geodetic(DVec3::new(lon, lat, ABOVE));
+        let down = viewshed::face_view(&view, top, 5, k, (ABOVE + 1000.0) * k);
+        // The depth target has the canvas' size: a face as wide at most (odd, a middle pixel)
+        let (width, height) = self.canvas_size();
+        let side = (SIDE.min(width).min(height) - 1) | 1;
+        let middle = side / 2;
+        let block = 2 * AROUND + 1;
+
+        if side < block {
+            return None;
+        }
+
+        let depths = self.surface_depths(
+            &down,
+            (middle - AROUND, middle - AROUND),
+            (block, block),
+            (side, side),
+            true,
+        );
+        let ndc = |i: i32| 2.0 * (f64::from(i) + 0.5) / f64::from(side) - 1.0;
+
+        depths
+            .iter()
+            .zip(0..)
+            .filter_map(|(depth, i)| {
+                let depth = (*depth)?;
+                let (x, y) = (middle - AROUND + i % block, middle - AROUND + i / block);
+                let p = down.inverse * glam::DVec4::new(ndc(x), ndc(y), 2.0 * depth - 1.0, 1.0);
+
+                Some(Camera::altitude_of(&view, p.truncate() / p.w))
+            })
+            .reduce(f64::min)
     }
 }

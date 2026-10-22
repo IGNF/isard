@@ -22,8 +22,9 @@ const BUDGETS = {
   // viewshed's cones drawn in 3D (their edges widened on screen), about 1.3 KB; 240 until the request headers by URL
   // prefix (setRequestHeaders) and the vertical surface query, about 1.2 KB; 242 until the swipe (its columns of the
   // canvas per layer) and the relief at a position, about 0.4 KB; the street-level camera, about 0.5 KB (the
-  // panoramas are in the engine with 3D Tiles only)
-  'isard_core_bg.wasm': 246,
+  // panoramas are in the engine with 3D Tiles only); 246 until the camera settling on a mesh without relief (the
+  // lowest surface around the center, a block of pixels read at once), about 0.4 KB
+  'isard_core_bg.wasm': 247,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until

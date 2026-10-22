@@ -373,6 +373,16 @@ impl Engine {
     /// # Safety
     /// Call on the engine's live context with a depth target bound and the viewport set to its size
     pub(super) unsafe fn draw_solid_depth(&self, view: &View) {
+        // SAFETY: as this function's
+        unsafe { self.draw_depth_of(view, false) }
+    }
+
+    /// The depth of the solid scene seen with `view` as `draw_solid_depth`, or of the layers that carry their own
+    /// ground only (`Layer::carries_ground`), the relief left out
+    ///
+    /// # Safety
+    /// As `draw_solid_depth`
+    pub(super) unsafe fn draw_depth_of(&self, view: &View, ground_only: bool) {
         let gl = &self.gl;
 
         gl::reset_state(gl);
@@ -384,14 +394,18 @@ impl Engine {
             gl.clear(glow::DEPTH_BUFFER_BIT);
             gl.enable(glow::DEPTH_TEST);
             gl.depth_func(glow::LEQUAL);
-            if let Some((terrain, _)) = &self.terrain {
+            if let Some((terrain, _)) = &self.terrain
+                && !ground_only
+            {
                 self.raster_pass.draw_depth(gl, view, terrain);
             }
 
             let frame = self.frame_state(view);
 
             for (_, slot) in &self.layers {
-                if let Slot::Layer(layer) = slot {
+                if let Slot::Layer(layer) = slot
+                    && (!ground_only || layer.carries_ground())
+                {
                     gl.enable(glow::DEPTH_TEST);
                     gl.disable(glow::CULL_FACE);
                     layer.draw_depth(&frame);
