@@ -81,7 +81,8 @@ the tiles in view into polygons and lines (as MapLibre does), which the engine d
 the style's order, each style layer over its zoom range. They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
-follow the view, coarser far away in a tilted view, those leaving it kept until their replacements are there.
+follow the view, while it moves too (every quarter of a second, as the labels), coarser far away in a tilted view,
+those leaving it kept until their replacements are there.
 
 ```ts
 const tiles = map.vectorTiles();

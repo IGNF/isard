@@ -744,8 +744,8 @@ export class VectorTiles {
    * geometry instead of images: the workers cut the vector tiles in view into polygons and lines, which the engine
    * draws on the globe and the relief, in the style's order, each style layer over its zoom range. Sharp at any zoom
    * and pitch, picked by feature (`pick` gives its properties and style layer), restyled without cutting the tiles
-   * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, coarser far away in a tilted view, and
-   * those leaving it stay until the ones replacing them are there. Fill patterns, fill outlines and circles are left
+   * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, while it moves too, coarser far away in a
+   * tilted view, and those leaving it stay until the ones replacing them are there. Fill patterns, fill outlines and circles are left
    * out (the raster path draws them), as are `line-offset`, `line-blur` and the translations (`fill-translate`,
    * `line-translate`), and lines have round caps and joins; `raster` stays the lighter path for heavy
    * styles and small devices.
@@ -887,7 +887,20 @@ export class VectorTiles {
     });
     // Reported by the style's `ready`
     vector.styled.catch(() => undefined);
-    this.cleanup.push(this.map.on('moveend', refresh), () => {
+
+    /** While the camera moves, the tiles follow it every `VECTOR_MOVE_REFRESH_MS` (as the labels do: a long drag or
+     * flight does not leave the view of its start drawn); `moveend` updates them once more where it stops */
+    const pace = { timer: 0 };
+    const follow = () => {
+      if (pace.timer) return;
+      pace.timer = window.setTimeout(() => {
+        pace.timer = 0;
+        refresh();
+      }, VECTOR_MOVE_REFRESH_MS);
+    };
+
+    this.cleanup.push(this.map.on('move', follow), this.map.on('moveend', refresh), () => {
+      clearTimeout(pace.timer);
       held.forEach((controller) => {
         controller.abort();
       });
@@ -1140,6 +1153,9 @@ export const dashes = (value: Json | undefined, zoom: number): [number, number, 
 
   return [a, b, c, d];
 };
+
+/** Milliseconds between two updates of the tiles of `vectors()` while the camera moves */
+const VECTOR_MOVE_REFRESH_MS = 250;
 
 /** Colors of the layers of `basicStyle`, in turn */
 const BASIC_COLORS = ['#2f6fd1', '#d1495b', '#2a9d8f', '#e9a03b', '#7b5ea7', '#5c7a29', '#c8553d', '#3d8eb9'];

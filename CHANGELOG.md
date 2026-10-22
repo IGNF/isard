@@ -30,6 +30,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- `map.whenIdle()` on a map already idle, and the `ready` of a layer added to it that loads nothing (lines from
+  data, the geometry of vector tiles), resolved by the next frame: they waited for an 'idle' that no frame sent.
 - The examples' indexes of the docs: one row per example, the React ones listed again.
 
 ### Changed

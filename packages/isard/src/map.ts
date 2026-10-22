@@ -838,7 +838,7 @@ export class GeoMap {
         resolve();
       });
 
-      this.requestRender();
+      this.frames.requestIdle();
     });
   }
 

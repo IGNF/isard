@@ -24,7 +24,8 @@ const fetchMock = mock(async (url: string) => {
 
   return new Response(null, { status: 404 });
 });
-const restore = setGlobals({ fetch: fetchMock });
+// `window`: the timers of the updates while the camera moves
+const restore = setGlobals({ fetch: fetchMock, window: globalThis });
 afterAll(restore);
 
 /** What VectorTiles needs of a map to resolve its style: workers */
@@ -165,7 +166,7 @@ describe('vectors', () => {
           },
       },
     );
-    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), moveend: () => {} };
+    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>() };
     const map = {
       engine,
       requestRender: () => {},
@@ -173,8 +174,8 @@ describe('vectors', () => {
       hasLayer: () => false,
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
-      on: (_: string, f: () => void) => {
-        state.moveend = f;
+      on: (type: string, f: () => void) => {
+        state.listeners.set(type, f);
 
         return () => {};
       },
@@ -210,10 +211,16 @@ describe('vectors', () => {
     /** The view moved: these tiles (z, x, y each) in view */
     const move = (...tiles: number[]) => {
       state.view = Uint32Array.from(tiles);
-      state.moveend();
+      state.listeners.get('moveend')?.();
     };
 
-    return { tiles, vector, flush, worker, asked, answer, calls, move };
+    /** The camera moving (not stopped yet): these tiles in view */
+    const moving = (...tiles: number[]) => {
+      state.view = Uint32Array.from(tiles);
+      state.listeners.get('move')?.();
+    };
+
+    return { tiles, vector, flush, worker, asked, answer, calls, move, moving };
   };
 
   test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
@@ -299,6 +306,29 @@ describe('vectors', () => {
     await flush();
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    tiles.destroy();
+  });
+
+  test('a long move: the tiles of the view it reaches asked for before it stops', async () => {
+    const { tiles, flush, asked, answer, moving } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    moving(3, 6, 6);
+    moving(3, 6, 7);
+    // One update for the moves of a quarter of a second, the view of the last
+    await new Promise((r) => setTimeout(r, 300));
+    await flush();
+    expect(
+      asked()
+        .slice(2)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([[3, 6, 7]]);
     tiles.destroy();
   });
 
