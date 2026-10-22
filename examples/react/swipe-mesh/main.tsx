@@ -1,6 +1,6 @@
 /**
  * Swipe on a textured mesh in React: the photomeshes of the Eurométropole de Strasbourg (open data, 3D Tiles) of 2018
- * and of 2022 around the cathedral, on the IGN relief, either side of a line. The 2018 mesh is in the `<Swipe>`, shown
+ * and of 2022 around the cathedral, alone (no relief nor imagery), either side of a line. The 2018 mesh is in the `<Swipe>`, shown
  * left of the line only; the 2022 one in its `<SwipeOther>`, shown right of it only: two meshes of the same place,
  * never drawn over each other. The line drags, its position a state.
  */
@@ -27,7 +27,9 @@ const App = () => {
         zoom={17}
         pitch={60}
         bearing={70}
-        preset="ign-ortho-3d"
+        // The meshes alone: no relief nor imagery under them (at their ground's height, they would show through); the
+        // camera settles on the meshes
+        basemap="none"
         // 3D Tiles at once: the engine that draws them from the start, not after the one without them
         tiles3d
         onLoad={(created) => setPosition(created.getContainer().clientWidth / 2)}

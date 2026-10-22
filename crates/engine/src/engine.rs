@@ -128,6 +128,9 @@ pub struct Engine {
     /// The camera as the user's last move left it (center, zoom, elevation): each settle onto finer relief starts
     /// from it, so that where the camera ends depends on the relief only, not on the order its tiles arrived in
     settle_base: Option<(glam::DVec2, f64, f64)>,
+    /// Without relief, the surface under the camera's center (a mesh, buildings) the camera settles on: where it was
+    /// measured (Mercator), when (ms) and its altitude (`surface_under_center`)
+    surface_ground: Option<(glam::DVec2, f64, f64)>,
     /// The collision grid of the labels, kept from frame to frame
     label_grid: Option<geo::collision::Grid>,
     /// What can be seen from a point, drawn over the frame
@@ -232,6 +235,7 @@ impl Engine {
             icons: None,
             handled: false,
             settle_base: None,
+            surface_ground: None,
             label_grid: None,
         })
     }
@@ -967,11 +971,18 @@ impl Engine {
         }
     }
 
-    /// The camera onto the relief under its center (sea level without relief), before a frame
+    /// The camera onto the relief under its center; without relief, onto what the last frame drew there (a mesh,
+    /// buildings: `surface_under_center`), at sea level over nothing
     fn follow_relief(&mut self) {
-        if self.terrain.is_none() {
+        let ground = if self.terrain.is_some() {
+            ground_elevation(self.terrain.as_ref(), self.camera.center)
+        } else {
+            self.surface_under_center()
+        };
+
+        if ground.is_none() && self.terrain.is_none() {
             self.camera.elevation = 0.0;
-        } else if let Some(h) = ground_elevation(self.terrain.as_ref(), self.camera.center) {
+        } else if let Some(h) = ground {
             if self.handled {
                 // Moved by the user (or finer relief under a camera they moved): the eye stays, the orbited point
                 // comes down to the ground under the center, nothing moves on screen
@@ -992,6 +1003,33 @@ impl Engine {
                 self.camera.elevation = h;
             }
         }
+    }
+
+    /// Without relief, the altitude of the surface under the camera's center (the top of a mesh, of buildings), the
+    /// ground the camera settles on: measured again (a one-pixel pass) when the center moved and at most every
+    /// `SURFACE_PROBE_MS`, the last one kept over nothing; None without layers or before anything was found
+    fn surface_under_center(&mut self) -> Option<f64> {
+        const SURFACE_PROBE_MS: f64 = 250.0;
+
+        if self.layers.is_empty() {
+            return None;
+        }
+
+        let now = crate::js::now();
+        let last = self.surface_ground;
+
+        if let Some((center, at, h)) = last
+            && ((center - self.camera.center).length() < 1e-10 || now - at < SURFACE_PROBE_MS)
+        {
+            return Some(h);
+        }
+
+        let at = geo::camera::lon_lat(self.camera.center);
+        let h = self.surface_height(at.x, at.y).or(last.map(|(_, _, h)| h))?;
+
+        self.surface_ground = Some((self.camera.center, now, h));
+
+        Some(h)
     }
 
     /// Draws a layer over the ground, in its columns of the canvas only if it is a layer of the swipe; whether it is

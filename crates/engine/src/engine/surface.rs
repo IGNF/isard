@@ -157,13 +157,22 @@ impl Engine {
     /// pixel and read back (a stall, cheap: one pixel to fill)
     #[wasm_bindgen(js_name = surfaceAt)]
     pub fn surface_at(&mut self, lon: f64, lat: f64) -> JsValue {
+        let ground = super::ground_elevation(self.terrain.as_ref(), camera::mercator(lon, lat)).unwrap_or(0.0);
+
+        self.surface_height(lon, lat)
+            .map_or(JsValue::UNDEFINED, |altitude| JsValue::from_f64(altitude - ground))
+    }
+}
+
+impl Engine {
+    /// The altitude (metres above the ellipsoid) of the top of what the last frame drew at a position (degrees), seen
+    /// from above; None where nothing is there, or before a first frame
+    pub(super) fn surface_height(&mut self, lon: f64, lat: f64) -> Option<f64> {
         const ABOVE: f64 = 2000.0;
-        let Some(view) = self.drawn.clone() else {
-            return JsValue::UNDEFINED;
-        };
+        let view = self.drawn.clone()?;
 
         if !lon.is_finite() || !lat.is_finite() {
-            return JsValue::UNDEFINED;
+            return None;
         }
 
         let m = camera::mercator(lon, lat);
@@ -172,12 +181,9 @@ impl Engine {
         let top = view.geodetic(DVec3::new(lon, lat, ground + ABOVE));
         // The face of the cube looking down
         let down = viewshed::face_view(&view, top, 5, k, (ABOVE + 1000.0) * k);
-        let Some(depth) = self.surface_depth(&down, (0, 0), (1, 1)) else {
-            return JsValue::UNDEFINED;
-        };
+        let depth = self.surface_depth(&down, (0, 0), (1, 1))?;
         let p = down.inverse * glam::DVec4::new(0.0, 0.0, 2.0 * depth - 1.0, 1.0);
-        let altitude = Camera::altitude_of(&view, p.truncate() / p.w);
 
-        JsValue::from_f64(altitude - ground)
+        Some(Camera::altitude_of(&view, p.truncate() / p.w))
     }
 }

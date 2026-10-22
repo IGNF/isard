@@ -1,6 +1,6 @@
 /**
  * Swipe on a textured mesh: the photomeshes of the Eurométropole de Strasbourg (open data, 3D Tiles) of 2018 and of
- * 2022 around the cathedral, on the IGN relief, either side of a line. The 2018 mesh is shown left of the line only,
+ * 2022 around the cathedral, alone (no relief nor imagery), either side of a line. The 2018 mesh is shown left of the line only,
  * the 2022 one right of it only (`setSwipe`'s `other`): two meshes of the same place, never drawn over each other.
  * The line drags; the map turns and tilts under it.
  */
@@ -14,7 +14,9 @@ const map = await GeoMap.create(element('map'), {
   zoom: 17,
   pitch: 60,
   bearing: 70,
-  preset: 'ign-ortho-3d',
+  // The meshes alone: no relief nor imagery under them (at their ground's height, they would show through); the
+  // camera settles on the meshes
+  basemap: 'none',
   // 3D Tiles at once: the engine that draws them from the start, not after the one without them
   tiles3d: true,
 });
