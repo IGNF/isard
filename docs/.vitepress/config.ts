@@ -11,7 +11,7 @@ const reference = existsSync(referenceSidebar) ? JSON.parse(readFileSync(referen
 const base = process.env.DOCS_BASE || '/isard/';
 
 /** The repository the site links to (its sources, its release notes): `DOCS_REPO` where it is built from another */
-const repo = process.env.DOCS_REPO || 'https://github.com/graffkevin/isard';
+const repo = process.env.DOCS_REPO || 'https://github.com/IGNF/isard';
 
 const { version } = JSON.parse(readFileSync(new URL('../../packages/isard/package.json', import.meta.url), 'utf8')) as {
   version: string;
