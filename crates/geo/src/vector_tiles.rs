@@ -1,0 +1,391 @@
+//! The geometry of a vector tile made ready for the GPU, without WebGL: its fills triangulated sublayer by sublayer
+//! (each style layer's polygons one after the other, cut along the grid, with their prisms over the relief), its lines
+//! cut into pieces around the tile's center. The engine runs it on the main thread when it is given the geometry
+//! alone; the tessellation module (`isard_tess_bg.wasm`) runs the same code in the basemap workers, so that the main
+//! thread only uploads what comes out.
+
+use crate::pieces::{self, Lines, Piece};
+use crate::shapes::{self, Polygons, Vertex};
+use glam::DVec2;
+use std::ops::Range;
+
+/// Polylines in Mercator: line `l` has the points `start[l] .. start[l + 1]` of `points` and belongs to `feature[l]`
+pub struct Polylines<'a> {
+    /// Interleaved x, y
+    pub points: &'a [f64],
+    /// Points of line `l`: `start[l] .. start[l + 1]` (counted in points)
+    pub start: &'a [u32],
+    /// Feature of each line
+    pub feature: &'a [u32],
+}
+
+/// Fill geometry of a tile: the polygons of every sublayer, one after the other
+pub struct TileFills<'a> {
+    /// The polygons, Mercator 0-1
+    pub polygons: Polygons<'a>,
+    /// Feature of each polygon (in the tile's table)
+    pub feature: &'a [u32],
+    /// First polygon of each sublayer, and the end
+    pub start: &'a [u32],
+}
+
+/// Line geometry of a tile: the polylines of every sublayer, one after the other
+pub struct TileLines<'a> {
+    /// The polylines, Mercator 0-1, each with its feature
+    pub lines: Polylines<'a>,
+    /// First line of each sublayer, and the end
+    pub start: &'a [u32],
+}
+
+/// A tile ready for the GPU: the vertices and triangles of its fills, the pieces and line table of its lines, the
+/// ranges of each sublayer in them, and the extent of the whole (its center is the origin of the pieces)
+#[derive(Debug, Default, PartialEq)]
+pub struct TileMesh {
+    /// Fill vertices, each with its feature (not its polygon)
+    pub vertices: Vec<Vertex>,
+    /// Fill triangles
+    pub indices: Vec<u32>,
+    /// Per sublayer: its top cap, then the rest of its prism (indices: first, end)
+    pub fill_ranges: Vec<[(u32, u32); 2]>,
+    /// Whether the prisms were built (the fills drawn over the relief)
+    pub prism: bool,
+    /// Line pieces, sublayer after sublayer
+    pub pieces: Vec<Piece>,
+    /// Feature and length of each line, two floats each
+    pub line_table: Vec<f32>,
+    /// Per sublayer: its pieces (first, end)
+    pub line_ranges: Vec<(u32, u32)>,
+    /// Lower corner of the fills' and lines' points (zero without any)
+    pub min: DVec2,
+    /// Upper corner
+    pub max: DVec2,
+}
+
+impl TileMesh {
+    /// The origin of the line pieces: the center of the extent
+    #[must_use]
+    pub fn origin(&self) -> DVec2 {
+        (self.min + self.max) / 2.0
+    }
+}
+
+/// Mercator points of interleaved coordinates
+#[must_use]
+pub fn points(coordinates: &[f64]) -> Vec<DVec2> {
+    coordinates
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[x, y]| DVec2::new(x, y))
+        .collect()
+}
+
+/// Lower and upper corners of the finite points, None without any
+#[must_use]
+pub fn bounds(points: &[DVec2]) -> Option<(DVec2, DVec2)> {
+    let (min, max) = points
+        .iter()
+        .filter(|p| p.is_finite())
+        .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(a, b), &p| {
+            (a.min(p), b.max(p))
+        });
+
+    min.is_finite().then_some((min, max))
+}
+
+/// The parts of a sequence of `start` (first item of each part, and the end) as ranges, clamped to `len` items and
+/// never running backwards
+#[must_use]
+pub fn parts(start: &[u32], len: usize) -> Vec<Range<usize>> {
+    let mut end = 0;
+
+    start
+        .windows(2)
+        .map(|w| {
+            let first = (w[0] as usize).min(len).max(end);
+            let last = (w[1] as usize).min(len).max(first);
+
+            end = last;
+
+            first..last
+        })
+        .collect()
+}
+
+/// The pieces of polylines (`pieces`) around `origin`, `points` already read from `geometry.points`, and the table of
+/// their lines (feature and length of each). Each line is an edge from its first point to its last, along its
+/// points; `start` and `feature` as they come from the page, whatever their lengths and values
+#[must_use]
+pub fn build_lines(geometry: &Polylines, points: &[DVec2], origin: DVec2) -> (pieces::Pieces, Vec<f32>) {
+    let count = geometry.start.len().saturating_sub(1).min(geometry.feature.len());
+    let mut nodes = Vec::with_capacity(count * 2);
+    let mut edges = Vec::with_capacity(count * 2);
+    let mut table = Vec::with_capacity(count * 2);
+
+    for l in 0..count {
+        let (s, e) = (
+            geometry.start[l] as usize,
+            (geometry.start[l + 1] as usize).min(points.len()),
+        );
+        let line = &points[s.min(e)..e];
+        let (a, b) = match line {
+            [a, .., b] => (*a, *b),
+            [a] => (*a, *a),
+            [] => (DVec2::ZERO, DVec2::ZERO),
+        };
+
+        edges.extend([nodes.len() as u32, nodes.len() as u32 + 1]);
+        nodes.extend([a, b]);
+
+        let length: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
+
+        table.extend([geometry.feature[l] as f32, length as f32]);
+    }
+
+    let lines = Lines {
+        // No line: no entry either (`start` may be empty)
+        start: geometry.start.get(..=count).unwrap_or_default(),
+        points,
+    };
+
+    (pieces::build(&nodes, &edges, Some(&lines), origin), table)
+}
+
+/// The pieces of the lines of every sublayer around `origin`, one sublayer after the other: the pieces, the line table
+/// (feature and length of each line) and the pieces of each sublayer
+#[must_use]
+pub fn line_mesh(geometry: &TileLines, origin: DVec2) -> (Vec<Piece>, Vec<f32>, Vec<(u32, u32)>) {
+    let points = points(geometry.lines.points);
+    let count = geometry
+        .lines
+        .start
+        .len()
+        .saturating_sub(1)
+        .min(geometry.lines.feature.len());
+    let mut all = Vec::new();
+    let mut table = Vec::new();
+    let mut ranges = Vec::new();
+
+    for part in parts(geometry.start, count) {
+        let sub = Polylines {
+            points: geometry.lines.points,
+            start: geometry.lines.start.get(part.start..=part.end).unwrap_or_default(),
+            feature: &geometry.lines.feature[part.clone()],
+        };
+        let (built, sub_table) = build_lines(&sub, &points, origin);
+        // The pieces point at the lines of the sublayer: past those of the sublayers before in the table
+        let offset = (table.len() / 2) as u32;
+        let first = all.len() as u32;
+
+        all.extend(built.pieces.iter().map(|p| Piece {
+            edge: p.edge + offset,
+            ..*p
+        }));
+        table.extend(sub_table);
+        ranges.push((first, all.len() as u32));
+    }
+
+    (all, table, ranges)
+}
+
+/// The fills of a tile for the GPU: the vertices, the triangles, and per sublayer its top cap and the rest of its prism
+/// (indices: first, end)
+pub type FillMesh = (Vec<Vertex>, Vec<u32>, Vec<[(u32, u32); 2]>);
+
+/// The polygons triangulated sublayer by sublayer (`parts`: the polygons of each), with their prisms if `prism`: the
+/// vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per sublayer its top cap and
+/// the rest of its prism
+#[must_use]
+pub fn fill_mesh(polygons: &Polygons, polygon_feature: &[u32], parts: &[Range<usize>], prism: bool) -> FillMesh {
+    let mut vertices: Vec<Vertex> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    let mut ranges = Vec::with_capacity(parts.len());
+
+    for part in parts {
+        // The polygons of the sublayer (their offsets are into every ring and point)
+        let starts = polygons.polygon_start.get(part.start..=part.end).unwrap_or_default();
+        let sub = Polygons {
+            points: polygons.points,
+            ring_start: polygons.ring_start,
+            polygon_start: starts,
+        };
+        let mesh = shapes::triangulate_with(&sub, shapes::SQUARE, prism);
+        let (base, first) = (vertices.len() as u32, indices.len() as u32);
+
+        // Polygon numbers of the sublayer to features
+        vertices.extend(mesh.vertices.iter().map(|v| {
+            Vertex {
+                feature: polygon_feature
+                    .get(part.start + v.feature as usize)
+                    .copied()
+                    .unwrap_or(u32::MAX),
+                ..*v
+            }
+        }));
+        indices.extend(mesh.indices.iter().map(|i| i + base));
+
+        let top = first + mesh.top as u32;
+
+        ranges.push([(first, top), (top, indices.len() as u32)]);
+    }
+
+    (vertices, indices, ranges)
+}
+
+/// A tile made ready for the GPU (see the module): its fills triangulated, with their prisms if `prism`, its lines cut
+/// into pieces around the center of everything
+#[must_use]
+pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh {
+    let line_points = points(lines.lines.points);
+    let extent = [bounds(fills.polygons.points), bounds(&line_points)]
+        .into_iter()
+        .flatten()
+        .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
+    let (min, max) = extent.unwrap_or((DVec2::ZERO, DVec2::ZERO));
+    let (pieces, line_table, line_ranges) = line_mesh(lines, (min + max) / 2.0);
+    let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
+    let fill_parts = parts(fills.start, polygon_count);
+    let (vertices, indices, fill_ranges) = fill_mesh(&fills.polygons, fills.feature, &fill_parts, prism);
+
+    TileMesh {
+        vertices,
+        indices,
+        fill_ranges,
+        prism,
+        pieces,
+        line_table,
+        line_ranges,
+        min,
+        max,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parts_are_clamped_and_never_run_backwards() {
+        assert_eq!(parts(&[0, 2, 5], 5), vec![0..2, 2..5]);
+        // Past the items, backwards, empty: clamped
+        assert_eq!(parts(&[0, 9, 3, 3], 4), vec![0..4, 4..4, 4..4]);
+        assert_eq!(parts(&[], 3), Vec::<Range<usize>>::new());
+        assert_eq!(parts(&[0], 3), Vec::<Range<usize>>::new());
+    }
+
+    #[test]
+    fn lines_are_built_sublayer_by_sublayer() {
+        // Two sublayers: one line, then two
+        let points = [0.5, 0.5, 0.5001, 0.5, 0.5, 0.5, 0.5, 0.5001, 0.5, 0.5, 0.5001, 0.5001];
+        let geometry = TileLines {
+            lines: Polylines {
+                points: &points,
+                start: &[0, 2, 4, 6],
+                feature: &[0, 1, 2],
+            },
+            start: &[0, 1, 3],
+        };
+        let (all, table, ranges) = line_mesh(&geometry, DVec2::splat(0.5));
+
+        assert_eq!(table.len(), 6);
+        assert_eq!(&table[..1], &[0.0]);
+        assert_eq!((table[2], table[4]), (1.0, 2.0));
+        assert_eq!(ranges.len(), 2);
+        assert_eq!(ranges[0].0, 0);
+        assert_eq!(ranges[0].1, ranges[1].0);
+        assert_eq!(ranges[1].1 as usize, all.len());
+        // The pieces of the second sublayer point at its lines, after the first one's
+        for p in &all[ranges[0].0 as usize..ranges[0].1 as usize] {
+            assert_eq!(p.edge, 0);
+        }
+        for p in &all[ranges[1].0 as usize..ranges[1].1 as usize] {
+            assert!(p.edge == 1 || p.edge == 2, "{}", p.edge);
+        }
+    }
+
+    #[test]
+    fn malformed_tile_lines_do_not_panic() {
+        let points = [0.5, 0.5, 0.6, 0.5];
+
+        for (start, feature, sublayers) in [
+            (&[][..], &[][..], &[][..]),
+            (&[0, 2], &[0], &[0, 5]),
+            (&[0, u32::MAX], &[0], &[0, 1]),
+            (&[0, 2], &[], &[0, 1]),
+        ] {
+            let geometry = TileLines {
+                lines: Polylines {
+                    points: &points,
+                    start,
+                    feature,
+                },
+                start: sublayers,
+            };
+            let (_, table, ranges) = line_mesh(&geometry, DVec2::splat(0.5));
+
+            assert_eq!(ranges.len(), sublayers.len().saturating_sub(1));
+            assert!(table.len() <= 2);
+        }
+    }
+
+    #[test]
+    fn a_tile_is_tessellated_sublayer_by_sublayer_with_the_features_of_its_polygons() {
+        // Two sublayers of one square each, features 7 and 9; one line in the second
+        let square = |x: f64| {
+            [
+                DVec2::new(x, 0.5),
+                DVec2::new(x + 0.001, 0.5),
+                DVec2::new(x + 0.001, 0.501),
+                DVec2::new(x, 0.501),
+            ]
+        };
+        let polygon_points: Vec<DVec2> = square(0.5).into_iter().chain(square(0.502)).collect();
+        let fills = TileFills {
+            polygons: Polygons {
+                points: &polygon_points,
+                ring_start: &[0, 4, 8],
+                polygon_start: &[0, 1, 2],
+            },
+            feature: &[7, 9],
+            start: &[0, 1, 2],
+        };
+        let line_points = [0.5, 0.5, 0.503, 0.501];
+        let lines = TileLines {
+            lines: Polylines {
+                points: &line_points,
+                start: &[0, 2],
+                feature: &[3],
+            },
+            start: &[0, 0, 1],
+        };
+        let flat = tessellate(&fills, &lines, false);
+        let prism = tessellate(&fills, &lines, true);
+
+        assert_eq!(flat.fill_ranges.len(), 2);
+        // Flat: the top caps only; two triangles a square
+        assert!(
+            flat.fill_ranges
+                .iter()
+                .all(|[top, rest]| top.1 - top.0 == 6 && rest.0 == rest.1)
+        );
+        assert_eq!(flat.indices.len(), 12);
+        // The vertices carry the features
+        let features: Vec<u32> = flat.vertices.iter().map(|v| v.feature).collect();
+
+        assert!(features.contains(&7) && features.contains(&9));
+        assert!(features.iter().all(|f| *f == 7 || *f == 9));
+        // With the prisms: more after each top cap, the same top caps
+        assert!(prism.fill_ranges.iter().all(|[_, rest]| rest.1 > rest.0));
+        assert_eq!(prism.fill_ranges[0][0].1 - prism.fill_ranges[0][0].0, 6);
+        // The line in the second sublayer, around the center of everything
+        assert_eq!(flat.line_ranges[0].0, flat.line_ranges[0].1);
+        assert!(flat.line_ranges[1].1 > flat.line_ranges[1].0);
+        assert_eq!(
+            flat.line_table,
+            vec![3.0, (DVec2::new(0.503, 0.501) - DVec2::splat(0.5)).length() as f32]
+        );
+        assert_eq!(flat.min, DVec2::new(0.5, 0.5));
+        assert_eq!(flat.max, DVec2::new(0.503, 0.501));
+        assert!((flat.origin() - DVec2::new(0.5015, 0.5005)).length() < 1e-12);
+    }
+}

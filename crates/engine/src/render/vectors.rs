@@ -17,12 +17,13 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::drape::Drape;
 use crate::render::features::fills::{self, Pick};
-use crate::render::features::lines::{self, Polylines};
+use crate::render::features::lines;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
 use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS};
 use geo::pieces::{self, Grid};
 use geo::shapes::{self, OwnedPolygons, Polygons};
+use geo::vector_tiles::{self, Polylines, TileFills, TileLines};
 use glam::DVec2;
 use glow::HasContext;
 use std::collections::BTreeMap;
@@ -49,40 +50,27 @@ pub struct Sublayer {
     pub style: LayerStyle,
 }
 
-/// Fill geometry of a tile: the polygons of every sublayer, one after the other
-pub struct TileFills<'a> {
-    /// The polygons, Mercator 0-1
-    pub polygons: Polygons<'a>,
-    /// Feature of each polygon (in the tile's table)
-    pub feature: &'a [u32],
-    /// First polygon of each sublayer, and the end
-    pub start: &'a [u32],
-}
-
-/// Line geometry of a tile: the polylines of every sublayer, one after the other
-pub struct TileLines<'a> {
-    /// The polylines, Mercator 0-1, each with its feature
-    pub lines: Polylines<'a>,
-    /// First line of each sublayer, and the end
-    pub start: &'a [u32],
-}
-
-/// The parts of a sequence of `start` (first item of each part, and the end) as ranges, clamped to `len` items and
-/// never running backwards
-fn parts(start: &[u32], len: usize) -> Vec<Range<usize>> {
-    let mut end = 0;
-
-    start
-        .windows(2)
-        .map(|w| {
-            let first = (w[0] as usize).min(len).max(end);
-            let last = (w[1] as usize).min(len).max(first);
-
-            end = last;
-
-            first..last
-        })
-        .collect()
+/// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
+/// the basemap workers (the tessellation module), its vertices and pieces as the bytes the buffers take
+pub struct ReadyTile<'a> {
+    /// Fill vertices (`shapes::Vertex`), as bytes
+    pub vertices: &'a [u8],
+    /// Fill triangles
+    pub indices: &'a [u32],
+    /// Per sublayer: its top cap, then the rest of its prism (indices: first, end)
+    pub fill_ranges: Vec<[(u32, u32); 2]>,
+    /// Whether the prisms were built
+    pub prism: bool,
+    /// Line pieces (`pieces::Piece`), as bytes
+    pub pieces: &'a [u8],
+    /// Feature and length of each line
+    pub line_table: &'a [f32],
+    /// Per sublayer: its pieces (first, end)
+    pub line_ranges: Vec<(u32, u32)>,
+    /// Lower corner of the tile's points
+    pub min: DVec2,
+    /// Upper corner
+    pub max: DVec2,
 }
 
 /// A tile: its feature table, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
@@ -128,50 +116,28 @@ impl Tile {
         self.drape.delete(gl);
     }
 
-    /// Triangulates the polygons sublayer by sublayer (with the prism once drawn in relief) and uploads them
-    fn upload_fills(&mut self, gl: &glow::Context) {
-        let polygons = self.polygons.as_polygons();
-        let mut vertices: Vec<shapes::Vertex> = Vec::new();
-        let mut indices: Vec<u32> = Vec::new();
-
-        self.fill_ranges.clear();
-        for part in &self.fill_parts {
-            // The polygons of the sublayer (their offsets are into every ring and point)
-            let starts = polygons.polygon_start.get(part.start..=part.end).unwrap_or_default();
-            let sub = Polygons {
-                points: polygons.points,
-                ring_start: polygons.ring_start,
-                polygon_start: starts,
-            };
-            let mesh = shapes::triangulate_with(&sub, shapes::SQUARE, self.prism);
-            let (base, first) = (vertices.len() as u32, indices.len() as u32);
-
-            // Polygon numbers of the sublayer to features
-            vertices.extend(mesh.vertices.iter().map(|v| {
-                shapes::Vertex {
-                    feature: self
-                        .polygon_feature
-                        .get(part.start + v.feature as usize)
-                        .copied()
-                        .unwrap_or(u32::MAX),
-                    ..*v
-                }
-            }));
-            indices.extend(mesh.indices.iter().map(|i| i + base));
-
-            let top = first + mesh.top as u32;
-
-            self.fill_ranges.push([(first, top), (top, indices.len() as u32)]);
-        }
+    /// Uploads the fills' vertices (as bytes) and triangles
+    fn upload_fills(&self, gl: &glow::Context, vertices: &[u8], indices: &[u32]) {
         // SAFETY: uploads into buffers owned by this tile
         unsafe {
             gl.bind_vertex_array(Some(self.fill_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.fill_vertices));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&vertices), glow::STATIC_DRAW);
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertices, glow::STATIC_DRAW);
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(self.fill_indices));
-            gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes(&indices), glow::STATIC_DRAW);
+            gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes(indices), glow::STATIC_DRAW);
             gl.bind_vertex_array(None);
         }
+    }
+
+    /// Triangulates the polygons again with their prisms (a tile made flat, drawn in relief) and uploads them
+    fn build_prisms(&mut self, gl: &glow::Context) {
+        let polygons = self.polygons.as_polygons();
+        let (vertices, indices, ranges) =
+            vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, true);
+
+        self.upload_fills(gl, bytes(&vertices), &indices);
+        self.fill_ranges = ranges;
+        self.prism = true;
     }
 
     /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism in relief
@@ -182,40 +148,13 @@ impl Tile {
     }
 }
 
-/// The pieces of the lines of every sublayer around `origin`, one sublayer after the other: the pieces, the line table
-/// (feature and length of each line) and the pieces of each sublayer
-fn build_lines(geometry: &TileLines, origin: DVec2) -> (Vec<pieces::Piece>, Vec<f32>, Vec<(u32, u32)>) {
-    let points = overlay::points(geometry.lines.points);
-    let count = geometry
-        .lines
-        .start
-        .len()
-        .saturating_sub(1)
-        .min(geometry.lines.feature.len());
-    let mut all = Vec::new();
-    let mut table = Vec::new();
-    let mut ranges = Vec::new();
-
-    for part in parts(geometry.start, count) {
-        let sub = Polylines {
-            points: geometry.lines.points,
-            start: geometry.lines.start.get(part.start..=part.end).unwrap_or_default(),
-            feature: &geometry.lines.feature[part.clone()],
-        };
-        let (built, sub_table) = lines::build_at(&sub, &points, origin);
-        // The pieces point at the lines of the sublayer: past those of the sublayers before in the table
-        let offset = (table.len() / 2) as u32;
-        let first = all.len() as u32;
-
-        all.extend(built.pieces.iter().map(|p| pieces::Piece {
-            edge: p.edge + offset,
-            ..*p
-        }));
-        table.extend(sub_table);
-        ranges.push((first, all.len() as u32));
-    }
-
-    (all, table, ranges)
+/// Pairs of numbers read as `N` ranges (first, end) each: the ranges of each sublayer as the page sends them (`install`
+/// clamps them to what they index)
+fn ranges<const N: usize>(numbers: &[u32]) -> Vec<[(u32, u32); N]> {
+    numbers
+        .chunks_exact(2 * N)
+        .map(|c| std::array::from_fn(|k| (c[2 * k], c[2 * k + 1])))
+        .collect()
 }
 
 /// The fill program and its uniforms
@@ -283,7 +222,8 @@ impl VectorLayer {
         self.sublayers = sublayers;
     }
 
-    /// Adds or replaces the tile `key`: its fills and lines, `feature_count` features (black until styled)
+    /// Adds or replaces the tile `key` from its geometry alone, `feature_count` features (black until styled): made
+    /// ready for the GPU here (`vector_tiles::tessellate`, flat: the prisms come with the first frame in relief)
     pub fn set_tile(
         &mut self,
         gl: &glow::Context,
@@ -292,6 +232,42 @@ impl VectorLayer {
         lines: &TileLines,
         feature_count: usize,
     ) -> Result<(), String> {
+        let mesh = vector_tiles::tessellate(fills, lines, false);
+        let ready = ReadyTile {
+            vertices: bytes(&mesh.vertices),
+            indices: &mesh.indices,
+            fill_ranges: mesh.fill_ranges.clone(),
+            prism: mesh.prism,
+            pieces: bytes(&mesh.pieces),
+            line_table: &mesh.line_table,
+            line_ranges: mesh.line_ranges.clone(),
+            min: mesh.min,
+            max: mesh.max,
+        };
+
+        self.install(gl, key, &ready, fills, feature_count)
+    }
+
+    /// Adds or replaces the tile `key` ready for the GPU (`ready`, checked: buffers of whole vertices and pieces,
+    /// ranges clamped to them), `fills` its polygons (picked on the CPU, with their prisms built later if needed)
+    ///
+    /// # Errors
+    ///
+    /// When `ready` holds partial vertices or pieces, or a WebGL object cannot be created
+    pub fn install(
+        &mut self,
+        gl: &glow::Context,
+        key: u32,
+        ready: &ReadyTile,
+        fills: &TileFills,
+        feature_count: usize,
+    ) -> Result<(), String> {
+        if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
+            || !ready.pieces.len().is_multiple_of(size_of::<pieces::Piece>())
+        {
+            return Err("vector tiles: vertices or pieces cut short".into());
+        }
+
         let others: usize = self
             .tiles
             .iter()
@@ -301,14 +277,20 @@ impl VectorLayer {
 
         overlay::pick_ids_fit(others + feature_count, "vector tiles");
 
-        let line_points = overlay::points(lines.lines.points);
-        let extent = [overlay::bounds(fills.polygons.points), overlay::bounds(&line_points)]
-            .into_iter()
-            .flatten()
-            .reduce(|(a, b), (c, d)| (a.min(c), b.max(d)));
-        let (min, max) = extent.unwrap_or((DVec2::ZERO, DVec2::ZERO));
-        let origin = (min + max) / 2.0;
-        let (pieces, table, line_ranges) = build_lines(lines, origin);
+        let index_count = ready.indices.len() as u32;
+        let piece_count = (ready.pieces.len() / size_of::<pieces::Piece>()) as u32;
+        let clamp = |(first, end): (u32, u32), len: u32| {
+            let first = first.min(len);
+
+            (first, end.min(len).max(first))
+        };
+        let fill_ranges = ready
+            .fill_ranges
+            .iter()
+            .map(|&[top, rest]| [clamp(top, index_count), clamp(rest, index_count)])
+            .collect();
+        let line_ranges = ready.line_ranges.iter().map(|&r| clamp(r, piece_count)).collect();
+        let (min, max) = (ready.min, ready.max);
 
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
@@ -317,7 +299,7 @@ impl VectorLayer {
         let fill_indices = objects.buffer()?;
         let line_vao = objects.vertex_array()?;
         let line_buffer = objects.buffer()?;
-        let line_table = objects.adopt_texture(features_mod::index_texture(gl, &table)?);
+        let line_table = objects.adopt_texture(features_mod::index_texture(gl, ready.line_table)?);
         let features = Features::new(gl, feature_count, Layout::LINE)?;
 
         objects.keep();
@@ -330,7 +312,7 @@ impl VectorLayer {
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(fill_indices));
             gl.bind_vertex_array(Some(line_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(line_buffer));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&pieces), glow::STATIC_DRAW);
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, ready.pieces, glow::STATIC_DRAW);
             for location in 0..3 {
                 gl.enable_vertex_attrib_array(location);
                 gl.vertex_attrib_divisor(location, 1);
@@ -340,9 +322,9 @@ impl VectorLayer {
 
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let size = (max - min).max_element();
-        let mut tile = Tile {
+        let tile = Tile {
             features,
-            origin,
+            origin: (min + max) / 2.0,
             grid: Grid {
                 min,
                 size: if size > 0.0 { size } else { 1e-9 },
@@ -354,10 +336,10 @@ impl VectorLayer {
             fill_indices,
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),
-            fill_parts: parts(fills.start, polygon_count),
-            fill_ranges: Vec::new(),
+            fill_parts: vector_tiles::parts(fills.start, polygon_count),
+            fill_ranges,
             picks: fills::picks_of(&fills.polygons, fills.feature),
-            prism: false,
+            prism: ready.prism,
             line_vao,
             line_buffer,
             line_table,
@@ -366,7 +348,7 @@ impl VectorLayer {
             shown: (false, false),
         };
 
-        tile.upload_fills(gl);
+        tile.upload_fills(gl, ready.vertices, ready.indices);
         if let Some(old) = self.tiles.insert(key, tile) {
             old.delete(gl);
         }
@@ -409,8 +391,7 @@ impl VectorLayer {
 
         for tile in self.tiles.values_mut() {
             if volume && !tile.prism {
-                tile.prism = true;
-                tile.upload_fills(frame.gl);
+                tile.build_prisms(frame.gl);
             }
 
             // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
@@ -467,11 +448,12 @@ impl VectorLayer {
             fill.projection.set(gl, view);
             gl.disable(glow::CULL_FACE);
         }
+        // The sublayer's style, once for all its tiles; each tile then binds its features' textures only
+        Features::set_uniforms(gl, &fill.features, camera.zoom, pixel_ratio, style, None);
 
         let draw = || {
             for (tile, ranges) in self.tiles.values().filter_map(|t| Some((t, ranges(t)?))) {
-                tile.features
-                    .bind_with(gl, &fill.features, camera.zoom, pixel_ratio, style);
+                tile.features.bind_textures(gl, false);
                 // SAFETY: a vertex array owned by the tile
                 unsafe { gl.bind_vertex_array(Some(tile.fill_vao)) };
                 fills::draw_ranges(gl, &[&ranges]);
@@ -524,6 +506,19 @@ impl VectorLayer {
             }
         }
 
+        // The view and the sublayer's style, once for all its tiles; each tile then gives its origin, drape, first
+        // picking id and textures
+        line.overlay.begin_view(frame, LINE_DEPTH_BIAS);
+        // SAFETY: uniforms on the program in use (`begin_view`)
+        unsafe {
+            gl.uniform_1_i32(segments.as_ref(), parts);
+            gl.uniform_4_f32_slice(dash.as_ref(), &sublayer.dash);
+            gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
+            gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
+            gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { lines::PICK_SLOP } else { 0.0 });
+        }
+        Features::set_uniforms(gl, &line.features, camera.zoom, pixel_ratio, &sublayer.style, None);
+
         let mut base = 0u32;
 
         for tile in self.tiles.values() {
@@ -536,21 +531,15 @@ impl VectorLayer {
                 continue;
             };
 
-            line.overlay.begin(frame, tile.origin, LINE_DEPTH_BIAS, &tile.drape);
+            line.overlay.begin_batch(frame, tile.origin, &tile.drape);
 
             // SAFETY: draw with objects owned by this layer and its tile
             unsafe {
-                gl.uniform_1_i32(segments.as_ref(), parts);
-                gl.uniform_4_f32_slice(dash.as_ref(), &sublayer.dash);
-                gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
-                gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
-                gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { lines::PICK_SLOP } else { 0.0 });
                 gl.uniform_1_u32(pick_base.as_ref(), first);
-                tile.features
-                    .bind_with(gl, &line.features, camera.zoom, pixel_ratio, &sublayer.style);
                 gl.active_texture(glow::TEXTURE0 + lines::LINES_UNIT);
                 gl.bind_texture(glow::TEXTURE_2D, Some(tile.line_table));
-                gl.active_texture(glow::TEXTURE0);
+                // Leaves the first unit active
+                tile.features.bind_textures(gl, false);
                 gl.bind_vertex_array(Some(tile.line_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(tile.line_buffer));
                 gl::draw_instances(gl, &PIECE_ATTRIBUTES, PIECE_STRIDE, 2 * (parts + 1), &[range]);
@@ -749,7 +738,7 @@ impl Engine {
         line_start: &[u32],
         feature_count: usize,
     ) -> Result<(), JsValue> {
-        let points = overlay::points(points);
+        let points = vector_tiles::points(points);
 
         if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
             let fills = TileFills {
@@ -776,80 +765,83 @@ impl Engine {
         Ok(())
     }
 
+    /// Adds or replaces tile `key` of a vector tile layer ready for the GPU, as the basemap workers make it (the
+    /// tessellation module): its polygons as for `setVectorTile` (picked here; their prisms built here if drawn in
+    /// relief while `prism` is false), the vertices of its fills (`shapes::Vertex` as bytes, each with its feature),
+    /// their triangles, per sublayer its top cap and the rest of its prism (`fill_ranges`: four numbers, first and
+    /// end of each), its line pieces (`pieces::Piece` as bytes), the line table (feature and length of each line),
+    /// per sublayer its pieces (`line_ranges`: first, end), the extent of its points (`bounds`: min x, min y, max x,
+    /// max y), `feature_count` features
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the vertices or pieces are cut short, when a WebGL object of the tile cannot be
+    /// created, or when its features or lines need a table texture past the GPU's `MAX_TEXTURE_SIZE`
+    #[wasm_bindgen(js_name = setVectorTileMesh)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn set_vector_tile_mesh(
+        &mut self,
+        id: u32,
+        key: u32,
+        points: &[f64],
+        ring_start: &[u32],
+        polygon_start: &[u32],
+        polygon_feature: &[u32],
+        fill_start: &[u32],
+        vertices: &[u8],
+        indices: &[u32],
+        fill_ranges: &[u32],
+        prism: bool,
+        pieces: &[u8],
+        line_table: &[f32],
+        line_ranges: &[u32],
+        bounds: &[f64],
+        feature_count: usize,
+    ) -> Result<(), JsValue> {
+        let points = vector_tiles::points(points);
+        let corner = |k: usize| {
+            DVec2::new(
+                bounds.get(k).copied().unwrap_or(0.0),
+                bounds.get(k + 1).copied().unwrap_or(0.0),
+            )
+        };
+        let ready = ReadyTile {
+            vertices,
+            indices,
+            fill_ranges: ranges::<2>(fill_ranges),
+            prism,
+            pieces,
+            line_table,
+            line_ranges: ranges::<1>(line_ranges).into_iter().map(|[r]| r).collect(),
+            min: corner(0),
+            max: corner(2),
+        };
+
+        if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
+            let fills = TileFills {
+                polygons: Polygons {
+                    points: &points,
+                    ring_start,
+                    polygon_start,
+                },
+                feature: polygon_feature,
+                start: fill_start,
+            };
+
+            layer.install(gl, key, &ready, &fills, feature_count)?;
+        }
+
+        Ok(())
+    }
+
     /// Removes tile `key` of a vector tile layer (nothing if there is none)
     #[wasm_bindgen(js_name = removeVectorTile)]
     pub fn remove_vector_tile(&mut self, id: u32, key: u32) {
         if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
             layer.remove_tile(gl, key);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parts_are_clamped_and_never_run_backwards() {
-        assert_eq!(parts(&[0, 2, 5], 5), vec![0..2, 2..5]);
-        // Past the items, backwards, empty: clamped
-        assert_eq!(parts(&[0, 9, 3, 3], 4), vec![0..4, 4..4, 4..4]);
-        assert_eq!(parts(&[], 3), Vec::<Range<usize>>::new());
-        assert_eq!(parts(&[0], 3), Vec::<Range<usize>>::new());
-    }
-
-    #[test]
-    fn lines_are_built_sublayer_by_sublayer() {
-        // Two sublayers: one line, then two
-        let points = [0.5, 0.5, 0.5001, 0.5, 0.5, 0.5, 0.5, 0.5001, 0.5, 0.5, 0.5001, 0.5001];
-        let geometry = TileLines {
-            lines: Polylines {
-                points: &points,
-                start: &[0, 2, 4, 6],
-                feature: &[0, 1, 2],
-            },
-            start: &[0, 1, 3],
-        };
-        let (all, table, ranges) = build_lines(&geometry, DVec2::splat(0.5));
-
-        assert_eq!(table.len(), 6);
-        assert_eq!(&table[..1], &[0.0]);
-        assert_eq!((table[2], table[4]), (1.0, 2.0));
-        assert_eq!(ranges.len(), 2);
-        assert_eq!(ranges[0].0, 0);
-        assert_eq!(ranges[0].1, ranges[1].0);
-        assert_eq!(ranges[1].1 as usize, all.len());
-        // The pieces of the second sublayer point at its lines, after the first one's
-        for p in &all[ranges[0].0 as usize..ranges[0].1 as usize] {
-            assert_eq!(p.edge, 0);
-        }
-        for p in &all[ranges[1].0 as usize..ranges[1].1 as usize] {
-            assert!(p.edge == 1 || p.edge == 2, "{}", p.edge);
-        }
-    }
-
-    #[test]
-    fn malformed_tile_lines_do_not_panic() {
-        let points = [0.5, 0.5, 0.6, 0.5];
-
-        for (start, feature, sublayers) in [
-            (&[][..], &[][..], &[][..]),
-            (&[0, 2], &[0], &[0, 5]),
-            (&[0, u32::MAX], &[0], &[0, 1]),
-            (&[0, 2], &[], &[0, 1]),
-        ] {
-            let geometry = TileLines {
-                lines: Polylines {
-                    points: &points,
-                    start,
-                    feature,
-                },
-                start: sublayers,
-            };
-            let (_, table, ranges) = build_lines(&geometry, DVec2::splat(0.5));
-
-            assert_eq!(ranges.len(), sublayers.len().saturating_sub(1));
-            assert!(table.len() <= 2);
         }
     }
 }

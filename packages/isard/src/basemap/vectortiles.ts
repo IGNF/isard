@@ -342,8 +342,8 @@ export class BasemapWorkers {
     return this.workers[workerIndex(vz, vx, vy, this.workers.length)] ?? this.workers[0];
   }
 
-  /** Sends a message to every worker (a renderer, or its removal) */
-  broadcast(message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' }>): void {
+  /** Sends a message to every worker (a renderer, or its removal, or where the tessellation module is) */
+  broadcast(message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'tess' }>): void {
     if (this.terminated) return;
 
     // A renderer tells the workers how many they are: they share the decoded tiles' budget
@@ -785,8 +785,18 @@ export class VectorTiles {
     const ask = (key: string, [z, x, y]: number[], styles: boolean, priority: Priority, signal?: AbortSignal) => {
       const work: BasemapWork = { type: 'vectors', key, z: z ?? 0, x: x ?? 0, y: y ?? 0, priority };
 
-      return this.request(z ?? 0, x ?? 0, y ?? 0, styles ? { ...work, styles } : work, signal);
+      // The geometry made ready for the GPU in the workers, with the prisms the relief needs
+      return this.request(
+        z ?? 0,
+        x ?? 0,
+        y ?? 0,
+        styles ? { ...work, styles } : { ...work, prism: this.map.hasRelief },
+        signal,
+      );
     };
+
+    // The workers tessellate the tiles (the main thread only uploads them), once they know the module
+    this.pool.broadcast({ type: 'tess', url: this.map.tessUrl });
     /** The styles of a tile held asked for again, the tile kept as it is */
     const restyleTile = async (key: string, k: string) => {
       const r = await ask(key, k.split('/').map(Number), true, 'auto').catch(() => undefined);

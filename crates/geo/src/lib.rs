@@ -11,3 +11,4 @@ pub mod page;
 pub mod pieces;
 pub mod shapes;
 pub mod tiles;
+pub mod vector_tiles;

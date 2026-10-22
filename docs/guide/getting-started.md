@@ -24,7 +24,8 @@ pnpm add isard
 
 The package is ES modules with their types (your bundler keeps what you use), the engine in two builds
 (`isard_core_bg.wasm`, 258 KB gzipped, and `isard_bg.wasm`, 430 KB with 3D Tiles and point clouds), the point cloud
-module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud) and two workers:
+module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud), the tessellation
+module (`isard_tess_bg.wasm`, 34 KB, loaded with the first vector tile drawn as geometry) and two workers:
 `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It needs WebGL2, and runs in every
 current browser.
 
@@ -72,8 +73,8 @@ export default defineConfig({ plugins: [isard()] });
 ```
 
 In development it keeps the package out of Vite's dependency pre-bundling (its files are found next to it, linked
-outside the project too); in a build it copies the five files (the engines `isard_core_bg.wasm`, `isard_bg.wasm`,
-`isard_points_bg.wasm` and the workers `decoder.worker.js`, `basemap.worker.js`) to `dist/isard/` and tells the maps
+outside the project too); in a build it copies the six files (the engines `isard_core_bg.wasm`, `isard_bg.wasm`,
+the modules `isard_points_bg.wasm`, `isard_tess_bg.wasm` and the workers `decoder.worker.js`, `basemap.worker.js`) to `dist/isard/` and tells the maps
 of the page (`isard({ folder })` for another folder).
 
 Elsewhere, serve those five files from one folder and give it:

@@ -174,6 +174,8 @@ describe('vectors', () => {
       hasLayer: () => false,
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
+      tessUrl: 'https://t/isard_tess_bg.wasm',
+      hasRelief: true,
       on: (type: string, f: () => void) => {
         state.listeners.set(type, f);
 
@@ -227,8 +229,9 @@ describe('vectors', () => {
     const { tiles, vector, flush, worker, asked, answer, calls, move } = harness();
 
     await flush();
-    // The fill and line layers, in order; the line's dashes
-    expect(worker.messages[0]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
+    // Where the tessellation module is, then the fill and line layers, in order; the line's dashes
+    expect(worker.messages[0]).toEqual({ type: 'tess', url: 'https://t/isard_tess_bg.wasm' });
+    expect(worker.messages[1]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
     expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([
       ['water', 'fill', [0, 0, 0, 0]],
       ['roads', 'line', [2, 1, 0, 0]],
@@ -264,7 +267,7 @@ describe('vectors', () => {
 
     const init = worker.messages.filter((m) => m.type === 'init').at(-1);
 
-    expect(init).toMatchObject({ key: (worker.messages[0] as { key: string }).key });
+    expect(init).toMatchObject({ key: (worker.messages[1] as { key: string }).key });
     expect(init && 'layers' in init && init.layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
 
     const restyle = asked().at(-1);
@@ -329,6 +332,46 @@ describe('vectors', () => {
         .slice(2)
         .map((m) => [m.z, m.x, m.y]),
     ).toEqual([[3, 6, 7]]);
+    tiles.destroy();
+  });
+
+  test('a tile made ready for the GPU in the workers: its mesh uploaded as it is, not kept; the prisms asked for', async () => {
+    const { tiles, vector, flush, asked, answer, calls } = harness();
+
+    await flush();
+
+    const [a] = asked();
+    const mesh = {
+      vertices: new Uint8Array(24),
+      indices: Uint32Array.of(0, 0, 0),
+      fillRanges: Uint32Array.of(0, 3, 3, 3, 0, 0, 0, 0),
+      prism: true,
+      pieces: new Uint8Array(),
+      lineTable: new Float32Array(),
+      lineRanges: Uint32Array.of(0, 0, 0, 0),
+      bounds: Float64Array.of(0.5, 0.5, 0.6, 0.6),
+    };
+
+    // With a relief under them: the prisms built in the workers
+    expect(a?.prism).toBe(true);
+    answer(a?.id ?? 0, { vectors: { ...cut(2), mesh } });
+    await flush();
+
+    const sent = calls.find(([n]) => n === 'setVectorTileMesh')?.[1];
+
+    expect(sent?.[7]).toBe(mesh.vertices);
+    expect(sent?.[10]).toBe(true);
+    expect(sent?.[15]).toBe(2);
+    expect(calls.some(([n]) => n === 'setVectorTile')).toBe(false);
+    // The mesh is the engine's now: not kept with the tile
+    expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });
+    expect(
+      JSON.stringify(
+        Object.keys(
+          (vector as unknown as { tiles: Map<string, { vectors: object }> }).tiles.get('2/1/1')?.vectors ?? {},
+        ),
+      ),
+    ).not.toContain('mesh');
     tiles.destroy();
   });
 

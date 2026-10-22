@@ -7,7 +7,7 @@
 
 import type { LayerHost } from '../types.ts';
 import type { Engine } from '../wasm/isard.js';
-import type { TileVectors } from '../workers/basemap.worker.ts';
+import type { TileMesh, TileVectors } from '../workers/basemap.worker.ts';
 import { type Feature, FLOATS } from './features.ts';
 import { Layer } from './layers.ts';
 
@@ -31,7 +31,8 @@ export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; 
 interface Tile {
   /** Its number in the engine: tiles are numbered for picking in this order */
   key: number;
-  vectors: TileVectors;
+  /** Its geometry and styles, kept to give it again to an engine made anew (its mesh is not: sent once) */
+  vectors: Omit<TileVectors, 'mesh'>;
 }
 
 export class VectorLayer extends Layer {
@@ -73,13 +74,14 @@ export class VectorLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** @internal Adds or replaces a tile, cut by the workers */
+  /** @internal Adds or replaces a tile, cut by the workers (and made ready for the GPU there, with its mesh) */
   setTile(tile: string, vectors: TileVectors): void {
     const key = this.tiles.get(tile)?.key ?? this.nextKey++;
-    const t = { key, vectors };
+    const { mesh, ...kept } = vectors;
+    const t = { key, vectors: kept };
 
     this.tiles.set(tile, t);
-    this.sendTile(this.map.engine, this.id, t);
+    this.sendTile(this.map.engine, this.id, t, mesh);
     this.map.requestRender();
   }
 
@@ -157,9 +159,33 @@ export class VectorLayer extends Layer {
     );
   }
 
-  private sendTile(engine: Engine, id: number, tile: Tile): void {
+  /** A tile to the engine: its mesh uploaded as it is, or without one its geometry, which the engine makes ready */
+  private sendTile(engine: Engine, id: number, tile: Tile, mesh?: TileMesh): void {
     const { fills, lines, styles, properties } = tile.vectors;
 
+    if (mesh) {
+      engine.setVectorTileMesh(
+        id,
+        tile.key,
+        fills.points,
+        fills.ringStart,
+        fills.polygonStart,
+        fills.feature,
+        fills.fillStart,
+        mesh.vertices,
+        mesh.indices,
+        mesh.fillRanges,
+        mesh.prism,
+        mesh.pieces,
+        mesh.lineTable,
+        mesh.lineRanges,
+        mesh.bounds,
+        properties.length,
+      );
+      engine.setFeatureStyle(id, styles, tile.key);
+
+      return;
+    }
     engine.setVectorTile(
       id,
       tile.key,

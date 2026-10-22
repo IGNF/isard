@@ -374,33 +374,46 @@ impl Features {
 
     /// Binds the textures and sets the uniforms of `FEATURES` (program in use)
     pub fn bind(&self, gl: &glow::Context, uniforms: &FeatureUniforms, zoom: f64, pixel_ratio: f64) {
-        self.bind_with(gl, uniforms, zoom, pixel_ratio, &self.layer);
+        self.bind_textures(gl, true);
+        Self::set_uniforms(gl, uniforms, zoom, pixel_ratio, &self.layer, self.ramp_range);
     }
 
-    /// `bind` with another layer-wide style than the features' own (a sublayer of vector tiles)
-    pub fn bind_with(
-        &self,
+    /// Binds the feature textures (program in use): the styles and the visibility, and with `values` the values and
+    /// their ramp (left out for features colored without a ramp: the shader does not read them)
+    pub fn bind_textures(&self, gl: &glow::Context, values: bool) {
+        let all = [
+            (unit::STYLE, self.style),
+            (unit::MASK, self.mask),
+            (unit::VALUES, self.values),
+            (unit::RAMP, self.ramp),
+        ];
+
+        // SAFETY: bindings on the program in use (its sampler units set once, by `FeatureUniforms::new`)
+        unsafe {
+            for &(unit, texture) in &all[..if values { 4 } else { 2 }] {
+                gl.active_texture(glow::TEXTURE0 + unit);
+                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            }
+            gl.active_texture(glow::TEXTURE0);
+        }
+    }
+
+    /// Sets the uniforms of `FEATURES` that do not depend on the features (program in use): the camera's zoom and pixel
+    /// ratio, a layer-wide style (the features' own, or a sublayer's of vector tiles), the range of the ramp (None:
+    /// colors without a ramp). Once for the tiles of a sublayer, whose features differ but not these
+    pub fn set_uniforms(
         gl: &glow::Context,
         uniforms: &FeatureUniforms,
         zoom: f64,
         pixel_ratio: f64,
         layer: &LayerStyle,
+        ramp_range: Option<(f32, f32)>,
     ) {
         let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio] = &uniforms.0;
-        let (lo, hi, on) = self.ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
+        let (lo, hi, on) = ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
 
-        // SAFETY: uniforms and bindings on the program in use (its sampler units set once, by `FeatureUniforms::new`)
+        // SAFETY: uniforms on the program in use
         unsafe {
-            for (unit, texture) in [
-                (unit::STYLE, self.style),
-                (unit::VALUES, self.values),
-                (unit::MASK, self.mask),
-                (unit::RAMP, self.ramp),
-            ] {
-                gl.active_texture(glow::TEXTURE0 + unit);
-                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-            }
-            gl.active_texture(glow::TEXTURE0);
             gl.uniform_3_f32(range.as_ref(), lo, hi, on);
             gl.uniform_1_f32(zoom_u.as_ref(), zoom as f32);
             gl.uniform_4_f32_slice(opacity_zooms.as_ref(), &layer.opacity[0]);

@@ -37,6 +37,7 @@ import {
 import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
 import { latitude, longitude } from '../util/geo.ts';
 import { Lru } from '../util/lru.ts';
+import initTess, { tessellateVectorTile } from '../wasm/isard_tess.js';
 
 export type { LabelCandidate, RasterSource };
 
@@ -53,13 +54,25 @@ export type BasemapWork =
   | { type: 'polygons'; key: string; z: number; x: number; y: number; priority?: Priority }
   /** The fills and lines of the renderer's layers cut to the tile, for the engine to draw as geometry; `styles`: their
    * style only, the layers' paint changed (the same features, in the same order) */
-  | { type: 'vectors'; key: string; z: number; x: number; y: number; styles?: boolean; priority?: Priority }
+  | {
+      type: 'vectors';
+      key: string;
+      z: number;
+      x: number;
+      y: number;
+      styles?: boolean;
+      /** With the prisms of the fills (a relief under them) */
+      prism?: boolean;
+      priority?: Priority;
+    }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
   | { type: 'reproject'; job: Job; cached: number };
 
 export type BasemapRequest =
   /** The page's request headers (`setRequestHeaders`) */
   | { type: 'headers'; rules: HeaderRules }
+  /** Where the tessellation module is (`isard_tess_bg.wasm`), loaded with the first `vectors` job */
+  | { type: 'tess'; url: string }
   | {
       type: 'init';
       /** Renderers by key: each draws its own layers of the same source */
@@ -120,6 +133,27 @@ export interface TileVectors {
   /** Its feature's properties (shared by the styled features of one feature) and its sublayer */
   properties: Record<string, Value>[];
   sublayer: Uint16Array;
+  /** The geometry made ready for the GPU by the tessellation module (the engine's `setVectorTileMesh`); without it,
+   * the engine does that on the main thread */
+  mesh?: TileMesh;
+}
+
+/** A vector tile ready for the GPU, as the tessellation module makes it (`TessellatedTile`) */
+export interface TileMesh {
+  /** Fill vertices, as bytes */
+  vertices: Uint8Array;
+  indices: Uint32Array;
+  /** Per sublayer: its top cap and the rest of its prism, first and end of each */
+  fillRanges: Uint32Array;
+  prism: boolean;
+  /** Line pieces, as bytes */
+  pieces: Uint8Array;
+  /** Feature and length of each line */
+  lineTable: Float32Array;
+  /** Per sublayer: its pieces, first and end */
+  lineRanges: Uint32Array;
+  /** Min x, min y, max x, max y of the tile's points */
+  bounds: Float64Array;
 }
 
 interface Renderer {
@@ -1160,12 +1194,80 @@ const labels = async (
   return out;
 };
 
+/** The tessellation module: where it is, and once loaded whether it works (false: the main thread does its work) */
+const tess: { url?: string; ready?: Promise<boolean> } = {};
+
+/** The tessellation module loaded, once; false without one or if it failed */
+const tessellator = (): Promise<boolean> => {
+  if (!tess.url) return Promise.resolve(false);
+
+  const ready =
+    tess.ready ??
+    initTess({ module_or_path: tess.url }).then(
+      () => true,
+      (error: unknown) => {
+        console.warn('isard: the tessellation module failed to load, the main thread does its work', error);
+
+        return false;
+      },
+    );
+
+  tess.ready = ready;
+
+  return ready;
+};
+
+/** A cut tile made ready for the GPU by the tessellation module; undefined if it fails (it is then left aside) */
+const tessellate = (out: TileVectors, prism: boolean): TileMesh | undefined => {
+  const { fills, lines } = out;
+
+  try {
+    const t = tessellateVectorTile(
+      fills.points,
+      fills.ringStart,
+      fills.polygonStart,
+      fills.feature,
+      fills.fillStart,
+      lines.points,
+      lines.start,
+      lines.feature,
+      lines.lineStart,
+      prism,
+    );
+    const mesh: TileMesh = {
+      vertices: t.vertices(),
+      indices: t.indices(),
+      fillRanges: t.fillRanges(),
+      prism: t.prism(),
+      pieces: t.pieces(),
+      lineTable: t.lineTable(),
+      lineRanges: t.lineRanges(),
+      bounds: t.bounds(),
+    };
+
+    t.free();
+
+    return mesh;
+  } catch (error) {
+    // A trap leaves the module unusable: the next tiles without it
+    console.warn('isard: the tessellation module failed, the main thread does its work', error);
+    tess.ready = Promise.resolve(false);
+
+    return undefined;
+  }
+};
+
 const post = (message: BasemapResponse, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(message, transfer);
 
 self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'headers') {
     setHeaderRules(data.rules);
+
+    return;
+  }
+  if (data.type === 'tess') {
+    tess.url = data.url;
 
     return;
   }
@@ -1234,13 +1336,18 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
       if (!out) post({ id: data.id, missing: true });
       else if (out instanceof Float32Array) post({ id: data.id, styles: out }, [out.buffer]);
       else {
+        const mesh = (await tessellator()) ? tessellate(out, data.prism === true) : undefined;
         const { fills, lines } = out;
 
-        post({ id: data.id, vectors: out }, [
+        post({ id: data.id, vectors: mesh ? { ...out, mesh } : out }, [
           ...[fills.points, fills.ringStart, fills.polygonStart, fills.feature, fills.fillStart].map((a) => a.buffer),
           ...[lines.points, lines.start, lines.feature, lines.lineStart].map((a) => a.buffer),
           out.styles.buffer,
           out.sublayer.buffer,
+          ...(mesh
+            ? [mesh.vertices, mesh.indices, mesh.fillRanges, mesh.pieces, mesh.lineTable, mesh.lineRanges, mesh.bounds]
+            : []
+          ).map((a) => a.buffer),
         ]);
       }
     } else {

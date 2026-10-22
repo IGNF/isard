@@ -116,7 +116,7 @@ export interface GeoMapOptions extends Partial<Camera> {
   /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
   preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
   /** The folder isard's files are served from (its engines, `isard_bg.wasm`, `isard_core_bg.wasm`,
-   * `isard_points_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that
+   * `isard_points_bg.wasm`, `isard_tess_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that
    * moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the
    * module */
   assetsUrl?: string | URL;
@@ -130,6 +130,10 @@ export interface GeoMapOptions extends Partial<Camera> {
   /** Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder of COPC),
    * when a bundler does not resolve the default URL. Loaded with the first point cloud only */
   pointsWasmUrl?: string | URL;
+  /** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles drawn as
+   * geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler does not resolve
+   * the default URL. Loaded with the first tile of geometry; without it, the main thread does that work */
+  tessWasmUrl?: string | URL;
   /** Load the engine with 3D Tiles from the start (default false: it is loaded when the first 3D Tiles layer or glTF
    * model is added, the map then moving its camera and layers onto it, a stall of about a frame or two). For a map that shows 3D Tiles
    * at once: one engine downloaded instead of two. `'preload'`: the map starts on the engine without 3D Tiles and

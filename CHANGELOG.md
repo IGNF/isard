@@ -12,7 +12,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   pitch, in the style's order with each layer's zoom range, dashes, widths following the zoom, restyled without
   cutting the tiles again (`setPaintProperty`, `setLayoutProperty`), picked by feature with its style layer
   (`VectorLayer`); `<VectorGeometry>` in React (`paint` by style layer or as a function of it, `visible`, `order`).
-  The example Vector basemaps draws the water so, in TypeScript and React. About 12 KB gzipped more for the engine.
+  The tiles are made ready for the GPU in the basemap workers (their fills triangulated, their lines cut) by the
+  tessellation module, `isard_tess_bg.wasm` (34 KB gzipped, the engine's own code, loaded with the first tile; the
+  main thread does it without), the main thread only uploading them: on a scripted flight over Paris with the whole
+  Positron style, half the main thread's time of the engine doing it, about that of the raster path. They follow the
+  camera while it moves. The example Vector basemaps draws the water so, in TypeScript and React. About 12 KB
+  gzipped more for the engine.
 - The swipe's `other` layers, shown on the other side of the line only (`setSwipe({ layers, other })`, `<SwipeOther>`
   in React): two meshes of the same place, each on its side, never drawn over each other. The example Swipe on a mesh
   (Strasbourg's photomeshes of 2018 and 2022), in TypeScript and React.

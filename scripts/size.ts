@@ -39,6 +39,9 @@ const BUDGETS = {
   'isard_bg.wasm': 452,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
+  /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
+   * the main thread), loaded by the basemap workers with the first tile of geometry */
+  'isard_tess_bg.wasm': 36,
   /** The package's modules (dist/*.js but the workers), all together */
   // 61 until the equirectangular grid (the Moon), about 2 KB; 64 until the OpenFreeMap basemaps, the Terrarium decoding
   // of the worldwide relief, the credits by source, the glyphs of a style and the Géoplateforme helpers, about 5.5 KB;
@@ -74,8 +77,9 @@ const BUDGETS = {
   // of the labels (their properties, icons alone along lines, the layers past the source's deepest level), 0.7 KB
   // 11.8 until the tiles of PMTiles archives (`pmtiles://` sources: the reader, its directories cached), 1.6 KB; 13.5
   // until the polygons of vector tiles for extrusions (buildings), about 0.4 KB; 14 until the fills and lines of the
-  // vector tiles cut for the engine (clipped to the tile, styled per feature), about 1.2 KB
-  'basemap.worker.js': 15.5,
+  // vector tiles cut for the engine (clipped to the tile, styled per feature), about 1.2 KB; 15.5 until the bindings
+  // of the tessellation module (the tiles of geometry made ready for the GPU in the workers), about 1.1 KB
+  'basemap.worker.js': 17,
 } as const;
 
 const root = join(import.meta.dir, '..');
@@ -98,6 +102,7 @@ export const checkSizes = (): boolean => {
     'isard_core_bg.wasm': ['isard_core_bg.wasm'],
     'isard_bg.wasm': ['isard_bg.wasm'],
     'isard_points_bg.wasm': ['isard_points_bg.wasm'],
+    'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],
     modules,
     bindings: ['wasm/isard_core.js', 'wasm/isard.js', 'wasm/isard_points.js'],
     'decoder.worker.js': ['decoder.worker.js'],

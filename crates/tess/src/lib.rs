@@ -1,0 +1,120 @@
+//! The tessellation module (`isard_tess_bg.wasm`): what the basemap workers run on the geometry of a vector tile they
+//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`geo::vector_tiles`), so that
+//! the main thread only uploads the result. Loaded by the workers with the first tile of geometry; without it, the
+//! engine makes the tiles ready itself.
+
+#![forbid(unsafe_code)]
+
+use geo::shapes::Polygons;
+use geo::vector_tiles::{self, Polylines, TileFills, TileLines};
+use wasm_bindgen::prelude::*;
+
+/// A vector tile ready for the GPU (`geo::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
+#[wasm_bindgen]
+pub struct TessellatedTile {
+    mesh: vector_tiles::TileMesh,
+}
+
+#[wasm_bindgen]
+impl TessellatedTile {
+    /// The fill vertices (`shapes::Vertex`, 24 bytes each), as bytes
+    #[must_use]
+    pub fn vertices(&self) -> Vec<u8> {
+        bytemuck::cast_slice(&self.mesh.vertices).to_vec()
+    }
+
+    /// The fill triangles
+    #[must_use]
+    pub fn indices(&self) -> Vec<u32> {
+        self.mesh.indices.clone()
+    }
+
+    /// Per sublayer: its top cap and the rest of its prism, first and end of each (four numbers)
+    #[must_use]
+    #[wasm_bindgen(js_name = fillRanges)]
+    pub fn fill_ranges(&self) -> Vec<u32> {
+        self.mesh
+            .fill_ranges
+            .iter()
+            .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
+            .collect()
+    }
+
+    /// Whether the prisms were built
+    #[must_use]
+    pub fn prism(&self) -> bool {
+        self.mesh.prism
+    }
+
+    /// The line pieces (`pieces::Piece`, 28 bytes each), as bytes
+    #[must_use]
+    pub fn pieces(&self) -> Vec<u8> {
+        bytemuck::cast_slice(&self.mesh.pieces).to_vec()
+    }
+
+    /// Feature and length of each line
+    #[must_use]
+    #[wasm_bindgen(js_name = lineTable)]
+    pub fn line_table(&self) -> Vec<f32> {
+        self.mesh.line_table.clone()
+    }
+
+    /// Per sublayer: its pieces, first and end
+    #[must_use]
+    #[wasm_bindgen(js_name = lineRanges)]
+    pub fn line_ranges(&self) -> Vec<u32> {
+        self.mesh.line_ranges.iter().flat_map(|&(a, b)| [a, b]).collect()
+    }
+
+    /// The extent of the tile's points: min x, min y, max x, max y
+    #[must_use]
+    pub fn bounds(&self) -> Vec<f64> {
+        vec![self.mesh.min.x, self.mesh.min.y, self.mesh.max.x, self.mesh.max.y]
+    }
+}
+
+/// The geometry of a vector tile made ready for the GPU, as the engine's `setVectorTile` takes it: its polygons
+/// (interleaved points, `ring_start`, `polygon_start`, the feature of each, `fill_start`: the first polygon of each
+/// sublayer and the end), its lines (interleaved points, `line_first`: the first point of each, the feature of each,
+/// `line_start`: the first line of each sublayer and the end); `prism`: with the prisms the fills need over the relief
+#[wasm_bindgen(js_name = tessellateVectorTile)]
+#[must_use]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+)]
+pub fn tessellate_vector_tile(
+    points: &[f64],
+    ring_start: &[u32],
+    polygon_start: &[u32],
+    polygon_feature: &[u32],
+    fill_start: &[u32],
+    line_points: &[f64],
+    line_first: &[u32],
+    line_feature: &[u32],
+    line_start: &[u32],
+    prism: bool,
+) -> TessellatedTile {
+    let points = vector_tiles::points(points);
+    let fills = TileFills {
+        polygons: Polygons {
+            points: &points,
+            ring_start,
+            polygon_start,
+        },
+        feature: polygon_feature,
+        start: fill_start,
+    };
+    let lines = TileLines {
+        lines: Polylines {
+            points: line_points,
+            start: line_first,
+            feature: line_feature,
+        },
+        start: line_start,
+    };
+
+    TessellatedTile {
+        mesh: vector_tiles::tessellate(&fills, &lines, prism),
+    }
+}

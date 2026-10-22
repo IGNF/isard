@@ -131,6 +131,13 @@ impl Overlay {
     /// Puts the program in use and sets what they share: the view (with `depth_bias` in relief), the origin of the
     /// offsets drawn, the projection and the relief under them (`drape`)
     pub fn begin(&self, frame: &Frame, origin: DVec2, depth_bias: f64, drape: &Drape) {
+        self.begin_view(frame, depth_bias);
+        self.begin_batch(frame, origin, drape);
+    }
+
+    /// The part of `begin` common to the batches drawn with the same view (the tiles of a layer): the program in use,
+    /// the view and the projection; each batch then gives its origin and drape (`begin_batch`)
+    pub fn begin_view(&self, frame: &Frame, depth_bias: f64) {
         let &Frame {
             gl,
             camera,
@@ -146,9 +153,13 @@ impl Overlay {
         let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
 
         self.anchor.set_view(gl, view, viewport, relief.is_some(), depth_bias);
-        self.anchor.set_origin(gl, view, origin);
         self.projection.set(gl, view);
-        drape.bind(gl, &self.drape, relief);
+    }
+
+    /// The part of `begin` of one batch, after `begin_view`: its origin (Mercator) and its drape over the relief
+    pub fn begin_batch(&self, frame: &Frame, origin: DVec2, drape: &Drape) {
+        self.anchor.set_origin(frame.gl, frame.view, origin);
+        drape.bind(frame.gl, &self.drape, frame.relief);
     }
 
     /// Deletes the program and the vertex array and buffer a layer draws it with (the layer's `Layer::delete`)

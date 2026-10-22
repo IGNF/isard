@@ -15,7 +15,7 @@ use crate::render::gl::{self, DepthState, Objects, bytes, unit};
 use crate::render::overlay::{
     self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE as STRIDE, RELIEF_SEGMENTS,
 };
-use geo::pieces::{self, Grid, Lines, Visible};
+use geo::pieces::{self, Grid, Visible};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -116,14 +116,7 @@ pub(crate) const PICK_SLOP: f32 = 8.0;
 pub(crate) const LINES_UNIT: u32 = unit::OWN[0];
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
-pub struct Polylines<'a> {
-    /// Interleaved x, y
-    pub points: &'a [f64],
-    /// Points of line `l`: `start[l] .. start[l + 1]` (counted in points)
-    pub start: &'a [u32],
-    /// Feature of each line
-    pub feature: &'a [u32],
-}
+pub use geo::vector_tiles::Polylines;
 
 /// The pieces of polylines (`geo::pieces`), the table of their lines (feature and length of each) and their origin.
 /// Each line is an edge from its first point to its last, along its points; `start` and `feature` as they come from
@@ -131,46 +124,9 @@ pub struct Polylines<'a> {
 fn build(geometry: &Polylines) -> (pieces::Pieces, Vec<f32>, DVec2) {
     let points = overlay::points(geometry.points);
     let origin = overlay::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
-    let (built, table) = build_at(geometry, &points, origin);
+    let (built, table) = geo::vector_tiles::build_lines(geometry, &points, origin);
 
     (built, table, origin)
-}
-
-/// `build` around a given origin, the points already read (`overlay::points` of `geometry.points`): the lines of a
-/// vector tile, built style layer by style layer around the tile's center
-pub(crate) fn build_at(geometry: &Polylines, points: &[DVec2], origin: DVec2) -> (pieces::Pieces, Vec<f32>) {
-    let count = geometry.start.len().saturating_sub(1).min(geometry.feature.len());
-    let mut nodes = Vec::with_capacity(count * 2);
-    let mut edges = Vec::with_capacity(count * 2);
-    let mut table = Vec::with_capacity(count * 2);
-
-    for l in 0..count {
-        let (s, e) = (
-            geometry.start[l] as usize,
-            (geometry.start[l + 1] as usize).min(points.len()),
-        );
-        let line = &points[s.min(e)..e];
-        let (a, b) = match line {
-            [a, .., b] => (*a, *b),
-            [a] => (*a, *a),
-            [] => (DVec2::ZERO, DVec2::ZERO),
-        };
-
-        edges.extend([nodes.len() as u32, nodes.len() as u32 + 1]);
-        nodes.extend([a, b]);
-
-        let length: f64 = line.windows(2).map(|w| w[0].distance(w[1])).sum();
-
-        table.extend([geometry.feature[l] as f32, length as f32]);
-    }
-
-    let lines = Lines {
-        // No line: no entry either (`start` may be empty)
-        start: geometry.start.get(..=count).unwrap_or_default(),
-        points,
-    };
-
-    (pieces::build(&nodes, &edges, Some(&lines), origin), table)
 }
 
 /// A line layer: its polylines cut into pieces sorted by grid square, one instanced quad each, and the table of their

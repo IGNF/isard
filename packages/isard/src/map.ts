@@ -16,7 +16,7 @@ import {
   type VectorTilesOptions,
 } from './basemap/vectortiles.ts';
 import { onHeaderRules } from './engine/requests.ts';
-import { destroyedEngine, type EngineClass, engineUrl, loadEngine } from './engine-loader.ts';
+import { destroyedEngine, type EngineClass, engineUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './layers/extrusions.ts';
 import {
@@ -119,6 +119,8 @@ export class GeoMap {
   /** The canvas in the container, the markers and popups over it, the controls in its corners */
   private readonly overlays: OverlayHost;
   private readonly settings: Settings;
+  /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
+  readonly tessUrl: string;
   /** The WebGL context is lost: nothing is drawn until it is restored */
   private lost = false;
   private gone = false;
@@ -183,6 +185,8 @@ export class GeoMap {
     this.engines = new MapEngines(engineClass, tiles3dModule, options, () => this.gone);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
+
+    this.tessUrl = tessUrl(options);
 
     this.workers = new MapWorkers(workerUrl, options.workers, () => this.gone, this);
     this.basemaps = new BasemapLayers(this, this.stack, workerUrl, options.basemapTileSize);
@@ -592,6 +596,11 @@ export class GeoMap {
     this.engine.setTerrain(t?.url, t?.exaggeration ?? 1, t?.maxZoom, t?.geoid, t?.loader);
     this.credits.changed();
     this.requestRender();
+  }
+
+  /** @internal Whether a relief is under the basemap: the fills of vector tiles drawn as geometry need their prisms */
+  get hasRelief(): boolean {
+    return this.settings.terrain !== undefined;
   }
 
   /** @internal The credits of the raster layers (the basemap first) and of the relief in use, each once */
