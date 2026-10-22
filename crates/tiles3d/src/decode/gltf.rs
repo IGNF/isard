@@ -73,6 +73,8 @@ pub(super) fn decode_glb(
 
     check_extensions(&json)?;
 
+    // The legacy CESIUM_RTC (ContextCapture's exports): a center of the positions in the glTF itself, as RTC_CENTER
+    let rtc = rtc + cesium_rtc(&json);
     let gltf = Gltf::new(&json, bin, draco);
     // glTF y-up → z-up: +90° about x
     let axis = if y_up {
@@ -133,6 +135,14 @@ fn check_extensions(json: &Value) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+/// The center of `CESIUM_RTC` (ECEF metres), zero without it
+fn cesium_rtc(json: &Value) -> DVec3 {
+    let center = &json["extensions"]["CESIUM_RTC"]["center"];
+    let at = |i: usize| center[i].as_f64().unwrap_or(0.0);
+
+    DVec3::new(at(0), at(1), at(2))
 }
 
 /// The root nodes of the glTF's scene (`scene`, else the first); without scenes, the nodes no other node holds
@@ -211,7 +221,8 @@ struct Out {
 type Geometry = (Rc<[f32]>, Rc<[f32]>, Rc<[u32]>);
 
 /// glTF extensions this decoder handles (a tile requiring another one is refused)
-const SUPPORTED: [&str; 6] = [
+const SUPPORTED: [&str; 7] = [
+    "CESIUM_RTC",
     "EXT_meshopt_compression",
     "KHR_mesh_quantization",
     "KHR_texture_transform",
@@ -660,6 +671,26 @@ mod tests {
     use super::super::tests::{f32s, triangle, vertex};
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cesium_rtc_centers_the_positions() {
+        // ContextCapture's tiles: required CESIUM_RTC, the positions around its center
+        let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "extensionsUsed": ["CESIUM_RTC"],
+            "extensionsRequired": ["CESIUM_RTC"],
+            "extensions": {"CESIUM_RTC": {"center": [4_190_237.0, 567_154.0, 4_759_047.0]}},
+            "buffers": [{"byteLength": 36}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "nodes": [{"mesh": 0}]
+        });
+        let mesh = triangle(&json, &bin).unwrap();
+
+        assert!((vertex(&mesh, 1) - DVec3::new(4_190_238.0, 567_154.0, 4_759_047.0)).length() < 1e-6);
+    }
 
     #[test]
     fn interleaved_attributes_follow_the_byte_stride() {

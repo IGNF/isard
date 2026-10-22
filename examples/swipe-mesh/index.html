@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Swipe on a mesh · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      #line {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        z-index: 2;
+        width: 4px;
+        margin-left: -2px;
+        background: #fff;
+        box-shadow: 0 0 6px rgb(0 0 0 / 0.4);
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      #line::after {
+        content: "⇆";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        padding: 6px 8px;
+        border-radius: 14px;
+        background: #fff;
+        font-size: 14px;
+      }
+      .panel {
+        max-width: 230px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div id="line"></div>
+    <div class="panel">
+      <h1>Swipe on a mesh</h1>
+      <p>Strasbourg around the cathedral in 3D: left of the line, the photomesh of 2018; right of it, the one of 2022. Drag the line, turn the map.</p>
+    </div>
+    <script type="module" src="../dist/swipe-mesh/main.js"></script>
+  </body>
+</html>

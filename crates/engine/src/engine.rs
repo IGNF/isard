@@ -141,11 +141,13 @@ pub struct Engine {
     panorama: Option<panorama::Panorama>,
 }
 
-/// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it
+/// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it; `others` on the
+/// other side only
 struct Swipe {
     x: f64,
     right: bool,
     layers: Vec<u32>,
+    others: Vec<u32>,
 }
 
 /// The camera counts as moving until this long after its last change (ms)
@@ -536,13 +538,15 @@ impl Engine {
     }
 
     /// Shows `layers` on one side of a vertical line only, the others beneath on the other side (comparing two states
-    /// of a place): left of `x` (CSS pixels from the left of the canvas), or right of it; a non-finite `x` stops
+    /// of a place): left of `x` (CSS pixels from the left of the canvas), or right of it; `others` on the other side
+    /// only (two meshes of the same place, each on its side, never drawn over each other); a non-finite `x` stops
     #[wasm_bindgen(js_name = setSwipe)]
-    pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32]) {
-        self.swipe = (x.is_finite() && !layers.is_empty()).then(|| Swipe {
+    pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32], others: &[u32]) {
+        self.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| Swipe {
             x,
             right,
             layers: layers.to_vec(),
+            others: others.to_vec(),
         });
         (self.redraw)();
     }
@@ -1019,10 +1023,17 @@ impl Engine {
 
     /// The columns of the canvas a layer of the swipe shows in (device pixels from the left), None for the others
     fn swipe_columns(&self, id: u32) -> Option<[f32; 2]> {
-        let swipe = self.swipe.as_ref().filter(|s| s.layers.contains(&id))?;
+        let swipe = self.swipe.as_ref()?;
         let x = (swipe.x * self.pixel_ratio) as f32;
+        let right = if swipe.layers.contains(&id) {
+            swipe.right
+        } else if swipe.others.contains(&id) {
+            !swipe.right
+        } else {
+            return None;
+        };
 
-        Some(if swipe.right { [x, 1e9] } else { [-1e9, x] })
+        Some(if right { [x, 1e9] } else { [-1e9, x] })
     }
 
     /// The body the map is drawn on

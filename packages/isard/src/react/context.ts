@@ -18,10 +18,11 @@ export interface Binding {
 
 export const MapContext = createContext<Binding | undefined>(undefined);
 
-/** The layers of a `<Swipe>` around, its `<Layer>` children joining it */
+/** The layers of a `<Swipe>` around, its `<Layer>` children joining it; `other`: the group of its `<SwipeOther>` */
 export interface SwipeGroup {
   set(layer: LayerHandle): void;
   unset(layer: LayerHandle): void;
+  other?: SwipeGroup;
 }
 
 export const SwipeContext = createContext<SwipeGroup | undefined>(undefined);

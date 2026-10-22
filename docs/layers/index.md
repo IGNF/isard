@@ -45,3 +45,12 @@ map.setSwipe(undefined);
 The layers given show on one side of a vertical line only, the layers beneath them on the other side: two states of
 a place, two basemaps. Rasters are cut in the ground's pass, the other layers by a scissor; set it again as the line
 moves (a slider, a drag). See [Swipe](../examples/swipe).
+
+Two meshes of the same place (two years of a photomesh) are drawn one over the other: give the second as `other`, shown
+on the other side of the line only, so that each shows on its side and they never mix:
+
+```ts
+map.setSwipe({ position: 400, layers: [mesh2018], other: [mesh2022] });
+```
+
+See [Swipe on a mesh](../examples/swipe-mesh).

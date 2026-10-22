@@ -33,4 +33,17 @@ const [x, setX] = useState(400);
 <input type="range" min={0} max={800} value={x} onChange={(e) => setX(Number(e.target.value))} />
 ```
 
-`side: 'right'` shows them right of the line.
+`side: 'right'` shows them right of the line. Two meshes of the same place go each on its side: the layers in a
+`<SwipeOther>` show on the other side of the line only.
+
+<LiveExample slug="react/swipe-mesh" height="420px" />
+
+```tsx
+<Swipe position={x}>
+  <Layer type="tiles3d" url={mesh2018} />
+  <SwipeOther>
+    <Layer type="tiles3d" url={mesh2022} />
+  </SwipeOther>
+</Swipe>
+```
+

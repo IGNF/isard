@@ -23,5 +23,5 @@ export { Layer, type LayerHandles, type LayerProps, type LayerType } from './Lay
 export { Marker, type MarkerProps } from './Marker.tsx';
 export { Panel, type PanelProps } from './Panel.tsx';
 export { Popup, type PopupProps } from './Popup.tsx';
-export { Swipe, type SwipeProps } from './Swipe.tsx';
+export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
 export { Viewshed } from './Viewshed.tsx';

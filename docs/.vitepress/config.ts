@@ -32,6 +32,7 @@ const examples = [
   ['Viewshed on a mesh', 'viewshed-mesh'],
   ['Panoramas', 'panoramas'],
   ['Swipe', 'swipe'],
+  ['Swipe on a mesh', 'swipe-mesh'],
   ['3D panels', 'panels'],
   ['three.js in the map', 'threejs'],
   ['Vector basemaps', 'vector'],

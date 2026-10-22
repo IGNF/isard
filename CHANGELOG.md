@@ -5,6 +5,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The swipe's `other` layers, shown on the other side of the line only (`setSwipe({ layers, other })`, `<SwipeOther>`
+  in React): two meshes of the same place, each on its side, never drawn over each other. The example Swipe on a mesh
+  (Strasbourg's photomeshes of 2018 and 2022), in TypeScript and React.
+- 3D Tiles in the legacy `CESIUM_RTC` glTF extension (ContextCapture's exports), its center applied as `RTC_CENTER`.
+
+### Fixed
+
+- The examples' indexes of the docs: one row per example, the React ones listed again.
+
 ### Changed
 
 - The repository that publishes and builds the docs chosen by its variables (`RELEASE`, `DOCS_BASE`); a contributing

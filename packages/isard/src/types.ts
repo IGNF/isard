@@ -248,6 +248,8 @@ export interface SwipeOptions {
   layers: readonly Layer[];
   /** The side they show on (default 'left') */
   side?: 'left' | 'right';
+  /** Layers shown on the other side only: two meshes of the same place, each on its side, never drawn over each other */
+  other?: readonly Layer[];
 }
 
 /** Animation of a camera move */

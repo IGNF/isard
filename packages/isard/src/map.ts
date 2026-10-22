@@ -367,22 +367,29 @@ export class GeoMap {
   /**
    * Compares two states of a place: `layers` shown on one side of a vertical line only, at `position` CSS pixels
    * from the left of the map (left of it by default, `side: 'right'` for the other), the layers beneath them on the
-   * other side. Set again as the line moves (a slider, a drag); undefined stops
+   * other side; `other`: layers shown on the other side only (two meshes of a place, each on its side). Set again as
+   * the line moves (a slider, a drag); undefined stops
    */
   setSwipe(options: SwipeOptions | undefined): void {
-    this.swipe = options && options.layers.length > 0 ? { ...options, layers: [...options.layers] } : undefined;
+    const used = options && (options.layers.length > 0 || (options.other?.length ?? 0) > 0);
+
+    this.swipe = used ? { ...options, layers: [...options.layers], other: [...(options.other ?? [])] } : undefined;
     this.applySwipe();
     this.requestRender();
   }
 
   private applySwipe(): void {
     const s = this.swipe;
-    const ids = Uint32Array.from(
-      (s?.layers ?? []).filter((l) => l.id >= 0),
-      (l) => l.id,
-    );
+    const idsOf = (layers: readonly Layer[] | undefined) =>
+      Uint32Array.from(
+        (layers ?? []).filter((l) => l.id >= 0),
+        (l) => l.id,
+      );
+    const ids = idsOf(s?.layers);
+    const others = idsOf(s?.other);
+    const shown = ids.length > 0 || others.length > 0;
 
-    this.engine.setSwipe(s && ids.length > 0 ? s.position : Number.NaN, s?.side === 'right', ids);
+    this.engine.setSwipe(s && shown ? s.position : Number.NaN, s?.side === 'right', ids, others);
   }
 
   /** @internal Forgets a removed layer */
