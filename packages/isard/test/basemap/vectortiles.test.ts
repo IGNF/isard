@@ -1,9 +1,10 @@
-/** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers */
+/** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import type { Style } from '../../src/basemap/vectorstyle.ts';
-import { BasemapWorkers, type PoolWorker, VectorTiles } from '../../src/basemap/vectortiles.ts';
+import { BasemapWorkers, dashes, type PoolWorker, VectorTiles } from '../../src/basemap/vectortiles.ts';
+import { VectorLayer } from '../../src/layers/vectors.ts';
 import type { GeoMap } from '../../src/map.ts';
-import type { BasemapRequest } from '../../src/workers/basemap.worker.ts';
+import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap.worker.ts';
 import { setGlobals } from '../fakes.ts';
 
 class FakeWorker {
@@ -115,5 +116,162 @@ describe('workers', () => {
       expect(w.messages[0]).toMatchObject({ type: 'init', workers: 3 });
       expect(w.messages[1]).toEqual({ type: 'drop', key: 'v0:r0' });
     });
+  });
+});
+
+describe('vectors', () => {
+  /** A cut tile of `count` styled features of sublayer 0 (no geometry) */
+  const cut = (count: number, styles = new Float32Array(count * 32)): TileVectors => ({
+    fills: {
+      points: new Float64Array(),
+      ringStart: Uint32Array.of(0),
+      polygonStart: Uint32Array.of(0),
+      feature: new Uint32Array(),
+      fillStart: Uint32Array.of(0, 0, 0),
+    },
+    lines: {
+      points: new Float64Array(),
+      start: Uint32Array.of(0),
+      feature: new Uint32Array(),
+      lineStart: Uint32Array.of(0, 0, 0),
+    },
+    styles,
+    properties: Array.from({ length: count }, (_, i) => ({ i })),
+    sublayer: new Uint16Array(count),
+  });
+
+  test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
+    const workers: FakeWorker[] = [];
+    const pool = new BasemapWorkers(1, 'worker.js', () => {
+      const w = new FakeWorker();
+
+      workers.push(w);
+
+      return w as unknown as PoolWorker;
+    });
+    const calls: [string, unknown[]][] = [];
+    const engine = new Proxy(
+      {},
+      {
+        get:
+          (_, name: string) =>
+          (...args: unknown[]) => {
+            calls.push([name, args]);
+            if (name === 'vectorTilesInView') return view;
+            if (name === 'addVectorTiles') return 7;
+
+            return undefined;
+          },
+      },
+    );
+    let view = Uint32Array.of(2, 1, 1, 2, 2, 1);
+    let moveend = () => {};
+    const map = {
+      engine,
+      requestRender: () => {},
+      basemapWorkers: () => ({ pool, own: true }),
+      hasLayer: () => false,
+      dropVectorTiles: () => {},
+      getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
+      on: (_: string, f: () => void) => {
+        moveend = f;
+
+        return () => {};
+      },
+      addVectorLayer: () => {
+        const layer = new VectorLayer(map as unknown as GeoMap);
+
+        layer.attach(engine as never);
+
+        return layer;
+      },
+    };
+    const tiles = new VectorTiles(map as unknown as GeoMap, {
+      style: {
+        version: 8,
+        sources: { planet: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
+        layers: [
+          { id: 'water', type: 'fill', source: 'planet', 'source-layer': 'water' },
+          { id: 'names', type: 'symbol', source: 'planet', 'source-layer': 'place' },
+          { id: 'roads', type: 'line', source: 'planet', 'source-layer': 'road', paint: { 'line-dasharray': [2, 1] } },
+        ],
+      },
+    });
+    const vector = tiles.vectors();
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const worker = workers[0] as FakeWorker;
+    const asked = () =>
+      worker.messages.filter((m) => m.type === 'vectors') as (Extract<BasemapWork, { type: 'vectors' }> & {
+        id: number;
+      })[];
+    const answer = (id: number, data: object) =>
+      worker.onmessage?.call(worker as unknown as Worker, { data: { id, ...data } } as MessageEvent);
+
+    await flush();
+    // The fill and line layers, in order; the line's dashes
+    expect(worker.messages[0]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
+    expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([
+      ['water', 'fill', [0, 0, 0, 0]],
+      ['roads', 'line', [2, 1, 0, 0]],
+    ]);
+    expect(asked().map((m) => [m.z, m.x, m.y])).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(2) });
+    answer(b?.id ?? 0, { vectors: cut(3) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    // Picked indices run through the tiles in the order they came
+    expect(vector.featureAt(3)).toMatchObject({ properties: { i: 1 }, layer: 'water', geometry: null });
+
+    // Zoomed in: the old tiles stay until the new one is there
+    view = Uint32Array.of(3, 2, 2);
+    moveend();
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    await flush();
+    expect(vector.tileKeys).toEqual(['3/2/2']);
+    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => args[1])).toEqual([0, 1]);
+
+    // A paint change: the workers' copy restyled, then the tiles' styles asked for (not the tiles)
+    vector.setPaintProperty('water', 'fill-color', '#123456');
+    await flush();
+    await flush();
+
+    const init = worker.messages.filter((m) => m.type === 'init').at(-1);
+
+    expect(init).toMatchObject({ key: (worker.messages[0] as { key: string }).key });
+    expect(init && 'layers' in init && init.layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
+
+    const restyle = asked().at(-1);
+
+    expect(restyle).toMatchObject({ z: 3, x: 2, y: 2, styles: true });
+    answer(restyle?.id ?? 0, { styles: Float32Array.of(...new Array(32).fill(1)) });
+    await flush();
+    expect(calls.filter(([n]) => n === 'setFeatureStyle').at(-1)?.[1][2]).toBe(2);
+
+    // Visibility: the engine's alone
+    const sent = worker.messages.length;
+
+    vector.setLayoutProperty('roads', 'visibility', 'none');
+    await flush();
+    expect(worker.messages.length).toBe(sent);
+    expect(vector.layers[1]?.visible).toBe(false);
+    tiles.destroy();
+  });
+
+  test('line-dasharray as the engine takes it', () => {
+    expect(dashes([2, 1], 10)).toEqual([2, 1, 0, 0]);
+    expect(dashes([3], 10)).toEqual([3, 3, 0, 0]);
+    expect(dashes([1, 2, 3], 10)).toEqual([1, 2, 3, 1]);
+    expect(dashes(['step', ['zoom'], ['literal', [1, 1]], 12, ['literal', [4, 2]]], 13)).toEqual([4, 2, 0, 0]);
+    expect(dashes(undefined, 10)).toEqual([0, 0, 0, 0]);
+    expect(dashes([0, 0], 10)).toEqual([0, 0, 0, 0]);
   });
 });

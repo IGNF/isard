@@ -26,7 +26,8 @@ use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
 
-const VERTEX: &str = r"
+/// The vertex shader of a fill program (after the feature styles): also the vector tiles' fills
+pub(crate) const VERTEX: &str = r"
 uniform mat4 u_matrix;
 // Camera center, Mercator, in two parts (as the positions)
 uniform vec2 u_center_hi;
@@ -56,12 +57,14 @@ void main() {
   gl_Position = c;
 }";
 
-const FRAGMENT: &str = r"
+/// The fragment shader of a fill program
+pub(crate) const FRAGMENT: &str = r"
 flat in vec4 v_color;
 out vec4 color;
 void main() { color = v_color; }";
 
-const UNIFORMS: [&str; 5] = ["u_matrix", "u_center_hi", "u_center_lo", "u_heights", "u_volume"];
+/// Uniforms of a fill program, by name (besides the projection and the feature styles)
+pub(crate) const UNIFORMS: [&str; 5] = ["u_matrix", "u_center_hi", "u_center_lo", "u_heights", "u_volume"];
 
 /// Prisms from this far below the body's lowest ground (metres): the chords of the globe sagging under the sphere
 /// (-3250 m on the Earth)
@@ -70,12 +73,12 @@ const BOTTOM_MARGIN: f64 = 2800.0;
 const TOP_MARGIN: f64 = 500.0;
 
 /// Altitudes the prisms reach from and to (metres, before exaggeration)
-fn prism_range(body: &geo::geodesy::Body) -> (f64, f64) {
+pub(crate) fn prism_range(body: &geo::geodesy::Body) -> (f64, f64) {
     (body.relief.0 - BOTTOM_MARGIN, body.relief.1 + TOP_MARGIN)
 }
 
 /// Whether a point lies inside a polygon's rings, even-odd (the holes cut out)
-fn contains<'a>(rings: impl Iterator<Item = &'a [DVec2]>, p: DVec2) -> bool {
+pub(crate) fn contains<'a>(rings: impl Iterator<Item = &'a [DVec2]>, p: DVec2) -> bool {
     let mut inside = false;
 
     for ring in rings {
@@ -94,15 +97,30 @@ fn contains<'a>(rings: impl Iterator<Item = &'a [DVec2]>, p: DVec2) -> bool {
 }
 
 /// A polygon as the picking tests it: its feature, its bounds (empty without a point), its rings (`polygon_rings`)
-struct Pick {
-    feature: u32,
-    min: DVec2,
-    max: DVec2,
-    rings: std::ops::Range<usize>,
+pub(crate) struct Pick {
+    /// The feature of the polygon
+    pub(crate) feature: u32,
+    /// Lower bound of its points (infinite without one)
+    pub(crate) min: DVec2,
+    /// Upper bound of its points
+    pub(crate) max: DVec2,
+    /// Its rings among the polygons'
+    pub(crate) rings: std::ops::Range<usize>,
+}
+
+impl Pick {
+    /// Whether `m` lies in the polygon (`polygons`: those it was made from)
+    pub(crate) fn holds(&self, polygons: &Polygons, m: DVec2) -> bool {
+        m.x >= self.min.x
+            && m.y >= self.min.y
+            && m.x <= self.max.x
+            && m.y <= self.max.y
+            && contains(polygons.rings(self.rings.clone()), m)
+    }
 }
 
 /// The polygons as the picking tests them
-fn picks_of(polygons: &Polygons, feature: &[u32]) -> Vec<Pick> {
+pub(crate) fn picks_of(polygons: &Polygons, feature: &[u32]) -> Vec<Pick> {
     shapes::polygon_rings(polygons)
         .enumerate()
         .map(|(p, rings)| {
@@ -280,7 +298,7 @@ impl FillLayer {
 }
 
 /// Draws ranges of the index buffer (first index, end), the vertex array bound by `FillLayer::set_uniforms`
-fn draw_ranges(gl: &glow::Context, ranges: &[&[(u32, u32)]]) {
+pub(crate) fn draw_ranges(gl: &glow::Context, ranges: &[&[(u32, u32)]]) {
     for &(first, end) in ranges.iter().copied().flatten() {
         // SAFETY: a draw of indices inside the index buffer, the vertex array bound by `set_uniforms`
         unsafe {
@@ -295,9 +313,9 @@ fn draw_ranges(gl: &glow::Context, ranges: &[&[(u32, u32)]]) {
 }
 
 /// The shadow volume: the faces of the prisms behind the ground counted in the stencil (z-fail, back faces add,
-/// front faces subtract), then the counted ground colored once per pixel, the count cleared on the way. The
-/// stencil and depth state set back after
-fn draw_volume(gl: &glow::Context, ranges: &[&[(u32, u32)]]) {
+/// front faces subtract), then the counted ground colored once per pixel, the count cleared on the way; `draw` draws
+/// the prisms (twice). The stencil and depth state set back after
+pub(crate) fn draw_volume(gl: &glow::Context, mut draw: impl FnMut()) {
     // SAFETY: state changes on the live context, set back at the end
     unsafe {
         // Count the faces behind the ground
@@ -312,7 +330,7 @@ fn draw_volume(gl: &glow::Context, ranges: &[&[(u32, u32)]]) {
         gl.depth_func(glow::LESS);
         gl.depth_mask(false);
     }
-    draw_ranges(gl, ranges);
+    draw();
     // SAFETY: as above
     unsafe {
         // Color the counted ground, once per pixel
@@ -321,7 +339,7 @@ fn draw_volume(gl: &glow::Context, ranges: &[&[(u32, u32)]]) {
         gl.stencil_func(glow::NOTEQUAL, 0, 0xff);
         gl.stencil_op(glow::ZERO, glow::ZERO, glow::ZERO);
     }
-    draw_ranges(gl, ranges);
+    draw();
     // SAFETY: as above
     unsafe {
         gl.disable(glow::STENCIL_TEST);
@@ -376,7 +394,7 @@ impl Layer for FillLayer {
         // SAFETY: state changes on the live context, set back at the end
         unsafe { gl.disable(glow::CULL_FACE) };
         if volume {
-            draw_volume(gl, &[top, &rest]);
+            draw_volume(gl, || draw_ranges(gl, &[top, &rest]));
         } else {
             draw_ranges(gl, &[top]);
         }
@@ -402,12 +420,11 @@ impl Layer for FillLayer {
 
         // The last polygon drawn is on top
         let polygons = self.polygons.as_polygons();
-        let inside = |p: &Pick| m.x >= p.min.x && m.y >= p.min.y && m.x <= p.max.x && m.y <= p.max.y;
 
         self.picks
             .iter()
             .rev()
-            .find(|p| inside(p) && contains(polygons.rings(p.rings.clone()), m))
+            .find(|p| p.holds(&polygons, m))
             .map(|p| p.feature)
     }
 

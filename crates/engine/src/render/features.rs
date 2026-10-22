@@ -24,6 +24,7 @@ pub(crate) mod lines;
 use crate::engine::Engine;
 use crate::render::extrusions::ExtrusionLayer;
 use crate::render::gl::{self, Objects, RAMP_TEXELS as RAMP, unit};
+use crate::render::vectors::VectorLayer;
 use circles::CircleLayer;
 use fills::FillLayer;
 use glow::HasContext;
@@ -373,6 +374,18 @@ impl Features {
 
     /// Binds the textures and sets the uniforms of `FEATURES` (program in use)
     pub fn bind(&self, gl: &glow::Context, uniforms: &FeatureUniforms, zoom: f64, pixel_ratio: f64) {
+        self.bind_with(gl, uniforms, zoom, pixel_ratio, &self.layer);
+    }
+
+    /// `bind` with another layer-wide style than the features' own (a sublayer of vector tiles)
+    pub fn bind_with(
+        &self,
+        gl: &glow::Context,
+        uniforms: &FeatureUniforms,
+        zoom: f64,
+        pixel_ratio: f64,
+        layer: &LayerStyle,
+    ) {
         let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio] = &uniforms.0;
         let (lo, hi, on) = self.ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
 
@@ -390,8 +403,8 @@ impl Features {
             gl.active_texture(glow::TEXTURE0);
             gl.uniform_3_f32(range.as_ref(), lo, hi, on);
             gl.uniform_1_f32(zoom_u.as_ref(), zoom as f32);
-            gl.uniform_4_f32_slice(opacity_zooms.as_ref(), &self.layer.opacity[0]);
-            gl.uniform_4_f32_slice(opacity_values.as_ref(), &self.layer.opacity[1]);
+            gl.uniform_4_f32_slice(opacity_zooms.as_ref(), &layer.opacity[0]);
+            gl.uniform_4_f32_slice(opacity_values.as_ref(), &layer.opacity[1]);
             gl.uniform_1_f32(ratio.as_ref(), pixel_ratio as f32);
         }
     }
@@ -444,7 +457,7 @@ fn default_style(count: usize) -> Vec<f32> {
 
 impl Engine {
     /// Runs `f` on the feature textures of a line, circle or fill layer, or of the batch `key` of an extrusion layer
-    /// (all its batches without a key)
+    /// or of the tile `key` of a vector tile layer (all its batches or tiles without a key)
     fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &glow::Context)) {
         if let Some((l, gl)) = self.layer_mut::<LineLayer>(id) {
             f(&mut l.features, gl);
@@ -456,13 +469,18 @@ impl Engine {
             for features in l.features(key) {
                 f(features, gl);
             }
+        } else if let Some((l, gl)) = self.layer_mut::<VectorLayer>(id) {
+            for features in l.features(key) {
+                f(features, gl);
+            }
         }
     }
 }
 
 #[wasm_bindgen]
 impl Engine {
-    /// Style of the features of a line, circle, fill or extrusion layer (batch `key` of the latter): 32 floats per
+    /// Style of the features of a line, circle, fill, extrusion or vector tile layer (batch or tile `key` of the last
+    /// two): 32 floats per
     /// feature, its color (RGBA 0-1), its second color (a circle's stroke), then two sizes as zoom stops (four zooms,
     /// four values each): a line's width; a circle's radius and stroke width, CSS pixels; a block's height and base
     /// height, metres

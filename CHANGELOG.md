@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectorTiles().vectors()`: the fills and lines of a MapLibre style drawn as geometry on the globe and the relief,
+  tile by tile (cut in the basemap workers, `vectors` job), rather than into raster images: sharp at any zoom and
+  pitch, in the style's order with each layer's zoom range, dashes, widths following the zoom, restyled without
+  cutting the tiles again (`setPaintProperty`, `setLayoutProperty`), picked by feature with its style layer
+  (`VectorLayer`). The example Vector basemaps draws the water so, in TypeScript and React. About 12 KB gzipped more
+  for the engine.
 - The swipe's `other` layers, shown on the other side of the line only (`setSwipe({ layers, other })`, `<SwipeOther>`
   in React): two meshes of the same place, each on its side, never drawn over each other. The example Swipe on a mesh
   (Strasbourg's photomeshes of 2018 and 2022), in TypeScript and React.

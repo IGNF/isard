@@ -76,6 +76,31 @@ plan.extrusions<{ hauteur?: number }>({
 
 See [Globe IGN](../examples/globe-ign).
 
+The fills and lines of the style can also be drawn as geometry rather than images: `vectors()` has the workers cut
+the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the relief, in
+the style's order, each style layer over its zoom range. They stay sharp at any zoom and pitch, are restyled without
+cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
+properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
+follow the view, coarser far away in a tilted view, those leaving it kept until their replacements are there.
+
+```ts
+const tiles = map.vectorTiles();
+const water = tiles.vectors({ layers: (l) => l['source-layer'] === 'water' || l['source-layer'] === 'waterway' });
+
+await water.ready; // the style loaded, its layers drawn known (`water.layers`)
+water.setPaintProperty('water', 'fill-color', '#2f7fc4');
+water.setLayoutProperty('waterway', 'visibility', 'none');
+
+map.on('click', ({ point }) => {
+  const feature = map.pickFeature(point, { layers: [water] })?.feature; // with `layer`, `sourceLayer`
+});
+```
+
+Fill patterns, fill outlines and circles are left out (`raster()` draws them; the labels stay `labels()`'s), lines
+have round caps and joins, extrusions are drawn flat (`extrusions()` raises them), and a tile's colors and filters are
+those of its own level (its widths follow the zoom between its levels). `raster()` stays the lighter path, for heavy
+styles and small devices.
+
 A source of a PMTiles archive is named as MapLibre's PMTiles protocol does: `url: 'pmtiles://https://…/a.pmtiles'`
 (or `tiles: ['pmtiles://…/{z}/{x}/{y}']`), its deepest level from the archive's header; its tiles are read by range
 requests in the workers ([PMTiles](../layers/rasters#pmtiles)). `basicStyle(source, layers)` writes a plain style

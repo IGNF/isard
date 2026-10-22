@@ -51,7 +51,7 @@ const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
 /// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
-const TILE_PX: f64 = 362.0;
+pub(crate) const TILE_PX: f64 = 362.0;
 /// Levels searched below a missing tile for stand-ins
 const DESCENDANT_LEVELS: u8 = 3;
 /// After its last retry, a tile that kept failing is asked again after this delay (ms), doubled at each new failure

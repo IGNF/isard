@@ -17,6 +17,7 @@ import type { Feature, Size } from '../layers/features.ts';
 import { type LoadedSprite, loadSprites, readPixels } from '../layers/icons.ts';
 import type { Layer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
+import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
 import type { RasterOptions } from '../types.ts';
 import type { Anchor } from '../ui/overlay.ts';
@@ -37,6 +38,8 @@ import { pmtiles, pmtilesUrl } from './pmtiles.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
 import type { PngEncoding } from './terrain.ts';
 import {
+  evaluate,
+  isExpression,
   isStyle,
   type Json,
   type LabelCandidate,
@@ -586,10 +589,10 @@ export class VectorTiles {
     return this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal);
   }
 
-  /** Sends a renderer of these layers to every worker; returns its key */
-  private async renderer(select: (layer: StyleLayer) => boolean, extra: StyleLayer[]) {
+  /** Sends a renderer of these layers to every worker (again under `again`, restyled); returns its key */
+  private async renderer(select: (layer: StyleLayer) => boolean, extra: StyleLayer[], again?: string) {
     const { style, tiles, maxzoom, rasters } = await this.ready;
-    const key = rendererKey(this.namespace, this.keys++);
+    const key = again ?? rendererKey(this.namespace, this.keys++);
     const layers = [...style.layers.filter(select), ...extra];
     const patterns = layers.some((l) => l.paint?.['fill-pattern'] !== undefined);
     // The images are downloaded once, copied to each worker
@@ -597,9 +600,9 @@ export class VectorTiles {
 
     if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
     this.pool.broadcast({ type: 'init', key, tiles, maxzoom, layers, rasters, ...(sprites.length ? { sprites } : {}) });
-    this.renderers.push(key);
+    if (!again) this.renderers.push(key);
 
-    return { key, maxzoom };
+    return { key, maxzoom, layers };
   }
 
   /**
@@ -734,6 +737,148 @@ export class VectorTiles {
     refresh();
 
     return extrusions;
+  }
+
+  /**
+   * A layer drawing the style's fills and lines (or those `layers` keeps; backgrounds and extrusions flat, as fills) as
+   * geometry instead of images: the workers cut the vector tiles in view into polygons and lines, which the engine
+   * draws on the globe and the relief, in the style's order, each style layer over its zoom range. Sharp at any zoom
+   * and pitch, picked by feature (`pick` gives its properties and style layer), restyled without cutting the tiles
+   * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, coarser far away in a tilted view, and
+   * those leaving it stay until the ones replacing them are there. Fill patterns, fill outlines and circles are left
+   * out (the raster path draws them) and lines have round caps and joins; `raster` stays the lighter path for heavy
+   * styles and small devices.
+   */
+  vectors(options: { layers?: (layer: StyleLayer) => boolean; before?: Layer } = {}): VectorLayer {
+    const { layers = () => true, before } = options;
+    const vector = this.map.addVectorLayer(before);
+    let renderer = this.renderer((l) => vectorKind(l) !== undefined && layers(l), []);
+    /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */
+    let own: StyleLayer[] | undefined;
+
+    renderer.catch(() => undefined);
+    this.layers.push(vector);
+
+    const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
+      const zoom = this.map.getCamera().zoom;
+
+      return list.map((l) => ({
+        id: l.id,
+        sourceLayer: l['source-layer'],
+        kind: vectorKind(l) ?? 'fill',
+        minZoom: l.minzoom ?? 0,
+        maxZoom: l.maxzoom ?? 24,
+        visible: l.layout?.visibility !== 'none',
+        dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
+      }));
+    };
+
+    /** The tiles held or asked for, by `z/x/y` */
+    const held = new Map<string, AbortController>();
+    const ask = (key: string, [z, x, y]: number[], styles: boolean, priority: Priority, signal?: AbortSignal) => {
+      const work: BasemapWork = { type: 'vectors', key, z: z ?? 0, x: x ?? 0, y: y ?? 0, priority };
+
+      return this.request(z ?? 0, x ?? 0, y ?? 0, styles ? { ...work, styles } : work, signal);
+    };
+    const update = async () => {
+      if (this.destroyed) return;
+
+      const { key, maxzoom, layers: list } = await renderer;
+
+      vector.setSublayers(sublayers(own ?? list));
+
+      const view = this.map.engine.vectorTilesInView(0, maxzoom);
+      const wanted: number[][] = [];
+
+      for (let i = 0; i + 2 < view.length; i += 3) wanted.push([...view.subarray(i, i + 3)]);
+
+      const keys = new Set(wanted.map((t) => t.join('/')));
+      const loads = wanted.flatMap((t, index) => {
+        const k = t.join('/');
+
+        if (held.has(k)) return [];
+
+        const controller = new AbortController();
+
+        held.set(k, controller);
+
+        return [
+          ask(key, t, false, index < 4 ? 'high' : 'auto', controller.signal).then(
+            (r) => {
+              if (!controller.signal.aborted && 'vectors' in r) vector.setTile(k, r.vectors);
+            },
+            () => {
+              // A failure is asked for again on the next update
+              if (held.get(k) === controller) held.delete(k);
+            },
+          ),
+        ];
+      });
+      // Out of view: those still asked for go at once, those drawn once their replacements are there (no hole)
+      const drop = (drawn: boolean) => {
+        [...held].forEach(([k, controller]) => {
+          if (keys.has(k) || vector.tileKeys.includes(k) !== drawn) return;
+          controller.abort();
+          held.delete(k);
+          vector.removeTile(k);
+        });
+      };
+
+      drop(false);
+      await Promise.all(loads);
+      if (!this.destroyed) drop(true);
+    };
+    const refresh = () => {
+      update().catch(() => undefined);
+    };
+    /** The style layers changed: the workers' copy, then the styles of the tiles held */
+    const restyle = async (list: StyleLayer[]) => {
+      own = list;
+      renderer = renderer.then(({ key }) => this.renderer(() => false, list, key));
+
+      const { key } = await renderer;
+
+      vector.setSublayers(sublayers(list));
+      await Promise.all(
+        vector.tileKeys.map(async (k) => {
+          const r = await ask(key, k.split('/').map(Number), true, 'auto').catch(() => undefined);
+
+          if (r && 'styles' in r) vector.setTileStyles(k, r.styles);
+        }),
+      );
+    };
+
+    vector.restyle = (id, group, name, value) => {
+      renderer
+        .then(({ layers: list }) => {
+          const next = (own ?? list).map((l) => (l.id === id ? { ...l, [group]: { ...l[group], [name]: value } } : l));
+
+          // Visibility and dashes are the engine's: the tiles stay as they are
+          if ((group === 'layout' && name === 'visibility') || name === 'line-dasharray') {
+            own = next;
+            vector.setSublayers(sublayers(next));
+
+            return undefined;
+          }
+
+          return restyle(next);
+        })
+        .catch(() => undefined);
+    };
+    vector.styled = renderer.then(({ layers: list }) => {
+      if (!this.destroyed) vector.setSublayers(sublayers(own ?? list));
+    });
+    // Reported by the style's `ready`
+    vector.styled.catch(() => undefined);
+    this.cleanup.push(this.map.on('moveend', refresh), () => {
+      held.forEach((controller) => {
+        controller.abort();
+      });
+      held.clear();
+    });
+    refresh();
+
+    return vector;
   }
 
   /**
@@ -957,6 +1102,27 @@ export class VectorTiles {
     this.renderers.length = 0;
   }
 }
+
+/** The kind of geometry a style layer is drawn with as vectors (backgrounds and extrusions flat, as fills); undefined
+ * for the others (symbols, circles, rasters) */
+const vectorKind = (layer: StyleLayer): 'fill' | 'line' | undefined => {
+  if (layer.type === 'line') return 'line';
+
+  return layer.type === 'fill' || layer.type === 'fill-extrusion' || layer.type === 'background' ? 'fill' : undefined;
+};
+
+/**
+ * A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the
+ * canvas's `setLineDash`; past four, the first four), zeros for a solid line
+ */
+export const dashes = (value: Json | undefined, zoom: number): [number, number, number, number] => {
+  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const list = Array.isArray(v) ? v.map(Number).filter((d) => Number.isFinite(d) && d >= 0) : [];
+  const even = list.length % 2 === 1 ? [...list, ...list] : list;
+  const [a = 0, b = 0, c = 0, d = 0] = even.length >= 2 && even.some((x) => x > 0) ? even : [];
+
+  return [a, b, c, d];
+};
 
 /** Colors of the layers of `basicStyle`, in turn */
 const BASIC_COLORS = ['#2f6fd1', '#d1495b', '#2a9d8f', '#e9a03b', '#7b5ea7', '#5c7a29', '#c8553d', '#3d8eb9'];

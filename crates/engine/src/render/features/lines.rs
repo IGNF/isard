@@ -20,8 +20,11 @@ use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
 
-const VERTEX: &str = r"
+/// The vertex shader of a line program (after `LINE` and the feature styles): also the vector tiles' lines
+pub(crate) const VERTEX: &str = r"
 uniform float u_slop;
+// Added to the picking ids: the features of the batches before (0 for a line layer)
+uniform uint u_pick_base;
 // Per line: its feature and its length (Mercator)
 uniform highp sampler2D u_lines;
 layout(location = 2) in uint a_line;
@@ -53,11 +56,13 @@ void main() {
   v_across = v.side * v.half_width;
   v_half = width;
   v_dash = mix(a_fractions.x, a_fractions.y, v.t) * line.y * u_world * u_pixel_ratio / max(width, 1e-3);
-  v_id = f + 1u;
+  v_id = u_pick_base + f + 1u;
 }";
 
-const FRAGMENT: &str = r"
-uniform vec2 u_dash;
+/// The fragment shader of a line program: also the vector tiles' lines
+pub(crate) const FRAGMENT: &str = r"
+// Dash, gap, dash, gap (line widths): the second pair only when its dash is over 0
+uniform vec4 u_dash;
 uniform float u_layer;
 uniform bool u_pick;
 flat in vec4 v_color;
@@ -75,10 +80,15 @@ void main() {
   float d = length(vec2(along, v_across));
   float alpha = clamp(v_half * 0.5 - d + 0.5, 0.0, 1.0);
   if (u_dash.x > 0.0) {
-    float period = u_dash.x + u_dash.y;
+    float period = u_dash.x + u_dash.y + u_dash.z + u_dash.w;
     float p = mod(v_dash, period);
     float w = max(fwidth(v_dash), 1e-4);
-    alpha *= smoothstep(-w, w, u_dash.x - p) * smoothstep(-w, w, p);
+    float on = smoothstep(-w, w, u_dash.x - p) * smoothstep(-w, w, p);
+    if (u_dash.z > 0.0) {
+      float q = p - u_dash.x - u_dash.y;
+      on = max(on, smoothstep(-w, w, u_dash.z - q) * smoothstep(-w, w, q));
+    }
+    alpha *= on;
   }
   if (alpha <= 0.0) discard;
   if (u_pick) {
@@ -90,12 +100,20 @@ void main() {
 }";
 
 /// Uniforms of the pass, by name (besides `Overlay`'s)
-const UNIFORMS: [&str; 6] = ["u_segments", "u_lines", "u_dash", "u_layer", "u_pick", "u_slop"];
+pub(crate) const UNIFORMS: [&str; 7] = [
+    "u_segments",
+    "u_lines",
+    "u_dash",
+    "u_layer",
+    "u_pick",
+    "u_slop",
+    "u_pick_base",
+];
 
 /// Extra width in the picking pass, device pixels
-const PICK_SLOP: f32 = 8.0;
+pub(crate) const PICK_SLOP: f32 = 8.0;
 /// Texture unit of the line table
-const LINES_UNIT: u32 = unit::OWN[0];
+pub(crate) const LINES_UNIT: u32 = unit::OWN[0];
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub struct Polylines<'a> {
@@ -112,6 +130,15 @@ pub struct Polylines<'a> {
 /// the page, whatever their lengths and values
 fn build(geometry: &Polylines) -> (pieces::Pieces, Vec<f32>, DVec2) {
     let points = overlay::points(geometry.points);
+    let origin = overlay::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
+    let (built, table) = build_at(geometry, &points, origin);
+
+    (built, table, origin)
+}
+
+/// `build` around a given origin, the points already read (`overlay::points` of `geometry.points`): the lines of a
+/// vector tile, built style layer by style layer around the tile's center
+pub(crate) fn build_at(geometry: &Polylines, points: &[DVec2], origin: DVec2) -> (pieces::Pieces, Vec<f32>) {
     let count = geometry.start.len().saturating_sub(1).min(geometry.feature.len());
     let mut nodes = Vec::with_capacity(count * 2);
     let mut edges = Vec::with_capacity(count * 2);
@@ -137,14 +164,13 @@ fn build(geometry: &Polylines) -> (pieces::Pieces, Vec<f32>, DVec2) {
         table.extend([geometry.feature[l] as f32, length as f32]);
     }
 
-    let origin = overlay::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
     let lines = Lines {
         // No line: no entry either (`start` may be empty)
         start: geometry.start.get(..=count).unwrap_or_default(),
-        points: &points,
+        points,
     };
 
-    (pieces::build(&nodes, &edges, Some(&lines), origin), table, origin)
+    (pieces::build(&nodes, &edges, Some(&lines), origin), table)
 }
 
 /// A line layer: its polylines cut into pieces sorted by grid square, one instanced quad each, and the table of their
@@ -152,10 +178,10 @@ fn build(geometry: &Polylines) -> (pieces::Pieces, Vec<f32>, DVec2) {
 pub struct LineLayer {
     /// Per-feature style (color, width stops, values) and visibility
     pub features: Features,
-    /// Dash and gap lengths, in line widths; 0: solid
-    pub dash: [f32; 2],
+    /// Dash and gap lengths, in line widths, then a second pair (0, 0 without); 0: solid
+    pub dash: [f32; 4],
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 6],
+    uniforms: [Option<glow::UniformLocation>; 7],
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
@@ -203,7 +229,7 @@ impl LineLayer {
 
         let mut layer = Self {
             features,
-            dash: [0.0, 0.0],
+            dash: [0.0; 4],
             overlay,
             uniforms,
             feature_uniforms: FeatureUniforms::new(gl, program),
@@ -266,7 +292,7 @@ impl LineLayer {
             relief,
             ..
         } = frame;
-        let [segments, _, dash, layer, pick_u, slop] = &self.uniforms;
+        let [segments, _, dash, layer, pick_u, slop, pick_base] = &self.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
 
         self.overlay.begin(frame, self.origin, LINE_DEPTH_BIAS, &self.drape);
@@ -274,7 +300,8 @@ impl LineLayer {
         // SAFETY: draw with objects owned by this layer
         unsafe {
             gl.uniform_1_i32(segments.as_ref(), parts);
-            gl.uniform_2_f32(dash.as_ref(), self.dash[0], self.dash[1]);
+            gl.uniform_4_f32_slice(dash.as_ref(), &self.dash);
+            gl.uniform_1_u32(pick_base.as_ref(), 0);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { PICK_SLOP } else { 0.0 });
@@ -408,7 +435,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setLineDash)]
     pub fn set_line_dash(&mut self, id: u32, dash: f32, gap: f32) {
         if let Some((layer, _)) = self.layer_mut::<LineLayer>(id) {
-            layer.dash = [dash.max(0.0), gap.max(0.0)];
+            layer.dash = [dash.max(0.0), gap.max(0.0), 0.0, 0.0];
         }
     }
 }

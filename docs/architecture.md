@@ -28,8 +28,8 @@ It ships as three WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
-| `isard_core_bg.wasm` | ~245 KB | first, by every map: the engine without 3D Tiles |
-| `isard_bg.wasm` | ~415 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
+| `isard_core_bg.wasm` | ~258 KB | first, by every map: the engine without 3D Tiles |
+| `isard_bg.wasm` | ~430 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
