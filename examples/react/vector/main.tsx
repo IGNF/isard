@@ -96,7 +96,8 @@ const Rivers = ({ shown, geometry }: { shown: boolean; geometry: boolean }) => {
 const App = () => {
   const [style, setStyle] = useState<Style>('positron');
   const [rivers, setRivers] = useState(true);
-  const [geometry, setGeometry] = useState(false);
+  // Opened at `#geometry`: the rivers as geometry from the start
+  const [geometry, setGeometry] = useState(() => location.hash === '#geometry');
 
   return (
     <>

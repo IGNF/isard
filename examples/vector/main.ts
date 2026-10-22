@@ -46,7 +46,6 @@ const rivers = tiles.raster({
 // The same rivers as geometry: the style's water layers, recolored at run time
 const water = tiles.vectors({ layers: (layer) => ['water', 'waterway'].includes(layer['source-layer'] ?? '') });
 
-water.setVisible(false);
 water.ready.then(() => {
   water.layers.forEach((layer) => {
     water.setPaintProperty(layer.id, layer.kind === 'fill' ? 'fill-color' : 'line-color', '#2f7fc4');
@@ -62,6 +61,9 @@ const show = () => {
 
 shown.onchange = show;
 geometry.onchange = show;
+// Opened at `#geometry`: the rivers as geometry from the start (the visual tests' view of `vectors()`)
+geometry.checked = location.hash === '#geometry';
+show();
 
 // A river or a lake picked: its name and its style layer
 const popup = new Popup();
