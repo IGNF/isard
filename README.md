@@ -157,16 +157,8 @@ More in [Develop and release](https://graffkevin.github.io/isard/guide/develop).
 
 ## Roadmap
 
-- Flood maps over the relief (water depth as a ground shader) as a full example.
-- Text along curved lines, and repeated along long ones.
-- Labels fading in and out instead of popping.
-- Vector tiles drawn as vectors on the globe, as Mapbox GL and MapLibre do (their lines, fills and extrusions
-  tessellated and drawn in 3D, sharp at any zoom and pitch), instead of rasterized into tiles draped over it (the
-  way iTowns does too); the raster path kept as a fallback. Standards: the Mapbox Vector Tile specification, the
-  MapLibre style specification, OGC API - Tiles.
-- Several projections on the globe: tile grids other than Web Mercator taken as they are (EPSG:4326, Lambert-93,
-  the polar ones, the poles included) rather than reprojected into Web Mercator first, and flat views in another
-  projection than Web Mercator. Standards: OGC Two Dimensional Tile Matrix Set (17-083r4), OGC API - Tiles, WMTS.
+Vector tiles drawn as vectors on the globe, several projections on the globe, and smaller items: see
+[the roadmap](docs/guide/roadmap.md) (Guide › Roadmap in the documentation).
 
 ## Licence
 

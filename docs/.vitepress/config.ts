@@ -97,6 +97,7 @@ export default defineConfig({
             { text: 'The viewer', link: '/guide/viewer' },
             { text: 'QGIS plugin', link: '/guide/qgis' },
             { text: 'Develop and release', link: '/guide/develop' },
+            { text: 'Roadmap', link: '/guide/roadmap' },
           ],
         },
       ],
