@@ -9,6 +9,7 @@ import { withHeaders } from './engine/requests.ts';
 import type { ExtrusionOptions } from './layers/extrusions.ts';
 import type { FeatureCollection, Properties } from './layers/features.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from './types.ts';
+import { isRecord } from './util/guards.ts';
 
 /** Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features */
 export const IGN_ATTRIBUTION =
@@ -206,4 +207,44 @@ export const bdtopoBuildings = async (
   const data = await geoplateformeWfs<BdTopoBuilding>('BDTOPO_V3:batiment', box, signal ? { signal } : {});
 
   return { data, height: (p) => p.hauteur ?? defaultHeight, color: '#e4e1d8', ...style };
+};
+
+/** A place the Géoplateforme's geocoding found: its label, position and kind */
+export interface GeocodedPlace {
+  /** The full label (`10 Rue de Rivoli, 75004 Paris`) */
+  label: string;
+  lonLat: [lon: number, lat: number];
+  /** `'address'` (a street address) or `'place'` (a place name: a town, a monument, a summit) */
+  kind: 'address' | 'place';
+}
+
+const GEOCODING_URL = 'https://data.geopf.fr/geocodage/completion';
+
+/** One result of the completion service: what is read of it, checked (JSON from elsewhere) */
+const isCompletion = (value: unknown): value is { fulltext: string; x: number; y: number; kind?: unknown } =>
+  isRecord(value) && typeof value.fulltext === 'string' && Number.isFinite(value.x) && Number.isFinite(value.y);
+
+/**
+ * Places of France matching `text` as it is typed, from the Géoplateforme's completion service (addresses and place
+ * names, no key), the best first; an empty list for a text under 3 characters
+ */
+export const geoplateformeGeocode = async (
+  text: string,
+  options: { count?: number; signal?: AbortSignal } = {},
+): Promise<GeocodedPlace[]> => {
+  if (text.trim().length < 3) return [];
+
+  const url = `${GEOCODING_URL}?text=${encodeURIComponent(text)}&type=StreetAddress,PositionOfInterest&maximumResponses=${options.count ?? 10}`;
+  const response = await fetch(url, withHeaders(url, options.signal ? { signal: options.signal } : {}));
+
+  if (!response.ok) throw new Error(`isard: geocoding: ${response.status}`);
+
+  const json: unknown = await response.json();
+  const results = isRecord(json) && Array.isArray(json.results) ? json.results : [];
+
+  return results.filter(isCompletion).map((r) => ({
+    label: r.fulltext,
+    lonLat: [r.x, r.y],
+    kind: r.kind === 'StreetAddress' || r.kind === 'housenumber' || r.kind === 'street' ? 'address' : 'place',
+  }));
 };

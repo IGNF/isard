@@ -49,6 +49,23 @@ const CSS = `
 .isard-ctrl-group button.active { background: var(--isard-ctrl-active); color: var(--isard-ctrl-active-fg); }
 .isard-ctrl-group button svg { display: block; margin: auto; pointer-events: none; }
 .isard-ctrl-compass svg { transition: transform 0.05s; }
+.isard-ctrl-scale {
+  box-sizing: border-box; padding: 0 5px; border: 2px solid var(--isard-ctrl-fg); border-top: 0;
+  background: var(--isard-attrib-bg); color: var(--isard-ctrl-fg); font: 11px/1.4 system-ui, sans-serif; white-space: nowrap;
+}
+.isard-ctrl-search { position: relative; width: 260px; }
+.isard-ctrl-search input {
+  box-sizing: border-box; width: 100%; padding: 6px 10px; border: 0; border-radius: 4px; outline: none;
+  background: var(--isard-ctrl-bg); color: var(--isard-ctrl-fg); box-shadow: var(--isard-ctrl-shadow); font: 13px system-ui, sans-serif;
+}
+.isard-ctrl-search input:focus-visible { box-shadow: 0 0 0 2px var(--isard-focus); }
+.isard-ctrl-search ul {
+  position: absolute; left: 0; right: 0; margin: 4px 0 0; padding: 4px 0; list-style: none; border-radius: 4px;
+  background: var(--isard-ctrl-bg); color: var(--isard-ctrl-fg); box-shadow: var(--isard-ctrl-shadow); font: 13px system-ui, sans-serif;
+}
+.isard-ctrl-search li { padding: 5px 10px; cursor: pointer; }
+.isard-ctrl-search li:hover, .isard-ctrl-search li[aria-selected="true"] { background: var(--isard-ctrl-hover); }
+.isard-ctrl-minimap { overflow: hidden; cursor: pointer; border-radius: 4px; box-shadow: var(--isard-ctrl-shadow); background: var(--isard-ctrl-bg); }
 .isard-marker { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }
 .isard-marker-draggable { cursor: grab; touch-action: none; }
 .isard-marker-dragging { cursor: grabbing; }

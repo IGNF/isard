@@ -13,7 +13,7 @@ declarations.
 | `isard/vite` | the Vite plugin serving the engines and workers ([with a bundler](./guide/getting-started#with-a-bundler)) |
 | `isard/formats` | `parseKml`, `parseGpx`, `parseTopoJson` |
 | `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, the `Crs` and `TileGrid` types |
-| `isard/geoplateforme` | `geoplateformeWmts`, `geoplateformeWms`, `geoplateformeWfs`, `lambert93Grid`, `IGN_ATTRIBUTION` |
+| `isard/geoplateforme` | `geoplateformeWmts`, `geoplateformeWms`, `geoplateformeWfs`, `geoplateformeGeocode`, `lambert93Grid`, `IGN_ATTRIBUTION` |
 
 The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` are also exported by `isard` itself.
 
@@ -127,7 +127,7 @@ configuration](./layers/#from-a-configuration)).
 | `new Marker({ element, anchor, offset, draggable, height, className })` | `setLonLat`, `setHeight(height, base)`, `addTo`, `remove`, `setPopup`, `on('drag')`; a raised marker has a stem down to what it stands on |
 | `new Panel({ element, width, heading, pitch, height })` | an element standing in 3D at a position (a video, a page), metres wide: `setLonLat`, `setPlacement`, `addTo`, `remove` ([3D panels](./guide/overlays#panels)) |
 | `new Popup({ closeButton, closeOnClick, maxWidth, anchor, offset })` | `setLonLat`, `setHTML`, `setText`, `setDOMContent`, `addTo` |
-| `addControl(control, position)`, `removeControl(control)` | `NavigationControl`, `AttributionControl`, or yours |
+| `addControl(control, position)`, `removeControl(control)` | `NavigationControl`, `ScaleControl`, `SearchControl`, `MinimapControl`, `AttributionControl`, or yours |
 | `getContainer()`, `getCanvas()`, `destroy()` | |
 
 ## Data and helpers

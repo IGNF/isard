@@ -9,6 +9,7 @@ Mars's come from NASA, no key needed.
 | | |
 |---|---|
 | [The globe](./globe) | turning in its atmosphere, a flight to a click |
+| [Globe IGN](./globe-ign) | orthophotos, relief, PLAN IGN's vector tiles and labels, buildings; scale, minimap, search |
 | [A map](./basic) | the vector basemap, controls, a draggable marker and its popup |
 | [Travel times on hover](./network) | a network recolored at every move |
 | [GeoJSON layers](./geojson) | fills by value, outlines, labels, picking |

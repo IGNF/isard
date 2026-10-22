@@ -19,6 +19,7 @@ const { version } = JSON.parse(readFileSync(new URL('../../packages/isard/packag
 
 const examples = [
   ['The globe', 'globe'],
+  ['Globe IGN', 'globe-ign'],
   ['A map', 'basic'],
   ['Travel times on hover', 'network'],
   ['GeoJSON layers', 'geojson'],

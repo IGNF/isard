@@ -52,6 +52,8 @@ export {
   type BdTopoBuilding,
   batiments3d,
   bdtopoBuildings,
+  type GeocodedPlace,
+  geoplateformeGeocode,
   geoplateformeWfs,
   geoplateformeWms,
   geoplateformeWmts,
@@ -148,6 +150,7 @@ export {
   NavigationControl,
   type NavigationOptions,
 } from './ui/controls.ts';
+export { MinimapControl, type MinimapOptions } from './ui/minimap.ts';
 export {
   type Anchor,
   Marker,
@@ -160,6 +163,8 @@ export {
   type PopupEvents,
   type PopupOptions,
 } from './ui/overlay.ts';
+export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
+export { SearchControl, type SearchOptions } from './ui/search.ts';
 export type {
   Camera,
   NetworkStats,

@@ -93,6 +93,17 @@ latitudes, up to `count` (5000 by default): buildings, roads (`BDTOPO_V3:troncon
 `attributionControl: { customAttribution: IGN_ATTRIBUTION }` when no IGN basemap shows. With `srsName: 'EPSG:2154'`
 they come in Lambert-93 (the box stays in degrees), the collection naming its CRS: the layers reproject it.
 
+## Geocoding
+
+```ts
+const places = await geoplateformeGeocode('place de la cathédrale strasbourg');
+map.flyTo({ center: places[0].lonLat, zoom: 17 });
+```
+
+`geoplateformeGeocode(text, { count, signal })` gives the places of France matching a text as it is typed (the
+Géoplateforme's completion service, addresses and place names, no key): their label, position and kind (`'address'`
+or `'place'`). The `SearchControl` uses it by default.
+
 ## LiDAR HD
 
 ```ts

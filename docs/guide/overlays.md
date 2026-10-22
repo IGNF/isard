@@ -56,7 +56,21 @@ import { NavigationControl } from 'isard';
 map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
 ```
 
-A control is any object with `onAdd(map)` returning an element and `onRemove(map)`. Controls stack from their corner
+Built in, besides the navigation and the attribution:
+
+| Control | |
+|---|---|
+| `new ScaleControl({ maxWidth })` | a bar of a round length (1, 2 or 5 times a power of ten) at the centre of the map, hidden where the centre sees no ground |
+| `new SearchControl({ geocode, onSelect, placeholder, maxResults })` | a search box: places suggested as the user types (the Géoplateforme's geocoding by default, `geoplateformeGeocode`, or your `geocode`), the map flying to the one picked; arrows, Enter and Escape in the list |
+| `new MinimapControl({ basemap, zoomOffset, size, color })` | a flat map in the corner, a few levels out, following the map and outlining its view; a click takes the map there |
+
+```ts
+map.addControl(new SearchControl(), 'top-right');
+map.addControl(new ScaleControl(), 'bottom-left');
+map.addControl(new MinimapControl(), 'bottom-right');
+```
+
+See [Globe IGN](../examples/globe-ign). A control is any object with `onAdd(map)` returning an element and `onRemove(map)`. Controls stack from their corner
 inward; the attribution is added by the map, with the credits of the basemap, hillshade and relief in use
 (`attributionControl: false` to remove it, or `{ compact, customAttribution }`).
 

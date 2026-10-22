@@ -10,6 +10,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The swipe's `other` layers, shown on the other side of the line only (`setSwipe({ layers, other })`, `<SwipeOther>`
   in React): two meshes of the same place, each on its side, never drawn over each other. The example Swipe on a mesh
   (Strasbourg's photomeshes of 2018 and 2022), in TypeScript and React.
+- Controls: `ScaleControl`, `SearchControl` (the Géoplateforme's geocoding by default, `geoplateformeGeocode`) and
+  `MinimapControl`; the example Globe IGN (orthophotos, relief, PLAN IGN's vector tiles and labels over them, BD TOPO
+  buildings, the four controls), in TypeScript and React.
 - 3D Tiles in the legacy `CESIUM_RTC` glTF extension (ContextCapture's exports), its center applied as `RTC_CENTER`.
 
 ### Fixed

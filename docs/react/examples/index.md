@@ -8,6 +8,7 @@ The examples written with [`isard/react`](../): each one shows the same map as i
 |---|---|
 | [Stops on a line](./stops) | a line through stops added by clicks, markers with their popups of JSX |
 | [The globe](./globe) | turning in its atmosphere, a flight to a click |
+| [Globe IGN](./globe-ign) | orthophotos, relief, PLAN IGN's vector tiles and labels, buildings; scale, minimap, search |
 | [A map](./basic) | the vector basemap, controls, a draggable marker and its popup |
 | [Travel times on hover](./network) | a network recolored at every move |
 | [GeoJSON layers](./geojson) | fills by value, outlines, labels, picking |
