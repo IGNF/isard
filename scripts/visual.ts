@@ -40,6 +40,8 @@ const THRESHOLD = 0.1;
 const MAX_DIFF = 0.005;
 /** Quiet network this long (and no frame asked for) means the map is done */
 const QUIET_MS = 1500;
+/** A poll of the page answered later than this: its main thread was busy */
+const BUSY_MS = 500;
 const TIMEOUT_MS = 90_000;
 
 /**
@@ -323,16 +325,21 @@ for (const name of examples) {
   await page.goto(`${origin}${url}`, { waitUntil: 'load' });
   await page.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
 
-  // Done: no request for QUIET_MS and, unless frozen, no frame asked for during the last second
+  // Done: no request for QUIET_MS and, unless frozen, no frame asked for during the last second. A poll held up by the
+  // page's main thread (a long task: thousands of buildings extruded) is no quiet time: what the page does next (the
+  // basemap's label tiles) has not been asked for yet, so the count starts again after it
   let frames: unknown = -1;
   let still = 0;
 
   while (Date.now() - start < TIMEOUT_MS) {
     await sleep(250);
 
+    const asked = Date.now();
     const now: unknown = await page.evaluate('window.__frames');
+    const busy = Date.now() - asked > BUSY_MS;
 
-    still = now === frames ? still + 250 : 0;
+    if (busy) lastActivity = Date.now();
+    still = now === frames && !busy ? still + 250 : 0;
     frames = now;
     if (pending === 0 && Date.now() - lastActivity >= QUIET_MS && (frozen || still >= 1000)) break;
   }
