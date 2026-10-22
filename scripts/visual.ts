@@ -43,6 +43,8 @@ const QUIET_MS = 1500;
 /** A poll of the page answered later than this: its main thread was busy */
 const BUSY_MS = 500;
 const TIMEOUT_MS = 90_000;
+/** A worker job unanswered this long no longer counts as activity */
+const WORKER_JOB_MS = 10_000;
 
 /**
  * Examples whose clock is frozen: the globe turns a few degrees a second from performance.now and the rAF timestamps
@@ -287,6 +289,35 @@ const instrument = (frozen: boolean) => `(() => {
     window.__frames++;
     return raf((now) => callback(${frozen ? 't' : 'now'}));
   };
+  // The jobs sent to workers (a message with an id) until their answer (or their abort): a tile decoded in a worker
+  // asks for no request nor frame meanwhile, yet the page is not done. Jobs older than WORKER_JOB_MS are dropped, for
+  // workers that do not answer each message
+  const jobs = new Map();
+  const Native = window.Worker;
+  window.__jobs = () => {
+    const now = Date.now();
+    jobs.forEach((at, key) => {
+      if (now - at > ${WORKER_JOB_MS}) jobs.delete(key);
+    });
+
+    return jobs.size;
+  };
+  window.Worker = class extends Native {
+    constructor(...args) {
+      super(...args);
+      this.tag = Math.random();
+      this.addEventListener('message', (e) => {
+        if (e.data?.id !== undefined) jobs.delete(this.tag + ':' + e.data.id);
+      });
+    }
+    postMessage(message, transfer) {
+      const key = this.tag + ':' + message?.id;
+
+      if (message?.id !== undefined) message.type === 'abort' ? jobs.delete(key) : jobs.set(key, Date.now());
+
+      return super.postMessage(message, transfer);
+    }
+  };
   // Only the map canvas is compared: HTML panels, controls and markers use the system fonts
   document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
@@ -326,8 +357,9 @@ for (const name of examples) {
   await page.goto(`${origin}${url}`, { waitUntil: 'load' });
   await page.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
 
-  // Done: no request for QUIET_MS and, unless frozen, no frame asked for during the last second. A poll held up by the
-  // page's main thread (a long task: thousands of buildings extruded) is no quiet time: what the page does next (the
+  // Done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no frame asked for during the last
+  // second. A poll held up by the page's main thread (a long task: thousands of buildings extruded), or a tile still in
+  // a worker, is no quiet time: what the page does next (the
   // basemap's label tiles) has not been asked for yet, so the count starts again after it
   let frames: unknown = -1;
   let still = 0;
@@ -337,7 +369,8 @@ for (const name of examples) {
 
     const asked = Date.now();
     const now: unknown = await page.evaluate('window.__frames');
-    const busy = Date.now() - asked > BUSY_MS;
+    const jobs: unknown = await page.evaluate('window.__jobs()');
+    const busy = Date.now() - asked > BUSY_MS || (typeof jobs === 'number' && jobs > 0);
 
     if (busy) lastActivity = Date.now();
     still = now === frames && !busy ? still + 250 : 0;
