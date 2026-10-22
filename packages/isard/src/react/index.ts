@@ -24,4 +24,5 @@ export { Marker, type MarkerProps } from './Marker.tsx';
 export { Panel, type PanelProps } from './Panel.tsx';
 export { Popup, type PopupProps } from './Popup.tsx';
 export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
+export { VectorGeometry, type VectorGeometryProps } from './VectorGeometry.tsx';
 export { Viewshed } from './Viewshed.tsx';

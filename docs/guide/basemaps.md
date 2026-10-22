@@ -96,8 +96,8 @@ map.on('click', ({ point }) => {
 });
 ```
 
-Fill patterns, fill outlines and circles are left out (`raster()` draws them; the labels stay `labels()`'s), lines
-have round caps and joins, extrusions are drawn flat (`extrusions()` raises them), and a tile's colors and filters are
+Fill patterns, fill outlines and circles are left out (`raster()` draws them; the labels stay `labels()`'s), as are
+`line-offset`, `line-blur` and the translations (`fill-translate`, `line-translate`); lines have round caps and joins, extrusions are drawn flat (`extrusions()` raises them), and a tile's colors and filters are
 those of its own level (its widths follow the zoom between its levels). `raster()` stays the lighter path, for heavy
 styles and small devices.
 

@@ -746,17 +746,24 @@ export class VectorTiles {
    * and pitch, picked by feature (`pick` gives its properties and style layer), restyled without cutting the tiles
    * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, coarser far away in a tilted view, and
    * those leaving it stay until the ones replacing them are there. Fill patterns, fill outlines and circles are left
-   * out (the raster path draws them) and lines have round caps and joins; `raster` stays the lighter path for heavy
+   * out (the raster path draws them), as are `line-offset`, `line-blur` and the translations (`fill-translate`,
+   * `line-translate`), and lines have round caps and joins; `raster` stays the lighter path for heavy
    * styles and small devices.
    */
   vectors(options: { layers?: (layer: StyleLayer) => boolean; before?: Layer } = {}): VectorLayer {
     const { layers = () => true, before } = options;
     const vector = this.map.addVectorLayer(before);
-    let renderer = this.renderer((l) => vectorKind(l) !== undefined && layers(l), []);
-    /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */
-    let own: StyleLayer[] | undefined;
+    const state: {
+      renderer: ReturnType<VectorTiles['renderer']>;
+      /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */
+      own?: StyleLayer[];
+      /** Bumped by each update: only the last one drops the tiles out of its view */
+      update: number;
+      /** Bumped by each restyle: a tile cut under an older style is restyled once it is there */
+      style: number;
+    } = { renderer: this.renderer((l) => vectorKind(l) !== undefined && layers(l), []), update: 0, style: 0 };
 
-    renderer.catch(() => undefined);
+    state.renderer.catch(() => undefined);
     this.layers.push(vector);
 
     const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
@@ -780,18 +787,24 @@ export class VectorTiles {
 
       return this.request(z ?? 0, x ?? 0, y ?? 0, styles ? { ...work, styles } : work, signal);
     };
+    /** The styles of a tile held asked for again, the tile kept as it is */
+    const restyleTile = async (key: string, k: string) => {
+      const r = await ask(key, k.split('/').map(Number), true, 'auto').catch(() => undefined);
+
+      if (r && 'styles' in r) vector.setTileStyles(k, r.styles);
+    };
     const update = async () => {
       if (this.destroyed) return;
 
-      const { key, maxzoom, layers: list } = await renderer;
+      const generation = ++state.update;
+      const { key, maxzoom, layers: list } = await state.renderer;
 
-      vector.setSublayers(sublayers(own ?? list));
+      vector.setSublayers(sublayers(state.own ?? list));
 
       const view = this.map.engine.vectorTilesInView(0, maxzoom);
-      const wanted: number[][] = [];
-
-      for (let i = 0; i + 2 < view.length; i += 3) wanted.push([...view.subarray(i, i + 3)]);
-
+      const wanted = Array.from({ length: Math.floor(view.length / 3) }, (_, i) => [
+        ...view.subarray(i * 3, i * 3 + 3),
+      ]);
       const keys = new Set(wanted.map((t) => t.join('/')));
       const loads = wanted.flatMap((t, index) => {
         const k = t.join('/');
@@ -799,13 +812,17 @@ export class VectorTiles {
         if (held.has(k)) return [];
 
         const controller = new AbortController();
+        const style = state.style;
 
         held.set(k, controller);
 
         return [
           ask(key, t, false, index < 4 ? 'high' : 'auto', controller.signal).then(
-            (r) => {
-              if (!controller.signal.aborted && 'vectors' in r) vector.setTile(k, r.vectors);
+            async (r) => {
+              if (controller.signal.aborted || !('vectors' in r)) return;
+              vector.setTile(k, r.vectors);
+              // Cut under a style changed since: its styles asked for again
+              if (style !== state.style) await restyleTile((await state.renderer).key, k);
             },
             () => {
               // A failure is asked for again on the next update
@@ -816,8 +833,10 @@ export class VectorTiles {
       });
       // Out of view: those still asked for go at once, those drawn once their replacements are there (no hole)
       const drop = (drawn: boolean) => {
+        const shown = new Set(vector.tileKeys);
+
         [...held].forEach(([k, controller]) => {
-          if (keys.has(k) || vector.tileKeys.includes(k) !== drawn) return;
+          if (keys.has(k) || shown.has(k) !== drawn) return;
           controller.abort();
           held.delete(k);
           vector.removeTile(k);
@@ -826,36 +845,34 @@ export class VectorTiles {
 
       drop(false);
       await Promise.all(loads);
-      if (!this.destroyed) drop(true);
+      // A later update (the view moved again meanwhile) drops for its own view: these keys are no longer the view
+      if (!this.destroyed && generation === state.update) drop(true);
     };
     const refresh = () => {
       update().catch(() => undefined);
     };
     /** The style layers changed: the workers' copy, then the styles of the tiles held */
     const restyle = async (list: StyleLayer[]) => {
-      own = list;
-      renderer = renderer.then(({ key }) => this.renderer(() => false, list, key));
+      state.own = list;
+      state.style++;
+      state.renderer = state.renderer.then(({ key }) => this.renderer(() => false, list, key));
 
-      const { key } = await renderer;
+      const { key } = await state.renderer;
 
       vector.setSublayers(sublayers(list));
-      await Promise.all(
-        vector.tileKeys.map(async (k) => {
-          const r = await ask(key, k.split('/').map(Number), true, 'auto').catch(() => undefined);
-
-          if (r && 'styles' in r) vector.setTileStyles(k, r.styles);
-        }),
-      );
+      await Promise.all(vector.tileKeys.map((k) => restyleTile(key, k)));
     };
 
     vector.restyle = (id, group, name, value) => {
-      renderer
+      state.renderer
         .then(({ layers: list }) => {
-          const next = (own ?? list).map((l) => (l.id === id ? { ...l, [group]: { ...l[group], [name]: value } } : l));
+          const next = (state.own ?? list).map((l) =>
+            l.id === id ? { ...l, [group]: { ...l[group], [name]: value } } : l,
+          );
 
           // Visibility and dashes are the engine's: the tiles stay as they are
           if ((group === 'layout' && name === 'visibility') || name === 'line-dasharray') {
-            own = next;
+            state.own = next;
             vector.setSublayers(sublayers(next));
 
             return undefined;
@@ -865,8 +882,8 @@ export class VectorTiles {
         })
         .catch(() => undefined);
     };
-    vector.styled = renderer.then(({ layers: list }) => {
-      if (!this.destroyed) vector.setSublayers(sublayers(own ?? list));
+    vector.styled = state.renderer.then(({ layers: list }) => {
+      if (!this.destroyed) vector.setSublayers(sublayers(state.own ?? list));
     });
     // Reported by the style's `ready`
     vector.styled.catch(() => undefined);

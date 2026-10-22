@@ -12,6 +12,7 @@ rest of the style is still drawn into images by `raster()`, and a tile's colors 
 
 - fill patterns and outlines, circles, line caps and joins (`butt`, `square`, `miter`, `bevel`), extrusions raised
   in the tiles (as `extrusions()` does on its own layer);
+- `line-offset`, `line-blur`, `fill-translate` and `line-translate`;
 - the zoom expressions of colors and filters evaluated as the camera zooms, not once per tile level;
 - tiles of the source's deepest level cut again past it (overzoom), as the labels already are.
 

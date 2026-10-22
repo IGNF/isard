@@ -71,6 +71,22 @@ const network = useRef<NetworkLayer>(undefined);
 useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 ```
 
+## Vector tiles as geometry
+
+`<VectorGeometry>` draws the fills and lines of a MapLibre style as geometry (`vectorTiles().vectors()`, see
+[Basemaps and relief](../guide/basemaps)), among the layers of the components (`order`). Another `style` or `layers`
+function makes it anew, so keep them at the module's level or in a memo; `paint` is compared by value and only what
+changed is sent (`setPaintProperty`, the tiles not cut again), by style layer id or as a function of each style layer
+drawn; `visible` shows or hides it. The ref gives its `VectorLayer`, for `map.pickFeature`:
+
+```tsx
+const WATER = (l: StyleLayer) => l['source-layer'] === 'water' || l['source-layer'] === 'waterway';
+const BLUE = (l: VectorSublayer) => ({ [l.kind === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
+
+const water = useRef<VectorLayer>(undefined);
+<VectorGeometry ref={water} layers={WATER} paint={BLUE} visible={shown} />
+```
+
 ## Custom layers
 
 `<CustomLayer>` draws your WebGL code or a three.js scene in the map's frame and depth (see

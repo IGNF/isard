@@ -3,8 +3,9 @@
  * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the raster pool,
  * with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
  * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills and lines of a
- * tile into geometry for the engine to draw as such (`vectors`), with their style per feature. It also decodes the altitudes of PNG relief tiles and
- * draws the rasters reprojected from other grids (planned by the page), for the map's other layers.
+ * tile into geometry for the engine to draw as such (`vectors`), with their style per feature. It also decodes the
+ * altitudes of PNG relief tiles and draws the rasters reprojected from other grids (planned by the page), for the
+ * map's other layers.
  *
  * A raster tile of level z covers 256 CSS pixels at map zoom z - 1 (MapLibre's 512 px convention): it is drawn from
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
@@ -808,13 +809,13 @@ const vectors = async (
 
   const n = 2 ** z;
   const zooms = styleZooms(z, r.maxzoom);
-  const fills = {
-    points: [] as number[],
-    ringStart: [] as number[],
-    polygonStart: [] as number[],
-    feature: [] as number[],
+  const fills: Record<'points' | 'ringStart' | 'polygonStart' | 'feature', number[]> = {
+    points: [],
+    ringStart: [],
+    polygonStart: [],
+    feature: [],
   };
-  const lines = { points: [] as number[], start: [] as number[], feature: [] as number[] };
+  const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
   const fillStart: number[] = [];
   const lineStart: number[] = [];
   const styles: number[] = [];

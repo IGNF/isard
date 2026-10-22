@@ -906,8 +906,8 @@ export class GeoMap {
 
   /**
    * Vector tiles with a MapLibre style (OpenFreeMap's Positron by default): `tiles.raster(…)` draws its fills and lines
-   * (or a subset) as a raster layer, `tiles.vectors(…)` as geometry, `tiles.labels(…)` its labels. `setBasemap('osm-positron')` does both for the
-   * basemap.
+   * (or a subset) as a raster layer, `tiles.vectors(…)` as geometry, `tiles.labels(…)` its labels.
+   * `setBasemap('osm-positron')` draws the basemap with a raster layer and the labels.
    */
   vectorTiles(options: VectorTilesOptions = {}): VectorTiles {
     const tiles = new VectorTiles(this, {

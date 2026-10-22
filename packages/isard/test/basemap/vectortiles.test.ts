@@ -140,7 +140,8 @@ describe('vectors', () => {
     sublayer: new Uint16Array(count),
   });
 
-  test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
+  /** A VectorTiles on a fake map and engine, its geometry layer, its worker and what was sent to the engine */
+  const harness = () => {
     const workers: FakeWorker[] = [];
     const pool = new BasemapWorkers(1, 'worker.js', () => {
       const w = new FakeWorker();
@@ -157,15 +158,14 @@ describe('vectors', () => {
           (_, name: string) =>
           (...args: unknown[]) => {
             calls.push([name, args]);
-            if (name === 'vectorTilesInView') return view;
+            if (name === 'vectorTilesInView') return state.view;
             if (name === 'addVectorTiles') return 7;
 
             return undefined;
           },
       },
     );
-    let view = Uint32Array.of(2, 1, 1, 2, 2, 1);
-    let moveend = () => {};
+    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), moveend: () => {} };
     const map = {
       engine,
       requestRender: () => {},
@@ -174,7 +174,7 @@ describe('vectors', () => {
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
       on: (_: string, f: () => void) => {
-        moveend = f;
+        state.moveend = f;
 
         return () => {};
       },
@@ -207,6 +207,18 @@ describe('vectors', () => {
     const answer = (id: number, data: object) =>
       worker.onmessage?.call(worker as unknown as Worker, { data: { id, ...data } } as MessageEvent);
 
+    /** The view moved: these tiles (z, x, y each) in view */
+    const move = (...tiles: number[]) => {
+      state.view = Uint32Array.from(tiles);
+      state.moveend();
+    };
+
+    return { tiles, vector, flush, worker, asked, answer, calls, move };
+  };
+
+  test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
+    const { tiles, vector, flush, worker, asked, answer, calls, move } = harness();
+
     await flush();
     // The fill and line layers, in order; the line's dashes
     expect(worker.messages[0]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
@@ -229,8 +241,7 @@ describe('vectors', () => {
     expect(vector.featureAt(3)).toMatchObject({ properties: { i: 1 }, layer: 'water', geometry: null });
 
     // Zoomed in: the old tiles stay until the new one is there
-    view = Uint32Array.of(3, 2, 2);
-    moveend();
+    move(3, 2, 2);
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
     answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
@@ -263,6 +274,62 @@ describe('vectors', () => {
     await flush();
     expect(worker.messages.length).toBe(sent);
     expect(vector.layers[1]?.visible).toBe(false);
+    tiles.destroy();
+  });
+
+  test('a view left and come back to before its tiles are there: the tiles of the view come back to stay', async () => {
+    const { tiles, vector, flush, asked, answer, move } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+
+    // Away (its tile still asked for), then back at once: nothing to ask for
+    move(3, 6, 6);
+    await flush();
+    move(2, 1, 1, 2, 2, 1);
+    await flush();
+    // The update of the view left ends: it no longer drops the tiles of the view
+    answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    tiles.destroy();
+  });
+
+  test('a tile cut under the former style, there after a restyle: its styles asked for again', async () => {
+    const { tiles, vector, flush, asked, answer } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    // A paint change while the second tile is still being cut
+    vector.setPaintProperty('water', 'fill-color', '#123456');
+    await flush();
+    await flush();
+    expect(
+      asked()
+        .filter((m) => m.styles)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([[2, 1, 1]]);
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    await flush();
+    expect(
+      asked()
+        .filter((m) => m.styles)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
     tiles.destroy();
   });
 

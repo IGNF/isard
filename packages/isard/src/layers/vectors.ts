@@ -106,23 +106,25 @@ export class VectorLayer extends Layer {
   /** The feature of a picked index (no geometry: the tiles hold it cut), its properties and style layer. Tiles are
    * numbered one after the other, in the order they were first added */
   featureAt(index: number): VectorFeature | undefined {
-    let rest = index;
+    const tiles = [...this.tiles.values()].sort((a, b) => a.key - b.key);
+    // The number of the first feature of each tile
+    const firsts = tiles.map((_, i) => tiles.slice(0, i).reduce((n, t) => n + t.vectors.properties.length, 0));
+    const i = tiles.findIndex((t, k) => {
+      const first = firsts[k] ?? 0;
 
-    for (const tile of [...this.tiles.values()].sort((a, b) => a.key - b.key)) {
-      const n = tile.vectors.properties.length;
+      return index >= first && index < first + t.vectors.properties.length;
+    });
+    const tile = tiles[i];
 
-      if (rest < n) {
-        const properties = tile.vectors.properties[rest];
-        const sublayer = this.sublayers[tile.vectors.sublayer[rest] ?? -1];
+    if (!tile) return undefined;
 
-        if (properties === undefined || !sublayer) return undefined;
+    const rest = index - (firsts[i] ?? 0);
+    const properties = tile.vectors.properties[rest];
+    const sublayer = this.sublayers[tile.vectors.sublayer[rest] ?? -1];
 
-        return { type: 'Feature', properties, geometry: null, layer: sublayer.id, sourceLayer: sublayer.sourceLayer };
-      }
-      rest -= n;
-    }
+    if (properties === undefined || !sublayer) return undefined;
 
-    return undefined;
+    return { type: 'Feature', properties, geometry: null, layer: sublayer.id, sourceLayer: sublayer.sourceLayer };
   }
 
   /** Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty`: the tiles are restyled, not cut

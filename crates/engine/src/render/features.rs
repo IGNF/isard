@@ -480,10 +480,9 @@ impl Engine {
 #[wasm_bindgen]
 impl Engine {
     /// Style of the features of a line, circle, fill, extrusion or vector tile layer (batch or tile `key` of the last
-    /// two): 32 floats per
-    /// feature, its color (RGBA 0-1), its second color (a circle's stroke), then two sizes as zoom stops (four zooms,
-    /// four values each): a line's width; a circle's radius and stroke width, CSS pixels; a block's height and base
-    /// height, metres
+    /// two): 32 floats per feature, its color (RGBA 0-1), its second color (a circle's stroke), then two sizes as zoom
+    /// stops (four zooms, four values each): a line's width; a circle's radius and stroke width, CSS pixels; a block's
+    /// height and base height, metres
     #[wasm_bindgen(js_name = setFeatureStyle)]
     pub fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
         self.with_features(id, key, |features, gl| features.set_style(gl, style));
