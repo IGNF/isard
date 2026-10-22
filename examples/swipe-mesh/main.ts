@@ -19,9 +19,9 @@ const map = await GeoMap.create(element('map'), {
   tiles3d: true,
 });
 
-// Two heavy meshes drawn at once: coarser than the Lille example's. The 2018 one is ContextCapture's (its tiles in the
-// CESIUM_RTC extension), less detailed than the 2022 one
-const before = map.addTiles3d({ url: `${PHOTOMESHES}/EMS_PM2018_Upgraded/tileset.json`, maxScreenSpaceError: 16 });
+// Two heavy meshes drawn at once: the 2022 one coarser than the Lille example's. The 2018 one is ContextCapture's (its
+// tiles in the CESIUM_RTC extension): its geometric errors call for a lower threshold, for the same detail on screen
+const before = map.addTiles3d({ url: `${PHOTOMESHES}/EMS_PM2018_Upgraded/tileset.json`, maxScreenSpaceError: 4 });
 const after = map.addTiles3d({ url: `${PHOTOMESHES}/EMS_PM2022/tileset.json`, maxScreenSpaceError: 16 });
 
 const line = element('line');

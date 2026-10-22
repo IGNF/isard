@@ -35,8 +35,8 @@ const App = () => {
       >
         {position !== undefined && (
           <Swipe position={position}>
-            {/* Two heavy meshes drawn at once: coarser than the Lille example's */}
-            <Layer type="tiles3d" url={`${PHOTOMESHES}/EMS_PM2018_Upgraded/tileset.json`} maxScreenSpaceError={16} />
+            {/* ContextCapture's 2018 mesh: its geometric errors call for a lower threshold, for the same detail */}
+            <Layer type="tiles3d" url={`${PHOTOMESHES}/EMS_PM2018_Upgraded/tileset.json`} maxScreenSpaceError={4} />
             <SwipeOther>
               <Layer type="tiles3d" url={`${PHOTOMESHES}/EMS_PM2022/tileset.json`} maxScreenSpaceError={16} />
             </SwipeOther>
