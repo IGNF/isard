@@ -1,11 +1,11 @@
 /**
  * Globe IGN: the IGN's data on the globe, as iTowns' globe examples show it. The orthophotos over the relief (RGE
  * ALTI), PLAN IGN's vector tiles drawn over them without their land fills (its roads, water and lines; the buildings,
- * the relief's and the parcels' layers left out) and their labels, the BD TOPO buildings around the centre raised to
- * their height; a scale, a minimap, the navigation buttons and a search of the Géoplateforme's places.
+ * the relief's and the parcels' layers left out) and their labels, their buildings raised to their height wherever the
+ * map goes (`extrusions`, from the same vector tiles); a scale, a minimap, the navigation buttons and a search of the
+ * Géoplateforme's places.
  */
 import {
-  bdtopoBuildings,
   GeoMap,
   MinimapControl,
   NavigationControl,
@@ -33,12 +33,16 @@ const overOrtho = (layer: StyleLayer) =>
 const plan = map.vectorTiles({ style: PLAN_STYLES.standard });
 
 plan.raster({ layers: overOrtho });
+// The buildings of the same tiles (bati_surf), at their height, under the labels
+plan.extrusions<{ hauteur?: number }>({
+  height: (p) => p.hauteur ?? 0,
+  // The buildings: their surfaces without a height (cemeteries, sports grounds) left out
+  filter: (p) => (p.hauteur ?? 0) > 0,
+  color: '#e4e1d8',
+});
 plan.labels({ layers: overOrtho });
 
 map.addControl(new SearchControl(), 'top-right');
 map.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
 map.addControl(new ScaleControl(), 'bottom-left');
 map.addControl(new MinimapControl(), 'bottom-right');
-
-// The buildings around the centre, at their height (BD TOPO, the Géoplateforme's WFS)
-map.addExtrusions(await bdtopoBuildings([2.338, 48.849, 2.365, 48.864], { defaultHeight: 8 }));

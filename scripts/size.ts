@@ -67,8 +67,9 @@ const BUDGETS = {
   // 8.6 until the raster layers of a style, flat extrusions, line gaps and zoom expressions of text sizes; 9.2 until
   // the PNG relief decoded and the equirectangular rasters reprojected in the workers, about 1.3 KB; 11 until the icons
   // of the labels (their properties, icons alone along lines, the layers past the source's deepest level), 0.7 KB
-  // 11.8 until the tiles of PMTiles archives (`pmtiles://` sources: the reader, its directories cached), 1.6 KB
-  'basemap.worker.js': 13.5,
+  // 11.8 until the tiles of PMTiles archives (`pmtiles://` sources: the reader, its directories cached), 1.6 KB; 13.5
+  // until the polygons of vector tiles for extrusions (buildings), about 0.4 KB
+  'basemap.worker.js': 14,
 } as const;
 
 const root = join(import.meta.dir, '..');

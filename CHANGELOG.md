@@ -11,8 +11,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   in React): two meshes of the same place, each on its side, never drawn over each other. The example Swipe on a mesh
   (Strasbourg's photomeshes of 2018 and 2022), in TypeScript and React.
 - Controls: `ScaleControl`, `SearchControl` (the Géoplateforme's geocoding by default, `geoplateformeGeocode`) and
-  `MinimapControl`; the example Globe IGN (orthophotos, relief, PLAN IGN's vector tiles and labels over them, BD TOPO
-  buildings, the four controls), in TypeScript and React.
+  `MinimapControl`; the example Globe IGN (orthophotos, relief, PLAN IGN's vector tiles and labels over them, its buildings,
+  the four controls), in TypeScript and React.
+- `vectorTiles().extrusions()`: the buildings of vector tiles (PLAN IGN's `bati_surf`, OpenMapTiles' `building`)
+  raised by the style given, their tiles following the view (decoded in the basemap workers, handed over as typed
+  arrays); the Globe IGN example's buildings everywhere the map goes.
 - 3D Tiles in the legacy `CESIUM_RTC` glTF extension (ContextCapture's exports), its center applied as `RTC_CENTER`.
 
 ### Fixed

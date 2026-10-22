@@ -9,7 +9,7 @@
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
  */
 
-import { decode, type TileFeature, type TileLayer } from '../basemap/mvt.ts';
+import { decode, type TileFeature, type TileLayer, type Value } from '../basemap/mvt.ts';
 import { pmtilesTile } from '../basemap/pmtiles.ts';
 import { type Job, resampler } from '../basemap/resample.ts';
 import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain.ts';
@@ -47,6 +47,8 @@ export type BasemapWork =
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; priority?: Priority }
   /** `zoom`: the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
   | { type: 'labels'; key: string; z: number; x: number; y: number; zoom?: number; priority?: Priority }
+  /** The polygons of the renderer's layers (buildings), for extrusions */
+  | { type: 'polygons'; key: string; z: number; x: number; y: number; priority?: Priority }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
   | { type: 'reproject'; job: Job; cached: number };
 
@@ -77,7 +79,19 @@ export type BasemapResponse =
   | { id: number; missing: true }
   | { id: number; error: string }
   | { id: number; labels: LabelCandidate[] }
+  | { id: number; polygons: TilePolygons }
   | { id: number; heights: Float32Array };
+
+/** The polygons of a tile in Mercator [0, 1], as the extrusions take them (`PolygonArrays`), and their properties */
+export interface TilePolygons {
+  arrays: {
+    points: Float64Array;
+    ringStart: Uint32Array;
+    polygonStart: Uint32Array;
+    feature: Uint32Array;
+  };
+  properties: Record<string, Value>[];
+}
 
 interface Renderer {
   tiles: string;
@@ -583,6 +597,73 @@ export const lineAnchors = (line: readonly number[], spacing: number): number[][
   return out;
 };
 
+/**
+ * The polygons of a tile's features in the renderer's fill layers (each feature once, whichever layers keep it), in
+ * Mercator [0, 1]: a ring turning clockwise in tile units (y down) starts a polygon, the others are its holes (the
+ * vector tile specification)
+ */
+const polygons = async (r: Renderer, z: number, x: number, y: number, id: number, priority?: Priority) => {
+  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const layers = await tile(url, priority);
+  const out = {
+    points: [] as number[],
+    ringStart: [] as number[],
+    polygonStart: [] as number[],
+    feature: [] as number[],
+  };
+  const properties: Record<string, Value>[] = [];
+
+  if (!layers || aborted.has(id)) return undefined;
+
+  const seen = new Set<TileFeature>();
+  const n = 2 ** z;
+
+  r.layers.forEach((layer) => {
+    const data = layers.get(layer['source-layer'] ?? '');
+
+    if (!data) return;
+    data.features.forEach((f) => {
+      if (f.type !== 3 || seen.has(f) || !filter(layer.filter, context(f, z))) return;
+      seen.add(f);
+
+      const index = properties.length;
+
+      properties.push(f.properties);
+      f.geometry.forEach((ring) => {
+        // Twice the signed area: positive for a ring turning clockwise on screen, an outline
+        let area = 0;
+
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          const j = (i + 2) % ring.length;
+
+          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
+        }
+        if (area === 0) return;
+        if (area > 0 || out.polygonStart.length === 0 || out.feature.at(-1) !== index) {
+          out.polygonStart.push(out.ringStart.length);
+          out.feature.push(index);
+        }
+        out.ringStart.push(out.points.length / 2);
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          out.points.push((x + (ring[i] ?? 0) / data.extent) / n, (y + (ring[i + 1] ?? 0) / data.extent) / n);
+        }
+      });
+    });
+  });
+  out.ringStart.push(out.points.length / 2);
+  out.polygonStart.push(out.ringStart.length - 1);
+
+  return {
+    arrays: {
+      points: Float64Array.from(out.points),
+      ringStart: Uint32Array.from(out.ringStart),
+      polygonStart: Uint32Array.from(out.polygonStart),
+      feature: Uint32Array.from(out.feature),
+    },
+    properties,
+  } satisfies TilePolygons;
+};
+
 /** Longitude and latitude of a point of tile (z, x, y) in tile units */
 const lonLat = (z: number, x: number, y: number, extent: number, px: number, py: number): [number, number] => {
   const n = 2 ** z;
@@ -842,6 +923,20 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
       if (image) post({ id: data.id, image }, [image]);
       else post({ id: data.id, missing: true });
+    } else if (data.type === 'polygons') {
+      const tilePolygons = await polygons(r, data.z, data.x, data.y, data.id, data.priority);
+
+      if (!tilePolygons) post({ id: data.id, missing: true });
+      else {
+        const { points, ringStart, polygonStart, feature } = tilePolygons.arrays;
+
+        post({ id: data.id, polygons: tilePolygons }, [
+          points.buffer,
+          ringStart.buffer,
+          polygonStart.buffer,
+          feature.buffer,
+        ]);
+      }
     } else {
       post({ id: data.id, labels: await labels(r, data.z, data.x, data.y, data.id, data.priority, data.zoom) });
     }

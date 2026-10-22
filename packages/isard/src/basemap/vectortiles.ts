@@ -12,6 +12,7 @@
 import { headerRules, onHeaderRules, withHeaders } from '../engine/requests.ts';
 import { assetUrl } from '../engine-loader.ts';
 import { IGN_ATTRIBUTION } from '../geoplateforme.ts';
+import type { ExtrusionLayer, ExtrusionOptions } from '../layers/extrusions.ts';
 import type { Feature, Size } from '../layers/features.ts';
 import { type LoadedSprite, loadSprites, readPixels } from '../layers/icons.ts';
 import type { Layer, RasterLayer } from '../layers/layers.ts';
@@ -23,7 +24,14 @@ import { mercatorX, mercatorY } from '../util/geo.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
 import type { Camera } from '../wasm/isard.js';
-import type { BasemapRequest, BasemapResponse, BasemapWork, Priority, Sprite } from '../workers/basemap.worker.ts';
+import type {
+  BasemapRequest,
+  BasemapResponse,
+  BasemapWork,
+  Priority,
+  Sprite,
+  TilePolygons,
+} from '../workers/basemap.worker.ts';
 import { OPENFREEMAP_ATTRIBUTION } from './basemaps.ts';
 import { pmtiles, pmtilesUrl } from './pmtiles.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
@@ -177,6 +185,32 @@ const resolveSource = async (source: Style['sources'][string]): Promise<{ tiles?
 
 /** Pause before the labels of tiles that failed are asked for again, when no move brings an update (ms) */
 const RETRY_LABELS_MS = 3000;
+
+/** The style layers of buildings, by default: PLAN IGN's `bati_surf` (not its built-up areas nor its parks), the
+ * OpenMapTiles' `building` */
+const isBuildings = (layer: StyleLayer): boolean => ['bati_surf', 'building'].includes(layer['source-layer'] ?? '');
+
+/**
+ * The tiles of level `z` in view, within a window around the center (a tilted view's bounds reach far), the
+ * `maxTiles` nearest to the center first
+ */
+const tilesAround = (map: GeoMap, camera: Camera, z: number, maxTiles: number): [x: number, y: number][] => {
+  const n = 2 ** z;
+  const [west, south, east, north] = map.getBounds();
+  const tx = (lon: number) => Math.floor(mercatorX(lon) * n);
+  const ty = (lat: number) => Math.floor(mercatorY(lat) * n);
+  const [cx, cy] = [mercatorX(camera.center[0]) * n, mercatorY(camera.center[1]) * n];
+  const reach = Math.ceil(Math.sqrt(maxTiles)) + 2;
+  const [x0, x1] = [Math.max(0, tx(west), Math.floor(cx) - reach), Math.min(n - 1, tx(east), Math.floor(cx) + reach)];
+  const [y0, y1] = [Math.max(0, ty(north), Math.floor(cy) - reach), Math.min(n - 1, ty(south), Math.floor(cy) + reach)];
+  const wanted = Array.from({ length: Math.max(0, y1 - y0 + 1) }, (_, j) => y0 + j).flatMap((y) =>
+    Array.from({ length: Math.max(0, x1 - x0 + 1) }, (_, i): [number, number] => [x0 + i, y]),
+  );
+
+  wanted.sort((a, b) => Math.hypot(a[0] + 0.5 - cx, a[1] + 0.5 - cy) - Math.hypot(b[0] + 0.5 - cx, b[1] + 0.5 - cy));
+
+  return wanted.slice(0, maxTiles);
+};
 
 /** Default size of a basemap worker pool: cores - 1, 1 to 4 */
 export const defaultWorkerCount = (): number => {
@@ -624,6 +658,85 @@ export class VectorTiles {
   }
 
   /**
+   * An extrusion layer of the polygons of the style's fill layers that `layers` keeps (by default its buildings: the
+   * fill or fill-extrusion layers of PLAN IGN's `bati_surf` or OpenMapTiles' `building`), raised by the style
+   * given (`height`, `base`, `color`, `ramp`…; the properties of the tiles' features). Its tiles follow the view: at
+   * the source's deepest level, the `maxTiles` nearest to the center, from `minZoom` on (15 by default); the tiles
+   * leaving the view are dropped.
+   */
+  extrusions<P = Record<string, unknown>>(
+    options: Omit<ExtrusionOptions<P>, 'data'> & {
+      layers?: (layer: StyleLayer) => boolean;
+      minZoom?: number;
+      maxTiles?: number;
+    } = {},
+  ): ExtrusionLayer<P> {
+    const { layers = isBuildings, minZoom = 15, maxTiles = 36, ...style } = options;
+    const extrusions = this.map.addExtrusions<P>(style);
+    const renderer = this.renderer((l) => (l.type === 'fill' || l.type === 'fill-extrusion') && layers(l), []);
+
+    renderer.catch(() => undefined);
+    this.layers.push(extrusions);
+
+    /** The tiles held or asked for, by key */
+    const held = new Map<string, AbortController>();
+    const update = async () => {
+      if (this.destroyed) return;
+
+      const { key, maxzoom } = await renderer;
+      const camera = this.map.getCamera();
+      const z = maxzoom;
+      const wanted = camera.zoom < minZoom ? [] : tilesAround(this.map, camera, z, maxTiles);
+      const keys = new Set(wanted.map(([x, y]) => `${z}/${x}/${y}`));
+
+      // Out of view: dropped, or no longer asked for
+      [...held].forEach(([k, controller]) => {
+        if (keys.has(k)) return;
+        controller.abort();
+        held.delete(k);
+        extrusions.removeTile(k);
+      });
+      wanted.forEach(([x, y], index) => {
+        const k = `${z}/${x}/${y}`;
+
+        if (held.has(k)) return;
+
+        const controller = new AbortController();
+        const work: BasemapWork = { type: 'polygons', key, z, x, y, priority: index < 4 ? 'auto' : 'low' };
+
+        held.set(k, controller);
+        this.request(z, x, y, work, controller.signal).then(
+          (r) => {
+            if (controller.signal.aborted || !('polygons' in r)) return;
+
+            const tile: TilePolygons = r.polygons;
+
+            // The features' properties as the style reads them
+            extrusions.setTile(k, { arrays: tile.arrays, properties: tile.properties as P[] });
+          },
+          () => {
+            // A failure is asked for again on the next update
+            if (held.get(k) === controller) held.delete(k);
+          },
+        );
+      });
+    };
+    const refresh = () => {
+      update().catch(() => undefined);
+    };
+
+    this.cleanup.push(this.map.on('moveend', refresh), () => {
+      held.forEach((controller) => {
+        controller.abort();
+      });
+      held.clear();
+    });
+    refresh();
+
+    return extrusions;
+  }
+
+  /**
    * A symbol layer with the labels of the style's symbol layers (or those `layers` keeps), updated as the view
    * moves: the labels of the vector tiles in view, the higher style layers placed first. With a raster layer of
    * the style (`raster`), the tiles follow the levels the ground is drawn at: a tilted view takes coarser tiles far
@@ -722,32 +835,10 @@ export class VectorTiles {
         });
       } else {
         const z = Math.min(zoom, maxzoom);
-        const n = 2 ** z;
-        const [west, south, east, north] = this.map.getBounds();
-        const tx = (lon: number) => Math.floor(mercatorX(lon) * n);
-        const ty = (lat: number) => Math.floor(mercatorY(lat) * n);
-        const [cx, cy] = [mercatorX(camera.center[0]) * n, ty(camera.center[1])];
-        // The tiles of the bounds, within a window around the center: a tilted view's bounds reach far, and only
-        // the nearest `maxTiles` are kept anyway
-        const reach = Math.ceil(Math.sqrt(maxTiles)) + 2;
-        const [x0, x1] = [
-          Math.max(0, tx(west), Math.floor(cx) - reach),
-          Math.min(n - 1, tx(east), Math.floor(cx) + reach),
-        ];
-        const [y0, y1] = [
-          Math.max(0, ty(north), Math.floor(cy) - reach),
-          Math.min(n - 1, ty(south), Math.floor(cy) + reach),
-        ];
-        const wanted = Array.from({ length: y1 - y0 + 1 }, (_, j) => y0 + j).flatMap((y) =>
-          Array.from({ length: x1 - x0 + 1 }, (_, i): [number, number] => [x0 + i, y]),
-        );
+        const wanted = tilesAround(this.map, camera, z, maxTiles);
 
-        // Nearest to the center first, at most `maxTiles` (tilted views reach far)
-        wanted.sort(
-          (a, b) => Math.hypot(a[0] + 0.5 - cx, a[1] + 0.5 - cy) - Math.hypot(b[0] + 0.5 - cx, b[1] + 0.5 - cy),
-        );
         // Past the source's deepest level, its tiles' labels at the zoom of the view (the layers of the deeper zooms)
-        keys.push(...wanted.slice(0, maxTiles).map(([x, y]) => `${z}/${x}/${y}${zoom > z ? `@${zoom}` : ''}`));
+        keys.push(...wanted.map(([x, y]) => `${z}/${x}/${y}${zoom > z ? `@${zoom}` : ''}`));
       }
 
       // The same tiles as the labels shown: nothing to do

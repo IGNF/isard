@@ -44,6 +44,28 @@ const layer = (name: string, type: 1 | 2, points: [number, number][], text?: str
   return bytes(3, [...string(1, name), ...properties, ...bytes(2, feature), ...uint(5, 4096)]);
 };
 
+/** A layer of one polygon (type 3) of `rings` (tile units, each closed by ClosePath), its `hauteur` an unsigned value */
+const polygonLayer = (name: string, rings: [number, number][][], hauteur: number): number[] => {
+  const geometry: number[] = [];
+  const cursor = { x: 0, y: 0 };
+
+  rings.forEach((ring) => {
+    ring.forEach(([px, py], i) => {
+      if (i === 0) geometry.push(...command(1, 1));
+      else if (i === 1) geometry.push(...command(2, ring.length - 1));
+      geometry.push(...varint(zigzag(px - cursor.x)), ...varint(zigzag(py - cursor.y)));
+      cursor.x = px;
+      cursor.y = py;
+    });
+    geometry.push(...command(7, 1));
+  });
+
+  const feature = [...bytes(2, [0, 0]), ...uint(3, 3), ...bytes(4, geometry)];
+  const properties = [...string(3, 'hauteur'), ...bytes(4, uint(5, hauteur))];
+
+  return bytes(3, [...string(1, name), ...properties, ...bytes(2, feature), ...uint(5, 4096)]);
+};
+
 // ── A recording canvas ──
 
 type Op = [name: string, value: unknown[]];
@@ -385,6 +407,42 @@ describe('labels', () => {
     expect(anchors[2]?.slice(2)).toEqual([100, 0, 100, 100]);
     expect(worker.lineAnchors([0, 0, 10, 0], 50).map(([x]) => x)).toEqual([5]);
     expect(worker.lineAnchors([0, 0], 50)).toEqual([]);
+  });
+});
+
+describe('polygons', () => {
+  test('a building and its courtyard: one polygon and its hole, in Mercator, with its properties, once', async () => {
+    // Clockwise on screen (y down): the outline; counterclockwise: the courtyard
+    const outline: [number, number][] = [
+      [0, 0],
+      [2048, 0],
+      [2048, 2048],
+      [0, 2048],
+    ];
+    const courtyard: [number, number][] = [
+      [512, 512],
+      [512, 1536],
+      [1536, 1536],
+      [1536, 512],
+    ];
+
+    tiles.set('https://t/1/1/1.pbf', Uint8Array.from(polygonLayer('bati_surf', [outline, courtyard], 12)));
+
+    // Two style layers keeping the same feature
+    const key = await renderer([
+      { id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' },
+      { id: 'b', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' },
+    ]);
+    const answer = await ask({ type: 'polygons', key, z: 1, x: 1, y: 1 });
+    const tile = 'polygons' in answer ? answer.polygons : undefined;
+
+    expect(tile?.properties).toEqual([{ hauteur: 12 }]);
+    expect([...(tile?.arrays.polygonStart ?? [])]).toEqual([0, 2]);
+    // Each ring closed by its first point again (the decoder's), which the engine drops
+    expect([...(tile?.arrays.ringStart ?? [])]).toEqual([0, 5, 10]);
+    expect([...(tile?.arrays.feature ?? [])]).toEqual([0]);
+    // Tile (1, 1) of level 1: the south-east quarter of the world, its first point at its corner
+    expect([...(tile?.arrays.points ?? []).slice(0, 4)]).toEqual([0.5, 0.5, 0.75, 0.5]);
   });
 });
 

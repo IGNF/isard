@@ -59,6 +59,23 @@ tiles.raster({
 });
 ```
 
+The buildings of the tiles in 3D, wherever the map goes: `extrusions()` raises the polygons of the style's building
+layers (PLAN IGN's `bati_surf`, OpenMapTiles' `building`; `layers` to choose others) with the options of
+`addExtrusions`, read from their properties. Its tiles follow the view (the source's deepest level, the nearest to
+the center, from `minZoom`, 15 by default), decoded in the basemap workers:
+
+```ts
+const plan = map.vectorTiles({ style: PLAN_STYLES.standard });
+
+plan.extrusions<{ hauteur?: number }>({
+  height: (p) => p.hauteur ?? 0,
+  filter: (p) => (p.hauteur ?? 0) > 0, // the flat surfaces (cemeteries, sports grounds) left out
+  color: '#e4e1d8',
+});
+```
+
+See [Globe IGN](../examples/globe-ign).
+
 A source of a PMTiles archive is named as MapLibre's PMTiles protocol does: `url: 'pmtiles://https://…/a.pmtiles'`
 (or `tiles: ['pmtiles://…/{z}/{x}/{y}']`), its deepest level from the archive's header; its tiles are read by range
 requests in the workers ([PMTiles](../layers/rasters#pmtiles)). `basicStyle(source, layers)` writes a plain style
