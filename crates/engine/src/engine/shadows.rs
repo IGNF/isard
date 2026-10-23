@@ -184,6 +184,11 @@ impl Shadows {
         })
     }
 
+    /// How dark the night is, 0 to 1
+    pub(super) fn night(&self) -> f32 {
+        self.sun.night
+    }
+
     /// Frees the GPU objects of the shadows
     pub(super) fn delete(&mut self, gl: &glow::Context) {
         // SAFETY: objects owned by the shadows, not used afterwards

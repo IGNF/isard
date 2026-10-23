@@ -239,30 +239,24 @@ pub(crate) fn upload_block_bytes(
     }
 }
 
-/// An extrusion layer: its batches (by key) of blocks, with their own feature textures, and the program and ramp they
-/// share
-pub struct ExtrusionLayer {
-    program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 7],
-    anchor: Anchor,
-    projection: Projection,
-    drape_uniforms: DrapeUniforms,
-    feature_uniforms: FeatureUniforms,
-    batches: BTreeMap<u32, Batch>,
-    /// Shared by the batches
-    pub layer: LayerStyle,
-    ramp: Option<(Vec<u8>, f32, f32)>,
-    /// The network whose node values color the blocks: its id, its values texture, the highest value shown
-    link: Option<(u32, glow::Texture, f32)>,
+/// The block program (an extrusion layer's, or its lit windows') and its uniforms
+pub(crate) struct BlockProgram {
+    pub(crate) program: glow::Program,
+    pub(crate) uniforms: [Option<glow::UniformLocation>; 7],
+    /// The windows': how dark the night is, pixels per metre
+    pub(crate) night: [Option<glow::UniformLocation>; 2],
+    pub(crate) anchor: Anchor,
+    pub(crate) projection: Projection,
+    pub(crate) drape: DrapeUniforms,
+    pub(crate) features: FeatureUniforms,
 }
 
-impl ExtrusionLayer {
-    /// An empty layer: no batch until `set_batch`
-    pub fn new(gl: &glow::Context) -> Result<Self, String> {
-        let program = gl::program(
-            gl,
-            &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, &Layout::EXTRUSION.glsl(), VERTEX]),
-            &gl::fragment_shader(&[FRAGMENT]),
+impl BlockProgram {
+    /// The program of `fragment` over the extrusion layer's vertex shader, and its uniforms
+    pub(crate) fn new(objects: &mut Objects, gl: &glow::Context, layout: &str, fragment: &str) -> Result<Self, String> {
+        let program = objects.program(
+            &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, layout, VERTEX]),
+            &gl::fragment_shader(&[fragment]),
         )?;
         let uniforms = gl::uniforms(gl, program, UNIFORMS);
 
@@ -278,10 +272,43 @@ impl ExtrusionLayer {
         Ok(Self {
             program,
             uniforms,
+            night: gl::uniforms(gl, program, ["u_night", "u_vertical"]),
             anchor: Anchor::new(gl, program),
             projection: Projection::new(gl, program),
-            drape_uniforms: DrapeUniforms::new(gl, program),
-            feature_uniforms: FeatureUniforms::new(gl, program),
+            drape: DrapeUniforms::new(gl, program),
+            features: FeatureUniforms::new(gl, program),
+        })
+    }
+}
+
+/// An extrusion layer: its batches (by key) of blocks, with their own feature textures, and the program and ramp they
+/// share
+pub struct ExtrusionLayer {
+    block: BlockProgram,
+    /// The lit windows at night
+    windows: BlockProgram,
+    batches: BTreeMap<u32, Batch>,
+    /// Shared by the batches
+    pub layer: LayerStyle,
+    ramp: Option<(Vec<u8>, f32, f32)>,
+    /// The network whose node values color the blocks: its id, its values texture, the highest value shown
+    link: Option<(u32, glow::Texture, f32)>,
+}
+
+impl ExtrusionLayer {
+    /// An empty layer: no batch until `set_batch`
+    pub fn new(gl: &glow::Context) -> Result<Self, String> {
+        // Everything created is deleted again if a step fails
+        let mut objects = Objects::new(gl);
+        let layout = Layout::EXTRUSION.glsl();
+        let block = BlockProgram::new(&mut objects, gl, &layout, FRAGMENT)?;
+        let windows = BlockProgram::new(&mut objects, gl, &layout, WINDOWS)?;
+
+        objects.keep();
+
+        Ok(Self {
+            block,
+            windows,
             batches: BTreeMap::new(),
             layer: LayerStyle::default(),
             ramp: None,
@@ -426,6 +453,11 @@ impl ExtrusionLayer {
 
     /// Draws the squares in view of each batch (worked out by `draw`; anew for the picking pass if the view changed)
     fn render(&self, frame: &Frame, pick: Option<u8>) {
+        self.render_with(&self.block, frame, pick);
+    }
+
+    /// Draws the batches as `render` with `program` (the blocks', or their windows')
+    fn render_with(&self, program: &BlockProgram, frame: &Frame, pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
@@ -434,21 +466,21 @@ impl ExtrusionLayer {
             relief,
             ..
         } = frame;
-        let [pick_base, linked, _, _, linked_max, layer, pick_u] = &self.uniforms;
+        let [pick_base, linked, _, _, linked_max, layer, pick_u] = &program.uniforms;
 
         // SAFETY: draws with objects owned by this layer (and the linked network's values texture)
         unsafe {
-            gl.use_program(Some(self.program));
+            gl.use_program(Some(program.program));
 
             let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
 
-            self.anchor.set_view(gl, view, viewport, false, 0.0);
+            program.anchor.set_view(gl, view, viewport, false, 0.0);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_f32(linked_max.as_ref(), self.link.map_or(0.0, |(_, _, max)| max));
             gl.active_texture(glow::TEXTURE0 + NETWORK_UNIT);
             gl.bind_texture(glow::TEXTURE_2D, self.link.map(|(_, t, _)| t));
-            self.projection.set(gl, view);
+            program.projection.set(gl, view);
 
             let mut base = 0u32;
 
@@ -476,7 +508,7 @@ impl ExtrusionLayer {
                 if ranges.is_empty() {
                     continue;
                 }
-                self.anchor.set_origin(gl, view, batch.origin);
+                program.anchor.set_origin(gl, view, batch.origin);
                 gl.uniform_1_u32(pick_base.as_ref(), first);
 
                 let is_linked = self.link.is_some() && batch.anchors.is_some();
@@ -485,10 +517,8 @@ impl ExtrusionLayer {
                 gl.active_texture(glow::TEXTURE0 + ANCHORS_UNIT);
                 gl.bind_texture(glow::TEXTURE_2D, batch.anchors);
                 gl.active_texture(glow::TEXTURE0);
-                batch.drape.bind(gl, &self.drape_uniforms, relief);
-                batch
-                    .features
-                    .bind(gl, &self.feature_uniforms, camera.zoom, pixel_ratio);
+                batch.drape.bind(gl, &program.drape, relief);
+                batch.features.bind(gl, &program.features, camera.zoom, pixel_ratio);
                 gl.bind_vertex_array(Some(batch.vao));
 
                 for &(first, end) in ranges.iter() {
@@ -555,6 +585,35 @@ impl Layer for ExtrusionLayer {
         true
     }
 
+    fn draw_lights(&self, frame: &Frame, night: f32) {
+        if !self.shows(frame.camera.zoom) {
+            return;
+        }
+
+        let gl = frame.gl;
+        let [night_u, vertical] = &self.windows.night;
+
+        // Added to the darkened frame, behind what hides them (the blocks' own depth, a hair nearer); the state set
+        // back by the engine after the lights
+        // SAFETY: state changes and uniforms of the windows' program on the live context
+        unsafe {
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.depth_mask(false);
+            gl.enable(glow::POLYGON_OFFSET_FILL);
+            gl.polygon_offset(-1.0, -1.0);
+            gl.use_program(Some(self.windows.program));
+            gl.uniform_1_f32(night_u.as_ref(), night);
+            gl.uniform_1_f32(vertical.as_ref(), frame.view.vertical as f32);
+        }
+        self.render_with(&self.windows, frame, None);
+        // SAFETY: as above
+        unsafe { gl.disable(glow::POLYGON_OFFSET_FILL) };
+        gl::reset_state(gl);
+    }
+
     fn draw_depth(&self, frame: &Frame) {
         // The picking pass's geometry: its colors are not written
         self.draw_pick(frame, 0);
@@ -581,8 +640,11 @@ impl Layer for ExtrusionLayer {
         for batch in self.batches.values() {
             batch.delete(gl);
         }
-        // SAFETY: program owned by this layer, not used afterwards
-        unsafe { gl.delete_program(self.program) };
+        // SAFETY: programs owned by this layer, not used afterwards
+        unsafe {
+            gl.delete_program(self.block.program);
+            gl.delete_program(self.windows.program);
+        }
     }
 }
 

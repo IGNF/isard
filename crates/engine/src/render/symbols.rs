@@ -126,7 +126,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 8],
+    uniforms: [Option<glow::UniformLocation>; 9],
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -355,7 +355,7 @@ impl Layer for SymbolLayer {
             self.uploaded = true;
         }
 
-        let [ratio, atlas_size_u, _, _, _, opacity, icon_size_u, _] = &self.uniforms;
+        let [ratio, atlas_size_u, _, _, _, opacity, icon_size_u, _, night] = &self.uniforms;
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);
         let icon_size = icons.map_or((1, 1), |i| i.1);
 
@@ -366,6 +366,7 @@ impl Layer for SymbolLayer {
             gl.uniform_2_f32(atlas_size_u.as_ref(), atlas_size.0 as f32, atlas_size.1 as f32);
             gl.uniform_1_f32(opacity.as_ref(), stops(&self.style.opacity, camera.zoom) as f32);
             gl.uniform_2_f32(icon_size_u.as_ref(), icon_size.0 as f32, icon_size.1 as f32);
+            gl.uniform_1_f32(night.as_ref(), frame.night);
             // The sampler units are set once, by `SymbolLayer::new`
             for (unit, target, texture) in [
                 (LABELS_UNIT, glow::TEXTURE_2D, Some(self.labels_table.texture)),

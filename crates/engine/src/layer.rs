@@ -87,6 +87,8 @@ pub struct Frame<'a> {
     pub glyphs: Option<(glow::Texture, (i32, i32))>,
     /// The icon atlas of the symbol layers and its size, once the page has made one
     pub icons: Option<(glow::Texture, (i32, i32))>,
+    /// How dark the night is, 0 to 1 (`setSun`): the labels turn light on dark
+    pub night: f32,
 }
 
 /// A layer drawn over the ground. The frame starts with blending on, back faces culled, no depth test: a layer that

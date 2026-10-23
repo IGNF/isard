@@ -588,7 +588,8 @@ export class GeoMap {
    * The sun casting shadows: the buildings, trees, models, 3D Tiles and the relief shade the ground and one another,
    * the walls turned away from it are in their own shade; the labels stay over them. The sun stands where it is at
    * `date` over the map's center (now by default), or at `azimuth` and `altitude`. As it sets the night falls (`night`
-   * to set it by hand): the scene tinted in its blue, the windows of the buildings and the streets of `vectors()` lit.
+   * to set it by hand): the scene tinted in its blue, the windows of the buildings and the streets of `vectors()` lit,
+   * the labels light on dark.
    * The shadows cover the ground around the view's center, fading out away from it, and cost two more depth passes
    * of the solid scene each frame. Undefined removes them
    */
