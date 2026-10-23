@@ -1,7 +1,7 @@
 /**
- * Globe IGN: the IGN's data on the globe, as iTowns' globe examples show it. The orthophotos over the relief (RGE
- * ALTI), PLAN IGN's vector tiles drawn over them without their land fills (its roads, water and lines; the buildings,
- * the relief's and the parcels' layers left out) and their labels, their buildings raised to their height wherever the
+ * Globe IGN: the IGN's data on the globe. The orthophotos over the relief (RGE ALTI), PLAN IGN's vector tiles drawn
+ * over them as geometry, not images (`vectors()`: its roads, water and lines stay vectors, sharp at any zoom and pitch
+ * on the relief; its land fills, the buildings, the relief's and the parcels' layers left out) and their labels, their buildings raised to their height wherever the
  * map goes (`extrusions`, from the same vector tiles); a scale, a minimap, the navigation buttons and a search of the
  * Géoplateforme's places.
  */
@@ -32,7 +32,7 @@ const overOrtho = (layer: StyleLayer) =>
 
 const plan = map.vectorTiles({ style: PLAN_STYLES.standard });
 
-plan.raster({ layers: overOrtho });
+plan.vectors({ layers: overOrtho });
 // The buildings of the same tiles (bati_surf), at their height, under the labels
 plan.extrusions<{ hauteur?: number }>({
   height: (p) => p.hauteur ?? 0,

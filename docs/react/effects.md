@@ -6,7 +6,7 @@ An observer's viewshed, with the options of `map.setViewshed` (`position`, `heig
 `fov`, `verticalFov`, `visibleColor`, `hiddenColor`, `opacity`, `coneColor`; see the [viewshed](../examples/viewshed)
 example); several `<Viewshed>` are drawn together, each one added and removed with its component:
 
-<LiveExample slug="react/viewshed" height="480px" />
+Live: [Viewshed](../examples/viewshed).
 
 ```tsx
 {observers.map((o) => (
@@ -21,7 +21,7 @@ The options are compared by value: a new position array at each render is no cha
 The `<Layer>` in a `<Swipe>` show on one side of a vertical line only, `position` CSS pixels from the left of the map,
 the layers beneath them on the other side (see [Swipe](../layers/#comparing-two-layers-swipe)):
 
-<LiveExample slug="react/swipe" height="420px" />
+Live: [Swipe](../examples/swipe).
 
 ```tsx
 const [x, setX] = useState(400);
@@ -36,7 +36,7 @@ const [x, setX] = useState(400);
 `side: 'right'` shows them right of the line. Two meshes of the same place go each on its side: the layers in a
 `<SwipeOther>` show on the other side of the line only.
 
-<LiveExample slug="react/swipe-mesh" height="420px" />
+Live: [Swipe on a mesh](../examples/swipe-mesh).
 
 ```tsx
 <Swipe position={x}>

@@ -1,5 +1,5 @@
 /**
- * Panoramas: the oriented images of a vehicle's cameras (iTowns' immersive sample of Paris, rue Servandoni) projected
+ * Panoramas: the oriented images of a vehicle's cameras (an immersive sample of Paris, rue Servandoni) projected
  * onto the scene around the panorama shown, the BD TOPO buildings raised to take them. From above, the panorama
  * colors its street; the page starts walking in, the eye at the cameras: the drag turns it, the wheel goes to the
  * nearest panorama ahead (or behind), a click on the street to the one nearest to the point clicked, Z and S to the

@@ -1,5 +1,5 @@
 /**
- * Panoramas in React: the oriented images of a vehicle's cameras (iTowns' immersive sample of Paris, rue Servandoni)
+ * Panoramas in React: the oriented images of a vehicle's cameras (an immersive sample of Paris, rue Servandoni)
  * projected onto the scene around the panorama shown, the BD TOPO buildings raised to take them. From above, the
  * panorama colors its street; the page starts walking in, the eye at the cameras: the drag turns it, the wheel goes to
  * the nearest panorama ahead (or behind), a click on the street to the one nearest to the point clicked, Z and S to the
@@ -97,7 +97,7 @@ const App = () => {
       </IsardMap>
       <div className="panel">
         <h1>Panoramas</h1>
-        <p>Street-level images of Paris (iTowns' sample data) projected onto the BD TOPO buildings.</p>
+        <p>Street-level images of Paris projected onto the BD TOPO buildings.</p>
         <p>
           Drag to look around, the wheel to walk along the street (or click it), Z and S for the next and the previous
           panoramas.
