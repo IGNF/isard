@@ -85,8 +85,9 @@ bun run release:dry   # build, lint, types, tests, the package packed: its file 
 ```
 
 Once the checks pass on that push, the Release workflow sees a version that is not on npm yet: it builds the package,
-publishes it with provenance through npm's trusted publishing (no token on any machine), then tags the commit
+publishes it through npm's trusted publishing (no token on any machine; with provenance from a public repository, npm
+refusing it from a private one), then tags the commit
 `v<version>` with a GitHub release of its changelog section. The pushes that leave the version alone publish nothing.
 `release:dry` stops if the changelog does not describe the version, a crate has another version, or the version is on
 npm already. Trusted publishing is set up once on npmjs.com, in the package's settings (publisher: GitHub Actions, this
-repository, workflow `release.yml`).
+repository, workflow `release.yml`, no environment, `npm publish` allowed).

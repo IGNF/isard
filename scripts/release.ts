@@ -52,8 +52,9 @@ if (publish) {
     copyFileSync(join(root, file), join(pkg, file));
   });
   $.cwd(pkg);
-  // npm ≥ 11.5: trusted publishing (OpenID Connect from the workflow), provenance attached
-  await $`npx --yes npm@11 publish --access public --provenance`;
+  // npm ≥ 11.5: trusted publishing (OpenID Connect from the workflow), provenance attached from a public repository
+  // (npm refuses it from a private one)
+  await $`npx --yes npm@11 publish --access public --provenance=${process.env.PROVENANCE !== 'false'}`;
   $.cwd(root);
 
   // The tag and the GitHub release, its notes the changelog section of the version
