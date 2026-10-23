@@ -127,8 +127,8 @@ const PARTS: Part[] = [
     y: 276,
     w: 210,
     h: 60,
-    info: 'Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) and lists their labels; decodes the relief and reprojects rasters.',
-    files: ['packages/isard/src/workers/basemap.worker.ts', 'packages/isard/src/basemap/'],
+    info: 'Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the tessellation module), and lists their labels; decodes the relief and reprojects rasters.',
+    files: ['packages/isard/src/workers/basemap.worker.ts', 'packages/isard/src/basemap/', 'crates/tess/src/lib.rs'],
   },
   {
     id: 'dworker',
@@ -182,8 +182,8 @@ const PARTS: Part[] = [
     y: 396,
     w: 170,
     h: 64,
-    info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, models, custom layers; then the viewsheds and the swipe.',
-    files: ['crates/engine/src/render/', 'crates/engine/src/layer.rs'],
+    info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, vector tiles drawn as geometry, models, custom layers; then the viewsheds and the swipe.',
+    files: ['crates/engine/src/render/', 'crates/engine/src/render/vectors.rs', 'crates/engine/src/layer.rs'],
   },
   {
     id: 'tiles3d',
@@ -495,12 +495,12 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
       {
         arrows: ['bworker-geomap'],
         parts: ['bworker', 'geomap'],
-        text: 'It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates.',
+        text: 'It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates; for vectors(), it cuts their fills and lines to the tile, styles each feature and makes them ready for the GPU (the tessellation module).',
       },
       {
         arrows: ['geomap-engine'],
-        parts: ['engine', 'ground', 'labels'],
-        text: 'The images go to the raster pool; the page shapes the labels (glyphs), the engine places them.',
+        parts: ['engine', 'ground', 'layers', 'labels'],
+        text: 'The images go to the raster pool, the geometry is uploaded as it is (its fills held to the ground under the tile over the relief); the page shapes the labels (glyphs), the engine places them.',
       },
     ],
   },

@@ -6,14 +6,18 @@ What isard may do next. Nothing here is started, unless its **Today** says so; t
 
 **Today.** `vectorTiles().vectors()` draws the fills and lines of the tiles as geometry on the globe and the relief
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
-rest of the style is still drawn into images by `raster()`, and a tile's colors and filters are those of its level.
+workers cut the tiles and make them ready for the GPU (the tessellation module), the main thread only uploads them;
+over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
+rate of the raster path. An opacity of the zoom only follows the camera's zoom. The rest of the style is still drawn
+into images by `raster()`, and a tile's colors and filters are those of its level.
 
 **Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
 - fill patterns and outlines, circles, line caps and joins (`butt`, `square`, `miter`, `bevel`), extrusions raised
   in the tiles (as `extrusions()` does on its own layer);
 - `line-offset`, `line-blur`, `fill-translate` and `line-translate`;
-- the zoom expressions of colors and filters evaluated as the camera zooms, not once per tile level;
+- the zoom expressions of colors and filters evaluated as the camera zooms, not once per tile level (as the
+  opacities already are);
 - tiles of the source's deepest level cut again past it (overzoom), as the labels already are.
 
 The raster path stays, as a fallback for heavy styles and small devices.
@@ -42,3 +46,5 @@ and the poles beyond 85° are out of reach.
 - Flood maps over the relief (water depth as a ground shader) as a full example.
 - Text along curved lines, and repeated along long ones.
 - Labels fading in and out instead of popping.
+- The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
+  shadow volumes still span the body's whole relief).

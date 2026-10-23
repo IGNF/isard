@@ -17,24 +17,36 @@ hero:
       link: /api
 
 features:
-  - icon: ⚡
-    title: Millions of features, one upload
-    details: A network of millions of street pieces recolors from a single texture upload of 4 bytes per node, drawn in the frame of the mouse move. Only the squares in view are drawn.
-  - icon: 🗺️
-    title: Basemaps and relief, worldwide
-    details: OpenFreeMap's vector basemaps by default (OpenStreetMap data, no key), any MapLibre style drawn in workers with its labels above your data, a worldwide relief, on a globe that turns into Web Mercator. The Géoplateforme's PLAN.IGN, orthophotos and relief for France.
-  - icon: ⛰️
-    title: Everything lies on the relief
-    details: Lines, circles, labels and buildings stand on the ground; fills of any size are exact to the pixel over hills and valleys; your own GLSL is drawn over the ground like the basemap.
-  - icon: 🏙️
-    title: Buildings, 3D Tiles, your own 3D
-    details: Buildings raised to their height, colored by a value or by a network's travel times. Photomeshes and city models in 3D Tiles, compressed or not. glTF models at positions, instanced and picked; your WebGL code or a three.js scene in the map's frame and depth.
-  - icon: 🏷️
-    title: Labels and overlays
-    details: Text from signed distance fields with halos and shared collisions, icons and road shields from a style's sprite or your images, markers, popups, navigation controls.
-  - icon: 🦀
-    title: Small and exact
-    details: f64 on the CPU, f32 relative to the camera on the GPU, centimetres at any zoom. Frames on demand only. Strict TypeScript types end to end.
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>'
+    title: Millions of features, every frame
+    details: A whole street network recolored from one tiny texture upload, drawn in the very frame of the mouse move.
+    link: /examples/network
+    linkText: Travel times on hover
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></svg>'
+    title: Any basemap, worldwide
+    details: OpenFreeMap by default, no key. Any MapLibre style, as images or as sharp geometry, on a globe that flattens into Web Mercator. IGN data for France.
+    link: /guide/basemaps
+    linkText: Basemaps and relief
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>'
+    title: Everything on the relief
+    details: Lines, labels, buildings and fills sit exactly on hills and valleys, at any pitch. Your own GLSL drapes over the ground.
+    link: /examples/relief
+    linkText: Relief and a ground shader
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/></svg>'
+    title: 3D Tiles, glTF, three.js
+    details: Photomeshes and city models, buildings raised to their height, instanced glTF models, all picked by feature. Or your own three.js scene sharing the map's depth.
+    link: /examples/tiles3d
+    linkText: 3D Tiles
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1"/></svg>'
+    title: Crisp labels and overlays
+    details: SDF text with halos and shared collisions, icons and road shields, markers, popups and controls.
+    link: /layers/labels
+    linkText: Labels
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>'
+    title: Small, exact, typed
+    details: A Rust core in WebAssembly, centimetres at any zoom, frames only on demand, strict TypeScript types end to end.
+    link: /architecture
+    linkText: Architecture
 ---
 
 <div class="vp-doc" style="max-width: 860px; margin: 48px auto 0; padding: 0 24px">
