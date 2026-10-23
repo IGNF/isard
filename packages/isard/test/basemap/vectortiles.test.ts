@@ -367,6 +367,9 @@ describe('vectors', () => {
       pieces: new Uint8Array(),
       lineTable: new Float32Array(),
       lineRanges: Uint32Array.of(0, 0, 0, 0),
+      blocks: new Uint8Array(32),
+      blockIndices: Uint32Array.of(0, 0, 0),
+      blockRanges: Uint32Array.of(0, 0, 0, 3),
       bounds: Float64Array.of(0.5, 0.5, 0.6, 0.6),
     };
 
@@ -379,7 +382,9 @@ describe('vectors', () => {
 
     expect(sent?.[7]).toBe(mesh.vertices);
     expect(sent?.[10]).toBe(true);
-    expect(sent?.[15]).toBe(2);
+    expect(sent?.[14]).toBe(mesh.blocks);
+    expect(sent?.[16]).toBe(mesh.blockRanges);
+    expect(sent?.[18]).toBe(2);
     expect(calls.some(([n]) => n === 'setVectorTile')).toBe(false);
     // The geometry is the engine's now: only what picking needs kept with the tile
     expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });

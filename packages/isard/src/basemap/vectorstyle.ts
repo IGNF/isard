@@ -547,12 +547,19 @@ export const evaluate = (e: Json, ctx: Context): unknown => {
 
 const LEGACY_COMPARISONS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
-/** The kind of geometry a style layer is drawn with as vectors (`vectors()`: backgrounds and extrusions flat, as
- * fills); undefined for the others (symbols, circles, rasters) */
-export const vectorKind = (layer: StyleLayer): 'fill' | 'line' | undefined => {
-  if (layer.type === 'line') return 'line';
+/** The kind of geometry a style layer is drawn with as vectors (`vectors()`: backgrounds as fills, extrusions raised
+ * into blocks); undefined for the others (symbols, circles, rasters) and for the layers drawn with a pattern (their
+ * images are the raster path's) */
+export const vectorKind = (layer: StyleLayer): 'fill' | 'line' | 'extrusion' | undefined => {
+  const paint = layer.paint ?? {};
 
-  return layer.type === 'fill' || layer.type === 'fill-extrusion' || layer.type === 'background' ? 'fill' : undefined;
+  if (['fill-pattern', 'line-pattern', 'fill-extrusion-pattern', 'background-pattern'].some((k) => k in paint)) {
+    return undefined;
+  }
+  if (layer.type === 'line') return 'line';
+  if (layer.type === 'fill-extrusion') return 'extrusion';
+
+  return layer.type === 'fill' || layer.type === 'background' ? 'fill' : undefined;
 };
 
 /** Whether a filter (not `all`, `any`, `none`) is in the legacy form: `["==", "key", value]`, `["in", "key", a, b]`,

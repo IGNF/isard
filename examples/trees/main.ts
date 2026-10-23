@@ -1,6 +1,6 @@
 /**
  * Trees: the woods of the forest of Fontainebleau as 3D trees over the relief, the vector map to walk through as
- * Mapbox GL's Standard style shows it. The basemap workers scatter the trees over the style's woods and parks
+ * Mapbox GL's Standard style shows it. The basemap workers scatter the trees over the style's woods and grass
  * (`vectorTiles().trees()`), the same ones whenever a tile comes back; the engine draws them in one instanced draw,
  * dense around the view's center and fewer and fewer away from it.
  */

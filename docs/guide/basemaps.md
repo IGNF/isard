@@ -76,9 +76,10 @@ plan.extrusions<{ hauteur?: number }>({
 
 See [Globe IGN](../examples/globe-ign).
 
-The fills and lines of the style can also be drawn as geometry rather than images: `vectors()` has the workers cut
-the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the relief, in
-the style's order, each style layer over its zoom range. They stay sharp at any zoom and pitch, are restyled without
+The fills, lines and buildings of the style can also be drawn as geometry rather than images: `vectors()` has the
+workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the
+relief, in the style's order, each style layer over its zoom range; the style's `fill-extrusion` layers rise into
+buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
 follow the view, while it moves too (every quarter of a second, as the labels), coarser far away in a tilted view,
@@ -97,9 +98,9 @@ map.on('click', ({ point }) => {
 });
 ```
 
-Fill patterns, fill outlines and circles are left out (`raster()` draws them; the labels stay `labels()`'s), as are
-`line-offset`, `line-blur` and the translations (`fill-translate`, `line-translate`); lines have round caps and joins, extrusions are drawn flat (`extrusions()` raises them), and a tile's colors and filters are
-those of its own level (its widths follow the zoom between its levels). `raster()` stays the lighter path, for heavy
+Fill patterns (the layers drawn with a pattern), fill outlines and circles are left out (`raster()` draws them; the
+labels stay `labels()`'s), as are `line-offset`, `line-blur` and the translations (`fill-translate`,
+`line-translate`); lines have round caps and joins, and a tile's colors and filters are those of its own level (its widths follow the zoom between its levels). `raster()` stays the lighter path, for heavy
 styles and small devices.
 
 A source of a PMTiles archive is named as MapLibre's PMTiles protocol does: `url: 'pmtiles://https://…/a.pmtiles'`
@@ -120,9 +121,9 @@ near the center of the view are fetched first (`fetch`'s `priority`).
 
 ### Trees
 
-`tiles.trees()` grows 3D trees on the style's woods, forests and parks from street level (zoom 15 on), the vector map
+`tiles.trees()` grows 3D trees on the style's woods, forests and grass (parks, gardens) from street level (zoom 15 on), the vector map
 to walk through as Mapbox GL's Standard style shows it. The workers scatter them over the polygons of the vector tiles
-around the view, on a jittered grid (9 m apart in woods, 18 m in parks), the same trees whenever a tile comes back;
+around the view, on a jittered grid (9 m apart in woods, 25 m on grass), the same trees whenever a tile comes back;
 the engine draws them in one instanced draw, on the relief, dense around the view's center and fewer and fewer away
 from it as the camera moves.
 
@@ -136,7 +137,7 @@ tiles.trees({ url: '/models/oak.glb', layers: (layer) => layer.id === 'landcover
 
 | Option | |
 |---|---|
-| `layers` | the fill layers trees grow on (default: woods, forests, parks; PLAN IGN's forests) |
+| `layers` | the fill layers trees grow on (default: woods, forests, grass; PLAN IGN's forests; not OpenMapTiles' `park`, its protected areas) |
 | `spacing` | metres between trees, or a function of the style layer |
 | `colors`, `url`, `data` | the trunk's and crown's colors of the default tree, or your own glTF (about 10 m high, on its origin) |
 | `minZoom` | trees from this zoom on (default 15) |

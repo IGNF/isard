@@ -559,6 +559,53 @@ describe('vectors', () => {
     expect((walls?.fillRanges[3] ?? 0) - (walls?.fillRanges[2] ?? 0)).toBeGreaterThan(6);
   });
 
+  test('a building of a fill-extrusion layer: its height and base per feature, its blocks made in the workers', async () => {
+    const square: [number, number][] = [
+      [1024, 1024],
+      [3072, 1024],
+      [3072, 3072],
+      [1024, 3072],
+    ];
+
+    tiles.set('https://t/14/8192/5001.pbf', Uint8Array.from([...polygonLayer('building', [square], 12)]));
+    tiles.set(
+      'https://t/isard_tess_bg.wasm',
+      new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_tess_bg.wasm', import.meta.url)).arrayBuffer()),
+    );
+
+    const key = await renderer([
+      {
+        id: 'building-3d',
+        type: 'fill-extrusion',
+        source: 'planet',
+        'source-layer': 'building',
+        paint: {
+          'fill-extrusion-color': '#ff0000',
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['get', 'hauteur']],
+          'fill-extrusion-base': 2,
+        },
+      },
+    ]);
+
+    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
+
+    const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5001 });
+    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const styles = tile?.styles ?? new Float32Array();
+
+    expect([...styles.slice(0, 4)]).toEqual([1, 0, 0, 1]);
+    // The height at the zooms the tile is drawn over (the source's deepest level: stretched past it), 12 m from zoom 15
+    expect([...styles.slice(8, 12)]).toEqual([13.5, 15, 17, 20]);
+    expect([...styles.slice(12, 16)]).toEqual([0, 12, 12, 12]);
+    expect([...styles.slice(20, 24)]).toEqual([2, 2, 2, 2]);
+    // Raised, not filled: its fill ranges empty, its blocks a roof and four walls
+    const mesh = tile?.mesh;
+
+    expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 0, 0, 0]);
+    expect([...(mesh?.blockRanges ?? [])]).toEqual([0, (2 + 4 * 2) * 3]);
+    expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 32);
+  });
+
   test('rings and lines cut to the tile', () => {
     // A square across the west edge: its part inside, along the edge
     expect(worker.clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);

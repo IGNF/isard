@@ -34,13 +34,15 @@ describe('treeModel', () => {
 describe('the layers trees grow on', () => {
   const fill = (id: string, sourceLayer: string): StyleLayer => ({ id, type: 'fill', 'source-layer': sourceLayer });
 
-  test('woods, forests and parks, not the wooded relief of PLAN IGN nor other fills', () => {
+  test("woods, forests and grass, not the wooded relief of PLAN IGN, OpenMapTiles' protected areas nor other fills", () => {
     expect(isWoodland(fill('landcover_wood', 'landcover'))).toBe(true);
-    expect(isWoodland(fill('park', 'park'))).toBe(true);
+    expect(isWoodland(fill('landcover_grass', 'landcover'))).toBe(true);
+    expect(isWoodland(fill('park', 'park'))).toBe(false);
     expect(isWoodland(fill('ocs - vegetation - forêt ouverte', 'ocs_vegetation_surf'))).toBe(true);
     expect(isWoodland(fill('orographie : relief - zone boisee', 'oro_relief'))).toBe(false);
-    expect(isWoodland(fill('landcover_grass', 'landcover'))).toBe(false);
     expect(isWoodland({ id: 'wood', type: 'line', 'source-layer': 'landcover' })).toBe(false);
-    expect(treeSpacing(fill('park', 'park'))).toBeGreaterThan(treeSpacing(fill('landcover_wood', 'landcover')));
+    expect(treeSpacing(fill('landcover_grass', 'landcover'))).toBeGreaterThan(
+      treeSpacing(fill('landcover_wood', 'landcover')),
+    );
   });
 });

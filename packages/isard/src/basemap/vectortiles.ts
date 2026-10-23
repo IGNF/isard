@@ -743,9 +743,9 @@ export class VectorTiles {
   }
 
   /**
-   * Trees on the style's woods, forests and parks (or the fill layers `layers` keeps) as 3D models, from street level
+   * Trees on the style's woods, forests and grass (or the fill layers `layers` keeps) as 3D models, from street level
    * (`minZoom`, default 15): the workers scatter them over the polygons of the vector tiles around the view, `spacing`
-   * metres apart (by style layer: 9 in woods, 18 in parks, by default) on a jittered grid, the same trees whenever a
+   * metres apart (by style layer: 9 in woods, 25 on grass, by default) on a jittered grid, the same trees whenever a
    * tile comes back; the engine draws them all in one instanced draw, on the relief. A low-poly tree by default (its
    * `colors`), or your own glTF (`url`, `data`, about 10 metres high, standing on its origin). Dense around the
    * view's center, fewer and fewer away from it (as the camera moves too), at most `maxInstances` drawn (default
@@ -887,13 +887,14 @@ export class VectorTiles {
   }
 
   /**
-   * A layer drawing the style's fills and lines (or those `layers` keeps; backgrounds and extrusions flat, as fills) as
-   * geometry instead of images: the workers cut the vector tiles in view into polygons and lines, which the engine
-   * draws on the globe and the relief, in the style's order, each style layer over its zoom range. Sharp at any zoom
+   * A layer drawing the style's fills, lines and buildings (or those `layers` keeps; backgrounds as fills, the
+   * `fill-extrusion` layers raised into buildings by their height and base height) as geometry instead of images: the
+   * workers cut the vector tiles in view into polygons and lines, which the engine draws on the globe and the relief,
+   * in the style's order, each style layer over its zoom range. Sharp at any zoom
    * and pitch, picked by feature (`pick` gives its properties and style layer), restyled without cutting the tiles
    * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, while it moves too, coarser far away in a
-   * tilted view, and those leaving it stay until the ones replacing them are there. Fill patterns, fill outlines and circles are left
-   * out (the raster path draws them), as are `line-offset`, `line-blur` and the translations (`fill-translate`,
+   * tilted view, and those leaving it stay until the ones replacing them are there. The layers drawn with a pattern,
+   * fill outlines and circles are left out (the raster path draws them), as are `line-offset`, `line-blur` and the translations (`fill-translate`,
    * `line-translate`), and lines have round caps and joins; `raster` stays the lighter path for heavy
    * styles and small devices.
    */

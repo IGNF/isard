@@ -2,8 +2,9 @@
  * Worker of the vector basemaps: fetches and decodes vector tiles (kept for the tiles that share them), draws their
  * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the raster pool,
  * with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
- * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills and lines of a
- * tile into geometry for the engine to draw as such (`vectors`), with their style per feature. It also decodes the
+ * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
+ * buildings of a tile into geometry for the engine to draw as such (`vectors`), with their style per feature (a
+ * building's color, height and base height). It also decodes the
  * altitudes of PNG relief tiles and draws the rasters reprojected from other grids (planned by the page), for the
  * map's other layers.
  *
@@ -167,6 +168,11 @@ export interface TileMesh {
   lineTable: Float32Array;
   /** Per sublayer: its pieces, first and end */
   lineRanges: Uint32Array;
+  /** Blocks of the extrusion sublayers (buildings), as bytes */
+  blocks: Uint8Array;
+  blockIndices: Uint32Array;
+  /** Per sublayer: its blocks' triangles, first and end */
+  blockRanges: Uint32Array;
   /** Min x, min y, max x, max y of the tile's points */
   bounds: Float64Array;
 }
@@ -878,6 +884,14 @@ const vectors = async (
     out.splice(0, 4, rgba[0], rgba[1], rgba[2], rgba[3] * opacity);
     zooms.forEach((zoom, k) => {
       out[8 + k] = zoom;
+      // A building: its height and base height (metres) at the same zooms
+      if (layer.type === 'fill-extrusion') {
+        out[12 + k] = Math.max(0, Number(at('fill-extrusion-height', 0, zoom)) || 0);
+        out[16 + k] = zoom;
+        out[20 + k] = Math.max(0, Number(at('fill-extrusion-base', 0, zoom)) || 0);
+
+        return;
+      }
       if (layer.type !== 'line') return;
 
       const width = Number(at('line-width', 1, zoom));
@@ -919,7 +933,7 @@ const vectors = async (
     const data = layers?.get(layer['source-layer'] ?? '');
 
     data?.features.forEach((feature) => {
-      if (kind === 'fill' ? feature.type !== 3 : feature.type === 1) return;
+      if (kind === 'line' ? feature.type === 1 : feature.type !== 3) return;
 
       const ctx = context(feature, z);
 
@@ -1365,8 +1379,9 @@ const tessellator = (): Promise<boolean> => {
   return ready;
 };
 
-/** A cut tile made ready for the GPU by the tessellation module; undefined if it fails (it is then left aside) */
-const tessellate = (out: TileVectors, prism: boolean): TileMesh | undefined => {
+/** A cut tile made ready for the GPU by the tessellation module (`raised`: per sublayer, whether its polygons are
+ * extruded into blocks); undefined if it fails (it is then left aside) */
+const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean): TileMesh | undefined => {
   const { fills, lines } = out;
 
   try {
@@ -1380,6 +1395,7 @@ const tessellate = (out: TileVectors, prism: boolean): TileMesh | undefined => {
       lines.start,
       lines.feature,
       lines.lineStart,
+      raised,
       prism,
     );
     const mesh: TileMesh = {
@@ -1390,6 +1406,9 @@ const tessellate = (out: TileVectors, prism: boolean): TileMesh | undefined => {
       pieces: t.pieces(),
       lineTable: t.lineTable(),
       lineRanges: t.lineRanges(),
+      blocks: t.blocks(),
+      blockIndices: t.blockIndices(),
+      blockRanges: t.blockRanges(),
       bounds: t.bounds(),
     };
 
@@ -1489,7 +1508,8 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
       if (!out) post({ id: data.id, missing: true });
       else if (out instanceof Float32Array) post({ id: data.id, styles: out }, [out.buffer]);
       else {
-        const mesh = (await tessellator()) ? tessellate(out, data.prism === true) : undefined;
+        const raised = Uint8Array.from(r.layers, (l) => (vectorKind(l) === 'extrusion' ? 1 : 0));
+        const mesh = (await tessellator()) ? tessellate(out, raised, data.prism === true) : undefined;
         const { fills, lines } = out;
 
         post({ id: data.id, vectors: mesh ? { ...out, mesh } : out }, [
@@ -1498,7 +1518,18 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
           out.styles.buffer,
           out.sublayer.buffer,
           ...(mesh
-            ? [mesh.vertices, mesh.indices, mesh.fillRanges, mesh.pieces, mesh.lineTable, mesh.lineRanges, mesh.bounds]
+            ? [
+                mesh.vertices,
+                mesh.indices,
+                mesh.fillRanges,
+                mesh.pieces,
+                mesh.lineTable,
+                mesh.lineRanges,
+                mesh.blocks,
+                mesh.blockIndices,
+                mesh.blockRanges,
+                mesh.bounds,
+              ]
             : []
           ).map((a) => a.buffer),
         ]);
