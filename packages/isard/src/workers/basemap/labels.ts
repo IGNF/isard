@@ -1,0 +1,281 @@
+/** The label candidates of a tile: the texts and icons of the style's symbol layers, for the page to shape and place */
+
+import {
+  type CandidateIcon,
+  type CandidateOverlap,
+  type Context,
+  context,
+  filter,
+  isExpression,
+  isFeatureDependent,
+  type Json,
+  type LabelCandidate,
+  labelFont,
+  type StyleLayer,
+  text,
+  zoomStops,
+} from '../../basemap/vectorstyle.ts';
+import type { Priority } from '../basemap.worker.ts';
+import { aborted, lonLat, type Renderer, shown, tile, value } from './tiles.ts';
+
+/** How a layer's text or icon (`prefix`) meets the others: allowed to overlap, ignored by the placement */
+const overlapOf = (layer: StyleLayer, prefix: 'text' | 'icon', ctx: Context): CandidateOverlap => {
+  const allow = Boolean(value(layer, 'layout', `${prefix}-allow-overlap`, ctx, false));
+  const ignore = Boolean(value(layer, 'layout', `${prefix}-ignore-placement`, ctx, false));
+
+  if (allow && ignore) return true;
+  if (allow) return 'allow';
+
+  return ignore ? 'ignore' : false;
+};
+
+/** A pair of numbers of a style value, `fallback` if it is not one */
+const pair = (v: unknown, fallback: [number, number]): [number, number] => {
+  return Array.isArray(v) ? [Number(v[0] ?? fallback[0]), Number(v[1] ?? fallback[1])] : fallback;
+};
+
+/** Top, right, bottom, left of one to four numbers, as CSS's sides */
+const sides = (v: unknown): [number, number, number, number] => {
+  const n = (Array.isArray(v) ? v : [v]).map((x) => Number(x) || 0);
+  const [top = 0, right = top, bottom = top, left = right] = n;
+
+  return [top, right, bottom, left];
+};
+
+/** A label's text in the case of its `text-transform` */
+const cased = (t: string, transform: unknown): string => {
+  if (transform === 'uppercase') return t.toUpperCase();
+  if (transform === 'lowercase') return t.toLowerCase();
+
+  return t;
+};
+
+/** Points every `spacing` along a line (tile units, x and y interleaved), the first half a spacing in (the middle of a
+ * shorter line): each point and the segment it lies on (x, y, x0, y0, x1, y1) */
+export const lineAnchors = (line: readonly number[], spacing: number): number[][] => {
+  let length = 0;
+
+  for (let i = 2; i + 1 < line.length; i += 2) {
+    length += Math.hypot((line[i] ?? 0) - (line[i - 2] ?? 0), (line[i + 1] ?? 0) - (line[i - 1] ?? 0));
+  }
+
+  const out: number[][] = [];
+
+  if (!(length > 0) || !(spacing > 0)) return out;
+
+  let next = Math.min(spacing / 2, length / 2);
+  let walked = 0;
+
+  for (let i = 2; i + 1 < line.length; i += 2) {
+    const [ax, ay, bx, by] = [line[i - 2] ?? 0, line[i - 1] ?? 0, line[i] ?? 0, line[i + 1] ?? 0];
+    const d = Math.hypot(bx - ax, by - ay);
+
+    while (d > 0 && next <= walked + d) {
+      const t = (next - walked) / d;
+
+      out.push([ax + (bx - ax) * t, ay + (by - ay) * t, ax, ay, bx, by]);
+      next += spacing;
+    }
+    walked += d;
+  }
+
+  return out;
+};
+
+/** The icon of a label: its layer's icon properties for the feature */
+const iconOf = (
+  layer: StyleLayer,
+  image: string,
+  ctx: Context,
+  placement: 'point' | 'line',
+  sizeOf: (layer: StyleLayer) => Json,
+): CandidateIcon => {
+  const alignment = value(layer, 'layout', 'icon-rotation-alignment', ctx, 'auto');
+  const fit = String(value(layer, 'layout', 'icon-text-fit', ctx, 'none'));
+  const padding = value(layer, 'layout', 'icon-text-fit-padding', ctx, [0, 0, 0, 0]);
+
+  return {
+    image,
+    size: isFeatureDependent(layer.layout?.['icon-size'])
+      ? Number(value(layer, 'layout', 'icon-size', ctx, 1))
+      : sizeOf(layer),
+    anchor: String(value(layer, 'layout', 'icon-anchor', ctx, 'center')),
+    offset: pair(value(layer, 'layout', 'icon-offset', ctx, [0, 0]), [0, 0]),
+    rotate: Number(value(layer, 'layout', 'icon-rotate', ctx, 0)) || 0,
+    alignment: alignment === 'map' || (alignment === 'auto' && placement === 'line') ? 'map' : 'viewport',
+    overlap: overlapOf(layer, 'icon', ctx),
+    optional: Boolean(value(layer, 'layout', 'icon-optional', ctx, false)),
+    fit: fit === 'width' || fit === 'height' || fit === 'both' ? fit : 'none',
+    padding: sides(padding),
+    color: String(value(layer, 'paint', 'icon-color', ctx, '#000')),
+    opacity: Number(value(layer, 'paint', 'icon-opacity', ctx, 1)),
+  };
+};
+
+export const labels = async (
+  r: Renderer,
+  z: number,
+  x: number,
+  y: number,
+  id: number,
+  priority?: Priority,
+  zoom = z,
+): Promise<LabelCandidate[]> => {
+  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const layers = await tile(url, priority);
+
+  if (!layers || aborted.has(id)) return [];
+
+  const out: LabelCandidate[] = [];
+  // The text size of a layer when it depends on the zoom only: legacy stops as they are, an expression as stops
+  const sizes = new Map<StyleLayer, Json>();
+  const sizeOf = (layer: StyleLayer): Json => {
+    const known = sizes.get(layer);
+
+    if (known !== undefined) return known;
+
+    const v = layer.layout?.['text-size'] ?? 16;
+    const s = isExpression(v) ? zoomStops(v) : v;
+
+    sizes.set(layer, s);
+
+    return s;
+  };
+  // The icon size of a layer when it depends on the zoom only, as the text size
+  const iconSizes = new Map<StyleLayer, Json>();
+  const iconSizeOf = (layer: StyleLayer): Json => {
+    const known = iconSizes.get(layer);
+
+    if (known !== undefined) return known;
+
+    const v = layer.layout?.['icon-size'] ?? 1;
+    const s = isExpression(v) ? zoomStops(v) : v;
+
+    iconSizes.set(layer, s);
+
+    return s;
+  };
+
+  r.layers.forEach((layer, index) => {
+    const layout = layer.layout ?? {};
+
+    if (layer.type !== 'symbol' || !shown(layer, zoom)) return;
+    if (layout['text-field'] === undefined && layout['icon-image'] === undefined) return;
+
+    const data = layers.get(layer['source-layer'] ?? '');
+
+    if (!data) return;
+
+    const zctx: Context = { zoom, properties: {}, type: 'Unknown' };
+    const placement = value(layer, 'layout', 'symbol-placement', zctx, 'point') === 'line' ? 'line' : 'point';
+    const textAlong =
+      placement === 'line' && value(layer, 'layout', 'text-rotation-alignment', zctx, 'auto') !== 'viewport';
+
+    for (const f of data.features) {
+      const ctx = context(f, zoom);
+
+      if (!filter(layer.filter, ctx)) continue;
+
+      const field = text(layout['text-field'], ctx).trim();
+      const image = text(layout['icon-image'], ctx).trim();
+
+      if (!field && !image) continue;
+
+      const t = cased(field, value(layer, 'layout', 'text-transform', ctx, 'none'));
+      const fonts = value(layer, 'layout', 'text-font', ctx, ['Noto Sans Regular']);
+      const font = labelFont(Array.isArray(fonts) && typeof fonts[0] === 'string' ? fonts[0] : 'Noto Sans Regular');
+      const base = {
+        layer: index,
+        text: t,
+        font,
+        // Zoom stops are kept for the engine; a value of the feature evaluated here
+        size: isFeatureDependent(layer.layout?.['text-size'])
+          ? Number(value(layer, 'layout', 'text-size', ctx, 16))
+          : sizeOf(layer),
+        color: String(value(layer, 'paint', 'text-color', ctx, '#000')),
+        haloColor: String(value(layer, 'paint', 'text-halo-color', ctx, 'rgba(0,0,0,0)')),
+        haloWidth: Number(value(layer, 'paint', 'text-halo-width', ctx, 0)),
+        anchor: String(value(layer, 'layout', 'text-anchor', ctx, 'center')),
+        offset: pair(value(layer, 'layout', 'text-offset', ctx, [0, 0]), [0, 0]),
+        maxWidth: Number(value(layer, 'layout', 'text-max-width', ctx, 10)),
+        lineHeight: Number(value(layer, 'layout', 'text-line-height', ctx, 1.2)),
+        overlap: overlapOf(layer, 'text', ctx),
+        ...(textAlong ? { textAlong } : {}),
+        ...(value(layer, 'layout', 'text-optional', ctx, false) ? { textOptional: true } : {}),
+        ...(image ? { icon: iconOf(layer, image, ctx, placement, iconSizeOf) } : {}),
+      };
+
+      if (f.type === 1) {
+        for (const point of f.geometry) {
+          for (let i = 0; i + 1 < point.length; i += 2) {
+            const [px, py] = [point[i] ?? 0, point[i + 1] ?? 0];
+
+            // Points in the buffer belong to the neighbouring tile
+            if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) continue;
+
+            const [lon, lat] = lonLat(z, x, y, data.extent, px, py);
+
+            out.push({ ...base, lon, lat });
+          }
+        }
+      } else if (!t && placement === 'line') {
+        // Icons alone along lines (one-way arrows): every `symbol-spacing` CSS pixels (a tile is 512 across at its
+        // level, twice as many at each zoom past it)
+        const spacing =
+          (Number(value(layer, 'layout', 'symbol-spacing', ctx, 250)) * data.extent) / (512 * 2 ** (zoom - z));
+
+        for (const line of f.geometry) {
+          for (const [px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0] of lineAnchors(line, Math.max(spacing, 1))) {
+            if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) continue;
+
+            const [lon, lat] = lonLat(z, x, y, data.extent, px, py);
+            const [lon1, lat1] = lonLat(z, x, y, data.extent, bx, by);
+            const [lon0, lat0] = lonLat(z, x, y, data.extent, ax, ay);
+
+            out.push({ ...base, lon, lat, along: [lon1 - lon0, lat1 - lat0] });
+          }
+        }
+      } else {
+        // The middle of the longest line inside the tile, along it
+        let best: number[] | undefined;
+        let bestLength = 0;
+
+        for (const line of f.geometry) {
+          let length = 0;
+
+          for (let i = 2; i + 1 < line.length; i += 2) {
+            length += Math.hypot((line[i] ?? 0) - (line[i - 2] ?? 0), (line[i + 1] ?? 0) - (line[i - 1] ?? 0));
+          }
+          if (length > bestLength) {
+            bestLength = length;
+            best = line;
+          }
+        }
+        if (!best || bestLength < data.extent / 32) continue;
+
+        let rest = bestLength / 2;
+
+        for (let i = 2; i + 1 < best.length; i += 2) {
+          const [ax, ay, bx, by] = [best[i - 2] ?? 0, best[i - 1] ?? 0, best[i] ?? 0, best[i + 1] ?? 0];
+          const d = Math.hypot(bx - ax, by - ay);
+
+          if (d >= rest && d > 0) {
+            const [px, py] = [ax + ((bx - ax) * rest) / d, ay + ((by - ay) * rest) / d];
+
+            if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) break;
+
+            const [lon, lat] = lonLat(z, x, y, data.extent, px, py);
+            const [lon1, lat1] = lonLat(z, x, y, data.extent, bx, by);
+            const [lon0, lat0] = lonLat(z, x, y, data.extent, ax, ay);
+
+            out.push({ ...base, lon, lat, ...(placement === 'line' ? { along: [lon1 - lon0, lat1 - lat0] } : {}) });
+            break;
+          }
+          rest -= d;
+        }
+      }
+    }
+  });
+
+  return out;
+};

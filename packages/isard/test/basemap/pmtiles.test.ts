@@ -13,7 +13,7 @@ import {
   tileIdToZxy,
   zxyToTileId,
 } from '../../src/basemap/pmtiles.ts';
-import { basicStyle } from '../../src/basemap/vectortiles.ts';
+import { basicStyle } from '../../src/basemap/pmtileslayer.ts';
 import { varint, writePmtiles } from '../pmtiles-writer.ts';
 
 const fixture = readFileSync(join(import.meta.dir, '../fixtures/tiny.pmtiles'));

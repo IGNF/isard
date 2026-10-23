@@ -3,7 +3,7 @@
  * workers), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/isard/dist: module, workers, type declarations), the
  * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js).
  */
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { $ } from 'bun';
@@ -124,8 +124,17 @@ const buildPackage = async (): Promise<void> => {
 
     writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
   });
-  // After tsc: the workers it emitted module by module (imported for their types) are replaced
+  // After tsc: the workers it emitted module by module (imported for their types) are replaced, the modules of the
+  // basemap worker (in the bundle) leaving their declarations alone
   await bundle([], `${pkg}/dist`, { empty: false });
+
+  const workerModules = join(dist, 'workers/basemap');
+
+  readdirSync(workerModules)
+    .filter((name) => /\.js(\.map)?$/.test(name))
+    .forEach((name) => {
+      rmSync(join(workerModules, name));
+    });
 };
 
 /** The viewer (apps/viewer): a folder that stands alone, its page, module, workers and engines side by side, every URL

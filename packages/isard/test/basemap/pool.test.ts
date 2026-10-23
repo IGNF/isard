@@ -5,7 +5,7 @@ import {
   rendererKey,
   tilePriority,
   workerIndex,
-} from '../../src/basemap/vectortiles.ts';
+} from '../../src/basemap/workerpool.ts';
 import type { BasemapRequest, BasemapResponse } from '../../src/workers/basemap.worker.ts';
 
 /** A worker stand-in that keeps the messages it gets */

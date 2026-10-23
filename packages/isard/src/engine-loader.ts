@@ -3,7 +3,7 @@
  * that run the full one; the engine of a destroyed map.
  */
 
-import { defaultWorkerCount } from './basemap/vectortiles.ts';
+import { defaultWorkerCount } from './basemap/workerpool.ts';
 import { DEFAULT_DECODERS } from './engine/decoders.ts';
 import { TileLoader } from './engine/loader.ts';
 import type { GeoMapOptions } from './types.ts';

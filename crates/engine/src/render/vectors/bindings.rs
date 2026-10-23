@@ -1,0 +1,240 @@
+//! The JavaScript API of the vector layers: the layer added, its style layers, its tiles as the page cuts them (or
+//! as the tessellation module made them ready), removed.
+
+use super::{Kind, ReadyTile, Sublayer, VectorLayer, ranges};
+use crate::engine::Engine;
+use crate::render::features::LayerStyle;
+use geo::mesh::shapes::Polygons;
+use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
+use glam::DVec2;
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+impl Engine {
+    /// An empty layer of vector tiles drawn as geometry: its style layers come with `setVectorSublayers`, its tiles
+    /// with `setVectorTile`
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when a shader fails to compile (the error carries its info log)
+    #[wasm_bindgen(js_name = addVectorTiles)]
+    pub fn add_vector_tiles(&mut self) -> Result<u32, JsValue> {
+        let layer = VectorLayer::new(&self.gl)?;
+
+        Ok(self.add_layer(Box::new(layer)))
+    }
+
+    /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion), its zoom range
+    /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
+    /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
+    /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round), whether its
+    /// lines glow at night (streets; 0 or 1)
+    #[wasm_bindgen(js_name = setVectorSublayers)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn set_vector_sublayers(
+        &mut self,
+        id: u32,
+        kinds: &[u8],
+        zooms: &[f64],
+        visible: &[u8],
+        dashes: &[f32],
+        opacities: &[f32],
+        caps: &[u8],
+        lit: &[u8],
+    ) {
+        let sublayers = kinds
+            .iter()
+            .enumerate()
+            .map(|(i, &kind)| {
+                let zoom = |k: usize, fallback: f64| {
+                    zooms
+                        .get(i * 2 + k)
+                        .copied()
+                        .filter(|z| !z.is_nan())
+                        .unwrap_or(fallback)
+                };
+                let mut dash = [0f32; 4];
+
+                for (k, d) in dash.iter_mut().enumerate() {
+                    *d = dashes
+                        .get(i * 4 + k)
+                        .copied()
+                        .filter(|d| d.is_finite())
+                        .unwrap_or(0.0)
+                        .max(0.0);
+                }
+
+                Sublayer {
+                    kind: match kind {
+                        1 => Kind::Line,
+                        2 => Kind::Extrusion,
+                        _ => Kind::Fill,
+                    },
+                    dash,
+                    cap: caps.get(i).copied().unwrap_or(1).min(2),
+                    lit: lit.get(i).is_some_and(|&l| l != 0),
+                    style: LayerStyle {
+                        min_zoom: zoom(0, 0.0),
+                        max_zoom: zoom(1, 24.0),
+                        visible: visible.get(i).is_none_or(|&v| v != 0),
+                        ..LayerStyle::default()
+                    }
+                    .with_opacity(opacities.get(i * 8..)),
+                }
+            })
+            .collect();
+
+        if let Some((layer, _)) = self.layer_mut::<VectorLayer>(id) {
+            layer.set_sublayers(sublayers);
+        }
+    }
+
+    /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
+    /// polygon of each sublayer, and the end; those of an extrusion sublayer raised into blocks), its lines as for
+    /// `addLines` (`line_start`: the first line of each sublayer, and the end), `feature_count` features, styled as an
+    /// extrusion layer's (`setFeatureStyle` with the key: a color, then a line's width or a block's height and base)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when a WebGL object of the tile cannot be created, or when its features or lines need a
+    /// table texture past the GPU's `MAX_TEXTURE_SIZE`
+    #[wasm_bindgen(js_name = setVectorTile)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn set_vector_tile(
+        &mut self,
+        id: u32,
+        key: u32,
+        points: &[f64],
+        ring_start: &[u32],
+        polygon_start: &[u32],
+        polygon_feature: &[u32],
+        fill_start: &[u32],
+        line_points: &[f64],
+        line_first: &[u32],
+        line_feature: &[u32],
+        line_start: &[u32],
+        feature_count: usize,
+    ) -> Result<(), JsValue> {
+        let points = vector_tiles::points(points);
+
+        if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
+            let raised = layer.raised();
+            let fills = TileFills {
+                polygons: Polygons {
+                    points: &points,
+                    ring_start,
+                    polygon_start,
+                },
+                feature: polygon_feature,
+                start: fill_start,
+                raised: &raised,
+            };
+            let lines = TileLines {
+                lines: Polylines {
+                    points: line_points,
+                    start: line_first,
+                    feature: line_feature,
+                },
+                start: line_start,
+            };
+
+            layer.set_tile(gl, key, &fills, &lines, feature_count)?;
+        }
+
+        Ok(())
+    }
+
+    /// Adds or replaces tile `key` of a vector tile layer ready for the GPU, as the basemap workers make it (the
+    /// tessellation module): its polygons as for `setVectorTile` (picked here; their prisms built here if drawn in
+    /// relief while `prism` is false), the vertices of its fills (`shapes::Vertex` as bytes, each with its feature),
+    /// their triangles, per sublayer its top cap and the rest of its prism (`fill_ranges`: four numbers, first and
+    /// end of each), its line pieces (`pieces::Piece` as bytes), the line table (feature and length of each line),
+    /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`shapes::Block` as
+    /// bytes), their triangles, per sublayer its blocks' triangles (`block_ranges`: first, end), the extent of its
+    /// points (`bounds`: min x, min y, max x, max y), `feature_count` features
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the vertices, pieces or blocks are cut short, when a WebGL object of the tile cannot be
+    /// created, or when its features or lines need a table texture past the GPU's `MAX_TEXTURE_SIZE`
+    #[wasm_bindgen(js_name = setVectorTileMesh)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn set_vector_tile_mesh(
+        &mut self,
+        id: u32,
+        key: u32,
+        points: &[f64],
+        ring_start: &[u32],
+        polygon_start: &[u32],
+        polygon_feature: &[u32],
+        fill_start: &[u32],
+        vertices: &[u8],
+        indices: &[u32],
+        fill_ranges: &[u32],
+        prism: bool,
+        pieces: &[u8],
+        line_table: &[f32],
+        line_ranges: &[u32],
+        blocks: &[u8],
+        block_indices: &[u32],
+        block_ranges: &[u32],
+        bounds: &[f64],
+        feature_count: usize,
+    ) -> Result<(), JsValue> {
+        let points = vector_tiles::points(points);
+        let corner = |k: usize| {
+            DVec2::new(
+                bounds.get(k).copied().unwrap_or(0.0),
+                bounds.get(k + 1).copied().unwrap_or(0.0),
+            )
+        };
+        let ready = ReadyTile {
+            vertices,
+            indices,
+            fill_ranges: ranges::<2>(fill_ranges),
+            prism,
+            pieces,
+            line_table,
+            line_ranges: ranges::<1>(line_ranges).into_iter().map(|[r]| r).collect(),
+            blocks,
+            block_indices,
+            block_ranges: ranges::<1>(block_ranges).into_iter().map(|[r]| r).collect(),
+            min: corner(0),
+            max: corner(2),
+        };
+
+        if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
+            let fills = TileFills {
+                polygons: Polygons {
+                    points: &points,
+                    ring_start,
+                    polygon_start,
+                },
+                feature: polygon_feature,
+                start: fill_start,
+                raised: &[],
+            };
+
+            layer.install(gl, key, &ready, &fills, feature_count)?;
+        }
+
+        Ok(())
+    }
+
+    /// Removes tile `key` of a vector tile layer (nothing if there is none)
+    #[wasm_bindgen(js_name = removeVectorTile)]
+    pub fn remove_vector_tile(&mut self, id: u32, key: u32) {
+        if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
+            layer.remove_tile(gl, key);
+        }
+    }
+}

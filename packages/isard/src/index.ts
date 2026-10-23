@@ -21,6 +21,7 @@ export {
   tileIdToZxy,
   zxyToTileId,
 } from './basemap/pmtiles.ts';
+export { basicStyle, type PmtilesOptions } from './basemap/pmtileslayer.ts';
 export { type TreeColors, treeModel } from './basemap/trees.ts';
 export type {
   CandidateIcon,
@@ -31,8 +32,8 @@ export type {
   Style,
   StyleLayer,
 } from './basemap/vectorstyle.ts';
-export type { PmtilesOptions, VectorTilesOptions } from './basemap/vectortiles.ts';
-export { basicStyle, OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './basemap/vectortiles.ts';
+export type { VectorTilesOptions } from './basemap/vectortiles.ts';
+export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './basemap/vectortiles.ts';
 export { parseWmtsGrid, wmtsGrid } from './basemap/wmts.ts';
 export {
   type Crs,
