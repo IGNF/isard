@@ -42,6 +42,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['Vector basemaps', 'vector'],
       ['Relief and a ground shader', 'relief'],
+      ['Wind', 'wind'],
       ['The Moon', 'moon'],
       ['Mars', 'mars'],
     ],
@@ -152,6 +153,7 @@ export default defineConfig({
             { text: '3D Tiles', link: '/layers/tiles3d' },
             { text: 'glTF models', link: '/layers/models' },
             { text: 'Point clouds', link: '/layers/pointclouds' },
+            { text: 'Flows: wind, currents', link: '/layers/flows' },
             { text: 'Custom layers, three.js', link: '/layers/custom' },
           ],
         },

@@ -86,6 +86,8 @@ export type {
   Styled,
 } from './layers/features.ts';
 export { CircleLayer, FeatureLayer, FillLayer, interpolate, LineLayer, parseColor } from './layers/features.ts';
+export type { FlowField, FlowOptions, FlowStyle } from './layers/flow.ts';
+export { FlowLayer, flowFieldFromImage } from './layers/flow.ts';
 export type { TextPart } from './layers/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './layers/glyphs.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './layers/icons.ts';

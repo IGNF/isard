@@ -47,6 +47,8 @@ export const OPENFREEMAP_STYLES = {
   positron: 'https://tiles.openfreemap.org/styles/positron',
   liberty: 'https://tiles.openfreemap.org/styles/liberty',
   bright: 'https://tiles.openfreemap.org/styles/bright',
+  dark: 'https://tiles.openfreemap.org/styles/dark',
+  fiord: 'https://tiles.openfreemap.org/styles/fiord',
 } as const;
 
 /** PLAN.IGN vector styles of the Géoplateforme (France) */
@@ -60,6 +62,7 @@ export const VECTOR_BASEMAPS = {
   'osm-positron': OPENFREEMAP_STYLES.positron,
   'osm-liberty': OPENFREEMAP_STYLES.liberty,
   'osm-bright': OPENFREEMAP_STYLES.bright,
+  'osm-dark': OPENFREEMAP_STYLES.dark,
   'ign-plan-vector': PLAN_STYLES.standard,
   'ign-plan-grey-vector': PLAN_STYLES.grey,
 } as const;

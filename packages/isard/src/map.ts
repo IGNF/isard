@@ -26,6 +26,7 @@ import {
   type LineOptions,
   lineStyle,
 } from './layers/features.ts';
+import { FlowLayer, type FlowOptions } from './layers/flow.ts';
 import type { Glyphs } from './layers/glyphs.ts';
 import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
 import {
@@ -1011,6 +1012,12 @@ export class GeoMap {
    */
   addPointCloud(options: PointCloudOptions & { before?: Layer }): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
+  }
+
+  /** Particles carried by a field of velocities (a wind, a current), their trails animated and colored by speed on
+   * the globe and the relief (see `FlowOptions`) */
+  addFlow(options: FlowOptions): FlowLayer {
+    return this.place(new FlowLayer(this, options), options.before);
   }
 
   /** A glTF model drawn at positions (see `ModelOptions`), with depth; on the engine with 3D Tiles, as they are */

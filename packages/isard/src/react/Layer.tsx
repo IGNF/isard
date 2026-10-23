@@ -20,6 +20,7 @@ import {
 } from '../bind/layers.ts';
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
 import type { CircleLayer, FillLayer, LineLayer } from '../layers/features.ts';
+import type { FlowLayer } from '../layers/flow.ts';
 import type {
   GroundLayer,
   Layer as LayerHandle,
@@ -46,6 +47,7 @@ export interface LayerHandles<P = Record<string, unknown>> {
   tiles3d: Tiles3dLayer;
   pointcloud: PointCloudLayer;
   models: ModelLayer;
+  flow: FlowLayer;
 }
 
 export type LayerType = LayerSpec['type'];

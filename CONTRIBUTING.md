@@ -19,7 +19,7 @@ release.
    ```sh
    bun run build && bun run lint && bun run typecheck && bun run test && bun run docs:check
    CHROME_PATH=… bun run test:visual   # the examples in a headless browser, against recorded data
-   bun run perf                        # frames, long tasks and heap of the 3D vector examples while dragged
+   bun run perf                        # frames, long tasks and heap of the 3D vector and wind examples while dragged
    ```
 
    `bun run perf` is not a test (its numbers depend on the machine and the network): run it before and after a change

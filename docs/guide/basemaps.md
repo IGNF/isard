@@ -12,6 +12,7 @@ map.setBasemap('ign-ortho');                          // the IGN's orthophotos (
 |---|---|
 | `'osm-positron'` (default) | [OpenFreeMap](https://openfreemap.org)'s Positron: OpenStreetMap data worldwide in light greys, quiet under your data |
 | `'osm-liberty'`, `'osm-bright'` | OpenFreeMap's OSM Liberty and OSM Bright, in colour |
+| `'osm-dark'` | OpenFreeMap's Dark: near black, for bright data over it (a wind's particles, lights) |
 | `'ign-plan-grey'`, `'ign-plan'` | the Géoplateforme's PLAN.IGN raster tiles (WMTS, France), grey or in colour |
 | `'ign-plan-grey-vector'`, `'ign-plan-vector'` | PLAN.IGN vector tiles with their MapLibre styles |
 | `'ign-ortho'` | the IGN's orthophotos |

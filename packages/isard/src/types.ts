@@ -12,7 +12,8 @@ export type Point = [x: number, y: number];
 
 /**
  * The named basemaps. OpenFreeMap's vector styles, OpenStreetMap data worldwide, their labels above the other layers:
- * `osm-positron` (light grey, quiet: data over it reads first), `osm-liberty` and `osm-bright` (in colour). The
+ * `osm-positron` (light grey, quiet: data over it reads first), `osm-liberty` and `osm-bright` (in colour), `osm-dark`
+ * (near black: bright data over it, a wind's particles, lights). The
  * Géoplateforme's (IGN, France): rasters (`ign-plan`, `ign-plan-grey`, `ign-ortho`, the aerial photographs) or vector
  * tiles with their labels (`ign-plan-vector`, `ign-plan-grey-vector`, the PLAN.IGN styles).
  */
@@ -20,6 +21,7 @@ export type BasemapName =
   | 'osm-positron'
   | 'osm-liberty'
   | 'osm-bright'
+  | 'osm-dark'
   | 'ign-plan'
   | 'ign-plan-grey'
   | 'ign-ortho'

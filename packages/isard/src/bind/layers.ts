@@ -37,6 +37,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ]),
   models: new Set(),
   ground: new Set(),
+  flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
 };
 
 /** Keys a layer takes by a method of its own, by layer type */
@@ -49,6 +50,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   network: new Set(['costs', 'edgeWidths', 'values']),
   models: new Set(['instances', 'altitudeReference']),
   ground: new Set(['uniforms', 'textures']),
+  flow: new Set(['field', 'playing']),
 };
 
 /** The keys of a description and their values */
@@ -104,7 +106,9 @@ type Setter =
   | 'setEdgeWidths'
   | 'setInstances'
   | 'setUniform'
-  | 'setTexture';
+  | 'setTexture'
+  | 'setField'
+  | 'setPlaying';
 
 /** Calls a setter of the layer, if its type has it */
 const set = (layer: Layer, setter: Setter, ...args: unknown[]): void => {
@@ -125,6 +129,8 @@ export const applyLayerChange = (
   if ('data' in own) set(layer, 'setData', own.data);
   if ('filter' in own) set(layer, 'setFilter', own.filter);
   if ('values' in own) set(layer, 'setValues', own.values);
+  if ('field' in own) set(layer, 'setField', own.field);
+  if ('playing' in own) set(layer, 'setPlaying', own.playing ?? true);
   if ('costs' in own) set(layer, 'setCosts', own.costs);
   if ('edgeWidths' in own) set(layer, 'setEdgeWidths', own.edgeWidths);
   if ('instances' in own || 'altitudeReference' in own) {

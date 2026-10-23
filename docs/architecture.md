@@ -88,7 +88,7 @@ to them so that every request carries them.
  frame-loop ──► Engine.render()
                  ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
-                 ├─ layers in their order: features, extrusions, networks, vector tiles, 3D Tiles, models, point clouds, custom
+                 ├─ layers in their order: features, extrusions, networks, vector tiles, flows, 3D Tiles, models, point clouds, custom
                  ├─ the sun's shadows (a depth map from the sun); at night, its blue, then the lights (windows, streets)
                  ├─ effects: viewsheds (a depth cube per observer), swipe
                  └─ labels placed and drawn last

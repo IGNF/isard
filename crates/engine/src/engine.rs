@@ -708,6 +708,27 @@ impl Engine {
         )
     }
 
+    /// The view of the camera now, and its center's Mercator x
+    pub(crate) fn view_now(&self) -> View {
+        self.camera.view()
+    }
+
+    pub(crate) fn center_x(&self) -> f64 {
+        self.camera.center.x
+    }
+
+    /// The view's area, CSS pixels²
+    pub(crate) fn css_area(&self) -> f64 {
+        self.camera.width * self.camera.height
+    }
+
+    /// Metres a CSS pixel covers at the view's center
+    pub(crate) fn metres_per_pixel(&self) -> f64 {
+        let lat = camera::lon_lat(self.camera.center).y;
+
+        self.camera.body.circumference() * lat.to_radians().cos() / self.camera.world_size()
+    }
+
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
     /// border cast on the ground, or on the far plane where it passes the horizon
     #[must_use]
