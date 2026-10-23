@@ -29,14 +29,14 @@ The raster path stays, as a fallback for heavy styles and small devices.
 ## A 3D vector map to walk through
 
 **Today.** The vector tiles' fills and lines stay vectors on the globe and the relief (`vectors()`), their buildings
-rise to their height (`extrusions()`), glTF models are placed and instanced (`addModels`): each one on its own layer,
-set up by the application.
+rise to their height (`extrusions()`), and their woods and parks grow 3D trees (`trees()`, see
+[Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view.
 
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
 geometry from the tiles:
 
-- trees and vegetation as instanced 3D models, scattered by the workers over the style's wood and park polygons (the
-  same trees for the same tile) or placed at the trees of a source that has them, simplified far away;
+- trees of several kinds (broadleaved, conifers, by the forest's type), placed at the trees of a source that has
+  them (the trees of a city's open data), simplified far away instead of thinned;
 - the buildings of the tiles raised in the style's own geometry (`fill-extrusion` layers), with roofs and facades;
 - landmarks and street furniture as models at their positions;
 - light: the sun's direction and shadows, and the map at night.

@@ -138,23 +138,23 @@ impl Instance {
 
 /// Fills `out` with the matrix of each instance in the local frame of a view (16 floats each, column-major), zeros
 /// for an instance left out (not a number, or behind the globe): an instance keeps its index in the buffer, which the
-/// picking gives back. `ground`: the altitude of the relief under an instance (metres, as drawn), None without relief
+/// picking gives back. `ground`: the altitude of the relief under instance `i` (metres, as drawn), None without relief
 pub fn instance_matrices(
     view: &View,
     instances: &[Instance],
     anchor: DVec3,
-    ground: impl Fn(f64, f64) -> Option<f64>,
+    ground: impl Fn(usize) -> Option<f64>,
     out: &mut Vec<f32>,
 ) {
     out.clear();
 
-    for instance in instances {
+    for (i, instance) in instances.iter().enumerate() {
         if !instance.valid() {
             out.extend([0.0; 16]);
             continue;
         }
 
-        let altitude = instance.altitude + ground(instance.lon, instance.lat).unwrap_or(0.0);
+        let altitude = instance.altitude + ground(i).unwrap_or(0.0);
         let local = view.enu_matrix(DVec3::new(instance.lon, instance.lat, altitude)) * instance.matrix(anchor);
 
         if view.globe.factor > 0.0 && !view.faces_camera(local.w_axis.truncate()) {
@@ -198,6 +198,9 @@ pub struct ModelLayer {
     /// The instances' matrices
     buffer: glow::Buffer,
     matrices: Vec<f32>,
+    /// The relief's altitude under each instance (metres, before exaggeration), read again when the relief loads more
+    /// (its generation) or the instances change: looked up once, not at every frame
+    heights: RefCell<Option<(u64, Vec<Option<f64>>)>>,
     redraw: Rc<dyn Fn()>,
 }
 
@@ -237,6 +240,7 @@ impl ModelLayer {
             pick_program,
             buffer,
             matrices: Vec::new(),
+            heights: RefCell::new(None),
             redraw: redraw.clone(),
         };
 
@@ -342,12 +346,25 @@ impl ModelLayer {
     /// The instances' matrices for this frame's view, uploaded
     fn upload_matrices(&self, frame: &Frame, anchor: DVec3, out: &mut Vec<f32>) {
         let relief = frame.relief.filter(|_| self.ground);
-        let ground = |lon, lat| {
-            let (source, exaggeration) = relief?;
+        let mut heights = self.heights.borrow_mut();
 
-            source
-                .altitude(geo::camera::mercator(lon, lat))
-                .map(|h| h * f64::from(exaggeration))
+        if let Some((source, _)) = relief
+            && heights.as_ref().is_none_or(|(g, _)| *g != source.generation())
+        {
+            let under = self
+                .instances
+                .iter()
+                .map(|i| source.altitude(geo::camera::mercator(i.lon, i.lat)))
+                .collect();
+
+            *heights = Some((source.generation(), under));
+        }
+
+        let ground = |i: usize| {
+            let (_, exaggeration) = relief?;
+            let (_, under) = heights.as_ref()?;
+
+            under.get(i).copied().flatten().map(|h| h * f64::from(exaggeration))
         };
 
         instance_matrices(frame.view, &self.instances, anchor, ground, out);
@@ -533,6 +550,7 @@ impl Engine {
         if let Some((layer, _)) = self.layer_mut::<ModelLayer>(id) {
             layer.instances = Instance::parse(instances);
             layer.ground = ground;
+            layer.heights.replace(None);
             (self.redraw)();
         }
     }
@@ -640,7 +658,7 @@ mod tests {
         let mut out = Vec::new();
 
         // The relief 100 m high everywhere
-        instance_matrices(&view, &instances, DVec3::ZERO, |_, _| Some(100.0), &mut out);
+        instance_matrices(&view, &instances, DVec3::ZERO, |_| Some(100.0), &mut out);
         assert_eq!(out.len(), 48);
 
         let k = view.pixels_per_metre(48.845_726);
@@ -677,7 +695,7 @@ mod tests {
         };
         let mut out = Vec::new();
 
-        instance_matrices(&view, &[near, far], DVec3::ZERO, |_, _| None, &mut out);
+        instance_matrices(&view, &[near, far], DVec3::ZERO, |_| None, &mut out);
         assert!(out[..16].iter().any(|&v| v != 0.0));
         assert!(out[16..].iter().all(|&v| v == 0.0));
     }

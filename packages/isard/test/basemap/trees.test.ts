@@ -1,0 +1,46 @@
+import { describe, expect, test } from 'bun:test';
+import { isWoodland, treeModel, treeSpacing } from '../../src/basemap/trees.ts';
+import type { StyleLayer } from '../../src/basemap/vectorstyle.ts';
+
+describe('treeModel', () => {
+  test('a glTF binary: its header, a JSON chunk of one mesh of two primitives in their colors, the binary after', () => {
+    const glb = treeModel({ crown: [0, 1, 0, 1] });
+    const view = new DataView(glb.buffer);
+
+    expect(view.getUint32(0, true)).toBe(0x46546c67);
+    expect(view.getUint32(8, true)).toBe(glb.length);
+
+    const jsonLength = view.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength)));
+    const binLength = view.getUint32(20 + jsonLength, true);
+
+    expect(json.meshes[0].primitives).toHaveLength(2);
+    expect(json.materials[1].pbrMetallicRoughness.baseColorFactor).toEqual([0, 1, 0, 1]);
+    // Every view within the binary chunk, which ends the file
+    expect(
+      json.bufferViews.every(
+        (v: { byteOffset: number; byteLength: number }) => v.byteOffset + v.byteLength <= binLength,
+      ),
+    ).toBe(true);
+    expect(28 + jsonLength + binLength).toBe(glb.length);
+    // About 10 metres high, standing on its origin
+    const crown = json.accessors[2];
+
+    expect(crown.max[1]).toBeCloseTo(10.2);
+    expect(json.accessors[0].min[1]).toBe(0);
+  });
+});
+
+describe('the layers trees grow on', () => {
+  const fill = (id: string, sourceLayer: string): StyleLayer => ({ id, type: 'fill', 'source-layer': sourceLayer });
+
+  test('woods, forests and parks, not the wooded relief of PLAN IGN nor other fills', () => {
+    expect(isWoodland(fill('landcover_wood', 'landcover'))).toBe(true);
+    expect(isWoodland(fill('park', 'park'))).toBe(true);
+    expect(isWoodland(fill('ocs - vegetation - forêt ouverte', 'ocs_vegetation_surf'))).toBe(true);
+    expect(isWoodland(fill('orographie : relief - zone boisee', 'oro_relief'))).toBe(false);
+    expect(isWoodland(fill('landcover_grass', 'landcover'))).toBe(false);
+    expect(isWoodland({ id: 'wood', type: 'line', 'source-layer': 'landcover' })).toBe(false);
+    expect(treeSpacing(fill('park', 'park'))).toBeGreaterThan(treeSpacing(fill('landcover_wood', 'landcover')));
+  });
+});

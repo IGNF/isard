@@ -15,6 +15,7 @@ import { decode, type TileFeature, type TileLayer, type Value } from '../basemap
 import { pmtilesTile } from '../basemap/pmtiles.ts';
 import { type Job, resampler } from '../basemap/resample.ts';
 import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain.ts';
+import { TREE_NUMBERS } from '../basemap/trees.ts';
 import {
   type CandidateIcon,
   type CandidateOverlap,
@@ -53,6 +54,18 @@ export type BasemapWork =
   | { type: 'labels'; key: string; z: number; x: number; y: number; zoom?: number; priority?: Priority }
   /** The polygons of the renderer's layers (buildings), for extrusions */
   | { type: 'polygons'; key: string; z: number; x: number; y: number; priority?: Priority }
+  /** Trees scattered over the polygons of the renderer's layers, `spacing[s]` metres apart in layer `s` (0: none), at
+   * most `maxTrees` */
+  | {
+      type: 'trees';
+      key: string;
+      z: number;
+      x: number;
+      y: number;
+      spacing: number[];
+      maxTrees: number;
+      priority?: Priority;
+    }
   /** The fills and lines of the renderer's layers cut to the tile, for the engine to draw as geometry; `styles`: their
    * style only, the layers' paint changed (the same features, in the same order) */
   | {
@@ -99,6 +112,7 @@ export type BasemapResponse =
   | { id: number; error: string }
   | { id: number; labels: LabelCandidate[] }
   | { id: number; polygons: TilePolygons }
+  | { id: number; trees: Float64Array }
   | { id: number; vectors: TileVectors }
   | { id: number; styles: Float32Array }
   | { id: number; heights: Float32Array };
@@ -986,6 +1000,143 @@ const vectors = async (
   } satisfies TileVectors;
 };
 
+/** A number in [0, 1) from four integers, the same for the same ones: where a tree stands in its cell, its size */
+export const treeHash = (a: number, b: number, c: number, d: number): number => {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b ^ 0xc2b2ae35, 0x27d4eb2f);
+
+  h = Math.imul(h ^ (h >>> 15) ^ Math.imul(c, 0x165667b1), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 13) ^ Math.imul(d, 0x297a2d39), 0x297a2d39);
+
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+};
+
+/** Whether a point lies in rings (interleaved points, unclosed or closed), even-odd: the holes cut out */
+export const inRings = (rings: readonly (readonly number[])[], px: number, py: number): boolean =>
+  rings.reduce((inside, ring) => {
+    const n = ring.length / 2;
+    let crossings = 0;
+
+    for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+      const [xi, yi, xj, yj] = [ring[i * 2] ?? 0, ring[i * 2 + 1] ?? 0, ring[j * 2] ?? 0, ring[j * 2 + 1] ?? 0];
+
+      if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) crossings += 1;
+    }
+
+    return crossings % 2 === 1 ? !inside : inside;
+  }, false);
+
+/**
+ * Points scattered over a polygon (its rings, tile units) on a jittered grid of `cell` tile units, the grid and the
+ * jitter fixed by the tile (`seed`): the same trees whenever the tile is cut again, none twice across tiles (the points
+ * past the tile's edge left to its neighbour). Each point with a number in [0, 1) for its size and heading
+ */
+export const scatter = (
+  rings: readonly (readonly number[])[],
+  extent: number,
+  cell: number,
+  seed: [number, number, number],
+): [x: number, y: number, k: number][] => {
+  const outer = rings[0] ?? [];
+  const xs = outer.filter((_, i) => i % 2 === 0);
+  const ys = outer.filter((_, i) => i % 2 === 1);
+  const [x0, x1] = [Math.max(0, Math.min(...xs)), Math.min(extent, Math.max(...xs))];
+  const [y0, y1] = [Math.max(0, Math.min(...ys)), Math.min(extent, Math.max(...ys))];
+
+  if (!(cell > 0) || x0 >= x1 || y0 >= y1) return [];
+
+  const [cx0, cx1, cy0, cy1] = [
+    Math.floor(x0 / cell),
+    Math.ceil(x1 / cell),
+    Math.floor(y0 / cell),
+    Math.ceil(y1 / cell),
+  ];
+  const [z, x, y] = seed;
+  const tileSeed = Math.imul(z + 1, 0x01000193) ^ Math.imul(x, 0x5bd1e995) ^ Math.imul(y, 0x1b873593);
+
+  return Array.from({ length: Math.max(0, cy1 - cy0) }, (_, j) => cy0 + j).flatMap((cy) =>
+    Array.from({ length: Math.max(0, cx1 - cx0) }, (_, i) => cx0 + i).flatMap((cx): [number, number, number][] => {
+      const px = (cx + treeHash(tileSeed, cx, cy, 1)) * cell;
+      const py = (cy + treeHash(tileSeed, cx, cy, 2)) * cell;
+
+      if (px < 0 || py < 0 || px >= extent || py >= extent || !inRings(rings, px, py)) return [];
+
+      return [[px, py, treeHash(tileSeed, cx, cy, 3)]];
+    }),
+  );
+};
+
+/**
+ * Trees over the polygons of the renderer's layers in a tile: longitude, latitude, scale (0.75 to 1.25), heading
+ * (degrees) and rank (in [0, 1): the page keeps the lowest far from the view) of each, `spacing[s]` metres apart in layer `s` on a jittered grid; past `maxTrees`, thinned evenly
+ */
+const trees = async (
+  r: Renderer,
+  z: number,
+  x: number,
+  y: number,
+  id: number,
+  spacing: number[],
+  maxTrees: number,
+  priority?: Priority,
+) => {
+  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const layers = await tile(url, priority);
+
+  if (!layers || aborted.has(id)) return undefined;
+
+  // Metres across the tile at its middle: the cells in tile units
+  const tileMetres = (40075016.686 * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z;
+  const found: [x: number, y: number, k: number, extent: number][] = [];
+
+  r.layers.forEach((layer, s) => {
+    const metres = spacing[s] ?? 0;
+    const data = layers.get(layer['source-layer'] ?? '');
+
+    if (!data || !(metres > 0)) return;
+
+    const cell = (metres / tileMetres) * data.extent;
+
+    data.features.forEach((f) => {
+      if (f.type !== 3 || !filter(layer.filter, context(f, z))) return;
+
+      // Its polygons: an outline (clockwise on screen) and the holes after it
+      const polygons = f.geometry.reduce<number[][][]>((list, ring) => {
+        let area = 0;
+
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          const j = (i + 2) % ring.length;
+
+          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
+        }
+        if (area > 0) list.push([ring]);
+        else if (area < 0) list.at(-1)?.push(ring);
+
+        return list;
+      }, []);
+
+      polygons.forEach((rings) => {
+        scatter(rings, data.extent, cell, [z, x, y]).forEach(([px, py, k]) => {
+          found.push([px, py, k, data.extent]);
+        });
+      });
+    });
+  });
+
+  // Too many: one in so many kept, the same ones each time
+  const keep = found.length > maxTrees ? maxTrees / found.length : 1;
+  const kept = found.filter(([, , k]) => keep >= 1 || treeHash(Math.floor(k * 2 ** 31), z, x, y) < keep);
+  const out = new Float64Array(kept.length * TREE_NUMBERS);
+
+  kept.forEach(([px, py, k, extent], i) => {
+    const [lon, lat] = lonLat(z, x, y, extent, px, py);
+    const rank = treeHash(Math.floor(k * 2 ** 31), 7, 11, 13);
+
+    out.set([lon, lat, 0.75 + 0.5 * k, (k * 7919) % 360, rank], i * TREE_NUMBERS);
+  });
+
+  return out;
+};
+
 /** Longitude and latitude of a point of tile (z, x, y) in tile units */
 const lonLat = (z: number, x: number, y: number, extent: number, px: number, py: number): [number, number] => {
   const n = 2 ** z;
@@ -1313,6 +1464,11 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
       if (image) post({ id: data.id, image }, [image]);
       else post({ id: data.id, missing: true });
+    } else if (data.type === 'trees') {
+      const out = await trees(r, data.z, data.x, data.y, data.id, data.spacing, data.maxTrees, data.priority);
+
+      if (!out) post({ id: data.id, missing: true });
+      else post({ id: data.id, trees: out }, [out.buffer]);
     } else if (data.type === 'polygons') {
       const tilePolygons = await polygons(r, data.z, data.x, data.y, data.id, data.priority);
 
