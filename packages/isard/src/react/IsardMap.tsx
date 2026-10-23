@@ -84,6 +84,7 @@ const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, props: IsardMap
   projection: (map, p) => map.setProjection(p.projection ?? 'globe'),
   loading: (map, p) => map.setLoading(p.loading ?? 'immediate'),
   sky: (map, p) => map.setSky(p.sky ?? true),
+  sun: (map, p) => map.setSun(p.sun),
   background: (map, p) => {
     if (p.background) map.setBackground(p.background);
   },

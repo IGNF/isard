@@ -86,6 +86,7 @@ to them so that every request carries them.
                  ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, 3D Tiles, models, point clouds, custom
+                 ├─ the sun's shadows (a depth map from the sun, before the labels)
                  ├─ effects: viewsheds (a depth cube per observer), swipe
                  └─ labels placed and drawn last
             ◄── the tiles to request, whether it is still loading

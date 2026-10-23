@@ -68,9 +68,12 @@ const City = () => {
   return <VectorGeometry ref={city} style={OPENFREEMAP_STYLES.liberty} />;
 };
 
+/** A summer evening: the sun low in the west, the shadows long toward the east */
+const SUN = { date: new Date('2026-06-21T17:15:00Z') };
+
 const App = () => (
   <>
-    <IsardMap id="map" center={[2.3376, 48.8606]} zoom={16.2} pitch={65} bearing={30} basemap="none">
+    <IsardMap id="map" center={[2.3376, 48.8606]} zoom={16.2} pitch={65} bearing={30} basemap="none" sun={SUN}>
       <City />
       <TreesAndLabels />
     </IsardMap>

@@ -184,6 +184,23 @@ map.setMaxPitch(78);
 
 On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to turn them off).
 
+## Sun and shadows
+
+`setSun` (or the `sun` option) lights the scene with the sun: buildings, trees, models, 3D Tiles and the relief cast
+their shadows on the ground and on one another, and the walls turned away from it fall in their own shade; the
+labels stay over the shadows. The sun stands where it is at a date over the map's center (`sunPosition` gives its
+azimuth and altitude anywhere), or where you put it.
+
+```ts
+map.setSun({ date: new Date('2026-06-21T07:30:00Z') }); // a summer morning over the map's center
+map.setSun({ azimuth: 135, altitude: 35, opacity: 0.5 }); // south-east, 35° up; darker shadows
+map.setSun(undefined); // no shadows
+```
+
+The shadows cover the ground around the view's center and fade out away from it (the sun's depth map follows the
+camera); what the map did not load for its view casts none. They cost two more depth passes of the solid scene each
+frame. A sun at or under the horizon casts no shadows.
+
 <LiveExample slug="relief" height="420px" />
 
 ## The Moon, Mars and other bodies

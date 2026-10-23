@@ -83,6 +83,7 @@ import type {
   Point,
   Projection,
   RasterOptions,
+  SunOptions,
   SwipeOptions,
   TerrainModel,
   TerrainOptions,
@@ -93,6 +94,7 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { Interaction } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
+import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard.js';
 
 export type { LayerSpec } from './map/layer-spec.ts';
@@ -233,6 +235,7 @@ export class GeoMap {
 
     this.setCamera({ ...start, ...options });
     this.setBasemap(options.basemap ?? (this.earth ? 'osm-positron' : 'none'), options.hillshade ?? 0);
+    if (options.sun) this.setSun(options.sun);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.unwatchRatio = watchPixelRatio(() => this.resize());
@@ -324,8 +327,9 @@ export class GeoMap {
     this.applySwipe();
     // A street-level eye stays one in the new engine
     if (this.#firstPerson) this.setFirstPerson(this.#firstPerson);
-    // What the old engine drew over the scene: the viewshed, the panoramas shown
+    // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
     if (this.viewshed) this.setViewshed(this.viewshed);
+    if (this.sun) this.setSun(this.sun);
     this.panoramaSets.forEach((set) => {
       if (set.current) void set.show(set.current.index).catch(report);
     });
@@ -479,9 +483,10 @@ export class GeoMap {
     metersPerPixel: (point?: Point): number | undefined => this.metersPerPixel(point),
   } as const;
 
-  /** What is drawn over the scene, together: `viewshed` (`setViewshed`), `swipe` (`setSwipe`) */
+  /** What is drawn over the scene, together: `viewshed` (`setViewshed`), `sun` (`setSun`), `swipe` (`setSwipe`) */
   readonly effects = {
     viewshed: (options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void => this.setViewshed(options),
+    sun: (options: SunOptions | undefined): void => this.setSun(options),
     swipe: (options: SwipeOptions | undefined): void => this.setSwipe(options),
   } as const;
 
@@ -575,6 +580,34 @@ export class GeoMap {
 
   /** The viewshed set, set again in a new engine */
   private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
+
+  /** The sun set, set again in a new engine */
+  private sun: SunOptions | undefined;
+
+  /**
+   * The sun casting shadows: the buildings, trees, models, 3D Tiles and the relief shade the ground and one another,
+   * the walls turned away from it are in their own shade; the labels stay over them. The sun stands where it is at
+   * `date` over the map's center (now by default), or at `azimuth` and `altitude`; at or under the horizon, no shadows.
+   * The shadows cover the ground around the view's center, fading out away from it, and cost two more depth passes
+   * of the solid scene each frame. Undefined removes them
+   */
+  setSun(options: SunOptions | undefined): void {
+    this.sun = options;
+    if (!options) {
+      this.engine.setSun(Number.NaN, Number.NaN, 0);
+      this.requestRender();
+
+      return;
+    }
+
+    const { azimuth, altitude } =
+      options.azimuth !== undefined && options.altitude !== undefined
+        ? { azimuth: options.azimuth, altitude: options.altitude }
+        : sunPosition(options.date ?? new Date(), this.getCamera().center);
+
+    this.engine.setSun(azimuth, altitude, Math.min(1, Math.max(0, options.opacity ?? 0.35)));
+    this.requestRender();
+  }
 
   /** Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone
    * (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them (only what the map has

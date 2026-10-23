@@ -52,7 +52,7 @@ The map's methods are also grouped by theme, for a shorter completion list; each
 |---|---|
 | `map.camera` | `get`, `set`, `easeTo`, `flyTo`, `bounds`, `firstPerson`, `setFirstPerson`, `project`, `unproject` |
 | `map.query` | `feature` (`pickFeature`), `surface` (`pickSurface`), `surfaceAt`, `elevationAt`, `metersPerPixel` |
-| `map.effects` | `viewshed` (`setViewshed`), `swipe` (`setSwipe`) |
+| `map.effects` | `viewshed` (`setViewshed`), `sun` (`setSun`), `swipe` (`setSwipe`) |
 
 ## Camera
 
@@ -108,6 +108,7 @@ configuration](./layers/#from-a-configuration)).
 |---|---|
 | `setSwipe({ position, layers, side })` | `layers` shown on one side of a vertical line only, the layers beneath on the other ([swipe](./layers/#comparing-two-layers-swipe)) |
 | `setViewshed(options \| options[])` | what can be seen from observers, tinted ([viewshed](./examples/viewshed)) |
+| `setSun({ date } \| { azimuth, altitude }, opacity)` | the sun's shadows of buildings, trees, models and relief ([sun and shadows](./guide/basemaps#sun-and-shadows)); `sunPosition(date, lonLat)` |
 
 ## Events and picking
 

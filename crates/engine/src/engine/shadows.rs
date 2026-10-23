@@ -1,0 +1,372 @@
+//! The sun's shadows: the solid scene (the relief, buildings, trees and models, 3D Tiles) drawn from the sun into a
+//! depth map, an orthographic view along its rays over the ground around the view's center; then once more from the
+//! camera into a depth texture. A pass over the screen puts each pixel back in the local frame from that depth (the
+//! plane z = 0 where nothing was drawn, without relief) and darkens it where the sun's map holds something nearer the
+//! sun: the ground behind a building, and its walls on the shaded side. Multiplied into the frame: the
+//! colors and the shading under the shadows stay.
+//!
+//! Drawn before the labels, which stay as they are. The shadows fade out toward the edge of the sun's map, which
+//! follows the camera; what the frame did not select (tiles out of the camera's view) casts no shadow.
+
+use super::Engine;
+use super::viewshed::UNPROJECT;
+use crate::render::gl::{self, DepthTarget, Objects};
+use geo::view::camera::View;
+use glam::DVec3;
+use glow::HasContext;
+use wasm_bindgen::prelude::*;
+
+/// Pixels of a side of the sun's depth map
+const MAP: i32 = 2048;
+
+/// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
+const REACH: f64 = 1.6;
+
+/// The darkening pass, after `UNPROJECT`
+fn fragment() -> String {
+    format!("#version 300 es\nprecision highp float;\nconst float MAP = {MAP:?}.0;\n{UNIFORMS}{UNPROJECT}{MAIN}")
+}
+
+const UNIFORMS: &str = r"precision highp sampler2D;
+precision highp sampler2DShadow;
+uniform sampler2D u_depth;
+uniform sampler2DShadow u_sun_map;
+uniform mat4 u_inverse;
+// The local frame to the sun's clip space
+uniform mat4 u_light;
+// Toward the sun (local frame, unit), and the camera
+uniform vec3 u_sun;
+uniform vec3 u_eye;
+// The center of the shadowed ground (x, y), a texel of the sun's map and the ground's radius (pixels of the local
+// frame)
+uniform vec4 u_area;
+// A texel of the sun's map in depth units, the shadows' opacity
+uniform vec2 u_texel_opacity;
+// The ground taken as the plane z = 0 where nothing was drawn (no relief)
+uniform float u_flat;
+";
+
+const MAIN: &str = r"
+void main() {
+  float depth = texture(u_depth, v_ndc * 0.5 + 0.5).r;
+  vec3 p;
+  if (depth < 1.0) {
+    p = unproject(depth * 2.0 - 1.0);
+  } else {
+    vec3 a = unproject(-1.0);
+    vec3 b = unproject(1.0);
+    if (u_flat < 0.5 || a.z <= b.z || a.z * b.z > 0.0) discard;
+    p = mix(a, b, a.z / (a.z - b.z));
+  }
+  float away = length(p.xy - u_area.xy);
+  if (away > u_area.w) discard;
+  // The surface's normal on screen, turned toward the camera: the point tested is moved off its surface by a texel
+  // and a half of the sun's map, so that the surface does not shade itself where the sun grazes it (a wall turned
+  // away from the sun is in the shade of its own building in the sun's map)
+  vec3 normal = normalize(cross(dFdx(p), dFdy(p)));
+  if (dot(normal, u_eye - p) < 0.0) normal = -normal;
+  float facing = max(abs(dot(normal, u_sun)), 0.05);
+  vec4 l = u_light * vec4(p + normal * 1.5 * u_area.z, 1.0);
+  vec3 s = l.xyz / l.w * 0.5 + 0.5;
+  // A margin against the map's own texels: more on surfaces the sun grazes
+  float slope = min(sqrt(max(1.0 - facing * facing, 0.0)) / facing, 12.0);
+  float reference = s.z - u_texel_opacity.x * (1.0 + 0.5 * slope);
+  // Nine samples, each compared and filtered by the hardware: soft edges
+  float lit = 0.0;
+  for (int x = -1; x <= 1; x++) {
+    for (int y = -1; y <= 1; y++) {
+      lit += texture(u_sun_map, vec3(s.xy + vec2(x, y) / MAP, reference));
+    }
+  }
+  lit /= 9.0;
+  float edge = 1.0 - smoothstep(0.75 * u_area.w, u_area.w, away);
+  float shade = u_texel_opacity.y * (1.0 - lit) * edge;
+  color = vec4(vec3(1.0 - shade), 1.0);
+}";
+
+/// The sun the page set: toward it in the local frame (x east, y south, z up) and the shadows' opacity
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Sun {
+    toward: DVec3,
+    opacity: f32,
+}
+
+/// The GPU side: the sun's map, the screen's depth, the darkening pass
+pub(super) struct Shadows {
+    sun: Sun,
+    program: glow::Program,
+    uniforms: [Option<glow::UniformLocation>; 9],
+    vao: glow::VertexArray,
+    map: glow::Texture,
+    map_target: glow::Framebuffer,
+    screen: DepthTarget,
+}
+
+impl Shadows {
+    fn new(gl: &glow::Context, sun: Sun) -> Result<Self, String> {
+        let mut objects = Objects::new(gl);
+        let program = objects.program(gl::FULL_SCREEN_VERTEX, &fragment())?;
+        let vao = objects.vertex_array()?;
+        let map = objects.texture()?;
+        let map_target = objects.framebuffer()?;
+
+        objects.keep();
+
+        let uniforms = gl::uniforms(
+            gl,
+            program,
+            [
+                "u_depth",
+                "u_sun_map",
+                "u_inverse",
+                "u_light",
+                "u_sun",
+                "u_eye",
+                "u_area",
+                "u_texel_opacity",
+                "u_flat",
+            ],
+        );
+
+        // SAFETY: storage and attachment of objects just created on the live context
+        unsafe {
+            gl.bind_texture(glow::TEXTURE_2D, Some(map));
+            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::DEPTH24_STENCIL8, MAP, MAP);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::LINEAR as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+            gl.tex_parameter_i32(
+                glow::TEXTURE_2D,
+                glow::TEXTURE_COMPARE_MODE,
+                glow::COMPARE_REF_TO_TEXTURE as i32,
+            );
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_COMPARE_FUNC, glow::LEQUAL as i32);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(map_target));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::DEPTH_STENCIL_ATTACHMENT,
+                glow::TEXTURE_2D,
+                Some(map),
+                0,
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+
+        Ok(Self {
+            sun,
+            program,
+            uniforms,
+            vao,
+            map,
+            map_target,
+            screen: DepthTarget::default(),
+        })
+    }
+
+    /// Frees the GPU objects of the shadows
+    pub(super) fn delete(&mut self, gl: &glow::Context) {
+        // SAFETY: objects owned by the shadows, not used afterwards
+        unsafe {
+            gl.delete_program(self.program);
+            gl.delete_vertex_array(self.vao);
+            gl.delete_texture(self.map);
+            gl.delete_framebuffer(self.map_target);
+        }
+        self.screen.delete(gl);
+    }
+}
+
+/// Toward the sun in the local frame (x east, y south, z up) from its azimuth (degrees clockwise from north) and its
+/// altitude (degrees above the horizon)
+#[must_use]
+pub fn toward_sun(azimuth: f64, altitude: f64) -> DVec3 {
+    let (a, h) = (azimuth.to_radians(), altitude.to_radians());
+
+    DVec3::new(a.sin() * h.cos(), -a.cos() * h.cos(), h.sin())
+}
+
+/// The sun's view: an orthographic box along its rays over the disc of `radius` around `center` (local frame),
+/// reaching `height` above it and as far below; its depth range spans what stands in the disc
+#[must_use]
+pub fn sun_view(view: &View, toward: DVec3, center: DVec3, radius: f64, height: f64) -> View {
+    let toward = toward.normalize();
+    // Far enough up the rays that the tallest things in the disc are in front of the sun
+    let distance = radius + height * 2.0;
+    let eye = center + toward * distance;
+    let up = if toward.z.abs() > 0.9 { DVec3::Y } else { DVec3::Z };
+    let projection = glam::dcamera::rh::proj::opengl::orthographic(
+        -radius,
+        radius,
+        -radius,
+        radius,
+        0.0,
+        distance + radius + height * 2.0,
+    );
+    let mut sun = view.clone();
+
+    sun.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(eye, -toward, up);
+    sun.inverse = sun.view_proj.inverse();
+    sun.eye = eye;
+    sun.near = 0.0;
+    sun.far = distance + radius + height * 2.0;
+
+    sun
+}
+
+impl Engine {
+    /// Darkens the frame drawn so far where the sun does not reach, if a sun is set (`setSun`)
+    pub(super) fn draw_shadows(&mut self, view: &View) {
+        let Some(mut shadows) = self.shadows.take() else {
+            return;
+        };
+        let size = (
+            (self.camera.width * self.pixel_ratio).round() as i32,
+            (self.camera.height * self.pixel_ratio).round() as i32,
+        );
+
+        if let Ok((target, depth)) = shadows.screen.at(&self.gl, size) {
+            self.draw_shadow_passes(&shadows, view, (target, depth), size);
+        }
+        self.shadows = Some(shadows);
+    }
+
+    fn draw_shadow_passes(
+        &self,
+        shadows: &Shadows,
+        view: &View,
+        (target, depth): (glow::Framebuffer, glow::Texture),
+        size: (i32, i32),
+    ) {
+        let gl = &self.gl;
+        let sun = shadows.sun;
+        let center = DVec3::new(0.0, 0.0, view.lift);
+        let radius = view.center_distance * REACH;
+        // The tallest things around: a tower's 1000 metres
+        let height = 1000.0 * view.vertical;
+        let sun_view = sun_view(view, sun.toward, center, radius, height);
+        let texel = 2.0 * radius / f64::from(MAP) / sun_view.far.max(1e-9);
+
+        // SAFETY: offscreen passes on the live context, then the darkening multiplied into the default framebuffer;
+        // the state set back after
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(shadows.map_target));
+            gl.viewport(0, 0, MAP, MAP);
+            self.draw_solid_depth(&sun_view);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
+            gl.viewport(0, 0, size.0, size.1);
+            self.draw_solid_depth(view);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            gl.viewport(0, 0, size.0, size.1);
+
+            let [depth_u, map_u, inverse, light, toward, eye, area, texel_opacity, flat] = &shadows.uniforms;
+            let t = sun.toward.normalize();
+            let flat_ground = self.terrain.is_none() && view.globe.factor <= 0.0;
+
+            gl.use_program(Some(shadows.program));
+            gl.uniform_1_i32(depth_u.as_ref(), 0);
+            gl.uniform_1_i32(map_u.as_ref(), 1);
+            gl.uniform_matrix_4_f32_slice(inverse.as_ref(), false, &gl::mat4(&view.inverse));
+            gl.uniform_matrix_4_f32_slice(light.as_ref(), false, &gl::mat4(&sun_view.view_proj));
+            gl.uniform_3_f32(toward.as_ref(), t.x as f32, t.y as f32, t.z as f32);
+            gl.uniform_3_f32(eye.as_ref(), view.eye.x as f32, view.eye.y as f32, view.eye.z as f32);
+            gl.uniform_4_f32(
+                area.as_ref(),
+                0.0,
+                0.0,
+                (2.0 * radius / f64::from(MAP)) as f32,
+                radius as f32,
+            );
+            gl.uniform_2_f32(texel_opacity.as_ref(), texel as f32, sun.opacity);
+            gl.uniform_1_f32(flat.as_ref(), if flat_ground { 1.0 } else { 0.0 });
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(depth));
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(shadows.map));
+            gl.bind_vertex_array(Some(shadows.vao));
+            gl.disable(glow::CULL_FACE);
+            gl.disable(glow::DEPTH_TEST);
+            gl.enable(glow::BLEND);
+            gl.blend_func_separate(glow::DST_COLOR, glow::ZERO, glow::ZERO, glow::ONE);
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            gl.bind_vertex_array(None);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+        }
+        gl::reset_state(gl);
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The sun casting shadows: its azimuth (degrees clockwise from north) and altitude (degrees above the horizon),
+    /// the shadows' opacity (0 to 1). Not a number, an opacity of 0 or a sun under the horizon: no shadows
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when a WebGL object cannot be created or the pass fails to compile
+    #[wasm_bindgen(js_name = setSun)]
+    pub fn set_sun(&mut self, azimuth: f64, altitude: f64, opacity: f32) -> Result<(), JsValue> {
+        let on = azimuth.is_finite() && altitude.is_finite() && altitude > 0.0 && opacity > 0.0;
+
+        if !on {
+            if let Some(mut shadows) = self.shadows.take() {
+                shadows.delete(&self.gl);
+            }
+            (self.redraw)();
+
+            return Ok(());
+        }
+
+        let sun = Sun {
+            toward: toward_sun(azimuth, altitude.min(90.0)),
+            opacity: opacity.min(1.0),
+        };
+
+        match &mut self.shadows {
+            Some(shadows) => shadows.sun = sun,
+            None => self.shadows = Some(Shadows::new(&self.gl, sun)?),
+        }
+        (self.redraw)();
+
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sun_is_where_its_azimuth_and_altitude_say() {
+        // South, at 30° up: toward +y (south) and up
+        let s = toward_sun(180.0, 30.0);
+
+        assert!((s.y - 30f64.to_radians().cos()).abs() < 1e-12 && s.x.abs() < 1e-12);
+        assert!((s.z - 0.5).abs() < 1e-12);
+        // East, on the horizon
+        let e = toward_sun(90.0, 0.0);
+
+        assert!((e - DVec3::X).length() < 1e-12);
+    }
+
+    #[test]
+    fn the_sun_s_view_holds_the_disc_and_what_stands_on_it() {
+        let view = geo::view::camera::Camera::new(2.35, 48.85, 16.0).view();
+        let center = DVec3::new(0.0, 0.0, view.lift);
+        let sun = sun_view(&view, toward_sun(135.0, 40.0), center, 1000.0, 300.0);
+        let inside = |p: DVec3| {
+            let c = sun.view_proj * p.extend(1.0);
+            let n = c.truncate() / c.w;
+
+            n.abs().max_element() <= 1.0 + 1e-9
+        };
+
+        // The disc's edge on the ground and a tower's top in it, inside the box
+        assert!(inside(center + DVec3::new(990.0, 0.0, 0.0)));
+        assert!(inside(center + DVec3::new(0.0, -990.0, 300.0)));
+        assert!(!inside(center + DVec3::new(1500.0, 1500.0, 0.0)));
+    }
+}

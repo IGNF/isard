@@ -26,8 +26,9 @@ const BUDGETS = {
   // lowest surface around the center, a block of pixels read at once), about 0.4 KB; 247 until the vector tiles drawn
   // as geometry (their tiles of fills and lines on the relief, the style layers in order, their picking, their prisms
   // held to the ground's range over each tile), about 15 KB; 263 until their buildings (the style's fill-extrusion
-  // layers raised into blocks in the tiles), about 3.4 KB
-  'isard_core_bg.wasm': 267,
+  // layers raised into blocks in the tiles), about 3.4 KB; 267 until the sun's shadows (its depth map, the pass over
+  // the screen), about 2 KB
+  'isard_core_bg.wasm': 270,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -37,8 +38,9 @@ const BUDGETS = {
   // cloud module below, not in the engines (the core engine does not change); 404 until the picking of 3D Tiles
   // features and their properties (EXT_mesh_features, EXT_structural_metadata, b3dm batch tables), about 12 KB;
   // 416 until the panoramas (their images projected onto the scene, a backdrop sphere), about 3.5 KB; 420 until the
-  // vector tiles drawn as geometry, about 14.5 KB; 435 until their buildings, about 3.4 KB
-  'isard_bg.wasm': 439,
+  // vector tiles drawn as geometry, about 14.5 KB; 435 until their buildings, about 3.4 KB; 439 until the sun's shadows,
+  // about 2 KB
+  'isard_bg.wasm': 442,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

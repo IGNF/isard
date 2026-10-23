@@ -31,7 +31,8 @@ The raster path stays, as a fallback for heavy styles and small devices.
 **Today.** The vector tiles' fills and lines stay vectors on the globe and the relief (`vectors()`), their buildings
 rise to their height (in `vectors()` from the style's `fill-extrusion` layers, or on a layer of their own with
 `extrusions()`), and their woods and grass grow 3D trees (`trees()`, see
-[Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view.
+[Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view. The sun casts their shadows
+(`setSun`, see [Sun and shadows](./basemaps#sun-and-shadows)).
 
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
 geometry from the tiles:
@@ -40,7 +41,7 @@ geometry from the tiles:
   them (the trees of a city's open data), simplified far away instead of thinned;
 - the buildings with roofs (their shapes from OpenStreetMap's `roof:shape`) and facades;
 - landmarks and street furniture as models at their positions;
-- light: the sun's direction and shadows, and the map at night.
+- light: the map at night (lit windows, street lights), the sun's color through the day, softer shadows far away.
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.

@@ -94,6 +94,8 @@ export interface GeoMapOptions extends Partial<Camera> {
   background?: string;
   /** Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true) */
   sky?: boolean;
+  /** The sun casting the shadows of buildings, trees, models and the relief (`setSun`); none by default */
+  sun?: SunOptions;
   /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles; NASA's on
    * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
    * (default false; on another body, its `url` is required). Network layers are draped on it */
@@ -200,6 +202,18 @@ export interface AtmosphereOptions {
   horizonFogBlend?: number;
   /** Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4) */
   fogGroundBlend?: number;
+}
+
+/** The sun casting shadows (`GeoMap.setSun`): where it stands, by date or by hand, and how dark its shadows are */
+export interface SunOptions {
+  /** The time: the sun where it stands then over the map's center (default now, unless `azimuth` and `altitude`) */
+  date?: Date;
+  /** Degrees clockwise from north, with `altitude`: the sun placed by hand */
+  azimuth?: number;
+  /** Degrees above the horizon; at or under it, no shadows */
+  altitude?: number;
+  /** How dark the shadows are, 0 to 1 (default 0.35) */
+  opacity?: number;
 }
 
 /** What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity and the
