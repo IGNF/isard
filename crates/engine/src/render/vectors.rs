@@ -53,6 +53,8 @@ pub struct Sublayer {
     pub dash: [f32; 4],
     /// The caps of its lines' ends: 0 butt, 1 round, 2 square
     pub cap: u8,
+    /// Its lines glow at night (streets)
+    pub lit: bool,
     /// Zoom range and visibility (the opacity is the features')
     pub style: LayerStyle,
 }
@@ -225,19 +227,56 @@ struct FillProgram {
 /// The line program and its uniforms
 struct LineProgram {
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 8],
+    uniforms: [Option<glow::UniformLocation>; 9],
     features: FeatureUniforms,
 }
 
-/// The block program (an extrusion layer's) and its uniforms
+/// The block program (an extrusion layer's, or its lit windows') and its uniforms
 struct BlockProgram {
     program: glow::Program,
     uniforms: [Option<glow::UniformLocation>; 7],
+    /// The windows': how dark the night is, pixels per metre
+    night: [Option<glow::UniformLocation>; 2],
     anchor: Anchor,
     projection: Projection,
     drape: DrapeUniforms,
     features: FeatureUniforms,
 }
+
+impl BlockProgram {
+    /// The program of `fragment` over the extrusion layer's vertex shader, and its uniforms
+    fn new(objects: &mut Objects, gl: &glow::Context, layout: &str, fragment: &str) -> Result<Self, String> {
+        let program = objects.program(
+            &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, layout, extrusions::VERTEX]),
+            &gl::fragment_shader(&[fragment]),
+        )?;
+        let uniforms = gl::uniforms(gl, program, extrusions::UNIFORMS);
+
+        gl::sampler_units(
+            gl,
+            program,
+            &[
+                (uniforms[2].as_ref(), extrusions::ANCHORS_UNIT),
+                (uniforms[3].as_ref(), extrusions::NETWORK_UNIT),
+            ],
+        );
+
+        Ok(Self {
+            program,
+            uniforms,
+            night: gl::uniforms(gl, program, ["u_night", "u_vertical"]),
+            anchor: Anchor::new(gl, program),
+            projection: Projection::new(gl, program),
+            drape: DrapeUniforms::new(gl, program),
+            features: FeatureUniforms::new(gl, program),
+        })
+    }
+}
+
+/// The light of the streets at night (warm, as sodium and LED lamps mixed), and how far it spreads past a line's width
+/// (CSS pixels)
+const STREET_LIGHT: [f32; 3] = [1.0, 0.72, 0.38];
+const STREET_GLOW_PX: f64 = 10.0;
 
 /// The features' styles of every tile: a color, a line's width or a block's height and base height, then the color
 /// at the last zoom of the tile's range (the colors follow the camera's zoom)
@@ -249,6 +288,7 @@ pub struct VectorLayer {
     fill: FillProgram,
     line: LineProgram,
     block: BlockProgram,
+    windows: BlockProgram,
     sublayers: Vec<Sublayer>,
     tiles: BTreeMap<u32, Tile>,
 }
@@ -265,25 +305,14 @@ impl VectorLayer {
         )?;
         let overlay = Overlay::new(&mut objects, gl, &[LINE, &layout, lines::VERTEX], &[lines::FRAGMENT])?;
         let line_program = overlay.program;
-        let block_program = objects.program(
-            &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, &layout, extrusions::VERTEX]),
-            &gl::fragment_shader(&[extrusions::FRAGMENT]),
-        )?;
+        let block = BlockProgram::new(&mut objects, gl, &layout, extrusions::FRAGMENT)?;
+        let windows = BlockProgram::new(&mut objects, gl, &layout, extrusions::WINDOWS)?;
 
         objects.keep();
 
         let line_uniforms = gl::uniforms(gl, line_program, lines::UNIFORMS);
-        let block_uniforms = gl::uniforms(gl, block_program, extrusions::UNIFORMS);
 
         gl::sampler_units(gl, line_program, &[(line_uniforms[1].as_ref(), lines::LINES_UNIT)]);
-        gl::sampler_units(
-            gl,
-            block_program,
-            &[
-                (block_uniforms[2].as_ref(), extrusions::ANCHORS_UNIT),
-                (block_uniforms[3].as_ref(), extrusions::NETWORK_UNIT),
-            ],
-        );
 
         Ok(Self {
             fill: FillProgram {
@@ -297,14 +326,8 @@ impl VectorLayer {
                 uniforms: line_uniforms,
                 features: FeatureUniforms::new(gl, line_program),
             },
-            block: BlockProgram {
-                program: block_program,
-                uniforms: block_uniforms,
-                anchor: Anchor::new(gl, block_program),
-                projection: Projection::new(gl, block_program),
-                drape: DrapeUniforms::new(gl, block_program),
-                features: FeatureUniforms::new(gl, block_program),
-            },
+            block,
+            windows,
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
         })
@@ -615,8 +638,9 @@ impl VectorLayer {
         }
     }
 
-    /// Draws the lines of sublayer `s` over every tile in view; `pick`: the picking pass, with this layer number
-    fn draw_lines(&self, frame: &Frame, s: usize, sublayer: &Sublayer, pick: Option<u8>) {
+    /// Draws the lines of sublayer `s` over every tile in view; `pick`: the picking pass, with this layer number;
+    /// `glow`: as light at night, this color and strength, wider than the lines (the caller adds it to the frame)
+    fn draw_lines(&self, frame: &Frame, s: usize, sublayer: &Sublayer, pick: Option<u8>, glow: Option<[f32; 4]>) {
         let &Frame {
             gl,
             camera,
@@ -625,7 +649,7 @@ impl VectorLayer {
             ..
         } = frame;
         let line = &self.line;
-        let [segments, _, dash, layer, pick_u, slop, pick_base, cap] = &line.uniforms;
+        let [segments, _, dash, layer, pick_u, slop, pick_base, cap, glow_u] = &line.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
         let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| r.1 > r.0);
 
@@ -636,6 +660,7 @@ impl VectorLayer {
         // Translucent: each pixel blended once, across the tiles (the joins overlap, and the lines cut at a tile's
         // edge meet there)
         let translucent = pick.is_none()
+            && glow.is_none()
             && (sublayer.style.translucent() || self.tiles.values().any(|t| t.features.colors_translucent()));
 
         // SAFETY: state changes on the live context, set back below
@@ -659,7 +684,16 @@ impl VectorLayer {
             gl.uniform_1_i32(cap.as_ref(), i32::from(sublayer.cap.min(2)));
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
-            gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { lines::PICK_SLOP } else { 0.0 });
+            let extra = if glow.is_some() {
+                (STREET_GLOW_PX * pixel_ratio) as f32
+            } else if pick.is_some() {
+                lines::PICK_SLOP
+            } else {
+                0.0
+            };
+
+            gl.uniform_1_f32(slop.as_ref(), extra);
+            gl.uniform_4_f32_slice(glow_u.as_ref(), &glow.unwrap_or([0.0; 4]));
         }
         Features::set_uniforms(gl, &line.features, camera.zoom, pixel_ratio, &sublayer.style, None);
         line.features.zoom_colors(gl, true);
@@ -702,6 +736,11 @@ impl VectorLayer {
     /// Draws the blocks of sublayer `s` over every tile in view (depth tested and written); `pick`: the picking pass,
     /// with this layer number
     fn draw_blocks(&self, frame: &Frame, s: usize, style: &LayerStyle, pick: Option<u8>) {
+        self.draw_blocks_with(&self.block, frame, s, style, pick);
+    }
+
+    /// Draws the blocks of sublayer `s` with `block` (the blocks' program, or their windows')
+    fn draw_blocks_with(&self, block: &BlockProgram, frame: &Frame, s: usize, style: &LayerStyle, pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
@@ -710,7 +749,6 @@ impl VectorLayer {
             relief,
             ..
         } = frame;
-        let block = &self.block;
         let [pick_base, linked, _, _, linked_max, layer, pick_u] = &block.uniforms;
         let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
 
@@ -803,13 +841,13 @@ impl Layer for VectorLayer {
                     // Its outlines (`fill-outline-color`), as lines of the sublayer
                     let depth = DepthState::over_ground(gl, frame.relief.is_some());
 
-                    self.draw_lines(frame, s, sublayer, None);
+                    self.draw_lines(frame, s, sublayer, None, None);
                     drop(depth);
                 }
                 Kind::Line => {
                     let depth = DepthState::over_ground(gl, frame.relief.is_some());
 
-                    self.draw_lines(frame, s, sublayer, None);
+                    self.draw_lines(frame, s, sublayer, None, None);
                     drop(depth);
                 }
                 Kind::Extrusion => self.draw_raised(frame, s, &sublayer.style),
@@ -821,6 +859,51 @@ impl Layer for VectorLayer {
 
     fn pickable(&self) -> bool {
         true
+    }
+
+    fn draw_lights(&self, frame: &Frame, night: f32) {
+        let zoom = frame.camera.zoom;
+        let gl = frame.gl;
+
+        // Added to the darkened frame, behind what hides them (the blocks' own depth, a hair nearer)
+        // SAFETY: state changes on the live context, set back below
+        unsafe {
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.depth_mask(false);
+            gl.enable(glow::POLYGON_OFFSET_FILL);
+            gl.polygon_offset(-1.0, -1.0);
+        }
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !sublayer.style.shows(zoom) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Extrusion => {
+                    let [night_u, vertical] = &self.windows.night;
+
+                    // SAFETY: uniforms of the windows' program (in use once `draw_blocks_with` has begun)
+                    unsafe { gl.use_program(Some(self.windows.program)) };
+                    // SAFETY: as above
+                    unsafe {
+                        gl.uniform_1_f32(night_u.as_ref(), night);
+                        gl.uniform_1_f32(vertical.as_ref(), frame.view.vertical as f32);
+                    }
+                    self.draw_blocks_with(&self.windows, frame, s, &sublayer.style, None);
+                }
+                Kind::Line if sublayer.lit => {
+                    let [r, g, b] = STREET_LIGHT;
+
+                    self.draw_lines(frame, s, sublayer, None, Some([r, g, b, 0.55 * night]));
+                }
+                _ => {}
+            }
+        }
+        // SAFETY: state set back on the live context
+        unsafe { gl.disable(glow::POLYGON_OFFSET_FILL) };
+        gl::reset_state(gl);
     }
 
     fn draw_pick(&self, frame: &Frame, layer: u8) {
@@ -839,7 +922,7 @@ impl Layer for VectorLayer {
                     // Hidden by the hills as on screen (the picking pass drew the ground's depth)
                     let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
 
-                    self.draw_lines(frame, s, sublayer, Some(layer));
+                    self.draw_lines(frame, s, sublayer, Some(layer), None);
                 }
                 Kind::Extrusion => {
                     // The blocks hide one another and what is drawn after them, as on screen
@@ -907,6 +990,7 @@ impl Layer for VectorLayer {
             gl.delete_program(self.fill.program);
             gl.delete_program(self.line.overlay.program);
             gl.delete_program(self.block.program);
+            gl.delete_program(self.windows.program);
         }
     }
 }
@@ -929,7 +1013,8 @@ impl Engine {
     /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion), its zoom range
     /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
     /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
-    /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round)
+    /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round), whether its
+    /// lines glow at night (streets; 0 or 1)
     #[wasm_bindgen(js_name = setVectorSublayers)]
     #[expect(
         clippy::too_many_arguments,
@@ -944,6 +1029,7 @@ impl Engine {
         dashes: &[f32],
         opacities: &[f32],
         caps: &[u8],
+        lit: &[u8],
     ) {
         let sublayers = kinds
             .iter()
@@ -975,6 +1061,7 @@ impl Engine {
                     },
                     dash,
                     cap: caps.get(i).copied().unwrap_or(1).min(2),
+                    lit: lit.get(i).is_some_and(|&l| l != 0),
                     style: LayerStyle {
                         min_zoom: zoom(0, 0.0),
                         max_zoom: zoom(1, 24.0),

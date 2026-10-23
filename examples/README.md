@@ -17,6 +17,7 @@ needed.
 | [`models`](models/main.ts) | glTF models at positions: a row of wind turbines on the relief (one instanced draw), textured trucks, picked |
 | [`trees`](trees/main.ts) | the woods of the vector tiles as 3D trees over the relief, scattered by the workers, one instanced draw |
 | [`vector-3d`](vector-3d/main.ts) | a MapLibre style all as geometry: the streets, the water, the buildings raised from its fill-extrusion layer, trees, labels, picked |
+| [`vector-night`](vector-night/main.ts) | the 3D vector map at night: the scene tinted, the windows and the streets lit |
 | [`pointcloud`](pointcloud/main.ts) | the IGN's LiDAR HD over Notre-Dame de Paris: a COPC file read by range requests, colored by class, altitude or intensity, Eye-Dome Lighting, picked |
 | [`threejs`](threejs/main.ts) | a three.js scene in a custom layer, sharing the depth of the buildings |
 | [`vector`](vector/main.ts) | OpenFreeMap's vector styles, a restyled subset on its own layer, the water drawn as geometry and picked |

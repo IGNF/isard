@@ -1166,13 +1166,20 @@ describe('the sun', () => {
     expect(altitude).toBeCloseTo(64.6, 0);
     expect(opacity).toBeCloseTo(0.35);
     map.setSun({ azimuth: 90, altitude: 20, opacity: 2 });
-    expect(engine.last('setSun')).toEqual([90, 20, 1]);
+    expect(engine.last('setSun')).toEqual([90, 20, 1, 0]);
     map.setSun(undefined);
     expect(engine.last('setSun')?.[2]).toBe(0);
     map.setSun({ azimuth: 270, altitude: 10 });
     canvasOf(map).dispatch('webglcontextlost');
     canvasOf(map).dispatch('webglcontextrestored');
-    expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0.35]);
+    expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0.35, 0]);
+    // The sun set: the night fallen, the shadows gone; at dusk, half and half; or as the page says
+    map.setSun({ azimuth: 300, altitude: -10 });
+    expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([300, -10, 0, 1]);
+    map.setSun({ azimuth: 300, altitude: 0 });
+    expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([300, 0, 0.175, 0.5]);
+    map.setSun({ azimuth: 300, altitude: 40, night: 0.8 });
+    expect((map.engine as unknown as FakeEngine).last('setSun')?.[3]).toBe(0.8);
   });
 });
 

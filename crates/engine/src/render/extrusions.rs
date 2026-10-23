@@ -44,6 +44,10 @@ flat out vec4 v_color;
 flat out uint v_id;
 out float v_shade;
 out float v_level;
+// For the lit windows at night: the feature, its base and height (metres), the position in the local frame
+flat out uint v_feature;
+flat out vec2 v_heights;
+out vec3 v_world;
 
 float node(float i) {
   uint k = uint(i);
@@ -63,16 +67,63 @@ void main() {
   } else {
     value = texelFetch(u_values, table_texel(f), 0).r;
   }
-  v_color = ramp_color(style_texel(f, 0u), value);
+  // Through the ramp by its value, else its color (following the zoom for the vector tiles' blocks)
+  v_color = ramp_color(u_ramp_range.z > 0.5 ? style_texel(f, 0u) : feature_color(f, 0u), value);
   v_color.a *= layer_opacity();
   if (!feature_visible(f) || height <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 merc = u_origin + a_offset;
   // The foot on the ground under it, the roof over the ground at the centroid
   float h = a_level > 0.5 ? altitude(u_origin + a_centroid) + height : altitude(merc) + base;
-  gl_Position = u_matrix * vec4(project_up(plane_of(a_offset), merc, h), 1.0);
+  v_world = project_up(plane_of(a_offset), merc, h);
+  gl_Position = u_matrix * vec4(v_world, 1.0);
   v_shade = a_shade;
   v_level = a_level;
   v_id = u_pick_base + f + 1u;
+  v_feature = f;
+  v_heights = vec2(base, height);
+}";
+
+/// The fragment shader of the lit windows at night, drawn added over the blocks once the night has darkened the
+/// frame: floors of 3.2 metres, bays of 3 metres along each wall (from the wall's direction on screen), about one
+/// window in three lit, the same ones from frame to frame (a hash of the floor, the bay and the feature)
+pub(crate) const WINDOWS: &str = r"
+// How dark the night is (0 to 1); pixels of the local frame per metre
+uniform float u_night;
+uniform float u_vertical;
+flat in uint v_feature;
+flat in vec2 v_heights;
+in float v_level;
+in vec3 v_world;
+out vec4 color;
+
+float hash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+void main() {
+  // The roofs, at level 1 all over, have none
+  if (fwidth(v_level) <= 0.0 || u_night <= 0.0) discard;
+  vec3 normal = normalize(cross(dFdx(v_world), dFdy(v_world)));
+  vec2 along = normalize(vec2(-normal.y, normal.x) + 1e-9);
+  float x = dot(v_world.xy, along) / u_vertical;
+  float metres = mix(v_heights.x, v_heights.y, v_level) - v_heights.x;
+  vec2 cell = vec2(x / 3.0, metres / 3.2);
+  vec2 id = floor(cell);
+  vec2 f = fract(cell);
+  // Their edges smoothed over a pixel
+  float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
+  float window = smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
+    * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
+  float lit = step(0.66, hash(vec3(id, float(v_feature))));
+  // Not the ground floor's shop fronts, nor past the top of the wall
+  if (id.y < 1.0 || metres > v_heights.y - v_heights.x - 0.5) lit = 0.0;
+  float a = window * lit * u_night;
+  if (a <= 0.01) discard;
+  // Warm light, some windows bluer (screens), drawn with additive blending
+  vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, float(v_feature) + 7.0))));
+  color = vec4(warm * a * 0.85, 0.0);
 }";
 
 /// The fragment shader of an extrusion program

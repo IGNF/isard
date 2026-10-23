@@ -108,7 +108,7 @@ configuration](./layers/#from-a-configuration)).
 |---|---|
 | `setSwipe({ position, layers, side })` | `layers` shown on one side of a vertical line only, the layers beneath on the other ([swipe](./layers/#comparing-two-layers-swipe)) |
 | `setViewshed(options \| options[])` | what can be seen from observers, tinted ([viewshed](./examples/viewshed)) |
-| `setSun({ date } \| { azimuth, altitude }, opacity)` | the sun's shadows of buildings, trees, models and relief ([sun and shadows](./guide/basemaps#sun-and-shadows)); `sunPosition(date, lonLat)` |
+| `setSun({ date } \| { azimuth, altitude }, opacity, night)` | the sun's shadows of buildings, trees, models and relief, the night after it sets: lit windows and streets ([sun and shadows](./guide/basemaps#sun-and-shadows)); `sunPosition(date, lonLat)` |
 
 ## Events and picking
 

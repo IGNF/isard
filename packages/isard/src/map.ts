@@ -587,14 +587,15 @@ export class GeoMap {
   /**
    * The sun casting shadows: the buildings, trees, models, 3D Tiles and the relief shade the ground and one another,
    * the walls turned away from it are in their own shade; the labels stay over them. The sun stands where it is at
-   * `date` over the map's center (now by default), or at `azimuth` and `altitude`; at or under the horizon, no shadows.
+   * `date` over the map's center (now by default), or at `azimuth` and `altitude`. As it sets the night falls (`night`
+   * to set it by hand): the scene tinted in its blue, the windows of the buildings and the streets of `vectors()` lit.
    * The shadows cover the ground around the view's center, fading out away from it, and cost two more depth passes
    * of the solid scene each frame. Undefined removes them
    */
   setSun(options: SunOptions | undefined): void {
     this.sun = options;
     if (!options) {
-      this.engine.setSun(Number.NaN, Number.NaN, 0);
+      this.engine.setSun(Number.NaN, Number.NaN, 0, 0);
       this.requestRender();
 
       return;
@@ -604,8 +605,13 @@ export class GeoMap {
       options.azimuth !== undefined && options.altitude !== undefined
         ? { azimuth: options.azimuth, altitude: options.altitude }
         : sunPosition(options.date ?? new Date(), this.getCamera().center);
+    // The twilight: from 6° above the horizon to 6° under it, smoothly
+    const dusk = Math.min(1, Math.max(0, (6 - altitude) / 12));
+    const night = Math.min(1, Math.max(0, options.night ?? dusk * dusk * (3 - 2 * dusk)));
+    // The shadows fade with the sun's light
+    const opacity = Math.min(1, Math.max(0, options.opacity ?? 0.35)) * (1 - night);
 
-    this.engine.setSun(azimuth, altitude, Math.min(1, Math.max(0, options.opacity ?? 0.35)));
+    this.engine.setSun(azimuth, altitude, opacity, night);
     this.requestRender();
   }
 

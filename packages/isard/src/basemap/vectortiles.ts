@@ -927,6 +927,7 @@ export class VectorTiles {
         visible: l.layout?.visibility !== 'none',
         opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
         cap: lineCap(l.layout?.['line-cap'], zoom),
+        lit: l.type === 'line' && isStreet(l),
         dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
       }));
     };
@@ -1316,6 +1317,12 @@ export const dashes = (value: Json | undefined, zoom: number): [number, number, 
 
 /** Metres around the view's center where every tree is drawn at zoom 16 (twice as far a zoom level out) */
 const TREES_NEAR_METRES = 350;
+
+/** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
+ * not its casing, a railway, a path or a tunnel */
+const isStreet = (layer: StyleLayer): boolean =>
+  /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|routier/i.test(layer.id) &&
+  !/casing|outline|rail|path|track|ferry|tunnel|pier|area|pattern|label/i.test(layer.id);
 
 /** A `line-cap` as the engine draws it, at the camera's zoom (MapLibre's default: butt) */
 const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'square' => {
