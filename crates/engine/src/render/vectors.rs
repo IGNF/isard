@@ -51,6 +51,8 @@ pub struct Sublayer {
     pub kind: Kind,
     /// Dash, gap, dash, gap (line widths); 0: solid
     pub dash: [f32; 4],
+    /// The caps of its lines' ends: 0 butt, 1 round, 2 square
+    pub cap: u8,
     /// Zoom range and visibility (the opacity is the features')
     pub style: LayerStyle,
 }
@@ -223,7 +225,7 @@ struct FillProgram {
 /// The line program and its uniforms
 struct LineProgram {
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 7],
+    uniforms: [Option<glow::UniformLocation>; 8],
     features: FeatureUniforms,
 }
 
@@ -237,8 +239,9 @@ struct BlockProgram {
     features: FeatureUniforms,
 }
 
-/// The features' styles of every tile: a color, then a line's width or a block's height and base height
-const LAYOUT: Layout = Layout::EXTRUSION;
+/// The features' styles of every tile: a color, a line's width or a block's height and base height, then the color
+/// at the last zoom of the tile's range (the colors follow the camera's zoom)
+const LAYOUT: Layout = Layout::CIRCLE;
 
 /// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), the three programs
 /// they share
@@ -492,11 +495,6 @@ impl VectorLayer {
         }
     }
 
-    /// Whether a sublayer of this kind shows at this zoom
-    fn any_shows(&self, kind: Kind, zoom: f64) -> bool {
-        self.sublayers.iter().any(|s| s.kind == kind && s.style.shows(zoom))
-    }
-
     /// Works out which tiles are in view (their fills, their lines), builds the prisms on the first frame in relief,
     /// updates the drapes of the lines
     fn prepare(&mut self, frame: &Frame) {
@@ -591,6 +589,7 @@ impl VectorLayer {
         // The sublayer's style, once for all its tiles; each tile then gives its prisms' heights and binds its features'
         // textures
         Features::set_uniforms(gl, &fill.features, camera.zoom, pixel_ratio, style, None);
+        fill.features.zoom_colors(gl, true);
 
         let draw = || {
             for (tile, ranges) in self.tiles.values().filter_map(|t| Some((t, ranges(t)?))) {
@@ -626,7 +625,7 @@ impl VectorLayer {
             ..
         } = frame;
         let line = &self.line;
-        let [segments, _, dash, layer, pick_u, slop, pick_base] = &line.uniforms;
+        let [segments, _, dash, layer, pick_u, slop, pick_base, cap] = &line.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
         let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| r.1 > r.0);
 
@@ -657,11 +656,13 @@ impl VectorLayer {
         unsafe {
             gl.uniform_1_i32(segments.as_ref(), parts);
             gl.uniform_4_f32_slice(dash.as_ref(), &sublayer.dash);
+            gl.uniform_1_i32(cap.as_ref(), i32::from(sublayer.cap.min(2)));
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { lines::PICK_SLOP } else { 0.0 });
         }
         Features::set_uniforms(gl, &line.features, camera.zoom, pixel_ratio, &sublayer.style, None);
+        line.features.zoom_colors(gl, true);
 
         let mut base = 0u32;
 
@@ -724,6 +725,7 @@ impl VectorLayer {
             block.projection.set(gl, view);
         }
         Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);
+        block.features.zoom_colors(gl, true);
 
         let mut base = 0u32;
 
@@ -796,7 +798,14 @@ impl Layer for VectorLayer {
                 continue;
             }
             match sublayer.kind {
-                Kind::Fill => self.draw_fills(frame, s, &sublayer.style),
+                Kind::Fill => {
+                    self.draw_fills(frame, s, &sublayer.style);
+                    // Its outlines (`fill-outline-color`), as lines of the sublayer
+                    let depth = DepthState::over_ground(gl, frame.relief.is_some());
+
+                    self.draw_lines(frame, s, sublayer, None);
+                    drop(depth);
+                }
                 Kind::Line => {
                     let depth = DepthState::over_ground(gl, frame.relief.is_some());
 
@@ -817,7 +826,7 @@ impl Layer for VectorLayer {
     fn draw_pick(&self, frame: &Frame, layer: u8) {
         let zoom = frame.camera.zoom;
 
-        if !self.any_shows(Kind::Line, zoom) && !self.any_shows(Kind::Extrusion, zoom) {
+        if !self.sublayers.iter().any(|s| s.style.shows(zoom)) {
             return;
         }
 
@@ -826,8 +835,7 @@ impl Layer for VectorLayer {
                 continue;
             }
             match sublayer.kind {
-                Kind::Fill => {}
-                Kind::Line => {
+                Kind::Fill | Kind::Line => {
                     // Hidden by the hills as on screen (the picking pass drew the ground's depth)
                     let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
 
@@ -921,8 +929,12 @@ impl Engine {
     /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion), its zoom range
     /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
     /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
-    /// values; missing: opaque)
+    /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round)
     #[wasm_bindgen(js_name = setVectorSublayers)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
     pub fn set_vector_sublayers(
         &mut self,
         id: u32,
@@ -931,6 +943,7 @@ impl Engine {
         visible: &[u8],
         dashes: &[f32],
         opacities: &[f32],
+        caps: &[u8],
     ) {
         let sublayers = kinds
             .iter()
@@ -961,6 +974,7 @@ impl Engine {
                         _ => Kind::Fill,
                     },
                     dash,
+                    cap: caps.get(i).copied().unwrap_or(1).min(2),
                     style: LayerStyle {
                         min_zoom: zoom(0, 0.0),
                         max_zoom: zoom(1, 24.0),

@@ -32,6 +32,8 @@ flat out vec4 v_color;
 flat out float v_half;
 flat out float v_length;
 flat out uint v_id;
+// Whether the piece's start and its end are the ends of its line (their caps), else joins with the next piece
+flat out vec2 v_ends;
 out float v_across;
 out float v_along;
 // Distance along the line, in line widths (the dashes)
@@ -57,6 +59,7 @@ void main() {
   v_half = width;
   v_dash = mix(a_fractions.x, a_fractions.y, v.t) * line.y * u_world * u_pixel_ratio / max(width, 1e-3);
   v_id = u_pick_base + f + 1u;
+  v_ends = vec2(a_fractions.x <= 0.0 ? 1.0 : 0.0, a_fractions.y >= 1.0 ? 1.0 : 0.0);
 }";
 
 /// The fragment shader of a line program: also the vector tiles' lines
@@ -65,19 +68,25 @@ pub(crate) const FRAGMENT: &str = r"
 uniform vec4 u_dash;
 uniform float u_layer;
 uniform bool u_pick;
+// The caps at the ends of the lines: 0 butt, 1 round, 2 square (the joins between pieces stay round)
+uniform int u_cap;
 flat in vec4 v_color;
 flat in float v_half;
 flat in float v_length;
 flat in uint v_id;
+flat in vec2 v_ends;
 in float v_across;
 in float v_along;
 in float v_dash;
 out vec4 color;
 
 void main() {
-  // Distance to the piece (pixels), round beyond its ends
-  float along = v_along < 0.0 ? v_along : v_along > v_length ? v_along - v_length : 0.0;
+  // Distance to the piece (pixels), round beyond its ends; at the end of its line, as its cap says
+  float along = v_along < 0.0 ? -v_along : v_along > v_length ? v_along - v_length : 0.0;
+  bool cap = along > 0.0 && (v_along < 0.0 ? v_ends.x : v_ends.y) > 0.5;
   float d = length(vec2(along, v_across));
+  if (cap && u_cap == 0) d = max(along + v_half * 0.5, abs(v_across));
+  if (cap && u_cap == 2) d = max(along, abs(v_across));
   float alpha = clamp(v_half * 0.5 - d + 0.5, 0.0, 1.0);
   if (u_dash.x > 0.0) {
     float period = u_dash.x + u_dash.y + u_dash.z + u_dash.w;
@@ -100,7 +109,7 @@ void main() {
 }";
 
 /// Uniforms of the pass, by name (besides `Overlay`'s)
-pub(crate) const UNIFORMS: [&str; 7] = [
+pub(crate) const UNIFORMS: [&str; 8] = [
     "u_segments",
     "u_lines",
     "u_dash",
@@ -108,7 +117,11 @@ pub(crate) const UNIFORMS: [&str; 7] = [
     "u_pick",
     "u_slop",
     "u_pick_base",
+    "u_cap",
 ];
+
+/// Caps of a line's ends (`u_cap`)
+pub(crate) const CAP_ROUND: i32 = 1;
 
 /// Extra width in the picking pass, device pixels
 pub(crate) const PICK_SLOP: f32 = 8.0;
@@ -137,7 +150,7 @@ pub struct LineLayer {
     /// Dash and gap lengths, in line widths, then a second pair (0, 0 without); 0: solid
     pub dash: [f32; 4],
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 7],
+    uniforms: [Option<glow::UniformLocation>; 8],
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
@@ -248,7 +261,7 @@ impl LineLayer {
             relief,
             ..
         } = frame;
-        let [segments, _, dash, layer, pick_u, slop, pick_base] = &self.uniforms;
+        let [segments, _, dash, layer, pick_u, slop, pick_base, cap] = &self.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
 
         self.overlay.begin(frame, self.origin, LINE_DEPTH_BIAS, &self.drape);
@@ -258,6 +271,7 @@ impl LineLayer {
             gl.uniform_1_i32(segments.as_ref(), parts);
             gl.uniform_4_f32_slice(dash.as_ref(), &self.dash);
             gl.uniform_1_u32(pick_base.as_ref(), 0);
+            gl.uniform_1_i32(cap.as_ref(), CAP_ROUND);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { PICK_SLOP } else { 0.0 });

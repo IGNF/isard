@@ -893,9 +893,10 @@ export class VectorTiles {
    * in the style's order, each style layer over its zoom range. Sharp at any zoom
    * and pitch, picked by feature (`pick` gives its properties and style layer), restyled without cutting the tiles
    * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, while it moves too, coarser far away in a
-   * tilted view, and those leaving it stay until the ones replacing them are there. The layers drawn with a pattern,
-   * fill outlines and circles are left out (the raster path draws them), as are `line-offset`, `line-blur` and the translations (`fill-translate`,
-   * `line-translate`), and lines have round caps and joins; `raster` stays the lighter path for heavy
+   * tilted view, and those leaving it stay until the ones replacing them are there. The fills' outlines are drawn one
+   * pixel wide, the lines' ends as their `line-cap` says (their joins round), the colors follow the camera's zoom. The
+   * layers drawn with a pattern and the circles are left out (the raster path draws them), as are `line-offset`,
+   * `line-blur` and the translations (`fill-translate`, `line-translate`); `raster` stays the lighter path for heavy
    * styles and small devices.
    */
   vectors(options: { layers?: (layer: StyleLayer) => boolean; before?: Layer } = {}): VectorLayer {
@@ -925,6 +926,7 @@ export class VectorTiles {
         maxZoom: l.maxzoom ?? 24,
         visible: l.layout?.visibility !== 'none',
         opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
+        cap: lineCap(l.layout?.['line-cap'], zoom),
         dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
       }));
     };
@@ -1314,6 +1316,13 @@ export const dashes = (value: Json | undefined, zoom: number): [number, number, 
 
 /** Metres around the view's center where every tree is drawn at zoom 16 (twice as far a zoom level out) */
 const TREES_NEAR_METRES = 350;
+
+/** A `line-cap` as the engine draws it, at the camera's zoom (MapLibre's default: butt) */
+const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'square' => {
+  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+
+  return v === 'round' || v === 'square' ? v : 'butt';
+};
 
 /** Milliseconds between two updates of the tiles of `vectors()` while the camera moves */
 const VECTOR_MOVE_REFRESH_MS = 250;

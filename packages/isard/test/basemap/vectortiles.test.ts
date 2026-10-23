@@ -251,6 +251,11 @@ describe('vectors', () => {
         [10, 1],
       ],
     ]);
+    // The caps of the lines' ends: MapLibre's default, butt
+    expect(vector.layers.map((l) => l.cap)).toEqual(['butt', 'butt']);
+    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][6] as Uint8Array) ?? [])]).toEqual([
+      0, 0,
+    ]);
     expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][5] as Float32Array) ?? [])]).toEqual([
       0, 0, 0, 0, 1, 1, 1, 1, 8, 9, 10, 10, 0, 0.5, 1, 1,
     ]);

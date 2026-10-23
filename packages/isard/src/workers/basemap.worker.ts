@@ -871,19 +871,41 @@ const vectors = async (
   const sublayer: number[] = [];
   const empty: Record<string, Value> = {};
 
-  /** A styled feature: its style, properties and sublayer; its number */
-  const styled = (s: number, layer: StyleLayer, ctx: Context, props: Record<string, Value>): number => {
+  /** A styled feature: its style, properties and sublayer (`outline`: a fill's outline, a line of 1 pixel in its
+   * `fill-outline-color`); its number */
+  const styled = (
+    s: number,
+    layer: StyleLayer,
+    ctx: Context,
+    props: Record<string, Value>,
+    outline = false,
+  ): number => {
     const at = (key: string, fallback: unknown, zoom: number) => value(layer, 'paint', key, { ...ctx, zoom }, fallback);
-    const rgba = color(at(`${layer.type}-color`, '#000', z)) ?? [0, 0, 0, 1];
     // An opacity of the zoom only is the sublayer's, evaluated at the camera's zoom (the same across tiles of other
     // levels); one of the features is folded into their color
     const opacityKey = `${layer.type}-opacity`;
-    const opacity = isFeatureDependent(layer.paint?.[opacityKey]) ? Number(at(opacityKey, 1, z)) : 1;
+    const ownOpacity = isFeatureDependent(layer.paint?.[opacityKey]);
+    /** The color at a zoom, its own opacity folded in */
+    const paintAt = (zoom: number): number[] => {
+      const [r, g, b, a] = color(at(outline ? 'fill-outline-color' : `${layer.type}-color`, '#000', zoom)) ?? [
+        0, 0, 0, 1,
+      ];
+
+      return [r, g, b, a * (ownOpacity ? Number(at(opacityKey, 1, zoom)) : 1)];
+    };
     const out = new Array<number>(STYLE_FLOATS).fill(0);
 
-    out.splice(0, 4, rgba[0], rgba[1], rgba[2], rgba[3] * opacity);
+    // The color at the first and at the last zoom of the range the tile is drawn over: the engine follows the camera's
+    // zoom between them (a color interpolated by zoom changes smoothly across tiles of other levels)
+    out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(zooms[3]));
     zooms.forEach((zoom, k) => {
       out[8 + k] = zoom;
+      // A fill's outline: one pixel wide, as MapLibre draws it
+      if (outline) {
+        out[12 + k] = 1;
+
+        return;
+      }
       // A building: its height and base height (metres) at the same zooms
       if (layer.type === 'fill-extrusion') {
         out[12 + k] = Math.max(0, Number(at('fill-extrusion-height', 0, zoom)) || 0);
@@ -911,11 +933,31 @@ const vectors = async (
     (y + py / extent) / n,
   ];
 
+  /** The parts of a feature as lines of `f` cut to the tile (`closed`: a polygon's rings, each closed: its outline) */
+  const pushLines = (geometry: number[][], closed: boolean, f: number, extent: number) => {
+    geometry.forEach((part) => {
+      const line = closed && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
+
+      clipLine(line, extent).forEach((run) => {
+        lines.start.push(lines.points.length / 2);
+        lines.feature.push(f);
+        for (let i = 0; i + 1 < run.length; i += 2)
+          lines.points.push(...mercator(run[i] ?? 0, run[i + 1] ?? 0, extent));
+      });
+    });
+  };
+
   r.layers.forEach((layer, s) => {
     fillStart.push(fills.polygonStart.length);
     lineStart.push(lines.start.length);
 
     const kind = vectorKind(layer);
+    // A fill's outline, drawn over it as lines of its sublayer (the rings as they come, past the tile's edge cut away:
+    // no line along the edge)
+    const outlined =
+      layer.type === 'fill' &&
+      layer.paint?.['fill-outline-color'] !== undefined &&
+      layer.paint?.['fill-antialias'] !== false;
 
     if (!kind) return;
     if (layer.type === 'background') {
@@ -940,23 +982,16 @@ const vectors = async (
       if (!filter(layer.filter, ctx)) return;
 
       const f = styled(s, layer, ctx, feature.properties);
+      const o = outlined ? styled(s, layer, ctx, feature.properties, true) : -1;
 
       if (stylesOnly) return;
       if (kind === 'line') {
-        feature.geometry.forEach((part) => {
-          // A polygon's ring, closed: its outline
-          const closed = feature.type === 3 && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
-
-          clipLine(closed, data.extent).forEach((run) => {
-            lines.start.push(lines.points.length / 2);
-            lines.feature.push(f);
-            for (let i = 0; i + 1 < run.length; i += 2)
-              lines.points.push(...mercator(run[i] ?? 0, run[i + 1] ?? 0, data.extent));
-          });
-        });
+        // A polygon's rings, closed: its outline
+        pushLines(feature.geometry, feature.type === 3, f, data.extent);
 
         return;
       }
+      if (o >= 0) pushLines(feature.geometry, true, o, data.extent);
       let outline = false;
 
       feature.geometry.forEach((ring) => {

@@ -559,6 +559,50 @@ describe('vectors', () => {
     expect((walls?.fillRanges[3] ?? 0) - (walls?.fillRanges[2] ?? 0)).toBeGreaterThan(6);
   });
 
+  test("a fill's outline as a line of its sublayer, one pixel wide; its color at both ends of the tile's zooms", async () => {
+    const square: [number, number][] = [
+      [-200, 1024],
+      [3072, 1024],
+      [3072, 3072],
+      [-200, 3072],
+    ];
+
+    tiles.set('https://t/3/4/2.pbf', Uint8Array.from([...polygonLayer('landuse', [square], 0)]));
+
+    const key = await renderer([
+      {
+        id: 'landuse',
+        type: 'fill',
+        source: 'planet',
+        'source-layer': 'landuse',
+        paint: {
+          'fill-color': ['interpolate', ['linear'], ['zoom'], 0, '#000000', 10, '#ffffff'],
+          'fill-outline-color': '#ff0000',
+        },
+      },
+    ]);
+    const answer = await ask({ type: 'vectors', key, z: 3, x: 4, y: 2 });
+    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const styles = tile?.styles ?? new Float32Array();
+
+    // Two styled features: the fill, then its outline (same properties, same sublayer)
+    expect(tile?.properties.length).toBe(2);
+    expect([...(tile?.sublayer ?? [])]).toEqual([0, 0]);
+    // The fill's color at the first and the last zoom of the tile (2.5 and 3.5): 25 % and 35 % white
+    expect(styles[0]).toBeCloseTo(0.25, 2);
+    expect(styles[4]).toBeCloseTo(0.35, 2);
+    // The outline: red, one pixel
+    expect([...styles.slice(32, 36)]).toEqual([1, 0, 0, 1]);
+    expect([...styles.slice(44, 48)]).toEqual([1, 1, 1, 1]);
+    // Its lines in the fill's sublayer, the part past the tile's west edge cut away (no line along the edge)
+    expect([...(tile?.lines.lineStart ?? [])]).toEqual([0, tile?.lines.start.length ? tile.lines.start.length - 1 : 0]);
+    expect([...(tile?.lines.feature ?? [])].every((f) => f === 1)).toBe(true);
+    const xs = (tile?.lines.points ?? []).filter((_, i) => i % 2 === 0);
+
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(4 / 8);
+    expect(xs.filter((x) => x === 4 / 8).length).toBeLessThanOrEqual(2);
+  });
+
   test('a building of a fill-extrusion layer: its height and base per feature, its blocks made in the workers', async () => {
     const square: [number, number][] = [
       [1024, 1024],
