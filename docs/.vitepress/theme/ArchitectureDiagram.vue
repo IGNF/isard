@@ -127,8 +127,13 @@ const PARTS: Part[] = [
     y: 276,
     w: 210,
     h: 60,
-    info: 'Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the tessellation module), and lists their labels; decodes the relief and reprojects rasters.',
-    files: ['packages/isard/src/workers/basemap.worker.ts', 'packages/isard/src/basemap/', 'crates/tess/src/lib.rs'],
+    info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the tessellation module; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
+    files: [
+      'packages/isard/src/workers/basemap.worker.ts',
+      'packages/isard/src/workers/basemap/',
+      'packages/isard/src/basemap/',
+      'crates/tess/src/lib.rs',
+    ],
   },
   {
     id: 'dworker',
@@ -443,6 +448,11 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
         text: 'Then the layers in their order: features, buildings, networks, 3D Tiles, point clouds; the viewsheds and the swipe.',
       },
       {
+        arrows: ['engine-gpu'],
+        parts: ['layers', 'gpu'],
+        text: 'With a sun: its shadows over the scene; at night, the blue of the night, then the lit windows and streets added over it.',
+      },
+      {
         arrows: ['layers-labels', 'engine-gpu'],
         parts: ['labels', 'gpu'],
         text: 'The labels are placed without overlap and drawn last.',
@@ -485,7 +495,7 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
       {
         arrows: ['geomap-bworker'],
         parts: ['geomap', 'bworker'],
-        text: 'The page asks the basemap worker for the tiles of the vector basemap in view.',
+        text: "The page asks the basemap worker for the tiles of the vector basemap in view (for vectors(), down to level 18: a tile past the source's deepest level goes to the worker holding its tile there).",
       },
       {
         arrows: ['bworker-net'],
@@ -495,7 +505,7 @@ const SCENARIOS: Record<string, { label: string; steps: Step[] }> = {
       {
         arrows: ['bworker-geomap'],
         parts: ['bworker', 'geomap'],
-        text: 'It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates; for vectors(), it cuts their fills and lines to the tile, styles each feature and makes them ready for the GPU (the tessellation module).',
+        text: "It draws them with the MapLibre style into images (Canvas 2D) and lists their label candidates; for vectors(), it cuts their fills, lines and buildings to the tile (no wall along its edges), styles each feature at the tile's level and makes them ready for the GPU (the tessellation module).",
       },
       {
         arrows: ['geomap-engine'],

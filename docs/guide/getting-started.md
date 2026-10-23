@@ -23,9 +23,9 @@ pnpm add isard
 :::
 
 The package is ES modules with their types (your bundler keeps what you use), the engine in two builds
-(`isard_core_bg.wasm`, 258 KB gzipped, and `isard_bg.wasm`, 430 KB with 3D Tiles and point clouds), the point cloud
+(`isard_core_bg.wasm`, 272 KB gzipped, and `isard_bg.wasm`, 446 KB with 3D Tiles and point clouds), the point cloud
 module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud), the tessellation
-module (`isard_tess_bg.wasm`, 34 KB, loaded with the first vector tile drawn as geometry) and two workers:
+module (`isard_tess_bg.wasm`, 37 KB, loaded with the first vector tile drawn as geometry) and two workers:
 `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It needs WebGL2, and runs in every
 current browser.
 

@@ -63,6 +63,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['A 3D vector map', 'vector-3d'],
       ['Paris by night', 'vector-night'],
+      ['Inside a shopping mall', 'mall'],
       ['Trees', 'trees'],
     ],
   ],

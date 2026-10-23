@@ -29,10 +29,10 @@ It ships as four WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
-| `isard_core_bg.wasm` | ~262 KB | first, by every map: the engine without 3D Tiles |
-| `isard_bg.wasm` | ~434 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
+| `isard_core_bg.wasm` | ~272 KB | first, by every map: the engine without 3D Tiles |
+| `isard_bg.wasm` | ~446 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
-| `isard_tess_bg.wasm` | ~34 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
+| `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
@@ -66,10 +66,13 @@ needs to decide (which props a layer takes again, which ones make it anew, the o
 Two workers keep the heavy work off the main thread:
 
 - **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), draws
-  their fills, lines and circles with the MapLibre style into images (Canvas 2D), or for `vectors()` cuts their fills
-  and lines into geometry, styled per feature and made ready for the GPU by the tessellation module, and lists the
-  labels for the page to shape and place. It also decodes the relief's PNG tiles and draws the rasters reprojected from other grids
-  (Lambert-93).
+  their fills, lines and circles with the MapLibre style into images (Canvas 2D), or for `vectors()` cuts their fills,
+  lines and buildings into geometry, styled per feature and made ready for the GPU by the tessellation module,
+  scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
+  the relief's PNG tiles and draws the rasters reprojected from other grids (Lambert-93). Its entry answers the
+  page's messages; its jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
+  the trees). On the page, `src/basemap/workerpool.ts` shares the workers among the vector tiles: a vector tile always
+  goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
@@ -86,7 +89,7 @@ to them so that every request carries them.
                  ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, 3D Tiles, models, point clouds, custom
-                 ├─ the sun's shadows (a depth map from the sun, before the labels)
+                 ├─ the sun's shadows (a depth map from the sun); at night, its blue, then the lights (windows, streets)
                  ├─ effects: viewsheds (a depth cube per observer), swipe
                  └─ labels placed and drawn last
             ◄── the tiles to request, whether it is still loading
@@ -105,7 +108,9 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
   and label candidates, which the page shapes (glyphs) and the engine places. Drawn as geometry (`vectors()`), a tile
   comes back cut, styled per feature and made ready for the GPU (triangles, line pieces): the engine uploads it and
   draws the style's layers in order over every tile, each tile's fills over the relief held to the ground under it
-  (the relief's lowest and highest blocks there), and restyles it without cutting it again.
+  (the relief's lowest and highest blocks there), and restyles it without cutting it again. Past the source's deepest
+  level, the tiles are cut again from its tiles down to level 18 (overzoom), each by the worker that keeps its source
+  tile; a building cut at a tile's edge rises no wall there.
 - **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/engine/loader.ts`)
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (budgets in GPU memory and points).
