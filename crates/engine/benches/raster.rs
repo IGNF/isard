@@ -2,8 +2,8 @@
 //! frame, tiles arriving. `cargo bench -p isard`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use geo::camera::Camera;
-use geo::tiles::{self, TileId};
+use geo::view::camera::Camera;
+use geo::view::tiles::{self, TileId};
 use std::hint::black_box;
 
 fn raster_planning(c: &mut Criterion) {

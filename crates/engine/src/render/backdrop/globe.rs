@@ -4,7 +4,7 @@
 //! canyon floor or a basin forming the horizon (Valles Marineris seen along its length).
 
 use crate::render::gl::{self, Grid};
-use geo::camera::View;
+use geo::view::camera::View;
 use glow::HasContext;
 
 /// Patches of the sphere: longitude × latitude, each one a `Grid` mesh

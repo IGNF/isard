@@ -4,8 +4,8 @@
 //! alone; the tessellation module (`isard_tess_bg.wasm`) runs the same code in the basemap workers, so that the main
 //! thread only uploads what comes out.
 
-use crate::pieces::{self, Lines, Piece};
-use crate::shapes::{self, Polygons, Vertex};
+use crate::mesh::pieces::{self, Lines, Piece};
+use crate::mesh::shapes::{self, Polygons, Vertex};
 use glam::DVec2;
 use std::ops::Range;
 

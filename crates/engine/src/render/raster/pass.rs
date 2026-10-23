@@ -5,8 +5,8 @@ use super::cache::Sample;
 use super::shaders::{DEPTH_FRAGMENT, FRAGMENT, VERTEX};
 use super::{INSTANCE, RasterSource, STACK};
 use crate::render::gl::{self, Grid, Objects, Projection};
-use geo::camera::View;
-use geo::tiles::TileId;
+use geo::view::camera::View;
+use geo::view::tiles::TileId;
 use glow::HasContext;
 
 /// Instance attributes: location, floats, byte offset in the instance (rects, then 3 per layer, then the heights)

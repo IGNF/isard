@@ -1,7 +1,7 @@
 //! Tests of the camera: projections, picking, interactions and the frames of reference.
 
 use super::*;
-use crate::geodesy;
+use crate::body::geodesy;
 use glam::{DMat4, DVec4};
 
 fn camera() -> Camera {

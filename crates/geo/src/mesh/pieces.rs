@@ -6,8 +6,8 @@
 //! the edge's costs. Pieces longer than a square are split, so that a piece never reaches further than half a square
 //! out of its own: the squares, widened by that much, bound everything drawn in them.
 
-use crate::camera::View;
-use crate::tiles::{ALL_PLANES, NO_FAR_PLANE, in_planes};
+use crate::view::camera::View;
+use crate::view::tiles::{ALL_PLANES, NO_FAR_PLANE, in_planes};
 use glam::{DVec2, DVec3};
 
 /// Squares along the longer side of the network
@@ -442,7 +442,7 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::camera::{Camera, mercator};
+    use crate::view::camera::{Camera, mercator};
 
     fn middle(q: &Piece) -> DVec2 {
         DVec2::new(f64::from(q.from[0] + q.to[0]), f64::from(q.from[1] + q.to[1])) / 2.0

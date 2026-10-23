@@ -3,7 +3,7 @@
 //! caller: tested natively.
 
 use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS, RANGE_CELLS};
-use geo::tiles::{Selected, TileId};
+use geo::view::tiles::{Selected, TileId};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
 /// Missing tiles (404) remembered at most: past it, the oldest are forgotten (asked again if wanted again). Browsing

@@ -1,15 +1,15 @@
 //! The tessellation module (`isard_tess_bg.wasm`): what the basemap workers run on the geometry of a vector tile they
-//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`geo::vector_tiles`), so that
+//! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`geo::mesh::vector_tiles`), so that
 //! the main thread only uploads the result. Loaded by the workers with the first tile of geometry; without it, the
 //! engine makes the tiles ready itself.
 
 #![forbid(unsafe_code)]
 
-use geo::shapes::Polygons;
-use geo::vector_tiles::{self, Polylines, TileFills, TileLines};
+use geo::mesh::shapes::Polygons;
+use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
 use wasm_bindgen::prelude::*;
 
-/// A vector tile ready for the GPU (`geo::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
+/// A vector tile ready for the GPU (`geo::mesh::vector_tiles::TileMesh`), as the engine's `setVectorTileMesh` takes it
 #[wasm_bindgen]
 pub struct TessellatedTile {
     mesh: vector_tiles::TileMesh,

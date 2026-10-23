@@ -5,7 +5,7 @@
 
 use crate::render::gl::unit;
 use crate::render::raster::RasterSource;
-use geo::page::table;
+use geo::view::page::table;
 use glam::DVec2;
 use glow::HasContext;
 

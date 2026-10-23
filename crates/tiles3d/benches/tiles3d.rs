@@ -2,7 +2,7 @@
 //! the meshopt streams alone, the selection of a large tileset tree. `cargo bench -p isard-tiles3d`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use geo::camera::Camera;
+use geo::view::camera::Camera;
 use glam::{DMat4, DVec3};
 use isard_tiles3d::decode;
 use isard_tiles3d::meshopt::{self, Filter, Mode};

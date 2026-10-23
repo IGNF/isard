@@ -13,7 +13,7 @@ use crate::render::drape::Drape;
 use crate::render::features::{FeatureUniforms, Features, Layout};
 use crate::render::gl::{self, DepthState, Objects, bytes};
 use crate::render::overlay::{self, Overlay};
-use geo::pieces::{self, Grid, Visible};
+use geo::mesh::pieces::{self, Grid, Visible};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;

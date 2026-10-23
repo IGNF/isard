@@ -6,7 +6,7 @@
 
 use super::Cone;
 use crate::render::gl::{self, Objects};
-use geo::camera::View;
+use geo::view::camera::View;
 use glam::DVec3;
 use glow::HasContext;
 

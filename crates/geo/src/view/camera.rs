@@ -39,7 +39,7 @@ pub use first_person::FirstPerson;
 pub use frames::{View, lon_lat, mercator, unit};
 pub use globe::Globe;
 
-use crate::geodesy::Body;
+use crate::body::geodesy::Body;
 use glam::{DMat4, DVec2, DVec3};
 use std::f64::consts::PI;
 

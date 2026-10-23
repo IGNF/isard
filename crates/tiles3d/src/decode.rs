@@ -226,7 +226,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
 mod tests {
     use super::container::{BIN_CHUNK, JSON_CHUNK};
     use super::*;
-    use geo::geodesy;
+    use geo::body::geodesy;
     use serde_json::{Value, json};
 
     /// A tile of the Lille photomesh (Métropole Européenne de Lille, 2020, 5 cm)

@@ -10,7 +10,7 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::gl;
-use geo::camera::View;
+use geo::view::camera::View;
 use glow::HasContext;
 use std::cell::Cell;
 use wasm_bindgen::prelude::*;

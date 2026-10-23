@@ -1,6 +1,6 @@
 //! Network layer: edges between nodes, colored by a value per node (travel time, water depth…).
 //!
-//! The geometry is uploaded once: each edge, straight or along its line, is cut into pieces (`geo::pieces`), one
+//! The geometry is uploaded once: each edge, straight or along its line, is cut into pieces (`geo::mesh::pieces`), one
 //! instance each, sorted by square of a grid over the network; each frame draws only the squares in view. The nodes
 //! of each edge and its costs live in textures, the values of the nodes too: a new set of values is a single texture
 //! upload of 4 bytes per node, and millions of pieces recolor at every mouse move.
@@ -23,7 +23,7 @@ use crate::render::gl::{self, DepthState, Objects, RAMP_TEXELS, bytes as as_byte
 use crate::render::overlay::{
     self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE as STRIDE, RELIEF_SEGMENTS,
 };
-use geo::pieces::{self, Grid, Lines, Visible};
+use geo::mesh::pieces::{self, Grid, Lines, Visible};
 use glam::DVec2;
 use glow::HasContext;
 use shaders::{FRAGMENT, PICK_FRAGMENT, VALUE, VERTEX};
@@ -150,7 +150,7 @@ fn setup_ramp_and_pieces(
     gl: &glow::Context,
     ramp: glow::Texture,
     (vao, buffer): (glow::VertexArray, glow::Buffer),
-    pieces: &[geo::pieces::Piece],
+    pieces: &[geo::mesh::pieces::Piece],
 ) {
     features::ramp_storage(gl, ramp);
     // SAFETY: state setup and uploads of objects just created on a live WebGL2 context

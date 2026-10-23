@@ -8,7 +8,7 @@ use crate::layer::Frame;
 use crate::render::tiles3d::fetch::js_get;
 use crate::render::tiles3d::next_request;
 use crate::render::tiles3d::state::{COOLDOWN_MS, Loading, State};
-use geo::geodesy;
+use geo::body::geodesy;
 use glam::DVec3;
 use pointcloud::copc::Content;
 use pointcloud::frame::Grid;

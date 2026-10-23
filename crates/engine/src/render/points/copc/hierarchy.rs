@@ -6,7 +6,7 @@ use super::{Arrival, Cloud, PointCloudLayer};
 use crate::js;
 use crate::render::tiles3d::fetch::{fetch_range, js_get};
 use crate::render::tiles3d::state::{COOLDOWN_MS, State, root_retry_delay};
-use geo::{geodesy, geoid};
+use geo::body::{geodesy, geoid};
 use glam::DVec3;
 use pointcloud::copc::{Content, Copc, Head, Hierarchy, MAX_PAGE, parse_page};
 use pointcloud::points::Layout;

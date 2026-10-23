@@ -8,7 +8,7 @@
 use super::Engine;
 use super::viewshed::UNPROJECT;
 use crate::render::gl::{self, Objects};
-use geo::camera::View;
+use geo::view::camera::View;
 use glam::{DMat3, DMat4, DVec3};
 use glow::HasContext;
 use wasm_bindgen::prelude::*;

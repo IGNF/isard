@@ -11,7 +11,7 @@ use crate::render::gl::{self, DepthState, Objects};
 use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
 use crate::render::tiles3d::gpu::{GpuMesh, delete_mesh, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
-use geo::camera::View;
+use geo::view::camera::View;
 use glam::{DMat4, DVec3};
 use glow::HasContext;
 use std::cell::RefCell;
@@ -354,7 +354,7 @@ impl ModelLayer {
             let under = self
                 .instances
                 .iter()
-                .map(|i| source.altitude(geo::camera::mercator(i.lon, i.lat)))
+                .map(|i| source.altitude(geo::view::camera::mercator(i.lon, i.lat)))
                 .collect();
 
             *heights = Some((source.generation(), under));
@@ -559,7 +559,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::camera::{Camera, mercator};
+    use geo::view::camera::{Camera, mercator};
 
     fn instance(heading: f64, pitch: f64, roll: f64, scale: f64) -> Instance {
         Instance {

@@ -623,7 +623,7 @@ impl Edl {
 
     /// Back to the canvas: the points laid over it, shaded by their neighbours' depth (`strength`, at `radius`
     /// device pixels), their depth tested against the frame's and written
-    pub fn finish(&self, gl: &glow::Context, view: &geo::camera::View, strength: f64, radius: f64) {
+    pub fn finish(&self, gl: &glow::Context, view: &geo::view::camera::View, strength: f64, radius: f64) {
         let [near_far, strength_u, radius_u] = &self.uniforms;
         let _depth = gl::DepthState::solid(gl);
 

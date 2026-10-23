@@ -11,8 +11,8 @@ use crate::layer::Frame;
 use crate::render::drape::{self, Drape, DrapeUniforms};
 use crate::render::gl::{self, Objects, Projection};
 use crate::render::raster::RasterSource;
-use geo::camera::View;
-use geo::pieces::{Grid, Look, Visible};
+use geo::mesh::pieces::{Grid, Look, Visible};
+use geo::view::camera::View;
 use glam::DVec2;
 use glow::HasContext;
 
@@ -37,7 +37,7 @@ vec2 plane_of(vec2 offset) { return ((offset - u_camera_hi) - u_camera_lo) * u_w
 bool behind_globe(vec3 ground) { return dot(ground - vec3(0.0, 0.0, -u_radius), u_horizon.xyz) <= u_horizon.w; }
 ";
 
-/// GLSL after `ANCHOR` and `drape::ALTITUDE`: a piece of line (`geo::pieces::Piece`, attributes 0 and 1) drawn as a
+/// GLSL after `ANCHOR` and `drape::ALTITUDE`: a piece of line (`geo::mesh::pieces::Piece`, attributes 0 and 1) drawn as a
 /// strip of `u_segments` parts facing the screen, `strip_vertex` placing vertex `gl_VertexID` of it
 pub const LINE: &str = r"
 uniform int u_segments;
@@ -93,11 +93,11 @@ bool strip_vertex(float width, float cap_length, out StripVertex v) {
 pub const LINE_DEPTH_BIAS: f64 = 0.002;
 /// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
 pub const RELIEF_SEGMENTS: i32 = 8;
-/// Bytes per piece (`geo::pieces::Piece`)
+/// Bytes per piece (`geo::mesh::pieces::Piece`)
 pub const PIECE_STRIDE: i32 = 28;
 /// The attributes of a piece (`LINE`, the edge at location 2): from and to, fractions, edge
 pub const PIECE_ATTRIBUTES: [gl::Attribute; 3] = [(0, 4, true, 0), (1, 2, true, 16), (2, 1, false, 24)];
-const _: () = assert!(PIECE_STRIDE as usize == size_of::<geo::pieces::Piece>());
+const _: () = assert!(PIECE_STRIDE as usize == size_of::<geo::mesh::pieces::Piece>());
 
 /// A program of a layer drawn over the ground (lines, circles, networks, symbols), its vertex shader made of
 /// `PROJECT`, `drape::ALTITUDE`, `ANCHOR` then `vertex`, and the uniforms they share
@@ -215,7 +215,7 @@ pub fn heights(view: &View, relief: Option<(&RasterSource, f32)>) -> (f64, f64) 
     })
 }
 
-/// How a layer at `origin` looks for its squares in view (`geo::pieces::Look`): the heights it may stand at, the copy
+/// How a layer at `origin` looks for its squares in view (`geo::mesh::pieces::Look`): the heights it may stand at, the copy
 /// of the world it is drawn on, `margin` (Mercator) around what its squares hold, squares past the far plane left out
 #[must_use]
 pub fn look(origin: DVec2, view: &View, relief: Option<(&RasterSource, f32)>, margin: f64) -> Look {
@@ -347,7 +347,7 @@ pub fn pick_ids_fit(count: usize, what: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::camera::{Camera, mercator};
+    use geo::view::camera::{Camera, mercator};
 
     fn view(lon: f64, lat: f64, zoom: f64, pitch: f64) -> View {
         let mut camera = Camera::new(lon, lat, zoom);

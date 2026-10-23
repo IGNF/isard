@@ -1,7 +1,7 @@
 //! Page table of a tile pool over an extent: for each cell of a fixed level, the deepest loaded tile covering it.
 //! Layers draped on the relief look their altitudes up through it (`render::drape`).
 
-use crate::tiles::TileId;
+use crate::view::tiles::TileId;
 use glam::DVec2;
 
 /// Largest side of the table, in cells: wider extents take a coarser level

@@ -4,7 +4,7 @@
 //! does not change.
 
 use crate::render::raster::{RasterPass, RasterSource};
-use geo::camera::{Camera, View};
+use geo::view::camera::{Camera, View};
 use std::any::Any;
 
 /// How tiles load and show: the engine's two profiles

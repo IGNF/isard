@@ -16,7 +16,7 @@ use crate::render::gl::{self, Grid};
 use crate::render::raster::{
     DrawContext, RasterOptions, RasterPass, RasterSource, STACK, terrain_geoid, terrain_levels,
 };
-use geo::camera::{self, Camera, View};
+use geo::view::camera::{self, Camera, View};
 use glam::DVec2;
 use glow::HasContext;
 use pick::{AsyncPick, PickTarget};
@@ -343,7 +343,7 @@ impl Engine {
                 (-0.01 * radius, 0.01 * radius)
             };
 
-            self.camera.body = geo::geodesy::Body {
+            self.camera.body = geo::body::geodesy::Body {
                 radius,
                 flattening,
                 relief,
@@ -514,7 +514,7 @@ impl Engine {
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8) -> Vec<u32> {
         let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
-        let mut tiles = geo::tiles::select(&view, min_z, max_z, 2.0 * crate::render::raster::TILE_PX);
+        let mut tiles = geo::view::tiles::select(&view, min_z, max_z, 2.0 * crate::render::raster::TILE_PX);
 
         tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
         tiles
@@ -542,7 +542,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = geoidHeight)]
     pub fn geoid_height(lon: f64, lat: f64) -> f64 {
-        geo::geoid::height(lon, lat)
+        geo::body::geoid::height(lon, lat)
     }
 
     /// Altitude of the relief at a position (metres, exaggeration included), from the copy of its tiles kept on the
@@ -1045,7 +1045,7 @@ impl Engine {
             return Some(h);
         }
 
-        let at = geo::camera::lon_lat(self.camera.center);
+        let at = geo::view::camera::lon_lat(self.camera.center);
         let h = self.surface_floor(at.x, at.y).or(last.map(|(_, _, h)| h))?;
 
         self.surface_ground = Some((self.camera.center, now, h));
@@ -1096,7 +1096,7 @@ impl Engine {
     }
 
     /// The body the map is drawn on
-    pub(crate) fn body(&self) -> geo::geodesy::Body {
+    pub(crate) fn body(&self) -> geo::body::geodesy::Body {
         self.camera.body
     }
 

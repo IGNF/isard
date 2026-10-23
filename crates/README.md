@@ -33,8 +33,8 @@ Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 ## Where to start
 
 - **A new layer drawn over the ground**: `engine/src/render/` (one module per layer, implementing `layer::Layer`),
-  its pure geometry in `geo` if it needs no WebGL (as `geo::shapes` for fills, `geo::pieces` for lines).
-- **The camera, a projection, the tiles in view**: `geo/src/camera.rs`, `geo/src/tiles.rs`.
+  its pure geometry in `geo` if it needs no WebGL (as `geo::mesh::shapes` for fills, `geo::mesh::pieces` for lines).
+- **The camera, a projection, the tiles in view**: `geo/src/view/camera.rs`, `geo/src/view/tiles.rs`.
 - **A 3D Tiles format or extension**: `tiles3d/src/decode/` (content), `tiles3d/src/tileset/` (the tree).
 - **Something the workers should do instead of the main thread**: write it in `geo` (or `pointcloud`), call it from
   the engine and from a small module of its own, as `tess` does for the vector tiles.

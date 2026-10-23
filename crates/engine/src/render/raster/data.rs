@@ -4,10 +4,10 @@
 
 use super::cache::Coarse;
 use super::{CPU_HEIGHTS, RANGE_CELLS, TILE};
-use geo::camera::lon_lat;
-use geo::geodesy::Body;
-use geo::geoid;
-use geo::tiles::TileId;
+use geo::body::geodesy::Body;
+use geo::body::geoid;
+use geo::view::camera::lon_lat;
+use geo::view::tiles::TileId;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth
@@ -314,7 +314,7 @@ mod tests {
     fn ellipsoid_heights_add_the_geoid() {
         // A tile over Paris: the geoid is some 40-50 m above the ellipsoid there
         let n = 1u32 << 10;
-        let m = geo::camera::mercator(2.35, 48.85);
+        let m = geo::view::camera::mercator(2.35, 48.85);
         let tile = TileId::new(10, (m.x * f64::from(n)) as u32, (m.y * f64::from(n)) as u32);
         let mut h = vec![0f32; (TILE * TILE) as usize];
 

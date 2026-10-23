@@ -36,8 +36,8 @@ use crate::layer::Loading;
 use crate::render::gl;
 use cache::{Cache, Install, Motion, Plan, Sample};
 use fetch::{Fetch, Pixels};
-use geo::camera::View;
-use geo::tiles::{self, Selected, TileId};
+use geo::view::camera::View;
+use geo::view::tiles::{self, Selected, TileId};
 use glow::HasContext;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -111,7 +111,7 @@ pub struct RasterOptions {
     /// Raw altitudes (`image/x-bil;bits=32`) rather than images: the relief
     pub elevation: bool,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
-    pub body: geo::geodesy::Body,
+    pub body: geo::body::geodesy::Body,
     /// Altitudes raised by the RAF20 geoid height, to heights above the ellipsoid (those of 3D Tiles)
     pub geoid: bool,
     /// Side of the textures of the tiles, pixels (256; more for tiles drawn by the page, sharper)

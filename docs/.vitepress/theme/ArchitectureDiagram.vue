@@ -161,7 +161,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The camera and its projections (globe, Mercator, first person), the bodies and the geoid, and which tiles are in view.',
-    files: ['crates/geo/src/camera.rs', 'crates/geo/src/tiles.rs'],
+    files: ['crates/geo/src/view/camera.rs', 'crates/geo/src/view/tiles.rs'],
   },
   {
     id: 'ground',

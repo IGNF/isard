@@ -1,6 +1,6 @@
 # isard-tess
 
-The tessellation module (`isard_tess_bg.wasm`): `geo::vector_tiles` exported for the basemap workers. When the page
+The tessellation module (`isard_tess_bg.wasm`): `geo::mesh::vector_tiles` exported for the basemap workers. When the page
 draws vector tiles as geometry (`vectorTiles().vectors()`), the workers cut each tile into polygons and lines, then run
 this module on them: the fills triangulated (with their prisms over the relief), the lines cut into pieces. The main
 thread only uploads what comes out (`setVectorTileMesh`).

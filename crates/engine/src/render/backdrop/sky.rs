@@ -7,7 +7,7 @@
 //! towards the far plane (the raster pass reads `Atmosphere::fog`).
 
 use crate::render::gl;
-use geo::camera::{FOV, View};
+use geo::view::camera::{FOV, View};
 use glow::HasContext;
 
 const VERTEX: &str = r"#version 300 es

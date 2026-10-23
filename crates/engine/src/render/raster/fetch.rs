@@ -3,7 +3,7 @@
 
 use super::TILE;
 use super::data::{apply_mask, fill_no_data, to_ellipsoid};
-use geo::tiles::TileId;
+use geo::view::tiles::TileId;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
