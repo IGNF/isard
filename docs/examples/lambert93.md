@@ -6,8 +6,12 @@ Mercator grid, to compare: the two match to a twentieth of a pixel); the arrondi
 EPSG:2154, reprojected by the layer since the collection names its CRS; a GPX file, a boat trip down the Seine with
 its bridges, parsed by `parseGpx`. See [Projections](../guide/projections).
 
-The same in [React](../react/examples/lambert93).
+<LiveExample slug="lambert93" react height="520px" />
 
-<LiveExample slug="lambert93" height="520px" />
+::: code-group
 
-<<< @/../examples/lambert93/main.ts
+<<< @/../examples/lambert93/main.ts [TypeScript]
+
+<<< @/../examples/react/lambert93/main.tsx [React]
+
+:::

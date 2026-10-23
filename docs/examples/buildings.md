@@ -2,8 +2,12 @@
 
 BD TOPO buildings raised to their height and colored by it through a ramp, with depth, picked under the cursor.
 
-The same in [React](../react/examples/buildings).
+<LiveExample slug="buildings" react height="520px" />
 
-<LiveExample slug="buildings" height="520px" />
+::: code-group
 
-<<< @/../examples/buildings/main.ts
+<<< @/../examples/buildings/main.ts [TypeScript]
+
+<<< @/../examples/react/buildings/main.tsx [React]
+
+:::

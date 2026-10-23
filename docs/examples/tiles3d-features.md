@@ -5,8 +5,12 @@ its tile's batch table (`pickFeature` on a 3D Tiles layer; in 3D Tiles 1.1, the 
 `EXT_structural_metadata`, as the IGN's Bâtiments 3D give their BD TOPO attributes). The color tints the layer
 (`setStyle({ color })`).
 
-The same in [React](../react/examples/tiles3d-features).
+<LiveExample slug="tiles3d-features" react height="520px" />
 
-<LiveExample slug="tiles3d-features" height="520px" />
+::: code-group
 
-<<< @/../examples/tiles3d-features/main.ts
+<<< @/../examples/tiles3d-features/main.ts [TypeScript]
+
+<<< @/../examples/react/tiles3d-features/main.tsx [React]
+
+:::

@@ -2,7 +2,7 @@
 
 Each example is a page of `examples/` in the repository: an
 `index.html` and its `main.ts`, importing `isard` as an application does. Each one is also written
-in React, with components ([React examples](../react/examples/)). The basemap is
+in React, with components (`examples/react/`): each page shows both sources, a tab for each. The basemap is
 OpenFreeMap's (OpenStreetMap data); the French examples take the IGN's data from the Géoplateforme, the Moon's and
 Mars's come from NASA, no key needed.
 
@@ -30,3 +30,4 @@ Mars's come from NASA, no key needed.
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
 | [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
+| [Stops on a line](./stops) | React only: stops added by clicks, markers with their popups of JSX |

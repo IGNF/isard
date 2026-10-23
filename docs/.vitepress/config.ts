@@ -40,6 +40,7 @@ const examples = [
   ['Lambert-93 data', 'lambert93'],
   ['The Moon', 'moon'],
   ['Mars', 'mars'],
+  ['Stops on a line (React)', 'stops'],
 ];
 
 export default defineConfig({
@@ -132,11 +133,7 @@ export default defineConfig({
         },
         {
           text: 'Examples',
-          items: [
-            { text: 'All React examples', link: '/react/examples/' },
-            { text: 'Stops on a line', link: '/react/examples/stops' },
-            ...examples.map(([text, slug]) => ({ text, link: `/react/examples/${slug}` })),
-          ],
+          items: [{ text: 'All examples (TypeScript and React)', link: '/examples/' }],
         },
       ],
       '/reference/': [{ text: 'Reference', link: '/reference/', items: reference }],
