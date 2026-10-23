@@ -54,15 +54,16 @@ components on a grid of longitudes and latitudes), their trails animated on the 
 speed, born in the view and as dense on screen at any zoom (see [Flows](../layers/flows) and the [Wind](../examples/wind)
 example, NOAA's GFS over the world through a day). A model's hours are mixed at a time (`fields`, `setTime`), a clock
 running through them. The model's files are read in the workers (`map.readGrids`): GRIB2 on a latitude/longitude grid
-(simple, complex and spatially differenced packing) and classic NetCDF with the CF conventions.
+(simple, complex and spatially differenced packing) and classic NetCDF with the CF conventions. In a city, the wind blows through
+the streets round the buildings of the vector tiles (`vectorTiles().streetWind`: a potential flow, computed in a worker,
+its particles at street level).
 
 **Next.** Down to the streets of a city, and more of the models' files:
 
 - GRIB2 packed in JPEG 2000 (Météo-France's AROME, ECMWF's open data) and other grids (Lambert conformal, rotated
   latitude/longitude), NetCDF-4 (HDF5), Zarr; the fields at heights;
-- in a city, the flow around its buildings: from a simulation of the wind through the streets (a 3D grid), or the
-  wind of the model turned along the buildings of the vector tiles (channelled down the streets, slowed behind the
-  blocks), the particles in 3D at the height of the street or the roofs, gusts stronger where the streets narrow;
+- in a city, the wakes and eddies behind the buildings (a simulation of the wind through the streets, a 3D grid read
+  from its files), the flow above the roofs, the particles at several heights;
 - the same layer for other flows: ocean and river currents, the water of a flood (with the flood maps), smoke or a
   pollutant drifting downwind;
 

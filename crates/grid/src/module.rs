@@ -68,3 +68,61 @@ fn describe(g: &Grid) -> String {
         g.bounds.iter().map(|&b| number(b)).collect::<Vec<_>>().join(","),
     )
 }
+
+/// The flows of a city's streets for a wind of 1 m/s from the west and one from the south (see `street`): the east and
+/// north velocities of each, `width` × `height` cells each
+#[wasm_bindgen]
+pub struct StreetFlow {
+    east: (Vec<f32>, Vec<f32>),
+    north: (Vec<f32>, Vec<f32>),
+}
+
+#[wasm_bindgen]
+impl StreetFlow {
+    /// The flow of a wind towards the east: its east velocities, then its north ones
+    #[wasm_bindgen(js_name = eastU)]
+    #[must_use]
+    pub fn east_u(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(&self.east.0[..])
+    }
+
+    #[wasm_bindgen(js_name = eastV)]
+    #[must_use]
+    pub fn east_v(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(&self.east.1[..])
+    }
+
+    /// The flow of a wind towards the north: its east velocities, then its north ones
+    #[wasm_bindgen(js_name = northU)]
+    #[must_use]
+    pub fn north_u(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(&self.north.0[..])
+    }
+
+    #[wasm_bindgen(js_name = northV)]
+    #[must_use]
+    pub fn north_v(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(&self.north.1[..])
+    }
+}
+
+/// The flows of the streets of a grid of `width` × `height` cells round the buildings of `points` (their rings in
+/// cells, from the north-west corner, interleaved; `ring_start` the first point of each ring and the end,
+/// `polygon_start` the first ring of each polygon and the end), after `iterations` sweeps
+#[wasm_bindgen(js_name = streetFlow)]
+#[must_use]
+pub fn street_flow(
+    points: &[f64],
+    ring_start: &[u32],
+    polygon_start: &[u32],
+    width: usize,
+    height: usize,
+    iterations: usize,
+) -> StreetFlow {
+    let solid = crate::street::mask(points, ring_start, polygon_start, width, height);
+
+    StreetFlow {
+        east: crate::street::flow(&solid, width, height, true, iterations),
+        north: crate::street::flow(&solid, width, height, false, iterations),
+    }
+}

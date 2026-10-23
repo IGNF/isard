@@ -57,7 +57,7 @@ const FROZEN = new Set(['globe']);
  * Examples opened with `?still`: their animation drawn at a fixed time and no frame asked for it (the three.js scene,
  * examples/threejs/main.ts), so they are done once idle like the others, their labels placed
  */
-const STILL = new Set(['threejs', 'wind']);
+const STILL = new Set(['threejs', 'wind', 'wind-streets']);
 
 /**
  * Views of an example opened at another camera or state (the `#view` of its URL), run with it: the pitched views over

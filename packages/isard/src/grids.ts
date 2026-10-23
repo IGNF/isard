@@ -89,3 +89,51 @@ export const windFields = (
     })
     .sort((a, b) => Number(a.time) - Number(b.time));
 };
+
+/** A field's value at a place (bilinear; round the world for a global grid), undefined outside it or where it has none */
+const sample = (field: FlowField, lon: number, lat: number): [number, number] | undefined => {
+  const { width, height, u, v, bounds } = field;
+  const [west, south, east, north] = bounds;
+  const step = (east - west) / Math.max(1, width - 1);
+  const wraps = Math.abs(east - west + step - 360) < step / 2;
+  const fx = wraps ? ((((lon - west) % 360) + 360) % 360) / step : (lon - west) / step;
+  const fy = ((north - lat) / (north - south)) * (height - 1);
+
+  if (fy < 0 || fy > height - 1 || fx < 0 || fx > (wraps ? width : width - 1)) return undefined;
+
+  const [x0, y0] = [Math.floor(fx), Math.floor(fy)];
+  const [tx, ty] = [fx - x0, fy - y0];
+  const column = (c: number) => (wraps ? c % width : Math.min(c, width - 1));
+  const at = (grid: FlowField['u'], r: number, c: number) => grid[Math.min(r, height - 1) * width + column(c)] ?? NaN;
+  const mix = (grid: FlowField['u']) =>
+    (at(grid, y0, x0) * (1 - tx) + at(grid, y0, x0 + 1) * tx) * (1 - ty) +
+    (at(grid, y0 + 1, x0) * (1 - tx) + at(grid, y0 + 1, x0 + 1) * tx) * ty;
+  const [a, b] = [mix(u), mix(v)];
+
+  return Number.isFinite(a) && Number.isFinite(b) ? [a, b] : undefined;
+};
+
+/**
+ * A wind at a place and a time (east and north, m/s) from a model's fields (`windFields`): between two of its hours, the
+ * mix of the two; undefined outside the fields or where they have none. The wind far away of a city's streets
+ * (`vectorTiles().streetWind`), as a clock runs
+ */
+export const windAt = (
+  fields: readonly TimedField[],
+  time: Date | number,
+  [lon, lat]: [lon: number, lat: number],
+): [u: number, v: number] | undefined => {
+  const t = Number(time);
+  const sorted = [...fields].sort((a, b) => Number(a.time) - Number(b.time));
+  const after = sorted.findIndex((f) => Number(f.time) > t);
+  const [a, b] =
+    after <= 0 ? [sorted[after < 0 ? sorted.length - 1 : 0], undefined] : [sorted[after - 1], sorted[after]];
+  const at = a && sample(a.field, lon, lat);
+
+  if (!at || !b) return at;
+
+  const next = sample(b.field, lon, lat);
+  const k = (t - Number(a.time)) / (Number(b.time) - Number(a.time));
+
+  return next ? [at[0] + (next[0] - at[0]) * k, at[1] + (next[1] - at[1]) * k] : at;
+};

@@ -18,6 +18,7 @@ needed.
 | [`trees`](trees/main.ts) | the woods of the vector tiles as 3D trees over the relief, scattered by the workers, one instanced draw |
 | [`vector-3d`](vector-3d/main.ts) | a MapLibre style all as geometry: the streets, the water, the buildings raised from its fill-extrusion layer, trees, labels, picked |
 | [`vector-night`](vector-night/main.ts) | the 3D vector map at night: the scene tinted, the windows and the streets lit |
+| [`wind-streets`](wind-streets/main.ts) | the wind through the streets around the Louvre round the style's buildings (`vectorTiles().streetWind`), the GFS's wind at the center at the hour of a clock (`windAt`, `setWind`) |
 | [`wind`](wind/main.ts) | the wind 10 m above the ground over the whole world through a day, from the model's GRIB2 file (NOAA's GFS, `gfs-wind-10m.grib2`, read by `map.readGrids`) as particles carried by it, animated on the globe (`addFlow`), a clock for the hour (`setTime`) |
 | [`mall`](mall/main.ts) | inside a shopping mall: Les 4 Temps at La Défense, its five floors stacked (OpenStreetMap's indoor data, `les-4-temps.geojson`): shops, walls, escalators and stairs, lifts, facilities, named at their floor; floors, walls and names hidden on demand |
 | [`pointcloud`](pointcloud/main.ts) | the IGN's LiDAR HD over Notre-Dame de Paris: a COPC file read by range requests, colored by class, altitude or intensity, Eye-Dome Lighting, picked |

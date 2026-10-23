@@ -733,6 +733,44 @@ describe('vectors', () => {
     expect('error' in nope ? nope.error : '').toContain('neither a GRIB2 nor a classic NetCDF file');
   });
 
+  test("a city's streets: the flow round the buildings of the tiles, nothing in them", async () => {
+    const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
+    // A building in the middle of a tile of level 14, a quarter of it across
+    const block: [number, number][] = [
+      [1536, 1536],
+      [2560, 1536],
+      [2560, 2560],
+      [1536, 2560],
+    ];
+
+    tiles.set('https://t/isard_grid_bg.wasm', await file('../../src/wasm/isard_grid_bg.wasm'));
+    tiles.set('https://t/14/8400/5600.pbf', Uint8Array.from([...polygonLayer('building', [block], 0)]));
+
+    const key = await renderer([{ id: 'building', type: 'fill', source: 'planet', 'source-layer': 'building' }]);
+    const n = 2 ** 14;
+    const answer = await ask({
+      type: 'street',
+      key,
+      module: 'https://t/isard_grid_bg.wasm',
+      z: 14,
+      tiles: [8400, 5600],
+      bounds: [8400 / n, 5600 / n, 8401 / n, 5601 / n],
+      width: 40,
+      height: 40,
+      iterations: 200,
+    });
+    const street = 'street' in answer ? answer.street : undefined;
+    const at = (a: Float32Array | undefined, x: number, y: number) => a?.[y * 40 + x] ?? Number.NaN;
+
+    // Nothing in the building (cells 15 to 24 of 40); the wind as it is far from it, slowed in front of it
+    expect(at(street?.eastU, 20, 20)).toBeNaN();
+    expect(at(street?.eastU, 2, 2)).toBeCloseTo(1, 1);
+    expect(at(street?.northV, 2, 2)).toBeCloseTo(1, 1);
+    expect(at(street?.eastU, 13, 20)).toBeLessThan(0.5);
+    // Faster round its sides
+    expect(at(street?.eastU, 20, 13)).toBeGreaterThan(1.1);
+  });
+
   test('rings and lines cut to the tile', () => {
     // A square across the west edge: its part inside, along the edge
     expect(clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);

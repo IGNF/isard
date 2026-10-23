@@ -43,6 +43,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Vector basemaps', 'vector'],
       ['Relief and a ground shader', 'relief'],
       ['Wind', 'wind'],
+      ['Wind in the streets', 'wind-streets'],
       ['The Moon', 'moon'],
       ['Mars', 'mars'],
     ],
