@@ -1,5 +1,5 @@
 # Continuous fuzzing of the parsers that read downloaded bytes (3D Tiles glb / b3dm / pnts, meshopt streams, tilesets
-# and subtrees, the heads and hierarchy pages of COPC point clouds) and of the polygon triangulation: each target 5 minutes a night (cargo-fuzz, nightly: fuzz/), the corpus
+# and subtrees, the heads and hierarchy pages of COPC point clouds, GRIB2 and NetCDF files) and of the polygon triangulation: each target 5 minutes a night (cargo-fuzz, nightly: fuzz/), the corpus
 # kept between runs in the cache, crashes uploaded as artifacts.
 name: Fuzz
 
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [decode, meshopt, tileset, subtree, shapes, pnts, copc]
+        target: [decode, meshopt, tileset, subtree, shapes, pnts, copc, grid]
     defaults:
       run:
         working-directory: fuzz
@@ -50,6 +50,8 @@ jobs:
           [ -d "seeds/$TARGET" ] && seeds="seeds/$TARGET"
           # The tile decoder also starts from the test tiles
           if [ "$TARGET" = decode ]; then seeds="$seeds ../crates/tiles3d/tests/data"; fi
+          # The grids from the test files (GRIB2 packed three ways, a CF NetCDF file)
+          if [ "$TARGET" = grid ]; then seeds="$seeds ../crates/grid/tests/data"; fi
           # The target named: the cargo-fuzz binary installed is a musl build, whose own target it would take, and the
           # sanitizer refuses a statically linked libc
           cargo fuzz run --target x86_64-unknown-linux-gnu "$TARGET" "corpus/$TARGET" $seeds -- -max_total_time="$SECONDS_PER_TARGET" -timeout=10 -rss_limit_mb=2048

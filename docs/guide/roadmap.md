@@ -53,11 +53,13 @@ and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.
 components on a grid of longitudes and latitudes), their trails animated on the globe and the relief and colored by
 speed, born in the view and as dense on screen at any zoom (see [Flows](../layers/flows) and the [Wind](../examples/wind)
 example, NOAA's GFS over the world through a day). A model's hours are mixed at a time (`fields`, `setTime`), a clock
-running through them. The fields come as an image or arrays, read once from the model's files.
+running through them. The model's files are read in the workers (`map.readGrids`): GRIB2 on a latitude/longitude grid
+(simple, complex and spatially differenced packing) and classic NetCDF with the CF conventions.
 
-**Next.** Down to the streets of a city, and from the models' files as they come:
+**Next.** Down to the streets of a city, and more of the models' files:
 
-- GRIB2 and NetCDF read in the workers, the fields at heights;
+- GRIB2 packed in JPEG 2000 (Météo-France's AROME, ECMWF's open data) and other grids (Lambert conformal, rotated
+  latitude/longitude), NetCDF-4 (HDF5), Zarr; the fields at heights;
 - in a city, the flow around its buildings: from a simulation of the wind through the streets (a 3D grid), or the
   wind of the model turned along the buildings of the vector tiles (channelled down the streets, slowed behind the
   blocks), the particles in 3D at the height of the street or the roofs, gusts stronger where the streets narrow;

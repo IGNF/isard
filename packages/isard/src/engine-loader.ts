@@ -47,6 +47,7 @@ export type AssetFile =
   | 'isard_core_bg.wasm'
   | 'isard_points_bg.wasm'
   | 'isard_tess_bg.wasm'
+  | 'isard_grid_bg.wasm'
   | 'decoder.worker.js'
   | 'basemap.worker.js';
 
@@ -85,6 +86,8 @@ export const assetUrl = (
       return new URL('./isard_points_bg.wasm', import.meta.url);
     case 'isard_tess_bg.wasm':
       return new URL('./isard_tess_bg.wasm', import.meta.url);
+    case 'isard_grid_bg.wasm':
+      return new URL('./isard_grid_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
     default:
@@ -190,6 +193,15 @@ export const pointsUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assets
  * elsewhere */
 export const tessUrl = (options: Pick<GeoMapOptions, 'tessWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_tess_bg.wasm', options.tessWasmUrl, options.assetsUrl);
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : String(url);
+};
+
+/** Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read into grids): the
+ * option, or next to the module (absolute: the workers resolve it against their own URL otherwise) */
+export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'>): string => {
+  const url = assetUrl('isard_grid_bg.wasm', options.gridWasmUrl, options.assetsUrl);
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
   return base ? new URL(url, base).href : String(url);

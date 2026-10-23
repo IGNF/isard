@@ -1,47 +1,24 @@
 # Flows: wind, currents
 
 ```ts
-import { flowFieldFromImage } from 'isard';
+import { windFields } from 'isard';
 
-// A field as an image: the east component in red, the north one in green, scaled to their ranges (m/s)
-const field = await flowFieldFromImage('gfs-wind.png', {
-  bounds: [0, -90, 359.5, 90], // west, south, east, north of the corner points (degrees)
-  u: [-41, 36],
-  v: [-47, 41],
-});
+// A model's GRIB2 file (or a classic NetCDF one) read in a worker: its grids, then its wind's components by time
+const grids = await map.readGrids('gfs-wind-10m.grib2'); // a URL, or the file's bytes
 const wind = map.addFlow({
-  field,                   // or { width, height, u, v, bounds }: the components as arrays (m/s)
+  fields: windFields(grids), // or field: { width, height, u, v, bounds }, the components as arrays (m/s)
+  time: Date.UTC(2026, 9, 22, 6),
   colors: [[0, '#3a6fb0'], [10, '#d6e27a'], [25, '#d2374a']], // by speed (m/s), up to 8
-  width: 1.5,              // CSS pixels
-  speed: 60,               // pixels a second on screen for 10 m/s, at any zoom
-  density: 60,             // particles moving for each 100 × 100 CSS pixels
-  trail: 24,               // positions of a trail, one each 60th of a second
+  width: 1.5,                // CSS pixels
+  speed: 60,                 // pixels a second on screen for 10 m/s, at any zoom
+  density: 60,               // particles moving for each 100 × 100 CSS pixels
+  trail: 24,                 // positions of a trail, one each 60th of a second
 });
 
-wind.pause();              // the particles stop where they are; wind.play() again
-wind.step(1 / 60);         // a step at once (a still image after so many)
-wind.setField(next);       // another field: on the same grid the particles go on, on another one they start again
+wind.setTime(Date.UTC(2026, 9, 22, 9)); // between two of the model's hours: the field goes from one to the other
+wind.pause();                // the particles stop where they are; wind.play() again
+wind.step(1 / 60);           // a step at once (a still image after so many)
 ```
-
-A model's hours, mixed as a clock runs:
-
-```ts
-import { flowFieldsFromImage } from 'isard';
-
-// Nine fields one under the other in one image: the run of 00:00 UTC every 3 hours
-const fields = await flowFieldsFromImage('gfs-wind-24h.png', { bounds, u, v, count: 9 });
-const run = Date.UTC(2026, 9, 22);
-const wind = map.addFlow({
-  fields: fields.map((field, k) => ({ time: run + k * 3 * 3_600_000, field })),
-  time: run + 6 * 3_600_000,
-});
-
-wind.setTime(run + 7.5 * 3_600_000); // halfway between 06:00 and 09:00: the field goes from one to the other
-```
-
-Between two of the fields (on one grid), the layer's field is their linear mix at the time; before the first and after
-the last, theirs. Only the two around the time are on the engine, sent when the time passes one; the particles go on
-as the time changes.
 
 Particles carried by a field of velocities, their trails drawn on the globe and the relief and animated, colored by
 their speed: a wind map, ocean currents. The field is a grid of longitudes and latitudes, from west to east and from
@@ -59,6 +36,30 @@ segments in 3D, so that they stay where they are as the camera moves.
 A layer that plays asks for a frame at every animation frame (the map is then never idle; `pause` it to stop). On a
 laptop, 16384 particles with trails of 24 positions keep 60 frames a second.
 
-GRIB2 or NetCDF files are read once into an image or arrays (as the [Wind](../examples/wind) example's were, from
-NOAA's GFS with ecCodes); the [roadmap](../guide/roadmap#fluids-on-the-globe) has the flow through the streets of a
-city and the hours blended as a clock runs.
+## A model's hours
+
+`fields` are fields at their times (`{ time, field }`, on one grid: a model's hours), `time` the time shown. Between
+two of them, the layer's field is their linear mix at the time; before the first and after the last, theirs. Only the
+two around the time are on the engine, sent when the time passes one; the particles go on as the time changes
+(`setTime`), and on a new field of the same grid (`setField`, `setFields`).
+
+## From the model's files
+
+`map.readGrids` reads a file into its grids (`Grid`: name, CF standard name, units, level, the time it is valid at,
+corners, values from north to south and west to east), in a worker, with the grid module (`isard_grid_bg.wasm`,
+loaded with the first file):
+
+- GRIB2 on a regular latitude/longitude grid, its values packed simply, in groups or in groups of spatial differences
+  (NOAA's GFS packs them so), with or without a bitmap;
+- classic NetCDF (NetCDF-3) with the CF conventions: scale, offset, fill values, times "since" a date, one grid for each
+  time and level.
+
+GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert them first (`cdo -f grb2 copy`,
+`nccopy -k classic`). `windFields` pairs the east and north components by time at one level (by their standard names,
+`eastward_wind`…, or names, `UGRD`, `u10`…; `u` and `v` to name others: an ocean's currents).
+
+A field can also come from an image (`flowFieldFromImage`, `flowFieldsFromImage` for several one under the other): the
+east component in red, the north one in green, each scaled to its range, as wind maps often ship them.
+
+The [Wind](../examples/wind) example reads NOAA's GFS from its GRIB2 file; the
+[roadmap](../guide/roadmap#fluids-on-the-globe) has the flow through the streets of a city.

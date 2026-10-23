@@ -6,6 +6,9 @@
 import type { RemoteReprojection } from '../basemap/grid.ts';
 import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../basemap/terrain.ts';
 import { BasemapWorkers, defaultWorkerCount } from '../basemap/workerpool.ts';
+import { withHeaders } from '../engine/requests.ts';
+import { decodeGrids } from '../grid-module.ts';
+import { type Grid, gridOf } from '../grids.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 
@@ -76,6 +79,42 @@ export class MapWorkers {
 
   private readonly remoteHeights: RemoteHeights = (url, encoding, floor, tile, signal) =>
     this.decodingPool()?.heights(url, encoding, floor, tile, signal, this.owner);
+
+  /** A GRIB2 or NetCDF file read into grids by the grid module (`module`), in a worker (in the page without them) */
+  async readGrids(
+    source: string | URL | ArrayBuffer | Uint8Array,
+    module: string,
+    signal?: AbortSignal,
+  ): Promise<Grid[]> {
+    const pool = this.decodingPool();
+    const url = typeof source === 'string' || source instanceof URL ? String(source) : undefined;
+    const copy = source instanceof Uint8Array ? source.slice().buffer : undefined;
+    const bytes = copy ?? (source instanceof ArrayBuffer ? source : undefined);
+    // Against the page: the workers fetch it, and a relative URL would be theirs
+    const absolute = url && typeof document !== 'undefined' ? new URL(url, document.baseURI).href : url;
+    const fetchFile = async (at: string) => {
+      const response = await fetch(at, withHeaders(at, signal ? { signal } : {}));
+
+      if (!response.ok) throw new Error(`isard: ${at}: ${response.status}`);
+
+      return response.arrayBuffer();
+    };
+    const read = async () => {
+      if (pool) {
+        return pool.grids(
+          absolute ? { url: absolute } : { bytes: bytes ?? new ArrayBuffer(0) },
+          module,
+          signal,
+          this.owner,
+        );
+      }
+
+      return decodeGrids(new Uint8Array(bytes ?? (await fetchFile(absolute ?? ''))), module);
+    };
+    const { grids, values } = await read();
+
+    return grids.map((g, i) => gridOf(g, values[i] ?? new Float32Array()));
+  }
 
   /**
    * The workers decoding the relief and reprojecting rasters: the shared pool, unless the map has no workers

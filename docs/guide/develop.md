@@ -15,6 +15,7 @@ crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks)
 crates/engine/     the WebAssembly core: the engine, the ground, the layers (render/), picking; built twice, with and
                    without the 3D Tiles (its `tiles3d` feature)
 crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
+crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
 apps/demo/         the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
                    viewer of local files and its bridge (bun scripts/viewer.ts serves it)

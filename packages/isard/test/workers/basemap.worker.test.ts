@@ -699,6 +699,40 @@ describe('vectors', () => {
     expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 32);
   });
 
+  test('a GRIB2 file read into grids by the grid module, as ecCodes reads it; a file it cannot read, its error', async () => {
+    const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
+
+    // The module the build made, and NOAA's GFS over western Europe (10 m wind, spatial differences of order 2)
+    tiles.set('https://t/isard_grid_bg.wasm', await file('../../src/wasm/isard_grid_bg.wasm'));
+    tiles.set('https://t/gfs.grib2', await file('../../../../crates/grid/tests/data/gfs_europe_spatial.grib2'));
+
+    const answer = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', url: 'https://t/gfs.grib2' });
+    const grids = 'grids' in answer ? answer.grids : [];
+    const values = 'values' in answer ? answer.values : [];
+
+    expect(grids.map((g) => g.name)).toEqual(['UGRD', 'VGRD']);
+    expect(grids[0]).toMatchObject({
+      standardName: 'eastward_wind',
+      level: { kind: 'height above ground', value: 10 },
+      time: Date.UTC(2026, 9, 22, 3),
+      width: 81,
+      height: 61,
+      bounds: [-10, 40, 10, 55],
+    });
+    // The first value of the file (its southwest corner) in the last row
+    expect(values[0]?.[60 * 81]).toBeCloseTo(-0.4804, 3);
+
+    // Its bytes given rather than its URL; a file of neither kind: its error
+    const bytes = (await file('../../../../crates/grid/tests/data/wind_cf.nc')).buffer;
+    const cf = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', bytes });
+
+    expect('grids' in cf ? cf.grids.map((g) => g.name) : []).toEqual(['u10', 'u10', 'v10', 'v10']);
+
+    const nope = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', bytes: new ArrayBuffer(8) });
+
+    expect('error' in nope ? nope.error : '').toContain('neither a GRIB2 nor a classic NetCDF file');
+  });
+
   test('rings and lines cut to the tile', () => {
     // A square across the west edge: its part inside, along the edge
     expect(clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);

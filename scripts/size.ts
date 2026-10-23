@@ -51,6 +51,9 @@ const BUDGETS = {
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36 until the buildings extruded there too (earcut's roofs, the walls), about 2.5 KB
   'isard_tess_bg.wasm': 37,
+  /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
+   * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
+  'isard_grid_bg.wasm': 59,
   /** The package's modules (dist/*.js but the workers), all together */
   // 61 until the equirectangular grid (the Moon), about 2 KB; 64 until the OpenFreeMap basemaps, the Terrarium decoding
   // of the worldwide relief, the credits by source, the glyphs of a style and the Géoplateforme helpers, about 5.5 KB;
@@ -90,7 +93,8 @@ const BUDGETS = {
   // vector tiles cut for the engine (clipped to the tile, styled per feature), about 1.2 KB; 15.5 until the bindings
   // of the tessellation module (the tiles of geometry made ready for the GPU in the workers), about 1.1 KB; 17 until
   // the trees scattered over the woods of the tiles, about 0.6 KB; 18 until their cells bounded per tile, about 0.1 KB
-  'basemap.worker.js': 18.5,
+  // 18.5 until the grid module's bindings and the grids read there (`map.readGrids`), about 0.8 KB
+  'basemap.worker.js': 19.5,
 } as const;
 
 const root = join(import.meta.dir, '..');
@@ -114,6 +118,7 @@ export const checkSizes = (): boolean => {
     'isard_bg.wasm': ['isard_bg.wasm'],
     'isard_points_bg.wasm': ['isard_points_bg.wasm'],
     'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],
+    'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     modules,
     bindings: ['wasm/isard_core.js', 'wasm/isard.js', 'wasm/isard_points.js'],
     'decoder.worker.js': ['decoder.worker.js'],

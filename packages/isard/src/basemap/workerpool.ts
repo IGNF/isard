@@ -3,6 +3,7 @@
 
 import { headerRules, onHeaderRules } from '../engine/requests.ts';
 import { assetUrl } from '../engine-loader.ts';
+import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import type { Camera } from '../wasm/isard.js';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap.worker.ts';
@@ -65,6 +66,8 @@ export class BasemapWorkers {
     { resolve: (r: BasemapResponse) => void; reject: (e: Error) => void; worker: PoolWorker; owner: object }
   >();
   private next = 1;
+  /** The worker the next file of grids goes to, in turn */
+  private turn = 0;
   private namespaces = 0;
   private terminated = false;
   /** Stops following the page's request headers */
@@ -208,6 +211,23 @@ export class BasemapWorkers {
     const work: BasemapWork = { type: 'reproject', job, cached };
 
     return this.request(worker, work, owner, signal).then((r) => ('image' in r ? r.image : null));
+  }
+
+  /** A GRIB2 or NetCDF file (its URL, fetched by the worker, or its bytes, transferred) read into grids by the grid
+   * module (`module`), in the next worker */
+  grids(
+    source: { url: string } | { bytes: ArrayBuffer },
+    module: string,
+    signal: AbortSignal | undefined,
+    owner: object,
+  ): Promise<{ grids: GridDescription[]; values: Float32Array[] }> {
+    const work: BasemapWork = { type: 'grids', module, ...source };
+
+    this.turn = (this.turn + 1) % this.workers.length;
+
+    return this.request(this.workers[this.turn] ?? this.workers[0], work, owner, signal).then((r) =>
+      'grids' in r ? { grids: r.grids, values: r.values } : { grids: [], values: [] },
+    );
   }
 
   /** Cancels the requests of an owner (the workers stop them) */

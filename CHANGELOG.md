@@ -17,6 +17,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A model's hours in a flow layer: `fields` at their times and `setTime` (a field between two hours their linear mix,
   the particles going on), `flowFieldsFromImage` for the fields of one image; the example Wind through a day (GFS every
   3 hours) with a clock.
+- A model's files read in the workers: `map.readGrids(url | bytes)` reads GRIB2 (regular latitude/longitude grids,
+  packed simply, in groups or in groups of spatial differences, NOAA's GFS as it comes, with or without a bitmap) and
+  classic NetCDF (the CF conventions: scale, offset, fill values, times "since" a date) into `Grid`s, by a module of its
+  own (`isard_grid_bg.wasm`, the crate `isard-grid`, 58 KB gzipped, loaded with the first file; `gridWasmUrl`);
+  `windFields` pairs their wind's components by time into a flow layer's `fields`. The example Wind reads the GFS's
+  GRIB2 file.
 - `'osm-dark'`, OpenFreeMap's Dark style, and its `dark` and `fiord` styles in `OPENFREEMAP_STYLES`.
 - Labels over the ground: `addSymbols({ height })` (and `<Layer type="symbols" height>`), metres over the ground (the
   relief under them), on a building's floor or roof; placed and drawn there.

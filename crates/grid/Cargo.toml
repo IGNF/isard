@@ -1,0 +1,24 @@
+[package]
+name = "isard-grid"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Gridded data of isard: GRIB2 messages and classic NetCDF files read into grids of longitudes and latitudes (a weather model's wind)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.129", optional = true }
+js-sys = { version = "0.3.106", optional = true }
+
+[features]
+# The grid module (isard_grid_bg.wasm): the readers exported to the decoding workers, built apart by scripts/build.ts
+module = ["dep:wasm-bindgen", "dep:js-sys"]
+
+[lints]
+workspace = true

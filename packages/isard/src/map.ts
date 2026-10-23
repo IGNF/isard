@@ -11,8 +11,9 @@ import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
 import { onHeaderRules } from './engine/requests.ts';
-import { destroyedEngine, type EngineClass, engineUrl, loadEngine, tessUrl } from './engine-loader.ts';
+import { destroyedEngine, type EngineClass, engineUrl, gridUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
+import type { Grid } from './grids.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './layers/extrusions.ts';
 import {
   CircleLayer,
@@ -119,6 +120,8 @@ export class GeoMap {
   private readonly settings: Settings;
   /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
   readonly tessUrl: string;
+  /** Where the workers load the grid module from (`isard_grid_bg.wasm`) */
+  private readonly gridUrl: string;
   /** The WebGL context is lost: nothing is drawn until it is restored */
   private lost = false;
   private gone = false;
@@ -185,6 +188,7 @@ export class GeoMap {
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
 
     this.tessUrl = tessUrl(options);
+    this.gridUrl = gridUrl(options);
 
     this.workers = new MapWorkers(workerUrl, options.workers, () => this.gone, this);
     this.basemaps = new BasemapLayers(this, this.stack, workerUrl, options.basemapTileSize);
@@ -1012,6 +1016,16 @@ export class GeoMap {
    */
   addPointCloud(options: PointCloudOptions & { before?: Layer }): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
+  }
+
+  /**
+   * The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids of
+   * longitudes and latitudes, read in a worker by the grid module (loaded with the first file). GRIB2 on a regular
+   * latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS); NetCDF-3 with
+   * the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`
+   */
+  readGrids(source: string | URL | ArrayBuffer | Uint8Array, options: { signal?: AbortSignal } = {}): Promise<Grid[]> {
+    return this.workers.readGrids(source, this.gridUrl, options.signal);
   }
 
   /** Particles carried by a field of velocities (a wind, a current), their trails animated and colored by speed on

@@ -26,7 +26,7 @@ Isard is built for maps where everything changes at every mouse move. What makes
   gzipped), loaded by every map, and with them (`isard_bg.wasm`, 446 KB), loaded for the first 3D Tiles layer,
   model or point cloud; the LAZ decoder of COPC point clouds (`isard_points_bg.wasm`, 43 KB) is loaded by the workers
   with the first COPC chunk, the tessellation of the vector tiles drawn as geometry (`isard_tess_bg.wasm`, 37 KB) with
-  the first of them. That move costs a download and a stall of a frame or two, the map being rebuilt on the new engine; `tiles3d: true`
+  the first of them, the reader of GRIB2 and NetCDF files (`isard_grid_bg.wasm`, 58 KB) with the first file. That move costs a download and a stall of a frame or two, the map being rebuilt on the new engine; `tiles3d: true`
   avoids it for a map that shows 3D Tiles at once, `tiles3d: 'preload'` downloads and compiles the full engine once
   the map is idle (see [3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)).
 - **No holes, no backlog.** Missing tiles covered by their nearest ancestor or descendants, coarse tiles first, stale

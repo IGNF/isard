@@ -19,7 +19,8 @@ import type { Value } from '../basemap/mvt.ts';
 import { type Job, resampler } from '../basemap/resample.ts';
 import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain.ts';
 import { type LabelCandidate, type RasterSource, type StyleLayer, vectorKind } from '../basemap/vectorstyle.ts';
-import { type HeaderRules, setHeaderRules } from '../engine/requests.ts';
+import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
+import { decodeGrids, type GridDescription } from '../grid-module.ts';
 import { polygons, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
 import { render } from './basemap/raster.ts';
@@ -68,6 +69,8 @@ export type BasemapWork =
       priority?: Priority;
     }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
+  /** A GRIB2 or NetCDF file (fetched from `url`, or its `bytes`) read into grids by the grid module (`module`) */
+  | { type: 'grids'; module: string; url?: string; bytes?: ArrayBuffer }
   | { type: 'reproject'; job: Job; cached: number };
 
 export type BasemapRequest =
@@ -103,7 +106,8 @@ export type BasemapResponse =
   | { id: number; trees: Float64Array }
   | { id: number; vectors: TileVectors }
   | { id: number; styles: Float32Array }
-  | { id: number; heights: Float32Array };
+  | { id: number; heights: Float32Array }
+  | { id: number; grids: GridDescription[]; values: Float32Array[] };
 
 /** The polygons of a tile in Mercator [0, 1], as the extrusions take them (`PolygonArrays`), and their properties */
 export interface TilePolygons {
@@ -219,7 +223,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'heights' || data.type === 'reproject') {
+  if (data.type === 'heights' || data.type === 'reproject' || data.type === 'grids') {
     await decodeTile(data);
 
     return;
@@ -297,13 +301,31 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
 };
 
-/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile */
-const decodeTile = async (data: Extract<BasemapWork, { type: 'heights' | 'reproject' }> & { id: number }) => {
+/** A file's bytes, with the page's request headers */
+const fetchBytes = async (url: string, signal: AbortSignal): Promise<ArrayBuffer> => {
+  const response = await fetch(url, withHeaders(url, { signal }));
+
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+
+  return response.arrayBuffer();
+};
+
+/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile; or a file's grids */
+const decodeTile = async (data: Extract<BasemapWork, { type: 'heights' | 'reproject' | 'grids' }> & { id: number }) => {
   const controller = new AbortController();
 
   controllers.set(data.id, controller);
   try {
-    if (data.type === 'heights') {
+    if (data.type === 'grids') {
+      const { module, url, bytes } = data;
+      const file = bytes ?? (url ? await fetchBytes(url, controller.signal) : new ArrayBuffer(0));
+      const { grids, values } = await decodeGrids(new Uint8Array(file), module);
+
+      post(
+        { id: data.id, grids, values },
+        values.map((v) => v.buffer),
+      );
+    } else if (data.type === 'heights') {
       const heights = await fetchHeights(data.url, data.encoding, data.floor, controller.signal, heightsSurface);
 
       if (heights) post({ id: data.id, heights }, [heights.buffer]);
