@@ -21,6 +21,7 @@ export {
   tileIdToZxy,
   zxyToTileId,
 } from './basemap/pmtiles.ts';
+export { type TreeColors, treeModel } from './basemap/trees.ts';
 export type {
   CandidateIcon,
   CandidateOverlap,
