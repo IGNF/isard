@@ -162,8 +162,8 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 ## Roadmap
 
-The whole MapLibre style drawn as vectors, a 3D vector map to walk through, several projections on the globe, and
-smaller items: see
+The whole MapLibre style drawn as vectors, a 3D vector map to walk through, fluids on the globe (wind through the
+streets, animated), several projections on the globe, and smaller items: see
 [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).
 
 ## Licence
