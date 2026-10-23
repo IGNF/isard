@@ -26,6 +26,8 @@ export interface VectorSublayer {
    * it) */
   opacity: Size;
   dash: [number, number, number, number];
+  /** The caps of its lines' ends (`line-cap`; the joins between their pieces are round) */
+  cap: 'butt' | 'round' | 'square';
 }
 
 /** The properties of a picked feature, with the style layer that drew it */
@@ -163,6 +165,7 @@ export class VectorLayer extends Layer {
       Uint8Array.from(s, (l) => (l.visible && this.shown ? 1 : 0)),
       Float32Array.from(s.flatMap((l) => l.dash)),
       Float32Array.from(s.flatMap((l) => stops(l.opacity))),
+      Uint8Array.from(s, (l) => ({ butt: 0, round: 1, square: 2 })[l.cap]),
     );
   }
 

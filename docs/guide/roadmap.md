@@ -8,16 +8,15 @@ What isard may do next. Nothing here is started, unless its **Today** says so; t
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
 workers cut the tiles and make them ready for the GPU (the tessellation module), the main thread only uploads them;
 over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
-rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles. An opacity of the
-zoom only follows the camera's zoom. The rest of the style is still drawn
-into images by `raster()`, and a tile's colors and filters are those of its level.
+rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles; the fills' outlines,
+the lines' caps and the colors and opacities following the camera's zoom match MapLibre's drawing. The rest of the
+style is still drawn into images by `raster()`, and a tile's filters are those of its level.
 
 **Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
-- fill patterns and outlines, circles, line caps and joins (`butt`, `square`, `miter`, `bevel`);
+- fill patterns, circles, line joins (`miter`, `bevel`; round today);
 - `line-offset`, `line-blur`, `fill-translate` and `line-translate`;
-- the zoom expressions of colors and filters evaluated as the camera zooms, not once per tile level (as the
-  opacities already are);
+- the zoom expressions of filters evaluated as the camera zooms, not once per tile level (as the colors already are);
 - tiles of the source's deepest level cut again past it (overzoom), as the labels already are.
 
 The raster path stays, as a fallback for heavy styles and small devices.

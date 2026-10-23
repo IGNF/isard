@@ -97,6 +97,9 @@ uniform float u_zoom;
 uniform float u_pixel_ratio;
 uniform vec4 u_opacity_zooms;
 uniform vec4 u_opacity_values;
+// The color follows the zoom: from the first color at the first zoom of the first size to the second color at its
+// last (the vector tiles' features, styled at the zooms their tile is drawn over)
+uniform bool u_zoom_colors;
 
 vec4 style_texel(uint f, uint k) { return texelFetch(u_style, table_texel(f * STYLE_TEXELS + k), 0); }
 
@@ -125,6 +128,10 @@ vec4 ramp_color(vec4 c, float v) {
 vec4 feature_color(uint f, uint k) {
   if (k > 0u) return style_texel(f, STYLE_TEXELS - 1u);
   vec4 c = style_texel(f, 0u);
+  if (u_zoom_colors) {
+    vec4 z = style_texel(f, 1u);
+    c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((u_zoom - z.x) / max(z.w - z.x, 1e-6), 0.0, 1.0));
+  }
   return u_ramp_range.z > 0.5 ? ramp_color(c, texelFetch(u_values, table_texel(f), 0).r) : c;
 }
 
@@ -234,7 +241,7 @@ pub struct Features {
 }
 
 /// Uniform locations of `FEATURES`
-pub struct FeatureUniforms([Option<glow::UniformLocation>; 9]);
+pub struct FeatureUniforms([Option<glow::UniformLocation>; 10]);
 
 impl FeatureUniforms {
     /// Looks the uniforms up in `program` (one that includes `FEATURES`) and sets its sampler units
@@ -252,6 +259,7 @@ impl FeatureUniforms {
                 "u_opacity_zooms",
                 "u_opacity_values",
                 "u_pixel_ratio",
+                "u_zoom_colors",
             ],
         );
 
@@ -267,6 +275,12 @@ impl FeatureUniforms {
         );
 
         Self(uniforms)
+    }
+
+    /// Makes the colors follow the zoom (`u_zoom_colors`, off unless set: the vector tiles' features), program in use
+    pub fn zoom_colors(&self, gl: &glow::Context, on: bool) {
+        // SAFETY: a uniform of the program in use
+        unsafe { gl.uniform_1_i32(self.0[9].as_ref(), i32::from(on)) };
     }
 }
 
@@ -427,7 +441,7 @@ impl Features {
         layer: &LayerStyle,
         ramp_range: Option<(f32, f32)>,
     ) {
-        let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio] = &uniforms.0;
+        let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio, _] = &uniforms.0;
         let (lo, hi, on) = ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
 
         // SAFETY: uniforms on the program in use
