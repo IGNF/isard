@@ -15,6 +15,7 @@ needed.
 | [`relief`](relief/main.ts) | the relief, a sky, and a fragment shader of the page drawn over the ground |
 | [`tiles3d`](tiles3d/main.ts) | a photomesh streamed as 3D Tiles |
 | [`models`](models/main.ts) | glTF models at positions: a row of wind turbines on the relief (one instanced draw), textured trucks, picked |
+| [`trees`](trees/main.ts) | the woods of the vector tiles as 3D trees over the relief, scattered by the workers, one instanced draw |
 | [`pointcloud`](pointcloud/main.ts) | the IGN's LiDAR HD over Notre-Dame de Paris: a COPC file read by range requests, colored by class, altitude or intensity, Eye-Dome Lighting, picked |
 | [`threejs`](threejs/main.ts) | a three.js scene in a custom layer, sharing the depth of the buildings |
 | [`vector`](vector/main.ts) | OpenFreeMap's vector styles, a restyled subset on its own layer, the water drawn as geometry and picked |

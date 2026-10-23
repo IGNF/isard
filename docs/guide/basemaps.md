@@ -118,6 +118,32 @@ near the center of the view are fetched first (`fetch`'s `priority`).
 
 <LiveExample slug="vector" height="420px" />
 
+### Trees
+
+`tiles.trees()` grows 3D trees on the style's woods, forests and parks from street level (zoom 15 on), the vector map
+to walk through as Mapbox GL's Standard style shows it. The workers scatter them over the polygons of the vector tiles
+around the view, on a jittered grid (9 m apart in woods, 18 m in parks), the same trees whenever a tile comes back;
+the engine draws them in one instanced draw, on the relief, dense around the view's center and fewer and fewer away
+from it as the camera moves.
+
+```ts
+const tiles = map.vectorTiles();
+
+tiles.trees(); // a low-poly tree
+tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] }, spacing: (layer) => (layer.id === 'park' ? 25 : 8) });
+tiles.trees({ url: '/models/oak.glb', layers: (layer) => layer.id === 'landcover_wood' }); // your own glTF
+```
+
+| Option | |
+|---|---|
+| `layers` | the fill layers trees grow on (default: woods, forests, parks; PLAN IGN's forests) |
+| `spacing` | metres between trees, or a function of the style layer |
+| `colors`, `url`, `data` | the trunk's and crown's colors of the default tree, or your own glTF (about 10 m high, on its origin) |
+| `minZoom` | trees from this zoom on (default 15) |
+| `maxTiles`, `maxTrees`, `maxInstances` | tiles around the view (9), trees in each (30000), trees drawn (25000) |
+
+The trees are glTF models: they load the engine with 3D Tiles.
+
 ## Relief
 
 ```ts

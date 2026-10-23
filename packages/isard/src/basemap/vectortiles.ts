@@ -15,7 +15,7 @@ import { IGN_ATTRIBUTION } from '../geoplateforme.ts';
 import type { ExtrusionLayer, ExtrusionOptions } from '../layers/extrusions.ts';
 import type { Feature, Size } from '../layers/features.ts';
 import { type LoadedSprite, loadSprites, readPixels } from '../layers/icons.ts';
-import type { Layer, RasterLayer } from '../layers/layers.ts';
+import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
@@ -37,6 +37,7 @@ import { OPENFREEMAP_ATTRIBUTION } from './basemaps.ts';
 import { pmtiles, pmtilesUrl } from './pmtiles.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
 import type { PngEncoding } from './terrain.ts';
+import { isWoodland, TREE_NUMBERS, type TreeColors, treeModel, treeSpacing } from './trees.ts';
 import {
   evaluate,
   isExpression,
@@ -742,6 +743,150 @@ export class VectorTiles {
   }
 
   /**
+   * Trees on the style's woods, forests and parks (or the fill layers `layers` keeps) as 3D models, from street level
+   * (`minZoom`, default 15): the workers scatter them over the polygons of the vector tiles around the view, `spacing`
+   * metres apart (by style layer: 9 in woods, 18 in parks, by default) on a jittered grid, the same trees whenever a
+   * tile comes back; the engine draws them all in one instanced draw, on the relief. A low-poly tree by default (its
+   * `colors`), or your own glTF (`url`, `data`, about 10 metres high, standing on its origin). Dense around the
+   * view's center, fewer and fewer away from it (as the camera moves too), at most `maxInstances` drawn (default
+   * 25000); at most `maxTiles` tiles (default 9) and `maxTrees` trees in each (default 30000). The models load the
+   * engine with 3D Tiles.
+   */
+  trees(
+    options: {
+      layers?: (layer: StyleLayer) => boolean;
+      spacing?: number | ((layer: StyleLayer) => number);
+      minZoom?: number;
+      maxTiles?: number;
+      maxTrees?: number;
+      maxInstances?: number;
+      colors?: Partial<TreeColors>;
+      url?: string;
+      data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
+      before?: Layer;
+    } = {},
+  ): ModelLayer {
+    const {
+      layers = isWoodland,
+      spacing = treeSpacing,
+      minZoom = 15,
+      maxTiles = 9,
+      maxTrees = 30000,
+      maxInstances = 25000,
+    } = options;
+    const model = options.url ? { url: options.url } : { data: options.data ?? treeModel(options.colors) };
+    const trees = this.map.addModels({
+      ...model,
+      instances: [],
+      ...(options.before ? { before: options.before } : {}),
+    });
+    const renderer = this.renderer((l) => l.type === 'fill' && layers(l), []);
+
+    renderer.catch(() => undefined);
+    this.layers.push(trees);
+
+    /** The tiles held or asked for, by key, and the trees of those that came */
+    const held = new Map<string, AbortController>();
+    const found = new Map<string, Float64Array>();
+    /** The trees drawn to the engine (longitude, latitude, altitude, heading, pitch, roll, scale each): all of them
+     * near the view's center, past `near` metres those of a rank under (near / distance)², at most `maxInstances` */
+    const send = () => {
+      const { center, zoom } = this.map.getCamera();
+      const near = TREES_NEAR_METRES * 2 ** (16 - zoom);
+      const metresPerDegree = 111320;
+      const cos = Math.cos((center[1] * Math.PI) / 180);
+      const chosen: [score: number, tile: Float64Array, i: number][] = [];
+
+      found.forEach((t) => {
+        for (let i = 0; i < t.length / TREE_NUMBERS; i += 1) {
+          const dx = ((t[i * TREE_NUMBERS] ?? 0) - center[0]) * metresPerDegree * cos;
+          const dy = ((t[i * TREE_NUMBERS + 1] ?? 0) - center[1]) * metresPerDegree;
+          const far = (dx * dx + dy * dy) / (near * near);
+          const score = (t[i * TREE_NUMBERS + 4] ?? 0) * Math.max(1, far);
+
+          if (score < 1) chosen.push([score, t, i]);
+        }
+      });
+      if (chosen.length > maxInstances) chosen.sort((a, b) => a[0] - b[0]).splice(maxInstances);
+
+      const out = new Float64Array(chosen.length * 7);
+
+      chosen.forEach(([, t, i], k) => {
+        const at = i * TREE_NUMBERS;
+
+        out.set([t[at] ?? 0, t[at + 1] ?? 0, 0, t[at + 3] ?? 0, 0, 0, t[at + 2] ?? 1], k * 7);
+      });
+      trees.setInstanceNumbers(out);
+    };
+    const update = async () => {
+      if (this.destroyed) return;
+
+      const { key, maxzoom, layers: list } = await renderer;
+      const camera = this.map.getCamera();
+      const z = maxzoom;
+      const wanted = camera.zoom < minZoom ? [] : tilesAround(this.map, camera, z, maxTiles);
+      const keys = new Set(wanted.map(([x, y]) => `${z}/${x}/${y}`));
+      const metres = list.map((l) => (typeof spacing === 'number' ? spacing : spacing(l)));
+      const dropped = [...held.keys()].filter((k) => !keys.has(k));
+
+      // Out of view: dropped, or no longer asked for
+      dropped.forEach((k) => {
+        held.get(k)?.abort();
+        held.delete(k);
+        found.delete(k);
+      });
+      // Dense around the new center
+      send();
+      wanted.forEach(([x, y], index) => {
+        const k = `${z}/${x}/${y}`;
+
+        if (held.has(k)) return;
+
+        const controller = new AbortController();
+        const priority = index < 4 ? 'auto' : 'low';
+        const work: BasemapWork = { type: 'trees', key, z, x, y, spacing: metres, maxTrees, priority };
+
+        held.set(k, controller);
+        this.request(z, x, y, work, controller.signal).then(
+          (r) => {
+            if (controller.signal.aborted || !('trees' in r)) return;
+            found.set(k, r.trees);
+            send();
+          },
+          () => {
+            // A failure is asked for again on the next update
+            if (held.get(k) === controller) held.delete(k);
+          },
+        );
+      });
+    };
+    const refresh = () => {
+      update().catch(() => undefined);
+    };
+
+    /** While the camera moves, the trees drawn follow its center every `VECTOR_MOVE_REFRESH_MS` (dense near it) */
+    const pace = { timer: 0 };
+    const follow = () => {
+      if (pace.timer) return;
+      pace.timer = window.setTimeout(() => {
+        pace.timer = 0;
+        send();
+      }, VECTOR_MOVE_REFRESH_MS);
+    };
+
+    this.cleanup.push(this.map.on('move', follow), this.map.on('moveend', refresh), () => {
+      clearTimeout(pace.timer);
+      held.forEach((controller) => {
+        controller.abort();
+      });
+      held.clear();
+    });
+    refresh();
+
+    return trees;
+  }
+
+  /**
    * A layer drawing the style's fills and lines (or those `layers` keeps; backgrounds and extrusions flat, as fills) as
    * geometry instead of images: the workers cut the vector tiles in view into polygons and lines, which the engine
    * draws on the globe and the relief, in the style's order, each style layer over its zoom range. Sharp at any zoom
@@ -1165,6 +1310,9 @@ export const dashes = (value: Json | undefined, zoom: number): [number, number, 
 
   return [a, b, c, d];
 };
+
+/** Metres around the view's center where every tree is drawn at zoom 16 (twice as far a zoom level out) */
+const TREES_NEAR_METRES = 350;
 
 /** Milliseconds between two updates of the tiles of `vectors()` while the camera moves */
 const VECTOR_MOVE_REFRESH_MS = 250;

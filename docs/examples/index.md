@@ -40,6 +40,7 @@ Mars's come from NASA, no key needed.
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [glTF models](./models) | wind turbines on the relief, textured trucks, picked |
+| [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 | [3D panels](./panels) | elements of the page standing in 3D, raised markers |

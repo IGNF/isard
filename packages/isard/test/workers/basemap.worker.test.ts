@@ -572,6 +572,62 @@ describe('vectors', () => {
   });
 });
 
+describe('trees', () => {
+  test('scattered on a jittered grid inside the polygons, the same each time, none past the tile', () => {
+    const square = [0, 0, 1000, 0, 1000, 1000, 0, 1000];
+    const trees = worker.scatter([square], 4096, 100, [14, 8192, 5000]);
+
+    // One per cell of 100 units: 10 × 10
+    expect(trees.length).toBe(100);
+    expect(trees.every(([x, y]) => x >= 0 && y >= 0 && x < 1000 && y < 1000)).toBe(true);
+    expect(worker.scatter([square], 4096, 100, [14, 8192, 5000])).toEqual(trees);
+    // Another tile, other trees
+    expect(worker.scatter([square], 4096, 100, [14, 8193, 5000])).not.toEqual(trees);
+    // A hole: no tree in it
+    const hole = [400, 400, 600, 400, 600, 600, 400, 600];
+    const holed = worker.scatter([square, hole], 4096, 100, [14, 8192, 5000]);
+
+    expect(holed.some(([x, y]) => x > 400 && x < 600 && y > 400 && y < 600)).toBe(false);
+    expect(holed.length).toBeLessThan(100);
+    // Past the tile's edge (its buffer): left to the neighbour
+    expect(worker.scatter([[-500, 0, -100, 0, -100, 400, -500, 400]], 4096, 100, [14, 8192, 5000])).toEqual([]);
+  });
+
+  test("a tile's trees over its woods, their numbers for the page; thinned past the maximum", async () => {
+    const wood: [number, number][] = [
+      [0, 0],
+      [2048, 0],
+      [2048, 2048],
+      [0, 2048],
+    ];
+
+    tiles.set('https://t/14/8300/5600.pbf', Uint8Array.from([...polygonLayer('landcover', [wood], 0)]));
+
+    const key = await renderer([{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }]);
+    const answer = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 100000 });
+    const all = 'trees' in answer ? answer.trees : new Float64Array();
+    const few = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 });
+
+    // A quarter of a tile of level 14 at 49° north (some 800 m across): about 40² trees 20 m apart
+    expect(all.length / 5).toBeGreaterThan(1400);
+    expect(all.length / 5).toBeLessThan(1800);
+    // Longitude, latitude in the tile; scale 0.75 to 1.25; heading; rank
+    const lon = (x: number) => (x / 2 ** 14) * 360 - 180;
+
+    expect(all[0]).toBeGreaterThanOrEqual(lon(8300));
+    expect(all[0]).toBeLessThan(lon(8301));
+    expect(all[2]).toBeGreaterThanOrEqual(0.75);
+    expect(all[2]).toBeLessThan(1.25);
+    expect(all[4]).toBeGreaterThanOrEqual(0);
+    expect(all[4]).toBeLessThan(1);
+    // Thinned evenly to about the maximum
+    const count = 'trees' in few ? few.trees.length / 5 : 0;
+
+    expect(count).toBeGreaterThan(350);
+    expect(count).toBeLessThan(650);
+  });
+});
+
 describe('cache', () => {
   test("each worker keeps its share of the pool's decoded tiles", () => {
     expect(worker.cacheShare(1)).toBe(96);

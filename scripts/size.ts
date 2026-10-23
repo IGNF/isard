@@ -79,8 +79,9 @@ const BUDGETS = {
   // 11.8 until the tiles of PMTiles archives (`pmtiles://` sources: the reader, its directories cached), 1.6 KB; 13.5
   // until the polygons of vector tiles for extrusions (buildings), about 0.4 KB; 14 until the fills and lines of the
   // vector tiles cut for the engine (clipped to the tile, styled per feature), about 1.2 KB; 15.5 until the bindings
-  // of the tessellation module (the tiles of geometry made ready for the GPU in the workers), about 1.1 KB
-  'basemap.worker.js': 17,
+  // of the tessellation module (the tiles of geometry made ready for the GPU in the workers), about 1.1 KB; 17 until
+  // the trees scattered over the woods of the tiles, about 0.6 KB
+  'basemap.worker.js': 18,
 } as const;
 
 const root = join(import.meta.dir, '..');

@@ -674,6 +674,15 @@ export class ModelLayer extends Layer {
     this.map.requestRender();
   }
 
+  /** @internal The instances as the engine takes them (`instanceNumbers`: seven numbers each), above the ground */
+  setInstanceNumbers(numbers: Float64Array): void {
+    this.instances = numbers;
+    this.ground = true;
+    if (this.id < 0) return;
+    this.map.engine.setModelInstances(this.id, this.instances, this.ground);
+    this.map.requestRender();
+  }
+
   override remove(): void {
     super.remove();
     this.dispose();
