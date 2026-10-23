@@ -261,9 +261,10 @@ impl Engine {
         if night > 0.0 {
             let frame = self.frame_state(view);
 
-            for (_, slot) in &self.layers {
+            // Each in its columns of the swipe, as the layer itself
+            for (id, slot) in &self.layers {
                 if let super::Slot::Layer(layer) = slot {
-                    layer.draw_lights(&frame, night);
+                    self.in_columns(*id, || layer.draw_lights(&frame, night));
                 }
             }
             gl::reset_state(&self.gl);

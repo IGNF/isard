@@ -727,17 +727,7 @@ export class VectorTiles {
         );
       });
     };
-    const refresh = () => {
-      update().catch(() => undefined);
-    };
-
-    this.cleanup.push(this.map.on('moveend', refresh), () => {
-      held.forEach((controller) => {
-        controller.abort();
-      });
-      held.clear();
-    });
-    refresh();
+    this.followView(update, held, update);
 
     return extrusions;
   }
@@ -860,28 +850,8 @@ export class VectorTiles {
         );
       });
     };
-    const refresh = () => {
-      update().catch(() => undefined);
-    };
-
-    /** While the camera moves, the trees drawn follow its center every `VECTOR_MOVE_REFRESH_MS` (dense near it) */
-    const pace = { timer: 0 };
-    const follow = () => {
-      if (pace.timer) return;
-      pace.timer = window.setTimeout(() => {
-        pace.timer = 0;
-        send();
-      }, VECTOR_MOVE_REFRESH_MS);
-    };
-
-    this.cleanup.push(this.map.on('move', follow), this.map.on('moveend', refresh), () => {
-      clearTimeout(pace.timer);
-      held.forEach((controller) => {
-        controller.abort();
-      });
-      held.clear();
-    });
-    refresh();
+    // While the camera moves, the trees drawn follow its center (dense near it)
+    this.followView(update, held, send);
 
     return trees;
   }
@@ -897,10 +867,13 @@ export class VectorTiles {
    * pixel wide, the lines' ends as their `line-cap` says (their joins round), the colors follow the camera's zoom. The
    * layers drawn with a pattern and the circles are left out (the raster path draws them), as are `line-offset`,
    * `line-blur` and the translations (`fill-translate`, `line-translate`); `raster` stays the lighter path for heavy
-   * styles and small devices.
+   * styles and small devices. At night (`setSun`) the line layers `streets` keeps glow (by default those whose id names
+   * a road, not its casing, a railway, a path or a tunnel).
    */
-  vectors(options: { layers?: (layer: StyleLayer) => boolean; before?: Layer } = {}): VectorLayer {
-    const { layers = () => true, before } = options;
+  vectors(
+    options: { layers?: (layer: StyleLayer) => boolean; streets?: (layer: StyleLayer) => boolean; before?: Layer } = {},
+  ): VectorLayer {
+    const { layers = () => true, streets = isStreet, before } = options;
     const vector = this.map.addVectorLayer(before);
     const state: {
       renderer: ReturnType<VectorTiles['renderer']>;
@@ -927,7 +900,7 @@ export class VectorTiles {
         visible: l.layout?.visibility !== 'none',
         opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
         cap: lineCap(l.layout?.['line-cap'], zoom),
-        lit: l.type === 'line' && isStreet(l),
+        lit: l.type === 'line' && streets(l),
         dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
       }));
     };
@@ -1039,6 +1012,16 @@ export class VectorTiles {
 
             return undefined;
           }
+          // An outline added or taken away: a feature more or less in each tile, cut again
+          if (name === 'fill-outline-color' || name === 'fill-antialias') {
+            state.own = next;
+            state.style++;
+            state.renderer = state.renderer.then(({ key }) => this.renderer(() => false, next, key));
+            vector.setSublayers(sublayers(next));
+            vector.recut?.();
+
+            return undefined;
+          }
 
           return restyle(next);
         })
@@ -1057,25 +1040,9 @@ export class VectorTiles {
     // Reported by the style's `ready`
     vector.styled.catch(() => undefined);
 
-    /** While the camera moves, the tiles follow it every `VECTOR_MOVE_REFRESH_MS` (as the labels do: a long drag or
-     * flight does not leave the view of its start drawn); `moveend` updates them once more where it stops */
-    const pace = { timer: 0 };
-    const follow = () => {
-      if (pace.timer) return;
-      pace.timer = window.setTimeout(() => {
-        pace.timer = 0;
-        refresh();
-      }, VECTOR_MOVE_REFRESH_MS);
-    };
-
-    this.cleanup.push(this.map.on('move', follow), this.map.on('moveend', refresh), () => {
-      clearTimeout(pace.timer);
-      held.forEach((controller) => {
-        controller.abort();
-      });
-      held.clear();
-    });
-    refresh();
+    // While the camera moves, the tiles follow it (as the labels do: a long drag or flight does not leave the view of
+    // its start drawn)
+    this.followView(update, held, update);
 
     return vector;
   }
@@ -1265,6 +1232,33 @@ export class VectorTiles {
     refresh();
 
     return symbol;
+  }
+
+  /**
+   * Makes a layer's tiles follow the view: `update` now and where the camera stops (`moveend`), `moving` every
+   * `VECTOR_MOVE_REFRESH_MS` while it moves; the requests `held` aborted when destroyed
+   */
+  private followView(update: () => Promise<unknown>, held: Map<string, AbortController>, moving: () => unknown): void {
+    const refresh = () => {
+      update().catch(() => undefined);
+    };
+    const pace = { timer: 0 };
+    const follow = () => {
+      if (pace.timer) return;
+      pace.timer = window.setTimeout(() => {
+        pace.timer = 0;
+        Promise.resolve(moving()).catch(() => undefined);
+      }, VECTOR_MOVE_REFRESH_MS);
+    };
+
+    this.cleanup.push(this.map.on('move', follow), this.map.on('moveend', refresh), () => {
+      clearTimeout(pace.timer);
+      held.forEach((controller) => {
+        controller.abort();
+      });
+      held.clear();
+    });
+    refresh();
   }
 
   /** Stops its workers' work and removes its raster and label layers from the map (those still there) */

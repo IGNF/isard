@@ -112,8 +112,8 @@ pub trait Layer: Any {
     /// viewpoint than the frame's; what is drawn is what the frame selected
     fn draw_depth(&self, _frame: &Frame) {}
 
-    /// Whether it is drawn over the sun's shadows, untouched by them (the labels); the shadows darken what is drawn
-    /// before the first such layer
+    /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
+    /// layers are drawn last, in their order, over everything else darkened and lit
     fn above_shadows(&self) -> bool {
         false
     }

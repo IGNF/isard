@@ -895,9 +895,12 @@ const vectors = async (
     };
     const out = new Array<number>(STYLE_FLOATS).fill(0);
 
-    // The color at the first and at the last zoom of the range the tile is drawn over: the engine follows the camera's
-    // zoom between them (a color interpolated by zoom changes smoothly across tiles of other levels)
-    out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(zooms[3]));
+    // The color at the first and at the last zoom of the range the tile is drawn over (at the second for a tile of the
+    // source's deepest level, styled over six levels past it: the engine mixes the two up to that zoom, see
+    // `u_zoom_colors`): a color interpolated by zoom changes smoothly across tiles of other levels
+    const colorEnd = zooms[3] - zooms[0] > 1.5 ? zooms[1] : zooms[3];
+
+    out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
     zooms.forEach((zoom, k) => {
       out[8 + k] = zoom;
       // A fill's outline: one pixel wide, as MapLibre draws it
@@ -1077,22 +1080,41 @@ export const inRings = (rings: readonly (readonly number[])[], px: number, py: n
 /**
  * Points scattered over a polygon (its rings, tile units) on a jittered grid of `cell` tile units, the grid and the
  * jitter fixed by the tile (`seed`): the same trees whenever the tile is cut again, none twice across tiles (the points
- * past the tile's edge left to its neighbour). Each point with a number in [0, 1) for its size and heading
+ * past the tile's edge left to its neighbour). Past `maxCells` cells over the polygon (a tile of a coarse level), the
+ * cells grow until they are no more. Each point with a number in [0, 1) for its size and heading
  */
 export const scatter = (
   rings: readonly (readonly number[])[],
   extent: number,
-  cell: number,
+  spacing: number,
   seed: [number, number, number],
+  maxCells = Number.POSITIVE_INFINITY,
 ): [x: number, y: number, k: number][] => {
   const outer = rings[0] ?? [];
-  const xs = outer.filter((_, i) => i % 2 === 0);
-  const ys = outer.filter((_, i) => i % 2 === 1);
-  const [x0, x1] = [Math.max(0, Math.min(...xs)), Math.min(extent, Math.max(...xs))];
-  const [y0, y1] = [Math.max(0, Math.min(...ys)), Math.min(extent, Math.max(...ys))];
+  // The bounds of the outer ring (a loop: a spread of a ring of many points would overflow the call stack)
+  const bounds = [
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ];
 
-  if (!(cell > 0) || x0 >= x1 || y0 >= y1) return [];
+  for (let i = 0; i + 1 < outer.length; i += 2) {
+    const [x, y] = [outer[i] ?? 0, outer[i + 1] ?? 0];
 
+    bounds[0] = Math.min(bounds[0] ?? x, x);
+    bounds[1] = Math.min(bounds[1] ?? y, y);
+    bounds[2] = Math.max(bounds[2] ?? x, x);
+    bounds[3] = Math.max(bounds[3] ?? y, y);
+  }
+
+  const [x0, y0] = [Math.max(0, bounds[0] ?? 0), Math.max(0, bounds[1] ?? 0)];
+  const [x1, y1] = [Math.min(extent, bounds[2] ?? 0), Math.min(extent, bounds[3] ?? 0)];
+
+  if (!(spacing > 0) || x0 >= x1 || y0 >= y1) return [];
+
+  const cells = ((x1 - x0) / spacing) * ((y1 - y0) / spacing);
+  const cell = cells > maxCells ? spacing * Math.sqrt(cells / maxCells) : spacing;
   const [cx0, cx1, cy0, cy1] = [
     Math.floor(x0 / cell),
     Math.ceil(x1 / cell),
@@ -1164,7 +1186,7 @@ const trees = async (
       }, []);
 
       polygons.forEach((rings) => {
-        scatter(rings, data.extent, cell, [z, x, y]).forEach(([px, py, k]) => {
+        scatter(rings, data.extent, cell, [z, x, y], maxTrees * 4).forEach(([px, py, k]) => {
           found.push([px, py, k, data.extent]);
         });
       });

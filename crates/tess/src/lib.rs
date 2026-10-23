@@ -1,6 +1,7 @@
 //! The tessellation module (`isard_tess_bg.wasm`): what the basemap workers run on the geometry of a vector tile they
 //! cut (`vectorTiles().vectors()`), the code the engine would run on the main thread (`geo::mesh::vector_tiles`), so that
-//! the main thread only uploads the result. Loaded by the workers with the first tile of geometry; without it, the
+//! the main thread only uploads the result. Its arrays go to JavaScript as typed arrays copied once out of the
+//! module's memory. Loaded by the workers with the first tile of geometry; without it, the
 //! engine makes the tiles ready itself.
 
 #![forbid(unsafe_code)]
@@ -19,14 +20,14 @@ pub struct TessellatedTile {
 impl TessellatedTile {
     /// The fill vertices (`shapes::Vertex`, 24 bytes each), as bytes
     #[must_use]
-    pub fn vertices(&self) -> Vec<u8> {
-        bytemuck::cast_slice(&self.mesh.vertices).to_vec()
+    pub fn vertices(&self) -> js_sys::Uint8Array {
+        js_sys::Uint8Array::from(bytemuck::cast_slice::<_, u8>(&self.mesh.vertices))
     }
 
     /// The fill triangles
     #[must_use]
-    pub fn indices(&self) -> Vec<u32> {
-        self.mesh.indices.clone()
+    pub fn indices(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.mesh.indices.as_slice())
     }
 
     /// Per sublayer: its top cap and the rest of its prism, first and end of each (four numbers)
@@ -48,15 +49,15 @@ impl TessellatedTile {
 
     /// The line pieces (`pieces::Piece`, 28 bytes each), as bytes
     #[must_use]
-    pub fn pieces(&self) -> Vec<u8> {
-        bytemuck::cast_slice(&self.mesh.pieces).to_vec()
+    pub fn pieces(&self) -> js_sys::Uint8Array {
+        js_sys::Uint8Array::from(bytemuck::cast_slice::<_, u8>(&self.mesh.pieces))
     }
 
     /// Feature and length of each line
     #[must_use]
     #[wasm_bindgen(js_name = lineTable)]
-    pub fn line_table(&self) -> Vec<f32> {
-        self.mesh.line_table.clone()
+    pub fn line_table(&self) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.mesh.line_table.as_slice())
     }
 
     /// Per sublayer: its pieces, first and end
@@ -68,15 +69,15 @@ impl TessellatedTile {
 
     /// The blocks of the raised sublayers (`shapes::Block`, 32 bytes each), as bytes
     #[must_use]
-    pub fn blocks(&self) -> Vec<u8> {
-        bytemuck::cast_slice(&self.mesh.blocks).to_vec()
+    pub fn blocks(&self) -> js_sys::Uint8Array {
+        js_sys::Uint8Array::from(bytemuck::cast_slice::<_, u8>(&self.mesh.blocks))
     }
 
     /// Their triangles
     #[must_use]
     #[wasm_bindgen(js_name = blockIndices)]
-    pub fn block_indices(&self) -> Vec<u32> {
-        self.mesh.block_indices.clone()
+    pub fn block_indices(&self) -> js_sys::Uint32Array {
+        js_sys::Uint32Array::from(self.mesh.block_indices.as_slice())
     }
 
     /// Per sublayer: its blocks' indices, first and end

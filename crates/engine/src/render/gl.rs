@@ -631,6 +631,30 @@ pub fn reset_state(gl: &glow::Context) {
     }
 }
 
+/// The state of the lights added at night (`Layer::draw_lights`): additive blending, depth tested but not written
+/// against the frame's depth, the surfaces a hair nearer than those they light (the same blocks drawn again), both
+/// faces (walls wind as their rings do). Undone by `end_lights`
+pub fn begin_lights(gl: &glow::Context) {
+    // SAFETY: state changes on a live context, set back by `end_lights`
+    unsafe {
+        gl.disable(glow::CULL_FACE);
+        gl.enable(glow::BLEND);
+        gl.blend_func(glow::ONE, glow::ONE);
+        gl.enable(glow::DEPTH_TEST);
+        gl.depth_func(glow::LEQUAL);
+        gl.depth_mask(false);
+        gl.enable(glow::POLYGON_OFFSET_FILL);
+        gl.polygon_offset(-1.0, -1.0);
+    }
+}
+
+/// Sets back what `begin_lights` changed (`reset_state`, and no polygon offset)
+pub fn end_lights(gl: &glow::Context) {
+    // SAFETY: state changes on a live context
+    unsafe { gl.disable(glow::POLYGON_OFFSET_FILL) };
+    reset_state(gl);
+}
+
 /// Sets back what the page's own drawing (custom layers) may have changed besides `reset_state`'s state: the canvas
 /// bound with its viewport, no program, vertex array nor buffers bound, texture unit 0, the default blending equation,
 /// culling and stencil operations, no polygon offset nor coverage, the full depth range, the default pixel storage of

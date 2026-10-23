@@ -19,7 +19,11 @@ release.
    ```sh
    bun run build && bun run lint && bun run typecheck && bun run test && bun run docs:check
    CHROME_PATH=… bun run test:visual   # the examples in a headless browser, against recorded data
+   bun run perf                        # frames, long tasks and heap of the 3D vector examples while dragged
    ```
+
+   `bun run perf` is not a test (its numbers depend on the machine and the network): run it before and after a change
+   of the drawing or of the workers (`--headed` to draw in a window, example names to pick them).
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
    (`scripts/size.ts`): raise it deliberately, with a line saying why.

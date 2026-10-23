@@ -15,6 +15,7 @@ use geo::view::camera::View;
 use glam::{DMat4, DVec3};
 use glow::HasContext;
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::rc::Rc;
 use tiles3d::decode::{self, Mesh};
@@ -181,6 +182,9 @@ enum Model {
 }
 
 /// A model layer: one glTF / GLB file (loading, ready or failed) drawn at every instance, with its picking program
+/// Altitudes by position (longitude, latitude bits), metres before exaggeration (None: no relief there)
+type KnownAltitudes = HashMap<[u64; 2], Option<f64>>;
+
 pub struct ModelLayer {
     url: String,
     model: Model,
@@ -201,6 +205,9 @@ pub struct ModelLayer {
     /// The relief's altitude under each instance (metres, before exaggeration), read again when the relief loads more
     /// (its generation) or the instances change: looked up once, not at every frame
     heights: RefCell<Option<(u64, Vec<Option<f64>>)>>,
+    /// The altitudes looked up so far by position (longitude, latitude bits), for the relief's generation they were read
+    /// at: instances set again (trees following the camera) keep those of the positions still there
+    known: RefCell<(u64, KnownAltitudes)>,
     redraw: Rc<dyn Fn()>,
 }
 
@@ -241,6 +248,7 @@ impl ModelLayer {
             buffer,
             matrices: Vec::new(),
             heights: RefCell::new(None),
+            known: RefCell::new((0, HashMap::new())),
             redraw: redraw.clone(),
         };
 
@@ -351,13 +359,35 @@ impl ModelLayer {
         if let Some((source, _)) = relief
             && heights.as_ref().is_none_or(|(g, _)| *g != source.generation())
         {
-            let under = self
+            let generation = source.generation();
+            let mut known = self.known.borrow_mut();
+
+            if known.0 != generation {
+                *known = (generation, HashMap::new());
+            }
+
+            let under: Vec<Option<f64>> = self
                 .instances
                 .iter()
-                .map(|i| source.altitude(geo::view::camera::mercator(i.lon, i.lat)))
+                .map(|i| {
+                    *known
+                        .1
+                        .entry([i.lon.to_bits(), i.lat.to_bits()])
+                        .or_insert_with(|| source.altitude(geo::view::camera::mercator(i.lon, i.lat)))
+                })
                 .collect();
 
-            *heights = Some((source.generation(), under));
+            // Bounded: past twice the instances, the positions no longer there are let go
+            if known.1.len() > 2 * self.instances.len() + 1024 {
+                let here: HashSet<[u64; 2]> = self
+                    .instances
+                    .iter()
+                    .map(|i| [i.lon.to_bits(), i.lat.to_bits()])
+                    .collect();
+
+                known.1.retain(|k, _| here.contains(k));
+            }
+            *heights = Some((generation, under));
         }
 
         let ground = |i: usize| {

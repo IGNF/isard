@@ -39,8 +39,9 @@ const BUDGETS = {
   // features and their properties (EXT_mesh_features, EXT_structural_metadata, b3dm batch tables), about 12 KB;
   // 416 until the panoramas (their images projected onto the scene, a backdrop sphere), about 3.5 KB; 420 until the
   // vector tiles drawn as geometry, about 14.5 KB; 435 until their buildings, about 3.4 KB; 439 until the sun's shadows,
-  // about 2 KB; 442 until the night, about 2.4 KB
-  'isard_bg.wasm': 445,
+  // about 2 KB; 442 until the night, about 2.4 KB; 445 until the lights in the swipe and the colors' end checked for
+  // translucency, about 0.4 KB
+  'isard_bg.wasm': 446,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -84,8 +85,8 @@ const BUDGETS = {
   // until the polygons of vector tiles for extrusions (buildings), about 0.4 KB; 14 until the fills and lines of the
   // vector tiles cut for the engine (clipped to the tile, styled per feature), about 1.2 KB; 15.5 until the bindings
   // of the tessellation module (the tiles of geometry made ready for the GPU in the workers), about 1.1 KB; 17 until
-  // the trees scattered over the woods of the tiles, about 0.6 KB
-  'basemap.worker.js': 18,
+  // the trees scattered over the woods of the tiles, about 0.6 KB; 18 until their cells bounded per tile, about 0.1 KB
+  'basemap.worker.js': 18.5,
 } as const;
 
 const root = join(import.meta.dir, '..');
