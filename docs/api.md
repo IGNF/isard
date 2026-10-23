@@ -25,7 +25,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `body` | `'earth'` | `'moon'`, `'mars'`, or `{ radius, flattening, atmosphere, color, relief }` ([other bodies](./guide/basemaps#the-moon-mars-and-other-bodies)) |
 | `center`, `zoom`, `pitch`, `bearing` | Saint-Mandé, 13, 0, 0 | the camera, MapLibre's conventions |
 | `projection` | `'globe'` | or `'mercator'` |
-| `basemap` | `'osm-positron'` | `'osm-liberty'`, `'osm-bright'`, `'ign-plan-grey'`, `'ign-plan'`, `'ign-plan-grey-vector'`, `'ign-plan-vector'`, `'ign-ortho'`, `'none'` ([basemaps](./guide/basemaps)) |
+| `basemap` | `'osm-positron'` | `'osm-liberty'`, `'osm-bright'`, `'osm-dark'`, `'ign-plan-grey'`, `'ign-plan'`, `'ign-plan-grey-vector'`, `'ign-plan-vector'`, `'ign-ortho'`, `'none'` ([basemaps](./guide/basemaps)) |
 | `hillshade` | 0 | opacity of the IGN hillshade (France), 0 for none |
 | `terrain` | off | `true` (the worldwide Terrain Tiles; NASA's on the Moon and Mars), `'ign'` (France) or `{ model, url, encoding, exaggeration, maxZoom, geoid }` ([relief](./guide/basemaps#relief)) |
 | `atmosphere` | none | sky and ground fog: `{ skyColor, horizonColor, fogColor, skyHorizonBlend, horizonFogBlend, fogGroundBlend }` |
@@ -97,6 +97,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addTiles3d({ url, maxScreenSpaceError, opacity, color, geoid })` | `Tiles3dLayer` | `setStyle`, `stats`; features picked with their properties, `color` tinting the layer, `geoid` for altitudes ([3D Tiles](./layers/tiles3d)) |
 | `addPanoramas({ url, orientationsUrl, calibrationUrl, crs, geoid, backgroundDistance })` | `Promise<Panoramas>` | `show`, `hide`, `nearest`, `enter`, `go`, `exit`: oriented street-level images projected onto the scene, a walk from one to the next ([panoramas](./guide/streetview)) |
 | `addPointCloud({ url, format, colorBy, pointSize, pointBudget, edl, classifications, crs })` | `PointCloudLayer` | `setStyle`, `stats`, `info`; a COPC file (range requests) or 3D Tiles points, points picked with their attributes ([point clouds](./layers/pointclouds)) |
+| `addFlow({ field, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setStyle`; particles carried by a wind or a current, animated ([flows](./layers/flows)); `flowFieldFromImage(url, { bounds, u, v })` |
 | `addModels({ url \| data, instances, altitudeReference })` | `ModelLayer` | `setInstances`; instances `{ lonLat, altitude, heading, pitch, roll, scale }`, picked by index ([models](./layers/models)) |
 | `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGL drawing in every frame, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
 

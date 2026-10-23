@@ -4,7 +4,7 @@
  * the JS heap are printed for the drag. Not a test (the numbers depend on the machine and the network): a check to run
  * before and after a change of the drawing or of the workers.
  *
- *   bun run perf                        the 3D vector examples, by day and by night
+ *   bun run perf                        the 3D vector examples, by day and by night, and the wind's particles
  *   bun run perf vector-3d globe        only these
  *   bun run perf --headed               in a window (the machine's GPU as a page has it)
  *
@@ -18,7 +18,7 @@ const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
 const named = args.filter((a) => !a.startsWith('--'));
-const examples = named.length ? named : ['vector-3d', 'vector-night', 'react/vector-3d'];
+const examples = named.length ? named : ['vector-3d', 'vector-night', 'react/vector-3d', 'wind'];
 
 const WIDTH = 1280;
 const HEIGHT = 800;

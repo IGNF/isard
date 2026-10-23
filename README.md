@@ -44,6 +44,8 @@ General-purpose map libraries spend their time on things these maps do not need.
   its `fill-extrusion` layers, sharp at any zoom (its tiles cut again past the source's deepest level), 3D trees in
   its woods, the sun's shadows at any hour, the night with lit windows and glowing streets; indoor data floor by floor
   (a shopping mall, its shops raised and named).
+- 🌬️ **Wind and currents.** Particles carried by a field of velocities (a weather model's wind, an ocean's current),
+  their trails animated on the globe and the relief, colored by speed, as dense on screen at any zoom.
 - 🏙️ **Buildings and 3D Tiles.** Buildings colored by a value or by a network's travel times, photomeshes and city
   models in 3D Tiles (Draco, meshopt, KTX2).
 - ☁️ **Point clouds.** LiDAR in COPC read by range requests (the IGN's LiDAR HD, reprojected from Lambert-93 onto the

@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Flows: `map.addFlow({ field, colors, width, speed, density, particles, trail, playing })` (and `<Layer
+  type="flow">`), particles carried by a field of velocities (a wind, a current: its east and north components on a
+  grid of longitudes and latitudes, m/s), their trails animated on the globe and the relief and colored by speed;
+  born in the view and as dense on screen at any zoom, moved by the engine in steps of a 60th of a second, their last
+  positions kept on the GPU and drawn in 3D; `play`, `pause`, `step`, `setField`; `flowFieldFromImage` reads a field
+  from an image. The example Wind (NOAA's GFS over the world), in TypeScript and React. About 4.3 KB gzipped more for
+  the engine.
+- `'osm-dark'`, OpenFreeMap's Dark style, and its `dark` and `fiord` styles in `OPENFREEMAP_STYLES`.
 - Labels over the ground: `addSymbols({ height })` (and `<Layer type="symbols" height>`), metres over the ground (the
   relief under them), on a building's floor or roof; placed and drawn there.
 

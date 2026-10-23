@@ -2,6 +2,7 @@
 
 import type { ExtrusionOptions } from '../layers/extrusions.ts';
 import type { CircleOptions, FillOptions, LineOptions } from '../layers/features.ts';
+import type { FlowOptions } from '../layers/flow.ts';
 import type { GroundOptions, Layer, ModelOptions } from '../layers/layers.ts';
 import type { PointCloudOptions } from '../layers/pointclouds.ts';
 import type { SymbolOptions } from '../layers/symbols.ts';
@@ -20,7 +21,8 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'network' } & NetworkOptions)
   | ({ type: 'tiles3d' } & Tiles3dOptions)
   | ({ type: 'pointcloud' } & PointCloudOptions & { before?: Layer })
-  | ({ type: 'models' } & ModelOptions & { before?: Layer });
+  | ({ type: 'models' } & ModelOptions & { before?: Layer })
+  | ({ type: 'flow' } & FlowOptions);
 
 /** Adds the layer a description gives with the `add…` method of its type; an unknown type throws */
 export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {
@@ -47,6 +49,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addPointCloud(spec);
     case 'models':
       return map.addModels(spec);
+    case 'flow':
+      return map.addFlow(spec);
     default: {
       // Only from an application's configuration, untyped: the cases above cover every type
       const { type }: { type?: unknown } = spec;

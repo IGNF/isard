@@ -49,14 +49,14 @@ and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.
 
 ## Fluids on the globe
 
-**Today.** Nothing moves by itself on the map: a layer's values change when the page sets them (`setValues`), as a
-network's travel times follow the mouse.
+**Today.** `addFlow` draws particles carried by a field of velocities (a wind, a current: its east and north
+components on a grid of longitudes and latitudes), their trails animated on the globe and the relief and colored by
+speed, born in the view and as dense on screen at any zoom (see [Flows](../layers/flows) and the [Wind](../examples/wind)
+example, NOAA's GFS over the world). The field comes as an image or arrays, read once from the model's files.
 
-**Next.** Air and water flowing over the map, animated, as wind maps show it, down to the streets of a city:
+**Next.** Down to the streets of a city, and from the models' files as they come:
 
-- a wind field (its east and north components on a grid, at heights) taken from a weather model or a file, decoded
-  in the workers into a texture; particles carried by it on the GPU, frame after frame, their trails fading, colored
-  by speed, on the globe and the relief, as many as the GPU allows;
+- GRIB2 and NetCDF read in the workers, the fields at heights;
 - in a city, the flow around its buildings: from a simulation of the wind through the streets (a 3D grid), or the
   wind of the model turned along the buildings of the vector tiles (channelled down the streets, slowed behind the
   blocks), the particles in 3D at the height of the street or the roofs, gusts stronger where the streets narrow;

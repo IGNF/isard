@@ -98,6 +98,7 @@ export const SEA: Record<BasemapName, [r: number, g: number, b: number]> = {
   'osm-positron': [0.761, 0.784, 0.792],
   'osm-liberty': [0.62, 0.741, 1],
   'osm-bright': [0.682, 0.812, 0.886],
+  'osm-dark': [0.106, 0.106, 0.114],
   'ign-plan': [0.667, 0.835, 0.914],
   'ign-plan-grey': [0.792, 0.792, 0.792],
   'ign-plan-vector': [0.667, 0.835, 0.914],

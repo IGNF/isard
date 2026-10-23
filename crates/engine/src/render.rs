@@ -5,6 +5,7 @@ pub(crate) mod custom;
 pub(crate) mod drape;
 pub(crate) mod extrusions;
 pub(crate) mod features;
+pub(crate) mod flow;
 pub(crate) mod gl;
 pub(crate) mod ground;
 #[cfg(feature = "tiles3d")]
