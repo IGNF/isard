@@ -11,7 +11,7 @@ use glam::DVec2;
 pub(super) struct Built {
     /// The labels, as many as the anchors, boxes and styles all describe
     pub(super) labels: Vec<Label>,
-    /// Per label: offset, fill, halo, halo width, icon color (`gl::table_rows` rows of RGBA32F texels)
+    /// Per label: offset and height, fill, halo, halo width, icon color (`gl::table_rows` rows of RGBA32F texels)
     pub(super) table: Vec<f32>,
     /// The glyph and icon quads of these labels
     pub(super) quads: Vec<Quad>,
@@ -50,10 +50,11 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
                 direction: DVec2::new(f64::from(s[10]), f64::from(s[11])),
                 size: stops_of(&s[12..20]).unwrap_or([[0.0; 4], [1.0; 4]]),
                 icon_size: stops_of(&s[28..36]).unwrap_or([[0.0; 4], [1.0; 4]]),
+                height: f64::from(s[36]).max(0.0),
             }
         })
         .collect();
-    // Per label: offset, fill, halo, halo width, icon color
+    // Per label: offset and height, fill, halo, halo width, icon color
     let rows = gl::table_rows(n * TEXELS);
     let mut table = vec![0f32; rows * WIDTH * 4];
 
@@ -62,7 +63,7 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
         let s = &styles[i * LABEL_FLOATS..(i + 1) * LABEL_FLOATS];
         let t = i * TEXELS * 4;
 
-        table[t..t + 2].copy_from_slice(&[o.x, o.y]);
+        table[t..t + 3].copy_from_slice(&[o.x, o.y, s[36].max(0.0)]);
         table[t + 4..t + 12].copy_from_slice(&s[..8]);
         table[t + 12] = s[8];
         table[t + 16..t + 20].copy_from_slice(&s[24..28]);
@@ -119,6 +120,10 @@ mod tests {
         assert_eq!(label.icon_size, [[0.0, 10.0, 20.0, 30.0], [1.0, 1.0, 2.0, 2.0]]);
         // The icon color in the fifth texel of the label
         assert_eq!(&built.table[16..20], &[0.2, 0.4, 0.6, 0.5]);
+        // Its height over the ground beside its offset, and in the label
+        style[36] = 12.5;
+        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[]).table[2], 12.5);
+        assert!((build(&[0.5, 0.5], &[0.0; 4], &style, &[]).labels[0].height - 12.5).abs() < 1e-9);
         assert_eq!((built.quads[0].scale, built.quads[0].angle), (-2.0, 1.5));
         // Flags that are not a number, or negative: none
         style[9] = f32::NAN;

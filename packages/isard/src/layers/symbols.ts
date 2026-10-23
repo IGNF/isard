@@ -29,6 +29,8 @@ import { type Icons, layoutIcon } from './icons.ts';
 import { Layer } from './layers.ts';
 
 export interface SymbolStyle<P = Properties> extends Omit<FeatureLayerStyle<P>, 'ramp'> {
+  /** Metres over the ground the label stands at (default 0): on a floor of a building, over a roof */
+  height: Styled<number, P>;
   /** The text: a string (`\n` breaks lines) or runs with their own scale and font; empty: no label */
   text: Styled<string | TextPart[], P>;
   /** A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs) */
@@ -562,6 +564,7 @@ export class SymbolLayer<P = Properties> extends Layer {
           ...iconBox,
           ...iconColor,
           ...stops(iconScale),
+          Math.max(0, Number(evaluate(st.height, p, i)) || 0),
         );
         for (const q of quads) iconQuads.push(label, ...q);
         if (s) for (const q of s.quads) textQuads.push(label, ...q, 0);
@@ -628,6 +631,7 @@ export const symbolStyle = <P>(options: SymbolOptions<P>): SymbolStyle<P> => {
     maxZoom: 24,
     visible: true,
     filter: undefined,
+    height: 0,
     text: '',
     font: DEFAULT_FONT,
     size: 12,

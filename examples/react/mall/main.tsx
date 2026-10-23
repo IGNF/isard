@@ -1,30 +1,39 @@
 /**
- * Inside a shopping mall in React: Westfield Les 4 Temps at La Défense, its shops, corridors, walls and pillars as
- * OpenStreetMap maps them indoors, raised as geometry (`<Layer type="extrusions">`) over the city's vector map
- * (`<VectorGeometry>`), its shops named (`<Layer type="symbols">`). The floor shown is a state: the layers follow it
- * (their style and filter), the camera eases to the floors stacked and back. The features' style is the TypeScript
- * version's (`indoor.ts`).
+ * Inside a shopping mall in React: Westfield Les 4 Temps at La Défense, its five floors stacked as they stand, as
+ * OpenStreetMap maps them indoors: shops, walls, corridors, escalators and stairs, lifts and facilities raised as
+ * geometry (`<Layer type="extrusions">`) over the city's vector map (`<VectorGeometry>`), named at their floor
+ * (`<Layer type="symbols" height>`). What shows (the floors, the walls, the names) is a state the layers' filters
+ * follow. The features' style is the TypeScript version's (`indoor.ts`).
  */
 import { type FeatureCollection, OPENFREEMAP_STYLES, Popup, type StyleLayer } from 'isard';
 import { IsardMap, Layer, type LayerHandles, useMap, useMapEvent, VectorGeometry } from 'isard/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  CAMERAS,
+  CAMERA,
   CATEGORIES,
-  describeShop,
+  describe,
   FLOORS,
-  type Floor,
   type Indoor,
+  indoorBase,
   indoorColor,
-  indoorStyle,
+  indoorFilter,
+  indoorHeight,
+  isNamed,
+  nameFilter,
+  nameHeight,
+  nameText,
+  type Shown,
+  WAYS,
 } from '../../mall/indoor.ts';
 import { element } from '../../shared/page.ts';
 
 // Outside the components: the same functions at each render
 /** The city flat around the mall: its buildings would hide it */
 const flat = (l: StyleLayer) => l.type !== 'fill-extrusion';
-const name = (p: Indoor) => p.name ?? '';
+const nameSize = (p: Indoor) => (p.kind === 'room' ? 11 : 10);
+const nameColor = (p: Indoor) => (p.kind === 'room' ? '#2b2f38' : indoorColor(p));
+const LEGEND = [...Object.values(CATEGORIES).slice(0, 5), ...Object.values(WAYS)];
 
 /** The street names and places of the style, not its points of interest (the shops are the mall's) */
 const StreetNames = () => {
@@ -45,8 +54,8 @@ const StreetNames = () => {
   return null;
 };
 
-/** A click on a shop tells what it is */
-const ShopPopup = ({ layer }: { layer: LayerHandles<Indoor>['extrusions'] | undefined }) => {
+/** A click tells what is there: a shop, a way between floors, a facility */
+const Describe = ({ layer }: { layer: LayerHandles<Indoor>['extrusions'] | undefined }) => {
   const map = useMap();
   const [popup] = useState(() => new Popup());
 
@@ -59,48 +68,38 @@ const ShopPopup = ({ layer }: { layer: LayerHandles<Indoor>['extrusions'] | unde
   useMapEvent('click', ({ point, lonLat }) => {
     const hit = layer && map?.pickFeature(point, { layers: [layer] });
     const p = hit && layer?.featureAt(hit.index)?.properties;
+    const text = p && describe(p);
 
-    if (!map || !lonLat || (p?.kind !== 'room' && p?.kind !== 'partition')) {
+    if (!map || !lonLat || !text) {
       popup.remove();
 
       return;
     }
-    popup.setLonLat(lonLat).setText(describeShop(p)).addTo(map);
+    popup.setLonLat(lonLat).setText(text).addTo(map);
   });
-
-  return null;
-};
-
-/** The camera eased to the floors stacked, and back to a floor */
-const Camera = ({ stacked }: { stacked: boolean }) => {
-  const map = useMap();
-  const first = useRef(true);
-
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-
-      return;
-    }
-    map?.easeTo(stacked ? CAMERAS.all : CAMERAS.floor);
-  }, [map, stacked]);
 
   return null;
 };
 
 const App = () => {
   const [data, setData] = useState<FeatureCollection<Indoor>>();
-  const [floor, setFloor] = useState<Floor>(2);
+  const [shown, setShown] = useState<Shown>({ hidden: new Set(), walls: true, names: true });
   const [layer, setLayer] = useState<LayerHandles<Indoor>['extrusions']>();
-  const style = useMemo(() => indoorStyle(floor), [floor]);
+  const filter = useMemo(() => indoorFilter(shown), [shown]);
+  const namesFilter = useMemo(() => nameFilter(shown), [shown]);
   const named = useMemo(
-    () =>
-      data && {
-        type: 'FeatureCollection' as const,
-        features: data.features.filter((f) => f.properties.kind === 'room' && f.properties.name),
-      },
+    () => data && { type: 'FeatureCollection' as const, features: data.features.filter((f) => isNamed(f.properties)) },
     [data],
   );
+  /** A floor shown or hidden */
+  const flip = (floor: number) =>
+    setShown((s) => {
+      const hidden = new Set(s.hidden);
+
+      if (!hidden.delete(floor)) hidden.add(floor);
+
+      return { ...s, hidden };
+    });
 
   // The mall's features, fetched once
   useEffect(() => {
@@ -111,49 +110,76 @@ const App = () => {
 
   return (
     <>
-      <IsardMap id="map" {...CAMERAS.floor} basemap="none">
+      <IsardMap id="map" {...CAMERA} basemap="none">
         <VectorGeometry style={OPENFREEMAP_STYLES.positron} layers={flat} />
-        {data && <Layer type="extrusions" data={data} color={indoorColor} {...style} onLayer={setLayer} />}
+        {data && (
+          <Layer
+            type="extrusions"
+            data={data}
+            base={indoorBase}
+            height={indoorHeight}
+            color={indoorColor}
+            filter={filter}
+            onLayer={setLayer}
+          />
+        )}
         {named && (
           <Layer
             type="symbols"
             data={named}
-            text={name}
-            size={11}
-            color="#2b2f38"
+            text={nameText}
+            height={nameHeight}
+            size={nameSize}
+            color={nameColor}
             haloColor="#ffffff"
             haloWidth={1.5}
             maxWidth={7}
-            filter={style.filter}
-            visible={floor !== 'all'}
+            filter={namesFilter}
           />
         )}
         <StreetNames />
-        <ShopPopup layer={layer} />
-        <Camera stacked={floor === 'all'} />
+        <Describe layer={layer} />
       </IsardMap>
       <div className="panel">
         <h1>Inside a shopping mall</h1>
         <p>
-          Westfield Les 4 Temps at La Défense, inside: its shops, corridors, walls and pillars as OpenStreetMap maps
-          them, floor by floor, raised as geometry. Pick a floor, or see them all; click a shop.
+          Westfield Les 4 Temps at La Défense, its five floors stacked as they stand: the shops, their walls, the
+          corridors, the escalators and stairs between the floors, the lifts, the toilets and the entrances, as
+          OpenStreetMap maps them. Hide a floor, the walls or the names to look inside; click what you see.
         </p>
         <p className="floors">
-          {[...FLOORS, 'all' as const].map((f) => (
-            <button key={f} type="button" className={f === floor ? 'on' : ''} onClick={() => setFloor(f)}>
-              {f === 'all' ? 'All floors' : `Level ${f}`}
+          {FLOORS.map((floor) => (
+            <button
+              key={floor}
+              type="button"
+              className={shown.hidden.has(floor) ? '' : 'on'}
+              onClick={() => flip(floor)}
+            >
+              Level {floor}
             </button>
           ))}
+          <button
+            type="button"
+            className={shown.walls ? 'on' : ''}
+            onClick={() => setShown((s) => ({ ...s, walls: !s.walls }))}
+          >
+            Walls
+          </button>
+          <button
+            type="button"
+            className={shown.names ? 'on' : ''}
+            onClick={() => setShown((s) => ({ ...s, names: !s.names }))}
+          >
+            Names
+          </button>
         </p>
         <p className="legend">
-          {Object.values(CATEGORIES)
-            .slice(0, 5)
-            .map(([label, color]) => (
-              <span key={label}>
-                <i style={{ background: color }} />
-                {label}
-              </span>
-            ))}
+          {LEGEND.map(([label, color]) => (
+            <span key={label}>
+              <i style={{ background: color }} />
+              {label}
+            </span>
+          ))}
         </p>
         <p className="credit">Indoor data © OpenStreetMap contributors (ODbL)</p>
       </div>

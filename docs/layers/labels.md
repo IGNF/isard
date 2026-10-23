@@ -14,6 +14,7 @@ map.addSymbols({
   maxWidth: 10,                          // ems, then the text wraps
   placement: 'point',                    // or 'line': along the line, kept upright
   overlap: false,                        // true: always shown, hiding nothing
+  height: 0,                             // metres over the ground: on a building's floor or roof
 });
 ```
 
@@ -27,7 +28,8 @@ text: (p) => [{ text: p.name }, { text: '\nno data', scale: 0.85, font: 'Noto Sa
 
 Labels are placed at every frame, every symbol layer sharing one collision grid from the top layer down, in data
 order within a layer: a label shows only where no label placed before it does. Far labels of a tilted view are
-smaller (MapLibre's perspective ratio).
+smaller (MapLibre's perspective ratio). A label stands on the ground (the relief under it), or `height` metres over it:
+the names of the shops of a mall on their floor, as in [Inside a shopping mall](../examples/mall).
 
 ## Icons
 

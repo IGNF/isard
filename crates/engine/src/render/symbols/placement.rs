@@ -220,7 +220,8 @@ impl SymbolLayer {
             let altitude = frame
                 .relief
                 .and_then(|(source, e)| source.altitude(label.merc).map(|h| h * f64::from(e)))
-                .unwrap_or(0.0);
+                .unwrap_or(0.0)
+                + label.height;
             let Some((at, distance)) = screen_point(frame, label.merc, altitude) else {
                 continue;
             };
@@ -390,6 +391,7 @@ mod tests {
             direction: DVec2::X,
             size: [[0.0; 4], [1.0; 4]],
             icon_size: [[0.0; 4], [1.0; 4]],
+            height: 0.0,
         };
         let at = DVec2::new(100.0, 100.0);
         let mut boxes = Vec::new();

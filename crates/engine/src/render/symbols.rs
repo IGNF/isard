@@ -42,8 +42,9 @@ use wasm_bindgen::prelude::*;
 pub const QUAD_FLOATS: usize = 11;
 /// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
 /// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
-/// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops
-pub const LABEL_FLOATS: usize = 36;
+/// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,
+/// its height over the ground (metres: a label on a building's floor or roof)
+pub const LABEL_FLOATS: usize = 37;
 const LABELS_UNIT: u32 = unit::OWN[0];
 const VISIBLE_UNIT: u32 = unit::OWN[1];
 const ATLAS_UNIT: u32 = unit::OWN[2];
@@ -103,6 +104,8 @@ struct Label {
     /// Scales of its text and its icon as zoom stops
     size: [[f32; 4]; 2],
     icon_size: [[f32; 4]; 2],
+    /// Metres over the ground
+    height: f64,
 }
 
 /// Layer-wide style
