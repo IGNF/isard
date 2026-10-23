@@ -37,12 +37,14 @@ void main() {
   if ((bits & (icon ? 2u : 1u)) == 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float scale = icon ? state.w : state.z;
   uint row = a_label * 5u;
-  vec2 offset = texelFetch(u_labels, table_texel(row), 0).xy;
+  // Its offset from the origin, and its height over the ground
+  vec3 head = texelFetch(u_labels, table_texel(row), 0).xyz;
+  vec2 offset = head.xy;
   v_fill = texelFetch(u_labels, table_texel(row + (icon ? 4u : 1u)), 0);
   v_halo = texelFetch(u_labels, table_texel(row + 2u), 0);
   float halo_width = texelFetch(u_labels, table_texel(row + 3u), 0).x;
   vec2 merc = u_origin + offset;
-  vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc)), 1.0);
+  vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
   c.z -= u_depth_bias;
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 q = (a_rect.xy + corner * a_rect.zw) * scale;

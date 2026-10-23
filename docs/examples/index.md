@@ -54,7 +54,7 @@ as geometry, trees, the sun's shadows, the night.
 |---|---|
 | [A 3D vector map](./vector-3d) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
 | [Paris by night](./vector-night) | the 3D vector map once the sun has set: lit windows, glowing streets |
-| [Inside a shopping mall](./mall) | Les 4 Temps at La Défense floor by floor, its shops raised from OpenStreetMap's indoor data |
+| [Inside a shopping mall](./mall) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 | [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
 
 ## Analysis and comparison

@@ -82,7 +82,7 @@ const point = (text: string, lon: number, icon?: string): Feature<P> => ({
 
 /** Floats per quad and per label style */
 const QUAD = 11;
-const LABEL = 36;
+const LABEL = 37;
 /** An image of `w` × `h` pixels */
 const image = (w: number, h: number) => ({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
 
@@ -197,6 +197,8 @@ describe('icons', () => {
     expect([...styles.slice(28, 36)]).toEqual([10, 14, 14, 14, 0.5, 1, 1, 1]);
     // Its color: opaque black by default
     expect([...styles.slice(24, 28)]).toEqual([0, 0, 0, 1]);
+    // On the ground by default
+    expect(styles[36]).toBe(0);
     // The text box of the icon alone is empty
     expect([...boxes.slice(4, 8)]).toEqual([0, 0, 0, 0]);
 

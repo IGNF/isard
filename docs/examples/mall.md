@@ -1,17 +1,18 @@
 # Inside a shopping mall
 
-Westfield Les 4 Temps at La Défense, inside: its shops, corridors, walls and pillars as OpenStreetMap maps them
-indoors (`indoor=*`, a `level` each), raised as geometry with `addExtrusions` over the city's vector map. One floor at
-a time, each shop's floor colored by what it sells, its walls along its outline and its name over it (`addSymbols`),
-or all five floors stacked apart; a click on a shop tells what it is. The floor shown changes the layers' style
-(`setStyle`: where each feature stands and how high it rises) and filter (`setFilter`), and the camera eases to the
-stack.
+Westfield Les 4 Temps at La Défense, its five floors stacked as they stand, as OpenStreetMap maps them indoors
+(`indoor=*`, a `level` each): the shops colored by what they sell and their walls, the corridors, the escalators and
+stairs climbing from floor to floor, the lifts through the floors, the toilets, the information desks and the
+entrances, raised as geometry with `addExtrusions` over the city's vector map, and named at their floor with
+`addSymbols` and its `height`. Each floor, the walls and the names can be hidden to look inside (`setFilter`); a click
+tells what is there.
 
 The data, `les-4-temps.geojson` next to the example, comes from OpenStreetMap (© OpenStreetMap contributors, ODbL):
 the shopping floors (levels -2 to 2), each floor's plate drawn around its shops and corridors, each shop's walls a
-band along its outline. The features' style is in `indoor.ts`, shared by the two versions.
+band along its outline, each escalator and staircase cut into steps between its two floors. The features' style is in
+`indoor.ts`, shared by the two versions.
 
-<LiveExample slug="mall" react height="560px" />
+<LiveExample slug="mall" react height="600px" />
 
 ::: code-group
 

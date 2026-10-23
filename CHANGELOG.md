@@ -3,6 +3,19 @@
 Every notable change of `isard` (published as `@ign-junn/isard` up to 0.1.1). The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Added
+
+- Labels over the ground: `addSymbols({ height })` (and `<Layer type="symbols" height>`), metres over the ground (the
+  relief under them), on a building's floor or roof; placed and drawn there.
+
+### Changed
+
+- Inside a shopping mall: its five floors stacked as they stand rather than one at a time, each floor, the walls and the
+  names hidden on demand; its escalators and stairs climbing between floors, its lifts, toilets, information desks and
+  entrances from OpenStreetMap; the shops' names at their floor.
+
 ## [1.3.0] - 2026-10-23
 
 ### Added
