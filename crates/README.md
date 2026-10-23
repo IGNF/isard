@@ -1,0 +1,65 @@
+# The Rust crates
+
+isard's core is a Rust workspace (`Cargo.toml` at the root) compiled to WebAssembly. The TypeScript package
+(`packages/isard`) loads the modules it builds and drives them; the [architecture](../docs/architecture.md) shows how
+the two sides work together.
+
+| Crate | Package | What it holds | WebGL, browser |
+|---|---|---|---|
+| [`geo`](geo/) | `isard-geo` | camera and projections, bodies and geoid, tile selection, label placement, polygons and lines made ready for the GPU | no |
+| [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb | no |
+| [`pointcloud`](pointcloud/) | `isard-pointcloud` | COPC point clouds: header, octree hierarchy, traversal, LAZ chunks | no |
+| [`engine`](engine/) | `isard` | the engine exported to JavaScript: the ground, the layers, the passes, picking | yes |
+| [`tess`](tess/) | `isard-tess` | the tessellation module run by the basemap workers | no |
+
+- `engine` → `geo`; with its `tiles3d` feature (on by default) → `tiles3d`, `pointcloud`
+- `tiles3d`, `pointcloud`, `tess` → `geo`
+
+Nothing depends on `engine`.
+
+## The four modules
+
+`bun run build` (`scripts/build.ts`) compiles the crates to four WebAssembly modules, each loaded only when needed:
+
+| Module | Built from | Loaded |
+|---|---|---|
+| `isard_core_bg.wasm` | `engine` without its `tiles3d` feature | first, by every map |
+| `isard_bg.wasm` | `engine` with `tiles3d` | when a 3D Tiles layer, a model, a point cloud or panoramas are added |
+| `isard_points_bg.wasm` | `pointcloud` with `module` | by the decoding workers, with the first point cloud |
+| `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
+
+Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
+
+## Where to start
+
+- **A new layer drawn over the ground**: `engine/src/render/` (one module per layer, implementing `layer::Layer`),
+  its pure geometry in `geo` if it needs no WebGL (as `geo::shapes` for fills, `geo::pieces` for lines).
+- **The camera, a projection, the tiles in view**: `geo/src/camera.rs`, `geo/src/tiles.rs`.
+- **A 3D Tiles format or extension**: `tiles3d/src/decode/` (content), `tiles3d/src/tileset/` (the tree).
+- **Something the workers should do instead of the main thread**: write it in `geo` (or `pointcloud`), call it from
+  the engine and from a small module of its own, as `tess` does for the vector tiles.
+
+## Rules the crates follow
+
+- What needs neither WebGL nor the browser goes into `geo`, `tiles3d` or `pointcloud`, without I/O: tested natively,
+  fast to iterate on. `engine` keeps its WebGL and browser calls apart from its logic (`cfg(target_arch = "wasm32")`
+  in `render::gl`), so that it is tested natively too.
+- Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,
+  never a panic (the decoders are fuzzed, see `fuzz/`).
+- f64 on the CPU, f32 relative to the camera on the GPU: centimetres at any zoom.
+- Every `unsafe` block (WebGL calls) says why it is sound in a `// SAFETY:` comment.
+
+## Commands
+
+```sh
+cargo test                                   # every crate, natively
+cargo test -p isard-geo                      # one crate
+cargo test -p isard --no-default-features    # the engine without 3D Tiles
+cargo bench -p isard-geo                     # benchmarks: geo, tiles3d, engine (raster)
+cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
+bun run build                                # the four modules, their bindings, the package
+```
+
+The toolchain is pinned by `rust-toolchain.toml` (rustup installs it with the `wasm32-unknown-unknown` target);
+`wasm-bindgen-cli` must be the version of the `wasm-bindgen` crate in `Cargo.lock`. See
+[Develop and release](../docs/guide/develop.md).

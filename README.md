@@ -138,13 +138,14 @@ bun run docs:dev   # the documentation, with the examples live
 ```
 
 The root holds two workspaces side by side: Rust (`Cargo.toml`) and TypeScript (`package.json`), and `bun run build`
-drives both.
+drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them.
 
 ```
 crates/geo/        camera, projections, geodesy and geoid, tile selection, label placement, polygons   tested natively
 crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
 crates/pointcloud/ COPC point clouds: header, octree hierarchy, traversal, LAZ chunks                    tested natively
 crates/engine/     the WebAssembly core: the engine, the ground, the layers, picking
+crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers
 apps/              the demo, the viewer (local files, a bridge for other apps) and the benchmark
 examples/          one page per example
