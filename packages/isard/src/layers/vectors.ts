@@ -7,7 +7,7 @@
 
 import type { LayerHost } from '../types.ts';
 import type { Engine } from '../wasm/isard.js';
-import type { TileMesh, TileVectors } from '../workers/basemap.worker.ts';
+import type { TileVectors } from '../workers/basemap.worker.ts';
 import { type Feature, FLOATS } from './features.ts';
 import { Layer } from './layers.ts';
 
@@ -31,8 +31,8 @@ export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; 
 interface Tile {
   /** Its number in the engine: tiles are numbered for picking in this order */
   key: number;
-  /** Its geometry and styles, kept to give it again to an engine made anew (its mesh is not: sent once) */
-  vectors: Omit<TileVectors, 'mesh'>;
+  /** What picking needs (its geometry and styles are the engine's only: an engine made anew asks the tiles again) */
+  vectors: Pick<TileVectors, 'properties' | 'sublayer'>;
 }
 
 export class VectorLayer extends Layer {
@@ -45,6 +45,8 @@ export class VectorLayer extends Layer {
   styled: Promise<void> = Promise.resolve();
   /** @internal Changes a property of a style layer drawn (set by its `VectorTiles`) */
   restyle: ((layer: string, group: 'paint' | 'layout', name: string, value: unknown) => void) | undefined;
+  /** @internal Asks the workers for the tiles in view again (set by its `VectorTiles`): an engine made anew has none */
+  recut: (() => void) | undefined;
 
   /** @internal */
   constructor(map: LayerHost) {
@@ -77,11 +79,10 @@ export class VectorLayer extends Layer {
   /** @internal Adds or replaces a tile, cut by the workers (and made ready for the GPU there, with its mesh) */
   setTile(tile: string, vectors: TileVectors): void {
     const key = this.tiles.get(tile)?.key ?? this.nextKey++;
-    const { mesh, ...kept } = vectors;
-    const t = { key, vectors: kept };
+    const { properties, sublayer } = vectors;
 
-    this.tiles.set(tile, t);
-    this.sendTile(this.map.engine, this.id, t, mesh);
+    this.tiles.set(tile, { key, vectors: { properties, sublayer } });
+    this.sendTile(this.map.engine, this.id, key, vectors);
     this.map.requestRender();
   }
 
@@ -90,7 +91,6 @@ export class VectorLayer extends Layer {
     const t = this.tiles.get(tile);
 
     if (!t || styles.length !== t.vectors.properties.length * FLOATS) return;
-    t.vectors = { ...t.vectors, styles };
     this.map.engine.setFeatureStyle(this.id, styles, t.key);
     this.map.requestRender();
   }
@@ -160,13 +160,13 @@ export class VectorLayer extends Layer {
   }
 
   /** A tile to the engine: its mesh uploaded as it is, or without one its geometry, which the engine makes ready */
-  private sendTile(engine: Engine, id: number, tile: Tile, mesh?: TileMesh): void {
-    const { fills, lines, styles, properties } = tile.vectors;
+  private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): void {
+    const { fills, lines, styles, properties, mesh } = vectors;
 
     if (mesh) {
       engine.setVectorTileMesh(
         id,
-        tile.key,
+        key,
         fills.points,
         fills.ringStart,
         fills.polygonStart,
@@ -182,13 +182,13 @@ export class VectorLayer extends Layer {
         mesh.bounds,
         properties.length,
       );
-      engine.setFeatureStyle(id, styles, tile.key);
+      engine.setFeatureStyle(id, styles, key);
 
       return;
     }
     engine.setVectorTile(
       id,
-      tile.key,
+      key,
       fills.points,
       fills.ringStart,
       fills.polygonStart,
@@ -200,7 +200,7 @@ export class VectorLayer extends Layer {
       lines.lineStart,
       properties.length,
     );
-    engine.setFeatureStyle(id, styles, tile.key);
+    engine.setFeatureStyle(id, styles, key);
   }
 
   /** @internal */
@@ -208,9 +208,10 @@ export class VectorLayer extends Layer {
     const id = engine.addVectorTiles();
 
     this.sendSublayers(engine, id);
-    this.tiles.forEach((tile) => {
-      this.sendTile(engine, id, tile);
-    });
+    // An engine made anew (after a context loss, or the one with 3D Tiles): its tiles cut again by the workers, once
+    // the layer has its id there. Keeping their geometry here would double the memory they take
+    this.tiles.clear();
+    queueMicrotask(() => this.recut?.());
 
     return id;
   }

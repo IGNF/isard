@@ -222,7 +222,7 @@ describe('vectors', () => {
       state.listeners.get('move')?.();
     };
 
-    return { tiles, vector, flush, worker, asked, answer, calls, move, moving };
+    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine };
   };
 
   test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
@@ -363,15 +363,49 @@ describe('vectors', () => {
     expect(sent?.[10]).toBe(true);
     expect(sent?.[15]).toBe(2);
     expect(calls.some(([n]) => n === 'setVectorTile')).toBe(false);
-    // The mesh is the engine's now: not kept with the tile
+    // The geometry is the engine's now: only what picking needs kept with the tile
     expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });
     expect(
-      JSON.stringify(
-        Object.keys(
-          (vector as unknown as { tiles: Map<string, { vectors: object }> }).tiles.get('2/1/1')?.vectors ?? {},
-        ),
-      ),
-    ).not.toContain('mesh');
+      Object.keys((vector as unknown as { tiles: Map<string, { vectors: object }> }).tiles.get('2/1/1')?.vectors ?? {}),
+    ).toEqual(['properties', 'sublayer']);
+    tiles.destroy();
+  });
+
+  test('an engine made anew: the tiles cut again by the workers, none sent from a copy', async () => {
+    const { tiles, vector, flush, asked, answer, calls, engine } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+
+    const sent = calls.filter(([n]) => n === 'setVectorTile').length;
+
+    // After a context loss: the layer created again, its tiles asked for again
+    vector.attach(engine as never);
+    await flush();
+    expect(vector.tileKeys).toEqual([]);
+    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent);
+    expect(
+      asked()
+        .slice(2)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
+
+    const [c, d] = asked().slice(2);
+
+    answer(c?.id ?? 0, { vectors: cut(1) });
+    answer(d?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent + 2);
     tiles.destroy();
   });
 

@@ -892,6 +892,13 @@ export class VectorTiles {
         })
         .catch(() => undefined);
     };
+    vector.recut = () => {
+      held.forEach((controller) => {
+        controller.abort();
+      });
+      held.clear();
+      refresh();
+    };
     vector.styled = state.renderer.then(({ layers: list }) => {
       if (!this.destroyed) vector.setSublayers(sublayers(state.own ?? list));
     });
