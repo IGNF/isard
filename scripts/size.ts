@@ -25,8 +25,9 @@ const BUDGETS = {
   // panoramas are in the engine with 3D Tiles only); 246 until the camera settling on a mesh without relief (the
   // lowest surface around the center, a block of pixels read at once), about 0.4 KB; 247 until the vector tiles drawn
   // as geometry (their tiles of fills and lines on the relief, the style layers in order, their picking, their prisms
-  // held to the ground's range over each tile), about 15 KB
-  'isard_core_bg.wasm': 263,
+  // held to the ground's range over each tile), about 15 KB; 263 until their buildings (the style's fill-extrusion
+  // layers raised into blocks in the tiles), about 3.4 KB
+  'isard_core_bg.wasm': 267,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -36,13 +37,14 @@ const BUDGETS = {
   // cloud module below, not in the engines (the core engine does not change); 404 until the picking of 3D Tiles
   // features and their properties (EXT_mesh_features, EXT_structural_metadata, b3dm batch tables), about 12 KB;
   // 416 until the panoramas (their images projected onto the scene, a backdrop sphere), about 3.5 KB; 420 until the
-  // vector tiles drawn as geometry, about 14.5 KB
-  'isard_bg.wasm': 435,
+  // vector tiles drawn as geometry, about 14.5 KB; 435 until their buildings, about 3.4 KB
+  'isard_bg.wasm': 439,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
-  'isard_tess_bg.wasm': 36,
+  // 36 until the buildings extruded there too (earcut's roofs, the walls), about 2.5 KB
+  'isard_tess_bg.wasm': 37,
   /** The package's modules (dist/*.js but the workers), all together */
   // 61 until the equirectangular grid (the Moon), about 2 KB; 64 until the OpenFreeMap basemaps, the Terrarium decoding
   // of the worldwide relief, the credits by source, the glyphs of a style and the Géoplateforme helpers, about 5.5 KB;

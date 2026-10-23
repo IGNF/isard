@@ -1278,6 +1278,16 @@
     "status": 200,
     "type": "application/x-protobuf"
   },
+  "c9d159d02a6d5d749642": {
+    "url": "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/256-511.pbf",
+    "status": 200,
+    "type": "application/x-protobuf"
+  },
+  "4f6e63e0f204577365a6": {
+    "url": "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Italic/8192-8447.pbf",
+    "status": 200,
+    "type": "application/x-protobuf"
+  },
   "af1df9fc87b3afe0e006": {
     "url": "https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf",
     "status": 200,
@@ -1292,6 +1302,11 @@
     "url": "https://tiles.openfreemap.org/planet",
     "status": 200,
     "type": "application/json"
+  },
+  "b34f7c4a78147a762ab0": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/10/518/351.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
   },
   "be2b0fcb50c5dd50587b": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/10/518/352.pbf",
@@ -1445,6 +1460,26 @@
   },
   "5a18032a0c12456df357": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4160/2972.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "ce16009c7201aa9fee39": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8298/5635.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "b2d19b54710781f19f62": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8298/5636.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "ad798d7fb6d4cf9ab356": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8299/5635.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "6c848718d087462ce016": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8299/5636.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },

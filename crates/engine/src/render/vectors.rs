@@ -1,26 +1,29 @@
-//! Vector tiles drawn as geometry: the fills and lines of a vector style's tiles, tessellated and drawn on the globe
-//! and the relief as the fill and line layers draw theirs, sharp at any zoom and pitch, restyled without building the
-//! tiles again, picked by feature.
+//! Vector tiles drawn as geometry: the fills, lines and buildings of a vector style's tiles, tessellated and drawn on
+//! the globe and the relief as the fill, line and extrusion layers draw theirs, sharp at any zoom and pitch, restyled
+//! without building the tiles again, picked by feature.
 //!
-//! One layer holds the style layers drawn (its sublayers: fill or line, their zoom range, visibility and dashes) and
-//! the tiles (batches by key), each with the geometry of every sublayer, one after the other, and one feature table:
-//! a feature is a feature of the tile in one style layer (its color and width, given by the page as for a line layer).
-//! The two programs are shared by every tile. A frame draws sublayer after sublayer, each over every tile in view, so
+//! One layer holds the style layers drawn (its sublayers: fill, line or extrusion, their zoom range, visibility and
+//! dashes) and the tiles (batches by key), each with the geometry of every sublayer, one after the other, and one
+//! feature table: a feature is a feature of the tile in one style layer (its color, and its width or its height and
+//! base height, given by the page as for an extrusion layer). The three programs are shared by every tile. A frame draws sublayer after sublayer, each over every tile in view, so
 //! that the style's order holds across the tiles: the stencil of a translucent line or of a fill in relief (a shadow
 //! volume, see `features::fills`) spans the whole sublayer.
 //!
-//! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. Lines are picked on the
-//! GPU, fills on the CPU (the ground position under the cursor tested against the polygons), the features of the tiles
+//! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. Lines and buildings are
+//! picked on the GPU, fills on the CPU (the ground position under the cursor tested against the polygons), the features of the tiles
 //! numbered one after the other in key order.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::Drape;
+use crate::render::drape::{self, Drape, DrapeUniforms};
+use crate::render::extrusions;
 use crate::render::features::fills::{self, Pick};
 use crate::render::features::lines;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
-use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS};
+use crate::render::overlay::{
+    self, ANCHOR, Anchor, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS,
+};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::shapes::{self, OwnedPolygons, Polygons};
 use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
@@ -37,12 +40,14 @@ pub enum Kind {
     Fill,
     /// Polylines (a style's `line` layers)
     Line,
+    /// Polygons raised into blocks (a style's `fill-extrusion` layers): their height and base height are the features'
+    Extrusion,
 }
 
 /// A style layer drawn: what it draws, its dashes (lines), its zoom range and visibility
 #[derive(Clone, Copy, Debug)]
 pub struct Sublayer {
-    /// Fill or line
+    /// Fill, line or extrusion
     pub kind: Kind,
     /// Dash, gap, dash, gap (line widths); 0: solid
     pub dash: [f32; 4],
@@ -67,6 +72,12 @@ pub struct ReadyTile<'a> {
     pub line_table: &'a [f32],
     /// Per sublayer: its pieces (first, end)
     pub line_ranges: Vec<(u32, u32)>,
+    /// Blocks of the raised sublayers (`shapes::Block`), as bytes
+    pub blocks: &'a [u8],
+    /// Their triangles
+    pub block_indices: &'a [u32],
+    /// Per sublayer: its blocks' triangles (first, end)
+    pub block_ranges: Vec<(u32, u32)>,
     /// Lower corner of the tile's points
     pub min: DVec2,
     /// Upper corner
@@ -74,7 +85,7 @@ pub struct ReadyTile<'a> {
 }
 
 /// A tile: its feature table, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
-/// of each sublayer), their GL objects
+/// of each sublayer), its blocks (triangles of each raised sublayer), their GL objects
 struct Tile {
     features: Features,
     origin: DVec2,
@@ -96,13 +107,20 @@ struct Tile {
     line_table: glow::Texture,
     /// Per sublayer: its pieces
     line_ranges: Vec<(u32, u32)>,
+    block_vao: glow::VertexArray,
+    block_vertices: glow::Buffer,
+    block_indices: glow::Buffer,
+    /// Per sublayer: its blocks' triangles
+    block_ranges: Vec<(u32, u32)>,
+    /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
+    raised: Vec<u8>,
     drape: Drape,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
     ground: Option<(u64, (f32, f32))>,
     /// Bottom and top of its prisms in relief (metres, exaggerated)
     heights: (f64, f64),
-    /// In view in the last frame: its fills, its lines
-    shown: (bool, bool),
+    /// In view in the last frame: its fills, its lines, its blocks
+    shown: (bool, bool, bool),
 }
 
 impl Tile {
@@ -115,6 +133,9 @@ impl Tile {
             gl.delete_vertex_array(self.line_vao);
             gl.delete_buffer(self.line_buffer);
             gl.delete_texture(self.line_table);
+            gl.delete_vertex_array(self.block_vao);
+            gl.delete_buffer(self.block_vertices);
+            gl.delete_buffer(self.block_indices);
         }
         self.features.delete(gl);
         self.drape.delete(gl);
@@ -137,7 +158,7 @@ impl Tile {
     fn build_prisms(&mut self, gl: &glow::Context) {
         let polygons = self.polygons.as_polygons();
         let (vertices, indices, ranges) =
-            vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, true);
+            vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, &self.raised, true);
 
         self.upload_fills(gl, bytes(&vertices), &indices);
         self.fill_ranges = ranges;
@@ -206,11 +227,25 @@ struct LineProgram {
     features: FeatureUniforms,
 }
 
-/// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), the two programs
+/// The block program (an extrusion layer's) and its uniforms
+struct BlockProgram {
+    program: glow::Program,
+    uniforms: [Option<glow::UniformLocation>; 7],
+    anchor: Anchor,
+    projection: Projection,
+    drape: DrapeUniforms,
+    features: FeatureUniforms,
+}
+
+/// The features' styles of every tile: a color, then a line's width or a block's height and base height
+const LAYOUT: Layout = Layout::EXTRUSION;
+
+/// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), the three programs
 /// they share
 pub struct VectorLayer {
     fill: FillProgram,
     line: LineProgram,
+    block: BlockProgram,
     sublayers: Vec<Sublayer>,
     tiles: BTreeMap<u32, Tile>,
 }
@@ -220,19 +255,32 @@ impl VectorLayer {
     pub fn new(gl: &glow::Context) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let layout = Layout::LINE.glsl();
+        let layout = LAYOUT.glsl();
         let fill_program = objects.program(
             &gl::vertex_shader(&[gl::PROJECT, &layout, fills::VERTEX]),
             &gl::fragment_shader(&[fills::FRAGMENT]),
         )?;
         let overlay = Overlay::new(&mut objects, gl, &[LINE, &layout, lines::VERTEX], &[lines::FRAGMENT])?;
         let line_program = overlay.program;
+        let block_program = objects.program(
+            &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, &layout, extrusions::VERTEX]),
+            &gl::fragment_shader(&[extrusions::FRAGMENT]),
+        )?;
 
         objects.keep();
 
         let line_uniforms = gl::uniforms(gl, line_program, lines::UNIFORMS);
+        let block_uniforms = gl::uniforms(gl, block_program, extrusions::UNIFORMS);
 
         gl::sampler_units(gl, line_program, &[(line_uniforms[1].as_ref(), lines::LINES_UNIT)]);
+        gl::sampler_units(
+            gl,
+            block_program,
+            &[
+                (block_uniforms[2].as_ref(), extrusions::ANCHORS_UNIT),
+                (block_uniforms[3].as_ref(), extrusions::NETWORK_UNIT),
+            ],
+        );
 
         Ok(Self {
             fill: FillProgram {
@@ -246,6 +294,14 @@ impl VectorLayer {
                 uniforms: line_uniforms,
                 features: FeatureUniforms::new(gl, line_program),
             },
+            block: BlockProgram {
+                program: block_program,
+                uniforms: block_uniforms,
+                anchor: Anchor::new(gl, block_program),
+                projection: Projection::new(gl, block_program),
+                drape: DrapeUniforms::new(gl, block_program),
+                features: FeatureUniforms::new(gl, block_program),
+            },
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
         })
@@ -254,6 +310,14 @@ impl VectorLayer {
     /// The style layers drawn, in order
     pub fn set_sublayers(&mut self, sublayers: Vec<Sublayer>) {
         self.sublayers = sublayers;
+    }
+
+    /// Per sublayer, whether it is raised (its polygons extruded into blocks)
+    pub fn raised(&self) -> Vec<u8> {
+        self.sublayers
+            .iter()
+            .map(|s| u8::from(s.kind == Kind::Extrusion))
+            .collect()
     }
 
     /// Adds or replaces the tile `key` from its geometry alone, `feature_count` features (black until styled): made
@@ -275,6 +339,9 @@ impl VectorLayer {
             pieces: bytes(&mesh.pieces),
             line_table: &mesh.line_table,
             line_ranges: mesh.line_ranges.clone(),
+            blocks: bytes(&mesh.blocks),
+            block_indices: &mesh.block_indices,
+            block_ranges: mesh.block_ranges.clone(),
             min: mesh.min,
             max: mesh.max,
         };
@@ -298,8 +365,9 @@ impl VectorLayer {
     ) -> Result<(), String> {
         if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
             || !ready.pieces.len().is_multiple_of(size_of::<pieces::Piece>())
+            || !ready.blocks.len().is_multiple_of(size_of::<shapes::Block>())
         {
-            return Err("vector tiles: vertices or pieces cut short".into());
+            return Err("vector tiles: vertices, pieces or blocks cut short".into());
         }
 
         let others: usize = self
@@ -324,6 +392,8 @@ impl VectorLayer {
             .map(|&[top, rest]| [clamp(top, index_count), clamp(rest, index_count)])
             .collect();
         let line_ranges = ready.line_ranges.iter().map(|&r| clamp(r, piece_count)).collect();
+        let block_count = ready.block_indices.len() as u32;
+        let block_ranges = ready.block_ranges.iter().map(|&r| clamp(r, block_count)).collect();
         let (min, max) = (ready.min, ready.max);
 
         // Everything created is deleted again if a step fails
@@ -334,7 +404,10 @@ impl VectorLayer {
         let line_vao = objects.vertex_array()?;
         let line_buffer = objects.buffer()?;
         let line_table = objects.adopt_texture(features_mod::index_texture(gl, ready.line_table)?);
-        let features = Features::new(gl, feature_count, Layout::LINE)?;
+        let block_vao = objects.vertex_array()?;
+        let block_vertices = objects.buffer()?;
+        let block_indices = objects.buffer()?;
+        let features = Features::new(gl, feature_count, LAYOUT)?;
 
         objects.keep();
 
@@ -353,6 +426,13 @@ impl VectorLayer {
             }
             gl.bind_vertex_array(None);
         }
+        extrusions::upload_block_bytes(
+            gl,
+            block_vao,
+            (block_vertices, block_indices),
+            ready.blocks,
+            ready.block_indices,
+        );
 
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let size = (max - min).max_element();
@@ -378,10 +458,15 @@ impl VectorLayer {
             line_buffer,
             line_table,
             line_ranges,
+            block_vao,
+            block_vertices,
+            block_indices,
+            block_ranges,
+            raised: self.raised(),
             drape: Drape::new(),
             ground: None,
             heights: (0.0, 0.0),
-            shown: (false, false),
+            shown: (false, false, false),
         };
 
         tile.upload_fills(gl, ready.vertices, ready.indices);
@@ -424,6 +509,11 @@ impl VectorLayer {
             (bottom * e, top * e)
         });
         let heights = overlay::heights(view, relief);
+        // The blocks stand on the relief, up to `MAX_HEIGHT` above it
+        let raised = (
+            heights.0,
+            heights.1 + extrusions::MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
+        );
 
         for tile in self.tiles.values_mut() {
             if volume && !tile.prism {
@@ -453,10 +543,12 @@ impl VectorLayer {
             let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
             let shift = overlay::shift(tile.origin, view);
             let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
+            let blocks = tile.block_ranges.iter().any(|r| r.1 > r.0)
+                && !pieces::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
 
-            tile.shown = (fills, lines);
+            tile.shown = (fills, lines, blocks);
             if let Some((source, _)) = relief
-                && lines
+                && (lines || blocks)
             {
                 let pad = DVec2::splat(1e-6);
                 let max = tile.grid.min + DVec2::splat(tile.grid.size);
@@ -605,6 +697,89 @@ impl VectorLayer {
     }
 }
 
+impl VectorLayer {
+    /// Draws the blocks of sublayer `s` over every tile in view (depth tested and written); `pick`: the picking pass,
+    /// with this layer number
+    fn draw_blocks(&self, frame: &Frame, s: usize, style: &LayerStyle, pick: Option<u8>) {
+        let &Frame {
+            gl,
+            camera,
+            view,
+            pixel_ratio,
+            relief,
+            ..
+        } = frame;
+        let block = &self.block;
+        let [pick_base, linked, _, _, linked_max, layer, pick_u] = &block.uniforms;
+        let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
+
+        // SAFETY: uniforms on the program in use
+        unsafe {
+            gl.use_program(Some(block.program));
+            block.anchor.set_view(gl, view, viewport, false, 0.0);
+            gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
+            gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
+            gl.uniform_1_i32(linked.as_ref(), 0);
+            gl.uniform_1_f32(linked_max.as_ref(), 0.0);
+            block.projection.set(gl, view);
+        }
+        Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);
+
+        let mut base = 0u32;
+
+        for tile in self.tiles.values() {
+            let first = base;
+
+            // Tiles out of view are skipped (their features still count for the picking ids)
+            base = base.wrapping_add(tile.features.count as u32);
+
+            let Some((start, end)) = tile.block_ranges.get(s).copied().filter(|r| tile.shown.2 && r.1 > r.0) else {
+                continue;
+            };
+
+            block.anchor.set_origin(gl, view, tile.origin);
+            tile.drape.bind(gl, &block.drape, relief);
+            // Leaves the first unit active: the values and the ramp bound too (the shader reads them, uncolored)
+            tile.features.bind_textures(gl, true);
+            // SAFETY: draw with objects owned by this layer and its tile
+            unsafe {
+                gl.uniform_1_u32(pick_base.as_ref(), first);
+                gl.bind_vertex_array(Some(tile.block_vao));
+                gl.draw_elements(
+                    glow::TRIANGLES,
+                    (end - start) as i32,
+                    glow::UNSIGNED_INT,
+                    start as i32 * 4,
+                );
+            }
+        }
+        // SAFETY: state set back on the live context
+        unsafe { gl.bind_vertex_array(None) };
+    }
+
+    /// Draws a raised sublayer: its blocks hide one another and what is drawn after them; translucent, the depth first,
+    /// so that each pixel shows its nearest face only
+    fn draw_raised(&self, frame: &Frame, s: usize, style: &LayerStyle) {
+        let gl = frame.gl;
+        let translucent = style.translucent() || self.tiles.values().any(|t| t.features.colors_translucent());
+        let depth = DepthState::solid(gl);
+
+        if translucent {
+            // SAFETY: state changes on the live context, set back below and by the guard
+            unsafe { gl.color_mask(false, false, false, false) };
+            self.draw_blocks(frame, s, style, None);
+            // SAFETY: as above
+            unsafe {
+                gl.color_mask(true, true, true, true);
+                gl.depth_func(glow::EQUAL);
+                gl.depth_mask(false);
+            }
+        }
+        self.draw_blocks(frame, s, style, None);
+        drop(depth);
+    }
+}
+
 impl Layer for VectorLayer {
     fn draw(&mut self, frame: &Frame) -> bool {
         let zoom = frame.camera.zoom;
@@ -628,6 +803,7 @@ impl Layer for VectorLayer {
                     self.draw_lines(frame, s, sublayer, None);
                     drop(depth);
                 }
+                Kind::Extrusion => self.draw_raised(frame, s, &sublayer.style),
             }
         }
 
@@ -641,16 +817,40 @@ impl Layer for VectorLayer {
     fn draw_pick(&self, frame: &Frame, layer: u8) {
         let zoom = frame.camera.zoom;
 
-        if !self.any_shows(Kind::Line, zoom) {
+        if !self.any_shows(Kind::Line, zoom) && !self.any_shows(Kind::Extrusion, zoom) {
             return;
         }
 
-        // Hidden by the hills as on screen (the picking pass drew the ground's depth)
-        let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !sublayer.style.shows(zoom) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Fill => {}
+                Kind::Line => {
+                    // Hidden by the hills as on screen (the picking pass drew the ground's depth)
+                    let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+
+                    self.draw_lines(frame, s, sublayer, Some(layer));
+                }
+                Kind::Extrusion => {
+                    // The blocks hide one another and what is drawn after them, as on screen
+                    let _depth = DepthState::solid(frame.gl);
+
+                    self.draw_blocks(frame, s, &sublayer.style, Some(layer));
+                }
+            }
+        }
+    }
+
+    fn draw_depth(&self, frame: &Frame) {
+        // The blocks' depth, for what is placed and picked over them (their colors are not written)
+        let zoom = frame.camera.zoom;
+        let _depth = DepthState::solid(frame.gl);
 
         for (s, sublayer) in self.sublayers.iter().enumerate() {
-            if sublayer.kind == Kind::Line && sublayer.style.shows(zoom) {
-                self.draw_lines(frame, s, sublayer, Some(layer));
+            if sublayer.kind == Kind::Extrusion && sublayer.style.shows(zoom) {
+                self.draw_blocks(frame, s, &sublayer.style, Some(0));
             }
         }
     }
@@ -698,6 +898,7 @@ impl Layer for VectorLayer {
         unsafe {
             gl.delete_program(self.fill.program);
             gl.delete_program(self.line.overlay.program);
+            gl.delete_program(self.block.program);
         }
     }
 }
@@ -717,7 +918,7 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line), its zoom range
+    /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion), its zoom range
     /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
     /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
     /// values; missing: opaque)
@@ -754,7 +955,11 @@ impl Engine {
                 }
 
                 Sublayer {
-                    kind: if kind == 1 { Kind::Line } else { Kind::Fill },
+                    kind: match kind {
+                        1 => Kind::Line,
+                        2 => Kind::Extrusion,
+                        _ => Kind::Fill,
+                    },
                     dash,
                     style: LayerStyle {
                         min_zoom: zoom(0, 0.0),
@@ -773,8 +978,9 @@ impl Engine {
     }
 
     /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
-    /// polygon of each sublayer, and the end), its lines as for `addLines` (`line_start`: the first line of each
-    /// sublayer, and the end), `feature_count` features, styled as a line layer's (`setFeatureStyle` with the key)
+    /// polygon of each sublayer, and the end; those of an extrusion sublayer raised into blocks), its lines as for
+    /// `addLines` (`line_start`: the first line of each sublayer, and the end), `feature_count` features, styled as an
+    /// extrusion layer's (`setFeatureStyle` with the key: a color, then a line's width or a block's height and base)
     ///
     /// # Errors
     ///
@@ -803,6 +1009,7 @@ impl Engine {
         let points = vector_tiles::points(points);
 
         if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
+            let raised = layer.raised();
             let fills = TileFills {
                 polygons: Polygons {
                     points: &points,
@@ -811,6 +1018,7 @@ impl Engine {
                 },
                 feature: polygon_feature,
                 start: fill_start,
+                raised: &raised,
             };
             let lines = TileLines {
                 lines: Polylines {
@@ -832,12 +1040,13 @@ impl Engine {
     /// relief while `prism` is false), the vertices of its fills (`shapes::Vertex` as bytes, each with its feature),
     /// their triangles, per sublayer its top cap and the rest of its prism (`fill_ranges`: four numbers, first and
     /// end of each), its line pieces (`pieces::Piece` as bytes), the line table (feature and length of each line),
-    /// per sublayer its pieces (`line_ranges`: first, end), the extent of its points (`bounds`: min x, min y, max x,
-    /// max y), `feature_count` features
+    /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`shapes::Block` as
+    /// bytes), their triangles, per sublayer its blocks' triangles (`block_ranges`: first, end), the extent of its
+    /// points (`bounds`: min x, min y, max x, max y), `feature_count` features
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when the vertices or pieces are cut short, when a WebGL object of the tile cannot be
+    /// Throws (to JavaScript) when the vertices, pieces or blocks are cut short, when a WebGL object of the tile cannot be
     /// created, or when its features or lines need a table texture past the GPU's `MAX_TEXTURE_SIZE`
     #[wasm_bindgen(js_name = setVectorTileMesh)]
     #[expect(
@@ -860,6 +1069,9 @@ impl Engine {
         pieces: &[u8],
         line_table: &[f32],
         line_ranges: &[u32],
+        blocks: &[u8],
+        block_indices: &[u32],
+        block_ranges: &[u32],
         bounds: &[f64],
         feature_count: usize,
     ) -> Result<(), JsValue> {
@@ -878,6 +1090,9 @@ impl Engine {
             pieces,
             line_table,
             line_ranges: ranges::<1>(line_ranges).into_iter().map(|[r]| r).collect(),
+            blocks,
+            block_indices,
+            block_ranges: ranges::<1>(block_ranges).into_iter().map(|[r]| r).collect(),
             min: corner(0),
             max: corner(2),
         };
@@ -891,6 +1106,7 @@ impl Engine {
                 },
                 feature: polygon_feature,
                 start: fill_start,
+                raised: &[],
             };
 
             layer.install(gl, key, &ready, &fills, feature_count)?;

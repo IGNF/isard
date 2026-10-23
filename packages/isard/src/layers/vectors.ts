@@ -18,7 +18,7 @@ export interface VectorSublayer {
   id: string;
   /** Its source layer, if any (not for a background) */
   sourceLayer: string | undefined;
-  kind: 'fill' | 'line';
+  kind: 'fill' | 'line' | 'extrusion';
   minZoom: number;
   maxZoom: number;
   visible: boolean;
@@ -158,7 +158,7 @@ export class VectorLayer extends Layer {
 
     engine.setVectorSublayers(
       id,
-      Uint8Array.from(s, (l) => (l.kind === 'line' ? 1 : 0)),
+      Uint8Array.from(s, (l) => ({ fill: 0, line: 1, extrusion: 2 })[l.kind]),
       Float64Array.from(s.flatMap((l) => [l.minZoom, l.maxZoom])),
       Uint8Array.from(s, (l) => (l.visible && this.shown ? 1 : 0)),
       Float32Array.from(s.flatMap((l) => l.dash)),
@@ -186,6 +186,9 @@ export class VectorLayer extends Layer {
         mesh.pieces,
         mesh.lineTable,
         mesh.lineRanges,
+        mesh.blocks,
+        mesh.blockIndices,
+        mesh.blockRanges,
         mesh.bounds,
         properties.length,
       );

@@ -8,13 +8,13 @@ What isard may do next. Nothing here is started, unless its **Today** says so; t
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
 workers cut the tiles and make them ready for the GPU (the tessellation module), the main thread only uploads them;
 over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
-rate of the raster path. An opacity of the zoom only follows the camera's zoom. The rest of the style is still drawn
+rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles. An opacity of the
+zoom only follows the camera's zoom. The rest of the style is still drawn
 into images by `raster()`, and a tile's colors and filters are those of its level.
 
 **Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
-- fill patterns and outlines, circles, line caps and joins (`butt`, `square`, `miter`, `bevel`), extrusions raised
-  in the tiles (as `extrusions()` does on its own layer);
+- fill patterns and outlines, circles, line caps and joins (`butt`, `square`, `miter`, `bevel`);
 - `line-offset`, `line-blur`, `fill-translate` and `line-translate`;
 - the zoom expressions of colors and filters evaluated as the camera zooms, not once per tile level (as the
   opacities already are);
@@ -29,7 +29,8 @@ The raster path stays, as a fallback for heavy styles and small devices.
 ## A 3D vector map to walk through
 
 **Today.** The vector tiles' fills and lines stay vectors on the globe and the relief (`vectors()`), their buildings
-rise to their height (`extrusions()`), and their woods and parks grow 3D trees (`trees()`, see
+rise to their height (in `vectors()` from the style's `fill-extrusion` layers, or on a layer of their own with
+`extrusions()`), and their woods and grass grow 3D trees (`trees()`, see
 [Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view.
 
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
@@ -37,7 +38,7 @@ geometry from the tiles:
 
 - trees of several kinds (broadleaved, conifers, by the forest's type), placed at the trees of a source that has
   them (the trees of a city's open data), simplified far away instead of thinned;
-- the buildings of the tiles raised in the style's own geometry (`fill-extrusion` layers), with roofs and facades;
+- the buildings with roofs (their shapes from OpenStreetMap's `roof:shape`) and facades;
 - landmarks and street furniture as models at their positions;
 - light: the sun's direction and shadows, and the map at night.
 

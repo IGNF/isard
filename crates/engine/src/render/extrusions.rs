@@ -26,7 +26,9 @@ use glow::HasContext;
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-const VERTEX: &str = r"
+/// The vertex shader of an extrusion program (after the projection, the drape, the anchor and the feature styles):
+/// also the vector tiles' blocks
+pub(crate) const VERTEX: &str = r"
 uniform uint u_pick_base;
 // Colored by a network's node values: two nodes and the costs to reach the block from them (RGBA32F per feature)
 uniform bool u_linked;
@@ -73,7 +75,8 @@ void main() {
   v_id = u_pick_base + f + 1u;
 }";
 
-const FRAGMENT: &str = r"
+/// The fragment shader of an extrusion program
+pub(crate) const FRAGMENT: &str = r"
 uniform float u_layer;
 uniform bool u_pick;
 flat in vec4 v_color;
@@ -92,7 +95,8 @@ void main() {
   color = vec4(v_color.rgb * v_shade * gradient, v_color.a);
 }";
 
-const UNIFORMS: [&str; 7] = [
+/// Uniforms of an extrusion program, by name (besides the anchor, the projection, the drape and the feature styles)
+pub(crate) const UNIFORMS: [&str; 7] = [
     "u_pick_base",
     "u_linked",
     "u_anchors",
@@ -103,11 +107,11 @@ const UNIFORMS: [&str; 7] = [
 ];
 
 /// Highest block above its ground, metres, to bound the batches in view (the tallest towers are lower)
-const MAX_HEIGHT: f64 = 1000.0;
+pub(crate) const MAX_HEIGHT: f64 = 1000.0;
 
 /// Texture units of the anchors and the network values
-const ANCHORS_UNIT: u32 = unit::OWN[0];
-const NETWORK_UNIT: u32 = unit::OWN[1];
+pub(crate) const ANCHORS_UNIT: u32 = unit::OWN[0];
+pub(crate) const NETWORK_UNIT: u32 = unit::OWN[1];
 
 struct Batch {
     features: Features,
@@ -151,14 +155,26 @@ impl Batch {
 fn upload_blocks(
     gl: &glow::Context,
     vao: glow::VertexArray,
-    (vertices, indices): (glow::Buffer, glow::Buffer),
+    buffers: (glow::Buffer, glow::Buffer),
     blocks: &shapes::Blocks,
 ) {
-    // SAFETY: state setup and uploads of objects just created on the live context
+    upload_block_bytes(gl, vao, buffers, bytes(&blocks.vertices), &blocks.indices);
+}
+
+/// Uploads blocks given as bytes (`shapes::Block`, as the vector tiles' come) and their triangles, and sets up the
+/// vertex array as `upload_blocks`
+pub(crate) fn upload_block_bytes(
+    gl: &glow::Context,
+    vao: glow::VertexArray,
+    (vertices, indices): (glow::Buffer, glow::Buffer),
+    vertex_bytes: &[u8],
+    triangles: &[u32],
+) {
+    // SAFETY: state setup and uploads of objects owned by the caller on the live context
     unsafe {
         gl.bind_vertex_array(Some(vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(vertices));
-        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&blocks.vertices), glow::STATIC_DRAW);
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertex_bytes, glow::STATIC_DRAW);
 
         let stride = size_of::<shapes::Block>() as i32;
 
@@ -167,7 +183,7 @@ fn upload_blocks(
         gl.enable_vertex_attrib_array(4);
         gl.vertex_attrib_pointer_f32(4, 1, glow::FLOAT, false, stride, 24);
         gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(indices));
-        gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes(&blocks.indices), glow::STATIC_DRAW);
+        gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes(triangles), glow::STATIC_DRAW);
         gl.bind_vertex_array(None);
     }
 }

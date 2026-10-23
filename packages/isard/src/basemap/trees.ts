@@ -153,14 +153,19 @@ export const treeModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuf
   return out;
 };
 
+/** Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it) */
+const isGrass = (layer: StyleLayer): boolean => layer['source-layer'] === 'landcover' && /grass/i.test(layer.id);
+
 /**
  * Whether trees grow on a style layer by default: the woods and forests of the style's fills (OpenMapTiles'
- * `landcover` wood, PLAN IGN's forests) and its parks; not the wooded relief of PLAN IGN, which repeats its forests
+ * `landcover` wood, PLAN IGN's forests) and the grass of its parks and gardens; not the wooded relief of PLAN IGN,
+ * which repeats its forests, nor OpenMapTiles' `park` layer (protected areas and historic sites: a river's banks
+ * among them)
  */
 export const isWoodland = (layer: StyleLayer): boolean =>
   layer.type === 'fill' &&
   layer['source-layer'] !== 'oro_relief' &&
-  (/wood|forest|for[eê]t/i.test(layer.id) || layer['source-layer'] === 'park');
+  (/wood|forest|for[eê]t/i.test(layer.id) || isGrass(layer));
 
-/** Default spacing of the trees of a layer (metres): close in woods and forests, apart in parks */
-export const treeSpacing = (layer: StyleLayer): number => (layer['source-layer'] === 'park' ? 18 : 9);
+/** Default spacing of the trees of a layer (metres): close in woods and forests, apart on grass */
+export const treeSpacing = (layer: StyleLayer): number => (isGrass(layer) ? 25 : 9);

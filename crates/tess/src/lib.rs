@@ -66,6 +66,26 @@ impl TessellatedTile {
         self.mesh.line_ranges.iter().flat_map(|&(a, b)| [a, b]).collect()
     }
 
+    /// The blocks of the raised sublayers (`shapes::Block`, 32 bytes each), as bytes
+    #[must_use]
+    pub fn blocks(&self) -> Vec<u8> {
+        bytemuck::cast_slice(&self.mesh.blocks).to_vec()
+    }
+
+    /// Their triangles
+    #[must_use]
+    #[wasm_bindgen(js_name = blockIndices)]
+    pub fn block_indices(&self) -> Vec<u32> {
+        self.mesh.block_indices.clone()
+    }
+
+    /// Per sublayer: its blocks' indices, first and end
+    #[must_use]
+    #[wasm_bindgen(js_name = blockRanges)]
+    pub fn block_ranges(&self) -> Vec<u32> {
+        self.mesh.block_ranges.iter().flat_map(|&(a, b)| [a, b]).collect()
+    }
+
     /// The extent of the tile's points: min x, min y, max x, max y
     #[must_use]
     pub fn bounds(&self) -> Vec<f64> {
@@ -76,7 +96,8 @@ impl TessellatedTile {
 /// The geometry of a vector tile made ready for the GPU, as the engine's `setVectorTile` takes it: its polygons
 /// (interleaved points, `ring_start`, `polygon_start`, the feature of each, `fill_start`: the first polygon of each
 /// sublayer and the end), its lines (interleaved points, `line_first`: the first point of each, the feature of each,
-/// `line_start`: the first line of each sublayer and the end); `prism`: with the prisms the fills need over the relief
+/// `line_start`: the first line of each sublayer and the end); `raised`: per sublayer, whether its polygons are extruded
+/// into blocks rather than filled; `prism`: with the prisms the fills need over the relief
 #[wasm_bindgen(js_name = tessellateVectorTile)]
 #[must_use]
 #[expect(
@@ -93,6 +114,7 @@ pub fn tessellate_vector_tile(
     line_first: &[u32],
     line_feature: &[u32],
     line_start: &[u32],
+    raised: &[u8],
     prism: bool,
 ) -> TessellatedTile {
     let points = vector_tiles::points(points);
@@ -104,6 +126,7 @@ pub fn tessellate_vector_tile(
         },
         feature: polygon_feature,
         start: fill_start,
+        raised,
     };
     let lines = TileLines {
         lines: Polylines {

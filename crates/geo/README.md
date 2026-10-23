@@ -14,7 +14,7 @@ other crate stands on it; all of it is tested natively (`cargo test -p isard-geo
 | `body::geoid` | the RAF20 geoid over mainland France: NGF-IGN69 altitudes to heights above the ellipsoid (`data/raf20.bin`) |
 | `mesh::shapes` | polygons as triangles (earcut, holes), cut along a Mercator grid, as prisms for the shadow volumes over the relief; extrusions |
 | `mesh::pieces` | lines and network edges as straight pieces sorted by grid square, the squares in view |
-| `mesh::vector_tiles` | a vector tile's fills and lines made ready for the GPU, sublayer by sublayer (run by the engine or by `tess` in the workers) |
+| `mesh::vector_tiles` | a vector tile's fills, lines and buildings made ready for the GPU, sublayer by sublayer (run by the engine or by `tess` in the workers) |
 | `collision` | label placement: screen boxes taken in priority order, as `MapLibre`'s collision |
 
 f64 everywhere: the engine turns positions into f32 relative to the camera only when it uploads them.
