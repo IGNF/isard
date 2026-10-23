@@ -23,7 +23,7 @@ use crate::layer::{Frame, Layer, Loading as Profile};
 use crate::render::gl;
 use crate::render::points::{ColorBy, Draw, Look, PointProgram};
 use fetch::{close, decode_images, fetch_bytes, get_array, js_get, load_in_worker};
-use geo::camera::View;
+use geo::view::camera::View;
 use glow::HasContext;
 use gpu::{GpuMesh, delete_mesh, upload, upload_decoded};
 use state::{COOLDOWN_MS, Loading, State, States, root_retry_delay};
@@ -50,8 +50,8 @@ void main() {
 
 /// Toward the light at an ECEF point, ECEF axes: from the north-west and above, as the shading of maps
 fn light_at(anchor: glam::DVec3) -> glam::DVec3 {
-    let g = geo::geodesy::from_ecef(anchor);
-    let [east, north, up] = geo::geodesy::enu(g.x, g.y);
+    let g = geo::body::geodesy::from_ecef(anchor);
+    let [east, north, up] = geo::body::geodesy::enu(g.x, g.y);
 
     (-0.35 * east + 0.35 * north + 0.87 * up).normalize()
 }
@@ -430,9 +430,9 @@ impl Tiles3dLayer {
             Ok(mut gpu) => {
                 if self.geoid {
                     // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
-                    let g = geo::geodesy::from_ecef(gpu.anchor);
+                    let g = geo::body::geodesy::from_ecef(gpu.anchor);
 
-                    gpu.anchor = geo::geodesy::to_ecef(g.x, g.y, g.z + geo::geoid::height(g.x, g.y));
+                    gpu.anchor = geo::body::geodesy::to_ecef(g.x, g.y, g.z + geo::body::geoid::height(g.x, g.y));
                 }
                 if !gpu.points.is_empty() && self.points.is_none() {
                     match PointProgram::new(gl) {
@@ -806,8 +806,8 @@ impl Tiles3dLayer {
                 _ => None,
             })
             .flat_map(|mesh| {
-                let g = geo::geodesy::from_ecef(mesh.anchor);
-                let up = geo::geodesy::enu(g.x, g.y)[2];
+                let g = geo::body::geodesy::from_ecef(mesh.anchor);
+                let up = geo::body::geodesy::enu(g.x, g.y)[2];
                 let matrix = view.view_proj * view.ecef_matrix(mesh.anchor);
 
                 mesh.points.iter().map(move |points| Draw {

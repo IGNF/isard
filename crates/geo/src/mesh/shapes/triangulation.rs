@@ -2,7 +2,7 @@
 //! cap and walls added, then the triangles sorted by square (`chunk`).
 
 use super::{Polygons, SQUARE, area, polygon_rings, ring};
-use crate::pieces::{Grid, sort_by_square};
+use crate::mesh::pieces::{Grid, sort_by_square};
 use glam::DVec2;
 
 /// A vertex as uploaded (24 bytes): its position in two parts, its feature (its polygon's number here, which the

@@ -23,7 +23,7 @@ The core is built from four crates, three of them free of WebGL and I/O (tested 
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine` | the engine exported to JavaScript: the ground (rasters over the relief), the layers (`render/`), the passes, picking, viewsheds, panoramas |
-| `crates/tess` | the tessellation module: `geo::vector_tiles` exported for the basemap workers |
+| `crates/tess` | the tessellation module: `geo::mesh::vector_tiles` exported for the basemap workers |
 
 It ships as four WebAssembly modules, loaded only when needed:
 
@@ -32,7 +32,7 @@ It ships as four WebAssembly modules, loaded only when needed:
 | `isard_core_bg.wasm` | ~262 KB | first, by every map: the engine without 3D Tiles |
 | `isard_bg.wasm` | ~434 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
-| `isard_tess_bg.wasm` | ~34 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::vector_tiles`), which then only uploads them |
+| `isard_tess_bg.wasm` | ~34 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
@@ -83,7 +83,7 @@ to them so that every request carries them.
  a move, a tile arrived, an animation ──► requestRender()
                                               │ (one frame per animation frame at most)
  frame-loop ──► Engine.render()
-                 ├─ camera settled on the relief; tiles in view selected (geo::tiles)
+                 ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, 3D Tiles, models, point clouds, custom
                  ├─ effects: viewsheds (a depth cube per observer), swipe

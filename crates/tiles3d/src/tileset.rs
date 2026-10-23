@@ -21,7 +21,7 @@ mod json;
 mod traversal;
 mod volume;
 
-use geo::geodesy;
+use geo::body::geodesy;
 use glam::{DMat4, DVec3};
 use implicit::{Coord, Implicit, Placeholder};
 use json::{ContentJson, ImplicitJson, TileJson, TilesetJson};
@@ -362,7 +362,7 @@ fn resolve(base: &str, uri: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::camera::{Camera, View};
+    use geo::view::camera::{Camera, View};
 
     /// A small REPLACE tileset over Lille: a root, four children, one external tileset
     pub(super) fn tree() -> (Tree, usize) {

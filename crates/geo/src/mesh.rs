@@ -1,0 +1,6 @@
+//! Geometry made ready for the GPU: polygons as triangles and prisms (`shapes`), lines and network edges as pieces
+//! sorted by grid square (`pieces`), the fills and lines of a vector tile sublayer by sublayer (`vector_tiles`)
+
+pub mod pieces;
+pub mod shapes;
+pub mod vector_tiles;

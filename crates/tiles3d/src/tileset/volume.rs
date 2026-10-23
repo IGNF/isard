@@ -3,7 +3,7 @@
 
 use super::implicit::Coord;
 use super::json::VolumeJson;
-use geo::geodesy;
+use geo::body::geodesy;
 use glam::{DMat4, DVec3};
 use std::f64::consts::TAU;
 

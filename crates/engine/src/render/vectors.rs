@@ -21,9 +21,9 @@ use crate::render::features::lines;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
 use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS};
-use geo::pieces::{self, Grid};
-use geo::shapes::{self, OwnedPolygons, Polygons};
-use geo::vector_tiles::{self, Polylines, TileFills, TileLines};
+use geo::mesh::pieces::{self, Grid};
+use geo::mesh::shapes::{self, OwnedPolygons, Polygons};
+use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
 use glam::DVec2;
 use glow::HasContext;
 use std::collections::BTreeMap;
@@ -914,7 +914,7 @@ mod tests {
 
     #[test]
     fn prisms_hold_the_ground_of_their_tile_and_no_more() {
-        let radius = geo::geodesy::Body::EARTH.radius;
+        let radius = geo::body::geodesy::Body::EARTH.radius;
         let whole = (-3250.0, 9400.0);
         // A tile of level 14 over Paris: 30 to 130 m
         let (bottom, top) = prism_heights((30.0, 130.0), 1.0, 1.0 / 16384.0, radius, whole);

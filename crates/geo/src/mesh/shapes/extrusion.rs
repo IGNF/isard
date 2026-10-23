@@ -2,7 +2,7 @@
 //! square of their centroids (`chunk_blocks`).
 
 use super::{Polygons, area, polygon_rings, ring};
-use crate::pieces::{Grid, sort_by_square};
+use crate::mesh::pieces::{Grid, sort_by_square};
 use glam::DVec2;
 
 /// A vertex of an extruded polygon (32 bytes): its position and its polygon's centroid relative to the layer origin,

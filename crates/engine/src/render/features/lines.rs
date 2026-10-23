@@ -1,7 +1,7 @@
 //! Line layer: polylines styled per feature (color, or a value through the layer's ramp; width as zoom stops), with
 //! round caps and joins, dashes and a layer opacity: rivers, outlines, routes, casings (a wider line under another).
 //!
-//! The geometry is that of the network layer (`geo::pieces`): each polyline is an edge whose line is its points, cut
+//! The geometry is that of the network layer (`geo::mesh::pieces`): each polyline is an edge whose line is its points, cut
 //! into pieces sorted by square, so only the squares in view are drawn, and in relief the pieces stand on the ground
 //! and the hills hide them. Each piece is a quad (a strip of parts in relief) built on screen, wide enough for its
 //! round caps: two pieces meeting at a point overlap in a round join. A translucent layer draws through the stencil,
@@ -15,7 +15,7 @@ use crate::render::gl::{self, DepthState, Objects, bytes, unit};
 use crate::render::overlay::{
     self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE as STRIDE, RELIEF_SEGMENTS,
 };
-use geo::pieces::{self, Grid, Visible};
+use geo::mesh::pieces::{self, Grid, Visible};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -116,15 +116,15 @@ pub(crate) const PICK_SLOP: f32 = 8.0;
 pub(crate) const LINES_UNIT: u32 = unit::OWN[0];
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
-pub use geo::vector_tiles::Polylines;
+pub use geo::mesh::vector_tiles::Polylines;
 
-/// The pieces of polylines (`geo::pieces`), the table of their lines (feature and length of each) and their origin.
+/// The pieces of polylines (`geo::mesh::pieces`), the table of their lines (feature and length of each) and their origin.
 /// Each line is an edge from its first point to its last, along its points; `start` and `feature` as they come from
 /// the page, whatever their lengths and values
 fn build(geometry: &Polylines) -> (pieces::Pieces, Vec<f32>, DVec2) {
     let points = overlay::points(geometry.points);
     let origin = overlay::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
-    let (built, table) = geo::vector_tiles::build_lines(geometry, &points, origin);
+    let (built, table) = geo::mesh::vector_tiles::build_lines(geometry, &points, origin);
 
     (built, table, origin)
 }

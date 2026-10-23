@@ -1,14 +1,14 @@
 //! Where things are: camera and projections, geodesy of the body (WGS 84 by default) and the French geoid, Web
-//! Mercator tile selection. No WebGL, no I/O: tested natively
+//! Mercator tile selection, label placement, the geometry made ready for the GPU. No WebGL, no I/O: tested natively
+//!
+//! - `view`: what the camera sees: the camera and its projections, the tiles in view, the page table of a tile pool
+//! - `body`: the body the map is drawn on (the Earth, the Moon, Mars) and the French geoid
+//! - `mesh`: polygons, lines and vector tiles made ready for the GPU
+//! - `collision`: label placement
 
 #![forbid(unsafe_code)]
 
-pub mod camera;
+pub mod body;
 pub mod collision;
-pub mod geodesy;
-pub mod geoid;
-pub mod page;
-pub mod pieces;
-pub mod shapes;
-pub mod tiles;
-pub mod vector_tiles;
+pub mod mesh;
+pub mod view;

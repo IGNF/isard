@@ -8,7 +8,7 @@ use super::{Engine, viewshed};
 use crate::js;
 use crate::render::gl::{self, Objects};
 use crate::render::raster::unpack_depth;
-use geo::camera::{self, Camera, View};
+use geo::view::camera::{self, Camera, View};
 use glam::DVec3;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;

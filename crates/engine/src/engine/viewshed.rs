@@ -18,7 +18,7 @@ mod outline;
 
 use super::{Engine, Slot};
 use crate::render::gl::{self, Objects};
-use geo::camera::View;
+use geo::view::camera::View;
 use glam::{DVec2, DVec3};
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -493,7 +493,7 @@ impl Engine {
 
     /// An observer's eye in the local frame of `view`, and the pixels of that frame per metre there
     fn eye(&self, view: &View, s: &Observer) -> (DVec3, f64) {
-        let m = geo::camera::mercator(s.position.x, s.position.y);
+        let m = geo::view::camera::mercator(s.position.x, s.position.y);
         let ground = super::ground_elevation(self.terrain.as_ref(), m).unwrap_or(0.0);
         let eye = view.geodetic(DVec3::new(s.position.x, s.position.y, ground + s.height));
 

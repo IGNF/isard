@@ -11,7 +11,7 @@ use super::{Engine, Slot};
 use crate::js;
 use crate::render::gl::{self, Objects};
 use crate::render::raster::unpack_depth;
-use geo::camera::{self, Camera, View};
+use geo::view::camera::{self, Camera, View};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;

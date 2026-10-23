@@ -3,7 +3,7 @@
 //! a head, nodes or an error, never a panic, a hang or a huge allocation.
 #![no_main]
 
-use geo::camera::Camera;
+use geo::view::camera::Camera;
 use glam::DVec3;
 use libfuzzer_sys::fuzz_target;
 use pointcloud::copc::{Copc, Head, Hierarchy, Info, Page, parse_page};

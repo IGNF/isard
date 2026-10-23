@@ -9,7 +9,7 @@
 //! over the ground at the block's centroid. A translucent layer is drawn in two passes, depth then color, so that each
 //! pixel shows its nearest face only.
 //!
-//! The blocks of a batch are sorted by square of a grid over their centroids (`geo::shapes::chunk_blocks`), each one's
+//! The blocks of a batch are sorted by square of a grid over their centroids (`geo::mesh::shapes::chunk_blocks`), each one's
 //! triangles together: only the squares in view are drawn, a batch of a whole city as a tile's.
 
 use crate::engine::Engine;
@@ -19,8 +19,8 @@ use crate::render::features::{FeatureUniforms, Features, LayerStyle, Layout, fil
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes, unit};
 use crate::render::network::NetworkLayer;
 use crate::render::overlay::{self, ANCHOR, Anchor};
-use geo::pieces::{Grid, Look, Visible};
-use geo::shapes::{self, Polygons};
+use geo::mesh::pieces::{Grid, Look, Visible};
+use geo::mesh::shapes::{self, Polygons};
 use glam::DVec2;
 use glow::HasContext;
 use std::collections::BTreeMap;

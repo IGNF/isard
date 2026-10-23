@@ -2,7 +2,7 @@
 //! local frame (pixels around the center), ECEF and east-north-up frames placed in it, and what the horizon hides.
 
 use super::{Globe, MAX_LAT};
-use crate::geodesy::{self, Body};
+use crate::body::geodesy::{self, Body};
 use glam::{DMat3, DMat4, DVec2, DVec3};
 use std::f64::consts::PI;
 

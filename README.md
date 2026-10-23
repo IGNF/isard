@@ -151,7 +151,7 @@ apps/              the demo, the viewer (local files, a bridge for other apps) a
 examples/          one page per example
 docs/              the documentation site (VitePress)
 scripts/           build, dev server, docs, release
-integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m unittest
+integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge
 ```
 
 More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop).

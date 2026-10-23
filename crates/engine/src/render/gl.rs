@@ -322,7 +322,7 @@ impl Projection {
     }
 
     /// Call with the program in use
-    pub fn set(&self, gl: &glow::Context, view: &geo::camera::View) {
+    pub fn set(&self, gl: &glow::Context, view: &geo::view::camera::View) {
         let [factor, radius, east, north, up, world, body] = &self.0;
         let g = &view.globe;
 
@@ -451,7 +451,7 @@ impl Grid {
 
     /// Instanced draw of the mesh: in relief the full grid and its skirt, else the full grid on the globe and two
     /// triangles on the plane
-    pub fn draw(gl: &glow::Context, view: &geo::camera::View, instances: i32, relief: bool) {
+    pub fn draw(gl: &glow::Context, view: &geo::view::camera::View, instances: i32, relief: bool) {
         let (offset, count) = if relief {
             (0, Self::FULL + Self::SKIRT)
         } else if view.globe.factor > 0.0 {

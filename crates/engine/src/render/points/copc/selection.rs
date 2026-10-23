@@ -4,7 +4,7 @@
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
 use crate::render::tiles3d::state::State;
-use geo::camera::View;
+use geo::view::camera::View;
 use pointcloud::points::STRIDE;
 use pointcloud::traversal::{Readiness, select};
 

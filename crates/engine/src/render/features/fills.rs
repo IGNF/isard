@@ -1,14 +1,14 @@
 //! Fill layer: polygons (holes included) filled per feature (color, or a value through the layer's ramp), with a layer
 //! opacity: basins, veils, flood areas, a mask with a hole over the rest of the world.
 //!
-//! On flat ground the triangles (`geo::shapes`) are drawn as they are. Over the relief a fill must lie on the ground,
+//! On flat ground the triangles (`geo::mesh::shapes`) are drawn as they are. Over the relief a fill must lie on the ground,
 //! hills and valleys alike, at any size: it is drawn as a shadow volume. Each polygon becomes a prism from below the
 //! lowest ground to above the highest; the faces of the prisms that lie behind the ground are counted in the stencil
 //! (z-fail: back faces add, front faces subtract), which leaves a count on exactly the ground inside a prism; the
 //! prisms are then drawn once more, coloring the counted pixels and clearing the count. The cost is a few full-screen
 //! passes at worst, whatever the relief, and the edges are exact to the pixel.
 //!
-//! The triangles are cut along a grid fine enough for the layer (`geo::shapes::square_for`) and sorted by square,
+//! The triangles are cut along a grid fine enough for the layer (`geo::mesh::shapes::square_for`) and sorted by square,
 //! their order kept within a square (triangles of different squares never overlap): only the squares in view are
 //! drawn, flat or in relief. On flat ground only the top cap is built and uploaded; the prism is, from the polygons
 //! the layer keeps, on its first frame in relief.
@@ -20,8 +20,8 @@ use crate::layer::{Frame, Layer};
 use crate::render::features::{FeatureUniforms, Features, Layout};
 use crate::render::gl::{self, Objects, Projection, bytes};
 use crate::render::overlay;
-use geo::pieces::{self, Grid, Visible};
-use geo::shapes::{self, Mesh, OwnedPolygons, Polygons};
+use geo::mesh::pieces::{self, Grid, Visible};
+use geo::mesh::shapes::{self, Mesh, OwnedPolygons, Polygons};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -73,7 +73,7 @@ const BOTTOM_MARGIN: f64 = 2800.0;
 const TOP_MARGIN: f64 = 500.0;
 
 /// Altitudes the prisms reach from and to (metres, before exaggeration)
-pub(crate) fn prism_range(body: &geo::geodesy::Body) -> (f64, f64) {
+pub(crate) fn prism_range(body: &geo::body::geodesy::Body) -> (f64, f64) {
     (body.relief.0 - BOTTOM_MARGIN, body.relief.1 + TOP_MARGIN)
 }
 
@@ -507,7 +507,7 @@ pub(crate) fn shape_attributes(gl: &glow::Context, stride: i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::geodesy::Body;
+    use geo::body::geodesy::Body;
 
     #[test]
     fn prisms_reach_through_the_relief_of_the_body() {

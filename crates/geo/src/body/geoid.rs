@@ -7,7 +7,7 @@
 //! 0.33 m of the full grid.
 
 /// Grid nodes, northern row first
-const GRID: &[u8; COLUMNS * ROWS * 2] = include_bytes!("../data/raf20.bin");
+const GRID: &[u8; COLUMNS * ROWS * 2] = include_bytes!("../../data/raf20.bin");
 const COLUMNS: usize = 106;
 const ROWS: usize = 96;
 const WEST: f64 = -5.5;

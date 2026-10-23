@@ -2,8 +2,8 @@
 //! prefetch for a view, by screen-space error.
 
 use super::{Content, Tree};
-use geo::camera::View;
-use geo::tiles::frustum_planes;
+use geo::view::camera::View;
+use geo::view::tiles::frustum_planes;
 use glam::DVec4;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -329,8 +329,8 @@ impl<'a> Traversal<'a> {
 mod tests {
     use super::super::tests::{sphere_tile, tileset, tree, view};
     use super::*;
-    use geo::camera::Camera;
-    use geo::geodesy;
+    use geo::body::geodesy;
+    use geo::view::camera::Camera;
 
     #[test]
     fn selections_kept_from_frame_to_frame_are_the_same() {
@@ -514,7 +514,7 @@ mod tests {
         c.width = 1200.0;
         c.height = 800.0;
         // 0.5° away: nothing of the tileset in view
-        c.center = geo::camera::mercator(3.56, 50.63);
+        c.center = geo::view::camera::mercator(3.56, 50.63);
 
         let s = select(&tree, root, &c.view(), 16.0, &|_| Readiness::Ready);
 
