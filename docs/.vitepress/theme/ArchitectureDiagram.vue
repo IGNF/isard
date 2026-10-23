@@ -594,6 +594,16 @@ const select = (part: Part) => {
       <button type="button" :class="{ on: scenario === 'parts' }" @click="stop(); scenario = 'parts'">All the parts</button>
     </div>
 
+    <div v-if="current" class="step">
+      <div class="controls">
+        <button type="button" :disabled="step === 0" aria-label="Previous step" @click="stop(); step -= 1">←</button>
+        <span>{{ step + 1 }} / {{ steps.length }}</span>
+        <button type="button" :disabled="step + 1 >= steps.length" aria-label="Next step" @click="stop(); step += 1">→</button>
+        <button type="button" @click="playing ? stop() : play()">{{ playing ? 'Pause' : 'Play' }}</button>
+      </div>
+      <p>{{ current.text }}</p>
+    </div>
+
     <div class="scroll">
       <svg viewBox="0 0 1200 690" role="img" aria-label="Architecture of isard">
         <defs>
@@ -634,16 +644,6 @@ const select = (part: Part) => {
           <text v-if="p.sub" class="sub" :x="p.x + p.w / 2" :y="p.y + p.h / 2 + 15">{{ p.sub }}</text>
         </g>
       </svg>
-    </div>
-
-    <div v-if="current" class="step">
-      <div class="controls">
-        <button type="button" :disabled="step === 0" aria-label="Previous step" @click="stop(); step -= 1">←</button>
-        <span>{{ step + 1 }} / {{ steps.length }}</span>
-        <button type="button" :disabled="step + 1 >= steps.length" aria-label="Next step" @click="stop(); step += 1">→</button>
-        <button type="button" @click="playing ? stop() : play()">{{ playing ? 'Pause' : 'Play' }}</button>
-      </div>
-      <p>{{ current.text }}</p>
     </div>
 
     <div v-if="selected" class="info">
@@ -772,15 +772,19 @@ svg {
   font-size: 11.5px;
   text-anchor: middle;
 }
+/* Over the diagram: two lines kept for the text, so that the diagram does not move from one step to the next */
 .step {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 12px;
+  margin-bottom: 12px;
 }
 .step p {
   flex: 1 1 320px;
+  min-height: 3.2em;
+  display: flex;
+  align-items: center;
   margin: 0;
 }
 .controls {
