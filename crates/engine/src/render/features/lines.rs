@@ -70,6 +70,8 @@ uniform float u_layer;
 uniform bool u_pick;
 // The caps at the ends of the lines: 0 butt, 1 round, 2 square (the joins between pieces stay round)
 uniform int u_cap;
+// Drawn as light at night (alpha > 0: its strength): this color, brightest along the middle, added to the frame
+uniform vec4 u_glow;
 flat in vec4 v_color;
 flat in float v_half;
 flat in float v_length;
@@ -100,6 +102,11 @@ void main() {
     alpha *= on;
   }
   if (alpha <= 0.0) discard;
+  if (u_glow.a > 0.0) {
+    float k = clamp(1.0 - d / max(v_half * 0.5, 1e-3), 0.0, 1.0);
+    color = vec4(u_glow.rgb * u_glow.a * alpha * k * k, 0.0);
+    return;
+  }
   if (u_pick) {
     if (alpha < 0.5) discard;
     color = pick_color(v_id, u_layer);
@@ -109,7 +116,7 @@ void main() {
 }";
 
 /// Uniforms of the pass, by name (besides `Overlay`'s)
-pub(crate) const UNIFORMS: [&str; 8] = [
+pub(crate) const UNIFORMS: [&str; 9] = [
     "u_segments",
     "u_lines",
     "u_dash",
@@ -118,6 +125,7 @@ pub(crate) const UNIFORMS: [&str; 8] = [
     "u_slop",
     "u_pick_base",
     "u_cap",
+    "u_glow",
 ];
 
 /// Caps of a line's ends (`u_cap`)
@@ -150,7 +158,7 @@ pub struct LineLayer {
     /// Dash and gap lengths, in line widths, then a second pair (0, 0 without); 0: solid
     pub dash: [f32; 4],
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 8],
+    uniforms: [Option<glow::UniformLocation>; 9],
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
@@ -261,7 +269,7 @@ impl LineLayer {
             relief,
             ..
         } = frame;
-        let [segments, _, dash, layer, pick_u, slop, pick_base, cap] = &self.uniforms;
+        let [segments, _, dash, layer, pick_u, slop, pick_base, cap, _] = &self.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
 
         self.overlay.begin(frame, self.origin, LINE_DEPTH_BIAS, &self.drape);

@@ -1,9 +1,9 @@
 /**
  * A 3D vector map: Paris drawn from OpenFreeMap's Liberty style entirely as geometry, as Mapbox GL's Standard style
  * shows a city: its fills and lines sharp at any zoom and pitch, its buildings raised from the style's fill-extrusion
- * layer (`vectors()`), the trees of its parks and woods (`trees()`), their shadows on a summer evening (`sun`), its
- * labels over them (`labels()`). A click picks
- * a building, a road or a park and names its style layer.
+ * layer (`vectors()`), the trees of its parks and woods (`trees()`), their shadows (`setSun`) through a summer day
+ * the slider sets, the night falling with lit windows and streets, its labels over them (`labels()`). A click picks a
+ * building, a road or a park and names its style layer.
  */
 import { GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
 import { element } from '../shared/page.ts';
@@ -21,9 +21,19 @@ const map = await GeoMap.create(element('map'), {
   pitch: 65,
   bearing: 30,
   basemap: 'none',
-  // A summer evening: the sun low in the west, the shadows long toward the east
-  sun: { date: new Date('2026-06-21T17:15:00Z') },
 });
+
+/** The 21st of June in Paris (UTC + 2) at `hour`: the sun where it stands then, its shadows, the night after it sets */
+const setHour = (hour: number) => {
+  map.setSun({ date: new Date(Date.UTC(2026, 5, 21, 0, Math.round((hour - 2) * 60))) });
+  element('time').textContent =
+    `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+};
+const hour = element('hour', HTMLInputElement);
+
+hour.oninput = () => setHour(Number(hour.value));
+// A summer evening by default: the sun low in the west, the shadows long toward the east
+setHour(Number(hour.value));
 
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 const city = tiles.vectors();

@@ -7,6 +7,10 @@
 //!
 //! Drawn before the labels, which stay as they are. The shadows fade out toward the edge of the sun's map, which
 //! follows the camera; what the frame did not select (tiles out of the camera's view) casts no shadow.
+//!
+//! At night (the sun under the horizon, or as the page says) the same pass tints the whole frame, the sky included,
+//! in the blue of the night, the shadows fading with the sun's light; then each layer adds its lights to it
+//! (`Layer::draw_lights`: lit windows, glowing streets), which the tint does not darken.
 
 use super::Engine;
 use super::viewshed::UNPROJECT;
@@ -44,10 +48,17 @@ uniform vec4 u_area;
 uniform vec2 u_texel_opacity;
 // The ground taken as the plane z = 0 where nothing was drawn (no relief)
 uniform float u_flat;
+// Whether the sun casts shadows; how dark the night is (0 to 1)
+uniform bool u_shadows;
+uniform float u_night;
 ";
 
 const MAIN: &str = r"
-void main() {
+// The blue the night tints the frame with
+const vec3 NIGHT = vec3(0.16, 0.19, 0.33);
+
+// How much shadow lies on this pixel: 0 where the sun reaches it, or where nothing was drawn
+float shadow() {
   float depth = texture(u_depth, v_ndc * 0.5 + 0.5).r;
   vec3 p;
   if (depth < 1.0) {
@@ -55,11 +66,11 @@ void main() {
   } else {
     vec3 a = unproject(-1.0);
     vec3 b = unproject(1.0);
-    if (u_flat < 0.5 || a.z <= b.z || a.z * b.z > 0.0) discard;
+    if (u_flat < 0.5 || a.z <= b.z || a.z * b.z > 0.0) return 0.0;
     p = mix(a, b, a.z / (a.z - b.z));
   }
   float away = length(p.xy - u_area.xy);
-  if (away > u_area.w) discard;
+  if (away > u_area.w) return 0.0;
   // The surface's normal on screen, turned toward the camera: the point tested is moved off its surface by a texel
   // and a half of the sun's map, so that the surface does not shade itself where the sun grazes it (a wall turned
   // away from the sun is in the shade of its own building in the sun's map)
@@ -69,8 +80,8 @@ void main() {
   vec4 l = u_light * vec4(p + normal * 1.5 * u_area.z, 1.0);
   vec3 s = l.xyz / l.w * 0.5 + 0.5;
   // A margin against the map's own texels: more on surfaces the sun grazes
-  float slope = min(sqrt(max(1.0 - facing * facing, 0.0)) / facing, 12.0);
-  float reference = s.z - u_texel_opacity.x * (1.0 + 0.5 * slope);
+  float slope = min(sqrt(max(1.0 - facing * facing, 0.0)) / facing, 20.0);
+  float reference = s.z - u_texel_opacity.x * (1.0 + slope);
   // Nine samples, each compared and filtered by the hardware: soft edges
   float lit = 0.0;
   for (int x = -1; x <= 1; x++) {
@@ -80,22 +91,28 @@ void main() {
   }
   lit /= 9.0;
   float edge = 1.0 - smoothstep(0.75 * u_area.w, u_area.w, away);
-  float shade = u_texel_opacity.y * (1.0 - lit) * edge;
-  color = vec4(vec3(1.0 - shade), 1.0);
+  return u_texel_opacity.y * (1.0 - lit) * edge;
+}
+
+void main() {
+  float shade = u_shadows ? shadow() : 0.0;
+  color = vec4(mix(vec3(1.0), NIGHT, u_night) * (1.0 - shade), 1.0);
 }";
 
-/// The sun the page set: toward it in the local frame (x east, y south, z up) and the shadows' opacity
+/// The sun the page set: toward it in the local frame (x east, y south, z up) if it casts shadows, their opacity, how
+/// dark the night is (0 to 1)
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Sun {
-    toward: DVec3,
+    toward: Option<DVec3>,
     opacity: f32,
+    night: f32,
 }
 
 /// The GPU side: the sun's map, the screen's depth, the darkening pass
 pub(super) struct Shadows {
     sun: Sun,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 9],
+    uniforms: [Option<glow::UniformLocation>; 11],
     vao: glow::VertexArray,
     map: glow::Texture,
     map_target: glow::Framebuffer,
@@ -125,6 +142,8 @@ impl Shadows {
                 "u_area",
                 "u_texel_opacity",
                 "u_flat",
+                "u_shadows",
+                "u_night",
             ],
         );
 
@@ -216,7 +235,8 @@ pub fn sun_view(view: &View, toward: DVec3, center: DVec3, radius: f64, height: 
 }
 
 impl Engine {
-    /// Darkens the frame drawn so far where the sun does not reach, if a sun is set (`setSun`)
+    /// Darkens the frame drawn so far where the sun does not reach and tints it at night, then adds the layers'
+    /// lights at night, if a sun is set (`setSun`)
     pub(super) fn draw_shadows(&mut self, view: &View) {
         let Some(mut shadows) = self.shadows.take() else {
             return;
@@ -229,7 +249,20 @@ impl Engine {
         if let Ok((target, depth)) = shadows.screen.at(&self.gl, size) {
             self.draw_shadow_passes(&shadows, view, (target, depth), size);
         }
+
+        let night = shadows.sun.night;
+
         self.shadows = Some(shadows);
+        if night > 0.0 {
+            let frame = self.frame_state(view);
+
+            for (_, slot) in &self.layers {
+                if let super::Slot::Layer(layer) = slot {
+                    layer.draw_lights(&frame, night);
+                }
+            }
+            gl::reset_state(&self.gl);
+        }
     }
 
     fn draw_shadow_passes(
@@ -245,23 +278,38 @@ impl Engine {
         let radius = view.center_distance * REACH;
         // The tallest things around: a tower's 1000 metres
         let height = 1000.0 * view.vertical;
-        let sun_view = sun_view(view, sun.toward, center, radius, height);
+        let toward = sun.toward.unwrap_or(DVec3::Z);
+        let sun_view = sun_view(view, toward, center, radius, height);
         let texel = 2.0 * radius / f64::from(MAP) / sun_view.far.max(1e-9);
 
-        // SAFETY: offscreen passes on the live context, then the darkening multiplied into the default framebuffer;
-        // the state set back after
+        // SAFETY: offscreen passes on the live context (when the sun casts shadows), then the darkening multiplied into
+        // the default framebuffer; the state set back after
         unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(shadows.map_target));
-            gl.viewport(0, 0, MAP, MAP);
-            self.draw_solid_depth(&sun_view);
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
-            gl.viewport(0, 0, size.0, size.1);
-            self.draw_solid_depth(view);
+            if sun.toward.is_some() {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(shadows.map_target));
+                gl.viewport(0, 0, MAP, MAP);
+                self.draw_solid_depth(&sun_view);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
+                gl.viewport(0, 0, size.0, size.1);
+                self.draw_solid_depth(view);
+            }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(0, 0, size.0, size.1);
 
-            let [depth_u, map_u, inverse, light, toward, eye, area, texel_opacity, flat] = &shadows.uniforms;
-            let t = sun.toward.normalize();
+            let [
+                depth_u,
+                map_u,
+                inverse,
+                light,
+                toward_u,
+                eye,
+                area,
+                texel_opacity,
+                flat,
+                shadows_u,
+                night,
+            ] = &shadows.uniforms;
+            let t = toward.normalize();
             let flat_ground = self.terrain.is_none() && view.globe.factor <= 0.0;
 
             gl.use_program(Some(shadows.program));
@@ -269,7 +317,9 @@ impl Engine {
             gl.uniform_1_i32(map_u.as_ref(), 1);
             gl.uniform_matrix_4_f32_slice(inverse.as_ref(), false, &gl::mat4(&view.inverse));
             gl.uniform_matrix_4_f32_slice(light.as_ref(), false, &gl::mat4(&sun_view.view_proj));
-            gl.uniform_3_f32(toward.as_ref(), t.x as f32, t.y as f32, t.z as f32);
+            gl.uniform_3_f32(toward_u.as_ref(), t.x as f32, t.y as f32, t.z as f32);
+            gl.uniform_1_i32(shadows_u.as_ref(), i32::from(sun.toward.is_some()));
+            gl.uniform_1_f32(night.as_ref(), sun.night);
             gl.uniform_3_f32(eye.as_ref(), view.eye.x as f32, view.eye.y as f32, view.eye.z as f32);
             gl.uniform_4_f32(
                 area.as_ref(),
@@ -301,19 +351,21 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The sun casting shadows: its azimuth (degrees clockwise from north) and altitude (degrees above the horizon),
-    /// the shadows' opacity (0 to 1). Not a number, an opacity of 0 or a sun under the horizon: no shadows
+    /// The sun casting shadows and the night: its azimuth (degrees clockwise from north) and altitude (degrees above
+    /// the horizon), the shadows' opacity (0 to 1; none under the horizon or not a number), how dark the night is (0 to
+    /// 1: the frame tinted, the lights of the layers on). Neither shadows nor night: nothing drawn
     ///
     /// # Errors
     ///
     /// Throws (to JavaScript) when a WebGL object cannot be created or the pass fails to compile
     #[wasm_bindgen(js_name = setSun)]
-    pub fn set_sun(&mut self, azimuth: f64, altitude: f64, opacity: f32) -> Result<(), JsValue> {
-        let on = azimuth.is_finite() && altitude.is_finite() && altitude > 0.0 && opacity > 0.0;
+    pub fn set_sun(&mut self, azimuth: f64, altitude: f64, opacity: f32, night: f32) -> Result<(), JsValue> {
+        let shadows = azimuth.is_finite() && altitude.is_finite() && altitude > 0.0 && opacity > 0.0;
+        let night = if night.is_finite() { night.clamp(0.0, 1.0) } else { 0.0 };
 
-        if !on {
-            if let Some(mut shadows) = self.shadows.take() {
-                shadows.delete(&self.gl);
+        if !shadows && night <= 0.0 {
+            if let Some(mut s) = self.shadows.take() {
+                s.delete(&self.gl);
             }
             (self.redraw)();
 
@@ -321,12 +373,13 @@ impl Engine {
         }
 
         let sun = Sun {
-            toward: toward_sun(azimuth, altitude.min(90.0)),
+            toward: shadows.then(|| toward_sun(azimuth, altitude.min(90.0))),
             opacity: opacity.min(1.0),
+            night,
         };
 
         match &mut self.shadows {
-            Some(shadows) => shadows.sun = sun,
+            Some(s) => s.sun = sun,
             None => self.shadows = Some(Shadows::new(&self.gl, sun)?),
         }
         (self.redraw)();

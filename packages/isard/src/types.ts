@@ -214,6 +214,9 @@ export interface SunOptions {
   altitude?: number;
   /** How dark the shadows are, 0 to 1 (default 0.35) */
   opacity?: number;
+  /** How dark the night is, 0 to 1: the scene tinted in its blue, the windows of the buildings and the streets of
+   * `vectors()` lit. By default from the sun's altitude: falling from 6° above the horizon to 6° under it */
+  night?: number;
 }
 
 /** What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity and the

@@ -116,6 +116,11 @@ pub trait Layer: Any {
         false
     }
 
+    /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
+    /// labels: lit windows, streets. Depth tested against the frame, blending additive (`ONE`, `ONE`): what it changes
+    /// besides, it sets back
+    fn draw_lights(&self, _frame: &Frame, _night: f32) {}
+
     /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
     /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
     fn carries_ground(&self) -> bool {

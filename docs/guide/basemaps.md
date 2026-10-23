@@ -200,7 +200,19 @@ map.setSun(undefined); // no shadows
 
 The shadows cover the ground around the view's center and fade out away from it (the sun's depth map follows the
 camera); what the map did not load for its view casts none. They cost two more depth passes of the solid scene each
-frame. A sun at or under the horizon casts no shadows.
+frame.
+
+As the sun sets, the night falls (from 6° above the horizon to 6° under it; `night`, 0 to 1, sets it by hand): the
+scene, the sky included, is tinted in the blue of the night, the shadows fade, and the lights come on over the tint:
+the windows of the buildings of `vectors()`, floor by floor (the same ones from frame to frame), and its streets,
+glowing. The labels stay as they are.
+
+```ts
+map.setSun({ date: new Date('2026-06-21T21:30:00Z') }); // 23:30 in Paris: the night
+map.setSun({ azimuth: 300, altitude: 20, night: 0.6 }); // a dusk set by hand
+```
+
+See [A 3D vector map](../examples/vector-3d) (a slider through the day) and [Paris by night](../examples/vector-night).
 
 <LiveExample slug="relief" height="420px" />
 

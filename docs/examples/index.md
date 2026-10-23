@@ -40,12 +40,21 @@ Mars's come from NASA, no key needed.
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [glTF models](./models) | wind turbines on the relief, textured trucks, picked |
-| [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
-| [A 3D vector map](./vector-3d) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 | [3D panels](./panels) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](./threejs) | a custom layer sharing the depth of the buildings |
+
+## 3D vector map
+
+The vector tiles drawn as a city to walk through, as Mapbox GL's Standard style shows it: streets, water and buildings
+as geometry, trees, the sun's shadows, the night.
+
+| | |
+|---|---|
+| [A 3D vector map](./vector-3d) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
+| [Paris by night](./vector-night) | the 3D vector map once the sun has set: lit windows, glowing streets |
+| [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
 
 ## Analysis and comparison
 

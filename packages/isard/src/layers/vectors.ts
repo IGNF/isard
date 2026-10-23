@@ -28,6 +28,8 @@ export interface VectorSublayer {
   dash: [number, number, number, number];
   /** The caps of its lines' ends (`line-cap`; the joins between their pieces are round) */
   cap: 'butt' | 'round' | 'square';
+  /** Its lines glow at night (the streets: its id names a road, not its casing; `setSun`) */
+  lit: boolean;
 }
 
 /** The properties of a picked feature, with the style layer that drew it */
@@ -166,6 +168,7 @@ export class VectorLayer extends Layer {
       Float32Array.from(s.flatMap((l) => l.dash)),
       Float32Array.from(s.flatMap((l) => stops(l.opacity))),
       Uint8Array.from(s, (l) => ({ butt: 0, round: 1, square: 2 })[l.cap]),
+      Uint8Array.from(s, (l) => (l.lit ? 1 : 0)),
     );
   }
 
