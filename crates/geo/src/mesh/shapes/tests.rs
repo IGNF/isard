@@ -397,3 +397,76 @@ fn positions_keep_the_f64_precision() {
 
     assert!(v.position().distance(p) < 1e-14);
 }
+
+#[test]
+fn walls_count_their_distances_along_their_line_wherever_they_are_cut() {
+    // The same building, whole and cut at x = 0.50003 (as a tile's edge cuts it): its south wall (y = 0.33002)
+    let blocks = |points: Vec<DVec2>| {
+        let ring_start = [0, points.len() as u32];
+        let polygon_start = [0, 1];
+
+        extrude(
+            &Polygons {
+                points: &points,
+                ring_start: &ring_start,
+                polygon_start: &polygon_start,
+            },
+            DVec2::new(0.5, 0.33),
+        )
+    };
+    let (x0, x1, cut, y0, y1) = (0.50001, 0.50005, 0.50003, 0.33, 0.33002);
+    let whole = blocks(vec![
+        DVec2::new(x0, y1),
+        DVec2::new(x1, y1),
+        DVec2::new(x1, y0),
+        DVec2::new(x0, y0),
+    ]);
+    let part = blocks(vec![
+        DVec2::new(cut, y1),
+        DVec2::new(x1, y1),
+        DVec2::new(x1, y0),
+        DVec2::new(cut, y0),
+    ]);
+    // The along distance of the foot of the south wall at x, its first vertex in each
+    let foot = |b: &Blocks, x: f64| {
+        b.vertices
+            .iter()
+            .find(|v| v.level < 0.5 && (f64::from(v.offset[0]) + 0.5 - x).abs() < 1e-9 && v.offset[1] > 0.0)
+            .map(|v| f64::from(v.along))
+    };
+    let (Some(a), Some(c)) = (foot(&whole, x0), foot(&part, cut)) else {
+        panic!("no south wall");
+    };
+
+    // The roofs at 0; small numbers, the cut wall's start the same distance along its line as on the whole wall
+    assert!(
+        whole
+            .vertices
+            .iter()
+            .filter(|v| v.shade > 0.95)
+            .all(|v| v.along.abs() < f32::EPSILON)
+    );
+    assert!((0.0..extrusion::ALONG_STEP).contains(&a));
+    assert!(((c - a) - (cut - x0)).abs() < 1e-9, "{a} {c}");
+}
+
+#[test]
+fn no_wall_rises_along_the_edges_of_the_tile_a_building_is_cut_to() {
+    // A building cut at the west edge of its tile (x = 0.5): three walls, not four
+    let points = [
+        DVec2::new(0.5, 0.33002),
+        DVec2::new(0.50004, 0.33002),
+        DVec2::new(0.50004, 0.33),
+        DVec2::new(0.5, 0.33),
+    ];
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &[0, 4],
+        polygon_start: &[0, 1],
+    };
+    let walls = |b: &Blocks| b.vertices.iter().filter(|v| v.shade < 0.95).count() / 4;
+    let tile = [DVec2::new(0.5, 0.32), DVec2::new(0.51, 0.34)];
+
+    assert_eq!(walls(&extrude(&polygons, DVec2::ZERO)), 4);
+    assert_eq!(walls(&extrude_in(&polygons, DVec2::ZERO, Some(tile))), 3);
+}

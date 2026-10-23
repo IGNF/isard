@@ -624,7 +624,8 @@ export class VectorTiles {
    * in the style's order, each style layer over its zoom range. Sharp at any zoom
    * and pitch, picked by feature (`pick` gives its properties and style layer), restyled without cutting the tiles
    * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, while it moves too, coarser far away in a
-   * tilted view, and those leaving it stay until the ones replacing them are there. The fills' outlines are drawn one
+   * tilted view, and those leaving it stay until the ones replacing them are there; past the source's deepest level,
+   * cut again from its tiles down to level 18 (overzoom: their filters and styles those of their level). The fills' outlines are drawn one
    * pixel wide, the lines' ends as their `line-cap` says (their joins round), the colors follow the camera's zoom. The
    * layers drawn with a pattern and the circles are left out (the raster path draws them), as are `line-offset`,
    * `line-blur` and the translations (`fill-translate`, `line-translate`); `raster` stays the lighter path for heavy
@@ -668,14 +669,23 @@ export class VectorTiles {
 
     /** The tiles held or asked for, by `z/x/y` */
     const held = new Map<string, AbortController>();
-    const ask = (key: string, [z, x, y]: number[], styles: boolean, priority: Priority, signal?: AbortSignal) => {
-      const work: BasemapWork = { type: 'vectors', key, z: z ?? 0, x: x ?? 0, y: y ?? 0, priority };
+    /** A tile's geometry, or its styles alone, asked of the worker of its tile of the source's level (which keeps the
+     * decoded tile its deeper tiles are cut from) */
+    const ask = (
+      { key, maxzoom }: { key: string; maxzoom: number },
+      [z = 0, x = 0, y = 0]: number[],
+      styles: boolean,
+      priority: Priority,
+      signal?: AbortSignal,
+    ) => {
+      const d = Math.max(0, z - maxzoom);
+      const work: BasemapWork = { type: 'vectors', key, z, x, y, deepest: deepestLevel(maxzoom), priority };
 
       // The geometry made ready for the GPU in the workers, with the prisms the relief needs
       return this.request(
-        z ?? 0,
-        x ?? 0,
-        y ?? 0,
+        z - d,
+        Math.floor(x / 2 ** d),
+        Math.floor(y / 2 ** d),
         styles ? { ...work, styles } : { ...work, prism: this.map.hasRelief },
         signal,
       );
@@ -684,8 +694,8 @@ export class VectorTiles {
     // The workers tessellate the tiles (the main thread only uploads them), once they know the module
     this.pool.broadcast({ type: 'tess', url: this.map.tessUrl });
     /** The styles of a tile held asked for again, the tile kept as it is */
-    const restyleTile = async (key: string, k: string) => {
-      const r = await ask(key, k.split('/').map(Number), true, 'auto').catch(() => undefined);
+    const restyleTile = async (renderer: { key: string; maxzoom: number }, k: string) => {
+      const r = await ask(renderer, k.split('/').map(Number), true, 'auto').catch(() => undefined);
 
       if (r && 'styles' in r) vector.setTileStyles(k, r.styles);
     };
@@ -697,7 +707,7 @@ export class VectorTiles {
 
       vector.setSublayers(sublayers(state.own ?? list));
 
-      const view = this.map.engine.vectorTilesInView(0, maxzoom);
+      const view = this.map.engine.vectorTilesInView(0, deepestLevel(maxzoom));
       const wanted = Array.from({ length: Math.floor(view.length / 3) }, (_, i) => [
         ...view.subarray(i * 3, i * 3 + 3),
       ]);
@@ -713,12 +723,12 @@ export class VectorTiles {
         held.set(k, controller);
 
         return [
-          ask(key, t, false, index < 4 ? 'high' : 'auto', controller.signal).then(
+          ask({ key, maxzoom }, t, false, index < 4 ? 'high' : 'auto', controller.signal).then(
             async (r) => {
               if (controller.signal.aborted || !('vectors' in r)) return;
               vector.setTile(k, r.vectors);
               // Cut under a style changed since: its styles asked for again
-              if (style !== state.style) await restyleTile((await state.renderer).key, k);
+              if (style !== state.style) await restyleTile(await state.renderer, k);
             },
             () => {
               // A failure is asked for again on the next update
@@ -753,10 +763,10 @@ export class VectorTiles {
       state.style++;
       state.renderer = state.renderer.then(({ key }) => this.renderer(() => false, list, key));
 
-      const { key } = await state.renderer;
+      const renderer = await state.renderer;
 
       vector.setSublayers(sublayers(list));
-      await Promise.all(vector.tileKeys.map((k) => restyleTile(key, k)));
+      await Promise.all(vector.tileKeys.map((k) => restyleTile(renderer, k)));
     };
 
     vector.restyle = (id, group, name, value) => {
@@ -1085,6 +1095,14 @@ const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'squ
 
   return v === 'round' || v === 'square' ? v : 'butt';
 };
+
+/** The deepest level `vectors()` cuts its tiles at: past the source's deepest level, its tiles cut again into deeper
+ * ones (overzoom, as MapLibre does) down to level 18, their filters and styles those of their level, smaller tiles
+ * drawn in a closer view; past it, the tiles of that level stretched */
+const OVERZOOM_LEVEL = 18;
+
+/** The deepest level of the tiles of `vectors()` over a source whose deepest is `maxzoom` */
+const deepestLevel = (maxzoom: number): number => Math.max(maxzoom, OVERZOOM_LEVEL);
 
 /** Milliseconds between two updates of the tiles of `vectors()` while the camera moves */
 const VECTOR_MOVE_REFRESH_MS = 250;

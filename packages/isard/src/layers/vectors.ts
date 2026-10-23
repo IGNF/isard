@@ -215,6 +215,7 @@ export class VectorLayer extends Layer {
       lines.feature,
       lines.lineStart,
       properties.length,
+      vectors.tile ?? new Float64Array(),
     );
     engine.setFeatureStyle(id, styles, key);
   }

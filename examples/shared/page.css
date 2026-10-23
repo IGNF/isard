@@ -55,6 +55,63 @@ body {
   border-color: #1d2433;
 }
 
+/* A clock to set the hour by (shared/clock.ts): its dial, its time and its button */
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.clock-dial {
+  width: 96px;
+  height: 96px;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+}
+.clock-dial:active {
+  cursor: grabbing;
+}
+.clock-dial:focus-visible {
+  outline: 2px solid #3d6fd8;
+  border-radius: 50%;
+}
+.clock-face {
+  fill: #fff;
+  stroke: #1d2433;
+  stroke-width: 2.5;
+}
+.clock-mark {
+  stroke: #1d2433;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.clock-hour,
+.clock-minute {
+  stroke: #1d2433;
+  stroke-linecap: round;
+}
+.clock-hour {
+  stroke-width: 5;
+}
+.clock-minute {
+  stroke-width: 2.5;
+  stroke: #d1495b;
+}
+.clock-pin {
+  fill: #1d2433;
+}
+.clock-sky {
+  font-size: 14px;
+  fill: #e9a03b;
+}
+.clock-side {
+  color: #4a5263;
+}
+.clock-side button {
+  margin-top: 6px;
+}
+
 /* An observer's settings, in its pin's popup */
 .observer {
   width: 180px;

@@ -52,13 +52,16 @@ export type BasemapWork =
       priority?: Priority;
     }
   /** The fills and lines of the renderer's layers cut to the tile, for the engine to draw as geometry; `styles`: their
-   * style only, the layers' paint changed (the same features, in the same order) */
+   * style only, the layers' paint changed (the same features, in the same order). A tile past the source's deepest
+   * level is cut from its tile of that level (overzoom); `deepest`, the deepest level asked for (default the
+   * source's), is styled past itself, as the map stretches it */
   | {
       type: 'vectors';
       key: string;
       z: number;
       x: number;
       y: number;
+      deepest?: number;
       styles?: boolean;
       /** With the prisms of the fills (a relief under them) */
       prism?: boolean;
@@ -130,6 +133,9 @@ export interface TileVectors {
   lines: { points: Float64Array; start: Uint32Array; feature: Uint32Array; lineStart: Uint32Array };
   /** The style of each styled feature, `FLOATS` (32) each, as the engine's line layers take it */
   styles: Float32Array;
+  /** The tile's corners (west, north, east, south, Mercator): no wall of a building along its edges, where one cut
+   * there goes on in the next tile */
+  tile?: Float64Array;
   /** Its feature's properties (shared by the styled features of one feature) and its sublayer */
   properties: Record<string, Value>[];
   sublayer: Uint16Array;
@@ -249,7 +255,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
         ]);
       }
     } else if (data.type === 'vectors') {
-      const out = await vectors(r, data.z, data.x, data.y, data.id, data.styles === true, data.priority);
+      const out = await vectors(r, data, data.id, data.styles === true, data.priority);
 
       if (!out) post({ id: data.id, missing: true });
       else if (out instanceof Float32Array) post({ id: data.id, styles: out }, [out.buffer]);

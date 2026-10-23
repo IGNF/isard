@@ -95,7 +95,9 @@ impl Engine {
     /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
     /// polygon of each sublayer, and the end; those of an extrusion sublayer raised into blocks), its lines as for
     /// `addLines` (`line_start`: the first line of each sublayer, and the end), `feature_count` features, styled as an
-    /// extrusion layer's (`setFeatureStyle` with the key: a color, then a line's width or a block's height and base)
+    /// extrusion layer's (`setFeatureStyle` with the key: a color, then a line's width or a block's height and base);
+    /// `tile`: the corners of the tile they are cut to (west, north, east, south; empty: none), along whose edges no
+    /// wall of a block rises
     ///
     /// # Errors
     ///
@@ -120,6 +122,7 @@ impl Engine {
         line_feature: &[u32],
         line_start: &[u32],
         feature_count: usize,
+        tile: &[f64],
     ) -> Result<(), JsValue> {
         let points = vector_tiles::points(points);
 
@@ -134,6 +137,7 @@ impl Engine {
                 feature: polygon_feature,
                 start: fill_start,
                 raised: &raised,
+                tile: vector_tiles::tile_corners(tile),
             };
             let lines = TileLines {
                 lines: Polylines {
@@ -222,6 +226,8 @@ impl Engine {
                 feature: polygon_feature,
                 start: fill_start,
                 raised: &[],
+                // Its blocks already made
+                tile: None,
             };
 
             layer.install(gl, key, &ready, &fills, feature_count)?;

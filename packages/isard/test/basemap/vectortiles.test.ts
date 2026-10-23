@@ -438,6 +438,18 @@ describe('vectors', () => {
     tiles.destroy();
   });
 
+  test("past the source's deepest level: the tiles in view down to level 18, cut from those of the source", async () => {
+    const { tiles, flush, asked, calls, move } = harness();
+
+    await flush();
+    move(16, 32768, 21000);
+    await flush();
+    // The view asked for down to level 18 (the source's tiles stop at 14)
+    expect(calls.filter(([n]) => n === 'vectorTilesInView').map(([, args]) => args)).toContainEqual([0, 18]);
+    expect(asked().at(-1)).toMatchObject({ z: 16, x: 32768, y: 21000, deepest: 18 });
+    tiles.destroy();
+  });
+
   test('a tile cut under the former style, there after a restyle: its styles asked for again', async () => {
     const { tiles, vector, flush, asked, answer } = harness();
 
