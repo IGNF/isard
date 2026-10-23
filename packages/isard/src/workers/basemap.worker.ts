@@ -32,6 +32,7 @@ import {
   type RasterSource,
   type StyleLayer,
   text,
+  vectorKind,
   zoomStops,
 } from '../basemap/vectorstyle.ts';
 import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
@@ -814,13 +815,6 @@ const styleZooms = (z: number, maxzoom: number): [number, number, number, number
   return z >= maxzoom ? [z - 0.5, z + 1, z + 3, z + 6] : [z - 0.5, z - 1 / 6, z + 1 / 6, z + 0.5];
 };
 
-/** The kind of geometry a layer is drawn with in the engine: fill (backgrounds and extrusions too, flat) or line */
-const vectorKind = (layer: StyleLayer): 'fill' | 'line' | undefined => {
-  if (layer.type === 'line') return 'line';
-
-  return layer.type === 'fill' || layer.type === 'fill-extrusion' || layer.type === 'background' ? 'fill' : undefined;
-};
-
 /**
  * The fills and lines of a tile's features in the renderer's layers, cut to the tile, in Mercator [0, 1], each with
  * its style (color, its opacity folded in; a line's width, its gap folded in as the casing drawn by `draw`, at four
@@ -861,7 +855,10 @@ const vectors = async (
   const styled = (s: number, layer: StyleLayer, ctx: Context, props: Record<string, Value>): number => {
     const at = (key: string, fallback: unknown, zoom: number) => value(layer, 'paint', key, { ...ctx, zoom }, fallback);
     const rgba = color(at(`${layer.type}-color`, '#000', z)) ?? [0, 0, 0, 1];
-    const opacity = Number(at(`${layer.type}-opacity`, 1, z));
+    // An opacity of the zoom only is the sublayer's, evaluated at the camera's zoom (the same across tiles of other
+    // levels); one of the features is folded into their color
+    const opacityKey = `${layer.type}-opacity`;
+    const opacity = isFeatureDependent(layer.paint?.[opacityKey]) ? Number(at(opacityKey, 1, z)) : 1;
     const out = new Array<number>(STYLE_FLOATS).fill(0);
 
     out.splice(0, 4, rgba[0], rgba[1], rgba[2], rgba[3] * opacity);

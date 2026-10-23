@@ -47,6 +47,8 @@ import {
   type RasterSource,
   type Style,
   type StyleLayer,
+  vectorKind,
+  zoomOnly,
 } from './vectorstyle.ts';
 
 /** OpenFreeMap's styles: OpenStreetMap data in the OpenMapTiles schema, worldwide, free and without a key */
@@ -776,6 +778,7 @@ export class VectorTiles {
         minZoom: l.minzoom ?? 0,
         maxZoom: l.maxzoom ?? 24,
         visible: l.layout?.visibility !== 'none',
+        opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
         dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
       }));
     };
@@ -1149,14 +1152,6 @@ export class VectorTiles {
     this.renderers.length = 0;
   }
 }
-
-/** The kind of geometry a style layer is drawn with as vectors (backgrounds and extrusions flat, as fills); undefined
- * for the others (symbols, circles, rasters) */
-const vectorKind = (layer: StyleLayer): 'fill' | 'line' | undefined => {
-  if (layer.type === 'line') return 'line';
-
-  return layer.type === 'fill' || layer.type === 'fill-extrusion' || layer.type === 'background' ? 'fill' : undefined;
-};
 
 /**
  * A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the

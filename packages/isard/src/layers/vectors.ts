@@ -8,7 +8,7 @@
 import type { LayerHost } from '../types.ts';
 import type { Engine } from '../wasm/isard.js';
 import type { TileVectors } from '../workers/basemap.worker.ts';
-import { type Feature, FLOATS } from './features.ts';
+import { type Feature, FLOATS, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
 
 /** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
@@ -22,6 +22,9 @@ export interface VectorSublayer {
   minZoom: number;
   maxZoom: number;
   visible: boolean;
+  /** Its opacity when it depends on the zoom only, evaluated at the camera's zoom (else 1: the features' colors hold
+   * it) */
+  opacity: Size;
   dash: [number, number, number, number];
 }
 
@@ -109,18 +112,21 @@ export class VectorLayer extends Layer {
    * numbered one after the other, in the order they were first added */
   featureAt(index: number): VectorFeature | undefined {
     const tiles = [...this.tiles.values()].sort((a, b) => a.key - b.key);
-    // The number of the first feature of each tile
-    const firsts = tiles.map((_, i) => tiles.slice(0, i).reduce((n, t) => n + t.vectors.properties.length, 0));
-    const i = tiles.findIndex((t, k) => {
-      const first = firsts[k] ?? 0;
+    // The tile holding the index, and the index among its features (one pass, the features of the tiles before
+    // taken off)
+    const { tile, rest } = tiles.reduce<{ tile?: Tile; rest: number }>(
+      (found, t) => {
+        if (found.tile) return found;
 
-      return index >= first && index < first + t.vectors.properties.length;
-    });
-    const tile = tiles[i];
+        const count = t.vectors.properties.length;
+
+        return found.rest < count ? { tile: t, rest: found.rest } : { rest: found.rest - count };
+      },
+      { rest: index },
+    );
 
     if (!tile) return undefined;
 
-    const rest = index - (firsts[i] ?? 0);
     const properties = tile.vectors.properties[rest];
     const sublayer = this.sublayers[tile.vectors.sublayer[rest] ?? -1];
 
@@ -156,6 +162,7 @@ export class VectorLayer extends Layer {
       Float64Array.from(s.flatMap((l) => [l.minZoom, l.maxZoom])),
       Uint8Array.from(s, (l) => (l.visible && this.shown ? 1 : 0)),
       Float32Array.from(s.flatMap((l) => l.dash)),
+      Float32Array.from(s.flatMap((l) => stops(l.opacity))),
     );
   }
 

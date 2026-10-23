@@ -24,8 +24,9 @@ const BUDGETS = {
   // canvas per layer) and the relief at a position, about 0.4 KB; the street-level camera, about 0.5 KB (the
   // panoramas are in the engine with 3D Tiles only); 246 until the camera settling on a mesh without relief (the
   // lowest surface around the center, a block of pixels read at once), about 0.4 KB; 247 until the vector tiles drawn
-  // as geometry (their tiles of fills and lines on the relief, the style layers in order, their picking), about 12 KB
-  'isard_core_bg.wasm': 271,
+  // as geometry (their tiles of fills and lines on the relief, the style layers in order, their picking, their prisms
+  // held to the ground's range over each tile), about 15 KB
+  'isard_core_bg.wasm': 263,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -35,8 +36,8 @@ const BUDGETS = {
   // cloud module below, not in the engines (the core engine does not change); 404 until the picking of 3D Tiles
   // features and their properties (EXT_mesh_features, EXT_structural_metadata, b3dm batch tables), about 12 KB;
   // 416 until the panoramas (their images projected onto the scene, a backdrop sphere), about 3.5 KB; 420 until the
-  // vector tiles drawn as geometry, about 12 KB
-  'isard_bg.wasm': 452,
+  // vector tiles drawn as geometry, about 14.5 KB
+  'isard_bg.wasm': 435,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

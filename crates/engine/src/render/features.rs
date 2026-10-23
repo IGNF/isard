@@ -185,6 +185,24 @@ impl Default for LayerStyle {
 }
 
 impl LayerStyle {
+    /// This style with its opacity as zoom stops read from `stops` (eight floats, as `stops_of`; finite values clamped
+    /// to 0-1), kept as it is without them
+    #[must_use]
+    pub fn with_opacity(self, stops: Option<&[f32]>) -> Self {
+        let Some([zooms, values]) = stops.and_then(stops_of) else {
+            return self;
+        };
+
+        if !zooms.iter().chain(&values).all(|v| v.is_finite()) {
+            return self;
+        }
+
+        Self {
+            opacity: [zooms, values.map(|v| v.clamp(0.0, 1.0))],
+            ..self
+        }
+    }
+
     /// Whether the layer shows at this zoom
     #[must_use]
     pub fn shows(&self, zoom: f64) -> bool {

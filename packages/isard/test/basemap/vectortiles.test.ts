@@ -196,7 +196,13 @@ describe('vectors', () => {
         layers: [
           { id: 'water', type: 'fill', source: 'planet', 'source-layer': 'water' },
           { id: 'names', type: 'symbol', source: 'planet', 'source-layer': 'place' },
-          { id: 'roads', type: 'line', source: 'planet', 'source-layer': 'road', paint: { 'line-dasharray': [2, 1] } },
+          {
+            id: 'roads',
+            type: 'line',
+            source: 'planet',
+            'source-layer': 'road',
+            paint: { 'line-dasharray': [2, 1], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 10, 1] },
+          },
         ],
       },
     });
@@ -235,6 +241,18 @@ describe('vectors', () => {
     expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([
       ['water', 'fill', [0, 0, 0, 0]],
       ['roads', 'line', [2, 1, 0, 0]],
+    ]);
+    // The roads' opacity of the zoom only: the sublayer's stops, which the engine evaluates at the camera's zoom
+    expect(vector.layers.map((l) => l.opacity)).toEqual([
+      1,
+      [
+        [8, 0],
+        [9, 0.5],
+        [10, 1],
+      ],
+    ]);
+    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][5] as Float32Array) ?? [])]).toEqual([
+      0, 0, 0, 0, 1, 1, 1, 1, 8, 9, 10, 10, 0, 0.5, 1, 1,
     ]);
     expect(asked().map((m) => [m.z, m.x, m.y])).toEqual([
       [2, 1, 1],

@@ -468,7 +468,13 @@ describe('vectors', () => {
 
     const key = await renderer([
       { id: 'bg', type: 'background', paint: { 'background-color': '#ff0000', 'background-opacity': 0.5 } },
-      { id: 'bati', type: 'fill', source: 'plan', 'source-layer': 'bati_surf', paint: { 'fill-color': '#00ff00' } },
+      {
+        id: 'bati',
+        type: 'fill',
+        source: 'plan',
+        'source-layer': 'bati_surf',
+        paint: { 'fill-color': '#00ff00', 'fill-opacity': ['/', ['get', 'hauteur'], 24] },
+      },
       { id: 'labels', type: 'symbol', source: 'plan', 'source-layer': 'route' },
       {
         id: 'roads',
@@ -495,9 +501,10 @@ describe('vectors', () => {
     const styles = tile?.styles ?? new Float32Array();
 
     expect(styles.length).toBe(3 * 32);
-    // Its opacity folded into the color
-    expect([...styles.slice(0, 4)]).toEqual([1, 0, 0, 0.5]);
-    expect([...styles.slice(32, 36)]).toEqual([0, 1, 0, 1]);
+    // An opacity of the zoom only left to the sublayer (evaluated at the camera's zoom, the same across levels), one
+    // of the features folded into their color
+    expect([...styles.slice(0, 4)]).toEqual([1, 0, 0, 1]);
+    expect([...styles.slice(32, 36)]).toEqual([0, 1, 0, 0.5]);
     // The road's width over the zooms tile 1 is drawn at, its gap folded in as a casing (gap + 2 widths)
     expect([...styles.slice(64 + 8, 64 + 10)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
     expect(styles[64 + 12]).toBeCloseTo(1 + 2 * 2.5);

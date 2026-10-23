@@ -8,6 +8,7 @@ import {
   type Json,
   labelFont,
   text,
+  zoomOnly,
   zoomStops,
 } from '../../src/basemap/vectorstyle.ts';
 
@@ -175,6 +176,45 @@ describe('zoomStops', () => {
       [12, 14],
     ]);
     expect(zoomStops(['+', 1, 2])).toEqual([[0, 3]]);
+  });
+
+  test('a paint value of the zoom only as stops, a number as it is, none for one of the features', () => {
+    expect(zoomOnly(undefined, 1)).toBe(1);
+    expect(zoomOnly(0.4, 1)).toBe(0.4);
+    expect(zoomOnly(['interpolate', ['linear'], ['zoom'], 8, 0, 10, 1], 1)).toEqual([
+      [8, 0],
+      [9, 0.5],
+      [10, 1],
+    ]);
+    // A legacy zoom function: its stops and the whole zooms between
+    expect(
+      zoomOnly(
+        {
+          stops: [
+            [10, 0],
+            [12, 1],
+          ],
+        },
+        1,
+      ),
+    ).toEqual([
+      [10, 0],
+      [11, 0.5],
+      [12, 1],
+    ]);
+    expect(zoomOnly(['get', 'opacity'], 1)).toBeUndefined();
+    expect(
+      zoomOnly(
+        {
+          property: 'opacity',
+          stops: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+        1,
+      ),
+    ).toBeUndefined();
   });
 
   test('fonts without a weight take the regular one', () => {

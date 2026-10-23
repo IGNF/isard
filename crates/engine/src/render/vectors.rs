@@ -97,6 +97,10 @@ struct Tile {
     /// Per sublayer: its pieces
     line_ranges: Vec<(u32, u32)>,
     drape: Drape,
+    /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
+    ground: Option<(u64, (f32, f32))>,
+    /// Bottom and top of its prisms in relief (metres, exaggerated)
+    heights: (f64, f64),
     /// In view in the last frame: its fills, its lines
     shown: (bool, bool),
 }
@@ -146,6 +150,36 @@ impl Tile {
             .get(s)
             .map_or([(0, 0); 2], |&[top, rest]| [top, if volume { rest } else { (0, 0) }])
     }
+}
+
+/// Metres a margin of the prisms adds, below and above what they must hold
+const PRISM_MARGIN: f64 = 10.0;
+/// Grid cells across a tile of the ground (`gl::GRID`)
+const GROUND_CELLS: f64 = crate::render::gl::GRID as f64;
+
+/// How far a chord `length` metres long sags under a sphere of `radius`
+fn sag(length: f64, radius: f64) -> f64 {
+    length * length / (8.0 * radius)
+}
+
+/// Bottom and top of the prisms of a tile `size` across (Mercator) in relief (metres, exaggerated as the ground is):
+/// the ground's lowest and highest altitudes over it (`ground`, before exaggeration), the bottom lowered by how far the
+/// ground's chords sag under the globe (the ground drawn at most one level coarser than the tile: 16 cells across
+/// twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own chords sag
+/// (cut at `shapes::SQUARE`); never past the body's whole range (`whole`), which holds any ground. Tight prisms are
+/// what keeps the shadow volumes cheap: their walls cover the screen in a tilted view
+fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f64, whole: (f64, f64)) -> (f64, f64) {
+    let e = f64::from(exaggeration);
+    let (lo, hi) = (f64::from(ground.0) * e, f64::from(ground.1) * e);
+    let (lo, hi) = (lo.min(hi), lo.max(hi));
+    // Metres across the tile at the equator: no less anywhere else
+    let metres = size * std::f64::consts::TAU * radius;
+    let ground_chord = 2.0 * metres / GROUND_CELLS * std::f64::consts::SQRT_2;
+    let fill_chord = metres.min(shapes::SQUARE * std::f64::consts::TAU * radius) * std::f64::consts::SQRT_2;
+    let bottom = lo - sag(ground_chord, radius) - 0.05 * metres - PRISM_MARGIN;
+    let top = hi + sag(fill_chord, radius) + PRISM_MARGIN;
+
+    (bottom.max(whole.0).min(lo), top.min(whole.1).max(hi))
 }
 
 /// Pairs of numbers read as `N` ranges (first, end) each: the ranges of each sublayer as the page sends them (`install`
@@ -345,6 +379,8 @@ impl VectorLayer {
             line_table,
             line_ranges,
             drape: Drape::new(),
+            ground: None,
+            heights: (0.0, 0.0),
             shown: (false, false),
         };
 
@@ -381,11 +417,11 @@ impl VectorLayer {
     fn prepare(&mut self, frame: &Frame) {
         let (view, relief) = (frame.view, frame.relief);
         let volume = relief.is_some();
-        let prism = relief.map_or((0.0, 0.0), |(_, e)| {
-            let k = view.vertical * f64::from(e.max(1.0));
+        let whole = relief.map_or((0.0, 0.0), |(_, e)| {
+            let e = f64::from(e.max(1.0));
             let (bottom, top) = fills::prism_range(&view.body);
 
-            (bottom * k, top * k)
+            (bottom * e, top * e)
         });
         let heights = overlay::heights(view, relief);
 
@@ -393,8 +429,27 @@ impl VectorLayer {
             if volume && !tile.prism {
                 tile.build_prisms(frame.gl);
             }
+            // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
+            // loads more
+            tile.heights = relief.map_or((0.0, 0.0), |(source, e)| {
+                let generation = source.generation();
+                let min = tile.grid.min;
+                let ground = match tile.ground {
+                    Some((g, ground)) if g == generation => ground,
+                    _ => {
+                        let ground = source.height_range(min, min + DVec2::splat(tile.grid.size));
+
+                        tile.ground = Some((generation, ground));
+
+                        ground
+                    }
+                };
+
+                prism_heights(ground, e, tile.grid.size, view.body.radius, whole)
+            });
 
             // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
+            let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
             let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
             let shift = overlay::shift(tile.origin, view);
             let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
@@ -425,8 +480,6 @@ impl VectorLayer {
         let fill = &self.fill;
         let [matrix, center_hi, center_lo, heights, volume_u] = &fill.uniforms;
         let ((xh, xl), (yh, yl)) = (overlay::split(camera.center.x), overlay::split(camera.center.y));
-        let exaggeration = relief.map_or(1.0, |(_, e)| e).max(1.0);
-        let (bottom, top) = fills::prism_range(&view.body);
 
         let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
 
@@ -439,23 +492,22 @@ impl VectorLayer {
             gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&view.view_proj));
             gl.uniform_2_f32(center_hi.as_ref(), xh, yh);
             gl.uniform_2_f32(center_lo.as_ref(), xl, yl);
-            gl.uniform_2_f32(
-                heights.as_ref(),
-                bottom as f32 * exaggeration,
-                top as f32 * exaggeration,
-            );
             gl.uniform_1_i32(volume_u.as_ref(), i32::from(volume));
             fill.projection.set(gl, view);
             gl.disable(glow::CULL_FACE);
         }
-        // The sublayer's style, once for all its tiles; each tile then binds its features' textures only
+        // The sublayer's style, once for all its tiles; each tile then gives its prisms' heights and binds its features'
+        // textures
         Features::set_uniforms(gl, &fill.features, camera.zoom, pixel_ratio, style, None);
 
         let draw = || {
             for (tile, ranges) in self.tiles.values().filter_map(|t| Some((t, ranges(t)?))) {
                 tile.features.bind_textures(gl, false);
-                // SAFETY: a vertex array owned by the tile
-                unsafe { gl.bind_vertex_array(Some(tile.fill_vao)) };
+                // SAFETY: a uniform of the program in use, a vertex array owned by the tile
+                unsafe {
+                    gl.uniform_2_f32(heights.as_ref(), tile.heights.0 as f32, tile.heights.1 as f32);
+                    gl.bind_vertex_array(Some(tile.fill_vao));
+                }
                 fills::draw_ranges(gl, &[&ranges]);
             }
         };
@@ -667,9 +719,18 @@ impl Engine {
 
     /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line), its zoom range
     /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
-    /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid)
+    /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
+    /// values; missing: opaque)
     #[wasm_bindgen(js_name = setVectorSublayers)]
-    pub fn set_vector_sublayers(&mut self, id: u32, kinds: &[u8], zooms: &[f64], visible: &[u8], dashes: &[f32]) {
+    pub fn set_vector_sublayers(
+        &mut self,
+        id: u32,
+        kinds: &[u8],
+        zooms: &[f64],
+        visible: &[u8],
+        dashes: &[f32],
+        opacities: &[f32],
+    ) {
         let sublayers = kinds
             .iter()
             .enumerate()
@@ -700,7 +761,8 @@ impl Engine {
                         max_zoom: zoom(1, 24.0),
                         visible: visible.get(i).is_none_or(|&v| v != 0),
                         ..LayerStyle::default()
-                    },
+                    }
+                    .with_opacity(opacities.get(i * 8..)),
                 }
             })
             .collect();
@@ -843,5 +905,31 @@ impl Engine {
         if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
             layer.remove_tile(gl, key);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prisms_hold_the_ground_of_their_tile_and_no_more() {
+        let radius = geo::geodesy::Body::EARTH.radius;
+        let whole = (-3250.0, 9400.0);
+        // A tile of level 14 over Paris: 30 to 130 m
+        let (bottom, top) = prism_heights((30.0, 130.0), 1.0, 1.0 / 16384.0, radius, whole);
+
+        assert!(bottom < 30.0 && bottom > -200.0, "{bottom}");
+        assert!(top > 130.0 && top < 150.0, "{top}");
+        // Exaggerated as the ground is
+        let (b2, t2) = prism_heights((30.0, 130.0), 2.0, 1.0 / 16384.0, radius, whole);
+
+        assert!(b2 < 60.0 && t2 > 260.0);
+        // A tile of level 3: the ground's chords sag past the body's whole range, held to it; the fills' chords cut at
+        // `shapes::SQUARE` sag some 4 km
+        let (b3, t3) = prism_heights((0.0, 100.0), 1.0, 1.0 / 8.0, radius, whole);
+
+        assert_eq!(b3, -3250.0);
+        assert!(t3 > 3000.0 && t3 < 5000.0, "{t3}");
     }
 }
