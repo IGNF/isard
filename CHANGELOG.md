@@ -3,7 +3,7 @@
 Every notable change of `isard` (published as `@ign-junn/isard` up to 0.1.1). The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
-## [Unreleased]
+## [1.3.0] - 2026-10-23
 
 ### Added
 
@@ -13,7 +13,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   cutting the tiles again (`setPaintProperty`, `setLayoutProperty`), picked by feature with its style layer
   (`VectorLayer`); `<VectorGeometry>` in React (`paint` by style layer or as a function of it, `visible`, `order`).
   The tiles are made ready for the GPU in the basemap workers (their fills triangulated, their lines cut) by the
-  tessellation module, `isard_tess_bg.wasm` (34 KB gzipped, the engine's own code, loaded with the first tile; the
+  tessellation module, `isard_tess_bg.wasm` (37 KB gzipped, the engine's own code, loaded with the first tile; the
   main thread does it without), the main thread only uploading them: on a scripted flight over Paris with the whole
   Positron style, half the main thread's time of the engine doing it, about that of the raster path. They follow the
   camera while it moves. Their geometry is the engine's only (the layer keeps what picking needs): an engine made
@@ -35,14 +35,58 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The layers standing on the map's ground (blocks, models) leave the camera at sea level.
 - 3D Tiles in the legacy `CESIUM_RTC` glTF extension (ContextCapture's exports), its center applied as `RTC_CENTER`.
 
+- 3D trees: `vectorTiles().trees()` grows trees on the woods and grass of the vector tiles. The basemap workers
+  scatter them on a jittered grid, the same ones each time a tile is cut. They are one instanced draw, dense near the
+  view's center and thinned far away (`maxInstances`), with their colors as given (`TreeColors`, `treeModel`). Example:
+  Trees (the forest of Fontainebleau over the relief).
+- Buildings in `vectors()`: the style's `fill-extrusion` layers are raised to their height and base height in the same
+  tiles, lit by the side they face.
+- The sun's shadows: `map.setSun({ date } | { azimuth, altitude }, opacity, night)`, the `sun` option or
+  `<IsardMap sun>`, with `sunPosition(date, lonLat)`. The solid scene (buildings, trees, models, 3D Tiles, the relief) is
+  drawn from the sun into a 2048² depth map around the view, then a pass darkens what the sun does not reach, before
+  the labels.
+- The night: as the sun sets (from 6° above the horizon to 6° under it, or `night` set by hand), the frame is tinted
+  in the blue of the night and the shadows fade. The windows of the buildings of `vectors()` and `extrusions()` light
+  up, floor by floor and bay by bay, the same ones from frame to frame and wherever the view or the tile is. The
+  streets glow, with `vectors({ streets })` or `<VectorGeometry streets>` choosing which ones. The labels turn light on
+  dark.
+- `vectors()` drawn closer to MapLibre: the lines' ends as their `line-cap` says, the fills' outlines
+  (`fill-outline-color`) one pixel wide, and the colors following the camera's zoom across tiles of every level.
+- Overzoom in `vectors()`: past the source's deepest level, its tiles are cut again into deeper ones down to level 18,
+  with the filters and styles of their level. A building cut at a tile's edge rises no wall there.
+- Examples: A 3D vector map (Paris from OpenFreeMap's Liberty style, all of it as geometry, a summer evening), Paris
+  by night (a clock through the day), Inside a shopping mall (Westfield Les 4 Temps at La Défense floor by floor, from
+  OpenStreetMap's indoor data), in TypeScript and React; the examples grouped by subject, each on one page with its
+  TypeScript and React sources in tabs.
+- `bun run perf`: the frames, long tasks and heap of the 3D vector examples while dragged, to run before and after a
+  change of the drawing.
+
 ### Fixed
 
+- With a sun, the labels are drawn after the shadows and the night: a layer stacked over a label layer is shaded and
+  lit too. The lights are drawn on both faces of the walls (whichever way their rings wind) and in their columns of
+  the swipe.
+- `vectors()`: a tile's colors are judged translucent by their last zoom too. A tile stretched far past its level
+  mixes its colors over its first zooms. An outline added or taken away (`fill-outline-color`, `fill-antialias`) cuts
+  the tiles again instead of dropping their restyles.
+- `trees()`: the cells are bounded per tile, so a small `spacing` no longer freezes a worker, and a ring of many
+  points no longer overflows the call stack.
+- At night, no glare toward the horizon: the windows fade out under two pixels a bay, and the streets' glow narrows
+  and fades far away.
 - `map.whenIdle()` on a map already idle, and the `ready` of a layer added to it that loads nothing (lines from
   data, the geometry of vector tiles), resolved by the next frame: they waited for an 'idle' that no frame sent.
 - The examples' indexes of the docs: one row per example, the React ones listed again.
 
 ### Changed
 
+- The large files are split by what they do: the basemap worker's jobs in `src/workers/basemap/`, the worker pool
+  and the PMTiles layers out of `vectortiles.ts`, a vector layer's tile and its JavaScript API out of `render/vectors.rs`.
+  `geo`'s modules are grouped (`view/`, `body/`, `mesh/`), the RAF20 geoid grid moved to `crates/geo/data/`, and each
+  crate has a README.
+- The models' relief altitudes are kept by position across instance sets. The tessellation's arrays are copied once.
+  `extrusions()` follows the view while it moves.
+- The docs: the React section written as a library's (installation, quick start, guide), the home page's features,
+  the roadmap and the architecture (an interactive diagram) brought up to date.
 - The repository that publishes and builds the docs chosen by its variables (`RELEASE`, `DOCS_BASE`); a contributing
   guide, a security policy, a code of conduct and the templates of issues and pull requests; the PLAN IGN tiles of
   two visual tests recorded, which no longer reach the network.
