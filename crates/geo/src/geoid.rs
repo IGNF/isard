@@ -2,12 +2,12 @@
 //! NGF-IGN69). The IGN's terrain model gives altitudes (NGF-IGN69) and 3D Tiles ellipsoidal heights: adding the geoid
 //! height to the altitudes puts both on the same surface (about 45 m apart in France).
 //!
-//! `raf20.bin`: every fourth node of `fr_ign_RAF20.tif` (PROJ data, converted by IGN from `RAF20.tac`, Licence
+//! `data/raf20.bin`: every fourth node of `fr_ign_RAF20.tif` (PROJ data, converted by IGN from `RAF20.tac`, Licence
 //! Ouverte), in centimetres as little-endian `u16`, northern row first. Bilinear interpolation of it stays within
 //! 0.33 m of the full grid.
 
 /// Grid nodes, northern row first
-const GRID: &[u8; COLUMNS * ROWS * 2] = include_bytes!("raf20.bin");
+const GRID: &[u8; COLUMNS * ROWS * 2] = include_bytes!("../data/raf20.bin");
 const COLUMNS: usize = 106;
 const ROWS: usize = 96;
 const WEST: f64 = -5.5;
