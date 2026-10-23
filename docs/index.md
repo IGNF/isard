@@ -24,7 +24,7 @@ features:
     linkText: Travel times on hover
   - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 4 10 15 15 0 0 1-4 10 15 15 0 0 1-4-10 15 15 0 0 1 4-10z"/></svg>'
     title: Any basemap, worldwide
-    details: OpenFreeMap by default, no key. Any MapLibre style, as images or as sharp geometry, on a globe that flattens into Web Mercator. IGN data for France.
+    details: OpenFreeMap by default, no key. Any MapLibre style, as images or as sharp geometry, its labels crisp over your data, on a globe that flattens into Web Mercator. IGN data for France.
     link: /guide/basemaps
     linkText: Basemaps and relief
   - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></svg>'
@@ -37,11 +37,11 @@ features:
     details: Photomeshes and city models, buildings raised to their height, instanced glTF models, all picked by feature. Or your own three.js scene sharing the map's depth.
     link: /examples/tiles3d
     linkText: 3D Tiles
-  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1"/></svg>'
-    title: Crisp labels and overlays
-    details: SDF text with halos and shared collisions, icons and road shields, markers, popups and controls.
-    link: /layers/labels
-    linkText: Labels
+  - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V10l4-2v13"/><path d="M9 21V5l6-2v18"/><path d="M15 21v-8l4 2v6"/><path d="M12 8h.01M12 12h.01M12 16h.01"/></svg>'
+    title: A 3D city as vectors
+    details: Streets, buildings and trees drawn as geometry from the tiles, the sun's shadows at any hour, lit windows at night, a shopping mall floor by floor.
+    link: /examples/vector-3d
+    linkText: A 3D vector map
   - icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>'
     title: Small, exact, typed
     details: A Rust core in WebAssembly, centimetres at any zoom, frames only on demand, strict TypeScript types end to end.

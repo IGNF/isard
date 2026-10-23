@@ -55,6 +55,30 @@ body {
   border-color: #1d2433;
 }
 
+/* Buttons in a row that wrap (a floor picker), a legend of colors, a credit */
+.panel .floors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.panel .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 12px;
+}
+.panel .legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+.panel .credit {
+  font-size: 11px;
+  color: #7a8090;
+}
+
 /* A clock to set the hour by (shared/clock.ts): its dial, its time and its button */
 .clock {
   display: flex;
