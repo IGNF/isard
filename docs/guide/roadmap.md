@@ -41,8 +41,7 @@ geometry from the tiles:
   them (the trees of a city's open data), simplified far away instead of thinned;
 - the buildings with roofs (their shapes from OpenStreetMap's `roof:shape`) and facades;
 - landmarks and street furniture as models at their positions;
-- light: the sun's color through the day (golden at dusk), softer shadows far away, the labels' colors at night, the lit
-  windows of `extrusions()` layers too;
+- light: the sun's color through the day (golden at dusk), softer shadows far away;
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.

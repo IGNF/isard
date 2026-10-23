@@ -204,8 +204,9 @@ frame.
 
 As the sun sets, the night falls (from 6° above the horizon to 6° under it; `night`, 0 to 1, sets it by hand): the
 scene, the sky included, is tinted in the blue of the night, the shadows fade, and the lights come on over the tint:
-the windows of the buildings of `vectors()`, floor by floor (the same ones from frame to frame), and its streets,
-glowing. The labels stay as they are.
+the windows of the buildings, floor by floor (the same ones from frame to frame; those of `vectors()` and of
+`extrusions()`), and the streets of `vectors()`, glowing. The labels stay over all of it, their dark texts on light
+halos turned light on dark ones.
 
 ```ts
 map.setSun({ date: new Date('2026-06-21T21:30:00Z') }); // 23:30 in Paris: the night

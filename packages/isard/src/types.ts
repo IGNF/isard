@@ -215,7 +215,8 @@ export interface SunOptions {
   /** How dark the shadows are, 0 to 1 (default 0.35) */
   opacity?: number;
   /** How dark the night is, 0 to 1: the scene tinted in its blue, the windows of the buildings and the streets of
-   * `vectors()` lit. By default from the sun's altitude: falling from 6° above the horizon to 6° under it */
+   * `vectors()` lit, the labels light on dark. By default from the sun's altitude: falling from 6° above the horizon
+   * to 6° under it */
   night?: number;
 }
 

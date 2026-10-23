@@ -15,15 +15,13 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::{self, Drape, DrapeUniforms};
-use crate::render::extrusions;
+use crate::render::drape::Drape;
+use crate::render::extrusions::{self, BlockProgram};
 use crate::render::features::fills::{self, Pick};
 use crate::render::features::lines;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
-use crate::render::overlay::{
-    self, ANCHOR, Anchor, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS,
-};
+use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::shapes::{self, OwnedPolygons, Polygons};
 use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
@@ -229,48 +227,6 @@ struct LineProgram {
     overlay: Overlay,
     uniforms: [Option<glow::UniformLocation>; 9],
     features: FeatureUniforms,
-}
-
-/// The block program (an extrusion layer's, or its lit windows') and its uniforms
-struct BlockProgram {
-    program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 7],
-    /// The windows': how dark the night is, pixels per metre
-    night: [Option<glow::UniformLocation>; 2],
-    anchor: Anchor,
-    projection: Projection,
-    drape: DrapeUniforms,
-    features: FeatureUniforms,
-}
-
-impl BlockProgram {
-    /// The program of `fragment` over the extrusion layer's vertex shader, and its uniforms
-    fn new(objects: &mut Objects, gl: &glow::Context, layout: &str, fragment: &str) -> Result<Self, String> {
-        let program = objects.program(
-            &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, layout, extrusions::VERTEX]),
-            &gl::fragment_shader(&[fragment]),
-        )?;
-        let uniforms = gl::uniforms(gl, program, extrusions::UNIFORMS);
-
-        gl::sampler_units(
-            gl,
-            program,
-            &[
-                (uniforms[2].as_ref(), extrusions::ANCHORS_UNIT),
-                (uniforms[3].as_ref(), extrusions::NETWORK_UNIT),
-            ],
-        );
-
-        Ok(Self {
-            program,
-            uniforms,
-            night: gl::uniforms(gl, program, ["u_night", "u_vertical"]),
-            anchor: Anchor::new(gl, program),
-            projection: Projection::new(gl, program),
-            drape: DrapeUniforms::new(gl, program),
-            features: FeatureUniforms::new(gl, program),
-        })
-    }
 }
 
 /// The light of the streets at night (warm, as sodium and LED lamps mixed), and how far it spreads past a line's width

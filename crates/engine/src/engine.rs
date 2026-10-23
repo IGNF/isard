@@ -1198,6 +1198,7 @@ impl Engine {
             relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
             ground: &self.raster_pass,
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
+            night: self.shadows.as_ref().map_or(0.0, shadows::Shadows::night),
             glyphs: self.glyphs.as_ref().map(|g| (g.texture, g.size)),
             icons: self.icons.as_ref().map(|i| (i.texture, i.size)),
         }

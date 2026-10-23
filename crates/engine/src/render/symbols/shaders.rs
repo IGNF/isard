@@ -73,6 +73,9 @@ pub(super) const FRAGMENT: &str = r"
 uniform mediump sampler2DArray u_atlas;
 uniform mediump sampler2D u_icons;
 uniform float u_opacity;
+// How dark the night is (0 to 1): a dark text on a light halo turned light on a dark one, as the night's maps show
+// their names
+uniform float u_night;
 in vec2 v_uv;
 flat in float v_page;
 flat in vec4 v_fill;
@@ -99,11 +102,19 @@ void main() {
   float a_halo = v_halo.a * halo * (1.0 - a_fill);
   float a = a_fill + a_halo;
   if (a <= 0.0) discard;
-  color = vec4((v_fill.rgb * a_fill + v_halo.rgb * a_halo) / a, a * u_opacity);
+  vec3 text = v_fill.rgb;
+  vec3 around = v_halo.rgb;
+  const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+  if (u_night > 0.0 && dot(text, LUMA) < dot(around, LUMA)) {
+    // Its hue kept, lifted toward a pale grey; the halo the night's dark blue
+    text = mix(text, mix(vec3(0.88, 0.9, 0.95), text, 0.35), u_night);
+    around = mix(around, vec3(0.07, 0.09, 0.17), u_night);
+  }
+  color = vec4((text * a_fill + around * a_halo) / a, a * u_opacity);
 }";
 
 /// The uniforms of the program, in the order of `SymbolLayer::uniforms`
-pub(super) const UNIFORMS: [&str; 8] = [
+pub(super) const UNIFORMS: [&str; 9] = [
     "u_pixel_ratio",
     "u_atlas_size",
     "u_labels",
@@ -112,4 +123,5 @@ pub(super) const UNIFORMS: [&str; 8] = [
     "u_opacity",
     "u_icon_size",
     "u_icons",
+    "u_night",
 ];
