@@ -30,6 +30,8 @@ pub struct TileFills<'a> {
     pub start: &'a [u32],
     /// Per sublayer: whether its polygons are raised into blocks (non-zero) rather than filled; missing: filled
     pub raised: &'a [u8],
+    /// The tile's corners (Mercator) its polygons are cut to: no wall of a block along its edges
+    pub tile: Option<[DVec2; 2]>,
 }
 
 /// Line geometry of a tile: the polylines of every sublayer, one after the other
@@ -266,6 +268,7 @@ pub fn block_mesh(
     parts: &[Range<usize>],
     raised: &[u8],
     origin: DVec2,
+    tile: Option<[DVec2; 2]>,
 ) -> (Vec<Block>, Vec<u32>, Vec<(u32, u32)>) {
     let mut vertices: Vec<Block> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
@@ -281,7 +284,7 @@ pub fn block_mesh(
                 ring_start: polygons.ring_start,
                 polygon_start: starts,
             };
-            let blocks = shapes::extrude(&sub, origin);
+            let blocks = shapes::extrude_in(&sub, origin, tile);
             let base = vertices.len() as u32;
 
             // Polygon numbers of the sublayer to features
@@ -300,6 +303,15 @@ pub fn block_mesh(
     }
 
     (vertices, indices, ranges)
+}
+
+/// A tile's corners as the page gives them (west, north, east, south, Mercator), None for anything else
+#[must_use]
+pub fn tile_corners(numbers: &[f64]) -> Option<[DVec2; 2]> {
+    match *numbers {
+        [w, n, e, s] => Some([DVec2::new(w, n), DVec2::new(e, s)]),
+        _ => None,
+    }
 }
 
 /// A tile made ready for the GPU (see the module): its fills triangulated, with their prisms if `prism`, its lines cut
@@ -322,6 +334,7 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         &fill_parts,
         fills.raised,
         (min + max) / 2.0,
+        fills.tile,
     );
 
     TileMesh {
@@ -429,6 +442,7 @@ mod tests {
             feature: &[7, 9],
             start: &[0, 1, 2],
             raised: &[],
+            tile: None,
         };
         let line_points = [0.5, 0.5, 0.503, 0.501];
         let lines = TileLines {
@@ -490,6 +504,7 @@ mod tests {
             feature: &[7, 9],
             start: &[0, 1, 2],
             raised: &[0, 1],
+            tile: None,
         };
         let lines = TileLines {
             lines: Polylines {

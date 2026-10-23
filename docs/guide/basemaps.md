@@ -215,7 +215,8 @@ map.setSun({ azimuth: 300, altitude: 20, night: 0.6 }); // a dusk set by hand
 tiles.vectors({ streets: (layer) => layer['source-layer'] === 'transportation' }); // the streets that glow
 ```
 
-See [A 3D vector map](../examples/vector-3d) (a slider through the day) and [Paris by night](../examples/vector-night).
+See [A 3D vector map](../examples/vector-3d) (a summer evening) and [Paris by night](../examples/vector-night) (a clock through
+the day).
 
 <LiveExample slug="relief" height="420px" />
 

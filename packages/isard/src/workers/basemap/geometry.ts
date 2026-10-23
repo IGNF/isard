@@ -165,8 +165,47 @@ export const clipLine = (line: readonly number[], extent: number): number[][] =>
 
 /** The zooms a tile of level `z` is styled at: the range it is drawn over, and deeper for the deepest level, which
  * the map stretches past it */
-const styleZooms = (z: number, maxzoom: number): [number, number, number, number] => {
-  return z >= maxzoom ? [z - 0.5, z + 1, z + 3, z + 6] : [z - 0.5, z - 1 / 6, z + 1 / 6, z + 0.5];
+const styleZooms = (z: number, deepest: number): [number, number, number, number] => {
+  return z >= deepest ? [z - 0.5, z + 1, z + 3, z + 6] : [z - 0.5, z - 1 / 6, z + 1 / 6, z + 0.5];
+};
+
+/**
+ * The geometry of a feature of a tile of the source's level in the units of its tile `d` levels deeper at (`ox`, `oy`)
+ * among the `2^d × 2^d` it holds (overzoom); undefined if none of it lies in that tile (its points' bounds outside
+ * it or along its edge: nothing left once cut to it)
+ */
+export const overzoomed = (
+  geometry: readonly (readonly number[])[],
+  extent: number,
+  d: number,
+  ox: number,
+  oy: number,
+): number[][] | undefined => {
+  const scale = 2 ** d;
+  const [x0, y0] = [ox * extent, oy * extent];
+  const bounds = [
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ];
+
+  geometry.forEach((part) => {
+    for (let i = 0; i + 1 < part.length; i += 2) {
+      const [px, py] = [(part[i] ?? 0) * scale - x0, (part[i + 1] ?? 0) * scale - y0];
+
+      bounds[0] = Math.min(bounds[0] ?? px, px);
+      bounds[1] = Math.min(bounds[1] ?? py, py);
+      bounds[2] = Math.max(bounds[2] ?? px, px);
+      bounds[3] = Math.max(bounds[3] ?? py, py);
+    }
+  });
+
+  const [minX = 0, minY = 0, maxX = 0, maxY = 0] = bounds;
+
+  if (maxX <= 0 || maxY <= 0 || minX >= extent || minY >= extent) return undefined;
+
+  return geometry.map((part) => part.map((v, i) => v * scale - (i % 2 === 0 ? x0 : y0)));
 };
 
 /**
@@ -177,20 +216,22 @@ const styleZooms = (z: number, maxzoom: number): [number, number, number, number
  */
 export const vectors = async (
   r: Renderer,
-  z: number,
-  x: number,
-  y: number,
+  { z, x, y, deepest = r.maxzoom }: { z: number; x: number; y: number; deepest?: number },
   id: number,
   stylesOnly: boolean,
   priority?: Priority,
 ) => {
-  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  // Past the source's deepest level: cut from its tile there
+  const d = Math.max(0, z - r.maxzoom);
+  const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
+  const [ox, oy] = [x - vx * 2 ** d, y - vy * 2 ** d];
+  const url = r.tiles.replace('{z}', String(vz)).replace('{x}', String(vx)).replace('{y}', String(vy));
   const layers = await tile(url, priority);
 
   if (aborted.has(id)) return undefined;
 
   const n = 2 ** z;
-  const zooms = styleZooms(z, r.maxzoom);
+  const zooms = styleZooms(z, Math.max(deepest, r.maxzoom));
   const fills: Record<'points' | 'ringStart' | 'polygonStart' | 'feature', number[]> = {
     points: [],
     ringStart: [],
@@ -318,20 +359,25 @@ export const vectors = async (
 
       if (!filter(layer.filter, ctx)) return;
 
+      // In the units of the tile asked for (the same as the source's but past its deepest level)
+      const geometry = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
+
+      if (!geometry) return;
+
       const f = styled(s, layer, ctx, feature.properties);
       const o = outlined ? styled(s, layer, ctx, feature.properties, true) : -1;
 
       if (stylesOnly) return;
       if (kind === 'line') {
         // A polygon's rings, closed: its outline
-        pushLines(feature.geometry, feature.type === 3, f, data.extent);
+        pushLines(geometry, feature.type === 3, f, data.extent);
 
         return;
       }
-      if (o >= 0) pushLines(feature.geometry, true, o, data.extent);
+      if (o >= 0) pushLines(geometry, true, o, data.extent);
       let outline = false;
 
-      feature.geometry.forEach((ring) => {
+      geometry.forEach((ring) => {
         // Twice the signed area: positive for a ring turning clockwise on screen, an outline (as `polygons`)
         let area = 0;
 
@@ -381,6 +427,7 @@ export const vectors = async (
       lineStart: Uint32Array.from(lineStart),
     },
     styles: Float32Array.from(styles),
+    tile: Float64Array.of(x / n, y / n, (x + 1) / n, (y + 1) / n),
     properties,
     sublayer: Uint16Array.from(sublayer),
   } satisfies TileVectors;
@@ -427,6 +474,7 @@ export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean)
       lines.lineStart,
       raised,
       prism,
+      out.tile ?? new Float64Array(),
     );
     const mesh: TileMesh = {
       vertices: t.vertices(),

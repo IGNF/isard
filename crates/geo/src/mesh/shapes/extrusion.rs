@@ -7,7 +7,7 @@ use glam::DVec2;
 
 /// A vertex of an extruded polygon (32 bytes): its position and its polygon's centroid relative to the layer origin,
 /// its feature (its polygon's number here, which the layer replaces by the polygon's feature), its level (0: foot of
-/// a wall, 1: roof) and its shade (the light on its face)
+/// a wall, 1: roof), its shade (the light on its face) and how far along its wall it lies
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Block {
@@ -21,9 +21,14 @@ pub struct Block {
     pub level: f32,
     /// Light on its face, 1 on the roofs, 0.72 to 0.92 on the walls
     pub shade: f32,
-    /// Padding to 32 bytes
-    pub pad: f32,
+    /// Mercator distance along its wall's line from a multiple of `ALONG_STEP` (0 on the roofs): where the windows'
+    /// bays fall at night, the same wherever the view or the tile cutting the wall is
+    pub along: f32,
 }
+
+/// The steps the distances along the walls are counted from (Mercator, some 10 km at the equator): small numbers,
+/// exact in 32 bits, the same for a wall in any tile (but one cut across a step, rarely)
+pub const ALONG_STEP: f64 = 1.0 / 4096.0;
 
 /// Extruded polygons: roofs then walls, as indexed triangles, polygon after polygon
 #[derive(Default)]
@@ -44,6 +49,13 @@ const LIGHT: DVec2 = DVec2::new(-std::f64::consts::FRAC_1_SQRT_2, -std::f64::con
 /// rings, shaded by the side it faces. Positions relative to `origin`.
 #[must_use]
 pub fn extrude(polygons: &Polygons, origin: DVec2) -> Blocks {
+    extrude_in(polygons, origin, None)
+}
+
+/// `extrude` of polygons cut to a tile (`tile`: its corners, Mercator): no wall along the tile's edges, where a
+/// building cut there goes on in the next tile
+#[must_use]
+pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>) -> Blocks {
     let mut out = Blocks::default();
     let mut earcut = earcut::Earcut::new();
     let (mut flat, mut holes, mut triangles): (Vec<[f64; 2]>, Vec<u32>, Vec<u32>) =
@@ -59,13 +71,13 @@ pub fn extrude(polygons: &Polygons, origin: DVec2) -> Blocks {
         let centroid = outer.iter().sum::<DVec2>() / outer.len() as f64;
         let radius = outer.iter().map(|q| q.distance(centroid)).fold(0.0, f64::max);
         let c = f32s(centroid - origin);
-        let vertex = |m: DVec2, level: f32, shade: f32| Block {
+        let vertex = |m: DVec2, level: f32, shade: f32, along: f64| Block {
             offset: f32s(m - origin),
             centroid: c,
             feature: p as u32,
             level,
             shade,
-            pad: 0.0,
+            along: along as f32,
         };
 
         // Roof
@@ -88,9 +100,9 @@ pub fn extrude(polygons: &Polygons, origin: DVec2) -> Blocks {
 
         let start = out.vertices.len() as u32;
 
-        out.vertices.extend(all.iter().map(|&m| vertex(m, 1.0, 1.0)));
+        out.vertices.extend(all.iter().map(|&m| vertex(m, 1.0, 1.0, 0.0)));
         out.indices.extend(triangles.iter().map(|&i| start + i));
-        push_walls(&mut out, &rings, vertex);
+        push_walls(&mut out, &rings, tile, vertex);
 
         // Its holes reach no further than its outer ring
         let radius = if radius.is_finite() { radius } else { 0.0 };
@@ -103,8 +115,24 @@ pub fn extrude(polygons: &Polygons, origin: DVec2) -> Blocks {
 }
 
 /// The walls of one extruded polygon: a quad along every edge of its rings, each with its own four vertices (flat
-/// shading), shaded by the side it faces. `vertex` makes a vertex of the polygon (position, level, shade)
-fn push_walls(out: &mut Blocks, rings: &[&[DVec2]], vertex: impl Fn(DVec2, f32, f32) -> Block) {
+/// shading), shaded by the side it faces, its distances along its line counted from the step of `ALONG_STEP` before
+/// its start. `vertex` makes a vertex of the polygon (position, level, shade, distance along)
+fn push_walls(
+    out: &mut Blocks,
+    rings: &[&[DVec2]],
+    tile: Option<[DVec2; 2]>,
+    vertex: impl Fn(DVec2, f32, f32, f64) -> Block,
+) {
+    // An edge along one of the tile's edges (both its ends there)
+    let on_edge = |a: DVec2, b: DVec2| {
+        tile.is_some_and(|[min, max]| {
+            let near = |u: f64, v: f64| (u - v).abs() <= 1e-12;
+
+            [min.x, max.x].iter().any(|&x| near(a.x, x) && near(b.x, x))
+                || [min.y, max.y].iter().any(|&y| near(a.y, y) && near(b.y, y))
+        })
+    };
+
     for (k, r) in rings.iter().enumerate() {
         // Outward normal: the inside is on the left of a counterclockwise outer ring and of a clockwise hole
         let sign = if (area(r) > 0.0) == (k == 0) { 1.0 } else { -1.0 };
@@ -113,19 +141,22 @@ fn push_walls(out: &mut Blocks, rings: &[&[DVec2]], vertex: impl Fn(DVec2, f32, 
             let (a, b) = (r[i], r[(i + 1) % r.len()]);
             let d = b - a;
 
-            if d.length_squared() == 0.0 {
+            if d.length_squared() == 0.0 || on_edge(a, b) {
                 continue;
             }
 
             let normal = DVec2::new(d.y, -d.x).normalize() * sign;
             let shade = (0.72 + 0.2 * normal.dot(LIGHT).max(0.0)) as f32;
             let s = out.vertices.len() as u32;
+            let along = a.dot(d.normalize());
+            let (from, to) = (along - (along / ALONG_STEP).floor() * ALONG_STEP, d.length());
+            let to = from + to;
 
             out.vertices.extend([
-                vertex(a, 0.0, shade),
-                vertex(b, 0.0, shade),
-                vertex(b, 1.0, shade),
-                vertex(a, 1.0, shade),
+                vertex(a, 0.0, shade, from),
+                vertex(b, 0.0, shade, to),
+                vertex(b, 1.0, shade, to),
+                vertex(a, 1.0, shade, from),
             ]);
             out.indices.extend([s, s + 1, s + 2, s, s + 2, s + 3]);
         }

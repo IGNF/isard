@@ -704,14 +704,13 @@ impl Layer for VectorLayer {
             }
             match sublayer.kind {
                 Kind::Extrusion => {
-                    let [night_u, vertical] = &self.windows.night;
+                    let night_u = &self.windows.night;
 
                     // SAFETY: uniforms of the windows' program (in use once `draw_blocks_with` has begun)
                     unsafe { gl.use_program(Some(self.windows.program)) };
                     // SAFETY: as above
                     unsafe {
                         gl.uniform_1_f32(night_u.as_ref(), night);
-                        gl.uniform_1_f32(vertical.as_ref(), frame.view.vertical as f32);
                     }
                     self.draw_blocks_with(&self.windows, frame, s, &sublayer.style, None);
                 }

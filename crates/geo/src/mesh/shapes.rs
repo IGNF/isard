@@ -24,7 +24,7 @@ mod extrusion;
 mod tests;
 mod triangulation;
 
-pub use extrusion::{Block, BlockChunks, Blocks, chunk_blocks, extrude};
+pub use extrusion::{Block, BlockChunks, Blocks, chunk_blocks, extrude, extrude_in};
 pub use triangulation::{Chunks, Mesh, Vertex, chunk, square_for, triangulate, triangulate_in, triangulate_with};
 
 use glam::DVec2;

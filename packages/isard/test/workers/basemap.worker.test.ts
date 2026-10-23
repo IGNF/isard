@@ -564,6 +564,47 @@ describe('vectors', () => {
     expect((walls?.fillRanges[3] ?? 0) - (walls?.fillRanges[2] ?? 0)).toBeGreaterThan(6);
   });
 
+  test("past the source's deepest level: tiles cut from its tile there, their filters and styles of their level", async () => {
+    // The north-west quarter of a tile of level 14
+    const quarter: [number, number][] = [
+      [0, 0],
+      [2048, 0],
+      [2048, 2048],
+      [0, 2048],
+    ];
+
+    tiles.set('https://t/14/8300/5010.pbf', Uint8Array.from([...polygonLayer('landuse', [quarter], 0)]));
+
+    const key = await renderer([
+      // Drawn from zoom 15 only: in the tiles of level 15, not 14
+      { id: 'near', type: 'fill', source: 'planet', 'source-layer': 'landuse', filter: ['>=', ['zoom'], 15] },
+    ]);
+    const vectorsOf = async (z: number, x: number, y: number, deepest?: number) => {
+      const answer = await ask({ type: 'vectors', key, z, x, y, ...(deepest === undefined ? {} : { deepest }) });
+
+      return 'vectors' in answer ? answer.vectors : undefined;
+    };
+    const polygonsOf = (t: Awaited<ReturnType<typeof vectorsOf>>) => (t?.fills.polygonStart.length ?? 1) - 1;
+    const source = await vectorsOf(14, 8300, 5010);
+    // Level 15, the north-west child: the quarter covers all of it, cut to it
+    const child = await vectorsOf(15, 16600, 10020, 18);
+    // The south-east child: none of it
+    const away = await vectorsOf(15, 16601, 10021, 18);
+
+    expect(polygonsOf(source)).toBe(0);
+    expect(polygonsOf(child)).toBe(1);
+    expect(polygonsOf(away)).toBe(0);
+    const xs = [...(child?.fills.points ?? [])].filter((_, i) => i % 2 === 0);
+
+    expect(Math.min(...xs)).toBeCloseTo(16600 / 2 ** 15, 12);
+    expect(Math.max(...xs)).toBeCloseTo(16601 / 2 ** 15, 12);
+    // Styled over the zooms of level 15 (not stretched: 18 is the deepest asked for), then over six past 18
+    expect([...(child?.styles.slice(8, 12) ?? [])].map((v) => Number(v.toFixed(3)))).toEqual([
+      14.5, 14.833, 15.167, 15.5,
+    ]);
+    expect([...((await vectorsOf(18, 132800, 80160, 18))?.styles.slice(8, 12) ?? [])]).toEqual([17.5, 19, 21, 24]);
+  });
+
   test("a fill's outline as a line of its sublayer, one pixel wide; its color at both ends of the tile's zooms", async () => {
     const square: [number, number][] = [
       [-200, 1024],

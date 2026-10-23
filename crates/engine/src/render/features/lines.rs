@@ -23,6 +23,8 @@ use wasm_bindgen::prelude::*;
 /// The vertex shader of a line program (after `LINE` and the feature styles): also the vector tiles' lines
 pub(crate) const VERTEX: &str = r"
 uniform float u_slop;
+// Drawn as light at night (alpha > 0; see the fragment shader)
+uniform vec4 u_glow;
 // Added to the picking ids: the features of the batches before (0 for a line layer)
 uniform uint u_pick_base;
 // Per line: its feature and its length (Mercator)
@@ -34,6 +36,9 @@ flat out float v_length;
 flat out uint v_id;
 // Whether the piece's start and its end are the ends of its line (their caps), else joins with the next piece
 flat out vec2 v_ends;
+// How near the eye the piece is against the view's center (1 there or nearer, toward 0 far away): the glow at night
+// narrower and fainter far away, where the streets crowd
+flat out float v_near;
 out float v_across;
 out float v_along;
 // Distance along the line, in line widths (the dashes)
@@ -42,12 +47,13 @@ out float v_dash;
 void main() {
   vec2 line = texelFetch(u_lines, table_texel(a_line), 0).xy;
   uint f = uint(line.x);
-  float width = feature_size(f, 0u) * u_pixel_ratio + u_slop;
+  vec4 c0 = piece_clip(0.0);
+  vec4 c1 = piece_clip(1.0);
+  v_near = clamp((u_matrix * vec4(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 1.0);
+  float width = feature_size(f, 0u) * u_pixel_ratio + u_slop * (u_glow.a > 0.0 ? v_near : 1.0);
   v_color = feature_color(f, 0u);
   v_color.a *= layer_opacity();
   if (!feature_visible(f) || width <= 0.0 || v_color.a <= 0.0) { hide(); return; }
-  vec4 c0 = piece_clip(0.0);
-  vec4 c1 = piece_clip(1.0);
   StripVertex v;
   // Both ends pushed out by a half width: room for the round caps
   if (c0.w <= 0.0 || c1.w <= 0.0 || !strip_vertex(width, 1.0, v)) { hide(); return; }
@@ -77,6 +83,7 @@ flat in float v_half;
 flat in float v_length;
 flat in uint v_id;
 flat in vec2 v_ends;
+flat in float v_near;
 in float v_across;
 in float v_along;
 in float v_dash;
@@ -104,7 +111,7 @@ void main() {
   if (alpha <= 0.0) discard;
   if (u_glow.a > 0.0) {
     float k = clamp(1.0 - d / max(v_half * 0.5, 1e-3), 0.0, 1.0);
-    color = vec4(u_glow.rgb * u_glow.a * alpha * k * k, 0.0);
+    color = vec4(u_glow.rgb * u_glow.a * alpha * k * k * v_near, 0.0);
     return;
   }
   if (u_pick) {

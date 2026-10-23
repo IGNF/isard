@@ -1,12 +1,12 @@
 /**
  * A 3D vector map in React: Paris drawn from OpenFreeMap's Liberty style entirely as geometry (`<VectorGeometry>`: its
- * fills, lines and raised buildings), the sun of the hour the slider sets (`sun`), the trees of its parks and its
+ * fills, lines and raised buildings), a summer evening's sun and its shadows (`sun`), the trees of its parks and its
  * labels (a small component: they have no
  * component of their own). A click picks a feature and names its style layer.
  */
 import { OPENFREEMAP_STYLES, Popup, type VectorLayer } from 'isard';
 import { IsardMap, useMap, useMapEvent, VectorGeometry } from 'isard/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -69,45 +69,23 @@ const City = () => {
   return <VectorGeometry ref={city} style={OPENFREEMAP_STYLES.liberty} />;
 };
 
-/** The time on screen: hours and minutes */
-const clock = (hour: number) =>
-  `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.round((hour % 1) * 60)).padStart(2, '0')}`;
+/** A summer evening, the 21st of June at 19:15 in Paris: the sun low in the west, the shadows long toward the east */
+const EVENING = { date: new Date('2026-06-21T17:15:00Z') };
 
-const App = () => {
-  // A summer evening by default: the sun low in the west, the shadows long toward the east
-  const [hour, setHour] = useState(19.25);
-  // The 21st of June in Paris (UTC + 2) at that hour: the sun where it stands then, the night after it sets
-  const sun = useMemo(() => ({ date: new Date(Date.UTC(2026, 5, 21, 0, Math.round((hour - 2) * 60))) }), [hour]);
-
-  return (
-    <>
-      <IsardMap id="map" center={[2.3376, 48.8606]} zoom={16.2} pitch={65} bearing={30} basemap="none" sun={sun}>
-        <City />
-        <TreesAndLabels />
-      </IsardMap>
-      <div className="panel">
-        <h1>A 3D vector map</h1>
-        <p>
-          Paris from OpenFreeMap's Liberty style, all of it as geometry: the streets, the water, the buildings raised,
-          the trees of the parks, their shadows, the labels. Turn and tilt the map; click a building, a road or a park.
-        </p>
-        <p>
-          <label>
-            21 June, <output>{clock(hour)}</output>{' '}
-            <input
-              type="range"
-              min={4}
-              max={24}
-              step={0.25}
-              value={hour}
-              aria-label="Hour of the day"
-              onChange={(e) => setHour(Number(e.target.value))}
-            />
-          </label>
-        </p>
-      </div>
-    </>
-  );
-};
+const App = () => (
+  <>
+    <IsardMap id="map" center={[2.3376, 48.8606]} zoom={16.2} pitch={65} bearing={30} basemap="none" sun={EVENING}>
+      <City />
+      <TreesAndLabels />
+    </IsardMap>
+    <div className="panel">
+      <h1>A 3D vector map</h1>
+      <p>
+        Paris from OpenFreeMap's Liberty style, all of it as geometry: the streets, the water, the buildings raised, the
+        trees of the parks, their shadows, the labels. Turn and tilt the map; click a building, a road or a park.
+      </p>
+    </div>
+  </>
+);
 
 createRoot(element('root')).render(<App />);

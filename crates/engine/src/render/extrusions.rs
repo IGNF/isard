@@ -40,14 +40,16 @@ layout(location = 1) in vec2 a_centroid;
 layout(location = 2) in uint a_feature;
 layout(location = 3) in float a_level;
 layout(location = 4) in float a_shade;
+layout(location = 5) in float a_along;
 flat out vec4 v_color;
 flat out uint v_id;
 out float v_shade;
 out float v_level;
-// For the lit windows at night: the feature, its base and height (metres), the position in the local frame
-flat out uint v_feature;
+// For the lit windows at night: where the building stands (a cell of some 40 m), its base and height, the distance
+// along its wall (metres)
+flat out vec2 v_place;
 flat out vec2 v_heights;
-out vec3 v_world;
+out float v_along;
 
 float node(float i) {
   uint k = uint(i);
@@ -74,26 +76,27 @@ void main() {
   vec2 merc = u_origin + a_offset;
   // The foot on the ground under it, the roof over the ground at the centroid
   float h = a_level > 0.5 ? altitude(u_origin + a_centroid) + height : altitude(merc) + base;
-  v_world = project_up(plane_of(a_offset), merc, h);
-  gl_Position = u_matrix * vec4(v_world, 1.0);
+  gl_Position = u_matrix * vec4(project_up(plane_of(a_offset), merc, h), 1.0);
   v_shade = a_shade;
   v_level = a_level;
   v_id = u_pick_base + f + 1u;
-  v_feature = f;
+  v_place = mod(floor((u_origin + a_centroid) * 1048576.0), 4096.0);
   v_heights = vec2(base, height);
+  // Mercator to metres at its latitude
+  v_along = a_along * u_body.x * cos(atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y))));
 }";
 
 /// The fragment shader of the lit windows at night, drawn added over the blocks once the night has darkened the
-/// frame: floors of 3.2 metres, bays of 3 metres along each wall (from the wall's direction on screen), about one
-/// window in three lit, the same ones from frame to frame (a hash of the floor, the bay and the feature)
+/// frame: floors of 3.2 metres, bays of 3 metres along each wall (counted along its line from a fixed point: they
+/// stay on the wall as the view moves and in any tile), about one window in three lit, the same ones from frame to
+/// frame (a hash of the floor, the bay and where the building stands)
 pub(crate) const WINDOWS: &str = r"
-// How dark the night is (0 to 1); pixels of the local frame per metre
+// How dark the night is (0 to 1)
 uniform float u_night;
-uniform float u_vertical;
-flat in uint v_feature;
+flat in vec2 v_place;
 flat in vec2 v_heights;
 in float v_level;
-in vec3 v_world;
+in float v_along;
 out vec4 color;
 
 float hash(vec3 p) {
@@ -105,24 +108,24 @@ float hash(vec3 p) {
 void main() {
   // The roofs, at level 1 all over, have none
   if (fwidth(v_level) <= 0.0 || u_night <= 0.0) discard;
-  vec3 normal = normalize(cross(dFdx(v_world), dFdy(v_world)));
-  vec2 along = normalize(vec2(-normal.y, normal.x) + 1e-9);
-  float x = dot(v_world.xy, along) / u_vertical;
+  float x = v_along;
   float metres = mix(v_heights.x, v_heights.y, v_level) - v_heights.x;
   vec2 cell = vec2(x / 3.0, metres / 3.2);
   vec2 id = floor(cell);
   vec2 f = fract(cell);
-  // Their edges smoothed over a pixel
+  // Their edges smoothed over a pixel; faded out as the bays shrink under two pixels (far away, where thousands of
+  // windows would add up into a glare)
   float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
+  float far = 1.0 - smoothstep(0.25, 0.5, edge);
   float window = smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
     * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
-  float lit = step(0.66, hash(vec3(id, float(v_feature))));
+  float lit = step(0.66, hash(vec3(id.x + 0.37 * v_place.y, id.y, v_place.x)));
   // Not the ground floor's shop fronts, nor past the top of the wall
   if (id.y < 1.0 || metres > v_heights.y - v_heights.x - 0.5) lit = 0.0;
-  float a = window * lit * u_night;
+  float a = window * lit * u_night * far;
   if (a <= 0.01) discard;
   // Warm light, some windows bluer (screens), drawn with additive blending
-  vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, float(v_feature) + 7.0))));
+  vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, v_place.x + 7.0 * v_place.y))));
   color = vec4(warm * a * 0.85, 0.0);
 }";
 
@@ -229,10 +232,12 @@ pub(crate) fn upload_block_bytes(
 
         let stride = size_of::<shapes::Block>() as i32;
 
-        // The attributes of a fill's vertex, then the shade
+        // The attributes of a fill's vertex, then the shade and the distance along the wall
         fills::shape_attributes(gl, stride);
         gl.enable_vertex_attrib_array(4);
         gl.vertex_attrib_pointer_f32(4, 1, glow::FLOAT, false, stride, 24);
+        gl.enable_vertex_attrib_array(5);
+        gl.vertex_attrib_pointer_f32(5, 1, glow::FLOAT, false, stride, 28);
         gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(indices));
         gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes(triangles), glow::STATIC_DRAW);
         gl.bind_vertex_array(None);
@@ -243,8 +248,8 @@ pub(crate) fn upload_block_bytes(
 pub(crate) struct BlockProgram {
     pub(crate) program: glow::Program,
     pub(crate) uniforms: [Option<glow::UniformLocation>; 7],
-    /// The windows': how dark the night is, pixels per metre
-    pub(crate) night: [Option<glow::UniformLocation>; 2],
+    /// The windows': how dark the night is
+    pub(crate) night: Option<glow::UniformLocation>,
     pub(crate) anchor: Anchor,
     pub(crate) projection: Projection,
     pub(crate) drape: DrapeUniforms,
@@ -269,10 +274,12 @@ impl BlockProgram {
             ],
         );
 
+        let [night] = gl::uniforms(gl, program, ["u_night"]);
+
         Ok(Self {
             program,
             uniforms,
-            night: gl::uniforms(gl, program, ["u_night", "u_vertical"]),
+            night,
             anchor: Anchor::new(gl, program),
             projection: Projection::new(gl, program),
             drape: DrapeUniforms::new(gl, program),
@@ -591,14 +598,13 @@ impl Layer for ExtrusionLayer {
         }
 
         let gl = frame.gl;
-        let [night_u, vertical] = &self.windows.night;
+        let night_u = &self.windows.night;
 
         gl::begin_lights(gl);
         // SAFETY: uniforms of the windows' program
         unsafe {
             gl.use_program(Some(self.windows.program));
             gl.uniform_1_f32(night_u.as_ref(), night);
-            gl.uniform_1_f32(vertical.as_ref(), frame.view.vertical as f32);
         }
         self.render_with(&self.windows, frame, None);
         gl::end_lights(gl);

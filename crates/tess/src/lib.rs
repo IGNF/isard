@@ -98,7 +98,8 @@ impl TessellatedTile {
 /// (interleaved points, `ring_start`, `polygon_start`, the feature of each, `fill_start`: the first polygon of each
 /// sublayer and the end), its lines (interleaved points, `line_first`: the first point of each, the feature of each,
 /// `line_start`: the first line of each sublayer and the end); `raised`: per sublayer, whether its polygons are extruded
-/// into blocks rather than filled; `prism`: with the prisms the fills need over the relief
+/// into blocks rather than filled; `prism`: with the prisms the fills need over the relief; `tile`: the corners of the
+/// tile they are cut to (west, north, east, south, Mercator; empty: none), along whose edges no wall of a block rises
 #[wasm_bindgen(js_name = tessellateVectorTile)]
 #[must_use]
 #[expect(
@@ -117,6 +118,7 @@ pub fn tessellate_vector_tile(
     line_start: &[u32],
     raised: &[u8],
     prism: bool,
+    tile: &[f64],
 ) -> TessellatedTile {
     let points = vector_tiles::points(points);
     let fills = TileFills {
@@ -128,6 +130,7 @@ pub fn tessellate_vector_tile(
         feature: polygon_feature,
         start: fill_start,
         raised,
+        tile: vector_tiles::tile_corners(tile),
     };
     let lines = TileLines {
         lines: Polylines {
