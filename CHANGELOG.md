@@ -14,6 +14,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   positions kept on the GPU and drawn in 3D; `play`, `pause`, `step`, `setField`; `flowFieldFromImage` reads a field
   from an image. The example Wind (NOAA's GFS over the world), in TypeScript and React. About 4.3 KB gzipped more for
   the engine.
+- A model's hours in a flow layer: `fields` at their times and `setTime` (a field between two hours their linear mix,
+  the particles going on), `flowFieldsFromImage` for the fields of one image; the example Wind through a day (GFS every
+  3 hours) with a clock.
 - `'osm-dark'`, OpenFreeMap's Dark style, and its `dark` and `fiord` styles in `OPENFREEMAP_STYLES`.
 - Labels over the ground: `addSymbols({ height })` (and `<Layer type="symbols" height>`), metres over the ground (the
   relief under them), on a building's floor or roof; placed and drawn there.

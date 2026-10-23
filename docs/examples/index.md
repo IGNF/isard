@@ -29,7 +29,7 @@ Mars's come from NASA, no key needed.
 | | |
 |---|---|
 | [Vector basemaps](./vector) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
-| [Wind](./wind) | the wind over the whole world (NOAA's GFS) as particles it carries, animated on the globe |
+| [Wind](./wind) | the wind over the whole world through a day (NOAA's GFS) as particles it carries, a clock for the hour |
 | [Relief and a ground shader](./relief) | your GLSL over the mountains |
 | [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |

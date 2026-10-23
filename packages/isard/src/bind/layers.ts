@@ -50,7 +50,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   network: new Set(['costs', 'edgeWidths', 'values']),
   models: new Set(['instances', 'altitudeReference']),
   ground: new Set(['uniforms', 'textures']),
-  flow: new Set(['field', 'playing']),
+  flow: new Set(['field', 'fields', 'time', 'playing']),
 };
 
 /** The keys of a description and their values */
@@ -108,6 +108,8 @@ type Setter =
   | 'setUniform'
   | 'setTexture'
   | 'setField'
+  | 'setFields'
+  | 'setTime'
   | 'setPlaying';
 
 /** Calls a setter of the layer, if its type has it */
@@ -130,6 +132,8 @@ export const applyLayerChange = (
   if ('filter' in own) set(layer, 'setFilter', own.filter);
   if ('values' in own) set(layer, 'setValues', own.values);
   if ('field' in own) set(layer, 'setField', own.field);
+  if ('fields' in own) set(layer, 'setFields', own.fields, spec.get('time'));
+  else if ('time' in own) set(layer, 'setTime', own.time);
   if ('playing' in own) set(layer, 'setPlaying', own.playing ?? true);
   if ('costs' in own) set(layer, 'setCosts', own.costs);
   if ('edgeWidths' in own) set(layer, 'setEdgeWidths', own.edgeWidths);

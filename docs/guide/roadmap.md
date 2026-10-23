@@ -52,7 +52,8 @@ and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.
 **Today.** `addFlow` draws particles carried by a field of velocities (a wind, a current: its east and north
 components on a grid of longitudes and latitudes), their trails animated on the globe and the relief and colored by
 speed, born in the view and as dense on screen at any zoom (see [Flows](../layers/flows) and the [Wind](../examples/wind)
-example, NOAA's GFS over the world). The field comes as an image or arrays, read once from the model's files.
+example, NOAA's GFS over the world through a day). A model's hours are mixed at a time (`fields`, `setTime`), a clock
+running through them. The fields come as an image or arrays, read once from the model's files.
 
 **Next.** Down to the streets of a city, and from the models' files as they come:
 
@@ -62,8 +63,6 @@ example, NOAA's GFS over the world). The field comes as an image or arrays, read
   blocks), the particles in 3D at the height of the street or the roofs, gusts stronger where the streets narrow;
 - the same layer for other flows: ocean and river currents, the water of a flood (with the flood maps), smoke or a
   pollutant drifting downwind;
-- the time as a parameter: the fields of successive hours blended as a clock runs, as the sun and the night already
-  follow one.
 
 **Standards.** GRIB2 and NetCDF (CF conventions) for the fields of weather and ocean models (Météo-France's AROME,
 ECMWF), [OGC API - Environmental Data Retrieval](https://ogcapi.ogc.org/edr/), Zarr for the large grids.
