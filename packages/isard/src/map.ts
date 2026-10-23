@@ -7,14 +7,9 @@
  */
 
 import { SEA } from './basemap/basemaps.ts';
-import {
-  type BasemapWorkers,
-  defaultWorkerUrl,
-  type PmtilesOptions,
-  pmtilesLayer,
-  VectorTiles,
-  type VectorTilesOptions,
-} from './basemap/vectortiles.ts';
+import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
+import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
+import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
 import { onHeaderRules } from './engine/requests.ts';
 import { destroyedEngine, type EngineClass, engineUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';

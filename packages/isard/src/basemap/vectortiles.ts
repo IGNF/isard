@@ -9,8 +9,7 @@
  * rivers from the basemap's data over a flood layer, for instance, restyled with `extraLayers`.
  */
 
-import { headerRules, onHeaderRules, withHeaders } from '../engine/requests.ts';
-import { assetUrl } from '../engine-loader.ts';
+import { withHeaders } from '../engine/requests.ts';
 import { IGN_ATTRIBUTION } from '../geoplateforme.ts';
 import type { ExtrusionLayer, ExtrusionOptions } from '../layers/extrusions.ts';
 import type { Feature, Size } from '../layers/features.ts';
@@ -19,24 +18,14 @@ import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
-import type { RasterOptions } from '../types.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
 import type { Camera } from '../wasm/isard.js';
-import type {
-  BasemapRequest,
-  BasemapResponse,
-  BasemapWork,
-  Priority,
-  Sprite,
-  TilePolygons,
-} from '../workers/basemap.worker.ts';
+import type { BasemapWork, Priority, Sprite, TilePolygons } from '../workers/basemap.worker.ts';
 import { OPENFREEMAP_ATTRIBUTION } from './basemaps.ts';
 import { pmtiles, pmtilesUrl } from './pmtiles.ts';
-import { type Job, SOURCE_CACHE } from './resample.ts';
-import type { PngEncoding } from './terrain.ts';
 import { isWoodland, TREE_NUMBERS, type TreeColors, treeModel, treeSpacing } from './trees.ts';
 import {
   evaluate,
@@ -51,6 +40,7 @@ import {
   vectorKind,
   zoomOnly,
 } from './vectorstyle.ts';
+import { type BasemapWorkers, rendererKey, tilePriority } from './workerpool.ts';
 
 /** OpenFreeMap's styles: OpenStreetMap data in the OpenMapTiles schema, worldwide, free and without a key */
 export const OPENFREEMAP_STYLES = {
@@ -217,235 +207,6 @@ const tilesAround = (map: GeoMap, camera: Camera, z: number, maxTiles: number): 
 
   return wanted.slice(0, maxTiles);
 };
-
-/** Default size of a basemap worker pool: cores - 1, 1 to 4 */
-export const defaultWorkerCount = (): number => {
-  return Math.min(4, Math.max(1, (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2) - 1));
-};
-
-/** Default URL of the basemap worker: in the page's assets folder (`isard/vite`), else next to the module */
-export const defaultWorkerUrl = (assetsUrl?: string | URL): string | URL => {
-  return assetUrl('basemap.worker.js', undefined, assetsUrl);
-};
-
-/** Fetch priority of a raster tile drawn by the workers: 'high' near the center of the view, at the current zoom or
- * coarser; 'low' far from it or finer (prefetch); 'auto' between */
-export const tilePriority = (z: number, x: number, y: number, camera: Pick<Camera, 'center' | 'zoom'>): Priority => {
-  // A raster tile of level z covers the map at zoom z - 1
-  if (z - 1 > camera.zoom + 1) return 'low';
-
-  const n = 2 ** z;
-  const [lon, lat] = camera.center;
-  const cx = mercatorX(lon) * n;
-  const cy = mercatorY(lat) * n;
-  // Across the antimeridian, the short way
-  const along = Math.abs(x + 0.5 - cx) % n;
-  const dx = Math.min(along, n - along);
-  const d = Math.hypot(dx, y + 0.5 - cy);
-
-  if (d <= 1.5) return 'high';
-
-  return d >= 4 ? 'low' : 'auto';
-};
-
-/** The worker of a vector tile among `count`: always the same one */
-export const workerIndex = (vz: number, vx: number, vy: number, count: number): number => {
-  // Unsigned: every worker gets its share
-  return ((Math.imul(vx, 73856093) ^ Math.imul(vy, 19349663) ^ vz) >>> 0) % Math.max(1, count);
-};
-
-/** The worker-side key of a renderer: unique across the `VectorTiles` sharing a pool */
-export const rendererKey = (namespace: string, n: number): string => {
-  return `${namespace}:r${n}`;
-};
-
-/** What the pool needs of a worker (a `Worker`, or a stand-in in tests) */
-export type PoolWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror' | 'onmessageerror'>;
-
-/**
- * @internal Workers drawing vector tiles, shared by the `VectorTiles` of a map: each vector tile always goes to the
- * same worker, which keeps it decoded for every style drawn from it. Requests are tracked one by one, with their
- * owner, so that one `VectorTiles` going away cancels its own requests only.
- */
-export class BasemapWorkers {
-  private readonly workers: [PoolWorker, ...PoolWorker[]];
-  private readonly pending = new Map<
-    number,
-    { resolve: (r: BasemapResponse) => void; reject: (e: Error) => void; worker: PoolWorker; owner: object }
-  >();
-  private next = 1;
-  private namespaces = 0;
-  private terminated = false;
-  /** Stops following the page's request headers */
-  private readonly unfollow: () => void;
-
-  constructor(
-    readonly count: number,
-    readonly url: string | URL,
-    create: (url: string | URL) => PoolWorker = (u) => new Worker(u, { type: 'module' }),
-  ) {
-    const start = (): PoolWorker => {
-      const worker = create(url);
-
-      worker.onmessage = ({ data }: MessageEvent<BasemapResponse>) => {
-        const p = this.pending.get(data.id);
-
-        if (!p) return;
-        this.pending.delete(data.id);
-        if ('error' in data) p.reject(new Error(data.error));
-        else p.resolve(data);
-      };
-      // A worker that fails to load (a bundler serving it from elsewhere) or to read a message fails its requests
-      worker.onerror = (event) => {
-        event.preventDefault();
-        this.fail(worker, `the vector basemap worker ${url} failed${event.message ? `: ${event.message}` : ''}`);
-      };
-      worker.onmessageerror = () => this.fail(worker, `the vector basemap worker ${url} sent an unreadable message`);
-
-      const rules = headerRules();
-
-      if (rules.length > 0) worker.postMessage({ type: 'headers', rules } satisfies BasemapRequest);
-
-      return worker;
-    };
-
-    this.workers = [start(), ...Array.from({ length: Math.max(1, count) - 1 }, start)];
-    this.unfollow = onHeaderRules((rules) => {
-      this.workers.forEach((w) => {
-        w.postMessage({ type: 'headers', rules } satisfies BasemapRequest);
-      });
-    });
-  }
-
-  /** A prefix for the renderer keys of one `VectorTiles` */
-  namespace(): string {
-    return `v${this.namespaces++}`;
-  }
-
-  /** Requests in progress */
-  get size(): number {
-    return this.pending.size;
-  }
-
-  /** Rejects the requests of a failed worker */
-  private fail(worker: PoolWorker, message: string): void {
-    const error = new Error(
-      `isard: ${message}. If a bundler moves the worker, give its URL in the \`basemapWorkerUrl\` option (see "With a bundler" in the guide)`,
-    );
-
-    this.pending.forEach((p, id) => {
-      if (p.worker !== worker) return;
-      this.pending.delete(id);
-      p.reject(error);
-    });
-  }
-
-  /** The worker of a vector tile */
-  worker(vz: number, vx: number, vy: number): PoolWorker {
-    return this.workers[workerIndex(vz, vx, vy, this.workers.length)] ?? this.workers[0];
-  }
-
-  /** Sends a message to every worker (a renderer, or its removal, or where the tessellation module is) */
-  broadcast(message: Extract<BasemapRequest, { type: 'init' } | { type: 'drop' } | { type: 'tess' }>): void {
-    if (this.terminated) return;
-
-    // A renderer tells the workers how many they are: they share the decoded tiles' budget
-    const sent = message.type === 'init' ? { ...message, workers: this.workers.length } : message;
-
-    // A sprite image is copied to each worker (structured clone)
-    this.workers.forEach((w) => {
-      w.postMessage(sent);
-    });
-  }
-
-  /** Asks a worker for a tile's image or labels, on behalf of `owner` */
-  request(worker: PoolWorker, work: BasemapWork, owner: object, signal?: AbortSignal): Promise<BasemapResponse> {
-    return new Promise<BasemapResponse>((resolve, reject) => {
-      if (this.terminated) return reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
-      if (signal?.aborted) return reject(new DOMException('aborted', 'AbortError'));
-
-      const id = this.next++;
-      const abort = () => {
-        if (!this.pending.delete(id)) return;
-        worker.postMessage({ type: 'abort', id } satisfies BasemapRequest);
-        reject(new DOMException('aborted', 'AbortError'));
-      };
-      // The listener goes once the request is settled
-      const settle = () => signal?.removeEventListener('abort', abort);
-
-      this.pending.set(id, {
-        resolve: (r) => {
-          settle();
-          resolve(r);
-        },
-        reject: (e) => {
-          settle();
-          reject(e);
-        },
-        worker,
-        owner,
-      });
-      signal?.addEventListener('abort', abort, { once: true });
-      worker.postMessage({ ...work, id } satisfies BasemapRequest);
-    });
-  }
-
-  /** The altitudes of a PNG relief tile `z`/`x`/`y` at `url`, decoded by a worker (see `fetchHeights`) */
-  heights(
-    url: string,
-    encoding: PngEncoding,
-    floor: number | undefined,
-    [z, x, y]: [number, number, number],
-    signal: AbortSignal,
-    owner: object,
-  ): Promise<Float32Array | null> {
-    const work: BasemapWork = { type: 'heights', url, encoding, ...(floor === undefined ? {} : { floor }) };
-
-    return this.request(this.worker(z, x, y), work, owner, signal).then((r) => ('heights' in r ? r.heights : null));
-  }
-
-  /** Mercator tile `z`/`x`/`y` reprojected by a worker from the source images of its plan (see `resampler`) */
-  reproject(
-    job: Job,
-    [z, x, y]: [number, number, number],
-    signal: AbortSignal,
-    owner: object,
-  ): Promise<ImageBitmap | null> {
-    // Blocks of 4 × 4 Mercator tiles go to the same worker: neighbours share source tiles, each worker keeps its share
-    const worker = this.worker(Math.max(0, z - 2), x >> 2, y >> 2);
-    const cached = Math.max(16, Math.ceil(SOURCE_CACHE / this.workers.length));
-    const work: BasemapWork = { type: 'reproject', job, cached };
-
-    return this.request(worker, work, owner, signal).then((r) => ('image' in r ? r.image : null));
-  }
-
-  /** Cancels the requests of an owner (the workers stop them) */
-  cancel(owner: object): void {
-    this.pending.forEach((p, id) => {
-      if (p.owner !== owner) return;
-      this.pending.delete(id);
-      p.worker.postMessage({ type: 'abort', id } satisfies BasemapRequest);
-      p.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
-    });
-  }
-
-  /** Stops the workers; their requests fail */
-  terminate(): void {
-    if (this.terminated) return;
-    this.terminated = true;
-    this.unfollow();
-    this.workers.forEach((w) => {
-      w.terminate();
-    });
-
-    const pending = [...this.pending.values()];
-
-    this.pending.clear();
-    pending.forEach((p) => {
-      p.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
-    });
-  }
-}
 
 /** The labels of a vector tile: features by style layer (its index in the style), the higher layers first */
 type TileLabels = [layer: number, features: Feature<LabelCandidate>[]][];
@@ -1327,135 +1088,3 @@ const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'squ
 
 /** Milliseconds between two updates of the tiles of `vectors()` while the camera moves */
 const VECTOR_MOVE_REFRESH_MS = 250;
-
-/** Colors of the layers of `basicStyle`, in turn */
-const BASIC_COLORS = ['#2f6fd1', '#d1495b', '#2a9d8f', '#e9a03b', '#7b5ea7', '#5c7a29', '#c8553d', '#3d8eb9'];
-
-/**
- * A plain style for vector tiles known only by their layers' names (a PMTiles archive's `vector_layers`, an MBTiles'
- * metadata): each layer's polygons filled, its lines and outlines stroked and its points as circles, a color per
- * layer, the `name` of points as labels. `source` is the style's vector source (`url`: TileJSON or `pmtiles://…`, or
- * `tiles`)
- */
-export const basicStyle = (
-  source: { url?: string; tiles?: string[]; minzoom?: number; maxzoom?: number },
-  layers: readonly string[],
-): Style => {
-  const out: StyleLayer[] = [];
-
-  layers.forEach((name, i) => {
-    const color = BASIC_COLORS[i % BASIC_COLORS.length] ?? '#2f6fd1';
-    const base = { source: 'data', 'source-layer': name };
-
-    out.push(
-      { id: `${name}-fill`, type: 'fill', ...base, paint: { 'fill-color': color, 'fill-opacity': 0.18 } },
-      { id: `${name}-line`, type: 'line', ...base, paint: { 'line-color': color, 'line-width': 1.2 } },
-      {
-        id: `${name}-circle`,
-        type: 'circle',
-        ...base,
-        paint: { 'circle-color': color, 'circle-radius': 3.5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 },
-      },
-    );
-  });
-  layers.forEach((name) => {
-    out.push({
-      id: `${name}-label`,
-      type: 'symbol',
-      source: 'data',
-      'source-layer': name,
-      filter: ['all', ['==', ['geometry-type'], 'Point'], ['has', 'name']],
-      layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top' },
-      paint: { 'text-color': '#1d2433', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
-    });
-  });
-
-  return { version: 8, sources: { data: { type: 'vector', ...source } }, layers: out };
-};
-
-/** Options of `GeoMap.addPmtiles` */
-export interface PmtilesOptions {
-  /** What the archive holds (default from its header: raster images or vector tiles) */
-  kind?: 'raster' | 'vector';
-  /** A MapLibre style for vector tiles (its vector source `pmtiles://…`); default `basicStyle` of the archive's layers */
-  style?: Style;
-  opacity?: number;
-  /** Texture size of raster tiles (default 256; 512 for the sharper tiles of a 512 px archive) */
-  size?: number;
-  /** Credits, HTML (default the archive's `attribution` metadata, as text) */
-  attribution?: string;
-  before?: Layer;
-}
-
-/** HTML of a file reduced to its text, escaped: credits from an archive's metadata cannot run in the page */
-const plainText = (html: string): string => {
-  return html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&(?!(amp|lt|gt|quot|copy|#\d+);)/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-};
-
-/** @internal `GeoMap.addPmtiles`: a raster layer of the archive's images, or vector tiles with their raster layer and
- * labels */
-export const pmtilesLayer = async (
-  map: GeoMap,
-  url: string,
-  options: PmtilesOptions,
-): Promise<RasterLayer | VectorTiles> => {
-  const archiveUrl = pmtilesUrl(url.startsWith('pmtiles://') ? url : `pmtiles://${url}`) ?? url;
-  const archive = pmtiles(archiveUrl);
-  const [header, metadata] = await Promise.all([
-    archive.header(),
-    archive.metadata().catch((): Record<string, unknown> => ({})),
-  ]);
-  const credit = metadata.attribution;
-  const attribution = options.attribution ?? (typeof credit === 'string' && credit ? plainText(credit) : undefined);
-  const kind = options.kind ?? (header.tileType === 'mvt' ? 'vector' : 'raster');
-  const credits = attribution ? { attribution } : {};
-
-  if (kind === 'raster') {
-    return map.addRaster({
-      url: `pmtiles://${archiveUrl}`,
-      minZoom: header.minZoom,
-      maxZoom: Math.max(header.maxZoom, 19),
-      ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
-      ...(options.size === undefined ? {} : { size: options.size }),
-      ...(options.before ? { before: options.before } : {}),
-      ...credits,
-    });
-  }
-
-  const layers = metadata.vector_layers;
-  const names = Array.isArray(layers)
-    ? layers.map((l) => (isRecord(l) ? l.id : undefined)).filter((id) => typeof id === 'string')
-    : [];
-  const style = options.style ?? basicStyle({ url: `pmtiles://${archiveUrl}` }, names);
-  const tiles = map.vectorTiles({ style, ...credits });
-
-  tiles.raster({
-    ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
-    ...(options.before ? { before: options.before } : {}),
-  });
-  tiles.labels();
-
-  return tiles;
-};
-
-/** A raster loader reading the tiles of a `pmtiles://` archive URL (images of any size, drawn at `size`); undefined
- * for another URL */
-export const pmtilesRasterLoader = (url: string, size: number): RasterOptions['loader'] => {
-  const archiveUrl = pmtilesUrl(url);
-
-  if (!archiveUrl) return undefined;
-
-  const archive = pmtiles(archiveUrl);
-
-  return async (z, x, y, signal) => {
-    const bytes = await archive.tile(z, x, y, signal);
-
-    if (!bytes) return null;
-
-    return createImageBitmap(new Blob([bytes]), { resizeWidth: size, resizeHeight: size });
-  };
-};

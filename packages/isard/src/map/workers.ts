@@ -5,7 +5,7 @@
 
 import type { RemoteReprojection } from '../basemap/grid.ts';
 import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../basemap/terrain.ts';
-import { BasemapWorkers, defaultWorkerCount } from '../basemap/vectortiles.ts';
+import { BasemapWorkers, defaultWorkerCount } from '../basemap/workerpool.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 

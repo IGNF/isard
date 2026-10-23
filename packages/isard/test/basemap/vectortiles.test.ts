@@ -1,7 +1,8 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import type { Style } from '../../src/basemap/vectorstyle.ts';
-import { BasemapWorkers, dashes, type PoolWorker, VectorTiles } from '../../src/basemap/vectortiles.ts';
+import { dashes, VectorTiles } from '../../src/basemap/vectortiles.ts';
+import { BasemapWorkers, type PoolWorker } from '../../src/basemap/workerpool.ts';
 import { VectorLayer } from '../../src/layers/vectors.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap.worker.ts';

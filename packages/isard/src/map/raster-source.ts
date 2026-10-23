@@ -1,7 +1,7 @@
 /** Where a raster layer's tiles come from: a PMTiles archive, Web Mercator tiles, or tiles reprojected from a grid. */
 
 import { equirectangularGrid, gridLoader, gridZooms, type RemoteReprojection, resolveGrid } from '../basemap/grid.ts';
-import { pmtilesRasterLoader } from '../basemap/vectortiles.ts';
+import { pmtilesRasterLoader } from '../basemap/pmtileslayer.ts';
 import type { RasterOptions } from '../types.ts';
 
 /** The loader of a raster layer's tiles (none: the engine fetches them) and its zooms, in Web Mercator levels */

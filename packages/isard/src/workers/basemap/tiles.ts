@@ -1,0 +1,179 @@
+/** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
+ * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
+
+import { decode, type TileLayer } from '../../basemap/mvt.ts';
+import { pmtilesTile } from '../../basemap/pmtiles.ts';
+import {
+  type Context,
+  color,
+  css,
+  evaluate,
+  isExpression,
+  type RasterSource,
+  type StyleLayer,
+} from '../../basemap/vectorstyle.ts';
+import { withHeaders } from '../../engine/requests.ts';
+import { latitude, longitude } from '../../util/geo.ts';
+import { Lru } from '../../util/lru.ts';
+import type { Priority } from '../basemap.worker.ts';
+
+export interface Renderer {
+  tiles: string;
+  maxzoom: number;
+  layers: StyleLayer[];
+  rasters: Record<string, RasterSource>;
+  sprites: Sprite[];
+  /** Fill patterns by icon name, cut from the sprites once */
+  patterns: Map<string, OffscreenCanvas | undefined>;
+}
+
+/** A sprite of the style: its images by name (`id:name` but in the default sprite) and its sheet */
+export interface Sprite {
+  image: ImageBitmap;
+  icons: Record<string, { x: number; y: number; width: number; height: number; pixelRatio?: number }>;
+}
+
+/** An image of the sprites and its sheet */
+export const spriteIcon = (r: Renderer, name: string) => {
+  const sprite = r.sprites.find((sp) => Boolean(sp.icons[name]));
+  const icon = sprite?.icons[name];
+
+  return sprite && icon ? { icon, image: sprite.image } : undefined;
+};
+
+export const renderers = new Map<string, Renderer>();
+/** Decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same worker): some
+ * 2 MB each */
+const CACHE = 96;
+/** Decoded tiles by URL; this worker's share of them, set by the renderers */
+export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE);
+
+/** The decoded tiles one worker of `workers` keeps */
+export const cacheShare = (workers: number): number => {
+  return Math.max(16, Math.ceil(CACHE / Math.max(1, workers)));
+};
+/** Requests in progress, and those of them aborted (both forgotten once answered) */
+export const active = new Set<number>();
+export const aborted = new Set<number>();
+
+/** Images of the raster sources by URL. An image dropped is freed once settled, after the renders that awaited it have
+ * drawn it (they draw without awaiting again) */
+const images = new Lru<string, Promise<ImageBitmap | undefined>>(64, (evicted) =>
+  evicted.then(
+    (bitmap) => setTimeout(() => bitmap?.close(), 0),
+    () => undefined,
+  ),
+);
+
+/** An image of a raster source (shared by every renderer); undefined where the source has none */
+export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBitmap | undefined> => {
+  const hit = images.get(url);
+
+  if (hit) return hit;
+
+  const pending = (async () => {
+    // A tile of a PMTiles archive (`pmtiles://…/{z}/{x}/{y}`)
+    const archived = pmtilesTile(url);
+
+    if (archived) {
+      const bytes = await archived;
+
+      return bytes && createImageBitmap(new Blob([bytes]));
+    }
+
+    const init: PriorityInit = { priority };
+    const response = await fetch(url, withHeaders(url, init));
+
+    if (response.status === 404 || response.status === 204) return undefined;
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+
+    return createImageBitmap(await response.blob());
+  })();
+
+  pending.catch(() => images.delete(url));
+  images.set(url, pending);
+
+  return pending;
+};
+
+/** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
+type PriorityInit = RequestInit & { priority?: Priority };
+
+/** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it */
+export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<string, TileLayer> | undefined> => {
+  const hit = cache.get(url);
+
+  if (hit) return hit;
+
+  const pending = (async () => {
+    // A tile of a PMTiles archive, ungzipped by the reader
+    const archived = pmtilesTile(url);
+
+    if (archived) {
+      const bytes = await archived;
+
+      return bytes && decode(bytes);
+    }
+    for (let attempt = 0; ; attempt += 1) {
+      const init: PriorityInit = { priority };
+      const response = await fetch(url, withHeaders(url, init));
+
+      if (response.status === 404 || response.status === 204) return undefined;
+      if (response.ok) {
+        // Every layer: renderers of other subsets share the tile
+        return decode(new Uint8Array(await response.arrayBuffer()));
+      }
+      if (attempt >= 2) throw new Error(`${url}: ${response.status}`);
+      await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+    }
+  })();
+
+  pending.catch(() => cache.delete(url));
+  cache.set(url, pending);
+
+  return pending;
+};
+
+/** The vector tile to draw a raster tile from, and where the raster tile lies in it (tile units) */
+export const source = (r: Renderer, z: number, x: number, y: number) => {
+  const vz = Math.max(0, Math.min(z - 1, r.maxzoom));
+  const d = z - vz;
+  const n = 2 ** Math.max(0, d);
+  const [vx, vy] = d >= 0 ? [Math.floor(x / n), Math.floor(y / n)] : [x, y];
+  const url = r.tiles.replace('{z}', String(vz)).replace('{x}', String(vx)).replace('{y}', String(vy));
+  // Fraction of the vector tile covered, and the offset in it
+  const part = 1 / n;
+
+  return { url, vz, vx, vy, part, ox: (x % n) * part, oy: (y % n) * part };
+};
+
+export const value = (layer: StyleLayer, group: 'paint' | 'layout', key: string, ctx: Context, fallback: unknown) => {
+  const v = layer[group]?.[key];
+
+  if (v === undefined) return fallback;
+
+  // An array that is not an expression is a literal value (`text-font`, `text-offset`, `line-dasharray`)
+  const out = Array.isArray(v) && !isExpression(v) ? v : evaluate(v, ctx);
+
+  return out === undefined || out === null ? fallback : out;
+};
+
+/** A color with an opacity, for the canvas */
+export const paint = (c: unknown, opacity: number): string => {
+  const rgba = color(c) ?? [0, 0, 0, 1];
+
+  return css([rgba[0], rgba[1], rgba[2], rgba[3] * opacity]);
+};
+
+export const shown = (layer: StyleLayer, zoom: number): boolean => {
+  if (layer.layout?.visibility === 'none') return false;
+
+  return zoom >= (layer.minzoom ?? 0) && zoom < (layer.maxzoom ?? 24);
+};
+
+/** Longitude and latitude of a point of tile (z, x, y) in tile units */
+export const lonLat = (z: number, x: number, y: number, extent: number, px: number, py: number): [number, number] => {
+  const n = 2 ** z;
+
+  return [longitude((x + px / extent) / n), latitude((y + py / extent) / n)];
+};

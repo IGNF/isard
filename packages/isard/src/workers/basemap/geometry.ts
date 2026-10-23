@@ -1,0 +1,455 @@
+/** A vector tile cut into geometry for the engine: the polygons of the extrusions, the fills, lines and buildings of
+ * `vectors()` with their style per feature, made ready for the GPU by the tessellation module */
+
+import type { TileFeature, Value } from '../../basemap/mvt.ts';
+import {
+  type Context,
+  color,
+  context,
+  filter,
+  isFeatureDependent,
+  type StyleLayer,
+  vectorKind,
+} from '../../basemap/vectorstyle.ts';
+import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
+import type { Priority, TileMesh, TilePolygons, TileVectors } from '../basemap.worker.ts';
+import { aborted, type Renderer, tile, value } from './tiles.ts';
+
+/**
+ * The polygons of a tile's features in the renderer's fill layers (each feature once, whichever layers keep it), in
+ * Mercator [0, 1]: a ring turning clockwise in tile units (y down) starts a polygon, the others are its holes (the
+ * vector tile specification)
+ */
+export const polygons = async (r: Renderer, z: number, x: number, y: number, id: number, priority?: Priority) => {
+  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const layers = await tile(url, priority);
+  const out = {
+    points: [] as number[],
+    ringStart: [] as number[],
+    polygonStart: [] as number[],
+    feature: [] as number[],
+  };
+  const properties: Record<string, Value>[] = [];
+
+  if (!layers || aborted.has(id)) return undefined;
+
+  const seen = new Set<TileFeature>();
+  const n = 2 ** z;
+
+  r.layers.forEach((layer) => {
+    const data = layers.get(layer['source-layer'] ?? '');
+
+    if (!data) return;
+    data.features.forEach((f) => {
+      if (f.type !== 3 || seen.has(f) || !filter(layer.filter, context(f, z))) return;
+      seen.add(f);
+
+      const index = properties.length;
+
+      properties.push(f.properties);
+      f.geometry.forEach((ring) => {
+        // Twice the signed area: positive for a ring turning clockwise on screen, an outline
+        let area = 0;
+
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          const j = (i + 2) % ring.length;
+
+          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
+        }
+        if (area === 0) return;
+        if (area > 0 || out.polygonStart.length === 0 || out.feature.at(-1) !== index) {
+          out.polygonStart.push(out.ringStart.length);
+          out.feature.push(index);
+        }
+        out.ringStart.push(out.points.length / 2);
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          out.points.push((x + (ring[i] ?? 0) / data.extent) / n, (y + (ring[i + 1] ?? 0) / data.extent) / n);
+        }
+      });
+    });
+  });
+  out.ringStart.push(out.points.length / 2);
+  out.polygonStart.push(out.ringStart.length - 1);
+
+  return {
+    arrays: {
+      points: Float64Array.from(out.points),
+      ringStart: Uint32Array.from(out.ringStart),
+      polygonStart: Uint32Array.from(out.polygonStart),
+      feature: Uint32Array.from(out.feature),
+    },
+    properties,
+  } satisfies TilePolygons;
+};
+
+/** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12 */
+const STYLE_FLOATS = 32;
+
+/**
+ * A ring cut to the square [0, `extent`] (Sutherland–Hodgman), its points interleaved, unclosed: a polygon lying
+ * across the tile's edge keeps its part in the tile, along the edge
+ */
+export const clipRing = (ring: readonly number[], extent: number): number[] => {
+  let points = ring.slice();
+  const edges: [axis: 0 | 1, bound: number, inside: (v: number) => boolean][] = [
+    [0, 0, (v) => v >= 0],
+    [0, extent, (v) => v <= extent],
+    [1, 0, (v) => v >= 0],
+    [1, extent, (v) => v <= extent],
+  ];
+
+  for (const [axis, bound, inside] of edges) {
+    const out: number[] = [];
+    const n = points.length / 2;
+
+    for (let i = 0; i < n; i += 1) {
+      const [ax, ay] = [points[i * 2] ?? 0, points[i * 2 + 1] ?? 0];
+      const j = (i + 1) % n;
+      const [bx, by] = [points[j * 2] ?? 0, points[j * 2 + 1] ?? 0];
+      const [a, b] = axis === 0 ? [ax, bx] : [ay, by];
+
+      if (inside(a)) out.push(ax, ay);
+      if (inside(a) !== inside(b)) {
+        const t = (bound - a) / (b - a);
+
+        out.push(axis === 0 ? bound : ax + (bx - ax) * t, axis === 0 ? ay + (by - ay) * t : bound);
+      }
+    }
+    points = out;
+    if (points.length === 0) break;
+  }
+
+  return points;
+};
+
+/** A line cut to the square [0, `extent`] (Liang–Barsky per segment): its runs inside, each two points at least */
+export const clipLine = (line: readonly number[], extent: number): number[][] => {
+  const runs: number[][] = [];
+  let run: number[] = [];
+  const end = () => {
+    if (run.length >= 4) runs.push(run);
+    run = [];
+  };
+
+  for (let i = 2; i + 1 < line.length; i += 2) {
+    const [ax, ay, bx, by] = [line[i - 2] ?? 0, line[i - 1] ?? 0, line[i] ?? 0, line[i + 1] ?? 0];
+    const [dx, dy] = [bx - ax, by - ay];
+    let [t0, t1] = [0, 1];
+
+    for (const [p, q] of [
+      [-dx, ax],
+      [dx, extent - ax],
+      [-dy, ay],
+      [dy, extent - ay],
+    ] as const) {
+      if (p === 0) {
+        if (q < 0) t1 = -1;
+      } else if (p < 0) t0 = Math.max(t0, q / p);
+      else t1 = Math.min(t1, q / p);
+    }
+    if (t0 > t1) {
+      end();
+      continue;
+    }
+    if (run.length === 0 || t0 > 0) {
+      end();
+      run.push(ax + dx * t0, ay + dy * t0);
+    }
+    run.push(ax + dx * t1, ay + dy * t1);
+    if (t1 < 1) end();
+  }
+  end();
+
+  return runs;
+};
+
+/** The zooms a tile of level `z` is styled at: the range it is drawn over, and deeper for the deepest level, which
+ * the map stretches past it */
+const styleZooms = (z: number, maxzoom: number): [number, number, number, number] => {
+  return z >= maxzoom ? [z - 0.5, z + 1, z + 3, z + 6] : [z - 0.5, z - 1 / 6, z + 1 / 6, z + 0.5];
+};
+
+/**
+ * The fills and lines of a tile's features in the renderer's layers, cut to the tile, in Mercator [0, 1], each with
+ * its style (color, its opacity folded in; a line's width, its gap folded in as the casing drawn by `draw`, at four
+ * zooms over the range the tile is drawn at); with `stylesOnly`, the styles alone. Patterns, outlines and circles are
+ * left to the raster path
+ */
+export const vectors = async (
+  r: Renderer,
+  z: number,
+  x: number,
+  y: number,
+  id: number,
+  stylesOnly: boolean,
+  priority?: Priority,
+) => {
+  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const layers = await tile(url, priority);
+
+  if (aborted.has(id)) return undefined;
+
+  const n = 2 ** z;
+  const zooms = styleZooms(z, r.maxzoom);
+  const fills: Record<'points' | 'ringStart' | 'polygonStart' | 'feature', number[]> = {
+    points: [],
+    ringStart: [],
+    polygonStart: [],
+    feature: [],
+  };
+  const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
+  const fillStart: number[] = [];
+  const lineStart: number[] = [];
+  const styles: number[] = [];
+  const properties: Record<string, Value>[] = [];
+  const sublayer: number[] = [];
+  const empty: Record<string, Value> = {};
+
+  /** A styled feature: its style, properties and sublayer (`outline`: a fill's outline, a line of 1 pixel in its
+   * `fill-outline-color`); its number */
+  const styled = (
+    s: number,
+    layer: StyleLayer,
+    ctx: Context,
+    props: Record<string, Value>,
+    outline = false,
+  ): number => {
+    const at = (key: string, fallback: unknown, zoom: number) => value(layer, 'paint', key, { ...ctx, zoom }, fallback);
+    // An opacity of the zoom only is the sublayer's, evaluated at the camera's zoom (the same across tiles of other
+    // levels); one of the features is folded into their color
+    const opacityKey = `${layer.type}-opacity`;
+    const ownOpacity = isFeatureDependent(layer.paint?.[opacityKey]);
+    /** The color at a zoom, its own opacity folded in */
+    const paintAt = (zoom: number): number[] => {
+      const [r, g, b, a] = color(at(outline ? 'fill-outline-color' : `${layer.type}-color`, '#000', zoom)) ?? [
+        0, 0, 0, 1,
+      ];
+
+      return [r, g, b, a * (ownOpacity ? Number(at(opacityKey, 1, zoom)) : 1)];
+    };
+    const out = new Array<number>(STYLE_FLOATS).fill(0);
+
+    // The color at the first and at the last zoom of the range the tile is drawn over (at the second for a tile of the
+    // source's deepest level, styled over six levels past it: the engine mixes the two up to that zoom, see
+    // `u_zoom_colors`): a color interpolated by zoom changes smoothly across tiles of other levels
+    const colorEnd = zooms[3] - zooms[0] > 1.5 ? zooms[1] : zooms[3];
+
+    out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
+    zooms.forEach((zoom, k) => {
+      out[8 + k] = zoom;
+      // A fill's outline: one pixel wide, as MapLibre draws it
+      if (outline) {
+        out[12 + k] = 1;
+
+        return;
+      }
+      // A building: its height and base height (metres) at the same zooms
+      if (layer.type === 'fill-extrusion') {
+        out[12 + k] = Math.max(0, Number(at('fill-extrusion-height', 0, zoom)) || 0);
+        out[16 + k] = zoom;
+        out[20 + k] = Math.max(0, Number(at('fill-extrusion-base', 0, zoom)) || 0);
+
+        return;
+      }
+      if (layer.type !== 'line') return;
+
+      const width = Number(at('line-width', 1, zoom));
+      const gap = Number(at('line-gap-width', 0, zoom));
+
+      out[12 + k] = Math.max(0, gap > 0 ? gap + 2 * width : width);
+    });
+    styles.push(...out);
+    properties.push(props);
+    sublayer.push(s);
+
+    return properties.length - 1;
+  };
+  /** A point of the tile in Mercator */
+  const mercator = (px: number, py: number, extent: number): [number, number] => [
+    (x + px / extent) / n,
+    (y + py / extent) / n,
+  ];
+
+  /** The parts of a feature as lines of `f` cut to the tile (`closed`: a polygon's rings, each closed: its outline) */
+  const pushLines = (geometry: number[][], closed: boolean, f: number, extent: number) => {
+    geometry.forEach((part) => {
+      const line = closed && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
+
+      clipLine(line, extent).forEach((run) => {
+        lines.start.push(lines.points.length / 2);
+        lines.feature.push(f);
+        for (let i = 0; i + 1 < run.length; i += 2)
+          lines.points.push(...mercator(run[i] ?? 0, run[i + 1] ?? 0, extent));
+      });
+    });
+  };
+
+  r.layers.forEach((layer, s) => {
+    fillStart.push(fills.polygonStart.length);
+    lineStart.push(lines.start.length);
+
+    const kind = vectorKind(layer);
+    // A fill's outline, drawn over it as lines of its sublayer (the rings as they come, past the tile's edge cut away:
+    // no line along the edge)
+    const outlined =
+      layer.type === 'fill' &&
+      layer.paint?.['fill-outline-color'] !== undefined &&
+      layer.paint?.['fill-antialias'] !== false;
+
+    if (!kind) return;
+    if (layer.type === 'background') {
+      const f = styled(s, layer, { zoom: z, properties: {}, type: 'Unknown' }, empty);
+
+      if (stylesOnly) return;
+      fills.polygonStart.push(fills.ringStart.length);
+      fills.feature.push(f);
+      fills.ringStart.push(fills.points.length / 2);
+      fills.points.push(x / n, y / n, (x + 1) / n, y / n, (x + 1) / n, (y + 1) / n, x / n, (y + 1) / n);
+
+      return;
+    }
+
+    const data = layers?.get(layer['source-layer'] ?? '');
+
+    data?.features.forEach((feature) => {
+      if (kind === 'line' ? feature.type === 1 : feature.type !== 3) return;
+
+      const ctx = context(feature, z);
+
+      if (!filter(layer.filter, ctx)) return;
+
+      const f = styled(s, layer, ctx, feature.properties);
+      const o = outlined ? styled(s, layer, ctx, feature.properties, true) : -1;
+
+      if (stylesOnly) return;
+      if (kind === 'line') {
+        // A polygon's rings, closed: its outline
+        pushLines(feature.geometry, feature.type === 3, f, data.extent);
+
+        return;
+      }
+      if (o >= 0) pushLines(feature.geometry, true, o, data.extent);
+      let outline = false;
+
+      feature.geometry.forEach((ring) => {
+        // Twice the signed area: positive for a ring turning clockwise on screen, an outline (as `polygons`)
+        let area = 0;
+
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          const j = (i + 2) % ring.length;
+
+          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
+        }
+        if (area === 0) return;
+        // A hole of an outline cut away: dropped
+        if (area < 0 && !outline) return;
+
+        const clipped = clipRing(ring, data.extent);
+
+        if (area > 0) outline = clipped.length >= 6;
+        if (clipped.length < 6) return;
+        if (area > 0) {
+          fills.polygonStart.push(fills.ringStart.length);
+          fills.feature.push(f);
+        }
+        fills.ringStart.push(fills.points.length / 2);
+        for (let i = 0; i + 1 < clipped.length; i += 2)
+          fills.points.push(...mercator(clipped[i] ?? 0, clipped[i + 1] ?? 0, data.extent));
+      });
+    });
+  });
+  fillStart.push(fills.polygonStart.length);
+  lineStart.push(lines.start.length);
+  fills.ringStart.push(fills.points.length / 2);
+  fills.polygonStart.push(fills.ringStart.length - 1);
+  lines.start.push(lines.points.length / 2);
+
+  if (stylesOnly) return Float32Array.from(styles);
+
+  return {
+    fills: {
+      points: Float64Array.from(fills.points),
+      ringStart: Uint32Array.from(fills.ringStart),
+      polygonStart: Uint32Array.from(fills.polygonStart),
+      feature: Uint32Array.from(fills.feature),
+      fillStart: Uint32Array.from(fillStart),
+    },
+    lines: {
+      points: Float64Array.from(lines.points),
+      start: Uint32Array.from(lines.start),
+      feature: Uint32Array.from(lines.feature),
+      lineStart: Uint32Array.from(lineStart),
+    },
+    styles: Float32Array.from(styles),
+    properties,
+    sublayer: Uint16Array.from(sublayer),
+  } satisfies TileVectors;
+};
+
+/** The tessellation module: where it is, and once loaded whether it works (false: the main thread does its work) */
+export const tess: { url?: string; ready?: Promise<boolean> } = {};
+
+/** The tessellation module loaded, once; false without one or if it failed */
+export const tessellator = (): Promise<boolean> => {
+  if (!tess.url) return Promise.resolve(false);
+
+  const ready =
+    tess.ready ??
+    initTess({ module_or_path: tess.url }).then(
+      () => true,
+      (error: unknown) => {
+        console.warn('isard: the tessellation module failed to load, the main thread does its work', error);
+
+        return false;
+      },
+    );
+
+  tess.ready = ready;
+
+  return ready;
+};
+
+/** A cut tile made ready for the GPU by the tessellation module (`raised`: per sublayer, whether its polygons are
+ * extruded into blocks); undefined if it fails (it is then left aside) */
+export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean): TileMesh | undefined => {
+  const { fills, lines } = out;
+
+  try {
+    const t = tessellateVectorTile(
+      fills.points,
+      fills.ringStart,
+      fills.polygonStart,
+      fills.feature,
+      fills.fillStart,
+      lines.points,
+      lines.start,
+      lines.feature,
+      lines.lineStart,
+      raised,
+      prism,
+    );
+    const mesh: TileMesh = {
+      vertices: t.vertices(),
+      indices: t.indices(),
+      fillRanges: t.fillRanges(),
+      prism: t.prism(),
+      pieces: t.pieces(),
+      lineTable: t.lineTable(),
+      lineRanges: t.lineRanges(),
+      blocks: t.blocks(),
+      blockIndices: t.blockIndices(),
+      blockRanges: t.blockRanges(),
+      bounds: t.bounds(),
+    };
+
+    t.free();
+
+    return mesh;
+  } catch (error) {
+    // A trap leaves the module unusable: the next tiles without it
+    console.warn('isard: the tessellation module failed, the main thread does its work', error);
+    tess.ready = Promise.resolve(false);
+
+    return undefined;
+  }
+};

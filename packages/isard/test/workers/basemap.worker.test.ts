@@ -1,6 +1,10 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { StyleLayer } from '../../src/basemap/vectorstyle.ts';
+import { clipLine, clipRing } from '../../src/workers/basemap/geometry.ts';
+import { lineAnchors } from '../../src/workers/basemap/labels.ts';
+import { cacheShare } from '../../src/workers/basemap/tiles.ts';
+import { scatter } from '../../src/workers/basemap/trees.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap.worker.ts';
 import { setGlobals } from '../fakes.ts';
 
@@ -137,7 +141,8 @@ const restore = setGlobals({
 });
 afterAll(restore);
 
-const worker = await import('../../src/workers/basemap.worker.ts');
+// The worker's entry, once the globals it uses are there: its `onmessage`
+await import('../../src/workers/basemap.worker.ts');
 const onmessage = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
 
 beforeEach(() => {
@@ -397,7 +402,7 @@ describe('labels', () => {
   });
 
   test('lineAnchors: half a spacing in, then every spacing; the middle of a shorter line', () => {
-    const anchors = worker.lineAnchors([0, 0, 100, 0, 100, 100], 50);
+    const anchors = lineAnchors([0, 0, 100, 0, 100, 100], 50);
 
     expect(anchors.map(([x, y]) => [x, y])).toEqual([
       [25, 0],
@@ -406,8 +411,8 @@ describe('labels', () => {
       [100, 75],
     ]);
     expect(anchors[2]?.slice(2)).toEqual([100, 0, 100, 100]);
-    expect(worker.lineAnchors([0, 0, 10, 0], 50).map(([x]) => x)).toEqual([5]);
-    expect(worker.lineAnchors([0, 0], 50)).toEqual([]);
+    expect(lineAnchors([0, 0, 10, 0], 50).map(([x]) => x)).toEqual([5]);
+    expect(lineAnchors([0, 0], 50)).toEqual([]);
   });
 });
 
@@ -655,46 +660,46 @@ describe('vectors', () => {
 
   test('rings and lines cut to the tile', () => {
     // A square across the west edge: its part inside, along the edge
-    expect(worker.clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
-    expect(worker.clipRing([-30, 0, -20, 0, -20, 10], 100)).toEqual([]);
+    expect(clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
+    expect(clipRing([-30, 0, -20, 0, -20, 10], 100)).toEqual([]);
     // In, out, in again: two runs
-    expect(worker.clipLine([10, 10, 200, 10, 200, 20, 10, 20], 100)).toEqual([
+    expect(clipLine([10, 10, 200, 10, 200, 20, 10, 20], 100)).toEqual([
       [10, 10, 100, 10],
       [100, 20, 10, 20],
     ]);
-    expect(worker.clipLine([-10, -10, -5, -5], 100)).toEqual([]);
+    expect(clipLine([-10, -10, -5, -5], 100)).toEqual([]);
   });
 });
 
 describe('trees', () => {
   test('scattered on a jittered grid inside the polygons, the same each time, none past the tile', () => {
     const square = [0, 0, 1000, 0, 1000, 1000, 0, 1000];
-    const trees = worker.scatter([square], 4096, 100, [14, 8192, 5000]);
+    const trees = scatter([square], 4096, 100, [14, 8192, 5000]);
 
     // One per cell of 100 units: 10 × 10
     expect(trees.length).toBe(100);
     expect(trees.every(([x, y]) => x >= 0 && y >= 0 && x < 1000 && y < 1000)).toBe(true);
-    expect(worker.scatter([square], 4096, 100, [14, 8192, 5000])).toEqual(trees);
+    expect(scatter([square], 4096, 100, [14, 8192, 5000])).toEqual(trees);
     // Another tile, other trees
-    expect(worker.scatter([square], 4096, 100, [14, 8193, 5000])).not.toEqual(trees);
+    expect(scatter([square], 4096, 100, [14, 8193, 5000])).not.toEqual(trees);
     // A hole: no tree in it
     const hole = [400, 400, 600, 400, 600, 600, 400, 600];
-    const holed = worker.scatter([square, hole], 4096, 100, [14, 8192, 5000]);
+    const holed = scatter([square, hole], 4096, 100, [14, 8192, 5000]);
 
     expect(holed.some(([x, y]) => x > 400 && x < 600 && y > 400 && y < 600)).toBe(false);
     expect(holed.length).toBeLessThan(100);
     // Past the tile's edge (its buffer): left to the neighbour
-    expect(worker.scatter([[-500, 0, -100, 0, -100, 400, -500, 400]], 4096, 100, [14, 8192, 5000])).toEqual([]);
+    expect(scatter([[-500, 0, -100, 0, -100, 400, -500, 400]], 4096, 100, [14, 8192, 5000])).toEqual([]);
     // Past the cells allowed: larger cells, about as many trees as allowed
-    expect(worker.scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeLessThanOrEqual(441);
-    expect(worker.scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeGreaterThan(300);
+    expect(scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeLessThanOrEqual(441);
+    expect(scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeGreaterThan(300);
     // A ring of many points: its bounds without a spread over them
     const round = Array.from({ length: 400000 }, (_, i) => [
       500 + 400 * Math.cos((i / 200000) * Math.PI),
       500 + 400 * Math.sin((i / 200000) * Math.PI),
     ]).flat();
 
-    expect(worker.scatter([round], 4096, 100, [14, 8192, 5000]).length).toBeGreaterThan(30);
+    expect(scatter([round], 4096, 100, [14, 8192, 5000]).length).toBeGreaterThan(30);
   });
 
   test("a tile's trees over its woods, their numbers for the page; thinned past the maximum", async () => {
@@ -734,9 +739,9 @@ describe('trees', () => {
 
 describe('cache', () => {
   test("each worker keeps its share of the pool's decoded tiles", () => {
-    expect(worker.cacheShare(1)).toBe(96);
-    expect(worker.cacheShare(4)).toBe(24);
-    expect(worker.cacheShare(16)).toBe(16);
+    expect(cacheShare(1)).toBe(96);
+    expect(cacheShare(4)).toBe(24);
+    expect(cacheShare(16)).toBe(16);
   });
 });
 
