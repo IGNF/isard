@@ -1,6 +1,6 @@
 /**
- * Globe IGN in React: the IGN's data on the globe, as iTowns' globe examples show it. The orthophotos over the relief
- * (RGE ALTI), PLAN IGN's vector tiles drawn over them without their land fills, their buildings raised to their height
+ * Globe IGN in React: the IGN's data on the globe. The orthophotos over the relief (RGE ALTI), PLAN IGN's vector tiles
+ * drawn over them as geometry (`vectors()`, sharp at any zoom and pitch) without their land fills, their buildings raised to their height
  * wherever the map goes and their labels (a small component: vector tiles have no `<Layer>`); the scale, minimap,
  * navigation and search as `<Control>`.
  */
@@ -27,7 +27,7 @@ const PlanOverOrtho = () => {
 
     const plan = map.vectorTiles({ style: PLAN_STYLES.standard });
 
-    plan.raster({ layers: overOrtho });
+    plan.vectors({ layers: overOrtho });
     // The buildings of the same tiles (bati_surf), at their height, under the labels
     plan.extrusions<{ hauteur?: number }>({
       height: (p) => p.hauteur ?? 0,

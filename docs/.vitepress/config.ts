@@ -17,30 +17,56 @@ const { version } = JSON.parse(readFileSync(new URL('../../packages/isard/packag
   version: string;
 };
 
-const examples = [
-  ['The globe', 'globe'],
-  ['Globe IGN', 'globe-ign'],
-  ['A map', 'basic'],
-  ['Travel times on hover', 'network'],
-  ['GeoJSON layers', 'geojson'],
-  ['Buildings', 'buildings'],
-  ['Relief and a ground shader', 'relief'],
-  ['3D Tiles', 'tiles3d'],
-  ['3D Tiles features', 'tiles3d-features'],
-  ['glTF models', 'models'],
-  ['Point clouds', 'pointcloud'],
-  ['Viewshed', 'viewshed'],
-  ['Viewshed on a mesh', 'viewshed-mesh'],
-  ['Panoramas', 'panoramas'],
-  ['Swipe', 'swipe'],
-  ['Swipe on a mesh', 'swipe-mesh'],
-  ['3D panels', 'panels'],
-  ['three.js in the map', 'threejs'],
-  ['Vector basemaps', 'vector'],
-  ['Lambert-93 data', 'lambert93'],
-  ['The Moon', 'moon'],
-  ['Mars', 'mars'],
-  ['Stops on a line (React)', 'stops'],
+/** The examples by category: the sidebar's groups, in the order of the examples' page */
+const examples: [category: string, items: [text: string, slug: string][]][] = [
+  [
+    'Getting started',
+    [
+      ['A map', 'basic'],
+      ['The globe', 'globe'],
+      ['Globe IGN', 'globe-ign'],
+      ['Stops on a line (React)', 'stops'],
+    ],
+  ],
+  [
+    'Data layers',
+    [
+      ['GeoJSON layers', 'geojson'],
+      ['Travel times on hover', 'network'],
+      ['Buildings', 'buildings'],
+      ['Lambert-93 data', 'lambert93'],
+    ],
+  ],
+  [
+    'Basemaps and relief',
+    [
+      ['Vector basemaps', 'vector'],
+      ['Relief and a ground shader', 'relief'],
+      ['The Moon', 'moon'],
+      ['Mars', 'mars'],
+    ],
+  ],
+  [
+    '3D',
+    [
+      ['3D Tiles', 'tiles3d'],
+      ['3D Tiles features', 'tiles3d-features'],
+      ['glTF models', 'models'],
+      ['Point clouds', 'pointcloud'],
+      ['Panoramas', 'panoramas'],
+      ['3D panels', 'panels'],
+      ['three.js in the map', 'threejs'],
+    ],
+  ],
+  [
+    'Analysis and comparison',
+    [
+      ['Viewshed', 'viewshed'],
+      ['Viewshed on a mesh', 'viewshed-mesh'],
+      ['Swipe', 'swipe'],
+      ['Swipe on a mesh', 'swipe-mesh'],
+    ],
+  ],
 ];
 
 export default defineConfig({
@@ -123,28 +149,31 @@ export default defineConfig({
       ],
       '/react/': [
         {
-          text: 'React',
+          text: 'Getting started',
           items: [
-            { text: 'The map, hooks', link: '/react/' },
+            { text: 'Introduction', link: '/react/' },
+            { text: 'Installation, quick start', link: '/react/getting-started' },
+          ],
+        },
+        {
+          text: 'Guide',
+          items: [
+            { text: 'The map', link: '/react/map' },
+            { text: 'Hooks', link: '/react/hooks' },
             { text: 'Layers', link: '/react/layers' },
             { text: 'Markers, popups, panels', link: '/react/overlays' },
             { text: 'Viewsheds and swipe', link: '/react/effects' },
           ],
         },
-        {
-          text: 'Examples',
-          items: [{ text: 'All examples (TypeScript and React)', link: '/examples/' }],
-        },
       ],
       '/reference/': [{ text: 'Reference', link: '/reference/', items: reference }],
       '/examples/': [
-        {
-          text: 'Examples',
-          items: [
-            { text: 'All examples', link: '/examples/' },
-            ...examples.map(([text, slug]) => ({ text, link: `/examples/${slug}` })),
-          ],
-        },
+        { text: 'All examples', link: '/examples/' },
+        ...examples.map(([text, items]) => ({
+          text,
+          collapsed: false,
+          items: items.map(([item, slug]) => ({ text: item, link: `/examples/${slug}` })),
+        })),
       ],
     },
     socialLinks: [

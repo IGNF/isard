@@ -3,7 +3,7 @@
 `<Layer>` takes a layer as [`map.add`](../layers/#from-a-configuration) does: its `type` and the options of its `add…`
 method.
 
-<LiveExample slug="react/geojson" height="420px" />
+Live: [GeoJSON layers](../examples/geojson).
 
 ```tsx
 <Layer type="raster" url="https://…/{z}/{x}/{y}.png" opacity={0.6} />
@@ -39,7 +39,7 @@ const color = useCallback((p: Station) => (p.open ? '#2a9d8f' : '#999'), []);
 The layers of the components are drawn in the order they mounted, the first one at the bottom (under the labels of a
 vector basemap). `order` places them otherwise, from the bottom up, whenever they mount:
 
-<LiveExample slug="react/lambert93" height="420px" />
+Live: [Lambert-93 data](../examples/lambert93).
 
 ```tsx
 <Layer type="fills" data={areas} order={0} />
@@ -63,7 +63,7 @@ interface Building { hauteur: number | null }
 The ref, or `onLayer`, gives the layer's handle, typed by its `type`, for what is not a prop (`setValues` of a network, `featureAt` of 3D
 Tiles, `ready`); a layer made anew gives its new handle:
 
-<LiveExample slug="react/network" height="420px" />
+Live: [Travel times on hover](../examples/network).
 
 ```tsx
 const network = useRef<NetworkLayer>(undefined);
