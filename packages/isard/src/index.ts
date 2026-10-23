@@ -136,6 +136,7 @@ export type {
   RasterGrid,
   RasterOptions,
   RasterStyle,
+  SunOptions,
   SwipeOptions,
   TerrainEncoding,
   TerrainModel,
@@ -167,6 +168,7 @@ export {
 } from './ui/overlay.ts';
 export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
 export { SearchControl, type SearchOptions } from './ui/search.ts';
+export { sunPosition } from './util/sun.ts';
 export type {
   Camera,
   NetworkStats,

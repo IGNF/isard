@@ -292,6 +292,10 @@ impl SymbolLayer {
 }
 
 impl Layer for SymbolLayer {
+    fn above_shadows(&self) -> bool {
+        true
+    }
+
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid) {
         if !self.shows(frame.camera.zoom) {
             self.hide_all();

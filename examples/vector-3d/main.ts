@@ -1,7 +1,8 @@
 /**
  * A 3D vector map: Paris drawn from OpenFreeMap's Liberty style entirely as geometry, as Mapbox GL's Standard style
  * shows a city: its fills and lines sharp at any zoom and pitch, its buildings raised from the style's fill-extrusion
- * layer (`vectors()`), the trees of its parks and woods (`trees()`), its labels over them (`labels()`). A click picks
+ * layer (`vectors()`), the trees of its parks and woods (`trees()`), their shadows on a summer evening (`sun`), its
+ * labels over them (`labels()`). A click picks
  * a building, a road or a park and names its style layer.
  */
 import { GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
@@ -20,6 +21,8 @@ const map = await GeoMap.create(element('map'), {
   pitch: 65,
   bearing: 30,
   basemap: 'none',
+  // A summer evening: the sun low in the west, the shadows long toward the east
+  sun: { date: new Date('2026-06-21T17:15:00Z') },
 });
 
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });

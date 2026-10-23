@@ -110,6 +110,12 @@ pub trait Layer: Any {
     /// viewpoint than the frame's; what is drawn is what the frame selected
     fn draw_depth(&self, _frame: &Frame) {}
 
+    /// Whether it is drawn over the sun's shadows, untouched by them (the labels); the shadows darken what is drawn
+    /// before the first such layer
+    fn above_shadows(&self) -> bool {
+        false
+    }
+
     /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
     /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
     fn carries_ground(&self) -> bool {

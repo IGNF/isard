@@ -1152,6 +1152,30 @@ describe('context loss', () => {
   });
 });
 
+describe('the sun', () => {
+  test('set at creation from a date over the center, by hand, removed; set again in a new engine', async () => {
+    // Paris's solar noon at the summer solstice: due south, some 64.6° up
+    const { map, engine } = await create({
+      center: [2.35, 48.85],
+      zoom: 15,
+      sun: { date: new Date('2026-06-21T11:50:00Z') },
+    });
+    const [azimuth = 0, altitude = 0, opacity = 0] = (engine.last('setSun') ?? []) as number[];
+
+    expect(Math.abs(azimuth - 180)).toBeLessThan(2);
+    expect(altitude).toBeCloseTo(64.6, 0);
+    expect(opacity).toBeCloseTo(0.35);
+    map.setSun({ azimuth: 90, altitude: 20, opacity: 2 });
+    expect(engine.last('setSun')).toEqual([90, 20, 1]);
+    map.setSun(undefined);
+    expect(engine.last('setSun')?.[2]).toBe(0);
+    map.setSun({ azimuth: 270, altitude: 10 });
+    canvasOf(map).dispatch('webglcontextlost');
+    canvasOf(map).dispatch('webglcontextrestored');
+    expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0.35]);
+  });
+});
+
 describe('destroy', () => {
   test('frees the engine, leaves one that does nothing but keep the camera, and clears the DOM and listeners', async () => {
     const { map, engine, container } = await create({ center: [3, 4], zoom: 5 });

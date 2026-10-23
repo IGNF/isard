@@ -5,6 +5,7 @@
 #[cfg(feature = "tiles3d")]
 mod panorama;
 mod pick;
+mod shadows;
 mod surface;
 mod viewshed;
 
@@ -135,6 +136,8 @@ pub struct Engine {
     label_grid: Option<geo::collision::Grid>,
     /// What can be seen from a point, drawn over the frame
     viewshed: Option<viewshed::Viewshed>,
+    /// The sun's shadows, if a sun is set (`setSun`)
+    shadows: Option<shadows::Shadows>,
     /// What reads the surface under a point (`surface`), made on the first query
     surface: Option<surface::Probe>,
     /// Layers shown on one side of a vertical line only (`setSwipe`)
@@ -223,6 +226,7 @@ impl Engine {
             preload_generation: 0,
             pick_target: None,
             viewshed: None,
+            shadows: None,
             surface: None,
             swipe: None,
             #[cfg(feature = "tiles3d")]
@@ -913,10 +917,21 @@ impl Engine {
         self.place_labels(&mut layers, ctx.view);
 
         let mut i = 0;
+        // The sun's shadows over what is drawn under the labels (the solid scene drawn again needs the layers back)
+        let mut shaded = self.shadows.is_none();
 
         while i < layers.len() {
             let id = layers[i].0;
 
+            if let Slot::Layer(layer) = &layers[i].1
+                && !shaded
+                && layer.above_shadows()
+            {
+                self.layers = layers;
+                self.draw_shadows(ctx.view);
+                layers = std::mem::take(&mut self.layers);
+                shaded = true;
+            }
             if let Slot::Layer(layer) = &mut layers[i].1 {
                 loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
                 i += 1;
@@ -934,6 +949,9 @@ impl Engine {
             i = j;
         }
         self.layers = layers;
+        if !shaded {
+            self.draw_shadows(ctx.view);
+        }
         if let Some((terrain, _)) = &self.terrain {
             terrain.finish(&self.redraw);
         }
@@ -1248,6 +1266,9 @@ impl Drop for Engine {
         unsafe {
             if let Some(target) = self.pick_target.take() {
                 target.delete(gl);
+            }
+            if let Some(mut shadows) = self.shadows.take() {
+                shadows.delete(gl);
             }
             if let Some(mut viewshed) = self.viewshed.take() {
                 viewshed.delete(gl);
