@@ -70,3 +70,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          # npm attests the build (provenance) for public repositories only
+          PROVENANCE: ${{ github.event.repository.private && 'false' || 'true' }}
