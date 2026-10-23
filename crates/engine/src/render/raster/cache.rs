@@ -2,7 +2,7 @@
 //! tiles failed, and each frame what to draw (stand-ins included) and what to load. Pure logic, the time given by the
 //! caller: tested natively.
 
-use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS};
+use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS, RANGE_CELLS};
 use geo::tiles::{Selected, TileId};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
@@ -12,11 +12,37 @@ const MAX_MISSING: usize = 1 << 16;
 /// Tiles in cooldown remembered before those whose cooldown is over are let go
 const MAX_COOLING: usize = 4096;
 
+/// The copy of an elevation tile kept on the CPU, rows from the north
+pub struct Coarse {
+    /// Altitudes subsampled to `CPU_HEIGHTS`² (the mean of each block)
+    pub heights: Box<[f32]>,
+    /// Lowest and highest altitude of each block of a `RANGE_CELLS`² grid
+    pub ranges: Box<[[f32; 2]]>,
+}
+
+impl From<Box<[f32]>> for Coarse {
+    /// The subsampled altitudes alone, the ranges of their own blocks (the tests' tiles)
+    fn from(heights: Box<[f32]>) -> Self {
+        let block = CPU_HEIGHTS / RANGE_CELLS;
+        let ranges = (0..RANGE_CELLS * RANGE_CELLS)
+            .map(|k| {
+                let (bx, by) = (k % RANGE_CELLS * block, k / RANGE_CELLS * block);
+
+                (by..by + block)
+                    .flat_map(|y| heights[y * CPU_HEIGHTS + bx..][..block].iter().copied())
+                    .fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], h| [lo.min(h), hi.max(h)])
+            })
+            .collect();
+
+        Self { heights, ranges }
+    }
+}
+
 /// A tile held in the pool
 struct Loaded {
     slot: u16,
-    /// Elevation tiles: altitudes subsampled to `CPU_HEIGHTS`², rows from the north
-    heights: Option<Box<[f32]>>,
+    /// Elevation tiles: their copy on the CPU
+    heights: Option<Coarse>,
     /// Last frame it was drawn
     used: u64,
     /// Upload time (ms), for the fade-in
@@ -179,7 +205,7 @@ impl Cache {
 
     /// A slot for an arrived tile: a free one, else the least recently used one not drawn in `frame`. `heights`: the
     /// coarse copy of an elevation tile; `now`: the upload time (ms)
-    pub fn install(&mut self, tile: TileId, heights: Option<Box<[f32]>>, frame: u64, now: f64) -> Install {
+    pub fn install(&mut self, tile: TileId, heights: Option<Coarse>, frame: u64, now: f64) -> Install {
         if self.slots.contains_key(&tile) {
             return Install::Duplicate;
         }
@@ -537,6 +563,47 @@ impl Cache {
         [u0, v0, u1 - u0, f32::from(slot)]
     }
 
+    /// Lowest and highest altitudes (metres) the ground may take over the Mercator extent `min`..`max`: those of the
+    /// blocks of every elevation tile loaded over it (the ground may be drawn from any level), and of the blocks next
+    /// to it (the ground is interpolated across them). 0 among them unless a loaded tile holds the whole extent and
+    /// its next level's tile: the ground is flat where no tile is loaded, and drawn at most one level coarser
+    #[must_use]
+    pub fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
+        let cells = RANGE_CELLS as f64;
+        let size = (max - min).max_element();
+        let mut covered = false;
+        let [lo, hi] = self
+            .slots
+            .iter()
+            .filter_map(|(tile, l)| Some((tile, l.heights.as_ref()?)))
+            .fold([f32::INFINITY, f32::NEG_INFINITY], |range, (tile, coarse)| {
+                let n = f64::from(1u32 << tile.z);
+                let corner = glam::DVec2::new(f64::from(tile.x), f64::from(tile.y));
+                let (a, b) = (min * n - corner, max * n - corner);
+
+                // The extent in the tile's blocks, one more on each side
+                let (first, last) = ((a * cells).floor() - 1.0, (b * cells).floor() + 1.0);
+
+                if last.x < 0.0 || last.y < 0.0 || first.x >= cells || first.y >= cells {
+                    return range;
+                }
+                covered |= a.min_element() >= 0.0 && b.max_element() <= 1.0 && 2.0 * size <= 1.0 / n;
+
+                let (first, last) = (first.max(glam::DVec2::ZERO), last.min(glam::DVec2::splat(cells - 1.0)));
+
+                (first.y as usize..=last.y as usize)
+                    .flat_map(|y| (first.x as usize..=last.x as usize).map(move |x| y * RANGE_CELLS + x))
+                    .filter_map(|k| coarse.ranges.get(k))
+                    .fold(range, |[lo, hi], &[l, h]| [lo.min(l), hi.max(h)])
+            });
+
+        match (lo.is_finite() && hi.is_finite(), covered) {
+            (false, _) => (0.0, 0.0),
+            (true, true) => (lo, hi),
+            (true, false) => (lo.min(0.0), hi.max(0.0)),
+        }
+    }
+
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
         if !m.is_finite() {
@@ -550,7 +617,12 @@ impl Cache {
         for z in (self.min_z..=self.max_z).rev() {
             let n = f64::from(1u32 << z);
             let tile = TileId::new(z, (m.x * n) as u32, (m.y * n) as u32);
-            let Some(heights) = self.slots.get(&tile).and_then(|l| l.heights.as_deref()) else {
+            let Some(heights) = self
+                .slots
+                .get(&tile)
+                .and_then(|l| l.heights.as_ref())
+                .map(|c| &*c.heights)
+            else {
                 continue;
             };
             // Bilinear, samples at the cell centers
@@ -809,9 +881,9 @@ mod tests {
             .map(|k| (k % CPU_HEIGHTS) as f32)
             .collect();
 
-        cache.install(coarse, Some(flat), 1, 0.0);
+        cache.install(coarse, Some(flat.into()), 1, 0.0);
         assert_eq!(cache.altitude(glam::DVec2::new(0.3, 0.3)), Some(10.0));
-        cache.install(fine, Some(slope), 1, 0.0);
+        cache.install(fine, Some(slope.into()), 1, 0.0);
 
         // The middle of the fine tile, between samples 15 and 16
         let h = cache.altitude(glam::DVec2::new(0.3125, 0.3125)).unwrap();
@@ -824,6 +896,36 @@ mod tests {
     }
 
     #[test]
+    fn height_ranges_hold_every_level_loaded_over_the_extent() {
+        let mut cache = Cache::new(0, 20, 16);
+        let (coarse, fine) = (TileId::new(2, 1, 1), TileId::new(3, 2, 2));
+        let flat: Box<[f32]> = vec![300.0; CPU_HEIGHTS * CPU_HEIGHTS].into_boxed_slice();
+        // The fine tile rises along x, 0 to 31 m
+        let slope: Box<[f32]> = (0..CPU_HEIGHTS * CPU_HEIGHTS)
+            .map(|k| (k % CPU_HEIGHTS) as f32)
+            .collect();
+        // A small extent in the west of the fine tile
+        let (min, max) = (glam::DVec2::new(0.251, 0.26), glam::DVec2::new(0.255, 0.264));
+
+        // Nothing loaded: flat
+        assert_eq!(cache.height_range(min, max), (0.0, 0.0));
+        cache.install(fine, Some(slope.into()), 1, 0.0);
+        // The fine tile's blocks there and next to them; 0 kept, no coarser tile holding it loaded
+        let (lo, hi) = cache.height_range(min, max);
+
+        assert_eq!(lo, 0.0);
+        assert!(hi > 0.0 && hi < 16.0, "{hi}");
+        cache.install(coarse, Some(flat.into()), 1, 0.0);
+        // The coarse level too: up to 300 m
+        assert_eq!(cache.height_range(min, max), (0.0, 300.0));
+        // Elsewhere, over the coarse tile alone
+        assert_eq!(
+            cache.height_range(glam::DVec2::new(0.4, 0.4), glam::DVec2::new(0.401, 0.401)),
+            (300.0, 300.0)
+        );
+    }
+
+    #[test]
     fn altitudes_wrap_across_the_antimeridian() {
         let mut cache = Cache::new(0, 20, 16);
         // Two tiles at the ends of the world, west at 100 m, east at 900 m
@@ -831,13 +933,13 @@ mod tests {
 
         cache.install(
             west,
-            Some(vec![100.0; CPU_HEIGHTS * CPU_HEIGHTS].into_boxed_slice()),
+            Some(vec![100.0; CPU_HEIGHTS * CPU_HEIGHTS].into_boxed_slice().into()),
             1,
             0.0,
         );
         cache.install(
             east,
-            Some(vec![900.0; CPU_HEIGHTS * CPU_HEIGHTS].into_boxed_slice()),
+            Some(vec![900.0; CPU_HEIGHTS * CPU_HEIGHTS].into_boxed_slice().into()),
             1,
             0.0,
         );

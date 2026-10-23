@@ -46,6 +46,7 @@ export type AssetFile =
   | 'isard_bg.wasm'
   | 'isard_core_bg.wasm'
   | 'isard_points_bg.wasm'
+  | 'isard_tess_bg.wasm'
   | 'decoder.worker.js'
   | 'basemap.worker.js';
 
@@ -82,6 +83,8 @@ export const assetUrl = (
       return new URL('./isard_core_bg.wasm', import.meta.url);
     case 'isard_points_bg.wasm':
       return new URL('./isard_points_bg.wasm', import.meta.url);
+    case 'isard_tess_bg.wasm':
+      return new URL('./isard_tess_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
     default:
@@ -177,6 +180,16 @@ const compile = async (url: string | URL): Promise<WebAssembly.Module> => {
  * to the module; absolute, the workers being elsewhere */
 export const pointsUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_points_bg.wasm', options.pointsWasmUrl, options.assetsUrl);
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : String(url);
+};
+
+/** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles of `vectors()`
+ * made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers being
+ * elsewhere */
+export const tessUrl = (options: Pick<GeoMapOptions, 'tessWasmUrl' | 'assetsUrl'>): string => {
+  const url = assetUrl('isard_tess_bg.wasm', options.tessWasmUrl, options.assetsUrl);
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
   return base ? new URL(url, base).href : String(url);

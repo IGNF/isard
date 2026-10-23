@@ -24,6 +24,7 @@ pub(crate) mod lines;
 use crate::engine::Engine;
 use crate::render::extrusions::ExtrusionLayer;
 use crate::render::gl::{self, Objects, RAMP_TEXELS as RAMP, unit};
+use crate::render::vectors::VectorLayer;
 use circles::CircleLayer;
 use fills::FillLayer;
 use glow::HasContext;
@@ -184,6 +185,24 @@ impl Default for LayerStyle {
 }
 
 impl LayerStyle {
+    /// This style with its opacity as zoom stops read from `stops` (eight floats, as `stops_of`; finite values clamped
+    /// to 0-1), kept as it is without them
+    #[must_use]
+    pub fn with_opacity(self, stops: Option<&[f32]>) -> Self {
+        let Some([zooms, values]) = stops.and_then(stops_of) else {
+            return self;
+        };
+
+        if !zooms.iter().chain(&values).all(|v| v.is_finite()) {
+            return self;
+        }
+
+        Self {
+            opacity: [zooms, values.map(|v| v.clamp(0.0, 1.0))],
+            ..self
+        }
+    }
+
     /// Whether the layer shows at this zoom
     #[must_use]
     pub fn shows(&self, zoom: f64) -> bool {
@@ -373,25 +392,50 @@ impl Features {
 
     /// Binds the textures and sets the uniforms of `FEATURES` (program in use)
     pub fn bind(&self, gl: &glow::Context, uniforms: &FeatureUniforms, zoom: f64, pixel_ratio: f64) {
-        let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio] = &uniforms.0;
-        let (lo, hi, on) = self.ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
+        self.bind_textures(gl, true);
+        Self::set_uniforms(gl, uniforms, zoom, pixel_ratio, &self.layer, self.ramp_range);
+    }
 
-        // SAFETY: uniforms and bindings on the program in use (its sampler units set once, by `FeatureUniforms::new`)
+    /// Binds the feature textures (program in use): the styles and the visibility, and with `values` the values and
+    /// their ramp (left out for features colored without a ramp: the shader does not read them)
+    pub fn bind_textures(&self, gl: &glow::Context, values: bool) {
+        let all = [
+            (unit::STYLE, self.style),
+            (unit::MASK, self.mask),
+            (unit::VALUES, self.values),
+            (unit::RAMP, self.ramp),
+        ];
+
+        // SAFETY: bindings on the program in use (its sampler units set once, by `FeatureUniforms::new`)
         unsafe {
-            for (unit, texture) in [
-                (unit::STYLE, self.style),
-                (unit::VALUES, self.values),
-                (unit::MASK, self.mask),
-                (unit::RAMP, self.ramp),
-            ] {
+            for &(unit, texture) in &all[..if values { 4 } else { 2 }] {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             }
             gl.active_texture(glow::TEXTURE0);
+        }
+    }
+
+    /// Sets the uniforms of `FEATURES` that do not depend on the features (program in use): the camera's zoom and pixel
+    /// ratio, a layer-wide style (the features' own, or a sublayer's of vector tiles), the range of the ramp (None:
+    /// colors without a ramp). Once for the tiles of a sublayer, whose features differ but not these
+    pub fn set_uniforms(
+        gl: &glow::Context,
+        uniforms: &FeatureUniforms,
+        zoom: f64,
+        pixel_ratio: f64,
+        layer: &LayerStyle,
+        ramp_range: Option<(f32, f32)>,
+    ) {
+        let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio] = &uniforms.0;
+        let (lo, hi, on) = ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
+
+        // SAFETY: uniforms on the program in use
+        unsafe {
             gl.uniform_3_f32(range.as_ref(), lo, hi, on);
             gl.uniform_1_f32(zoom_u.as_ref(), zoom as f32);
-            gl.uniform_4_f32_slice(opacity_zooms.as_ref(), &self.layer.opacity[0]);
-            gl.uniform_4_f32_slice(opacity_values.as_ref(), &self.layer.opacity[1]);
+            gl.uniform_4_f32_slice(opacity_zooms.as_ref(), &layer.opacity[0]);
+            gl.uniform_4_f32_slice(opacity_values.as_ref(), &layer.opacity[1]);
             gl.uniform_1_f32(ratio.as_ref(), pixel_ratio as f32);
         }
     }
@@ -444,7 +488,7 @@ fn default_style(count: usize) -> Vec<f32> {
 
 impl Engine {
     /// Runs `f` on the feature textures of a line, circle or fill layer, or of the batch `key` of an extrusion layer
-    /// (all its batches without a key)
+    /// or of the tile `key` of a vector tile layer (all its batches or tiles without a key)
     fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &glow::Context)) {
         if let Some((l, gl)) = self.layer_mut::<LineLayer>(id) {
             f(&mut l.features, gl);
@@ -456,16 +500,20 @@ impl Engine {
             for features in l.features(key) {
                 f(features, gl);
             }
+        } else if let Some((l, gl)) = self.layer_mut::<VectorLayer>(id) {
+            for features in l.features(key) {
+                f(features, gl);
+            }
         }
     }
 }
 
 #[wasm_bindgen]
 impl Engine {
-    /// Style of the features of a line, circle, fill or extrusion layer (batch `key` of the latter): 32 floats per
-    /// feature, its color (RGBA 0-1), its second color (a circle's stroke), then two sizes as zoom stops (four zooms,
-    /// four values each): a line's width; a circle's radius and stroke width, CSS pixels; a block's height and base
-    /// height, metres
+    /// Style of the features of a line, circle, fill, extrusion or vector tile layer (batch or tile `key` of the last
+    /// two): 32 floats per feature, its color (RGBA 0-1), its second color (a circle's stroke), then two sizes as zoom
+    /// stops (four zooms, four values each): a line's width; a circle's radius and stroke width, CSS pixels; a block's
+    /// height and base height, metres
     #[wasm_bindgen(js_name = setFeatureStyle)]
     pub fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
         self.with_features(id, key, |features, gl| features.set_style(gl, style));

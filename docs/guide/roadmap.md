@@ -1,20 +1,26 @@
 # Roadmap
 
-What isard may do next. Nothing here is started; the order is not a commitment.
+What isard may do next. Nothing here is started, unless its **Today** says so; the order is not a commitment.
 
-## Vector tiles drawn as vectors on the globe
+## The whole MapLibre style drawn as vectors
 
-**Today.** Vector tiles (PLAN IGN, OpenMapTiles) are rasterized by the basemap workers into image tiles, draped over
-the ground as an orthophoto is (see [Basemaps and relief](./basemaps)); iTowns shows vectors on its globe the same
-way. Only the labels (a symbol layer kept on top) and the buildings (`vectorTiles().extrusions()`) are drawn in 3D.
+**Today.** `vectorTiles().vectors()` draws the fills and lines of the tiles as geometry on the globe and the relief
+(see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
+workers cut the tiles and make them ready for the GPU (the tessellation module), the main thread only uploads them;
+over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
+rate of the raster path. An opacity of the zoom only follows the camera's zoom. The rest of the style is still drawn
+into images by `raster()`, and a tile's colors and filters are those of its level.
 
-**Next.** Lines, fills and extrusions of the tiles tessellated and drawn as geometry, as Mapbox GL and MapLibre do on
-their globe: sharp at any zoom and any pitch, styled at run time without drawing the tiles again, picked by feature.
+**Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
-- The workers already cut the polygons of a tile (the `polygons` job of the extrusions), and the engine has line,
-  fill and extrusion layers: what is missing is geometry that follows the curve of the globe and the relief, tile
-  by tile, and the whole MapLibre style in it (zoom expressions, dashes, patterns, the order of the layers).
-- The raster path stays, as a fallback for heavy styles and small devices.
+- fill patterns and outlines, circles, line caps and joins (`butt`, `square`, `miter`, `bevel`), extrusions raised
+  in the tiles (as `extrusions()` does on its own layer);
+- `line-offset`, `line-blur`, `fill-translate` and `line-translate`;
+- the zoom expressions of colors and filters evaluated as the camera zooms, not once per tile level (as the
+  opacities already are);
+- tiles of the source's deepest level cut again past it (overzoom), as the labels already are.
+
+The raster path stays, as a fallback for heavy styles and small devices.
 
 **Standards.** The [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec), the
 [MapLibre style specification](https://maplibre.org/maplibre-style-spec/),
@@ -40,3 +46,5 @@ and the poles beyond 85° are out of reach.
 - Flood maps over the relief (water depth as a ground shader) as a full example.
 - Text along curved lines, and repeated along long ones.
 - Labels fading in and out instead of popping.
+- The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
+  shadow volumes still span the body's whole relief).

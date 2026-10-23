@@ -118,7 +118,8 @@ const restore = setGlobals({
     if (body === undefined || typeof body === 'number')
       return new Response(null, { status: typeof body === 'number' ? body : 404 });
 
-    return new Response(body);
+    // The tessellation module as a server sends it
+    return new Response(body, url.endsWith('.wasm') ? { headers: { 'content-type': 'application/wasm' } } : {});
   }),
   createImageBitmap: async (source: unknown, options?: unknown) => {
     bitmaps.push({ source, options });
@@ -443,6 +444,131 @@ describe('polygons', () => {
     expect([...(tile?.arrays.feature ?? [])]).toEqual([0]);
     // Tile (1, 1) of level 1: the south-east quarter of the world, its first point at its corner
     expect([...(tile?.arrays.points ?? []).slice(0, 4)]).toEqual([0.5, 0.5, 0.75, 0.5]);
+  });
+});
+
+describe('vectors', () => {
+  test("a tile's fills and lines cut to it, in Mercator, per style layer, each styled feature with its style", async () => {
+    // A building past the tile's west edge (the tile's buffer), a road leaving it at the east
+    const building: [number, number][] = [
+      [-1024, 0],
+      [2048, 0],
+      [2048, 2048],
+      [-1024, 2048],
+    ];
+    const road: [number, number][] = [
+      [0, 1024],
+      [8192, 1024],
+    ];
+
+    tiles.set(
+      'https://t/1/1/0.pbf',
+      Uint8Array.from([...polygonLayer('bati_surf', [building], 12), ...layer('route', 2, road, 'A1')]),
+    );
+
+    const key = await renderer([
+      { id: 'bg', type: 'background', paint: { 'background-color': '#ff0000', 'background-opacity': 0.5 } },
+      {
+        id: 'bati',
+        type: 'fill',
+        source: 'plan',
+        'source-layer': 'bati_surf',
+        paint: { 'fill-color': '#00ff00', 'fill-opacity': ['/', ['get', 'hauteur'], 24] },
+      },
+      { id: 'labels', type: 'symbol', source: 'plan', 'source-layer': 'route' },
+      {
+        id: 'roads',
+        type: 'line',
+        source: 'plan',
+        'source-layer': 'route',
+        paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 0, 2, 10, 12], 'line-gap-width': 1 },
+      },
+    ]);
+    const answer = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0 });
+    const tile = 'vectors' in answer ? answer.vectors : undefined;
+
+    // The background, the building, the road: one styled feature each, numbered layer after layer
+    expect(tile?.properties).toEqual([{}, { hauteur: 12 }, { name: 'A1' }]);
+    expect([...(tile?.sublayer ?? [])]).toEqual([0, 1, 3]);
+    expect([...(tile?.fills.fillStart ?? [])]).toEqual([0, 1, 2, 2, 2]);
+    expect([...(tile?.lines.lineStart ?? [])]).toEqual([0, 0, 0, 0, 1]);
+    // The background: the tile's square; the building cut at the tile's west edge (x 0.5)
+    expect([...(tile?.fills.points ?? []).slice(0, 8)]).toEqual([0.5, 0, 1, 0, 1, 0.5, 0.5, 0.5]);
+    expect(Math.min(...(tile?.fills.points ?? []).filter((_, i) => i % 2 === 0))).toBe(0.5);
+    // The road cut at the east edge (x 1)
+    expect([...(tile?.lines.points ?? [])]).toEqual([0.5, 0.125, 1, 0.125]);
+
+    const styles = tile?.styles ?? new Float32Array();
+
+    expect(styles.length).toBe(3 * 32);
+    // An opacity of the zoom only left to the sublayer (evaluated at the camera's zoom, the same across levels), one
+    // of the features folded into their color
+    expect([...styles.slice(0, 4)]).toEqual([1, 0, 0, 1]);
+    expect([...styles.slice(32, 36)]).toEqual([0, 1, 0, 0.5]);
+    // The road's width over the zooms tile 1 is drawn at, its gap folded in as a casing (gap + 2 widths)
+    expect([...styles.slice(64 + 8, 64 + 10)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
+    expect(styles[64 + 12]).toBeCloseTo(1 + 2 * 2.5);
+
+    // Restyled: the styles alone, of the same features
+    const again = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0, styles: true });
+
+    expect('styles' in again && [...again.styles]).toEqual([...styles]);
+  });
+
+  test('with the tessellation module: the tile made ready for the GPU in the worker, its prisms if asked', async () => {
+    const square: [number, number][] = [
+      [1024, 1024],
+      [3072, 1024],
+      [3072, 3072],
+      [1024, 3072],
+    ];
+
+    // A tile of level 14: smaller than a square of the grid the fills are cut along (no cut)
+    tiles.set('https://t/14/8192/5000.pbf', Uint8Array.from([...polygonLayer('bati_surf', [square], 3)]));
+    // The module the build made (scripts/build.ts), served as the page would
+    tiles.set(
+      'https://t/isard_tess_bg.wasm',
+      new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_tess_bg.wasm', import.meta.url)).arrayBuffer()),
+    );
+
+    const key = await renderer([
+      { id: 'bati', type: 'fill', source: 'plan', 'source-layer': 'bati_surf', paint: { 'fill-color': '#00ff00' } },
+    ]);
+
+    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
+
+    const flat = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5000 });
+    const prism = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5000, prism: true });
+    const mesh = 'vectors' in flat ? flat.vectors.mesh : undefined;
+    const walls = 'vectors' in prism ? prism.vectors.mesh : undefined;
+
+    // One square: its 4 vertices (24 bytes each) and 2 triangles, all of the building's feature
+    expect(mesh?.vertices.length).toBe(4 * 24);
+    expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 6, 6, 6]);
+    expect(
+      new Uint32Array(mesh?.vertices.buffer ?? new ArrayBuffer(0)).filter((_, i) => i % 6 === 4).every((f) => f === 0),
+    ).toBe(true);
+    expect(mesh?.prism).toBe(false);
+    // The extent of the tile's points (Mercator)
+    const at = (tile: number, px: number) => (tile + px / 4096) / 2 ** 14;
+
+    expect([...(mesh?.bounds ?? [])]).toEqual([at(8192, 1024), at(5000, 1024), at(8192, 3072), at(5000, 3072)]);
+    // With the prisms: the same top cap, then the bottom cap and the walls
+    expect(walls?.prism).toBe(true);
+    expect(walls?.fillRanges[1]).toBe(6);
+    expect((walls?.fillRanges[3] ?? 0) - (walls?.fillRanges[2] ?? 0)).toBeGreaterThan(6);
+  });
+
+  test('rings and lines cut to the tile', () => {
+    // A square across the west edge: its part inside, along the edge
+    expect(worker.clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
+    expect(worker.clipRing([-30, 0, -20, 0, -20, 10], 100)).toEqual([]);
+    // In, out, in again: two runs
+    expect(worker.clipLine([10, 10, 200, 10, 200, 20, 10, 20], 100)).toEqual([
+      [10, 10, 100, 10],
+      [100, 20, 10, 20],
+    ]);
+    expect(worker.clipLine([-10, -10, -5, -5], 100)).toEqual([]);
   });
 });
 

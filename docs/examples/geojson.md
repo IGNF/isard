@@ -2,8 +2,12 @@
 
 The communes around Paris (ADMIN EXPRESS) as fills colored by their population through a ramp, their outlines and their names; the commune under the cursor is picked and outlined through a filter.
 
-The same in [React](../react/examples/geojson).
+<LiveExample slug="geojson" react height="520px" />
 
-<LiveExample slug="geojson" height="520px" />
+::: code-group
 
-<<< @/../examples/geojson/main.ts
+<<< @/../examples/geojson/main.ts [TypeScript]
+
+<<< @/../examples/react/geojson/main.tsx [React]
+
+:::

@@ -547,6 +547,14 @@ export const evaluate = (e: Json, ctx: Context): unknown => {
 
 const LEGACY_COMPARISONS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
+/** The kind of geometry a style layer is drawn with as vectors (`vectors()`: backgrounds and extrusions flat, as
+ * fills); undefined for the others (symbols, circles, rasters) */
+export const vectorKind = (layer: StyleLayer): 'fill' | 'line' | undefined => {
+  if (layer.type === 'line') return 'line';
+
+  return layer.type === 'fill' || layer.type === 'fill-extrusion' || layer.type === 'background' ? 'fill' : undefined;
+};
+
 /** Whether a filter (not `all`, `any`, `none`) is in the legacy form: `["==", "key", value]`, `["in", "key", a, b]`,
  * `["has", "key"]`; a key and literal values, as MapLibre tells them from expressions */
 const isLegacyLeaf = (f: Json[]): boolean => {
@@ -705,4 +713,24 @@ export const zoomStops = (e: Json): [number, number][] => {
   return [...new Set(finite)]
     .sort((a, b) => a - b)
     .map((zoom) => [zoom, Number(evaluate(e, { zoom, properties: {}, type: 'Unknown' }))]);
+};
+
+/**
+ * A paint value as zoom stops when it depends on the zoom only (an expression as `zoomStops` samples it, a legacy zoom
+ * function at its stops and the whole zooms between), a number as it is, `fallback` when missing; undefined when it
+ * depends on the features
+ */
+export const zoomOnly = (v: Json | undefined, fallback: number): number | [number, number][] | undefined => {
+  if (v === undefined || v === null) return fallback;
+  if (isFeatureDependent(v)) return undefined;
+  if (isExpression(v)) return zoomStops(v);
+  if (!isFunction(v)) return Number(v);
+
+  const zooms = v.stops.map(([z]) => Number(z)).filter(Number.isFinite);
+  const [lo, hi] = [Math.min(...zooms), Math.max(...zooms)];
+  const whole = Array.from({ length: Math.max(0, Math.floor(hi) - Math.ceil(lo) + 1) }, (_, i) => Math.ceil(lo) + i);
+
+  return [...new Set([...zooms, ...whole])]
+    .sort((a, b) => a - b)
+    .map((zoom) => [zoom, Number(evaluate(v, { zoom, properties: {}, type: 'Unknown' }))]);
 };

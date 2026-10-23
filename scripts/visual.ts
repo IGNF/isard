@@ -60,13 +60,14 @@ const FROZEN = new Set(['globe']);
 const STILL = new Set(['threejs']);
 
 /**
- * Views of an example opened at another camera (the `#view` of its URL), run with it: the pitched views over the relief
- * of the Moon and Mars
+ * Views of an example opened at another camera or state (the `#view` of its URL), run with it: the pitched views over
+ * the relief of the Moon and Mars, the vector basemaps' rivers drawn as geometry (`vectors()`)
  */
 const VIEWS: Record<string, [example: string, view: string]> = {
   'moon-tycho': ['moon', 'tycho'],
   'mars-olympus-mons': ['mars', 'olympus-mons'],
   'mars-valles-marineris': ['mars', 'valles-marineris'],
+  'vector-geometry': ['vector', 'geometry'],
 };
 
 /**

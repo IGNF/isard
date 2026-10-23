@@ -298,6 +298,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-tess"
+version = "1.2.0"
+dependencies = [
+ "bytemuck",
+ "isard-geo",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-tiles3d"
 version = "1.2.0"
 dependencies = [

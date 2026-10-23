@@ -6,8 +6,12 @@ page into Web Mercator tiles (`grid: 'equirectangular'`), over the relief of LOL
 the Moon); the Apollo landing sites are circles and labels. The buttons fly to pitched views of the craters Tycho and
 Copernicus, 4 to 5 km deep (`#tycho`, `#copernicus` in the URL open them). A click flies to the point.
 
-The same in [React](../react/examples/moon).
+<LiveExample slug="moon" react height="520px" />
 
-<LiveExample slug="moon" height="520px" />
+::: code-group
 
-<<< @/../examples/moon/main.ts
+<<< @/../examples/moon/main.ts [TypeScript]
+
+<<< @/../examples/react/moon/main.tsx [React]
+
+:::

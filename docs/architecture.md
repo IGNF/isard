@@ -19,18 +19,20 @@ The core is built from four crates, three of them free of WebGL and I/O (tested 
 
 | Crate | What it does |
 |---|---|
-| `crates/geo` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the RAF20 geoid, the selection of tiles in view, label placement, polygons |
+| `crates/geo` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the RAF20 geoid, the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine` | the engine exported to JavaScript: the ground (rasters over the relief), the layers (`render/`), the passes, picking, viewsheds, panoramas |
+| `crates/tess` | the tessellation module: `geo::vector_tiles` exported for the basemap workers |
 
-It ships as three WebAssembly modules, loaded only when needed:
+It ships as four WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
-| `isard_core_bg.wasm` | ~245 KB | first, by every map: the engine without 3D Tiles |
-| `isard_bg.wasm` | ~415 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
+| `isard_core_bg.wasm` | ~262 KB | first, by every map: the engine without 3D Tiles |
+| `isard_bg.wasm` | ~434 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
+| `isard_tess_bg.wasm` | ~34 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
@@ -64,8 +66,9 @@ needs to decide (which props a layer takes again, which ones make it anew, the o
 Two workers keep the heavy work off the main thread:
 
 - **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), draws
-  their fills, lines and circles with the MapLibre style into images (Canvas 2D), and lists the labels for the page
-  to shape and place. It also decodes the relief's PNG tiles and draws the rasters reprojected from other grids
+  their fills, lines and circles with the MapLibre style into images (Canvas 2D), or for `vectors()` cuts their fills
+  and lines into geometry, styled per feature and made ready for the GPU by the tessellation module, and lists the
+  labels for the page to shape and place. It also decodes the relief's PNG tiles and draws the rasters reprojected from other grids
   (Lambert-93).
 - **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
@@ -82,7 +85,7 @@ to them so that every request carries them.
  frame-loop ──► Engine.render()
                  ├─ camera settled on the relief; tiles in view selected (geo::tiles)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
-                 ├─ layers in their order: features, extrusions, networks, 3D Tiles, models, point clouds, custom
+                 ├─ layers in their order: features, extrusions, networks, vector tiles, 3D Tiles, models, point clouds, custom
                  ├─ effects: viewsheds (a depth cube per observer), swipe
                  └─ labels placed and drawn last
             ◄── the tiles to request, whether it is still loading
@@ -98,14 +101,17 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
   browser (`createImageBitmap`); the tiles drawn by code (a vector basemap, a reprojected grid, your `loader`) come
   from the page and its basemap worker.
 - **Vector basemaps**: the page asks the basemap worker for the tiles in view; it returns images for the raster pool
-  and label candidates, which the page shapes (glyphs) and the engine places.
+  and label candidates, which the page shapes (glyphs) and the engine places. Drawn as geometry (`vectors()`), a tile
+  comes back cut, styled per feature and made ready for the GPU (triangles, line pieces): the engine uploads it and
+  draws the style's layers in order over every tile, each tile's fills over the relief held to the ground under it
+  (the relief's lowest and highest blocks there), and restyles it without cutting it again.
 - **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/engine/loader.ts`)
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (budgets in GPU memory and points).
 
 ## Building and packaging
 
-`bun run build` (`scripts/build.ts`) compiles the crates to the three modules, generates their bindings
+`bun run build` (`scripts/build.ts`) compiles the crates to the four modules, generates their bindings
 (wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the two workers on their own, and
 checks the gzipped sizes against their budgets (`scripts/size.ts`): a build over budget fails. The npm package
 ships the modules, the workers and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the

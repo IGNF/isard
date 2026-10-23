@@ -51,7 +51,7 @@ const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
 /// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
-const TILE_PX: f64 = 362.0;
+pub(crate) const TILE_PX: f64 = 362.0;
 /// Levels searched below a missing tile for stand-ins
 const DESCENDANT_LEVELS: u8 = 3;
 /// After its last retry, a tile that kept failing is asked again after this delay (ms), doubled at each new failure
@@ -153,6 +153,9 @@ pub struct DrawContext<'a> {
 
 /// Side of the copy of an elevation tile kept on the CPU, to know the altitude under a point
 const CPU_HEIGHTS: usize = 32;
+/// Side of the grid of lowest and highest altitudes kept on the CPU for an elevation tile (blocks of 32 pixels): how
+/// high the ground may stand over an area (`RasterSource::height_range`)
+const RANGE_CELLS: usize = 8;
 
 type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
 
@@ -341,7 +344,7 @@ impl RasterSource {
     /// every slot this frame holds, lets it go
     fn upload(&mut self, gl: &glow::Context, tile: TileId, pixels: &Pixels, frame: u64, now: f64) {
         let heights = match pixels {
-            Pixels::Heights(heights) => Some(data::subsample(heights)),
+            Pixels::Heights(heights) => Some(data::coarse(heights)),
             Pixels::Image(_) => None,
         };
 
@@ -612,6 +615,13 @@ impl RasterSource {
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
         self.cache.altitude(m)
+    }
+
+    /// Lowest and highest altitudes (metres) the ground drawn with these altitudes may take over the Mercator extent
+    /// `min`..`max` (see `Cache::height_range`)
+    #[must_use]
+    pub fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
+        self.cache.height_range(min, max)
     }
 
     /// Starts the requests, in order, within the in-flight limit; `urgent`: which ones get a high fetch priority

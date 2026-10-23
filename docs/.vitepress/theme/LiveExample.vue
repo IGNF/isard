@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress';
 
-/** A live example, its page in a frame: the map runs in its own document, as an application would */
-defineProps<{ slug: string; height?: string }>();
+/** A live example, its page in a frame: the map runs in its own document, as an application would; `react`: its React
+ * twin (`react/<slug>`) linked too */
+defineProps<{ slug: string; height?: string; react?: boolean }>();
 </script>
 
 <template>
   <div class="example">
     <iframe :src="withBase(`/live/${slug}/`)" :style="{ height: height ?? '480px' }" loading="lazy" allow="fullscreen" />
-    <a class="open" :href="withBase(`/live/${slug}/`)" target="_blank" rel="noopener">Open full page ↗</a>
+    <div class="open">
+      <a :href="withBase(`/live/${slug}/`)" target="_blank" rel="noopener">Open full page ↗</a>
+      <a v-if="react" :href="withBase(`/live/react/${slug}/`)" target="_blank" rel="noopener">React version ↗</a>
+    </div>
   </div>
 </template>
 
@@ -30,11 +34,16 @@ iframe {
   position: absolute;
   right: 10px;
   bottom: 10px;
+  display: flex;
+  gap: 12px;
   padding: 2px 10px;
   border-radius: 999px;
   background: var(--vp-c-bg);
   font-size: 13px;
   text-decoration: none;
   box-shadow: 0 1px 6px rgb(0 0 0 / 0.15);
+}
+.open a {
+  text-decoration: none;
 }
 </style>

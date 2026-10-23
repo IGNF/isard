@@ -4,8 +4,12 @@ A custom layer renders a three.js scene into the map's WebGL context, in the `'3
 the cubes circling between them, and the objects hide the buildings. The scene is laid out in metres around an
 anchor; `frame.matrixAt(anchor)` is its camera's matrix, exact at any zoom. See [custom layers](../layers/custom).
 
-The same in [React](../react/examples/threejs).
+<LiveExample slug="threejs" react height="520px" />
 
-<LiveExample slug="threejs" height="520px" />
+::: code-group
 
-<<< @/../examples/threejs/main.ts
+<<< @/../examples/threejs/main.ts [TypeScript]
+
+<<< @/../examples/react/threejs/main.tsx [React]
+
+:::

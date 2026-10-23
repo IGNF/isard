@@ -657,6 +657,29 @@ describe('events', () => {
     expect(seen).toEqual([]);
   });
 
+  test('whenIdle on a map already idle: resolved by the next frame, as is the ready of a layer added then', async () => {
+    const { map } = await create();
+    const done = mock(() => {});
+
+    map.setCamera({ zoom: 5 });
+    frames.flush();
+    map.whenIdle().then(done);
+    frames.flush();
+    await Promise.resolve();
+    expect(done).toHaveBeenCalledTimes(1);
+
+    const lines = map.addLines({ data: { type: 'FeatureCollection', features: [] } });
+    const ready = mock(() => {});
+
+    lines.ready.then(ready);
+    // The layer's ready waits for an idle frame (a microtask later)
+    await Promise.resolve();
+    frames.flush();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
   test('no idle while tiles load', async () => {
     const { map, engine } = await create();
     const idle = mock(() => {});

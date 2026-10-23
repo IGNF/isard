@@ -17,7 +17,7 @@ needed.
 | [`models`](models/main.ts) | glTF models at positions: a row of wind turbines on the relief (one instanced draw), textured trucks, picked |
 | [`pointcloud`](pointcloud/main.ts) | the IGN's LiDAR HD over Notre-Dame de Paris: a COPC file read by range requests, colored by class, altitude or intensity, Eye-Dome Lighting, picked |
 | [`threejs`](threejs/main.ts) | a three.js scene in a custom layer, sharing the depth of the buildings |
-| [`vector`](vector/main.ts) | OpenFreeMap's vector styles, a restyled subset on its own layer |
+| [`vector`](vector/main.ts) | OpenFreeMap's vector styles, a restyled subset on its own layer, the water drawn as geometry and picked |
 | [`lambert93`](lambert93/main.ts) | data in Lambert-93: PLAN IGN reprojected from its Lambert-93 tiles, the arrondissements from a WFS in EPSG:2154, a GPX file parsed |
 | [`moon`](moon/main.ts) | a map of the Moon: NASA's LRO mosaic reprojected from longitudes and latitudes over LOLA's relief, the Apollo sites, Tycho and Copernicus in 3D |
 | [`mars`](mars/main.ts) | a map of Mars in its dusty halo: the Viking colour mosaic over MOLA's relief, Olympus Mons and Valles Marineris in 3D, the rovers |

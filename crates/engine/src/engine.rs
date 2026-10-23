@@ -507,6 +507,22 @@ impl Engine {
         }
     }
 
+    /// Vector tiles (512 CSS pixels across at their level, as `MapLibre`'s) for the view of the last frame (else the
+    /// camera's), levels `min_z` to `max_z`, three numbers per tile (z, x, y), the nearest to the eye first: what a
+    /// vector tile layer draws (`addVectorTiles`), coarser far away in a tilted view as the raster layers
+    #[must_use]
+    #[wasm_bindgen(js_name = vectorTilesInView)]
+    pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8) -> Vec<u32> {
+        let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        let mut tiles = geo::tiles::select(&view, min_z, max_z, 2.0 * crate::render::raster::TILE_PX);
+
+        tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
+        tiles
+            .into_iter()
+            .flat_map(|t| [u32::from(t.tile.z), t.tile.x, t.tile.y])
+            .collect()
+    }
+
     /// Model-view-projection matrix (16 numbers, column-major) of the local frame at a longitude, latitude (degrees)
     /// and altitude (metres), x east, y north, z up, in metres, for the last frame drawn (else the camera): the 3D
     /// overlays of the page (`Panel`) placed with it after each frame

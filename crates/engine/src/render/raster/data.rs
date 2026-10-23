@@ -2,7 +2,8 @@
 //! ellipsoid, their coarse copy for the CPU; the URL of a tile; the depth read back by the picking. Pure functions,
 //! tested natively.
 
-use super::{CPU_HEIGHTS, TILE};
+use super::cache::Coarse;
+use super::{CPU_HEIGHTS, RANGE_CELLS, TILE};
 use geo::camera::lon_lat;
 use geo::geodesy::Body;
 use geo::geoid;
@@ -110,6 +111,27 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
         for (h, &lon) in line.iter_mut().zip(&lons) {
             *h += geoid::height(lon, lat) as f32;
         }
+    }
+}
+
+/// The copy of an elevation tile kept on the CPU (`Coarse`): its altitudes subsampled, and the lowest and highest
+/// altitude of each block of its `RANGE_CELLS`² grid
+#[must_use]
+pub fn coarse(heights: &[f32]) -> Coarse {
+    let block = TILE as usize / RANGE_CELLS;
+    let ranges = (0..RANGE_CELLS * RANGE_CELLS)
+        .map(|k| {
+            let (bx, by) = (k % RANGE_CELLS * block, k / RANGE_CELLS * block);
+
+            (by..by + block)
+                .flat_map(|y| heights[y * TILE as usize + bx..][..block].iter().copied())
+                .fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], h| [lo.min(h), hi.max(h)])
+        })
+        .collect();
+
+    Coarse {
+        heights: subsample(heights),
+        ranges,
     }
 }
 
@@ -268,6 +290,24 @@ mod tests {
         assert_eq!(s[0], 0.0);
         assert_eq!(s[5], 5.0);
         assert_eq!(s[CPU_HEIGHTS + 7], 7.0);
+    }
+
+    #[test]
+    fn the_coarse_copy_keeps_the_lowest_and_highest_of_each_block() {
+        let size = TILE as usize;
+        // A single peak and a single pit, which the means smooth out
+        let mut heights = vec![100f32; size * size];
+
+        heights[3 * size + 5] = 900.0;
+        heights[200 * size + 250] = -20.0;
+
+        let c = coarse(&heights);
+
+        assert_eq!(c.ranges.len(), RANGE_CELLS * RANGE_CELLS);
+        assert_eq!(c.ranges[0], [100.0, 900.0]);
+        assert_eq!(c.ranges[6 * RANGE_CELLS + 7], [-20.0, 100.0]);
+        assert_eq!(c.ranges[1], [100.0, 100.0]);
+        assert!(c.heights[0] < 900.0);
     }
 
     #[test]

@@ -1,9 +1,10 @@
-/** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers */
+/** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import type { Style } from '../../src/basemap/vectorstyle.ts';
-import { BasemapWorkers, type PoolWorker, VectorTiles } from '../../src/basemap/vectortiles.ts';
+import { BasemapWorkers, dashes, type PoolWorker, VectorTiles } from '../../src/basemap/vectortiles.ts';
+import { VectorLayer } from '../../src/layers/vectors.ts';
 import type { GeoMap } from '../../src/map.ts';
-import type { BasemapRequest } from '../../src/workers/basemap.worker.ts';
+import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap.worker.ts';
 import { setGlobals } from '../fakes.ts';
 
 class FakeWorker {
@@ -23,7 +24,8 @@ const fetchMock = mock(async (url: string) => {
 
   return new Response(null, { status: 404 });
 });
-const restore = setGlobals({ fetch: fetchMock });
+// `window`: the timers of the updates while the camera moves
+const restore = setGlobals({ fetch: fetchMock, window: globalThis });
 afterAll(restore);
 
 /** What VectorTiles needs of a map to resolve its style: workers */
@@ -115,5 +117,353 @@ describe('workers', () => {
       expect(w.messages[0]).toMatchObject({ type: 'init', workers: 3 });
       expect(w.messages[1]).toEqual({ type: 'drop', key: 'v0:r0' });
     });
+  });
+});
+
+describe('vectors', () => {
+  /** A cut tile of `count` styled features of sublayer 0 (no geometry) */
+  const cut = (count: number, styles = new Float32Array(count * 32)): TileVectors => ({
+    fills: {
+      points: new Float64Array(),
+      ringStart: Uint32Array.of(0),
+      polygonStart: Uint32Array.of(0),
+      feature: new Uint32Array(),
+      fillStart: Uint32Array.of(0, 0, 0),
+    },
+    lines: {
+      points: new Float64Array(),
+      start: Uint32Array.of(0),
+      feature: new Uint32Array(),
+      lineStart: Uint32Array.of(0, 0, 0),
+    },
+    styles,
+    properties: Array.from({ length: count }, (_, i) => ({ i })),
+    sublayer: new Uint16Array(count),
+  });
+
+  /** A VectorTiles on a fake map and engine, its geometry layer, its worker and what was sent to the engine */
+  const harness = () => {
+    const workers: FakeWorker[] = [];
+    const pool = new BasemapWorkers(1, 'worker.js', () => {
+      const w = new FakeWorker();
+
+      workers.push(w);
+
+      return w as unknown as PoolWorker;
+    });
+    const calls: [string, unknown[]][] = [];
+    const engine = new Proxy(
+      {},
+      {
+        get:
+          (_, name: string) =>
+          (...args: unknown[]) => {
+            calls.push([name, args]);
+            if (name === 'vectorTilesInView') return state.view;
+            if (name === 'addVectorTiles') return 7;
+
+            return undefined;
+          },
+      },
+    );
+    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>() };
+    const map = {
+      engine,
+      requestRender: () => {},
+      basemapWorkers: () => ({ pool, own: true }),
+      hasLayer: () => false,
+      dropVectorTiles: () => {},
+      getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
+      tessUrl: 'https://t/isard_tess_bg.wasm',
+      hasRelief: true,
+      on: (type: string, f: () => void) => {
+        state.listeners.set(type, f);
+
+        return () => {};
+      },
+      addVectorLayer: () => {
+        const layer = new VectorLayer(map as unknown as GeoMap);
+
+        layer.attach(engine as never);
+
+        return layer;
+      },
+    };
+    const tiles = new VectorTiles(map as unknown as GeoMap, {
+      style: {
+        version: 8,
+        sources: { planet: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
+        layers: [
+          { id: 'water', type: 'fill', source: 'planet', 'source-layer': 'water' },
+          { id: 'names', type: 'symbol', source: 'planet', 'source-layer': 'place' },
+          {
+            id: 'roads',
+            type: 'line',
+            source: 'planet',
+            'source-layer': 'road',
+            paint: { 'line-dasharray': [2, 1], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 10, 1] },
+          },
+        ],
+      },
+    });
+    const vector = tiles.vectors();
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const worker = workers[0] as FakeWorker;
+    const asked = () =>
+      worker.messages.filter((m) => m.type === 'vectors') as (Extract<BasemapWork, { type: 'vectors' }> & {
+        id: number;
+      })[];
+    const answer = (id: number, data: object) =>
+      worker.onmessage?.call(worker as unknown as Worker, { data: { id, ...data } } as MessageEvent);
+
+    /** The view moved: these tiles (z, x, y each) in view */
+    const move = (...tiles: number[]) => {
+      state.view = Uint32Array.from(tiles);
+      state.listeners.get('moveend')?.();
+    };
+
+    /** The camera moving (not stopped yet): these tiles in view */
+    const moving = (...tiles: number[]) => {
+      state.view = Uint32Array.from(tiles);
+      state.listeners.get('move')?.();
+    };
+
+    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine };
+  };
+
+  test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
+    const { tiles, vector, flush, worker, asked, answer, calls, move } = harness();
+
+    await flush();
+    // Where the tessellation module is, then the fill and line layers, in order; the line's dashes
+    expect(worker.messages[0]).toEqual({ type: 'tess', url: 'https://t/isard_tess_bg.wasm' });
+    expect(worker.messages[1]).toMatchObject({ type: 'init', layers: [{ id: 'water' }, { id: 'roads' }] });
+    expect(vector.layers.map((l) => [l.id, l.kind, l.dash])).toEqual([
+      ['water', 'fill', [0, 0, 0, 0]],
+      ['roads', 'line', [2, 1, 0, 0]],
+    ]);
+    // The roads' opacity of the zoom only: the sublayer's stops, which the engine evaluates at the camera's zoom
+    expect(vector.layers.map((l) => l.opacity)).toEqual([
+      1,
+      [
+        [8, 0],
+        [9, 0.5],
+        [10, 1],
+      ],
+    ]);
+    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][5] as Float32Array) ?? [])]).toEqual([
+      0, 0, 0, 0, 1, 1, 1, 1, 8, 9, 10, 10, 0, 0.5, 1, 1,
+    ]);
+    expect(asked().map((m) => [m.z, m.x, m.y])).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(2) });
+    answer(b?.id ?? 0, { vectors: cut(3) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    // Picked indices run through the tiles in the order they came
+    expect(vector.featureAt(3)).toMatchObject({ properties: { i: 1 }, layer: 'water', geometry: null });
+
+    // Zoomed in: the old tiles stay until the new one is there
+    move(3, 2, 2);
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    await flush();
+    expect(vector.tileKeys).toEqual(['3/2/2']);
+    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => args[1])).toEqual([0, 1]);
+
+    // A paint change: the workers' copy restyled, then the tiles' styles asked for (not the tiles)
+    vector.setPaintProperty('water', 'fill-color', '#123456');
+    await flush();
+    await flush();
+
+    const init = worker.messages.filter((m) => m.type === 'init').at(-1);
+
+    expect(init).toMatchObject({ key: (worker.messages[1] as { key: string }).key });
+    expect(init && 'layers' in init && init.layers[0]?.paint).toEqual({ 'fill-color': '#123456' });
+
+    const restyle = asked().at(-1);
+
+    expect(restyle).toMatchObject({ z: 3, x: 2, y: 2, styles: true });
+    answer(restyle?.id ?? 0, { styles: Float32Array.of(...new Array(32).fill(1)) });
+    await flush();
+    expect(calls.filter(([n]) => n === 'setFeatureStyle').at(-1)?.[1][2]).toBe(2);
+
+    // Visibility: the engine's alone
+    const sent = worker.messages.length;
+
+    vector.setLayoutProperty('roads', 'visibility', 'none');
+    await flush();
+    expect(worker.messages.length).toBe(sent);
+    expect(vector.layers[1]?.visible).toBe(false);
+    tiles.destroy();
+  });
+
+  test('a view left and come back to before its tiles are there: the tiles of the view come back to stay', async () => {
+    const { tiles, vector, flush, asked, answer, move } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+
+    // Away (its tile still asked for), then back at once: nothing to ask for
+    move(3, 6, 6);
+    await flush();
+    move(2, 1, 1, 2, 2, 1);
+    await flush();
+    // The update of the view left ends: it no longer drops the tiles of the view
+    answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    tiles.destroy();
+  });
+
+  test('a long move: the tiles of the view it reaches asked for before it stops', async () => {
+    const { tiles, flush, asked, answer, moving } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    moving(3, 6, 6);
+    moving(3, 6, 7);
+    // One update for the moves of a quarter of a second, the view of the last
+    await new Promise((r) => setTimeout(r, 300));
+    await flush();
+    expect(
+      asked()
+        .slice(2)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([[3, 6, 7]]);
+    tiles.destroy();
+  });
+
+  test('a tile made ready for the GPU in the workers: its mesh uploaded as it is, not kept; the prisms asked for', async () => {
+    const { tiles, vector, flush, asked, answer, calls } = harness();
+
+    await flush();
+
+    const [a] = asked();
+    const mesh = {
+      vertices: new Uint8Array(24),
+      indices: Uint32Array.of(0, 0, 0),
+      fillRanges: Uint32Array.of(0, 3, 3, 3, 0, 0, 0, 0),
+      prism: true,
+      pieces: new Uint8Array(),
+      lineTable: new Float32Array(),
+      lineRanges: Uint32Array.of(0, 0, 0, 0),
+      bounds: Float64Array.of(0.5, 0.5, 0.6, 0.6),
+    };
+
+    // With a relief under them: the prisms built in the workers
+    expect(a?.prism).toBe(true);
+    answer(a?.id ?? 0, { vectors: { ...cut(2), mesh } });
+    await flush();
+
+    const sent = calls.find(([n]) => n === 'setVectorTileMesh')?.[1];
+
+    expect(sent?.[7]).toBe(mesh.vertices);
+    expect(sent?.[10]).toBe(true);
+    expect(sent?.[15]).toBe(2);
+    expect(calls.some(([n]) => n === 'setVectorTile')).toBe(false);
+    // The geometry is the engine's now: only what picking needs kept with the tile
+    expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });
+    expect(
+      Object.keys((vector as unknown as { tiles: Map<string, { vectors: object }> }).tiles.get('2/1/1')?.vectors ?? {}),
+    ).toEqual(['properties', 'sublayer']);
+    tiles.destroy();
+  });
+
+  test('an engine made anew: the tiles cut again by the workers, none sent from a copy', async () => {
+    const { tiles, vector, flush, asked, answer, calls, engine } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+
+    const sent = calls.filter(([n]) => n === 'setVectorTile').length;
+
+    // After a context loss: the layer created again, its tiles asked for again
+    vector.attach(engine as never);
+    await flush();
+    expect(vector.tileKeys).toEqual([]);
+    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent);
+    expect(
+      asked()
+        .slice(2)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
+
+    const [c, d] = asked().slice(2);
+
+    answer(c?.id ?? 0, { vectors: cut(1) });
+    answer(d?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent + 2);
+    tiles.destroy();
+  });
+
+  test('a tile cut under the former style, there after a restyle: its styles asked for again', async () => {
+    const { tiles, vector, flush, asked, answer } = harness();
+
+    await flush();
+
+    const [a, b] = asked();
+
+    answer(a?.id ?? 0, { vectors: cut(1) });
+    // A paint change while the second tile is still being cut
+    vector.setPaintProperty('water', 'fill-color', '#123456');
+    await flush();
+    await flush();
+    expect(
+      asked()
+        .filter((m) => m.styles)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([[2, 1, 1]]);
+    answer(b?.id ?? 0, { vectors: cut(1) });
+    await flush();
+    await flush();
+    expect(
+      asked()
+        .filter((m) => m.styles)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
+    tiles.destroy();
+  });
+
+  test('line-dasharray as the engine takes it', () => {
+    expect(dashes([2, 1], 10)).toEqual([2, 1, 0, 0]);
+    expect(dashes([3], 10)).toEqual([3, 3, 0, 0]);
+    expect(dashes([1, 2, 3], 10)).toEqual([1, 2, 3, 1]);
+    expect(dashes(['step', ['zoom'], ['literal', [1, 1]], 12, ['literal', [4, 2]]], 13)).toEqual([4, 2, 0, 0]);
+    expect(dashes(undefined, 10)).toEqual([0, 0, 0, 0]);
+    expect(dashes([0, 0], 10)).toEqual([0, 0, 0, 0]);
   });
 });

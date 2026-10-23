@@ -8,14 +8,22 @@
  * ```
  *
  * In development the package is left out of Vite's dependency pre-bundling, so that its files are found next to it.
- * In a build its five files (the engines `isard_bg.wasm`, `isard_core_bg.wasm`, `isard_points_bg.wasm`, the workers
+ * In a build its six files (the engines `isard_bg.wasm`, `isard_core_bg.wasm`, the modules `isard_points_bg.wasm`,
+ * `isard_tess_bg.wasm`, the workers
  * `decoder.worker.js`, `basemap.worker.js`) are copied to `<outDir>/<folder>/`, and the page tells the maps where they
  * are (`globalThis.isardAssetsUrl`, read as `GeoMapOptions.assetsUrl`).
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const FILES = ['isard_bg.wasm', 'isard_core_bg.wasm', 'isard_points_bg.wasm', 'decoder.worker.js', 'basemap.worker.js'];
+const FILES = [
+  'isard_bg.wasm',
+  'isard_core_bg.wasm',
+  'isard_points_bg.wasm',
+  'isard_tess_bg.wasm',
+  'decoder.worker.js',
+  'basemap.worker.js',
+];
 
 /** @param {{ folder?: string }} [options] */
 export default function isard(options = {}) {

@@ -16,7 +16,7 @@ import {
   type VectorTilesOptions,
 } from './basemap/vectortiles.ts';
 import { onHeaderRules } from './engine/requests.ts';
-import { destroyedEngine, type EngineClass, engineUrl, loadEngine } from './engine-loader.ts';
+import { destroyedEngine, type EngineClass, engineUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './layers/extrusions.ts';
 import {
@@ -48,6 +48,7 @@ import {
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
 import { PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
+import { VectorLayer } from './layers/vectors.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
@@ -118,6 +119,8 @@ export class GeoMap {
   /** The canvas in the container, the markers and popups over it, the controls in its corners */
   private readonly overlays: OverlayHost;
   private readonly settings: Settings;
+  /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
+  readonly tessUrl: string;
   /** The WebGL context is lost: nothing is drawn until it is restored */
   private lost = false;
   private gone = false;
@@ -182,6 +185,8 @@ export class GeoMap {
     this.engines = new MapEngines(engineClass, tiles3dModule, options, () => this.gone);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
+
+    this.tessUrl = tessUrl(options);
 
     this.workers = new MapWorkers(workerUrl, options.workers, () => this.gone, this);
     this.basemaps = new BasemapLayers(this, this.stack, workerUrl, options.basemapTileSize);
@@ -593,6 +598,11 @@ export class GeoMap {
     this.requestRender();
   }
 
+  /** @internal Whether a relief is under the basemap: the fills of vector tiles drawn as geometry need their prisms */
+  get hasRelief(): boolean {
+    return this.settings.terrain !== undefined;
+  }
+
   /** @internal The credits of the raster layers (the basemap first) and of the relief in use, each once */
   attributions(): string[] {
     return this.credits.of(this.layers, this.settings.terrain?.attribution);
@@ -837,7 +847,7 @@ export class GeoMap {
         resolve();
       });
 
-      this.requestRender();
+      this.frames.requestIdle();
     });
   }
 
@@ -905,8 +915,8 @@ export class GeoMap {
 
   /**
    * Vector tiles with a MapLibre style (OpenFreeMap's Positron by default): `tiles.raster(…)` draws its fills and lines
-   * (or a subset) as a raster layer, `tiles.labels(…)` its labels. `setBasemap('osm-positron')` does both for the
-   * basemap.
+   * (or a subset) as a raster layer, `tiles.vectors(…)` as geometry, `tiles.labels(…)` its labels.
+   * `setBasemap('osm-positron')` draws the basemap with a raster layer and the labels.
    */
   vectorTiles(options: VectorTilesOptions = {}): VectorTiles {
     const tiles = new VectorTiles(this, {
@@ -918,6 +928,11 @@ export class GeoMap {
     this.vectorSets.add(tiles);
 
     return tiles;
+  }
+
+  /** @internal The geometry of a `VectorTiles` (`vectors`), under `before` if given */
+  addVectorLayer(before?: Layer): VectorLayer {
+    return this.place(new VectorLayer(this), before);
   }
 
   /** @internal Forgets a destroyed `VectorTiles` */

@@ -7,6 +7,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectorTiles().vectors()`: the fills and lines of a MapLibre style drawn as geometry on the globe and the relief,
+  tile by tile (cut in the basemap workers, `vectors` job), rather than into raster images: sharp at any zoom and
+  pitch, in the style's order with each layer's zoom range, dashes, widths following the zoom, restyled without
+  cutting the tiles again (`setPaintProperty`, `setLayoutProperty`), picked by feature with its style layer
+  (`VectorLayer`); `<VectorGeometry>` in React (`paint` by style layer or as a function of it, `visible`, `order`).
+  The tiles are made ready for the GPU in the basemap workers (their fills triangulated, their lines cut) by the
+  tessellation module, `isard_tess_bg.wasm` (34 KB gzipped, the engine's own code, loaded with the first tile; the
+  main thread does it without), the main thread only uploading them: on a scripted flight over Paris with the whole
+  Positron style, half the main thread's time of the engine doing it, about that of the raster path. They follow the
+  camera while it moves. Their geometry is the engine's only (the layer keeps what picking needs): an engine made
+  anew, after a context loss or with 3D Tiles, has them cut again by the workers, about 1 MB of JavaScript heap less per
+  tile of the whole Positron style. The example Vector basemaps draws the water so, in TypeScript and React. About 12 KB
+  gzipped more for the engine.
 - The swipe's `other` layers, shown on the other side of the line only (`setSwipe({ layers, other })`, `<SwipeOther>`
   in React): two meshes of the same place, each on its side, never drawn over each other. The example Swipe on a mesh
   (Strasbourg's photomeshes of 2018 and 2022), in TypeScript and React.
@@ -24,6 +37,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- `map.whenIdle()` on a map already idle, and the `ready` of a layer added to it that loads nothing (lines from
+  data, the geometry of vector tiles), resolved by the next frame: they waited for an 'idle' that no frame sent.
 - The examples' indexes of the docs: one row per example, the React ones listed again.
 
 ### Changed

@@ -6,4 +6,8 @@ line's style and the basemap through props. Removing a stop unmounts its marker.
 
 <LiveExample slug="react/stops" height="520px" />
 
-<<< @/../examples/react/stops/main.tsx
+::: code-group
+
+<<< @/../examples/react/stops/main.tsx [React]
+
+:::

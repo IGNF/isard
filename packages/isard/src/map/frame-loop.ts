@@ -66,6 +66,13 @@ export class FrameLoop {
     this.requested ||= requestAnimationFrame((now) => this.frame(now));
   }
 
+  /** Asks for a frame that sends 'idle' once everything is loaded, even if the last one already did: the waiters of
+   * `whenIdle` on a map already idle (else no frame would change from loading to loaded, and none would send it) */
+  requestIdle(): void {
+    this.#settled = false;
+    this.request();
+  }
+
   /** Runs `step` every frame until it returns false; replaces the running animation */
   animate(step: Step | undefined): void {
     // A flight cut short no longer needs its destination

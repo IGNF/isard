@@ -211,13 +211,16 @@ class Served(unittest.TestCase):
             buffer += sock.recv(65536)
         head, buffer = buffer.split(b'\r\n\r\n', 1)
         self.assertIn(b'text/event-stream', head)
-        while len(events) < 2:
-            buffer += sock.recv(65536)
+        # The first read may hold the events already: parse what is there before waiting for more
+        while True:
             while b'\n\n' in buffer:
                 block, buffer = buffer.split(b'\n\n', 1)
                 for line in block.split(b'\n'):
                     if line.startswith(b'data: '):
                         events.append(json.loads(line[6:]))
+            if len(events) >= 2:
+                break
+            buffer += sock.recv(65536)
         self.assertEqual(events[0], {'type': 'basemap', 'name': 'osm-liberty'})
         self.assertEqual(events[1]['id'], 'events')
         # A message sent after connecting arrives live

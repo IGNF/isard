@@ -1,9 +1,10 @@
 /**
  * Vector basemaps: OpenFreeMap's styles drawn from its vector tiles (OpenStreetMap data, the OpenMapTiles schema), and
  * a subset of a style on its own raster layer, restyled: the rivers and water areas in a strong blue, over the basemap
- * (they could go over a flood layer of the application).
+ * (they could go over a flood layer of the application). Or the style's own water layers drawn as geometry
+ * (`vectors()`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
-import { GeoMap } from 'isard';
+import { GeoMap, Popup } from 'isard';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {
@@ -42,6 +43,42 @@ const rivers = tiles.raster({
   ],
 });
 
+// The same rivers as geometry: the style's water layers, recolored at run time
+const water = tiles.vectors({ layers: (layer) => ['water', 'waterway'].includes(layer['source-layer'] ?? '') });
+
+water.ready.then(() => {
+  water.layers.forEach((layer) => {
+    water.setPaintProperty(layer.id, layer.kind === 'fill' ? 'fill-color' : 'line-color', '#2f7fc4');
+  });
+});
+
+const geometry = element('geometry', HTMLInputElement);
+const shown = element('rivers', HTMLInputElement);
+const show = () => {
+  rivers.setStyle({ opacity: shown.checked && !geometry.checked ? 1 : 0 });
+  water.setVisible(shown.checked && geometry.checked);
+};
+
+shown.onchange = show;
+geometry.onchange = show;
+// Opened at `#geometry`: the rivers as geometry from the start (the visual tests' view of `vectors()`)
+geometry.checked = location.hash === '#geometry';
+show();
+
+// A river or a lake picked: its name and its style layer
+const popup = new Popup();
+map.on('click', ({ point, lonLat }) => {
+  const feature = map.pickFeature(point, { layers: [water] })?.feature;
+  const name = feature?.properties?.name;
+
+  if (!lonLat || typeof name !== 'string') {
+    popup.remove();
+
+    return;
+  }
+  popup.setLonLat(lonLat).setText(name).addTo(map);
+});
+
 const styles = ['positron', 'liberty', 'bright'] as const;
 styles.forEach((id) => {
   element(id).onclick = () => {
@@ -51,5 +88,3 @@ styles.forEach((id) => {
     });
   };
 });
-const shown = element('rivers', HTMLInputElement);
-shown.onchange = () => rivers.setStyle({ opacity: shown.checked ? 1 : 0 });
