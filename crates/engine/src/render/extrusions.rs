@@ -593,25 +593,15 @@ impl Layer for ExtrusionLayer {
         let gl = frame.gl;
         let [night_u, vertical] = &self.windows.night;
 
-        // Added to the darkened frame, behind what hides them (the blocks' own depth, a hair nearer); the state set
-        // back by the engine after the lights
-        // SAFETY: state changes and uniforms of the windows' program on the live context
+        gl::begin_lights(gl);
+        // SAFETY: uniforms of the windows' program
         unsafe {
-            gl.enable(glow::BLEND);
-            gl.blend_func(glow::ONE, glow::ONE);
-            gl.enable(glow::DEPTH_TEST);
-            gl.depth_func(glow::LEQUAL);
-            gl.depth_mask(false);
-            gl.enable(glow::POLYGON_OFFSET_FILL);
-            gl.polygon_offset(-1.0, -1.0);
             gl.use_program(Some(self.windows.program));
             gl.uniform_1_f32(night_u.as_ref(), night);
             gl.uniform_1_f32(vertical.as_ref(), frame.view.vertical as f32);
         }
         self.render_with(&self.windows, frame, None);
-        // SAFETY: as above
-        unsafe { gl.disable(glow::POLYGON_OFFSET_FILL) };
-        gl::reset_state(gl);
+        gl::end_lights(gl);
     }
 
     fn draw_depth(&self, frame: &Frame) {

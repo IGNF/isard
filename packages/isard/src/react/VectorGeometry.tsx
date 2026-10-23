@@ -21,6 +21,9 @@ export interface VectorGeometryProps {
   /** The style layers drawn (default all its fills and lines); another function makes the layer anew, so keep it in a
    * memo or at the module's level */
   layers?: (layer: StyleLayer) => boolean;
+  /** The line layers that glow at night (default those whose id names a road); another function makes the layer anew,
+   * as `layers` */
+  streets?: (layer: StyleLayer) => boolean;
   /** Paint properties over the style's (`setPaintProperty`), by style layer id, or by style layer drawn once the style
    * is loaded (a function of its id, kind, source layer): compared by value, only those changed sent; one taken out
    * keeps its last value */
@@ -46,7 +49,7 @@ const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: stri
   );
 
 const VectorGeometryComponent = forwardRef<VectorLayer | undefined, Omit<VectorGeometryProps, 'ref'>>(
-  function VectorGeometry({ style, layers, paint, visible = true, order = 0, onLayer }, ref) {
+  function VectorGeometry({ style, layers, streets, paint, visible = true, order = 0, onLayer }, ref) {
     const binding = useContext(MapContext);
     const swipe = useContext(SwipeContext);
     const latest = useRef({ order, onLayer });
@@ -58,12 +61,12 @@ const VectorGeometryComponent = forwardRef<VectorLayer | undefined, Omit<VectorG
     useImperativeHandle(ref, () => layer, [layer]);
 
     // The tiles and their geometry layer created once the map is there, in the declared order; made anew when the
-    // style or the layers kept change; the tiles (and their layer) destroyed when unmounted
+    // style, the layers kept or the streets change; the tiles (and their layer) destroyed when unmounted
     useEffect(() => {
       if (!binding) return;
 
       const tiles = binding.map.vectorTiles(style === undefined ? {} : { style });
-      const created = tiles.vectors(layers ? { layers } : {});
+      const created = tiles.vectors({ ...(layers && { layers }), ...(streets && { streets }) });
 
       binding.order.place(created, latest.current.order);
       swipe?.set(created);
@@ -77,7 +80,7 @@ const VectorGeometryComponent = forwardRef<VectorLayer | undefined, Omit<VectorG
         tiles.destroy();
         setLayer(undefined);
       };
-    }, [binding, swipe, style, layers]);
+    }, [binding, swipe, style, layers, streets]);
 
     // The paint properties changed since the last ones sent (all of them to a layer made anew), those of a function
     // once the style is loaded; a later render or layer drops the wait

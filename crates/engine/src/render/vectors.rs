@@ -617,7 +617,7 @@ impl VectorLayer {
         // edge meet there)
         let translucent = pick.is_none()
             && glow.is_none()
-            && (sublayer.style.translucent() || self.tiles.values().any(|t| t.features.colors_translucent()));
+            && (sublayer.style.translucent() || self.tiles.values().any(|t| t.features.zoom_colors_translucent()));
 
         // SAFETY: state changes on the live context, set back below
         unsafe {
@@ -757,7 +757,7 @@ impl VectorLayer {
     /// so that each pixel shows its nearest face only
     fn draw_raised(&self, frame: &Frame, s: usize, style: &LayerStyle) {
         let gl = frame.gl;
-        let translucent = style.translucent() || self.tiles.values().any(|t| t.features.colors_translucent());
+        let translucent = style.translucent() || self.tiles.values().any(|t| t.features.zoom_colors_translucent());
         let depth = DepthState::solid(gl);
 
         if translucent {
@@ -821,17 +821,7 @@ impl Layer for VectorLayer {
         let zoom = frame.camera.zoom;
         let gl = frame.gl;
 
-        // Added to the darkened frame, behind what hides them (the blocks' own depth, a hair nearer)
-        // SAFETY: state changes on the live context, set back below
-        unsafe {
-            gl.enable(glow::BLEND);
-            gl.blend_func(glow::ONE, glow::ONE);
-            gl.enable(glow::DEPTH_TEST);
-            gl.depth_func(glow::LEQUAL);
-            gl.depth_mask(false);
-            gl.enable(glow::POLYGON_OFFSET_FILL);
-            gl.polygon_offset(-1.0, -1.0);
-        }
+        gl::begin_lights(gl);
         for (s, sublayer) in self.sublayers.iter().enumerate() {
             if !sublayer.style.shows(zoom) {
                 continue;
@@ -857,9 +847,7 @@ impl Layer for VectorLayer {
                 _ => {}
             }
         }
-        // SAFETY: state set back on the live context
-        unsafe { gl.disable(glow::POLYGON_OFFSET_FILL) };
-        gl::reset_state(gl);
+        gl::end_lights(gl);
     }
 
     fn draw_pick(&self, frame: &Frame, layer: u8) {

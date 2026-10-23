@@ -98,7 +98,9 @@ uniform float u_pixel_ratio;
 uniform vec4 u_opacity_zooms;
 uniform vec4 u_opacity_values;
 // The color follows the zoom: from the first color at the first zoom of the first size to the second color at its
-// last (the vector tiles' features, styled at the zooms their tile is drawn over)
+// last (the vector tiles' features, styled at the zooms their tile is drawn over); at its second when its zooms span
+// more than a level and a half (a tile of the source's deepest level, styled from half a level under it to six
+// over it: its colors at the zooms the street-level views see, not smeared over six levels)
 uniform bool u_zoom_colors;
 
 vec4 style_texel(uint f, uint k) { return texelFetch(u_style, table_texel(f * STYLE_TEXELS + k), 0); }
@@ -130,7 +132,8 @@ vec4 feature_color(uint f, uint k) {
   vec4 c = style_texel(f, 0u);
   if (u_zoom_colors) {
     vec4 z = style_texel(f, 1u);
-    c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((u_zoom - z.x) / max(z.w - z.x, 1e-6), 0.0, 1.0));
+    float end = z.w - z.x > 1.5 ? z.y : z.w;
+    c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((u_zoom - z.x) / max(end - z.x, 1e-6), 0.0, 1.0));
   }
   return u_ramp_range.z > 0.5 ? ramp_color(c, texelFetch(u_values, table_texel(f), 0).r) : c;
 }
@@ -235,6 +238,8 @@ pub struct Features {
     ramp_range: Option<(f32, f32)>,
     /// A feature's color or the ramp has an alpha under 1 (`colors_translucent`)
     translucent_style: bool,
+    /// A feature's second color has an alpha under 1 (`zoom_colors_translucent`)
+    translucent_second: bool,
     translucent_ramp: bool,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
@@ -310,6 +315,7 @@ impl Features {
             ramp,
             ramp_range: None,
             translucent_style: false,
+            translucent_second: false,
             translucent_ramp: false,
             layer: LayerStyle::default(),
         };
@@ -326,9 +332,12 @@ impl Features {
     pub fn set_style(&mut self, gl: &glow::Context, style: &[f32]) {
         let n = (style.len() / FLOATS).min(self.count) * FLOATS;
         // The features past the style given keep theirs, and whether one of them was translucent
-        let translucent = style_translucent(&style[..n]);
+        let translucent = style_translucent(&style[..n], 3);
+        let second = style_translucent(&style[..n], 7);
+        let kept = n < self.count * FLOATS;
 
-        self.translucent_style = translucent || (n < self.count * FLOATS && self.translucent_style);
+        self.translucent_style = translucent || (kept && self.translucent_style);
+        self.translucent_second = second || (kept && self.translucent_second);
 
         let packed = self.layout.pack(&style[..n]);
 
@@ -396,6 +405,13 @@ impl Features {
     #[must_use]
     pub fn colors_translucent(&self) -> bool {
         self.translucent_style || (self.ramp_range.is_some() && self.translucent_ramp)
+    }
+
+    /// `colors_translucent` with the second colors too: those the colors move to with the zoom (`zoom_colors`), a
+    /// feature opaque at a tile's first zoom maybe translucent at its last
+    #[must_use]
+    pub fn zoom_colors_translucent(&self) -> bool {
+        self.colors_translucent() || self.translucent_second
     }
 
     /// Whether the layer draws translucent: its opacity or its colors (`colors_translucent`)
@@ -475,10 +491,10 @@ pub fn index_texture(gl: &glow::Context, entries: &[f32]) -> Result<glow::Textur
     Ok(texture)
 }
 
-/// Whether a style (`FLOATS` per feature) has a color with an alpha under 1 (the first color: the second, a circle's
-/// stroke, never overlaps itself)
-fn style_translucent(style: &[f32]) -> bool {
-    style.as_chunks::<FLOATS>().0.iter().any(|s| s[3] < 1.0)
+/// Whether a style (`FLOATS` per feature) has a color with an alpha (at `alpha`: 3 the first color's, 7 the second's)
+/// under 1
+fn style_translucent(style: &[f32], alpha: usize) -> bool {
+    style.as_chunks::<FLOATS>().0.iter().any(|s| s[alpha] < 1.0)
 }
 
 /// Whether a ramp (RGBA bytes) has a color with an alpha under 1
@@ -694,12 +710,13 @@ mod tests {
     fn translucent_colors_are_noticed() {
         let mut style = default_style(3);
 
-        assert!(!style_translucent(&style));
-        // The second color (a stroke) does not count, the first does
+        assert!(!style_translucent(&style, 3));
+        // The second color (a stroke, a vector tile's color at its last zoom) counts apart
         style[FLOATS + 7] = 0.5;
-        assert!(!style_translucent(&style));
+        assert!(!style_translucent(&style, 3));
+        assert!(style_translucent(&style, 7));
         style[2 * FLOATS + 3] = 0.99;
-        assert!(style_translucent(&style));
+        assert!(style_translucent(&style, 3));
 
         let mut ramp = vec![255u8; RAMP * 4];
 

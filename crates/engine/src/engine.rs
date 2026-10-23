@@ -917,23 +917,20 @@ impl Engine {
         self.place_labels(&mut layers, ctx.view);
 
         let mut i = 0;
-        // The sun's shadows over what is drawn under the labels (the solid scene drawn again needs the layers back)
-        let mut shaded = self.shadows.is_none();
+        // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
+        // lights go over it (the solid scene drawn again for the shadows needs the layers back)
+        let sun = self.shadows.is_some();
+        let mut above = Vec::new();
 
         while i < layers.len() {
             let id = layers[i].0;
 
-            if let Slot::Layer(layer) = &layers[i].1
-                && !shaded
-                && layer.above_shadows()
-            {
-                self.layers = layers;
-                self.draw_shadows(ctx.view);
-                layers = std::mem::take(&mut self.layers);
-                shaded = true;
-            }
             if let Slot::Layer(layer) = &mut layers[i].1 {
-                loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                if sun && layer.above_shadows() {
+                    above.push(i);
+                } else {
+                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                }
                 i += 1;
                 continue;
             }
@@ -948,10 +945,19 @@ impl Engine {
             loading |= self.draw_rasters(&mut layers[i..j], ctx);
             i = j;
         }
-        self.layers = layers;
-        if !shaded {
+        if sun {
+            self.layers = layers;
             self.draw_shadows(ctx.view);
+            layers = std::mem::take(&mut self.layers);
+            for k in above {
+                let id = layers[k].0;
+
+                if let Slot::Layer(layer) = &mut layers[k].1 {
+                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                }
+            }
         }
+        self.layers = layers;
         if let Some((terrain, _)) = &self.terrain {
             terrain.finish(&self.redraw);
         }
@@ -1074,6 +1080,12 @@ impl Engine {
     /// Draws a layer over the ground, in its columns of the canvas only if it is a layer of the swipe; whether it is
     /// still loading
     fn draw_layer(&self, layer: &mut dyn Layer, id: u32, view: &View) -> bool {
+        self.in_columns(id, || layer.draw(&self.frame_state(view)))
+    }
+
+    /// Runs `draw` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over all
+    /// of it
+    pub(crate) fn in_columns<R>(&self, id: u32, draw: impl FnOnce() -> R) -> R {
         let columns = self.swipe_columns(id);
 
         if let Some([from, to]) = columns {
@@ -1088,14 +1100,14 @@ impl Engine {
             }
         }
 
-        let loading = layer.draw(&self.frame_state(view));
+        let result = draw();
 
         if columns.is_some() {
             // SAFETY: state change on the live context
             unsafe { self.gl.disable(glow::SCISSOR_TEST) };
         }
 
-        loading
+        result
     }
 
     /// The columns of the canvas a layer of the swipe shows in (device pixels from the left), None for the others

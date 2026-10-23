@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 bytemuck = "1"
+js-sys = "0.3.106"
 geo = { package = "isard-geo", path = "../geo" }
 wasm-bindgen = "=0.2.129"
 

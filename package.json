@@ -19,6 +19,7 @@
     "test": "cargo test && cargo test -p isard --no-default-features && bun test packages/isard scripts",
     "test:visual": "bun scripts/visual.ts",
     "viewer": "bun scripts/viewer.ts",
+    "perf": "bun scripts/perf.ts",
     "test:qgis": "python3 -m unittest discover -s integrations/qgis/tests -t integrations/qgis",
     "qgis:package": "bun scripts/qgis.ts",
     "release:dry": "bun scripts/release.ts",

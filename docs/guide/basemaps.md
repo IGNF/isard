@@ -205,12 +205,14 @@ frame.
 As the sun sets, the night falls (from 6° above the horizon to 6° under it; `night`, 0 to 1, sets it by hand): the
 scene, the sky included, is tinted in the blue of the night, the shadows fade, and the lights come on over the tint:
 the windows of the buildings, floor by floor (the same ones from frame to frame; those of `vectors()` and of
-`extrusions()`), and the streets of `vectors()`, glowing. The labels stay over all of it, their dark texts on light
-halos turned light on dark ones.
+`extrusions()`), and the streets of `vectors()`, glowing (the line layers whose id names a road, not its casing, a
+railway, a path or a tunnel; `streets` chooses them for another style). The labels stay over all of it, their dark
+texts on light halos turned light on dark ones.
 
 ```ts
 map.setSun({ date: new Date('2026-06-21T21:30:00Z') }); // 23:30 in Paris: the night
 map.setSun({ azimuth: 300, altitude: 20, night: 0.6 }); // a dusk set by hand
+tiles.vectors({ streets: (layer) => layer['source-layer'] === 'transportation' }); // the streets that glow
 ```
 
 See [A 3D vector map](../examples/vector-3d) (a slider through the day) and [Paris by night](../examples/vector-night).

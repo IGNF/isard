@@ -624,7 +624,7 @@ describe('vectors', () => {
         source: 'planet',
         'source-layer': 'building',
         paint: {
-          'fill-extrusion-color': '#ff0000',
+          'fill-extrusion-color': ['interpolate', ['linear'], ['zoom'], 13.5, '#000000', 16.5, '#ff0000'],
           'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15, ['get', 'hauteur']],
           'fill-extrusion-base': 2,
         },
@@ -637,7 +637,10 @@ describe('vectors', () => {
     const tile = 'vectors' in answer ? answer.vectors : undefined;
     const styles = tile?.styles ?? new Float32Array();
 
-    expect([...styles.slice(0, 4)]).toEqual([1, 0, 0, 1]);
+    // Its color at the first zoom, then at the second (the tile stretched past its level far up: its colors mixed
+    // over the zooms it is drawn for at first, not up to the last)
+    expect([...styles.slice(0, 4)]).toEqual([0, 0, 0, 1]);
+    expect(styles[4]).toBeCloseTo(0.5, 2);
     // The height at the zooms the tile is drawn over (the source's deepest level: stretched past it), 12 m from zoom 15
     expect([...styles.slice(8, 12)]).toEqual([13.5, 15, 17, 20]);
     expect([...styles.slice(12, 16)]).toEqual([0, 12, 12, 12]);
@@ -682,6 +685,16 @@ describe('trees', () => {
     expect(holed.length).toBeLessThan(100);
     // Past the tile's edge (its buffer): left to the neighbour
     expect(worker.scatter([[-500, 0, -100, 0, -100, 400, -500, 400]], 4096, 100, [14, 8192, 5000])).toEqual([]);
+    // Past the cells allowed: larger cells, about as many trees as allowed
+    expect(worker.scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeLessThanOrEqual(441);
+    expect(worker.scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeGreaterThan(300);
+    // A ring of many points: its bounds without a spread over them
+    const round = Array.from({ length: 400000 }, (_, i) => [
+      500 + 400 * Math.cos((i / 200000) * Math.PI),
+      500 + 400 * Math.sin((i / 200000) * Math.PI),
+    ]).flat();
+
+    expect(worker.scatter([round], 4096, 100, [14, 8192, 5000]).length).toBeGreaterThan(30);
   });
 
   test("a tile's trees over its woods, their numbers for the page; thinned past the maximum", async () => {
