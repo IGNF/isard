@@ -47,6 +47,27 @@ geometry from the tiles:
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.
 
+## Fluids on the globe
+
+**Today.** Nothing moves by itself on the map: a layer's values change when the page sets them (`setValues`), as a
+network's travel times follow the mouse.
+
+**Next.** Air and water flowing over the map, animated, as wind maps show it, down to the streets of a city:
+
+- a wind field (its east and north components on a grid, at heights) taken from a weather model or a file, decoded
+  in the workers into a texture; particles carried by it on the GPU, frame after frame, their trails fading, colored
+  by speed, on the globe and the relief, as many as the GPU allows;
+- in a city, the flow around its buildings: from a simulation of the wind through the streets (a 3D grid), or the
+  wind of the model turned along the buildings of the vector tiles (channelled down the streets, slowed behind the
+  blocks), the particles in 3D at the height of the street or the roofs, gusts stronger where the streets narrow;
+- the same layer for other flows: ocean and river currents, the water of a flood (with the flood maps), smoke or a
+  pollutant drifting downwind;
+- the time as a parameter: the fields of successive hours blended as a clock runs, as the sun and the night already
+  follow one.
+
+**Standards.** GRIB2 and NetCDF (CF conventions) for the fields of weather and ocean models (Météo-France's AROME,
+ECMWF), [OGC API - Environmental Data Retrieval](https://ogcapi.ogc.org/edr/), Zarr for the large grids.
+
 ## Several projections on the globe
 
 **Today.** The map is Web Mercator, or the globe built on Web Mercator tiles. Data in another projection (Lambert-93
