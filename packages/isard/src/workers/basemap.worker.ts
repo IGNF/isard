@@ -20,10 +20,11 @@ import { type Job, resampler } from '../basemap/resample.ts';
 import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain.ts';
 import { type LabelCandidate, type RasterSource, type StyleLayer, vectorKind } from '../basemap/vectorstyle.ts';
 import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
-import { decodeGrids, type GridDescription } from '../grid-module.ts';
+import { decodeGrids, type GridDescription, type StreetFlows } from '../grid-module.ts';
 import { polygons, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
 import { render } from './basemap/raster.ts';
+import { type StreetWork, streetFlowOf } from './basemap/street.ts';
 import { aborted, active, cache, cacheShare, renderers, type Sprite } from './basemap/tiles.ts';
 import { trees } from './basemap/trees.ts';
 
@@ -69,6 +70,8 @@ export type BasemapWork =
       priority?: Priority;
     }
   | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
+  /** The wind of a city's streets round the buildings of the renderer's layers (see `StreetWork`) */
+  | ({ type: 'street'; key: string } & StreetWork)
   /** A GRIB2 or NetCDF file (fetched from `url`, or its `bytes`) read into grids by the grid module (`module`) */
   | { type: 'grids'; module: string; url?: string; bytes?: ArrayBuffer }
   | { type: 'reproject'; job: Job; cached: number };
@@ -107,7 +110,8 @@ export type BasemapResponse =
   | { id: number; vectors: TileVectors }
   | { id: number; styles: Float32Array }
   | { id: number; heights: Float32Array }
-  | { id: number; grids: GridDescription[]; values: Float32Array[] };
+  | { id: number; grids: GridDescription[]; values: Float32Array[] }
+  | { id: number; street: StreetFlows };
 
 /** The polygons of a tile in Mercator [0, 1], as the extrusions take them (`PolygonArrays`), and their properties */
 export interface TilePolygons {
@@ -244,6 +248,13 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
       if (!out) post({ id: data.id, missing: true });
       else post({ id: data.id, trees: out }, [out.buffer]);
+    } else if (data.type === 'street') {
+      const street = await streetFlowOf(r, data, data.id);
+
+      post(
+        { id: data.id, street },
+        [street.eastU, street.eastV, street.northU, street.northV].map((a) => a.buffer),
+      );
     } else if (data.type === 'polygons') {
       const tilePolygons = await polygons(r, data.z, data.x, data.y, data.id, data.priority);
 

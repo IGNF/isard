@@ -58,8 +58,36 @@ GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert
 `nccopy -k classic`). `windFields` pairs the east and north components by time at one level (by their standard names,
 `eastward_wind`…, or names, `UGRD`, `u10`…; `u` and `v` to name others: an ocean's currents).
 
+## In a city's streets
+
+```ts
+import { windAt, windFields } from 'isard';
+
+const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
+
+tiles.vectors(); // the city, its buildings raised
+const streets = tiles.streetWind({ wind: [4, 2], height: 3, speed: 120 });
+// The model's wind at the map's center at an hour: the streets' flow turns with it at once
+const fields = windFields(await map.readGrids('gfs-wind-10m.grib2'));
+
+streets.setWind(windAt(fields, Date.UTC(2026, 9, 22, 12), map.getCamera().center) ?? [0, 0]);
+```
+
+`vectorTiles().streetWind` draws the wind through the streets around the view, its particles at street level
+(`height`, 3 metres by default) hidden by the buildings in front of them. The style's buildings (`layers`, its
+`building` and `bati_surf` layers by default) are laid on a grid of `cell` metres (4) over a square of `size` metres
+(1200) around the view's center, and the flow of the air round them is a potential flow: it goes round the blocks,
+faster through the narrow streets, slowed in front of a wall, still in a closed courtyard. There is no wake behind the
+buildings, nor eddies: a potential flow has none, it shows where the air can go rather than a simulation's gusts. It is
+computed in a worker by the grid module (some 300 sweeps over 300 × 300 cells, a fraction of a second), from street
+level (`minZoom`, 15) and again when the view leaves the square's middle.
+
+The flow is linear in the wind far away: the flows of a wind towards the east and of one towards the north make any
+other one, so `setWind` turns or strengthens it at once, nothing computed again. `windAt` gives a model's wind at a
+place and a time, between two of its hours their mix. `computed` resolves once the first square's flow is there.
+
 A field can also come from an image (`flowFieldFromImage`, `flowFieldsFromImage` for several one under the other): the
 east component in red, the north one in green, each scaled to its range, as wind maps often ship them.
 
-The [Wind](../examples/wind) example reads NOAA's GFS from its GRIB2 file; the
-[roadmap](../guide/roadmap#fluids-on-the-globe) has the flow through the streets of a city.
+The [Wind](../examples/wind) example reads NOAA's GFS from its GRIB2 file; [Wind in the
+streets](../examples/wind-streets) blows it through the streets around the Louvre at the hour of a clock.

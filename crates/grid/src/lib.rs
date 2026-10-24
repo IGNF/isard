@@ -6,6 +6,7 @@
 //! - `netcdf`: classic NetCDF files (CDF-1, CDF-2, CDF-5), their variables over latitude and longitude read with the CF
 //!   conventions (scale, offset, fill values, times "since" a date)
 //! - `time`: dates and CF times to milliseconds since 1970
+//! - `street`: the wind through a city's streets, as a potential flow round its buildings' footprints
 //! - `module` (feature `module`): the entry point of the grid module, run by the decoding workers
 //!
 //! What every reader gives is the same: `Grid`s, their rows from north to south and their columns from west to east,
@@ -18,6 +19,7 @@ pub mod grib;
 #[cfg(feature = "module")]
 mod module;
 pub mod netcdf;
+pub mod street;
 pub mod time;
 
 /// A field on a grid of longitudes and latitudes: `width` × `height` values, row after row from north to south, each

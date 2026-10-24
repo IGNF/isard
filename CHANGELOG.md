@@ -23,6 +23,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   own (`isard_grid_bg.wasm`, the crate `isard-grid`, 58 KB gzipped, loaded with the first file; `gridWasmUrl`);
   `windFields` pairs their wind's components by time into a flow layer's `fields`. The example Wind reads the GFS's
   GRIB2 file.
+- The wind through a city's streets: `vectorTiles().streetWind({ wind, size, cell, height })`, particles at street
+  level round the style's buildings (hidden by those in front of them), the flow a potential flow round their
+  footprints computed in a worker by the grid module, `setWind` turning it at once (the flows of an east and a north
+  wind combined); `windAt(fields, time, lonLat)`, a model's wind at a place and time. The example Wind in the streets
+  (the GFS's wind around the Louvre at the hour of a clock), in TypeScript and React. A flow layer's particles are
+  born only where its field has a value.
 - `'osm-dark'`, OpenFreeMap's Dark style, and its `dark` and `fiord` styles in `OPENFREEMAP_STYLES`.
 - Labels over the ground: `addSymbols({ height })` (and `<Layer type="symbols" height>`), metres over the ground (the
   relief under them), on a building's floor or roof; placed and drawn there.

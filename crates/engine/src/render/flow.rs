@@ -135,9 +135,9 @@ const LIFE: (u32, u32) = (40, 160);
 const MAX_STEP: f64 = 0.1;
 /// Seconds of a step of the particles, a slot of their trails: the trails as long (in time) at any frame rate
 const SLOT_SECONDS: f64 = 1.0 / 60.0;
-/// Tries at a birth place in view before one anywhere in the view's bounds (on the globe, half of them are past its
-/// horizon)
-const BIRTH_TRIES: usize = 6;
+/// Tries at a birth place in view where the field has a value before one anywhere in the view's bounds (on the globe,
+/// half of them are past its horizon; in a city, a third in the buildings)
+const BIRTH_TRIES: usize = 8;
 
 /// A field of velocities on a grid of longitudes and latitudes: its points from west to east, rows from north to
 /// south, the corner points' longitudes and latitudes given (the grid's points at the bounds, not cells)
@@ -419,23 +419,21 @@ impl FlowLayer {
         (self.seed >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// A new life somewhere on screen in `bounds` (within the field), a while to live
+    /// A new life somewhere on screen in `bounds` where the field has a value (in a street, not in a building), a
+    /// while to live
     fn born(&mut self, bounds: [f64; 4], spawn: &Spawn) -> Particle {
         let [west, south, east, north] = bounds;
         // Even over the sphere: by the sine of the latitude
         let (s0, s1) = (south.to_radians().sin(), north.to_radians().sin());
-        let mut place = || {
+        let mut at = (west, south);
+
+        for _ in 0..BIRTH_TRIES {
             let lon = west + self.random() * (east - west);
 
-            (lon, (s0 + self.random() * (s1 - s0)).asin().to_degrees())
-        };
-        let mut at = place();
-
-        for _ in 1..BIRTH_TRIES {
-            if spawn.sees(at.0, at.1) {
+            at = (lon, (s0 + self.random() * (s1 - s0)).asin().to_degrees());
+            if spawn.sees(at.0, at.1) && self.field.at(at.0, at.1).is_some() {
                 break;
             }
-            at = place();
         }
 
         let life = LIFE.0 + (self.random() * f64::from(LIFE.1 - LIFE.0)) as u32;
@@ -586,7 +584,8 @@ impl Layer for FlowLayer {
             );
         }
 
-        let _depth = DepthState::over_ground(gl, frame.relief.is_some());
+        // Tested against the depth drawn (the relief, and the buildings in front of the particles of a street)
+        let _depth = DepthState::over_ground(gl, true);
         let [
             _,
             slots,

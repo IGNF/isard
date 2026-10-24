@@ -120,8 +120,8 @@ export class GeoMap {
   private readonly settings: Settings;
   /** @internal Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`) */
   readonly tessUrl: string;
-  /** Where the workers load the grid module from (`isard_grid_bg.wasm`) */
-  private readonly gridUrl: string;
+  /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
+  readonly gridUrl: string;
   /** The WebGL context is lost: nothing is drawn until it is restored */
   private lost = false;
   private gone = false;

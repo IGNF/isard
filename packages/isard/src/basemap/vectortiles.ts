@@ -11,15 +11,17 @@
 
 import { withHeaders } from '../engine/requests.ts';
 import { IGN_ATTRIBUTION } from '../geoplateforme.ts';
+import type { StreetFlows } from '../grid-module.ts';
 import type { ExtrusionLayer, ExtrusionOptions } from '../layers/extrusions.ts';
 import type { Feature, Size } from '../layers/features.ts';
+import type { FlowLayer, FlowOptions } from '../layers/flow.ts';
 import { type LoadedSprite, loadSprites, readPixels } from '../layers/icons.ts';
 import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
 import type { Anchor } from '../ui/overlay.ts';
-import { mercatorX, mercatorY } from '../util/geo.ts';
+import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
 import type { Camera } from '../wasm/isard.js';
@@ -494,6 +496,141 @@ export class VectorTiles {
     this.followView(update, held, update);
 
     return extrusions;
+  }
+
+  /**
+   * The wind through the streets around the view, as particles at street level (`height`, default 3 metres) between
+   * the style's buildings (`layers`, default its `building` and `bati_surf` layers): their footprints laid on a grid of
+   * `cell` metres (default 4) over a square of `size` metres (default 1200) around the view's center, the flow of the
+   * air round them a potential flow (it goes round the blocks and faster through the narrow streets; no wake behind
+   * them), computed in a worker by the grid module from street level (`minZoom`, default 15) and again when the view
+   * leaves the square's middle. `wind` is the wind far away (east and north, m/s, default a light breeze from the
+   * south-west); `setWind` changes it at once (the flow is linear in it: nothing computed again), from a model's hour
+   * (`windAt`) for instance; `computed` resolves once the first square's flow is there. The other options are the flow
+   * layer's (`addFlow`)
+   */
+  streetWind(
+    options: Omit<FlowOptions, 'field' | 'fields' | 'time'> & {
+      wind?: [u: number, v: number];
+      size?: number;
+      cell?: number;
+      iterations?: number;
+      layers?: (layer: StyleLayer) => boolean;
+      minZoom?: number;
+    } = {},
+  ): FlowLayer & { setWind(wind: [u: number, v: number]): void; computed: Promise<void> } {
+    const { size = 1200, cell = 4, iterations = 300, layers = isBuildings, minZoom = 15, ...flow } = options;
+    const renderer = this.renderer((l) => (l.type === 'fill' || l.type === 'fill-extrusion') && layers(l), []);
+    const [lon, lat] = this.map.getCamera().center;
+    // Nothing yet: a field of no value, where no particle is born
+    const empty = { width: 2, height: 2, u: [NaN, NaN, NaN, NaN], v: [NaN, NaN, NaN, NaN] };
+    const layer = this.map.addFlow({
+      height: 3,
+      ...flow,
+      field: { ...empty, bounds: [lon, lat, lon + 1e-4, lat + 1e-4] },
+    });
+    const state: {
+      wind: [number, number];
+      /** The square solved (Mercator: west, north, east, south), its grid, the flows of its basis */
+      square?: [number, number, number, number];
+      grid?: { width: number; height: number; bounds: [number, number, number, number] };
+      flows?: StreetFlows;
+      /** Bumped by each square asked for: only the last one's answer is taken */
+      asked: number;
+    } = { wind: options.wind ?? [3, 2], asked: 0 };
+    /** The flow of the wind far away: `u` times the flow towards the east plus `v` times the one towards the north */
+    const send = () => {
+      const { flows, grid, wind } = state;
+
+      if (!flows || !grid) return;
+
+      const [wu, wv] = wind;
+      const u = flows.eastU.map((e, i) => wu * e + wv * (flows.northU[i] ?? 0));
+      const v = flows.eastV.map((e, i) => wu * e + wv * (flows.northV[i] ?? 0));
+
+      layer.setField({ ...grid, u, v });
+    };
+    const held = new Map<string, AbortController>();
+    const first: { resolve?: () => void } = {};
+    const computed = new Promise<void>((resolve) => {
+      first.resolve = resolve;
+    });
+    const update = async () => {
+      if (this.destroyed) return;
+
+      const camera = this.map.getCamera();
+      const [x, y] = [mercatorX(camera.center[0]), mercatorY(camera.center[1])];
+      // Half the square in Mercator, at its latitude
+      const half = size / 2 / (40_075_016.686 * Math.cos((camera.center[1] * Math.PI) / 180));
+      const square = state.square;
+
+      // Off street level, or still in the square's middle: nothing to compute
+      if (camera.zoom < minZoom) return;
+      if (
+        square &&
+        Math.abs(x - (square[0] + square[2]) / 2) < half / 3 &&
+        Math.abs(y - (square[1] + square[3]) / 2) < half / 3
+      ) {
+        return;
+      }
+
+      const { key, maxzoom } = await renderer;
+      const bounds: [number, number, number, number] = [x - half, y - half, x + half, y + half];
+      const n = 2 ** maxzoom;
+      const tiles: number[] = [];
+
+      for (let ty = Math.floor(bounds[1] * n); ty <= Math.floor(bounds[3] * n); ty++) {
+        for (let tx = Math.floor(bounds[0] * n); tx <= Math.floor(bounds[2] * n); tx++) tiles.push(tx, ty);
+      }
+
+      const sides = Math.max(8, Math.round(size / cell));
+      const work: BasemapWork = {
+        type: 'street',
+        key,
+        module: this.map.gridUrl,
+        z: maxzoom,
+        tiles,
+        bounds,
+        width: sides,
+        height: sides,
+        iterations,
+      };
+      const asked = ++state.asked;
+
+      held.forEach((c) => {
+        c.abort();
+      });
+      held.clear();
+
+      const controller = new AbortController();
+
+      held.set('square', controller);
+      state.square = bounds;
+
+      const answer = await this.request(maxzoom, Math.floor(x * n), Math.floor(y * n), work, controller.signal);
+
+      if (asked !== state.asked || !('street' in answer)) return;
+      state.flows = answer.street;
+      state.grid = {
+        width: sides,
+        height: sides,
+        bounds: [longitude(bounds[0]), latitude(bounds[3]), longitude(bounds[2]), latitude(bounds[1])],
+      };
+      send();
+      first.resolve?.();
+    };
+
+    renderer.catch(() => undefined);
+    this.layers.push(layer);
+    this.followView(update, held, () => undefined);
+
+    return Object.assign(layer, {
+      computed,
+      setWind: (wind: [u: number, v: number]) => {
+        state.wind = wind;
+        send();
+      },
+    });
   }
 
   /**
