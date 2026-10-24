@@ -1,12 +1,13 @@
 //! GRIB2 (WMO FM 92 edition 2): the messages of a file, each with its fields (sections 4 to 7 may repeat over one
-//! grid), on a regular latitude/longitude grid (template 3.0), their values packed simply (5.0), in groups (5.2) or in
-//! groups of spatial differences of order 1 or 2 (5.3), with or without a bitmap (section 6)
+//! grid), on a regular latitude/longitude grid (template 3.0), their values packed simply (5.0), in groups (5.2), in
+//! groups of spatial differences of order 1 or 2 (5.3) or with CCSDS (5.42, `ccsds`), with or without a bitmap
+//! (section 6)
 //!
 //! Numbers are big-endian; signed ones have their sign in the top bit (not two's complement). A value is
 //! `(R + X × 2^E) / 10^D`, `X` the packed integer, `R` the reference value, `E` and `D` the binary and decimal scale
 //! factors.
 
-use crate::{Grid, time, west_east};
+use crate::{Grid, ccsds, time, west_east};
 
 /// Most points of a grid read (a global grid every 0.03°): a file asking for more is an error, not a huge allocation
 const MAX_POINTS: usize = 1 << 27;
@@ -54,6 +55,8 @@ struct Packing {
     /// 5.3: the order of the spatial differences and the octets of their first values
     order: u8,
     extra: u8,
+    /// 5.42: CCSDS's flags, samples a block and blocks between two reference samples
+    ccsds: Option<(u8, usize, usize)>,
 }
 
 /// The fields of the messages of a GRIB2 file
@@ -217,7 +220,7 @@ fn product_of(s: &[u8]) -> Result<Product, String> {
     })
 }
 
-/// Section 5's packing (templates 5.0, 5.2, 5.3)
+/// Section 5's packing (templates 5.0, 5.2, 5.3, 5.42)
 fn packing_of(s: &[u8]) -> Result<Packing, String> {
     let template = u16_at(s, 9)?;
     let mut p = Packing {
@@ -250,6 +253,12 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
                 p.extra = s[48];
             }
         }
+        42 => {
+            if s.len() < 25 {
+                return Err("section 5 too short".into());
+            }
+            p.ccsds = Some((s[21], usize::from(s[22]), usize::from(u16_at(s, 23)?)));
+        }
         40 | 41 => {
             return Err(format!(
                 "data template 5.{template} (JPEG 2000 or PNG packing, not read)"
@@ -266,6 +275,7 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
 fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Result<Vec<f32>, String> {
     let integers = match p.template {
         0 => simple(p, data)?,
+        42 => compressed(p, data)?,
         _ => groups(p, data)?,
     };
     let scale = 2f64.powi(p.binary);
@@ -303,6 +313,29 @@ fn simple(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
     (0..p.points)
         .map(|_| reader.read(p.bits).map(|x| Some(i64::from(x))))
         .collect()
+}
+
+/// 5.42: `points` integers of `bits` bits, CCSDS-compressed (none to decode for a constant field, 0 bits)
+fn compressed(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
+    let (flags, block, interval) = p.ccsds.ok_or("section 5 has no CCSDS parameters")?;
+
+    if p.bits == 0 {
+        return Ok(vec![Some(0); p.points]);
+    }
+
+    let options = ccsds::Options {
+        bits: p.bits,
+        block,
+        interval,
+        preprocess: flags & ccsds::PREPROCESS != 0,
+        restricted: flags & ccsds::RESTRICTED != 0,
+        pad: flags & ccsds::PAD_RSI != 0,
+    };
+
+    Ok(ccsds::decode(data, options, p.points)?
+        .into_iter()
+        .map(|x| Some(i64::from(x)))
+        .collect())
 }
 
 /// 5.2 and 5.3: the groups' references, widths and lengths, then their values (and for 5.3 the spatial differences
@@ -667,6 +700,47 @@ mod tests {
         assert_eq!(grids[9].time, Some(1_792_627_200_000.0 + 24.0 * 3_600_000.0));
         assert!((mean(&grids[9]) - 0.19888).abs() < 1e-4, "{}", mean(&grids[9]));
         assert!((grids[9].values[12345] - 0.308).abs() < 1e-3);
+    }
+
+    #[test]
+    fn ccsds_packing_is_read_as_ec_codes_reads_it() {
+        // Météo-France's AROME, 10 m wind at 18:00 UTC on 24 October 2026 over Brittany (81 × 61 points 0.025°
+        // apart), packed by ecCodes with CCSDS as the model packs it (12 bits, preprocessed, blocks of 32, 128 a
+        // reference), six points missing in its bitmap
+        let grids = read(include_bytes!("../tests/data/arome_ccsds.grib2")).unwrap();
+        let [u, v] = &grids[..] else {
+            panic!("{} grids", grids.len())
+        };
+        let near = |x: f32, y: f32| (x - y).abs() < 1e-4;
+        let mean = |g: &Grid| {
+            let valid: Vec<f64> = g
+                .values
+                .iter()
+                .filter(|x| x.is_finite())
+                .map(|&x| f64::from(x))
+                .collect();
+
+            (
+                valid.iter().sum::<f64>() / valid.len() as f64,
+                g.values.len() - valid.len(),
+            )
+        };
+
+        assert_eq!((u.name.as_str(), v.name.as_str()), ("UGRD", "VGRD"));
+        assert_eq!((u.width, u.height), (81, 61));
+        assert_eq!(u.time, Some(1_792_864_800_000.0));
+        // Rows from the north as in the file (scanning mode 0)
+        assert!(near(u.values[5], 15.84044) && near(u.values[100], 14.84044) && near(u.values[81 * 61 - 1], 9.54356));
+        assert!(u.values[0].is_nan() && u.values[30 * 81 + 40].is_nan());
+        assert!(near(v.values[5], 9.96261) && near(v.values[100], 10.65011) && near(v.values[81 * 61 - 1], 7.05636));
+
+        let ((mu, missing), (mv, _)) = (mean(u), mean(v));
+
+        assert_eq!(missing, 6);
+        assert!(
+            (mu - 9.219_525).abs() < 1e-5 && (mv - 6.961_392).abs() < 1e-5,
+            "{mu} {mv}"
+        );
     }
 
     #[test]

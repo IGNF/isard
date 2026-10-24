@@ -50,7 +50,7 @@ jobs:
           [ -d "seeds/$TARGET" ] && seeds="seeds/$TARGET"
           # The tile decoder also starts from the test tiles
           if [ "$TARGET" = decode ]; then seeds="$seeds ../crates/tiles3d/tests/data"; fi
-          # The grids from the test files (GRIB2 packed three ways, a CF NetCDF file)
+          # The grids from the test files (GRIB2 packed four ways, a CF NetCDF file)
           if [ "$TARGET" = grid ]; then seeds="$seeds ../crates/grid/tests/data"; fi
           # The target named: the cargo-fuzz binary installed is a musl build, whose own target it would take, and the
           # sanitizer refuses a statically linked libc

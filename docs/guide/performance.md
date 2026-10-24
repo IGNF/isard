@@ -29,7 +29,7 @@ Isard is built for maps where everything changes at every mouse move. What makes
   the map is idle: see [3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)). The other modules are loaded by the
   workers when first needed: the LAZ decoder of COPC point clouds (`isard_points_bg.wasm`, 43 KB) with the first COPC
   chunk, the tessellation of the vector tiles drawn as geometry (`isard_tess_bg.wasm`, 37 KB) with the first of them,
-  the grid module (`isard_grid_bg.wasm`, 66 KB) with the first GRIB2 or NetCDF file or the first streets' wind. The
+  the grid module (`isard_grid_bg.wasm`, 68 KB) with the first GRIB2 or NetCDF file or the first streets' wind. The
   modules are built without WebAssembly SIMD: measured on the streets' wind (300 sweeps over 300 × 300 cells), 219 ms
   without it and 215 with it, its sweeps depending on each other as the LAZ decoding and the triangulation do; the 2 %
   is not worth leaving out Safari before 16.4.

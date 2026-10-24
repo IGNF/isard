@@ -71,6 +71,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Flows',
     [
       ['Wind', 'wind'],
+      ['Wind over France', 'wind-france'],
       ['Wind in the streets', 'wind-streets'],
     ],
   ],

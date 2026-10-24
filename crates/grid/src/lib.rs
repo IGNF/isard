@@ -5,16 +5,19 @@
 //!   (5.0), in groups (5.2) or in groups of spatial differences (5.3, NOAA's GFS), with or without a bitmap
 //! - `netcdf`: classic NetCDF files (CDF-1, CDF-2, CDF-5), their variables over latitude and longitude read with the CF
 //!   conventions (scale, offset, fill values, times "since" a date)
+//! - `ccsds`: the CCSDS lossless decompression of GRIB2's data template 5.42 (libaec's algorithm)
 //! - `time`: dates and CF times to milliseconds since 1970
 //! - `street`: the wind through a city's streets, as a potential flow round its buildings' footprints
 //! - `module` (feature `module`): the entry point of the grid module, run by the decoding workers
 //!
 //! What every reader gives is the same: `Grid`s, their rows from north to south and their columns from west to east,
 //! whatever the file's order. Every size and offset read from a file is checked before it is used: a malformed file is
-//! an error, never a panic. JPEG 2000 and PNG packed GRIB2 and NetCDF-4 (HDF5) files are not read.
+//! an error, never a panic. JPEG 2000 and PNG packed GRIB2 and NetCDF-4 (HDF5) files are not read; CCSDS packed GRIB2
+//! (Météo-France's AROME, ECMWF's open data) is.
 
 #![forbid(unsafe_code)]
 
+pub mod ccsds;
 pub mod grib;
 #[cfg(feature = "module")]
 mod module;
