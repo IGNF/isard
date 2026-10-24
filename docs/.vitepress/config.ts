@@ -91,6 +91,13 @@ export default defineConfig({
   base,
   cleanUrls: true,
   lastUpdated: true,
+  // The examples' pages wide (their live map as wide as the page, a small margin round it), without the outline aside
+  transformPageData(page) {
+    if (/^examples\/(?!index)/.test(page.relativePath)) {
+      page.frontmatter.pageClass ??= 'example-page';
+      page.frontmatter.aside ??= false;
+    }
+  },
   head: [
     ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#2f6fd1' }],

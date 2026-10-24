@@ -44,6 +44,10 @@ const App = () => {
           speed: NOAA's GFS model, its run of 22 October 2026 at 00:00 UTC every 6 hours, read from its GRIB2 file. Turn
           the clock's hour hand, or let the day run; zoom in on a storm.
         </p>
+        <p className="note">
+          The particles show the wind of the hour on the clock, as smoke shows the air in a wind tunnel: they follow its
+          directions, sped up to be seen. The clock alone moves time on.
+        </p>
         <p>
           <button type="button" onClick={() => setPlaying((p) => !p)}>
             {playing ? '❚❚ Pause the wind' : '▶ Play the wind'}

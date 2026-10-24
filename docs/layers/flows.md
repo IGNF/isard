@@ -26,6 +26,11 @@ north to south, with the east (`u`) and north (`v`) components at each point (m/
 A last column one step short of 360° goes round the world, as a global model's grid does (GFS, ECMWF); a field of a
 region stops at its bounds.
 
+A field is one instant: the wind at an hour, a velocity at each point. The particles make it seen, as smoke shows the
+air in a wind tunnel: they follow its directions and its speeds, sped up and the same on screen at any zoom, but the
+time they move in is the screen's, not the model's (a parcel of air at 10 m/s goes 36 km in an hour). The model's time
+is `time` alone ([a model's hours](#a-model-s-hours)).
+
 The particles are born in the view, on screen (not behind the globe), as many as its area takes (`density`), at most
 `particles` (16384 by default): the screen is as dense at any zoom. Each step moves them by the field at their position
 (bilinear) at a speed on screen that does not depend on the zoom, and gives a new life to those too old, out of the
