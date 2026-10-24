@@ -77,6 +77,10 @@ const App = () => {
           The wind through the streets around the Louvre, round the buildings and faster through the narrow streets,
           from NOAA's GFS model at the hour of the clock: <output>{wind}</output>.
         </p>
+        <p className="note">
+          The particles show the wind of the hour on the clock, as smoke shows the air in a wind tunnel: they follow it,
+          sped up to be seen. The clock alone moves time on.
+        </p>
         <Clock hour={hour} label="22 October (UTC)" onChange={setHour} />
       </div>
     </>

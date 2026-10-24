@@ -1,10 +1,12 @@
 /**
  * Measures the frames of the heavy examples (`bun run build` first): each is opened in Chrome on the real network, left
  * to load, then dragged around for a few seconds; the frames drawn, the slowest ones, the main thread's long tasks and
- * the JS heap are printed for the drag. Not a test (the numbers depend on the machine and the network): a check to run
+ * the JS heap are printed for the drag, with the WebGL draw calls a frame; then the map is left alone a few seconds and
+ * the frames it drew counted (0 for a still map; the streets' wind is also zoomed out below street level, where its
+ * particles stop and the map should idle). Not a test (the numbers depend on the machine and the network): a check to run
  * before and after a change of the drawing or of the workers.
  *
- *   bun run perf                        the 3D vector examples, by day and by night, and the wind's particles
+ *   bun run perf                        the 3D vector examples, by day and by night, and the winds' particles
  *   bun run perf vector-3d globe        only these
  *   bun run perf --headed               in a window (the machine's GPU as a page has it)
  *
@@ -12,19 +14,21 @@
  */
 import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
-import puppeteer from 'puppeteer-core';
+import puppeteer, { type Page } from 'puppeteer-core';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
 const named = args.filter((a) => !a.startsWith('--'));
-const examples = named.length ? named : ['vector-3d', 'vector-night', 'react/vector-3d', 'wind'];
+const examples = named.length ? named : ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
 
 const WIDTH = 1280;
 const HEIGHT = 800;
 /** Left to load before the drag */
 const LOAD_MS = 8000;
 const DRAG_MS = 6000;
+/** Left alone after the drag, its frames drawn counted */
+const IDLE_MS = 3000;
 
 const missing = examples.filter((e) => !existsSync(join(root, 'examples/dist', e, 'main.js')));
 
@@ -55,10 +59,25 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },
 });
 
-/** What the page records: the times of its frames and its long tasks, from `start` */
+/** What the page records: the times of its frames, its long tasks and its WebGL draw calls (in all, and the frames
+ * that drew any), from `start` */
 const PROBE = `
-  window.__perf = { frames: [], long: [], start: Infinity };
-  const frame = (t) => { if (t >= window.__perf.start) window.__perf.frames.push(t); requestAnimationFrame(frame); };
+  window.__perf = { frames: [], long: [], draws: 0, drawn: 0, start: Infinity };
+  let calls = 0;
+  const gl = WebGL2RenderingContext.prototype;
+  ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'].forEach((name) => {
+    const draw = gl[name];
+    gl[name] = function (...a) { calls++; return draw.apply(this, a); };
+  });
+  const frame = (t) => {
+    if (t >= window.__perf.start) {
+      window.__perf.frames.push(t);
+      window.__perf.draws += calls;
+      if (calls > 0) window.__perf.drawn++;
+    }
+    calls = 0;
+    requestAnimationFrame(frame);
+  };
   requestAnimationFrame(frame);
   new PerformanceObserver((list) => list.getEntries().forEach((e) => {
     if (e.startTime >= window.__perf.start) window.__perf.long.push(e.duration);
@@ -68,11 +87,26 @@ const PROBE = `
 interface Measure {
   frames: number[];
   long: number[];
+  draws: number;
+  drawn: number;
   heap: number;
 }
 
 const isMeasure = (value: unknown): value is Measure =>
   typeof value === 'object' && value !== null && 'frames' in value && 'long' in value && 'heap' in value;
+
+const MEASURE =
+  '({ frames: window.__perf.frames, long: window.__perf.long, draws: window.__perf.draws, drawn: window.__perf.drawn, heap: performance.memory?.usedJSHeapSize ?? 0 })';
+
+/** The frames the map drew while left alone for `IDLE_MS` */
+const idleFrames = async (page: Page): Promise<number> => {
+  await page.evaluate('window.__perf.drawn = 0; window.__perf.start = performance.now()');
+  await new Promise((r) => setTimeout(r, IDLE_MS));
+
+  const measure: unknown = await page.evaluate(MEASURE);
+
+  return isMeasure(measure) ? measure.drawn : -1;
+};
 
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
 
@@ -98,10 +132,8 @@ for (const example of examples) {
   }
   await page.mouse.up();
 
-  const measure: unknown = await page.evaluate(
-    '({ frames: window.__perf.frames, long: window.__perf.long, heap: performance.memory?.usedJSHeapSize ?? 0 })',
-  );
-  const { frames, long, heap } = isMeasure(measure) ? measure : { frames: [], long: [], heap: 0 };
+  const measure: unknown = await page.evaluate(MEASURE);
+  const { frames, long, draws, heap } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0, heap: 0 };
   const gaps = frames
     .slice(1)
     .map((t, i) => t - (frames[i] ?? t))
@@ -115,7 +147,24 @@ for (const example of examples) {
     `max ${(gaps.at(-1) ?? 0).toFixed(0).padStart(4)} ms`,
     `long tasks ${String(long.length).padStart(3)} (${long.reduce((a, b) => a + b, 0).toFixed(0)} ms)`,
     `heap ${(heap / 1e6).toFixed(0)} MB`,
+    `draws/frame ${(draws / Math.max(frames.length, 1)).toFixed(0)}`,
   );
+
+  // Left alone: a still map draws nothing; a playing flow draws each frame, unless its particles are out of sight
+  const idle = await idleFrames(page);
+  let out = '';
+
+  if (example.endsWith('wind-streets')) {
+    // Below street level: the streets' wind has no square, its particles stop
+    await page.mouse.move(cx, cy);
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel({ deltaY: 400 });
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+    out = `, zoomed out ${await idleFrames(page)}`;
+  }
+  console.log(''.padEnd(20), `left alone ${IDLE_MS / 1000} s: frames drawn ${idle}${out}`);
   await page.close();
 }
 

@@ -14,7 +14,7 @@ import { IGN_ATTRIBUTION } from '../geoplateforme.ts';
 import type { StreetFlows } from '../grid-module.ts';
 import type { ExtrusionLayer, ExtrusionOptions } from '../layers/extrusions.ts';
 import type { Feature, Size } from '../layers/features.ts';
-import type { FlowLayer, FlowOptions } from '../layers/flow.ts';
+import type { FlowField, FlowLayer, FlowOptions } from '../layers/flow.ts';
 import { type LoadedSprite, loadSprites, readPixels, spriteSources } from '../layers/icons.ts';
 import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
@@ -538,37 +538,38 @@ export class VectorTiles {
   ): FlowLayer & { setWind(wind: [u: number, v: number]): void; computed: Promise<void> } {
     const { size = 1200, cell = 4, iterations = 300, layers = isBuildings, minZoom = 15, ...flow } = options;
     const renderer = this.renderer((l) => (l.type === 'fill' || l.type === 'fill-extrusion') && layers(l), []);
-    const [lon, lat] = this.map.getCamera().center;
-    // Nothing yet: a field of no value, where no particle is born
-    const empty = { width: 2, height: 2, u: [NaN, NaN, NaN, NaN], v: [NaN, NaN, NaN, NaN] };
-    const layer = this.map.addFlow({
-      height: 3,
-      ...flow,
-      field: { ...empty, bounds: [lon, lat, lon + 1e-4, lat + 1e-4] },
-    });
+    /** No square: a field of no value at the view's center, where no particle is born nor moves (the map idles) */
+    const empty = (): FlowField => {
+      const [lon, lat] = this.map.getCamera().center;
+
+      return {
+        width: 2,
+        height: 2,
+        u: [NaN, NaN, NaN, NaN],
+        v: [NaN, NaN, NaN, NaN],
+        bounds: [lon, lat, lon + 1e-4, lat + 1e-4],
+      };
+    };
+    const layer = this.map.addFlow({ height: 3, ...flow, field: empty() });
     const state: {
       wind: [number, number];
       /** The square solved (Mercator: west, north, east, south), its grid, the flows of its basis */
       square?: [number, number, number, number] | undefined;
       grid?: { width: number; height: number; bounds: [number, number, number, number] };
-      flows?: StreetFlows;
+      flows?: StreetFlows | undefined;
       /** Bumped by each square asked for: only the last one's answer is taken */
       asked: number;
       /** After a failure, the square asked for again in `wait` ms (doubled each time) */
       retry?: number;
       wait: number;
     } = { wind: options.wind ?? [3, 2], asked: 0, wait: 1000 };
-    /** The flow of the wind far away: `u` times the flow towards the east plus `v` times the one towards the north */
+    /** The flow of the wind far away: `u` times the flow towards the east plus `v` times the one towards the north,
+     * mixed by the engine (the two flows sent once a square, a new wind two numbers) */
     const send = () => {
       const { flows, grid, wind } = state;
 
       if (!flows || !grid) return;
-
-      const [wu, wv] = wind;
-      const u = flows.eastU.map((e, i) => wu * e + wv * (flows.northU[i] ?? 0));
-      const v = flows.eastV.map((e, i) => wu * e + wv * (flows.northV[i] ?? 0));
-
-      layer.setField({ ...grid, u, v });
+      layer.setBasis({ ...grid, u: flows.eastU, v: flows.eastV }, { ...grid, u: flows.northU, v: flows.northV }, wind);
     };
     const held = new Map<string, AbortController>();
     const first: { resolve?: () => void } = {};
@@ -584,8 +585,22 @@ export class VectorTiles {
       const half = size / 2 / (40_075_016.686 * Math.cos((camera.center[1] * Math.PI) / 180));
       const square = state.square;
 
-      // Off street level, or still in the square's middle: nothing to compute
-      if (camera.zoom < minZoom) return;
+      // Off street level: no square (its particles gone, asked for again back at street level)
+      if (camera.zoom < minZoom) {
+        if (state.square) {
+          state.asked++;
+          state.square = undefined;
+          state.flows = undefined;
+          held.forEach((c) => {
+            c.abort();
+          });
+          held.clear();
+          layer.setField(empty());
+        }
+
+        return;
+      }
+      // Still in the square's middle: nothing to compute
       if (
         square &&
         Math.abs(x - (square[0] + square[2]) / 2) < half / 3 &&
@@ -667,7 +682,7 @@ export class VectorTiles {
       computed,
       setWind: (wind: [u: number, v: number]) => {
         state.wind = wind;
-        send();
+        layer.setWeights(wind);
       },
     });
   }

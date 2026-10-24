@@ -76,6 +76,9 @@ export class FlowLayer extends Layer {
   /** The fields by time (one at time 0 for a single field), the time shown, the two sent to the engine */
   private fields: { time: number; field: FlowField }[];
   private time: number;
+  /** Or two fields mixed by weights of any value (the flows of a wind of 1 m/s towards the east and the north: a
+   * wind's `u` and `v` as weights), set by `streetWind` */
+  private basis: { east: FlowField; north: FlowField; weights: [number, number] } | undefined;
   private sent: [FlowField, FlowField | undefined] | undefined;
   private style: FlowStyle;
   private readonly particles: number;
@@ -130,11 +133,11 @@ export class FlowLayer extends Layer {
     else this.pause();
   }
 
-  /** Moves the particles by `seconds` of the page's time, at once (a still image after so many steps; paused) */
+  /** Moves the particles by `seconds` of the page's time, at once (a still image after so many steps; paused); the map
+   * drawn again only if they moved (none in view, or no field yet: the map stays idle) */
   step(seconds = 1 / 60): void {
     if (this.id < 0) return;
-    this.map.engine.stepFlow(this.id, seconds);
-    this.map.requestRender();
+    if (this.map.engine.stepFlow(this.id, seconds)) this.map.requestRender();
   }
 
   /** A new field (on another grid, the trails start again) */
@@ -145,6 +148,7 @@ export class FlowLayer extends Layer {
   /** New fields at their times (a model's hours), mixed at `time` (default the one shown) */
   setFields(fields: readonly TimedField[], time?: Date | number): void {
     this.fields = timed({ fields });
+    this.basis = undefined;
     if (time !== undefined) this.time = Number(time);
     this.sent = undefined;
     if (this.id >= 0) this.sendField(this.map.engine, this.id);
@@ -156,6 +160,22 @@ export class FlowLayer extends Layer {
   setTime(time: Date | number): void {
     this.time = Number(time);
     if (this.id >= 0) this.sendField(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /** @internal Two fields on one grid mixed by `weights` of any value: `weights[0]` times `east` plus `weights[1]`
+   * times `north` (the particles go on while the grid stays) */
+  setBasis(east: FlowField, north: FlowField, weights: [number, number]): void {
+    this.basis = { east, north, weights };
+    if (this.id >= 0) this.sendField(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /** @internal New weights of the basis: two numbers sent, nothing else */
+  setWeights(weights: [number, number]): void {
+    if (!this.basis) return;
+    this.basis.weights = weights;
+    if (this.id >= 0) this.map.engine.setFlowWeights(this.id, weights[0], weights[1]);
     this.map.requestRender();
   }
 
@@ -181,20 +201,40 @@ export class FlowLayer extends Layer {
     this.frame = requestAnimationFrame(tick);
   }
 
-  /** The two fields around the time and how far between them, the fields sent only when they change */
+  /** The two fields around the time and how far between them (or the basis and its weights), the fields sent only
+   * when they change: the next hour reached, it becomes the field on the engine, only the one after it sent */
   private sendField(engine: Engine, id: number): void {
+    const { basis } = this;
+
+    if (basis) {
+      this.sendPair(engine, id, basis.east, basis.north);
+      engine.setFlowWeights(id, basis.weights[0], basis.weights[1]);
+
+      return;
+    }
+
     const { fields, time } = this;
     const [a, b] = around(fields, time);
 
     if (!a) return;
-    if (this.sent?.[0] !== a.field || this.sent?.[1] !== b?.field) {
-      const { width, height, u, v, bounds } = a.field;
-
-      engine.setFlowField(id, width, height, Float32Array.from(u), Float32Array.from(v), Float64Array.from(bounds));
-      engine.setFlowNext(id, Float32Array.from(b?.field.u ?? []), Float32Array.from(b?.field.v ?? []));
-      this.sent = [a.field, b?.field];
-    }
+    this.sendPair(engine, id, a.field, b?.field);
     engine.setFlowBlend(id, b ? (time - a.time) / (b.time - a.time) : 0);
+  }
+
+  /** A field and the second one on the engine, each sent only if it changed */
+  private sendPair(engine: Engine, id: number, field: FlowField, next: FlowField | undefined): void {
+    const [was, wasNext] = this.sent ?? [];
+
+    if (was === field && wasNext === next) return;
+    if (wasNext === field) {
+      engine.promoteFlowNext(id);
+    } else {
+      const { width, height, u, v, bounds } = field;
+
+      engine.setFlowField(id, width, height, floats(u), floats(v), Float64Array.from(bounds));
+    }
+    engine.setFlowNext(id, floats(next?.u ?? []), floats(next?.v ?? []));
+    this.sent = [field, next];
   }
 
   private sendStyle(engine: Engine, id: number): void {
@@ -235,6 +275,10 @@ export class FlowLayer extends Layer {
     this.pause();
   }
 }
+
+/** Components as the engine takes them: a `Float32Array` as it is (copied once, into the engine), else converted */
+const floats = (a: Float32Array | readonly number[]): Float32Array =>
+  a instanceof Float32Array ? a : Float32Array.from(a);
 
 /** The fields around a time: the one before and the one after, or the first or last alone outside them */
 const around = <T extends { time: number }>(fields: readonly T[], time: number): [T | undefined, T | undefined] => {

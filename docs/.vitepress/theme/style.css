@@ -48,6 +48,18 @@
   max-width: 1200px;
 }
 
+/* An example's page: its live map as wide as the page beside the sidebar, a small margin round it; the text kept to a
+ * readable width */
+:root .example-page .VPDoc .container,
+:root .example-page .VPDoc .content,
+:root .example-page .VPDoc .content-container {
+  max-width: none;
+}
+.example-page .vp-doc > div > p,
+.example-page .vp-doc > div > ul {
+  max-width: 820px;
+}
+
 /* The home page's features: an icon in each card's own color (the hero's gradient and the brand's), the card lifted
  * and outlined in that color under the pointer */
 .VPHome .VPFeatures .item:nth-child(6n + 1) {
