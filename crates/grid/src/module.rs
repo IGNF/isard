@@ -1,0 +1,70 @@
+//! The grid module (`isard_grid_bg.wasm`): what the decoding workers run on a GRIB2 or NetCDF file, loaded with the
+//! first one. The grids go to JavaScript as their description (JSON) and their values (a typed array copied once).
+
+use crate::Grid;
+use wasm_bindgen::prelude::*;
+
+/// The grids of a file
+#[wasm_bindgen]
+pub struct GridSet(Vec<Grid>);
+
+#[wasm_bindgen]
+impl GridSet {
+    /// How many grids
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Grid `i`'s description: name, standard name, units, level, time, width, height, bounds (JSON)
+    #[must_use]
+    pub fn meta(&self, i: usize) -> String {
+        self.0.get(i).map_or_else(|| "null".into(), describe)
+    }
+
+    /// Grid `i`'s values, row after row from the north
+    #[must_use]
+    pub fn values(&self, i: usize) -> js_sys::Float32Array {
+        js_sys::Float32Array::from(self.0.get(i).map_or(&[][..], |g| &g.values[..]))
+    }
+}
+
+/// The grids of a GRIB2 or classic NetCDF file
+///
+/// # Errors
+///
+/// Throws (to JavaScript) when the file is of neither kind, malformed, or packed in a way not read
+#[wasm_bindgen(js_name = readGrids)]
+pub fn read_grids(bytes: &[u8]) -> Result<GridSet, JsValue> {
+    crate::read(bytes).map(GridSet).map_err(|e| JsValue::from_str(&e))
+}
+
+/// A grid's description as JSON (no values)
+fn describe(g: &Grid) -> String {
+    let text = |s: &str| {
+        format!(
+            "\"{}\"",
+            s.replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace(|c: char| c.is_control(), " ")
+        )
+    };
+    let optional = |s: Option<&String>| s.map_or_else(|| "null".into(), |s| text(s));
+    let number = |x: f64| if x.is_finite() { format!("{x}") } else { "null".into() };
+    let level = g.level.as_ref().map_or_else(
+        || "null".into(),
+        |(kind, value)| format!("{{\"kind\":{},\"value\":{}}}", text(kind), number(*value)),
+    );
+
+    format!(
+        "{{\"name\":{},\"standardName\":{},\"units\":{},\"level\":{},\"time\":{},\"width\":{},\"height\":{},\"bounds\":[{}]}}",
+        text(&g.name),
+        optional(g.standard_name.as_ref()),
+        optional(g.units.as_ref()),
+        level,
+        g.time.map_or_else(|| "null".into(), number),
+        g.width,
+        g.height,
+        g.bounds.iter().map(|&b| number(b)).collect::<Vec<_>>().join(","),
+    )
+}

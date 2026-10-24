@@ -63,6 +63,7 @@ export {
   IGN_PRESETS,
   type IgnPreset,
 } from './geoplateforme.ts';
+export { type Grid, windFields } from './grids.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './layers/extrusions.ts';
 export { ExtrusionLayer } from './layers/extrusions.ts';
 export type {

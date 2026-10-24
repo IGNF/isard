@@ -11,15 +11,16 @@ the two sides work together.
 | [`pointcloud`](pointcloud/) | `isard-pointcloud` | COPC point clouds: header, octree hierarchy, traversal, LAZ chunks | no |
 | [`engine`](engine/) | `isard` | the engine exported to JavaScript: the ground, the layers, the passes, picking | yes |
 | [`tess`](tess/) | `isard-tess` | the tessellation module run by the basemap workers | no |
+| [`grid`](grid/) | `isard-grid` | GRIB2 and NetCDF files read into grids (a model's wind), the grid module of the basemap workers | no |
 
 - `engine` → `geo`; with its `tiles3d` feature (on by default) → `tiles3d`, `pointcloud`
 - `tiles3d`, `pointcloud`, `tess` → `geo`
 
-Nothing depends on `engine`.
+`grid` depends on nothing of the others. Nothing depends on `engine`.
 
-## The four modules
+## The five modules
 
-`bun run build` (`scripts/build.ts`) compiles the crates to four WebAssembly modules, each loaded only when needed:
+`bun run build` (`scripts/build.ts`) compiles the crates to five WebAssembly modules, each loaded only when needed:
 
 | Module | Built from | Loaded |
 |---|---|---|
@@ -27,6 +28,7 @@ Nothing depends on `engine`.
 | `isard_bg.wasm` | `engine` with `tiles3d` | when a 3D Tiles layer, a model, a point cloud or panoramas are added |
 | `isard_points_bg.wasm` | `pointcloud` with `module` | by the decoding workers, with the first point cloud |
 | `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
+| `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads |
 
 Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 
@@ -41,7 +43,7 @@ Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 
 ## Rules the crates follow
 
-- What needs neither WebGL nor the browser goes into `geo`, `tiles3d` or `pointcloud`, without I/O: tested natively,
+- What needs neither WebGL nor the browser goes into `geo`, `tiles3d`, `pointcloud` or `grid`, without I/O: tested natively,
   fast to iterate on. `engine` keeps its WebGL and browser calls apart from its logic (`cfg(target_arch = "wasm32")`
   in `render::gl`), so that it is tested natively too.
 - Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,

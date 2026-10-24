@@ -62,6 +62,7 @@
     "./isard_core_bg.wasm": "./dist/isard_core_bg.wasm",
     "./isard_points_bg.wasm": "./dist/isard_points_bg.wasm",
     "./isard_tess_bg.wasm": "./dist/isard_tess_bg.wasm",
+    "./isard_grid_bg.wasm": "./dist/isard_grid_bg.wasm",
     "./package.json": "./package.json"
   },
   "files": [

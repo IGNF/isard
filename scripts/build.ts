@@ -20,6 +20,7 @@ const wasm = `${bindings}/isard_bg.wasm`;
 const coreWasm = `${bindings}/isard_core_bg.wasm`;
 const pointsWasm = `${bindings}/isard_points_bg.wasm`;
 const tessWasm = `${bindings}/isard_tess_bg.wasm`;
+const gridWasm = `${bindings}/isard_grid_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
 const locked = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(readFileSync(join(root, 'Cargo.lock'), 'utf8'))?.[1];
@@ -46,6 +47,10 @@ await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_points 
 // the first tile of geometry
 await $`cargo build -p isard-tess --target wasm32-unknown-unknown --release`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tess target/wasm32-unknown-unknown/release/isard_tess.wasm`;
+// The grid module: GRIB2 and NetCDF files read into grids (a model's wind) by the decoding workers, loaded with the first
+// one
+await $`cargo build -p isard-grid --target wasm32-unknown-unknown --release --features module`;
+await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_grid target/wasm32-unknown-unknown/release/isard_grid.wasm`;
 // Size and speed pass (binaryen, a dev dependency, run by Bun): about a third smaller, without the debug sections
 const features = [
   '--enable-bulk-memory',
@@ -56,7 +61,7 @@ const features = [
 const strip = ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 await Promise.all(
-  [wasm, coreWasm, pointsWasm, tessWasm].map(
+  [wasm, coreWasm, pointsWasm, tessWasm, gridWasm].map(
     (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
   ),
 );
@@ -106,6 +111,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
   copyFileSync(join(root, coreWasm), join(root, outdir, 'isard_core_bg.wasm'));
   copyFileSync(join(root, pointsWasm), join(root, outdir, 'isard_points_bg.wasm'));
   copyFileSync(join(root, tessWasm), join(root, outdir, 'isard_tess_bg.wasm'));
+  copyFileSync(join(root, gridWasm), join(root, outdir, 'isard_grid_bg.wasm'));
 };
 
 /** The package: its modules as they are (an application's bundler keeps what it uses), the engine's bindings, the
@@ -116,7 +122,7 @@ const buildPackage = async (): Promise<void> => {
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
   mkdirSync(join(dist, 'wasm'), { recursive: true });
-  ['isard', 'isard_core', 'isard_points', 'isard_tess'].forEach((name) => {
+  ['isard', 'isard_core', 'isard_points', 'isard_tess', 'isard_grid'].forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib

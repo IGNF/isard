@@ -15,7 +15,7 @@ through them. The [layout of the repository](./guide/develop#layout) lists the f
 
 ## The engines
 
-The core is built from four crates, three of them free of WebGL and I/O (tested natively):
+The core is built from six crates, five of them free of WebGL and I/O (tested natively):
 
 | Crate | What it does |
 |---|---|
@@ -24,14 +24,16 @@ The core is built from four crates, three of them free of WebGL and I/O (tested 
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine` | the engine exported to JavaScript: the ground (rasters over the relief), the layers (`render/`), the passes, picking, viewsheds, panoramas |
 | `crates/tess` | the tessellation module: `geo::mesh::vector_tiles` exported for the basemap workers |
+| `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
 
-It ships as four WebAssembly modules, loaded only when needed:
+It ships as five WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
 | `isard_core_bg.wasm` | ~272 KB | first, by every map: the engine without 3D Tiles |
 | `isard_bg.wasm` | ~446 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
+| `isard_grid_bg.wasm` | ~58 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads: its grids to the page |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
@@ -69,7 +71,8 @@ Two workers keep the heavy work off the main thread:
   their fills, lines and circles with the MapLibre style into images (Canvas 2D), or for `vectors()` cuts their fills,
   lines and buildings into geometry, styled per feature and made ready for the GPU by the tessellation module,
   scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
-  the relief's PNG tiles and draws the rasters reprojected from other grids (Lambert-93). Its entry answers the
+  the relief's PNG tiles, draws the rasters reprojected from other grids (Lambert-93) and reads a model's GRIB2 and
+  NetCDF files into grids with the grid module (`map.readGrids`). Its entry answers the
   page's messages; its jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
   the trees). On the page, `src/basemap/workerpool.ts` shares the workers among the vector tiles: a vector tile always
   goes to the same worker, which keeps it decoded.

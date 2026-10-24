@@ -1,0 +1,2 @@
+# Names written as they are in the docs, not as code: clippy's defaults and the formats read by the crates
+doc-valid-idents = ["NetCDF", ".."]
