@@ -13,7 +13,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   mixing the flows of an east and a north wind it holds (no field rebuilt and copied, 2 MB, at each call); a model's
   next hour, once reached, becomes the field on the engine, only the hour after it sent; the fields copied once into
   the engine, not three times. Below street level, the streets' wind has no particles.
-- `bun run perf`: the streets' wind, the WebGL draw calls a frame, and the frames a map left alone draws.
+- glTF models and trees: each instance's own matrix computed once for the instances, not at every frame; the matrices
+  of a view kept for the next pass or frame of the same view (the camera's and the sun's: computed once a frame each
+  rather than once a pass, and not at all while neither moves). The example Trees: 3.3 → 2.5 ms of main thread a
+  frame.
+- `bun run perf`: the streets' wind, the WebGL draw calls a frame, the main thread's time a frame, and the frames a map
+  left alone draws.
 
 ### Fixed
 

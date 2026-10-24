@@ -1,9 +1,9 @@
 /**
  * Measures the frames of the heavy examples (`bun run build` first): each is opened in Chrome on the real network, left
  * to load, then dragged around for a few seconds; the frames drawn, the slowest ones, the main thread's long tasks and
- * the JS heap are printed for the drag, with the WebGL draw calls a frame; then the map is left alone a few seconds and
- * the frames it drew counted (0 for a still map; the streets' wind is also zoomed out below street level, where its
- * particles stop and the map should idle). Not a test (the numbers depend on the machine and the network): a check to run
+ * the JS heap are printed for the drag, with the WebGL draw calls and the main thread's time a frame; then the map is
+ * left alone a few seconds and the frames it drew counted (0 for a still map; the streets' wind is also zoomed out below
+ * street level, where its particles stop and the map should idle). Not a test (the numbers depend on the machine and the network): a check to run
  * before and after a change of the drawing or of the workers.
  *
  *   bun run perf                        the 3D vector examples, by day and by night, and the winds' particles
@@ -116,6 +116,18 @@ for (const example of examples) {
   await page.evaluateOnNewDocument(PROBE);
   await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/`, { waitUntil: 'load' });
   await new Promise((r) => setTimeout(r, LOAD_MS));
+  // The main thread's busy time (tasks, scripts), from Chrome's own counters
+  const cdp = await page.createCDPSession();
+  const busy = async () => {
+    const { metrics } = await cdp.send('Performance.getMetrics');
+
+    return (metrics.find((m) => m.name === 'TaskDuration')?.value ?? 0) * 1000;
+  };
+
+  await cdp.send('Performance.enable');
+
+  const busyBefore = await busy();
+
   await page.evaluate('window.__perf.start = performance.now()');
 
   // A slow drag across the map and back: the tiles follow, the trees and labels too
@@ -132,6 +144,7 @@ for (const example of examples) {
   }
   await page.mouse.up();
 
+  const busyMs = (await busy()) - busyBefore;
   const measure: unknown = await page.evaluate(MEASURE);
   const { frames, long, draws, heap } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0, heap: 0 };
   const gaps = frames
@@ -148,6 +161,7 @@ for (const example of examples) {
     `long tasks ${String(long.length).padStart(3)} (${long.reduce((a, b) => a + b, 0).toFixed(0)} ms)`,
     `heap ${(heap / 1e6).toFixed(0)} MB`,
     `draws/frame ${(draws / Math.max(frames.length, 1)).toFixed(0)}`,
+    `main thread ${(busyMs / Math.max(frames.length, 1)).toFixed(1)} ms/frame`,
   );
 
   // Left alone: a still map draws nothing; a playing flow draws each frame, unless its particles are out of sight
