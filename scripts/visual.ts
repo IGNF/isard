@@ -93,7 +93,8 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * fixtures in the repository. Its fixtures and baseline are not committed. Valles Marineris likewise (~4 MB more of Mars
  * tiles): the relief of Mars is tested over Olympus Mons. The viewshed too while it is a prototype (the relief and the
  * BD TOPO buildings of Montmartre), and the examples of external data heavy to record: the panoramas (iTowns' sample
- * images), the swipes (two orthophotos, two photomeshes of Strasbourg), the Globe IGN (orthophotos, vector tiles, a WFS, the geocoding), the 3D Tiles features (Cesium's samples), the 3D panels.
+ * images), the swipes (two orthophotos, two photomeshes of Strasbourg), the Globe IGN (orthophotos, vector tiles, a WFS, the geocoding), the 3D Tiles features (Cesium's samples), the 3D panels, and the analyses of the
+ * IGN's relief (the rising water's terrain grid, 4 MB of floats; the profile's orthophotos and relief of the Alps).
  */
 const OPT_IN = new Set([
   'tiles3d',
@@ -106,6 +107,8 @@ const OPT_IN = new Set([
   'swipe',
   'tiles3d-features',
   'panels',
+  'flood',
+  'profile',
 ]);
 
 /**
