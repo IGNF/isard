@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wind over France · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Wind over France</h1>
+      <p>The wind 10 m above the ground over France, as particles it carries, colored by its speed: Météo-France's AROME model, its run of 24 October 2026 at 15:00 UTC every 3 hours, every 2.5 km, read from its GRIB2 file (CCSDS-packed). Turn the clock's hour hand between 15:00 and 21:00, or let the day run; zoom in on the Alps or the coasts.</p>
+      <p class="note">The particles show the wind of the hour on the clock, as smoke shows the air in a wind tunnel: they follow its directions, sped up to be seen. The clock alone moves time on.</p>
+      <p><button type="button" id="play"></button></p>
+      <div id="clock"></div>
+    </div>
+    <script type="module" src="../dist/wind-france/main.js"></script>
+  </body>
+</html>

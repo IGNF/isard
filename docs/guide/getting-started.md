@@ -26,7 +26,7 @@ The package is ES modules with their types (your bundler keeps what you use), th
 (`isard_core_bg.wasm`, 278 KB gzipped, and `isard_bg.wasm`, 452 KB with 3D Tiles and point clouds), the point cloud
 module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud), the tessellation
 module (`isard_tess_bg.wasm`, 37 KB, loaded with the first vector tile drawn as geometry), the grid module
-(`isard_grid_bg.wasm`, 66 KB, GRIB2 and NetCDF files, loaded with the first file `map.readGrids` reads or the first streets' wind) and two workers:
+(`isard_grid_bg.wasm`, 68 KB, GRIB2 and NetCDF files, loaded with the first file `map.readGrids` reads or the first streets' wind) and two workers:
 `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It needs WebGL2, and runs in every
 current browser.
 

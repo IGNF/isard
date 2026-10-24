@@ -57,7 +57,8 @@ corners, values from north to south and west to east), in a worker, with the gri
 loaded with the first file):
 
 - GRIB2 on a regular latitude/longitude grid, its values packed simply, in groups or in groups of spatial differences
-  (NOAA's GFS packs them so), with or without a bitmap;
+  (NOAA's GFS packs them so), or with CCSDS (Météo-France's AROME and ECMWF's open data pack them so), with or without
+  a bitmap;
 - classic NetCDF (NetCDF-3) with the CF conventions: scale, offset, fill values, times "since" a date, one grid for each
   time and level.
 
@@ -97,5 +98,6 @@ place and a time, between two of its hours their mix. `computed` resolves once t
 A field can also come from an image (`flowFieldFromImage`, `flowFieldsFromImage` for several one under the other): the
 east component in red, the north one in green, each scaled to its range, as wind maps often ship them.
 
-The [Wind](../examples/wind) example reads NOAA's GFS from its GRIB2 file; [Wind in the
+The [Wind](../examples/wind) example reads NOAA's GFS from its GRIB2 file, [Wind over France](../examples/wind-france)
+Météo-France's AROME from its own (CCSDS-packed); [Wind in the
 streets](../examples/wind-streets) blows it through the streets around the Louvre at the hour of a clock.

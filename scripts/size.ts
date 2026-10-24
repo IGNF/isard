@@ -55,8 +55,9 @@ const BUDGETS = {
   'isard_tess_bg.wasm': 37,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
-  // 59 until the wind of a city's streets (the buildings laid on a grid, the potential flow round them), about 7 KB
-  'isard_grid_bg.wasm': 66,
+  // 59 until the wind of a city's streets (the buildings laid on a grid, the potential flow round them), about 7 KB;
+  // 66 until GRIB2's CCSDS packing (AROME's, ECMWF's open data: the CCSDS 121.0-B decoder), about 2.4 KB
+  'isard_grid_bg.wasm': 69,
   /** The package's modules (dist/*.js but the workers), all together */
   // 61 until the equirectangular grid (the Moon), about 2 KB; 64 until the OpenFreeMap basemaps, the Terrarium decoding
   // of the worldwide relief, the credits by source, the glyphs of a style and the Géoplateforme helpers, about 5.5 KB;

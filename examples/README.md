@@ -60,6 +60,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | Example | Shows |
 |---|---|
 | [Wind](wind/main.ts) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
+| [Wind over France](wind-france/main.ts) | Météo-France's AROME every 2.5 km (its GRIB2 file, CCSDS-packed), a clock through its hours |
 | [Wind in the streets](wind-streets/main.ts) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
 
 ## Analysis and comparison
