@@ -3,7 +3,7 @@
 Every notable change of `isard` (published as `@ign-junn/isard` up to 0.1.1). The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
-## [Unreleased]
+## [1.5.0] - 2026-10-24
 
 ### Added
 
@@ -11,6 +11,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   terrain model, read as a grid and drawn by a ground shader, the floods of 2016 and 1910, the area under water and the
   depth under the cursor) and Elevation profile (the relief along a line from Chamonix to the Aiguille du Midi, its
   ends dragged, its chart linked to the map).
+- The option types of `VectorTiles`' layers exported (`VectorExtrusionOptions`, `StreetWindOptions`, `StreetWindLayer`,
+  `TreesOptions`, `VectorsOptions`, `LabelsOptions`, `LoadedStyle`). The wind examples say what the particles show;
+  the examples' pages of the documentation take the page's width.
 
 ### Changed
 
@@ -26,6 +29,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   frame.
 - `bun run perf`: the streets' wind, the WebGL draw calls a frame, the main thread's time a frame, and the frames a map
   left alone draws.
+- The code split by concern for its readers: the engine's `engine.rs` (its camera, settings and frame loop in
+  `engine/`) and `render/gl.rs` (in `gl/`), the vector tiles' `vectortiles.ts` (a file per layer in `vectortiles/`,
+  their tile requests in one class, `TileRequests`).
 
 ### Fixed
 
