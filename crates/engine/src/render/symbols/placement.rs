@@ -241,9 +241,11 @@ fn place_curved(
         points[k] - points[k - 1]
     };
     let reversed = ahead.x < 0.0;
+    let overlap = label.flags & flag::TEXT_ALLOW_OVERLAP != 0;
     let mut previous: Option<f64> = None;
     let mut placed = Vec::with_capacity(label.glyphs.len());
 
+    // Each glyph tested as soon as it is placed: most candidates collide, and give up at their first glyph that does
     for &(index, rect) in &label.glyphs {
         let middle = f64::from(rect[0] + rect[2] / 2.0) * scale;
         let (p, line) = point_along(points, &along, if reversed { start - middle } else { start + middle })?;
@@ -257,19 +259,22 @@ fn place_curved(
             return None;
         }
         previous = Some(angle);
-        placed.push((index, p, angle, rect));
+
+        let r = label_box(
+            p,
+            [-rect[2] / 2.0, rect[1], rect[2] / 2.0, rect[1] + rect[3]],
+            scale,
+            angle,
+        );
+
+        if !overlap && grid.collides(&r) {
+            return None;
+        }
+        placed.push((index, p, angle, r));
     }
 
-    let rects: Vec<collision::Rect> = placed
-        .iter()
-        .map(|&(_, p, angle, r)| label_box(p, [-r[2] / 2.0, r[1], r[2] / 2.0, r[1] + r[3]], scale, angle))
-        .collect();
-
-    if label.flags & flag::TEXT_ALLOW_OVERLAP == 0 && rects.iter().any(|r| grid.collides(r)) {
-        return None;
-    }
     if label.flags & flag::TEXT_IGNORE_PLACEMENT == 0 {
-        for r in rects {
+        for &(_, _, _, r) in &placed {
             grid.insert(r);
             boxes.push(r);
         }
