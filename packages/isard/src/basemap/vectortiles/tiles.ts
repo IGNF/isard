@@ -44,9 +44,18 @@ export const tileTriples = (list: Uint32Array): TileTriple[] =>
 export const nearPriority = (index: number, near: Priority = 'auto', far: Priority = 'low'): Priority =>
   index < NEAR_TILES ? near : far;
 
+/** A tile's column at level `z` brought back into the world (the columns past the antimeridian are those of its other
+ * side) */
+export const wrapColumn = (x: number, z: number): number => {
+  const n = 2 ** z;
+
+  return ((x % n) + n) % n;
+};
+
 /**
  * The tiles of level `z` in view, within a window around the center (a tilted view's bounds reach far), the
- * `maxTiles` nearest to the center first
+ * `maxTiles` nearest to the center first. Across the antimeridian, the window's columns go on round the world (the
+ * view's bounds, which stop at ±180°, no longer limit them)
  */
 export const tilesAround = (map: GeoMap, camera: Camera, z: number, maxTiles: number): [x: number, y: number][] => {
   const n = 2 ** z;
@@ -55,7 +64,9 @@ export const tilesAround = (map: GeoMap, camera: Camera, z: number, maxTiles: nu
   const ty = (lat: number) => Math.floor(mercatorY(lat) * n);
   const [cx, cy] = [mercatorX(camera.center[0]) * n, mercatorY(camera.center[1]) * n];
   const reach = Math.ceil(Math.sqrt(maxTiles)) + 2;
-  const [x0, x1] = [Math.max(0, tx(west), Math.floor(cx) - reach), Math.min(n - 1, tx(east), Math.floor(cx) + reach)];
+  const [left, right] = [Math.floor(cx) - reach, Math.floor(cx) + reach];
+  const across = left < 0 || right > n - 1;
+  const [x0, x1] = across ? [left, right] : [Math.max(left, tx(west)), Math.min(right, tx(east))];
   const [y0, y1] = [Math.max(0, ty(north), Math.floor(cy) - reach), Math.min(n - 1, ty(south), Math.floor(cy) + reach)];
   const wanted = Array.from({ length: Math.max(0, y1 - y0 + 1) }, (_, j) => y0 + j).flatMap((y) =>
     Array.from({ length: Math.max(0, x1 - x0 + 1) }, (_, i): [number, number] => [x0 + i, y]),
@@ -63,5 +74,18 @@ export const tilesAround = (map: GeoMap, camera: Camera, z: number, maxTiles: nu
 
   wanted.sort((a, b) => Math.hypot(a[0] + 0.5 - cx, a[1] + 0.5 - cy) - Math.hypot(b[0] + 0.5 - cx, b[1] + 0.5 - cy));
 
-  return wanted.slice(0, maxTiles);
+  // Each tile once (at a low level, the window can go round the whole world)
+  const seen = new Set<string>();
+
+  return wanted
+    .map(([x, y]): [number, number] => [wrapColumn(x, z), y])
+    .filter(([x, y]) => {
+      const k = `${x}/${y}`;
+
+      if (seen.has(k)) return false;
+      seen.add(k);
+
+      return true;
+    })
+    .slice(0, maxTiles);
 };

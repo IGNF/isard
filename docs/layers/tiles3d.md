@@ -65,8 +65,10 @@ under its center (its lowest surface around it, the street rather than a roof): 
 The decoders come from gstatic.com and jsDelivr by default: `decoders` to self-host them.
 
 ::: warning Content Security Policy
-The Draco and Basis modules are Emscripten scripts that the decoding worker fetches and evaluates (module workers
-have no `importScripts`): with a CSP, the worker needs `script-src 'unsafe-eval'` and `connect-src` to their folder.
+The Draco and Basis modules are Emscripten scripts that the decoding worker fetches and imports as modules from
+`blob:` URLs (module workers have no `importScripts`): with a CSP, Draco needs `blob:` in the worker's `script-src` and
+`connect-src` to its folder (`'unsafe-eval'` only where `blob:` is refused). The Basis transcoder (KTX2 textures) needs
+`'unsafe-eval'` as well: its own bindings build functions from strings.
 Self-hosting them is the way to depend on no third party at run time:
 
 ```ts

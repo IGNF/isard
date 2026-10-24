@@ -208,7 +208,11 @@ export class Panoramas {
     if (!pano || !attitude) return;
 
     const shown = ++this.shown;
+    // The images of the panorama shown before: no longer downloaded nor decoded
+    const controller = new AbortController();
 
+    this.loading?.abort();
+    this.loading = controller;
     this.current = pano;
 
     const rotation = panoramaRotation(attitude, pano.lonLat[0], this.lambert93);
@@ -223,25 +227,38 @@ export class Panoramas {
       backgroundDistance,
       opacity,
     );
-    await Promise.all(
+    const images = Promise.all(
       this.cameras.map(async (camera, k) => {
         const src = url.replaceAll('{cameraId}', String(camera.id)).replaceAll('{panoId}', String(pano.id));
-        const response = await fetch(src, withHeaders(src));
+        const response = await fetch(src, withHeaders(src, { signal: controller.signal }));
 
         if (!response.ok) throw new Error(`isard: panorama image ${src}: ${response.status}`);
 
-        const image = await createImageBitmap(await response.blob(), { premultiplyAlpha: 'none' });
+        const blob = await response.blob();
+
+        if (controller.signal.aborted) return;
+
+        const image = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
 
         // Another panorama shown since: this image is not its
         if (shown === this.shown) this.host.setPanoramaImage(k, image);
         image.close();
       }),
     );
+
+    // Another panorama shown, or this one hidden, meanwhile: not a failure
+    await images.catch((error: unknown) => {
+      if (!controller.signal.aborted) throw error;
+    });
   }
+
+  /** The downloads of the panorama shown, aborted by the next one shown or by `hide` */
+  private loading: AbortController | undefined;
 
   /** Hides the panorama shown */
   hide(): void {
     this.shown++;
+    this.loading?.abort();
     this.current = undefined;
     this.host.clearPanorama();
   }
@@ -263,14 +280,14 @@ export class Panoramas {
       (lonLat) => {
         const target = lonLat && this.nearest(lonLat);
 
-        if (target && target !== this.current) void this.go(target.index);
+        if (target && target !== this.current) this.go(target.index).catch(report);
       },
       (e) => {
         const step = { z: 1, Z: 1, PageUp: 1, s: -1, S: -1, PageDown: -1 }[e.key];
 
         if (!step || !this.current) return;
         e.preventDefault();
-        void this.go((this.current.index + step + this.list.length) % this.list.length);
+        this.go((this.current.index + step + this.list.length) % this.list.length).catch(report);
       },
       (e) => {
         // One step per notch, the next ones once it is shown
@@ -280,9 +297,11 @@ export class Panoramas {
 
         if (target) {
           this.moving = true;
-          void this.go(target.index).finally(() => {
-            this.moving = false;
-          });
+          this.go(target.index)
+            .catch(report)
+            .finally(() => {
+              this.moving = false;
+            });
         }
       },
     );
@@ -400,4 +419,9 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
     cameras,
     lambert93,
   );
+};
+
+/** A step of the walk that failed (an image not found): told, the walk going on */
+const report = (error: unknown): void => {
+  console.warn('isard: panorama', error);
 };

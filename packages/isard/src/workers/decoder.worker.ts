@@ -7,6 +7,7 @@
 import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../engine/decoders.ts';
 import type { WorkerReply, WorkerRequest } from '../engine/protocol.ts';
 import { setHeaderRules, withHeaders } from '../engine/requests.ts';
+import { readAtMost } from '../util/read.ts';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard.js';
 import init, { decodeTile, dracoRequests } from '../wasm/isard.js';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';
@@ -179,14 +180,19 @@ const fetchRange = async (
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     if (response.status !== 206) {
-      const length = Number(response.headers.get('Content-Length'));
+      // The whole file: taken only if it is no bigger than the range asked for (a small file), its length told or,
+      // without one, read no further than that; a bigger one means the server ignores ranges (each node would read
+      // the whole file)
+      const told = response.headers.get('Content-Length');
+      const tooBig = told !== null && !(Number(told) <= size);
+      const whole = tooBig ? undefined : await readAtMost(response, size);
 
-      if (!(length <= size)) {
-        await response.body?.cancel();
+      if (!whole) {
+        if (tooBig) await response.body?.cancel();
         throw new Error('the server ignores range requests (HTTP 206 expected)');
       }
 
-      return new Uint8Array(await response.arrayBuffer()).subarray(offset, offset + size);
+      return whole.subarray(offset, offset + size);
     }
 
     return new Uint8Array(await response.arrayBuffer());
