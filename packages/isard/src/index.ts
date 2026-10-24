@@ -32,6 +32,12 @@ export type {
   Style,
   StyleLayer,
 } from './basemap/vectorstyle.ts';
+export type { VectorExtrusionOptions } from './basemap/vectortiles/extrusions.ts';
+export type { LabelsOptions } from './basemap/vectortiles/labels.ts';
+export type { StreetWindLayer, StreetWindOptions } from './basemap/vectortiles/street-wind.ts';
+export type { LoadedStyle } from './basemap/vectortiles/style.ts';
+export type { TreesOptions } from './basemap/vectortiles/trees.ts';
+export type { VectorsOptions } from './basemap/vectortiles/vectors.ts';
 export type { VectorTilesOptions } from './basemap/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './basemap/vectortiles.ts';
 export { parseWmtsGrid, wmtsGrid } from './basemap/wmts.ts';

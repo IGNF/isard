@@ -1,0 +1,229 @@
+/**
+ * The vector layer of a vector basemap (`VectorTiles.vectors`): its fills, lines and buildings cut by the workers
+ * into geometry the engine draws, the tiles following the view, and how its style layers are read for the engine.
+ */
+
+import type { Layer } from '../../layers/layers.ts';
+import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
+import type { BasemapWork, Priority } from '../../workers/basemap.worker.ts';
+import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../vectorstyle.ts';
+import type { Renderer, VectorTilesContext } from './context.ts';
+import { TileRequests } from './requests.ts';
+import { nearPriority, parseTileKey, type TileTriple, tileKey, tileTriples } from './tiles.ts';
+
+/** The deepest level `vectors()` cuts its tiles at: past the source's deepest level, its tiles cut again into deeper
+ * ones (overzoom, as MapLibre does) down to level 18, their filters and styles those of their level, smaller tiles
+ * drawn in a closer view; past it, the tiles of that level stretched */
+const OVERZOOM_LEVEL = 18;
+
+/** The deepest level of the tiles of `vectors()` over a source whose deepest is `maxzoom` */
+const deepestLevel = (maxzoom: number): number => Math.max(maxzoom, OVERZOOM_LEVEL);
+
+/**
+ * A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the
+ * canvas's `setLineDash`; past four, the first four), zeros for a solid line
+ */
+export const dashes = (value: Json | undefined, zoom: number): [number, number, number, number] => {
+  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const list = Array.isArray(v) ? v.map(Number).filter((d) => Number.isFinite(d) && d >= 0) : [];
+  const even = list.length % 2 === 1 ? [...list, ...list] : list;
+  const [a = 0, b = 0, c = 0, d = 0] = even.length >= 2 && even.some((x) => x > 0) ? even : [];
+
+  return [a, b, c, d];
+};
+
+/** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
+ * not its casing, a railway, a path or a tunnel */
+const isStreet = (layer: StyleLayer): boolean =>
+  /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|routier/i.test(layer.id) &&
+  !/casing|outline|rail|path|track|ferry|tunnel|pier|area|pattern|label/i.test(layer.id);
+
+/** A `line-cap` as the engine draws it, at the camera's zoom (MapLibre's default: butt) */
+const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'square' => {
+  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+
+  return v === 'round' || v === 'square' ? v : 'butt';
+};
+
+/** The options of `VectorTiles.vectors` */
+export interface VectorsOptions {
+  layers?: (layer: StyleLayer) => boolean;
+  streets?: (layer: StyleLayer) => boolean;
+  before?: Layer;
+}
+
+export const vectors = (context: VectorTilesContext, options: VectorsOptions = {}): VectorLayer => {
+  const { map } = context;
+  const { layers = () => true, streets = isStreet, before } = options;
+  const vector = map.addVectorLayer(before);
+  const state: {
+    renderer: Promise<Renderer>;
+    /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */
+    own?: StyleLayer[];
+    /** Bumped by each update: only the last one drops the tiles out of its view */
+    update: number;
+    /** Bumped by each restyle: a tile cut under an older style is restyled once it is there */
+    style: number;
+  } = { renderer: context.renderer((l) => vectorKind(l) !== undefined && layers(l), []), update: 0, style: 0 };
+
+  state.renderer.catch(() => undefined);
+  context.layers.push(vector);
+
+  const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
+    const zoom = map.getCamera().zoom;
+
+    return list.map((l) => ({
+      id: l.id,
+      sourceLayer: l['source-layer'],
+      kind: vectorKind(l) ?? 'fill',
+      minZoom: l.minzoom ?? 0,
+      maxZoom: l.maxzoom ?? 24,
+      visible: l.layout?.visibility !== 'none',
+      opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
+      cap: lineCap(l.layout?.['line-cap'], zoom),
+      lit: l.type === 'line' && streets(l),
+      dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
+    }));
+  };
+
+  /** The tiles held or asked for, by `z/x/y` */
+  const requests = new TileRequests();
+  /** A tile's geometry, or its styles alone, asked of the worker of its tile of the source's level (which keeps the
+   * decoded tile its deeper tiles are cut from) */
+  const ask = (
+    { key, maxzoom }: { key: string; maxzoom: number },
+    [z, x, y]: TileTriple,
+    styles: boolean,
+    priority: Priority,
+    signal?: AbortSignal,
+  ) => {
+    const d = Math.max(0, z - maxzoom);
+    const work: BasemapWork = { type: 'vectors', key, z, x, y, deepest: deepestLevel(maxzoom), priority };
+
+    // The geometry made ready for the GPU in the workers, with the prisms the relief needs
+    return context.request(
+      z - d,
+      Math.floor(x / 2 ** d),
+      Math.floor(y / 2 ** d),
+      styles ? { ...work, styles } : { ...work, prism: map.hasRelief },
+      signal,
+    );
+  };
+
+  // The workers tessellate the tiles (the main thread only uploads them), once they know the module
+  context.broadcast({ type: 'tess', url: map.tessUrl });
+  /** Asks the workers again for the styles of a tile held, under the current style; the tile's geometry stays as it
+   * is */
+  const restyleTile = async (renderer: { key: string; maxzoom: number }, k: string) => {
+    const r = await ask(renderer, parseTileKey(k), true, 'auto').catch(() => undefined);
+
+    if (r && 'styles' in r) vector.setTileStyles(k, r.styles);
+  };
+  const update = async () => {
+    if (context.destroyed()) return;
+
+    const generation = ++state.update;
+    const { key, maxzoom, layers: list } = await state.renderer;
+
+    vector.setSublayers(sublayers(state.own ?? list));
+
+    const wanted = tileTriples(map.engine.vectorTilesInView(0, deepestLevel(maxzoom)));
+    const keys = new Set(wanted.map((t) => tileKey(...t)));
+    const loads = wanted.flatMap((t, index) => {
+      const k = tileKey(...t);
+
+      if (requests.has(k)) return [];
+
+      const style = state.style;
+
+      return [
+        requests.ask(
+          k,
+          (signal) => ask({ key, maxzoom }, t, false, nearPriority(index, 'high', 'auto'), signal),
+          async (r) => {
+            if (!('vectors' in r)) return;
+            vector.setTile(k, r.vectors);
+            // Cut under a style changed since: its styles asked for again
+            if (style !== state.style) await restyleTile(await state.renderer, k);
+          },
+        ),
+      ];
+    });
+    // Out of view: those still asked for go at once, those drawn once their replacements are there (no hole). The
+    // drawn ones are those the engine shows, held or not (a recut forgets what it held, not what is drawn)
+    const drop = (drawn: boolean) => {
+      const shown = new Set(vector.tileKeys);
+      const known = new Set([...requests.keys(), ...(drawn ? shown : [])]);
+
+      known.forEach((k) => {
+        if (keys.has(k) || shown.has(k) !== drawn) return;
+        requests.drop(k);
+        vector.removeTile(k);
+      });
+    };
+
+    drop(false);
+    await Promise.all(loads);
+    // A later update (the view moved again meanwhile) drops for its own view: these keys are no longer the view
+    if (!context.destroyed() && generation === state.update) drop(true);
+  };
+  const refresh = () => {
+    update().catch(() => undefined);
+  };
+  /** The style layers changed: the workers' copy, then the styles of the tiles held */
+  const restyle = async (list: StyleLayer[]) => {
+    state.own = list;
+    state.style++;
+    state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, list, key));
+
+    const renderer = await state.renderer;
+
+    vector.setSublayers(sublayers(list));
+    await Promise.all(vector.tileKeys.map((k) => restyleTile(renderer, k)));
+  };
+
+  vector.restyle = (id, group, name, value) => {
+    state.renderer
+      .then(({ layers: list }) => {
+        const next = (state.own ?? list).map((l) =>
+          l.id === id ? { ...l, [group]: { ...l[group], [name]: value } } : l,
+        );
+
+        // Visibility and dashes are the engine's: the tiles stay as they are
+        if ((group === 'layout' && name === 'visibility') || name === 'line-dasharray') {
+          state.own = next;
+          vector.setSublayers(sublayers(next));
+
+          return undefined;
+        }
+        // An outline added or taken away: a feature more or less in each tile, cut again
+        if (name === 'fill-outline-color' || name === 'fill-antialias') {
+          state.own = next;
+          state.style++;
+          state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, next, key));
+          vector.setSublayers(sublayers(next));
+          vector.recut?.();
+
+          return undefined;
+        }
+
+        return restyle(next);
+      })
+      .catch(() => undefined);
+  };
+  vector.recut = () => {
+    requests.abortAll();
+    refresh();
+  };
+  vector.styled = state.renderer.then(({ layers: list }) => {
+    if (!context.destroyed()) vector.setSublayers(sublayers(state.own ?? list));
+  });
+  // Reported by the style's `ready`
+  vector.styled.catch(() => undefined);
+
+  // While the camera moves, the tiles follow it (as the labels do: a long drag or flight does not leave the view of
+  // its start drawn)
+  context.followView(update, requests, update);
+
+  return vector;
+};
