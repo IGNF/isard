@@ -80,7 +80,8 @@ export class MapWorkers {
   private readonly remoteHeights: RemoteHeights = (url, encoding, floor, tile, signal) =>
     this.decodingPool()?.heights(url, encoding, floor, tile, signal, this.owner);
 
-  /** A GRIB2 or NetCDF file read into grids by the grid module (`module`), in a worker (in the page without them) */
+  /** A GRIB2 or NetCDF file read into grids by the grid module (`module`), in a worker (in the page without them, or if
+   * the worker fails) */
   async readGrids(
     source: string | URL | ArrayBuffer | Uint8Array,
     module: string,
@@ -99,17 +100,19 @@ export class MapWorkers {
 
       return response.arrayBuffer();
     };
+    const inPage = async () => decodeGrids(new Uint8Array(bytes ?? (await fetchFile(absolute ?? ''))), module);
     const read = async () => {
-      if (pool) {
-        return pool.grids(
-          absolute ? { url: absolute } : { bytes: bytes ?? new ArrayBuffer(0) },
-          module,
-          signal,
-          this.owner,
-        );
-      }
+      if (!pool) return inPage();
 
-      return decodeGrids(new Uint8Array(bytes ?? (await fetchFile(absolute ?? ''))), module);
+      return pool
+        .grids(absolute ? { url: absolute } : { bytes: bytes ?? new ArrayBuffer(0) }, module, signal, this.owner)
+        .catch((error: unknown) => {
+          // A worker's failure (the module not fetched, a worker of an older build): read again in the page, unless
+          // cancelled or its bytes handed over
+          if (signal?.aborted || bytes?.byteLength === 0) throw error;
+
+          return inPage();
+        });
     };
     const { grids, values } = await read();
 

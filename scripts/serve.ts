@@ -21,7 +21,10 @@ const server = Bun.serve({
     const rest = path.slice(prefix.length) || '/';
     const file = Bun.file(join(folder, rest.endsWith('/') ? `${rest}index.html` : rest));
 
-    return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
+    // Checked again each time: a worker or a module of the last build, never one the browser kept from an older one
+    return (await file.exists())
+      ? new Response(file, { headers: { 'Cache-Control': 'no-cache' } })
+      : new Response('Not found', { status: 404 });
   },
 });
 console.log(`demo: ${server.url}, examples: ${server.url}examples/`);

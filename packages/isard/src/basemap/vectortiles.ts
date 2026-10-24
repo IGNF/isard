@@ -532,12 +532,15 @@ export class VectorTiles {
     const state: {
       wind: [number, number];
       /** The square solved (Mercator: west, north, east, south), its grid, the flows of its basis */
-      square?: [number, number, number, number];
+      square?: [number, number, number, number] | undefined;
       grid?: { width: number; height: number; bounds: [number, number, number, number] };
       flows?: StreetFlows;
       /** Bumped by each square asked for: only the last one's answer is taken */
       asked: number;
-    } = { wind: options.wind ?? [3, 2], asked: 0 };
+      /** After a failure, the square asked for again in `wait` ms (doubled each time) */
+      retry?: number;
+      wait: number;
+    } = { wind: options.wind ?? [3, 2], asked: 0, wait: 1000 };
     /** The flow of the wind far away: `u` times the flow towards the east plus `v` times the one towards the north */
     const send = () => {
       const { flows, grid, wind } = state;
@@ -607,9 +610,25 @@ export class VectorTiles {
       held.set('square', controller);
       state.square = bounds;
 
-      const answer = await this.request(maxzoom, Math.floor(x * n), Math.floor(y * n), work, controller.signal);
+      const answer = await this.request(maxzoom, Math.floor(x * n), Math.floor(y * n), work, controller.signal).catch(
+        (error: unknown) => ({ error }),
+      );
 
-      if (asked !== state.asked || !('street' in answer)) return;
+      if (asked !== state.asked || controller.signal.aborted) return;
+      // Failed (a tile or the grid module not fetched, a worker of an older build): the square asked for again later,
+      // a while after each failure
+      if (!('street' in answer)) {
+        console.warn("isard: the streets' wind not computed, tried again", 'error' in answer ? answer.error : answer);
+        state.square = undefined;
+        clearTimeout(state.retry);
+        state.retry = window.setTimeout(() => {
+          update().catch(() => undefined);
+        }, state.wait);
+        state.wait = Math.min(state.wait * 2, 30_000);
+
+        return;
+      }
+      state.wait = 1000;
       state.flows = answer.street;
       state.grid = {
         width: sides,
@@ -623,6 +642,9 @@ export class VectorTiles {
     renderer.catch(() => undefined);
     this.layers.push(layer);
     this.followView(update, held, () => undefined);
+    this.cleanup.push(() => {
+      clearTimeout(state.retry);
+    });
 
     return Object.assign(layer, {
       computed,
