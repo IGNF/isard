@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- Flows lighter: the map is drawn again only when the field carried particles (none in view: the map idles, where a
+  playing layer kept it drawing every frame); only the trails of the particles that move are drawn (about 6,000 of
+  the 16,384 on a laptop's screen, fewer on a phone); `setWind` of the streets' wind sends two numbers, the engine
+  mixing the flows of an east and a north wind it holds (no field rebuilt and copied, 2 MB, at each call); a model's
+  next hour, once reached, becomes the field on the engine, only the hour after it sent; the fields copied once into
+  the engine, not three times. Below street level, the streets' wind has no particles.
+- `bun run perf`: the streets' wind, the WebGL draw calls a frame, and the frames a map left alone draws.
+
 ### Fixed
 
 - `lambert93Grid` exported by `isard` itself too, as the API reference says of the `isard/geoplateforme` helpers.

@@ -33,8 +33,10 @@ field or out of the view. The engine steps them in fixed steps of a 60th of a se
 so that the trails are as long in time at any frame rate; their last positions are kept on the GPU and drawn as
 segments in 3D, so that they stay where they are as the camera moves.
 
-A layer that plays asks for a frame at every animation frame (the map is then never idle; `pause` it to stop). On a
-laptop, 16384 particles with trails of 24 positions keep 60 frames a second.
+A layer that plays steps its particles at every animation frame, and has the map drawn again only when the field
+carried some of them: with none in view (a field of a region panned away, the streets' wind below street level), the
+map idles. Only the trails of the particles that moved are drawn, not all of `particles`. On a laptop, 16384 particles
+with trails of 24 positions keep 60 frames a second.
 
 ## A model's hours
 
@@ -80,10 +82,11 @@ streets.setWind(windAt(fields, Date.UTC(2026, 9, 22, 12), map.getCamera().center
 faster through the narrow streets, slowed in front of a wall, still in a closed courtyard. There is no wake behind the
 buildings, nor eddies: a potential flow has none, it shows where the air can go rather than a simulation's gusts. It is
 computed in a worker by the grid module (some 300 sweeps over 300 × 300 cells, a fraction of a second), from street
-level (`minZoom`, 15) and again when the view leaves the square's middle.
+level (`minZoom`, 15) and again when the view leaves the square's middle; below street level, the particles go.
 
 The flow is linear in the wind far away: the flows of a wind towards the east and of one towards the north make any
-other one, so `setWind` turns or strengthens it at once, nothing computed again. `windAt` gives a model's wind at a
+other one, so `setWind` turns or strengthens it at once, nothing computed again: the two flows are on the engine,
+a new wind is two numbers it mixes them by. `windAt` gives a model's wind at a
 place and a time, between two of its hours their mix. `computed` resolves once the first square's flow is there.
 
 A field can also come from an image (`flowFieldFromImage`, `flowFieldsFromImage` for several one under the other): the

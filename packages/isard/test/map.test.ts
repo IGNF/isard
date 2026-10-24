@@ -1293,12 +1293,15 @@ describe('flow layers', () => {
     wind.setTime(2_700_000);
     expect(engine.args('setFlowField').length).toBe(sent);
     expect(engine.last('setFlowBlend')?.[1]).toBe(0.75);
-    // Between the next two, then past the last: its field alone
+    // Between the next two: the next hour already on the engine becomes its field, only the one after it sent
     wind.setTime(new Date(5_400_000));
-    expect(first(engine.last('setFlowField'))).toBe(2);
+    expect(engine.args('setFlowField').length).toBe(sent);
+    expect(engine.args('promoteFlowNext').length).toBe(1);
+    expect(first(engine.last('setFlowNext'), 1)).toBe(3);
     expect(engine.last('setFlowBlend')?.[1]).toBe(0.5);
+    // Past the last: its field alone
     wind.setTime(9_000_000);
-    expect(first(engine.last('setFlowField'))).toBe(3);
+    expect(engine.args('promoteFlowNext').length).toBe(2);
     expect(length(engine.last('setFlowNext'))).toBe(0);
     expect(engine.last('setFlowBlend')?.[1]).toBe(0);
     wind.remove();

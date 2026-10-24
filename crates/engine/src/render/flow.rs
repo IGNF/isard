@@ -27,6 +27,8 @@ uniform int u_slots;
 uniform int u_head;
 uniform int u_filled;
 uniform int u_rows;
+// The particles drawn: those that moved in any slot of the ring (the others' slots are all empty)
+uniform int u_drawn;
 // Width of a trail (device pixels), height over the ground (metres), opacity
 uniform float u_width;
 uniform float u_height;
@@ -63,10 +65,9 @@ vec4 ramp(float speed) {
 void hide() { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
 
 void main() {
-  int particles = u_rows * TABLE_WIDTH;
-  int particle = gl_InstanceID % particles;
+  int particle = gl_InstanceID % u_drawn;
   // The segment's age: 0 the oldest
-  int j = gl_InstanceID / particles;
+  int j = gl_InstanceID / u_drawn;
   if (j < u_slots - u_filled) { hide(); return; }
   int a = (u_head + 1 + j) % u_slots;
   int b = (a + 1) % u_slots;
@@ -108,12 +109,13 @@ void main() {
   color = vec4(v_color.rgb, a);
 }";
 
-const UNIFORMS: [&str; 11] = [
+const UNIFORMS: [&str; 12] = [
     "u_history",
     "u_slots",
     "u_head",
     "u_filled",
     "u_rows",
+    "u_drawn",
     "u_width",
     "u_height",
     "u_opacity",
@@ -152,14 +154,16 @@ struct Field {
     v: Vec<f32>,
     /// Round the world: the column after the east one is the west one again
     wraps: bool,
-    /// The field it goes towards (the model's next hour, on the same grid) and how far, 0 to 1
+    /// A second field on the same grid (the model's next hour, or the flow of a wind towards the north) and the
+    /// weights of the two: the velocity is `weights[0]` times this field's plus `weights[1]` times the second's
+    /// (between two hours, 1 - blend and blend)
     next: Option<(Vec<f32>, Vec<f32>)>,
-    blend: f64,
+    weights: [f64; 2],
 }
 
 impl Field {
     /// The field of `width` × `height` points over `bounds`, or None if the arrays do not hold them
-    fn new(width: usize, height: usize, u: &[f32], v: &[f32], bounds: &[f64]) -> Option<Self> {
+    fn new(width: usize, height: usize, mut u: Vec<f32>, mut v: Vec<f32>, bounds: &[f64]) -> Option<Self> {
         let [west, south, east, north] = *bounds else {
             return None;
         };
@@ -172,15 +176,18 @@ impl Field {
         // A last column one step short of a whole turn: round the world
         let step = (east - west) / (width - 1) as f64;
 
+        u.truncate(n);
+        v.truncate(n);
+
         Some(Self {
             width,
             height,
             bounds: [west, south, east, north],
-            u: u[..n].to_vec(),
-            v: v[..n].to_vec(),
+            u,
+            v,
             wraps: (east - west + step - 360.0).abs() < step * 0.5,
             next: None,
-            blend: 0.0,
+            weights: [1.0, 0.0],
         })
     }
 
@@ -235,10 +242,15 @@ impl Field {
         };
         let (mut u, mut v) = (sample(&self.u), sample(&self.v));
 
-        // Towards the next field, as far as the blend says
-        if let Some((u2, v2)) = self.next.as_ref().filter(|_| self.blend > 0.0) {
-            u += (sample(u2) - u) * self.blend;
-            v += (sample(v2) - v) * self.blend;
+        // With the second field, as much of each as their weights say (the second not read at no weight)
+        if let Some((u2, v2)) = self.next.as_ref() {
+            let [a, b] = self.weights;
+
+            (u, v) = (u * a, v * a);
+            if b != 0.0 {
+                u += sample(u2) * b;
+                v += sample(v2) * b;
+            }
         }
 
         (u.is_finite() && v.is_finite()).then_some((u, v))
@@ -300,6 +312,8 @@ pub struct FlowLayer {
     particles: Vec<Particle>,
     /// Slots of the ring, the newest, how many are written
     slots: usize,
+    /// The particles moving in each slot of the ring: the trails drawn are those of the most
+    moving: Vec<usize>,
     head: usize,
     filled: usize,
     history: glow::Texture,
@@ -307,7 +321,7 @@ pub struct FlowLayer {
     staging: Vec<f32>,
     origin: DVec2,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 11],
+    uniforms: [Option<glow::UniformLocation>; 12],
     vao: glow::VertexArray,
     buffer: glow::Buffer,
     drape: Drape,
@@ -341,6 +355,7 @@ impl FlowLayer {
             field: Field::default(),
             particles: vec![Particle::default(); particles],
             slots,
+            moving: vec![0; slots],
             head: 0,
             filled: 0,
             history,
@@ -366,14 +381,22 @@ impl FlowLayer {
     }
 
     /// A new field (`width` × `height` points over `bounds`, west, south, east, north); the trails start again
-    pub fn set_field(&mut self, gl: &glow::Context, width: usize, height: usize, u: &[f32], v: &[f32], bounds: &[f64]) {
+    pub fn set_field(
+        &mut self,
+        gl: &glow::Context,
+        width: usize,
+        height: usize,
+        u: Vec<f32>,
+        v: Vec<f32>,
+        bounds: &[f64],
+    ) {
         let field = Field::new(width, height, u, v, bounds).unwrap_or_default();
 
         // On the same grid (the model's next hour), the particles go on; on another one they start again
         if field.width > 0 && field.same_grid(&self.field) {
             self.field = Field {
                 next: self.field.next.take(),
-                blend: self.field.blend,
+                weights: self.field.weights,
                 ..field
             };
 
@@ -382,6 +405,7 @@ impl FlowLayer {
         self.field = field;
         self.particles.fill(Particle::default());
         self.filled = 0;
+        self.moving.fill(0);
 
         let [west, south, east, north] = self.field.bounds;
         let (a, b) = (
@@ -398,16 +422,38 @@ impl FlowLayer {
         self.drape = Drape::new();
     }
 
-    /// The field the layer's goes towards, on its grid (east and north components; empty or of another size: none)
-    pub fn set_next(&mut self, u: &[f32], v: &[f32]) {
+    /// The second field, on the layer's grid (east and north components; empty or of another size: none)
+    pub fn set_next(&mut self, mut u: Vec<f32>, mut v: Vec<f32>) {
         let n = self.field.width * self.field.height;
 
-        self.field.next = (n > 0 && u.len() >= n && v.len() >= n).then(|| (u[..n].to_vec(), v[..n].to_vec()));
+        self.field.next = (n > 0 && u.len() >= n && v.len() >= n).then(|| {
+            u.truncate(n);
+            v.truncate(n);
+
+            (u, v)
+        });
     }
 
-    /// How far towards the next field, 0 to 1
+    /// The second field becomes the field (the model's next hour reached), none after it; the particles go on
+    pub fn promote_next(&mut self) {
+        if let Some((u, v)) = self.field.next.take() {
+            self.field.u = u;
+            self.field.v = v;
+        }
+        self.field.weights = [1.0, 0.0];
+    }
+
+    /// How far towards the second field, 0 to 1 (between two of the model's hours)
     pub fn set_blend(&mut self, blend: f64) {
-        self.field.blend = if blend.is_finite() { blend.clamp(0.0, 1.0) } else { 0.0 };
+        let blend = if blend.is_finite() { blend.clamp(0.0, 1.0) } else { 0.0 };
+
+        self.field.weights = [1.0 - blend, blend];
+    }
+
+    /// The weights of the field and the second one, any numbers (a wind of `a` towards the east and `b` towards the
+    /// north from the flows of a wind of 1 m/s each way)
+    pub fn set_weights(&mut self, a: f64, b: f64) {
+        self.field.weights = [a, b].map(|w| if w.is_finite() { w } else { 0.0 });
     }
 
     /// A random number in [0, 1)
@@ -447,19 +493,24 @@ impl FlowLayer {
     }
 
     /// Moves the particles by `seconds` of the page's time: a step and a slot of their trails for each `SLOT_SECONDS`
-    /// gone by (the rest kept for the next time)
-    pub fn step(&mut self, gl: &glow::Context, seconds: f64, spawn: &Spawn) {
+    /// gone by (the rest kept for the next time); whether they moved (none with no field or none in view: nothing to
+    /// draw again)
+    pub fn step(&mut self, gl: &glow::Context, seconds: f64, spawn: &Spawn) -> bool {
+        let mut moved = false;
+
         self.pending += seconds.clamp(0.0, MAX_STEP);
         while self.pending >= SLOT_SECONDS - 1e-9 {
             self.pending -= SLOT_SECONDS;
-            self.advance(gl, spawn);
+            moved |= self.advance(gl, spawn);
         }
+
+        moved
     }
 
-    /// One step of the particles (`SLOT_SECONDS`), their new slot uploaded
-    fn advance(&mut self, gl: &glow::Context, spawn: &Spawn) {
+    /// One step of the particles (`SLOT_SECONDS`), their new slot uploaded; whether the field carried any
+    fn advance(&mut self, gl: &glow::Context, spawn: &Spawn) -> bool {
         if self.field.width == 0 {
-            return;
+            return false;
         }
 
         let dt = SLOT_SECONDS;
@@ -473,7 +524,7 @@ impl FlowLayer {
         };
 
         if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
-            return;
+            return false;
         }
 
         // Metres moved a second for each m/s: `speed` pixels a second at 10 m/s, whatever the zoom
@@ -491,6 +542,10 @@ impl FlowLayer {
             .iter_mut()
             .for_each(|t| t[3] = 0.0);
         self.particles[active..].fill(Particle::default());
+
+        // Those carried by the field this step (none: a field with no value in view, nothing to draw again)
+        let mut carried = 0;
+
         for i in 0..active {
             let mut p = self.particles[i];
             let moved = (p.life > 0 && p.age < p.life && inside(&p))
@@ -505,6 +560,7 @@ impl FlowLayer {
                     p.lon = (p.lon + 180.0).rem_euclid(360.0) - 180.0;
                 }
                 p.age += 1;
+                carried += 1;
 
                 (true, u.hypot(v))
             } else {
@@ -527,6 +583,7 @@ impl FlowLayer {
 
         self.head = (self.head + 1) % self.slots;
         self.filled = (self.filled + 1).min(self.slots);
+        self.moving[self.head] = active;
 
         let rows = self.particles.len() / TABLE_WIDTH;
 
@@ -545,6 +602,8 @@ impl FlowLayer {
                 glow::PixelUnpackData::Slice(Some(gl::bytes(&self.staging))),
             );
         }
+
+        carried > 0
     }
 
     /// The look of the trails: speeds (m/s) and their colors (RGBA 0-1, four each), up to 8; width (CSS pixels),
@@ -567,7 +626,10 @@ impl FlowLayer {
 
 impl Layer for FlowLayer {
     fn draw(&mut self, frame: &Frame) -> bool {
-        if self.filled < 2 || self.style.opacity <= 0.0 {
+        // The trails of the particles that moved in any slot of the ring: the others have none
+        let drawn = self.moving.iter().copied().max().unwrap_or(0);
+
+        if self.filled < 2 || self.style.opacity <= 0.0 || drawn == 0 {
             return false;
         }
 
@@ -592,6 +654,7 @@ impl Layer for FlowLayer {
             head,
             filled,
             rows,
+            drawn_at,
             width,
             height,
             opacity,
@@ -614,6 +677,7 @@ impl Layer for FlowLayer {
             gl.uniform_1_i32(head.as_ref(), self.head as i32);
             gl.uniform_1_i32(filled.as_ref(), self.filled as i32);
             gl.uniform_1_i32(rows.as_ref(), (self.particles.len() / TABLE_WIDTH) as i32);
+            gl.uniform_1_i32(drawn_at.as_ref(), drawn as i32);
             gl.uniform_1_f32(width.as_ref(), self.style.width * frame.pixel_ratio as f32);
             gl.uniform_1_f32(height.as_ref(), self.style.height);
             gl.uniform_1_f32(opacity.as_ref(), self.style.opacity);
@@ -624,12 +688,7 @@ impl Layer for FlowLayer {
             gl.bind_texture(glow::TEXTURE_2D, Some(self.history));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_vertex_array(Some(self.vao));
-            gl.draw_arrays_instanced(
-                glow::TRIANGLE_STRIP,
-                0,
-                4,
-                (self.particles.len() * (self.slots - 1)) as i32,
-            );
+            gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (drawn * (self.slots - 1)) as i32);
             gl.bind_vertex_array(None);
         }
 
@@ -665,16 +724,16 @@ impl Engine {
     /// east and north components (m/s, row after row from the north; not a number: none there). On the grid of the
     /// field before, the particles go on (its next field and blend kept); on another one, they start again
     #[wasm_bindgen(js_name = setFlowField)]
-    pub fn set_flow_field(&mut self, id: u32, width: usize, height: usize, u: &[f32], v: &[f32], bounds: &[f64]) {
+    pub fn set_flow_field(&mut self, id: u32, width: usize, height: usize, u: Vec<f32>, v: Vec<f32>, bounds: &[f64]) {
         if let Some((layer, gl)) = self.layer_mut::<FlowLayer>(id) {
             layer.set_field(gl, width, height, u, v, bounds);
         }
     }
 
-    /// The field a flow layer's goes towards, on its grid (the model's next hour: east and north components, row after
-    /// row; empty: none), mixed in by `setFlowBlend`
+    /// A flow layer's second field, on its grid (the model's next hour, or the flow of a wind towards the north: east
+    /// and north components, row after row; empty: none), mixed in by `setFlowBlend` or `setFlowWeights`
     #[wasm_bindgen(js_name = setFlowNext)]
-    pub fn set_flow_next(&mut self, id: u32, u: &[f32], v: &[f32]) {
+    pub fn set_flow_next(&mut self, id: u32, u: Vec<f32>, v: Vec<f32>) {
         if let Some((layer, _)) = self.layer_mut::<FlowLayer>(id) {
             layer.set_next(u, v);
         }
@@ -685,6 +744,24 @@ impl Engine {
     pub fn set_flow_blend(&mut self, id: u32, blend: f64) {
         if let Some((layer, _)) = self.layer_mut::<FlowLayer>(id) {
             layer.set_blend(blend);
+        }
+    }
+
+    /// A flow layer's velocity as `a` times its field plus `b` times its second one (a wind of `a` m/s towards the east
+    /// and `b` towards the north, from the flows of 1 m/s each way): nothing sent again but two numbers
+    #[wasm_bindgen(js_name = setFlowWeights)]
+    pub fn set_flow_weights(&mut self, id: u32, a: f64, b: f64) {
+        if let Some((layer, _)) = self.layer_mut::<FlowLayer>(id) {
+            layer.set_weights(a, b);
+        }
+    }
+
+    /// A flow layer's second field becomes its field (the model's next hour reached): only the hour after it is then
+    /// sent (`setFlowNext`)
+    #[wasm_bindgen(js_name = promoteFlowNext)]
+    pub fn promote_flow_next(&mut self, id: u32) {
+        if let Some((layer, _)) = self.layer_mut::<FlowLayer>(id) {
+            layer.promote_next();
         }
     }
 
@@ -712,9 +789,10 @@ impl Engine {
         }
     }
 
-    /// Moves a flow layer's particles by `seconds` of the page's time (one animation frame), in the current view
+    /// Moves a flow layer's particles by `seconds` of the page's time (one animation frame), in the current view;
+    /// whether they moved (none in view, or no field: the map need not be drawn again)
     #[wasm_bindgen(js_name = stepFlow)]
-    pub fn step_flow(&mut self, id: u32, seconds: f64) {
+    pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
         let bounds = self.bounds();
         let metres_per_pixel = self.metres_per_pixel();
         let spawn = Spawn {
@@ -726,9 +804,8 @@ impl Engine {
             center_x: self.center_x(),
         };
 
-        if let Some((layer, gl)) = self.layer_mut::<FlowLayer>(id) {
-            layer.step(gl, seconds, &spawn);
-        }
+        self.layer_mut::<FlowLayer>(id)
+            .is_some_and(|(layer, gl)| layer.step(gl, seconds, &spawn))
     }
 }
 
@@ -741,7 +818,7 @@ mod tests {
         // 4 × 3 points round the world (0°, 90°, 180°, 270°), from 60° N to 60° S: u = the column, v = the row
         let u: Vec<f32> = (0..12).map(|i| (i % 4) as f32).collect();
         let v: Vec<f32> = (0..12).map(|i| (i / 4) as f32).collect();
-        let field = Field::new(4, 3, &u, &v, &[0.0, -60.0, 270.0, 60.0]).unwrap();
+        let field = Field::new(4, 3, u, v, &[0.0, -60.0, 270.0, 60.0]).unwrap();
 
         assert!(field.wraps);
         assert_eq!(field.at(45.0, 60.0), Some((0.5, 0.0)));
@@ -753,7 +830,14 @@ mod tests {
         assert_eq!(field.at(0.0, 70.0), None);
 
         // A field of a region: none outside, not a number is none
-        let mut region = Field::new(2, 2, &[1.0, 1.0, 1.0, f32::NAN], &[0.0; 4], &[2.0, 48.0, 3.0, 49.0]).unwrap();
+        let mut region = Field::new(
+            2,
+            2,
+            vec![1.0, 1.0, 1.0, f32::NAN],
+            vec![0.0; 4],
+            &[2.0, 48.0, 3.0, 49.0],
+        )
+        .unwrap();
 
         assert!(!region.wraps);
         assert_eq!(region.at(2.0, 49.0), Some((1.0, 0.0)));
@@ -763,10 +847,13 @@ mod tests {
         assert_eq!(region.at(2.9, 48.1), Some((1.0, 0.0)));
         // Halfway to a next field
         region.next = Some((vec![3.0; 4], vec![2.0; 4]));
-        region.blend = 0.5;
+        region.weights = [0.5, 0.5];
         assert_eq!(region.at(2.0, 49.0), Some((2.0, 1.0)));
+        // Any weights: 2 times the first plus 3 times the second (a wind from the flows of two of 1 m/s)
+        region.weights = [2.0, 3.0];
+        assert_eq!(region.at(2.0, 49.0), Some((11.0, 6.0)));
         // Arrays too short or bounds upside down: no field
-        assert!(Field::new(3, 3, &[0.0; 8], &[0.0; 9], &[0.0, 0.0, 1.0, 1.0]).is_none());
-        assert!(Field::new(2, 2, &[0.0; 4], &[0.0; 4], &[1.0, 0.0, 0.0, 1.0]).is_none());
+        assert!(Field::new(3, 3, vec![0.0; 8], vec![0.0; 9], &[0.0, 0.0, 1.0, 1.0]).is_none());
+        assert!(Field::new(2, 2, vec![0.0; 4], vec![0.0; 4], &[1.0, 0.0, 0.0, 1.0]).is_none());
     }
 }
