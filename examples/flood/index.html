@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rising water · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Rising water</h1>
+      <p>The Seine rising through Paris, over the IGN's terrain model: the water where its level stands over the ground, deeper in darker blue.</p>
+      <p><label>Austerlitz scale <output id="scale"></output> (<output id="ngf"></output> above sea level)<input id="level" type="range" min="0" max="10" step="0.05" value="6.1" /></label></p>
+      <p id="levels" class="buttons"></p>
+      <p>Under water: <output id="area"></output></p>
+      <p><output id="depth"></output></p>
+      <p class="note">One flat level over the ground: the river's slope is left out, and low ground behind the banks floods as soon as the level passes it.</p>
+    </div>
+    <script type="module" src="../dist/flood/main.js"></script>
+  </body>
+</html>

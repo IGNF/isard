@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Two examples of analysis, in TypeScript and React: Rising water (the Seine rising through Paris over the IGN's
+  terrain model, read as a grid and drawn by a ground shader, the floods of 2016 and 1910, the area under water and the
+  depth under the cursor) and Elevation profile (the relief along a line from Chamonix to the Aiguille du Midi, its
+  ends dragged, its chart linked to the map).
+
 ### Changed
 
 - Flows lighter: the map is drawn again only when the field carried particles (none in view: the map idles, where a
