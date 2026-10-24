@@ -140,6 +140,40 @@ describe('pool requests', () => {
     expect(await b).toEqual({ id: idb, labels: [] });
   });
 
+  test('a worker that died before answering hands its tiles to the others; with none left, requests fail at once', async () => {
+    const { p, workers } = pool(2);
+    const [w0, w1] = workers as [FakeWorker, FakeWorker];
+    // A tile of each worker
+    const tiles = [0, 1, 2, 3, 4, 5, 6, 7].map((x) => [10, x, 3] as const);
+    const of0 = tiles.find(([z, x, y]) => p.worker(z, x, y) === (w0 as unknown as PoolWorker));
+
+    expect(of0).toBeDefined();
+    w0.crash();
+
+    const [z, x, y] = of0 ?? [0, 0, 0];
+
+    expect(p.worker(z, x, y)).toBe(w1 as unknown as PoolWorker);
+    // A request still sent to it fails at once, not never
+    await expect(p.request(w0 as unknown as PoolWorker, work, {})).rejects.toThrow('basemapWorkerUrl');
+    w1.crash();
+    await expect(p.request(p.worker(z, x, y), work, {})).rejects.toThrow('basemapWorkerUrl');
+  });
+
+  test('a worker that answered once and then errs is kept', async () => {
+    const { p, workers } = pool(1);
+    const w = workers[0] as FakeWorker;
+    const a = p.request(w as unknown as PoolWorker, work, {});
+
+    w.reply({ id: lastId(w), labels: [] });
+    await a;
+    w.crash();
+
+    const b = p.request(w as unknown as PoolWorker, work, {});
+
+    w.reply({ id: lastId(w), labels: [] });
+    expect(await b).toEqual({ id: lastId(w), labels: [] });
+  });
+
   test('broadcast reaches every worker; terminate stops them and fails what is pending', async () => {
     const { p, workers } = pool(3);
 

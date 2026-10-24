@@ -40,6 +40,9 @@ export class MapWorkers {
    * another count or URL
    */
   pool(count?: number, url?: string | URL): { pool: BasemapWorkers; own: boolean } {
+    // Workers started after the map went would never be stopped
+    if (this.gone()) throw new Error('isard: the map was destroyed');
+
     const shared = defaultWorkerCount();
     const workers = Math.max(1, count ?? shared);
     const workerUrl = url ?? this.url;

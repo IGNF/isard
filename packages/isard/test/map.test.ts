@@ -1075,6 +1075,13 @@ describe('layers', () => {
     expect(engine.args('removeLayer').length).toBe(1);
   });
 
+  test('vector tiles: none on a destroyed map (their workers would never stop)', async () => {
+    const { map } = await create();
+
+    map.destroy();
+    expect(() => map.vectorTiles({ style: { version: 8, sources: {}, layers: [] } })).toThrow('destroyed');
+  });
+
   test('vector tiles: a removed labels layer is forgotten; destroy removes the layers still there', async () => {
     const { map, engine } = await create();
     const internals = map as unknown as { onTop: Set<unknown>; vectorSets: Set<unknown> };

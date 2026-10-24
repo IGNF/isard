@@ -66,6 +66,10 @@ export class BasemapWorkers {
     { resolve: (r: BasemapResponse) => void; reject: (e: Error) => void; worker: PoolWorker; owner: object }
   >();
   private next = 1;
+  /** The workers that answered once (they loaded), and those that failed before: dead, their error given at once to
+   * any request still sent their way */
+  private readonly answered = new WeakSet<PoolWorker>();
+  private readonly dead = new Map<PoolWorker, Error>();
   /** The worker the next file of grids goes to, in turn */
   private turn = 0;
   private namespaces = 0;
@@ -82,6 +86,8 @@ export class BasemapWorkers {
       const worker = create(url);
 
       worker.onmessage = ({ data }: MessageEvent<BasemapResponse>) => {
+        this.answered.add(worker);
+
         const p = this.pending.get(data.id);
 
         if (!p) return;
@@ -89,10 +95,17 @@ export class BasemapWorkers {
         if ('error' in data) p.reject(new Error(data.error));
         else p.resolve(data);
       };
-      // A worker that fails to load (a bundler serving it from elsewhere) or to read a message fails its requests
+      // A worker that fails to load (a bundler serving it from elsewhere) or to read a message fails its requests; one
+      // that never answered is dead: its tiles go to the others, and with none left every request fails at once
       worker.onerror = (event) => {
         event.preventDefault();
-        this.fail(worker, `the vector basemap worker ${url} failed${event.message ? `: ${event.message}` : ''}`);
+
+        const error = this.fail(
+          worker,
+          `the vector basemap worker ${url} failed${event.message ? `: ${event.message}` : ''}`,
+        );
+
+        if (!this.answered.has(worker)) this.dead.set(worker, error);
       };
       worker.onmessageerror = () => this.fail(worker, `the vector basemap worker ${url} sent an unreadable message`);
 
@@ -121,8 +134,8 @@ export class BasemapWorkers {
     return this.pending.size;
   }
 
-  /** Rejects the requests of a failed worker */
-  private fail(worker: PoolWorker, message: string): void {
+  /** Rejects the requests of a failed worker, with the error returned */
+  private fail(worker: PoolWorker, message: string): Error {
     const error = new Error(
       `isard: ${message}. If a bundler moves the worker, give its URL in the \`basemapWorkerUrl\` option (see "With a bundler" in the guide)`,
     );
@@ -132,11 +145,22 @@ export class BasemapWorkers {
       this.pending.delete(id);
       p.reject(error);
     });
+
+    return error;
   }
 
-  /** The worker of a vector tile */
+  /** The worker of a vector tile: always the same one, or the next living one if it died */
   worker(vz: number, vx: number, vy: number): PoolWorker {
-    return this.workers[workerIndex(vz, vx, vy, this.workers.length)] ?? this.workers[0];
+    return this.living(workerIndex(vz, vx, vy, this.workers.length));
+  }
+
+  /** The worker at `index`, or the next one that has not died (the first one when all have) */
+  private living(index: number): PoolWorker {
+    const { workers } = this;
+    const at = (k: number) => workers[(index + k) % workers.length] ?? workers[0];
+    const k = workers.findIndex((_, k) => !this.dead.has(at(k)));
+
+    return at(Math.max(0, k));
   }
 
   /** Sends a message to every worker (a renderer, or its removal, or where the tessellation module is) */
@@ -157,6 +181,10 @@ export class BasemapWorkers {
     return new Promise<BasemapResponse>((resolve, reject) => {
       if (this.terminated) return reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
       if (signal?.aborted) return reject(new DOMException('aborted', 'AbortError'));
+
+      const dead = this.dead.get(worker);
+
+      if (dead) return reject(dead);
 
       const id = this.next++;
       const abort = () => {
@@ -225,7 +253,7 @@ export class BasemapWorkers {
 
     this.turn = (this.turn + 1) % this.workers.length;
 
-    return this.request(this.workers[this.turn] ?? this.workers[0], work, owner, signal).then((r) =>
+    return this.request(this.living(this.turn), work, owner, signal).then((r) =>
       'grids' in r ? { grids: r.grids, values: r.values } : { grids: [], values: [] },
     );
   }

@@ -8,6 +8,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Fixed
 
 - `lambert93Grid` exported by `isard` itself too, as the API reference says of the `isard/geoplateforme` helpers.
+- A basemap worker that failed to load no longer leaves the requests sent to it hanging: its tiles go to the other
+  workers, and with none left each request fails at once (the relief, the labels, `readGrids`, the streets' wind).
+- A raster source of a style that fails for a moment (a 503 on the hillshade) fails its tile, asked for again, rather
+  than leaving the tile drawn without it for good.
+- A streets' wind square the view left is no longer solved in its worker.
+- The style's sprites are asked for again when one failed, rather than the icons and patterns missing for good.
+- `vectors()`: the tiles drawn out of view after a recut (`fill-outline-color`, `fill-antialias`) are dropped. A tile
+  the engine refuses (`extrusions()`, `trees()`, `vectors()`) is reported and asked for again, no longer an unhandled
+  rejection.
+- `vectorTiles()` on a destroyed map throws, rather than starting workers nothing stops.
 
 ## [1.4.0] - 2026-10-24
 

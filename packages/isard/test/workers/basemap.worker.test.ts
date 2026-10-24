@@ -771,6 +771,31 @@ describe('vectors', () => {
     expect(at(street?.eastU, 20, 13)).toBeGreaterThan(1.1);
   });
 
+  test("a streets' square aborted is not solved", async () => {
+    tiles.set('https://t/14/8402/5600.pbf', Uint8Array.from([]));
+
+    const key = await renderer([{ id: 'building', type: 'fill', source: 'planet', 'source-layer': 'building' }]);
+    const n = 2 ** 14;
+    const id = ++ids;
+    const work: BasemapWork = {
+      type: 'street',
+      key,
+      module: 'https://t/missing_grid.wasm',
+      z: 14,
+      tiles: [8402, 5600],
+      bounds: [8402 / n, 5600 / n, 8403 / n, 5601 / n],
+      width: 40,
+      height: 40,
+      iterations: 200,
+    };
+    const running = onmessage({ data: { ...work, id } as BasemapRequest });
+
+    await onmessage({ data: { type: 'abort', id } });
+    await running;
+    // Stopped before the module was even needed: an error, not a flow
+    expect(posted.find((m) => m.id === id)).toEqual({ id, error: 'Error: aborted' });
+  });
+
   test('rings and lines cut to the tile', () => {
     // A square across the west edge: its part inside, along the edge
     expect(clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);

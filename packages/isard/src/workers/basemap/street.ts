@@ -4,7 +4,7 @@
 import { type StreetFlows, streetFlows } from '../../grid-module.ts';
 import type { Priority } from '../basemap.worker.ts';
 import { polygons } from './geometry.ts';
-import type { Renderer } from './tiles.ts';
+import { aborted, type Renderer } from './tiles.ts';
 
 /** What a street flow is asked with: its square (Mercator: west, north, east, south) and grid, the tiles of level `z`
  * over it (x, y pairs), the sweeps, the grid module's URL */
@@ -30,6 +30,8 @@ export const streetFlowOf = async (r: Renderer, work: StreetWork, id: number): P
   for (let t = 0; t + 1 < tiles.length; t += 2) {
     const tile = await polygons(r, z, tiles[t] ?? 0, tiles[t + 1] ?? 0, id, priority);
 
+    // A square no longer wanted (the view went on): not solved, its worker free for the tiles
+    if (aborted.has(id)) throw new Error('aborted');
     if (!tile) continue;
 
     const { points: merc, ringStart: rings, polygonStart: starts } = tile.arrays;
