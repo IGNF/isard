@@ -27,8 +27,14 @@ export const streetFlowOf = async (r: Renderer, work: StreetWork, id: number): P
   const ringStart: number[] = [];
   const polygonStart: number[] = [];
 
+  const n = 2 ** z;
+
   for (let t = 0; t + 1 < tiles.length; t += 2) {
-    const tile = await polygons(r, z, tiles[t] ?? 0, tiles[t + 1] ?? 0, id, priority);
+    // A column past the antimeridian (the square across it): the tile of the world's other side, a turn away
+    const column = tiles[t] ?? 0;
+    const wrapped = ((column % n) + n) % n;
+    const turn = (column - wrapped) / n;
+    const tile = await polygons(r, z, wrapped, tiles[t + 1] ?? 0, id, priority);
 
     // A square no longer wanted (the view went on): not solved, its worker free for the tiles
     if (aborted.has(id)) throw new Error('aborted');
@@ -44,7 +50,7 @@ export const streetFlowOf = async (r: Renderer, work: StreetWork, id: number): P
       let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
 
       for (let k = from; k < to; k++) {
-        const [mx, my] = [merc[k * 2] ?? 0, merc[k * 2 + 1] ?? 0];
+        const [mx, my] = [(merc[k * 2] ?? 0) + turn, merc[k * 2 + 1] ?? 0];
 
         minX = Math.min(minX, mx);
         minY = Math.min(minY, my);
@@ -58,7 +64,7 @@ export const streetFlowOf = async (r: Renderer, work: StreetWork, id: number): P
         ringStart.push(points.length / 2);
         for (let k = rings[ring] ?? 0; k < (rings[ring + 1] ?? 0); k++) {
           points.push(
-            (((merc[k * 2] ?? 0) - x0) / (x1 - x0)) * width,
+            (((merc[k * 2] ?? 0) + turn - x0) / (x1 - x0)) * width,
             (((merc[k * 2 + 1] ?? 0) - y0) / (y1 - y0)) * height,
           );
         }

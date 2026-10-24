@@ -3,14 +3,16 @@
  * Cesium use): Draco geometry (`KHR_draco_mesh_compression`) and KTX2 / Basis Universal textures (`KHR_texture_basisu`),
  * transcoded to the best compressed format the GPU supports.
  */
+import { isRecord } from '../util/guards.ts';
 import type { CompressedTexture, DracoGeometry, DracoRequest, TextureFormats } from '../wasm/isard.js';
 
 /**
  * Base URLs of the decoders (each ending with `/`).
  *
- * The decoders are Emscripten builds published as classic scripts: the worker fetches the script and runs it with
- * `new Function`, so a Content Security Policy must allow `'unsafe-eval'` in `script-src` (or `worker-src`) for 3D
- * Tiles that use Draco or KTX2. They are fetched from the default CDNs; to self-host them (offline, locked-down
+ * The decoders are Emscripten builds published as classic scripts: the worker fetches the script and imports it as a
+ * module from a `blob:` URL, so a Content Security Policy needs `blob:` in `script-src` (or `worker-src`) for 3D Tiles
+ * that use Draco; it falls back on `new Function` (`'unsafe-eval'`) where `blob:` is refused. The Basis transcoder (KTX2)
+ * needs `'unsafe-eval'` anyway: its own bindings (embind) build functions from strings. They are fetched from the default CDNs; to self-host them (offline, locked-down
  * networks, no third-party requests), copy the four files (`draco_wasm_wrapper_gltf.js`, `draco_decoder_gltf.wasm`
  * from the Draco release, `basis_transcoder.js`, `basis_transcoder.wasm` from three.js's `examples/jsm/libs/basis/`)
  * to your server and give their folders in `GeoMapOptions.decoders`.
@@ -95,10 +97,22 @@ interface BasisModule {
 
 type Factory<T> = (options: { wasmBinary: ArrayBuffer }) => Promise<T>;
 
-/** Loads an Emscripten factory published as a classic script (module workers have no importScripts); needs
- * `'unsafe-eval'` under a Content Security Policy (see `DecoderUrls`) */
+/** Loads an Emscripten factory published as a classic script (module workers have no importScripts): imported as a
+ * module from a `blob:` URL (a Content Security Policy allowing `blob:` scripts is enough), else evaluated (where
+ * `blob:` is refused: `'unsafe-eval'`, see `DecoderUrls`) */
 const factory = async <T>(url: string, name: string): Promise<Factory<T>> => {
   const source = await (await fetch(url)).text();
+  const blob = URL.createObjectURL(new Blob([`${source}\nexport default ${name};`], { type: 'text/javascript' }));
+
+  try {
+    const module: unknown = await import(/* @vite-ignore */ blob);
+
+    if (isRecord(module) && typeof module.default === 'function') return module.default as Factory<T>;
+  } catch {
+    // Refused (`blob:` not allowed): evaluated below
+  } finally {
+    URL.revokeObjectURL(blob);
+  }
 
   return new Function(`${source}\nreturn ${name};`)() as Factory<T>;
 };

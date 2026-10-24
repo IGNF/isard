@@ -29,6 +29,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Across the antimeridian (Fiji, Chukotka), `extrusions()`, `trees()` and `labels()` ask for the tiles of both sides
+  (the window round the center going on round the world), and the streets' wind lays the buildings of the other side
+  a turn away, rather than missing them or asking for a column outside the world.
+- A COPC file behind a server that ignores range requests and tells no length is no longer read whole for each node:
+  its body is read no further than the range asked for, and the error says the server ignores ranges.
+- Panoramas: the images of a panorama left before they arrived are no longer downloaded and decoded; a step of the
+  walk that fails (an image not found) is told in the console, no longer an unhandled rejection.
+- The Draco decoder runs under a Content Security Policy without `'unsafe-eval'` (its script imported from a `blob:`
+  URL; evaluated only where `blob:` is refused). The Basis transcoder (KTX2) still needs `'unsafe-eval'`, its own
+  bindings building functions from strings.
 - `lambert93Grid` exported by `isard` itself too, as the API reference says of the `isard/geoplateforme` helpers.
 - A basemap worker that failed to load no longer leaves the requests sent to it hanging: its tiles go to the other
   workers, and with none left each request fails at once (the relief, the labels, `readGrids`, the streets' wind).
