@@ -30,8 +30,9 @@ const BUDGETS = {
   // the screen), about 2 KB; 270 until the night (its tint, the lit windows and streets), about 2.4 KB; 272 until the
   // flow layers (particles carried by a wind, their trails) and the labels over the ground, about 4.3 KB; 277 until the
   // flows' fields mixed from hour to hour, about 0.4 KB; 278 until the flows' weights, their next hour promoted and
-  // their trails drawn for the particles that move, about 0.1 KB
-  'isard_core_bg.wasm': 279,
+  // their trails drawn for the particles that move, about 0.1 KB; 279 until the texts along the bends of their lines
+  // (each glyph placed along it) and the labels fading in and out, about 4 KB
+  'isard_core_bg.wasm': 284,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -45,8 +46,9 @@ const BUDGETS = {
   // about 2 KB; 442 until the night, about 2.4 KB; 445 until the lights in the swipe and the colors' end checked for
   // translucency, about 0.4 KB; 446 until the flow layers and the labels over the ground, about 5 KB; 452 until the
   // flows' fields mixed from hour to hour, about 0.4 KB; 453 until the flows' weights, their next hour promoted and
-  // their trails drawn for the particles that move, about 0.1 KB
-  'isard_bg.wasm': 454,
+  // their trails drawn for the particles that move, about 0.1 KB; 454 until the texts along the bends of their lines and
+  // the labels fading, about 4 KB
+  'isard_bg.wasm': 459,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -98,8 +100,9 @@ const BUDGETS = {
   // of the tessellation module (the tiles of geometry made ready for the GPU in the workers), about 1.1 KB; 17 until
   // the trees scattered over the woods of the tiles, about 0.6 KB; 18 until their cells bounded per tile, about 0.1 KB
   // 18.5 until the grid module's bindings and the grids read there (`map.readGrids`), about 0.8 KB; 19.5 until the
-  // streets' buildings laid on their grid (`streetWind`), about 0.4 KB
-  'basemap.worker.js': 20,
+  // streets' buildings laid on their grid (`streetWind`), about 0.4 KB; 20 until the texts along lines every
+  // `symbol-spacing` with the line around them, about 0.3 KB
+  'basemap.worker.js': 21,
 } as const;
 
 const root = join(import.meta.dir, '..');

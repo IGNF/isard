@@ -1,7 +1,7 @@
 //! From the page's arrays to what a symbol layer uploads: the labels, the table of their colors and the quads of
 //! their glyphs and icons, whatever the lengths of the arrays.
 
-use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS};
+use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS, flag};
 use crate::render::features::stops_of;
 use crate::render::gl::{self, TABLE_WIDTH as WIDTH};
 use crate::render::overlay;
@@ -21,11 +21,38 @@ pub(super) struct Built {
     pub(super) max: DVec2,
     /// Middle of the bounds, the origin of the offsets in the table
     pub(super) origin: DVec2,
+    /// The glyphs of the curved texts (the slots of the glyph table)
+    pub(super) curved: usize,
+}
+
+/// The lines of the curved texts, one after the other in `paths`: for each label its number of points, the index of
+/// its anchor among them, then the points (Mercator, interleaved); a line that is short, cut or of no number is none
+fn paths_of(paths: &[f64], n: usize) -> Vec<(Vec<DVec2>, usize)> {
+    let mut at = 0;
+
+    (0..n)
+        .map(|_| {
+            let count = paths.get(at).copied().unwrap_or(0.0);
+            let anchor = paths.get(at + 1).copied().unwrap_or(0.0);
+            let points = if count.is_finite() && count >= 0.0 {
+                count as usize
+            } else {
+                0
+            };
+            let line = paths.get(at + 2..at + 2 + points * 2).map(overlay::points);
+
+            at += 2 + points * 2;
+            match line {
+                Some(line) if points >= 2 && anchor >= 0.0 && (anchor as usize) < points => (line, anchor as usize),
+                _ => (Vec::new(), 0),
+            }
+        })
+        .collect()
 }
 
 /// The labels of `SymbolLayer::set_labels`, from arrays of any lengths (as many labels as all three describe) and
 /// quads of any label numbers (those of no label left out)
-pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32]) -> Built {
+pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], paths: &[f64]) -> Built {
     let n = (anchors.len() / 2)
         .min(boxes.len() / 4)
         .min(styles.len() / LABEL_FLOATS);
@@ -35,22 +62,33 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
 
     let (min, max) = overlay::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
     let origin = (min + max) / 2.0;
-    let labels = merc
+    let mut lines = paths_of(paths, n);
+    let mut labels: Vec<Label> = merc
         .iter()
         .enumerate()
         .map(|(i, &m)| {
             let s = &styles[i * LABEL_FLOATS..(i + 1) * LABEL_FLOATS];
+            let (path, path_anchor) = std::mem::take(&mut lines[i]);
+            // A flag that is not a number is none; a curved text needs its line
+            let flags = s[9].clamp(0.0, 65535.0) as u32;
+            let flags = if path.is_empty() {
+                flags & !flag::TEXT_CURVED
+            } else {
+                flags
+            };
 
             Label {
                 merc: m,
                 rect: [boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3]],
                 icon: [s[20], s[21], s[22], s[23]],
-                // A flag that is not a number is none
-                flags: s[9].clamp(0.0, 65535.0) as u32,
+                flags,
                 direction: DVec2::new(f64::from(s[10]), f64::from(s[11])),
                 size: stops_of(&s[12..20]).unwrap_or([[0.0; 4], [1.0; 4]]),
                 icon_size: stops_of(&s[28..36]).unwrap_or([[0.0; 4], [1.0; 4]]),
                 height: f64::from(s[36]).max(0.0),
+                path,
+                path_anchor,
+                glyphs: Vec::new(),
             }
         })
         .collect();
@@ -69,7 +107,7 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
         table[t + 16..t + 20].copy_from_slice(&s[24..28]);
     }
 
-    let data: Vec<Quad> = quads
+    let mut data: Vec<Quad> = quads
         .as_chunks::<QUAD_FLOATS>()
         .0
         .iter()
@@ -83,6 +121,21 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
         })
         .collect();
 
+    // The glyphs of the curved texts (not their icons), each with a slot of the glyph table: its index in the quad's
+    // angle (a glyph's own turn is none), the table as long as these glyphs alone
+    let mut curved = 0;
+
+    for q in &mut data {
+        if let Some(label) = labels.get_mut(q.label as usize)
+            && label.flags & flag::TEXT_CURVED != 0
+            && q.scale > 0.0
+        {
+            label.glyphs.push((curved, q.rect));
+            q.angle = curved as f32;
+            curved += 1;
+        }
+    }
+
     Built {
         labels,
         table,
@@ -90,6 +143,7 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
         min,
         max,
         origin,
+        curved,
     }
 }
 
@@ -97,6 +151,43 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
 mod tests {
     use super::*;
     use crate::render::symbols::flag;
+
+    #[test]
+    fn curved_texts_read_their_lines_and_glyphs() {
+        let mut style = [0f32; LABEL_FLOATS];
+
+        style[9] = (flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED) as f32;
+
+        let glyph = |label: f32, x: f32| [label, x, -5.0, 8.0, 10.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0];
+        let quads = [glyph(0.0, -8.0), glyph(0.0, 0.0), glyph(1.0, 0.0)].concat();
+        // The first label on a line of three points, its anchor the second; the second with none (0, 0)
+        let paths = [3.0, 1.0, 0.1, 0.5, 0.5, 0.5, 0.9, 0.5, 0.0, 0.0];
+        let built = build(
+            &[0.5, 0.5, 0.6, 0.6],
+            &[0.0; 8],
+            &[style, style].concat(),
+            &quads,
+            &paths,
+        );
+        let [a, b] = &built.labels[..] else { panic!() };
+
+        assert_eq!((a.path.len(), a.path_anchor), (3, 1));
+        // Their slots in the glyph table, in their quads' angles
+        assert_eq!(a.glyphs.iter().map(|g| g.0).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!((built.curved, built.quads[1].angle), (2, 1.0));
+        assert_eq!(a.glyphs[0].1, [-8.0, -5.0, 8.0, 10.0]);
+        // No line: not curved, no glyphs of its own
+        assert!(b.path.is_empty() && b.flags & flag::TEXT_CURVED == 0 && b.glyphs.is_empty());
+        // A line cut short, or its anchor past its points: none
+        assert_eq!(
+            build(&[0.5, 0.5], &[0.0; 4], &style, &quads, &[3.0, 1.0, 0.1, 0.5]).labels[0].path,
+            []
+        );
+        assert_eq!(
+            build(&[0.5, 0.5], &[0.0; 4], &style, &quads, &[2.0, 5.0, 0.1, 0.5, 0.2, 0.5]).labels[0].path,
+            []
+        );
+    }
 
     #[test]
     fn labels_read_their_icons() {
@@ -112,7 +203,7 @@ mod tests {
         quad[9] = -2.0;
         quad[10] = 1.5;
 
-        let built = build(&[0.5, 0.5], &[0.0; 4], &style, &quad);
+        let built = build(&[0.5, 0.5], &[0.0; 4], &style, &quad, &[]);
         let label = &built.labels[0];
 
         assert_eq!(label.flags, flag::TEXT | flag::ICON | flag::ICON_ALONG);
@@ -122,14 +213,14 @@ mod tests {
         assert_eq!(&built.table[16..20], &[0.2, 0.4, 0.6, 0.5]);
         // Its height over the ground beside its offset, and in the label
         style[36] = 12.5;
-        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[]).table[2], 12.5);
-        assert!((build(&[0.5, 0.5], &[0.0; 4], &style, &[]).labels[0].height - 12.5).abs() < 1e-9);
+        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[], &[]).table[2], 12.5);
+        assert!((build(&[0.5, 0.5], &[0.0; 4], &style, &[], &[]).labels[0].height - 12.5).abs() < 1e-9);
         assert_eq!((built.quads[0].scale, built.quads[0].angle), (-2.0, 1.5));
         // Flags that are not a number, or negative: none
         style[9] = f32::NAN;
-        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[]).labels[0].flags, 0);
+        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[], &[]).labels[0].flags, 0);
         style[9] = -3.0;
-        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[]).labels[0].flags, 0);
+        assert_eq!(build(&[0.5, 0.5], &[0.0; 4], &style, &[], &[]).labels[0].flags, 0);
     }
 
     #[test]
@@ -140,6 +231,7 @@ mod tests {
             &[0.5, 0.5, f64::NAN, 0.2],
             &[0.0, 0.0, 10.0, 5.0, 1.0],
             &[style, style].concat(),
+            &[],
             &[],
         );
 
@@ -154,12 +246,12 @@ mod tests {
         quads[QUAD_FLOATS * 2] = -5.0;
         quads[QUAD_FLOATS * 3] = f32::NAN;
 
-        let built = build(&[0.5, 0.5], &[0.0; 4], &style, &quads);
+        let built = build(&[0.5, 0.5], &[0.0; 4], &style, &quads, &[]);
 
         assert_eq!(built.quads.len(), 3);
         assert!(built.quads.iter().all(|q| q.label == 0));
 
-        let none = build(&[], &[], &[], &quads);
+        let none = build(&[], &[], &[], &quads, &[]);
 
         assert!(none.labels.is_empty() && none.quads.is_empty());
     }

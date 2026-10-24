@@ -61,6 +61,30 @@ const anchor = (value: string | undefined): Anchor => (isAnchor(value) ? value :
 /** The labels of a vector tile: features by style layer (its index in the style), the higher layers first */
 type TileLabels = [layer: number, features: Feature<LabelCandidate>[]][];
 
+/** Where a candidate is labelled: the line around a text that follows it, a short line along a line's direction (its
+ * middle the anchor), or its point */
+const geometryOf = (p: LabelCandidate): Feature<LabelCandidate>['geometry'] => {
+  const { path, along } = p;
+
+  if (path) {
+    return {
+      type: 'LineString',
+      coordinates: Array.from({ length: path.length / 2 }, (_, i) => [path[i * 2] ?? 0, path[i * 2 + 1] ?? 0]),
+    };
+  }
+  if (along) {
+    return {
+      type: 'LineString',
+      coordinates: [
+        [p.lon - along[0] / 2, p.lat - along[1] / 2],
+        [p.lon + along[0] / 2, p.lat + along[1] / 2],
+      ],
+    };
+  }
+
+  return { type: 'Point', coordinates: [p.lon, p.lat] };
+};
+
 /** A tile's label candidates as features, by style layer */
 export const tileLabels = (candidates: readonly LabelCandidate[]): TileLabels => {
   const byLayer = new Map<number, Feature<LabelCandidate>[]>();
@@ -69,15 +93,7 @@ export const tileLabels = (candidates: readonly LabelCandidate[]): TileLabels =>
     const feature: Feature<LabelCandidate> = {
       type: 'Feature',
       properties: p,
-      geometry: p.along
-        ? {
-            type: 'LineString',
-            coordinates: [
-              [p.lon - p.along[0] / 2, p.lat - p.along[1] / 2],
-              [p.lon + p.along[0] / 2, p.lat + p.along[1] / 2],
-            ],
-          }
-        : { type: 'Point', coordinates: [p.lon, p.lat] },
+      geometry: geometryOf(p),
     };
     const list = byLayer.get(p.layer);
 

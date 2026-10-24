@@ -83,6 +83,7 @@ const point = (text: string, lon: number, icon?: string): Feature<P> => ({
 /** Floats per quad and per label style */
 const QUAD = 11;
 const LABEL = 37;
+
 /** An image of `w` × `h` pixels */
 const image = (w: number, h: number) => ({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
 
@@ -267,6 +268,42 @@ describe('icons', () => {
     expect(boxes.length).toBe(4);
   });
 
+  test('a text alone along a line follows it: the line sent with the label, its middle the anchor', async () => {
+    const line: Feature<P> = {
+      type: 'Feature',
+      properties: { text: 'Rue' },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+        ],
+      },
+    };
+    const { symbols, next } = layer(fakeGlyphs(), { placement: 'line' });
+    const sent = next();
+
+    symbols.setData([line]);
+
+    const [, anchors, , styles, , paths] = (await sent) as unknown as [
+      number,
+      Float64Array,
+      Float32Array,
+      Float32Array,
+      Float32Array,
+      Float64Array,
+    ];
+
+    // Text, along its line 256, curved 2048
+    expect(styles[9]).toBe(64 | 256 | 2048);
+    // Four points: the line with its middle put in it, measured in Mercator (where the northward segment is the longer,
+    // so the middle on it: the third point), the anchor
+    expect([paths[0], paths[1]]).toEqual([4, 2]);
+    expect([paths[6], paths[7]]).toEqual([anchors[0], anchors[1]]);
+    expect(paths.length).toBe(2 + 4 * 2);
+  });
+
   test('an icon turning with the map at a point takes the east as its direction', async () => {
     const icons = new Icons();
 
@@ -306,6 +343,19 @@ describe('tileLabels', () => {
     lon: 2,
     lat: 48,
     ...(along ? { along } : {}),
+  });
+
+  test('a text along a line is labelled on the line around it', () => {
+    const groups = tileLabels([{ ...candidate(1, 'a', [0.2, 0]), path: [1.9, 48, 2, 48, 2.1, 48.1] }]);
+
+    expect(groups[0]?.[1][0]?.geometry).toEqual({
+      type: 'LineString',
+      coordinates: [
+        [1.9, 48],
+        [2, 48],
+        [2.1, 48.1],
+      ],
+    });
   });
 
   test('features by style layer, the higher first, each in the order of the tile', () => {

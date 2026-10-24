@@ -8,9 +8,10 @@ use crate::layer::Frame;
 use crate::render::features::stops;
 use geo::collision;
 use glam::{DVec2, DVec4};
+pub(super) use shown::{ICON, TEXT};
 
 /// What a placed label shows, and how its parts turn (the first number of its state, `SymbolLayer::visible`)
-mod shown {
+pub(super) mod shown {
     /// The text shows
     pub const TEXT: u32 = 1;
     /// The icon shows
@@ -21,7 +22,12 @@ mod shown {
     pub const TURN_ICON: u32 = 8;
     /// Half a turn more for the icon (its text kept upright the other way)
     pub const FLIP: u32 = 16;
+    /// The text's glyphs each placed along its line (their offsets and angles in the glyph table)
+    pub const CURVED: u32 = 32;
 }
+/// The most a curved text turns from one glyph to the next (`MapLibre`'s `text-max-angle`, 45°): sharper, it does not
+/// show
+const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
 /// Labels whose anchor is further than this out of the screen are not placed (CSS pixels)
 const MARGIN: f64 = 100.0;
 
@@ -179,6 +185,152 @@ fn place_label(
     })
 }
 
+/// A point at a distance along a line on screen (`along`: the distance to each of its points) and the line's angle
+/// there (radians, clockwise); none off its ends
+fn point_along(points: &[DVec2], along: &[f64], s: f64) -> Option<(DVec2, f64)> {
+    let total = *along.last()?;
+
+    if !(0.0..=total).contains(&s) {
+        return None;
+    }
+
+    // The segment holding the distance (the last one for its very end)
+    let i = along.partition_point(|&d| d <= s).clamp(1, points.len() - 1) - 1;
+    let (a, b) = (points[i], points[i + 1]);
+    let length = along[i + 1] - along[i];
+    let t = if length > 0.0 { (s - along[i]) / length } else { 0.0 };
+
+    Some((a + (b - a) * t, angle_of(a, b)))
+}
+
+/// An angle brought within half a turn either way
+fn wrapped(angle: f64) -> f64 {
+    (angle + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+}
+
+/// Places a curved text whose anchor is at `at` on screen, its line's points at `points` there, at its `scale`: each
+/// glyph at its distance from the anchor along the line, turned with it, read left to right (the other way along a
+/// line running right to left); it does not show if a glyph falls off the line's ends, the line turns more than
+/// `MAX_TURN` between two glyphs, or a glyph's box collides. The glyphs' offsets from the anchor (CSS pixels) and
+/// angles go to `glyphs` (4 floats a slot), whether they changed to `changed`
+fn place_curved(
+    label: &Label,
+    (at, points, k): (DVec2, &[DVec2], usize),
+    scale: f64,
+    grid: &mut collision::Grid,
+    boxes: &mut Vec<collision::Rect>,
+    (glyphs, changed): (&mut [f32], &mut bool),
+) -> Option<[f32; 4]> {
+    if scale <= 0.0 || points.len() < 2 || label.glyphs.is_empty() {
+        return None;
+    }
+
+    let along: Vec<f64> = std::iter::once(0.0)
+        .chain(points.windows(2).scan(0.0, |d, w| {
+            *d += (w[1] - w[0]).length();
+
+            Some(*d)
+        }))
+        .collect();
+    let k = k.min(points.len() - 1);
+    let start = along[k];
+    // Read the way the line runs at the anchor, or the other way if that is right to left
+    let ahead = if k + 1 < points.len() {
+        points[k + 1] - points[k]
+    } else {
+        points[k] - points[k - 1]
+    };
+    let reversed = ahead.x < 0.0;
+    let mut previous: Option<f64> = None;
+    let mut placed = Vec::with_capacity(label.glyphs.len());
+
+    for &(index, rect) in &label.glyphs {
+        let middle = f64::from(rect[0] + rect[2] / 2.0) * scale;
+        let (p, line) = point_along(points, &along, if reversed { start - middle } else { start + middle })?;
+        let angle = if reversed {
+            wrapped(line + std::f64::consts::PI)
+        } else {
+            line
+        };
+
+        if previous.is_some_and(|b| wrapped(angle - b).abs() > MAX_TURN) {
+            return None;
+        }
+        previous = Some(angle);
+        placed.push((index, p, angle, rect));
+    }
+
+    let rects: Vec<collision::Rect> = placed
+        .iter()
+        .map(|&(_, p, angle, r)| label_box(p, [-r[2] / 2.0, r[1], r[2] / 2.0, r[1] + r[3]], scale, angle))
+        .collect();
+
+    if label.flags & flag::TEXT_ALLOW_OVERLAP == 0 && rects.iter().any(|r| grid.collides(r)) {
+        return None;
+    }
+    if label.flags & flag::TEXT_IGNORE_PLACEMENT == 0 {
+        for r in rects {
+            grid.insert(r);
+            boxes.push(r);
+        }
+    }
+    for (index, p, angle, _) in placed {
+        let d = p - at;
+        let state = [d.x as f32, d.y as f32, angle as f32, 1.0];
+
+        if let Some(slot) = glyphs.get_mut(index * 4..index * 4 + 4)
+            && slot != state
+        {
+            slot.copy_from_slice(&state);
+            *changed = true;
+        }
+    }
+
+    Some([(shown::TEXT | shown::CURVED) as f32, 0.0, scale as f32, 0.0])
+}
+
+/// The part of a curved text's line it needs on screen: from its anchor each way, its points projected (`project`)
+/// until the line is `reach` long that way (or ends) into `points` (cleared first); the anchor's index among them. None
+/// if a point is off the screen's side of the globe
+fn line_on_screen(
+    label: &Label,
+    reach: f64,
+    project: impl Fn(DVec2) -> Option<DVec2>,
+    points: &mut Vec<DVec2>,
+) -> Option<usize> {
+    let path = &label.path;
+    let k = label.path_anchor.min(path.len().saturating_sub(1));
+    let anchor = project(*path.get(k)?)?;
+    // Each way from the anchor, as far as the text reaches
+    let walk = |indices: &mut dyn Iterator<Item = usize>, out: &mut Vec<DVec2>| -> Option<()> {
+        let (mut last, mut walked) = (anchor, 0.0);
+
+        for j in indices {
+            let p = project(path[j])?;
+
+            walked += (p - last).length();
+            last = p;
+            out.push(p);
+            if walked >= reach {
+                break;
+            }
+        }
+
+        Some(())
+    };
+
+    points.clear();
+    walk(&mut (0..k).rev(), points)?;
+    points.reverse();
+
+    let index = points.len();
+
+    points.push(anchor);
+    walk(&mut (k + 1..path.len()), points)?;
+
+    Some(index)
+}
+
 /// Whether a label's text and icon show, from its flags and whether each fits where it is (overlapping nothing taken,
 /// or allowed to overlap): `MapLibre`'s rule, a part that is not optional showing only with the other
 fn decide(flags: u32, text_fits: bool, icon_fits: bool) -> (bool, bool) {
@@ -215,6 +367,8 @@ impl SymbolLayer {
     pub(super) fn place_labels(&mut self, frame: &Frame, grid: &mut collision::Grid, boxes: &mut Vec<collision::Rect>) {
         let (camera, view) = (frame.camera, frame.view);
         let layer_scale = stops(&self.style.size, camera.zoom);
+        let mut changed = false;
+        let mut points = std::mem::take(&mut self.scratch);
 
         for (label, state) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0) {
             let altitude = frame
@@ -238,6 +392,30 @@ impl SymbolLayer {
             if scale <= 0.0 && icon_scale <= 0.0 {
                 continue;
             }
+            // A curved text: its line on screen at the anchor's altitude, as far as its glyphs reach (and one more)
+            if label.flags & flag::TEXT_CURVED != 0 {
+                let reach = label
+                    .glyphs
+                    .iter()
+                    .map(|(_, r)| f64::from((r[0] + r[2] / 2.0).abs() + r[2]))
+                    .fold(0.0, f64::max)
+                    * scale;
+                let project = |m: DVec2| screen_point(frame, m, altitude).map(|(p, _)| p);
+
+                if let Some(k) = line_on_screen(label, reach, project, &mut points)
+                    && let Some(placed) = place_curved(
+                        label,
+                        (at, &points, k),
+                        scale,
+                        grid,
+                        boxes,
+                        (&mut self.glyph_state, &mut changed),
+                    )
+                {
+                    *state = placed;
+                }
+                continue;
+            }
 
             // The angle of its line on screen
             let mut line = None;
@@ -253,6 +431,10 @@ impl SymbolLayer {
                 *state = placed;
             }
         }
+        if changed {
+            self.uploaded = false;
+        }
+        self.scratch = points;
     }
 }
 
@@ -287,6 +469,122 @@ fn screen_point(frame: &Frame, m: DVec2, altitude: f64) -> Option<(DVec2, f64)> 
 mod tests {
     use super::*;
     use std::f64::consts::{FRAC_PI_2, PI};
+
+    /// A curved label of three glyphs 10 pixels wide side by side, its anchor the middle of the second
+    fn curved(path_anchor: usize) -> Label {
+        Label {
+            merc: DVec2::ZERO,
+            rect: [-15.0, -5.0, 15.0, 5.0],
+            icon: [0.0; 4],
+            flags: flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED,
+            direction: DVec2::X,
+            size: [[0.0; 4], [1.0; 4]],
+            icon_size: [[0.0; 4], [1.0; 4]],
+            height: 0.0,
+            path: vec![DVec2::ZERO; 3],
+            path_anchor,
+            glyphs: vec![
+                (0, [-15.0, -5.0, 10.0, 10.0]),
+                (1, [-5.0, -5.0, 10.0, 10.0]),
+                (2, [5.0, -5.0, 10.0, 10.0]),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_curved_text_follows_its_line_and_is_read_left_to_right() {
+        let mut grid = collision::Grid::new(800.0, 600.0);
+        let (mut boxes, mut glyphs, mut changed) = (Vec::new(), vec![0f32; 12], false);
+        // A line bending down by 30° at the anchor (100, 100)
+        let bend = DVec2::new(100.0 + 50.0 * (PI / 6.0).cos(), 100.0 + 50.0 * (PI / 6.0).sin());
+        let line = [DVec2::new(50.0, 100.0), DVec2::new(100.0, 100.0), bend];
+        let at = DVec2::new(100.0, 100.0);
+        let state = place_curved(
+            &curved(1),
+            (at, &line, 1),
+            1.0,
+            &mut grid,
+            &mut boxes,
+            (&mut glyphs, &mut changed),
+        );
+
+        assert_eq!(state.map(|s| s[0] as u32), Some(shown::TEXT | shown::CURVED));
+        assert!(changed && boxes.len() == 3);
+        // The first glyph 10 pixels before the anchor, flat; the last 10 after it, down the bend
+        assert!((glyphs[0] + 10.0).abs() < 1e-4 && glyphs[1].abs() < 1e-4 && glyphs[2].abs() < 1e-6);
+        assert!((f64::from(glyphs[10]) - PI / 6.0).abs() < 1e-6);
+        assert!((f64::from(glyphs[8]) - 10.0 * (PI / 6.0).cos()).abs() < 1e-3);
+
+        // The same line drawn right to left: read the other way, its glyphs upright
+        let back = [line[2], line[1], line[0]];
+        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut glyphs = vec![0f32; 12];
+
+        assert!(
+            place_curved(
+                &curved(1),
+                (at, &back, 1),
+                1.0,
+                &mut grid,
+                &mut boxes,
+                (&mut glyphs, &mut changed)
+            )
+            .is_some()
+        );
+        assert!(glyphs[2].abs() < 1e-6 && (glyphs[0] + 10.0).abs() < 1e-4);
+        assert!((f64::from(glyphs[10]) - PI / 6.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_curved_text_off_its_line_or_round_a_sharp_bend_does_not_show() {
+        let mut boxes = Vec::new();
+        let at = DVec2::new(100.0, 100.0);
+        let place = |line: &[DVec2], scale: f64, boxes: &mut Vec<_>| {
+            let mut grid = collision::Grid::new(800.0, 600.0);
+
+            place_curved(
+                &curved(1),
+                (at, line, 1),
+                scale,
+                &mut grid,
+                boxes,
+                (&mut [0f32; 12], &mut false),
+            )
+        };
+        let short = [DVec2::new(95.0, 100.0), at, DVec2::new(130.0, 100.0)];
+
+        // Too long for its line before the anchor
+        assert!(place(&short, 1.0, &mut boxes).is_none());
+        // A right angle at the anchor
+        let corner = [DVec2::new(50.0, 100.0), at, DVec2::new(100.0, 150.0)];
+
+        assert!(place(&corner, 1.0, &mut boxes).is_none());
+        // Smaller, it fits on the straight part
+        assert!(place(&short, 0.4, &mut boxes).is_some());
+    }
+
+    #[test]
+    fn a_curved_text_projects_only_the_line_it_reaches() {
+        let mut label = curved(3);
+
+        // Points 10 apart on a straight line, the anchor the fourth
+        label.path = (0..10).map(|i| DVec2::new(f64::from(i) * 10.0, 0.0)).collect();
+
+        let projected = std::cell::Cell::new(0);
+        let project = |m: DVec2| {
+            projected.set(projected.get() + 1);
+
+            Some(m)
+        };
+        let mut points = Vec::new();
+        let k = line_on_screen(&label, 15.0, project, &mut points).unwrap();
+
+        // Two points each way are enough for 15 pixels: 20 and 40 from the anchor at 30, 50
+        assert_eq!(points, [10.0, 20.0, 30.0, 40.0, 50.0].map(|x| DVec2::new(x, 0.0)));
+        assert_eq!((k, projected.get()), (2, 5));
+        // A point behind the globe: none
+        assert!(line_on_screen(&label, 15.0, |m: DVec2| (m.x < 45.0).then_some(m), &mut points).is_none());
+    }
 
     #[test]
     fn label_boxes_turn_with_the_text() {
@@ -392,6 +690,9 @@ mod tests {
             size: [[0.0; 4], [1.0; 4]],
             icon_size: [[0.0; 4], [1.0; 4]],
             height: 0.0,
+            path: Vec::new(),
+            path_anchor: 0,
+            glyphs: Vec::new(),
         };
         let at = DVec2::new(100.0, 100.0);
         let mut boxes = Vec::new();

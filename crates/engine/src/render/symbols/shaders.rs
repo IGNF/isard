@@ -9,6 +9,10 @@ uniform float u_pixel_ratio;
 uniform vec2 u_atlas_size;
 uniform highp sampler2D u_labels;
 uniform highp sampler2D u_visible;
+// Per glyph of the curved texts: its offset from its anchor (CSS pixels) and its angle (radians, clockwise)
+uniform highp sampler2D u_glyphs;
+// Per label: its text's and its icon's opacity as they fade in and out
+uniform highp sampler2D u_fade;
 // Size of the icon atlas, texels
 uniform vec2 u_icon_size;
 layout(location = 0) in uint a_label;
@@ -34,7 +38,8 @@ void main() {
   vec4 state = texelFetch(u_visible, table_texel(a_label), 0);
   uint bits = uint(state.x);
   bool icon = a_scale < 0.0;
-  if ((bits & (icon ? 2u : 1u)) == 0u) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  float fade = texelFetch(u_fade, table_texel(a_label), 0)[icon ? 1 : 0];
+  if ((bits & (icon ? 2u : 1u)) == 0u || fade <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float scale = icon ? state.w : state.z;
   uint row = a_label * 5u;
   // Its offset from the origin, and its height over the ground
@@ -42,6 +47,8 @@ void main() {
   vec2 offset = head.xy;
   v_fill = texelFetch(u_labels, table_texel(row + (icon ? 4u : 1u)), 0);
   v_halo = texelFetch(u_labels, table_texel(row + 2u), 0);
+  v_fill.a *= fade;
+  v_halo.a *= fade;
   float halo_width = texelFetch(u_labels, table_texel(row + 3u), 0).x;
   vec2 merc = u_origin + offset;
   vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
@@ -49,9 +56,19 @@ void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 q = (a_rect.xy + corner * a_rect.zw) * scale;
   float angle = a_angle;
-  if ((bits & (icon ? 8u : 4u)) != 0u) angle += state.y + (icon && (bits & 16u) != 0u ? 3.14159265 : 0.0);
+  vec2 shift = vec2(0.0);
+  if (!icon && (bits & 32u) != 0u) {
+    // A glyph of a curved text: turned about its own middle, at its place along the line
+    // Its slot in the glyph table, in place of a glyph's turn (it has none)
+    vec4 glyph = texelFetch(u_glyphs, table_texel(uint(a_angle)), 0);
+    q.x -= (a_rect.x + 0.5 * a_rect.z) * scale;
+    angle = glyph.z;
+    shift = glyph.xy;
+  } else if ((bits & (icon ? 8u : 4u)) != 0u) {
+    angle += state.y + (icon && (bits & 16u) != 0u ? 3.14159265 : 0.0);
+  }
   float cs = cos(angle), sn = sin(angle);
-  vec2 px = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs) * u_pixel_ratio;
+  vec2 px = (vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs) + shift) * u_pixel_ratio;
   // Screen y runs down, clip y up
   c.xy += vec2(px.x, -px.y) / u_viewport * c.w;
   gl_Position = c;
@@ -116,7 +133,7 @@ void main() {
 }";
 
 /// The uniforms of the program, in the order of `SymbolLayer::uniforms`
-pub(super) const UNIFORMS: [&str; 9] = [
+pub(super) const UNIFORMS: [&str; 11] = [
     "u_pixel_ratio",
     "u_atlas_size",
     "u_labels",
@@ -126,4 +143,6 @@ pub(super) const UNIFORMS: [&str; 9] = [
     "u_icon_size",
     "u_icons",
     "u_night",
+    "u_glyphs",
+    "u_fade",
 ];

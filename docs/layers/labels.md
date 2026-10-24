@@ -12,7 +12,7 @@ map.addSymbols({
   anchor: 'top',
   offset: [0, 1.3],                      // ems
   maxWidth: 10,                          // ems, then the text wraps
-  placement: 'point',                    // or 'line': along the line, kept upright
+  placement: 'point',                    // or 'line': along the line, following its bends, kept upright
   overlap: false,                        // true: always shown, hiding nothing
   height: 0,                             // metres over the ground: on a building's floor or roof
 });
@@ -29,7 +29,18 @@ text: (p) => [{ text: p.name }, { text: '\nno data', scale: 0.85, font: 'Noto Sa
 Labels are placed at every frame, every symbol layer sharing one collision grid from the top layer down, in data
 order within a layer: a label shows only where no label placed before it does. Far labels of a tilted view are
 smaller (MapLibre's perspective ratio). A label stands on the ground (the relief under it), or `height` metres over it:
-the names of the shops of a mall on their floor, as in [Inside a shopping mall](../examples/mall).
+the names of the shops of a mall on their floor, as in [Inside a shopping mall](../examples/mall). Labels fade in and
+out (300 ms, as MapLibre's), and keep their opacity as the tiles bringing them come again.
+
+### Along lines
+
+With `placement: 'line'`, a text alone (without an icon) follows its line's bends: each glyph is placed at its
+distance along the line from the label's anchor, turned with the line there, the text read left to right (the other
+way along a line drawn right to left), on one line of text. It does not show where the line turns more than 45°
+between two glyphs, or ends before the text does; each glyph takes its own box in the collision grid. A text with an
+icon (a road shield) stays straight along the line's direction. A vector basemap's texts along lines come every
+`symbol-spacing` (250 pixels by default) as MapLibre's, the placement keeping those that fit; a GeoJSON line is
+labelled once, at its middle.
 
 ## Icons
 

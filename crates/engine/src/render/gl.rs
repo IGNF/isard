@@ -28,8 +28,9 @@ pub const RAMP_TEXELS: usize = 256;
 /// `STACK` for the relief, the ground layers their own textures from `STACK + 1` up (`render::ground`); the layers
 /// drawn over the ground share these
 pub mod unit {
-    /// A layer's own textures (a line layer's table, a network's values…)
-    pub const OWN: [u32; 5] = [1, 2, 3, 4, 5];
+    /// A layer's own textures (a line layer's table, a network's values…); the sixth past the shared ones (WebGL2 has
+    /// 16 units at least)
+    pub const OWN: [u32; 6] = [1, 2, 3, 4, 5, 12];
     /// The drape: the page table and the elevation pool (`render::drape`)
     pub const PAGE: u32 = 6;
     /// The drape's elevation pool

@@ -49,6 +49,10 @@ const LABELS_UNIT: u32 = unit::OWN[0];
 const VISIBLE_UNIT: u32 = unit::OWN[1];
 const ATLAS_UNIT: u32 = unit::OWN[2];
 const ICONS_UNIT: u32 = unit::OWN[3];
+const GLYPHS_UNIT: u32 = unit::OWN[4];
+const FADE_UNIT: u32 = unit::OWN[5];
+/// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`)
+const FADE_MS: f64 = 300.0;
 /// Texels per label in the table: offset, fill, halo, halo width, icon color
 const TEXELS: usize = 5;
 
@@ -76,6 +80,8 @@ pub mod flag {
     pub const ICON_ALONG: u32 = 512;
     /// The icon turns as its text does, kept upright with it (stretched around it, `icon-text-fit`)
     pub const ICON_UPRIGHT: u32 = 1024;
+    /// The text follows its line's bends, each glyph along it (its line given with the label)
+    pub const TEXT_CURVED: u32 = 2048;
 }
 
 /// Labels in relief are pulled towards the camera by this fraction of their distance
@@ -106,6 +112,11 @@ struct Label {
     icon_size: [[f32; 4]; 2],
     /// Metres over the ground
     height: f64,
+    /// The line a curved text follows (Mercator), and its point at the anchor: empty for the others
+    path: Vec<DVec2>,
+    path_anchor: usize,
+    /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
+    glyphs: Vec<(usize, [f32; 4])>,
 }
 
 /// Layer-wide style
@@ -129,7 +140,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 9],
+    uniforms: [Option<glow::UniformLocation>; 11],
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -137,6 +148,20 @@ pub struct SymbolLayer {
     /// labels to the next while they fit (`gl::Table`): new labels come several times a second while the map moves
     labels_table: Table,
     visible_table: Table,
+    /// Per glyph of the curved texts, this frame: its offset from its anchor (CSS pixels) and its angle (radians,
+    /// clockwise)
+    glyphs_table: Table,
+    glyph_state: Vec<f32>,
+    /// Per label: its text's and its icon's opacity now (0 to 1, fading towards whether the placement shows them),
+    /// and those the placement shows; the time of the last step (ms), whether the opacities moved since the upload
+    fade: Vec<[f32; 4]>,
+    targets: Vec<[bool; 2]>,
+    fade_table: Table,
+    faded_at: f64,
+    fade_uploaded: bool,
+    redraw: std::rc::Rc<dyn Fn()>,
+    /// A curved text's line on screen, kept between placements (no allocation each)
+    scratch: Vec<DVec2>,
     labels: Vec<Label>,
     /// Per label, this frame: what shows and turns (`shown`), angle on screen (radians, clockwise), text scale, icon
     /// scale
@@ -154,9 +179,21 @@ pub struct SymbolLayer {
     drape: Drape,
 }
 
+/// What tells a label from one set of labels to the next: its anchor and its text's box
+fn fade_key(label: &Label) -> [u64; 6] {
+    [
+        label.merc.x.to_bits(),
+        label.merc.y.to_bits(),
+        u64::from(label.rect[0].to_bits()),
+        u64::from(label.rect[1].to_bits()),
+        u64::from(label.rect[2].to_bits()),
+        u64::from(label.rect[3].to_bits()),
+    ]
+}
+
 impl SymbolLayer {
-    /// An empty layer: no label until `set_labels`
-    pub fn new(gl: &glow::Context) -> Result<Self, String> {
+    /// An empty layer: no label until `set_labels`; `redraw` asks for the frames of its labels' fading
+    pub fn new(gl: &glow::Context, redraw: &std::rc::Rc<dyn Fn()>) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
         let overlay = Overlay::new(&mut objects, gl, &[VERTEX], &[FRAGMENT])?;
@@ -170,6 +207,14 @@ impl SymbolLayer {
         let visible_table = Table::new(gl, glow::RGBA32F, 0)?;
 
         objects.adopt_texture(visible_table.texture);
+
+        let glyphs_table = Table::new(gl, glow::RGBA32F, 0)?;
+
+        objects.adopt_texture(glyphs_table.texture);
+
+        let fade_table = Table::new(gl, glow::RGBA32F, 0)?;
+
+        objects.adopt_texture(fade_table.texture);
         // SAFETY: state setup of objects just created on a live context
         unsafe {
             gl.bind_vertex_array(Some(vao));
@@ -204,6 +249,8 @@ impl SymbolLayer {
                 (uniforms[3].as_ref(), VISIBLE_UNIT),
                 (uniforms[4].as_ref(), ATLAS_UNIT),
                 (uniforms[7].as_ref(), ICONS_UNIT),
+                (uniforms[9].as_ref(), GLYPHS_UNIT),
+                (uniforms[10].as_ref(), FADE_UNIT),
             ],
         );
 
@@ -222,6 +269,15 @@ impl SymbolLayer {
             quad_count: 0,
             labels_table,
             visible_table,
+            glyphs_table,
+            glyph_state: Vec::new(),
+            fade: Vec::new(),
+            targets: Vec::new(),
+            fade_table,
+            faded_at: 0.0,
+            fade_uploaded: true,
+            redraw: redraw.clone(),
+            scratch: Vec::new(),
             labels: Vec::new(),
             visible: Vec::new(),
             previous: Vec::new(),
@@ -234,8 +290,8 @@ impl SymbolLayer {
         })
     }
 
-    /// Replaces the labels: anchors (Mercator, interleaved), their boxes (4 floats each), styles (`LABEL_FLOATS` each)
-    /// and glyph quads (`QUAD_FLOATS` each)
+    /// Replaces the labels: anchors (Mercator, interleaved), their boxes (4 floats each), styles (`LABEL_FLOATS` each),
+    /// glyph quads (`QUAD_FLOATS` each) and the lines of their curved texts (`paths`, see `build`)
     pub fn set_labels(
         &mut self,
         gl: &glow::Context,
@@ -243,6 +299,7 @@ impl SymbolLayer {
         boxes: &[f32],
         styles: &[f32],
         quads: &[f32],
+        paths: &[f64],
     ) -> Result<(), String> {
         let Built {
             labels,
@@ -251,25 +308,52 @@ impl SymbolLayer {
             min,
             max,
             origin,
-        } = build(anchors, boxes, styles, quads);
+            curved,
+        } = build(anchors, boxes, styles, quads, paths);
         let n = labels.len();
         let rows = gl::table_rows(n * TEXELS);
         // Larger tables first if they do not fit: if one cannot be made, the layer keeps its labels
         let labels_table = self.labels_table.prepare(gl, n * TEXELS)?;
-        let visible_table = match self.visible_table.prepare(gl, n) {
-            Ok(made) => made,
-            Err(e) => {
-                if let Some((texture, _)) = labels_table {
-                    // SAFETY: a texture just made, not used
-                    unsafe { gl.delete_texture(texture) };
-                }
-
-                return Err(e);
+        // The tables made so far deleted if a later one cannot be
+        let undo = |made: &[Option<(glow::Texture, usize)>]| {
+            for (texture, _) in made.iter().flatten() {
+                // SAFETY: a texture just made, not used
+                unsafe { gl.delete_texture(*texture) };
             }
         };
+        let visible_table = self
+            .visible_table
+            .prepare(gl, n)
+            .inspect_err(|_| undo(&[labels_table]))?;
+        let glyphs_table = self
+            .glyphs_table
+            .prepare(gl, curved)
+            .inspect_err(|_| undo(&[labels_table, visible_table]))?;
+        let fade_table = self
+            .fade_table
+            .prepare(gl, n)
+            .inspect_err(|_| undo(&[labels_table, visible_table, glyphs_table]))?;
 
         self.labels_table.replace(gl, labels_table);
         self.visible_table.replace(gl, visible_table);
+        self.glyphs_table.replace(gl, glyphs_table);
+        self.fade_table.replace(gl, fade_table);
+
+        // The labels that were there already keep their opacity (labels come again as tiles load: no blinking), the
+        // others fade in
+        let before: std::collections::HashMap<_, [f32; 4]> = self
+            .labels
+            .iter()
+            .zip(&self.fade)
+            .map(|(l, &f)| (fade_key(l), f))
+            .collect();
+
+        self.fade = labels
+            .iter()
+            .map(|l| before.get(&fade_key(l)).copied().unwrap_or_default())
+            .collect();
+        self.targets = vec![[false; 2]; n];
+        self.fade_uploaded = false;
         // SAFETY: uploads into objects owned by this layer
         unsafe {
             gl.bind_texture(glow::TEXTURE_2D, Some(self.labels_table.texture));
@@ -280,6 +364,7 @@ impl SymbolLayer {
         (self.min, self.max, self.origin) = (min, max, origin);
         self.labels = labels;
         self.visible = vec![0.0; n * 4];
+        self.glyph_state = vec![0.0; curved * 4];
         self.placed = None;
         self.uploaded = false;
         self.quad_count = data.len() as i32;
@@ -287,6 +372,35 @@ impl SymbolLayer {
         self.drape = Drape::new();
 
         Ok(())
+    }
+
+    /// Steps the opacities towards what the placement shows, `FADE_MS` from one end to the other; whether any is still
+    /// on its way (a frame asked for)
+    fn step_fade(&mut self) -> bool {
+        let now = crate::js::now();
+        let dt = (now - self.faded_at).clamp(0.0, FADE_MS);
+        let step = (dt / FADE_MS) as f32;
+        let mut moving = false;
+
+        self.faded_at = now;
+        for (f, t) in self.fade.iter_mut().zip(&self.targets) {
+            for (part, &shown) in t.iter().enumerate() {
+                let goal = f32::from(u8::from(shown));
+                let next = if f[part] < goal {
+                    (f[part] + step).min(goal)
+                } else {
+                    (f[part] - step).max(goal)
+                };
+
+                if next.to_bits() != f[part].to_bits() {
+                    f[part] = next;
+                    self.fade_uploaded = false;
+                }
+                moving |= (f[part] - goal).abs() > f32::EPSILON;
+            }
+        }
+
+        moving
     }
 
     fn shows(&self, zoom: f64) -> bool {
@@ -327,6 +441,25 @@ impl Layer for SymbolLayer {
 
         boxes.clear();
         self.place_labels(frame, grid, &mut boxes);
+
+        // What shows now is what the labels fade towards; a label no longer placed keeps its last state while it
+        // fades out (taking no room)
+        for (((state, last), target), fade) in self
+            .visible
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(self.previous.as_chunks::<4>().0)
+            .zip(&mut self.targets)
+            .zip(&self.fade)
+        {
+            let bits = state[0] as u32;
+
+            *target = [bits & placement::TEXT != 0, bits & placement::ICON != 0];
+            if bits == 0 && (fade[0] > 0.0 || fade[1] > 0.0) {
+                *state = *last;
+            }
+        }
         self.uploaded &= self.visible == self.previous;
         self.placed = Some((key, boxes));
     }
@@ -350,15 +483,36 @@ impl Layer for SymbolLayer {
 
             self.drape.update(gl, self.min - pad, self.max + pad, source);
         }
+        if self.step_fade() {
+            (self.redraw)();
+        }
+        if !self.fade_uploaded {
+            // SAFETY: binding the opacity texture owned by this layer, for the upload inside its storage
+            unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.fade_table.texture)) };
+            gl::upload_table(gl, bytes(&self.fade), self.fade.len(), glow::RGBA, glow::FLOAT, 16);
+            self.fade_uploaded = true;
+        }
         if !self.uploaded {
             // The states changed: one upload
             // SAFETY: binding the state texture owned by this layer, for the upload inside its storage
             unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.visible_table.texture)) };
             gl::upload_table(gl, bytes(&self.visible), self.labels.len(), glow::RGBA, glow::FLOAT, 16);
+            if !self.glyph_state.is_empty() {
+                // SAFETY: binding the glyph texture owned by this layer, for the upload inside its storage
+                unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.glyphs_table.texture)) };
+                gl::upload_table(
+                    gl,
+                    bytes(&self.glyph_state),
+                    self.glyph_state.len() / 4,
+                    glow::RGBA,
+                    glow::FLOAT,
+                    16,
+                );
+            }
             self.uploaded = true;
         }
 
-        let [ratio, atlas_size_u, _, _, _, opacity, icon_size_u, _, night] = &self.uniforms;
+        let [ratio, atlas_size_u, _, _, _, opacity, icon_size_u, _, night, _, _] = &self.uniforms;
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);
         let icon_size = icons.map_or((1, 1), |i| i.1);
 
@@ -376,6 +530,8 @@ impl Layer for SymbolLayer {
                 (VISIBLE_UNIT, glow::TEXTURE_2D, Some(self.visible_table.texture)),
                 (ATLAS_UNIT, glow::TEXTURE_2D_ARRAY, glyphs.map(|g| g.0)),
                 (ICONS_UNIT, glow::TEXTURE_2D, icons.map(|i| i.0)),
+                (GLYPHS_UNIT, glow::TEXTURE_2D, Some(self.glyphs_table.texture)),
+                (FADE_UNIT, glow::TEXTURE_2D, Some(self.fade_table.texture)),
             ] {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(target, texture);
@@ -396,6 +552,8 @@ impl Layer for SymbolLayer {
         self.overlay.delete(gl, self.vao, self.quads);
         self.labels_table.delete(gl);
         self.visible_table.delete(gl);
+        self.glyphs_table.delete(gl);
+        self.fade_table.delete(gl);
         self.drape.delete(gl);
     }
 }
@@ -410,14 +568,15 @@ impl Engine {
     /// info log)
     #[wasm_bindgen(js_name = addSymbols)]
     pub fn add_symbols(&mut self) -> Result<u32, JsValue> {
-        let layer = SymbolLayer::new(&self.gl)?;
+        let layer = SymbolLayer::new(&self.gl, &self.redraw)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
 
     /// Labels of a symbol layer, shaped by the page: anchors (Mercator, interleaved), their texts' boxes (min x, min y,
-    /// max x, max y, CSS pixels from the anchor), styles (36 floats each, see `LABEL_FLOATS`) and glyph and icon quads
-    /// (11 floats each, see `QUAD_FLOATS`)
+    /// max x, max y, CSS pixels from the anchor), styles (37 floats each, see `LABEL_FLOATS`), glyph and icon quads
+    /// (11 floats each, see `QUAD_FLOATS`) and the lines their curved texts follow (`paths`: for each label, its number
+    /// of points, the index of its anchor among them, then the points, Mercator; 0, 0 and none for the others)
     ///
     /// # Errors
     ///
@@ -431,9 +590,10 @@ impl Engine {
         boxes: &[f32],
         styles: &[f32],
         quads: &[f32],
+        paths: &[f64],
     ) -> Result<(), JsValue> {
         if let Some((layer, gl)) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(gl, anchors, boxes, styles, quads)?;
+            layer.set_labels(gl, anchors, boxes, styles, quads, paths)?;
         }
 
         Ok(())

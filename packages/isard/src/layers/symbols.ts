@@ -92,10 +92,60 @@ export interface SymbolOptions<P = Properties> extends Partial<SymbolStyle<P>>, 
   data: FeatureData<P>;
 }
 
-/** Where a geometry is labelled: its points, the middle of its longest line (with the direction of the line there),
- * the centroid of its largest polygon */
-const anchors = (geometry: Geometry | null): { at: Position; along?: [number, number] }[] => {
-  return points(geometry).map((p) => (p.length > 2 ? { at: [p[0], p[1]], along: [p[2] ?? 0, p[3] ?? 0] } : { at: p }));
+/** Where a geometry is labelled: its points, the middle of its longest line (with the direction of the line there,
+ * and the line with that middle as one of its points, for a text that follows it), the centroid of its largest
+ * polygon */
+const anchors = (
+  geometry: Geometry | null,
+): { at: Position; along?: [number, number]; path?: Position[]; pathAnchor?: number }[] => {
+  if (geometry?.type === 'LineString' || geometry?.type === 'MultiLineString') {
+    const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates;
+    const middle = lineMiddle(lines);
+
+    return middle ? [middle] : [];
+  }
+
+  return points(geometry).map((p) => ({ at: p }));
+};
+
+/** The middle of the longest of lines, measured in Mercator as the map draws them: the point, the direction of its
+ * segment (lon, lat), and the line with the point put in it */
+const lineMiddle = (
+  lines: Position[][],
+): { at: Position; along: [number, number]; path: Position[]; pathAnchor: number } | undefined => {
+  const lengths = lines.map((l) => {
+    const m = l.map((p) => toMercator(p));
+
+    return m.slice(1).map((p, i) => Math.hypot(p[0] - (m[i]?.[0] ?? 0), p[1] - (m[i]?.[1] ?? 0)));
+  });
+  const total = (d: number[]) => d.reduce((a, b) => a + b, 0);
+  const best = lengths.reduce((b, d, i) => (total(d) > total(lengths[b] ?? []) ? i : b), 0);
+  const line = lines[best] ?? [];
+  const segments = lengths[best] ?? [];
+  let rest = total(segments) / 2;
+
+  for (let i = 1; i < line.length; i += 1) {
+    const [a, b] = [line[i - 1], line[i]];
+    const d = segments[i - 1] ?? 0;
+
+    if (!a || !b) continue;
+    if (d >= rest && d > 0) {
+      const t = rest / d;
+      const at: Position = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+      return {
+        at,
+        along: [b[0] - a[0], b[1] - a[1]],
+        path: [...line.slice(0, i), at, ...line.slice(i)],
+        pathAnchor: i,
+      };
+    }
+    rest -= d;
+  }
+
+  const first = line[0];
+
+  return first ? { at: first, along: [0, 0], path: [], pathAnchor: 0 } : undefined;
 };
 
 /** The icon of a label as packed: its scale, box, color, quads and flags */
@@ -109,7 +159,7 @@ interface LaidIcon {
   iconFlags: number;
 }
 
-/** Anchors as positions, a line's carrying the direction (lon, lat, dlon, dlat) */
+/** The anchors of points, polygons and the lines of a collection (a line's own: `lineMiddle`) */
 const points = (geometry: Geometry | null): Position[] => {
   if (!geometry) return [];
   switch (geometry.type) {
@@ -119,26 +169,10 @@ const points = (geometry: Geometry | null): Position[] => {
       return geometry.coordinates;
     case 'LineString':
     case 'MultiLineString': {
-      const lines = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates;
-      const length = (l: Position[]) =>
-        l.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - (l[i]?.[0] ?? 0), p[1] - (l[i]?.[1] ?? 0)), 0);
-      const line = lines.reduce((a, b) => (length(b) > length(a) ? b : a), lines[0] ?? []);
-      let rest = length(line) / 2;
+      // In a collection: the middle alone
+      const at = lineMiddle(geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates)?.at;
 
-      for (let i = 1; i < line.length; i += 1) {
-        const [a, b] = [line[i - 1], line[i]];
-
-        if (!a || !b) continue;
-
-        const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-
-        if (d >= rest && d > 0) {
-          return [[a[0] + ((b[0] - a[0]) * rest) / d, a[1] + ((b[1] - a[1]) * rest) / d, b[0] - a[0], b[1] - a[1]]];
-        }
-        rest -= d;
-      }
-
-      return line[0] ? [line[0]] : [];
+      return at ? [at] : [];
     }
     case 'Polygon':
     case 'MultiPolygon': {
@@ -180,6 +214,7 @@ export interface GlyphHost extends LayerHost {
 
 /** Flags of a label for the engine (`flag` in symbols.rs) */
 const FLAG = {
+  textCurved: 2048,
   textOverlap: 1,
   textIgnore: 2,
   iconOverlap: 4,
@@ -211,6 +246,9 @@ interface Labels {
   boxes: Float32Array;
   styles: Float32Array;
   quads: Float32Array;
+  /** For each label: its line's number of points, its anchor's index among them, then the points (Mercator); 0, 0
+   * for a label whose text does not follow its line */
+  paths: Float64Array;
 }
 
 /** Numbers per quad: its label's index, its place, its atlas coordinates, its scale (a glyph's; -1 or -2: an icon),
@@ -248,8 +286,9 @@ const concat = (chunks: readonly Chunk[]): Labels => {
     boxes: new Float32Array(length('boxes')),
     styles: new Float32Array(length('styles')),
     quads: new Float32Array(length('quads')),
+    paths: new Float64Array(length('paths')),
   };
-  const at = { anchors: 0, boxes: 0, styles: 0, quads: 0 };
+  const at = { anchors: 0, boxes: 0, styles: 0, quads: 0, paths: 0 };
   let labels = 0;
 
   for (const c of chunks) {
@@ -257,12 +296,14 @@ const concat = (chunks: readonly Chunk[]): Labels => {
     out.boxes.set(c.boxes, at.boxes);
     out.styles.set(c.styles, at.styles);
     out.quads.set(c.quads, at.quads);
+    out.paths.set(c.paths, at.paths);
     if (labels > 0)
       for (let q = at.quads; q < at.quads + c.quads.length; q += QUAD) out.quads[q] = (out.quads[q] ?? 0) + labels;
     at.anchors += c.anchors.length;
     at.boxes += c.boxes.length;
     at.styles += c.styles.length;
     at.quads += c.quads.length;
+    at.paths += c.paths.length;
     labels += c.count;
   }
 
@@ -429,6 +470,7 @@ export class SymbolLayer<P = Properties> extends Layer {
     const styles: number[] = [];
     const iconQuads: number[] = [];
     const textQuads: number[] = [];
+    const paths: number[] = [];
     let count = 0;
     let complete = true;
 
@@ -459,7 +501,8 @@ export class SymbolLayer<P = Properties> extends Layer {
           ? shape(text, (name) => loaded.get(name), {
               font: evaluate(font, p, i),
               size: shaped,
-              maxWidth: evaluate(maxWidth, p, i),
+              // Along a line, one line of text (MapLibre does not wrap it)
+              maxWidth: evaluate(placement, p, i) === 'line' ? Number.POSITIVE_INFINITY : evaluate(maxWidth, p, i),
               lineHeight: evaluate(lineHeight, p, i),
               anchor: evaluate(anchor, p, i),
               offset: evaluate(offset, p, i),
@@ -537,7 +580,7 @@ export class SymbolLayer<P = Properties> extends Layer {
       const pad = halo + 1;
       const textBox = s ? [s.box[0] - pad, s.box[1] - pad, s.box[2] + pad, s.box[3] + pad] : [0, 0, 0, 0];
 
-      for (const { at, along: line } of anchors(f.geometry)) {
+      for (const { at, along: line, path, pathAnchor = 0 } of anchors(f.geometry)) {
         const label = count++;
         const [x, y] = toMercator(at);
 
@@ -550,8 +593,18 @@ export class SymbolLayer<P = Properties> extends Layer {
         // The direction of its line in Mercator (y towards the south)
         const end = line && (textAlong || iconAlong) ? toMercator([at[0] + line[0], at[1] + line[1]]) : undefined;
         const direction: [number, number] = end ? [end[0] - x, end[1] - y] : [iconAlong ? 1 : 0, 0];
-        const alongFlags = (textAlong ? FLAG.textAlong : 0) | (iconAlong ? FLAG.iconAlong : 0);
+        // A text alone along its line follows its bends (with an icon, both stay straight)
+        const curved = textAlong && !(flags & FLAG.icon) && path !== undefined && path.length >= 2;
+        const alongFlags =
+          (textAlong ? FLAG.textAlong : 0) | (iconAlong ? FLAG.iconAlong : 0) | (curved ? FLAG.textCurved : 0);
         const labelFlags = flags | (direction[0] === 0 && direction[1] === 0 ? 0 : alongFlags);
+
+        if (curved && path) {
+          paths.push(path.length, pathAnchor);
+          for (const p of path) paths.push(...toMercator(p));
+        } else {
+          paths.push(0, 0);
+        }
 
         boxes.push(...textBox);
         styles.push(
@@ -577,6 +630,7 @@ export class SymbolLayer<P = Properties> extends Layer {
       styles: Float32Array.from(styles),
       // The icons under the texts
       quads: Float32Array.from([...iconQuads, ...textQuads]),
+      paths: Float64Array.from(paths),
       count,
       style: this.styleGeneration,
       base,
@@ -589,7 +643,7 @@ export class SymbolLayer<P = Properties> extends Layer {
   private send(engine: Engine, id: number): void {
     const l = this.labels;
 
-    if (l) engine.setSymbols(id, l.anchors, l.boxes, l.styles, l.quads);
+    if (l) engine.setSymbols(id, l.anchors, l.boxes, l.styles, l.quads, l.paths);
     this.sendLayer(engine, id);
   }
 

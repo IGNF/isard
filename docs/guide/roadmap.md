@@ -88,8 +88,7 @@ and the poles beyond 85° are out of reach.
 
 ## Smaller items
 
-- Flood maps over the relief (water depth as a ground shader) as a full example.
-- Text along curved lines, and repeated along long ones.
-- Labels fading in and out instead of popping.
+- Flood maps from a flood model's levels by river section (the example [Rising water](../examples/flood) has one flat
+  level).
 - The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
   shadow volumes still span the body's whole relief).
