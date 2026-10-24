@@ -46,6 +46,10 @@ Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 - What needs neither WebGL nor the browser goes into `geo`, `tiles3d`, `pointcloud` or `grid`, without I/O: tested natively,
   fast to iterate on. `engine` keeps its WebGL and browser calls apart from its logic (`cfg(target_arch = "wasm32")`
   in `render::gl`), so that it is tested natively too.
+- In `engine`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
+  `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`). `Engine`'s own methods are
+  grouped by concern in `engine/` (`camera`, `settings`, `frame`, `pick`, `shadows`…), `engine.rs` keeping the struct,
+  its constructor, its layers and `Drop`. A module is `foo.rs` next to its `foo/` folder, never a `mod.rs`.
 - Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,
   never a panic (the decoders are fuzzed, see `fuzz/`).
 - f64 on the CPU, f32 relative to the camera on the GPU: centimetres at any zoom.

@@ -1,0 +1,283 @@
+//! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief) and the layers
+//! over it, bottom to top, with the labels placed first and the swipe's columns.
+
+use super::{Engine, Slot, ground_elevation, shadows};
+use crate::layer::{Frame, Layer};
+use crate::render::backdrop::globe;
+use crate::render::gl;
+use crate::render::raster::{DrawContext, RasterSource, STACK};
+use geo::view::camera::View;
+use glow::HasContext;
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+impl Engine {
+    /// Draws a frame: the backdrop, the ground and the layers over it bottom to top, then the panorama and the
+    /// viewshed; returns true while tiles are still loading (a new frame will be asked through `redraw`)
+    pub fn render(&mut self) -> bool {
+        self.frame += 1;
+        self.follow_relief();
+
+        let view = self.camera.view();
+        let (w, h) = (
+            self.camera.width * self.pixel_ratio,
+            self.camera.height * self.pixel_ratio,
+        );
+
+        self.begin_frame(w, h);
+
+        let (now, moving) = self.camera_motion();
+        let preload = self.preload_view();
+
+        self.drawn = Some(view.clone());
+        self.draw_backdrop(&view);
+
+        let redraw = self.redraw.clone();
+        let ctx = DrawContext {
+            view: &view,
+            frame: self.frame,
+            redraw: &redraw,
+            moving,
+            preload: preload.as_ref().map(|(generation, v)| (*generation, v)),
+            loading: self.loading,
+            now,
+        };
+        let loading = self.draw_slots(&ctx);
+
+        self.redraw_if_relief_arrived();
+        #[cfg(feature = "tiles3d")]
+        self.draw_panorama(&view);
+        self.draw_viewshed(&view);
+
+        loading
+    }
+}
+
+impl Engine {
+    /// The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon at
+    /// the horizon shows the halo beyond, not the base)
+    fn draw_backdrop(&self, view: &View) {
+        let depth = globe::depth(view, self.terrain.as_ref().map(|(_, e)| *e));
+
+        self.sky.draw(&self.gl, view, depth);
+        self.globe.draw(&self.gl, view, depth);
+    }
+
+    /// Draws the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
+    /// composited pass over the relief, which is prepared before them and finished after; whether tiles are still
+    /// loading
+    fn draw_slots(&mut self, ctx: &DrawContext) -> bool {
+        let mut loading = false;
+
+        self.raster_pass.begin_frame();
+        if let Some((terrain, _)) = &mut self.terrain {
+            loading |= terrain.prepare(&self.gl, ctx);
+        }
+
+        // Taken out while they draw: each layer gets the engine's state, the rasters the relief to drape on
+        let mut layers = std::mem::take(&mut self.layers);
+
+        self.place_labels(&mut layers, ctx.view);
+
+        let mut i = 0;
+        // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
+        // lights go over it (the solid scene drawn again for the shadows needs the layers back)
+        let sun = self.shadows.is_some();
+        let mut above = Vec::new();
+
+        while i < layers.len() {
+            let id = layers[i].0;
+
+            if let Slot::Layer(layer) = &mut layers[i].1 {
+                if sun && layer.above_shadows() {
+                    above.push(i);
+                } else {
+                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                }
+                i += 1;
+                continue;
+            }
+
+            // Consecutive raster layers: one composited pass (up to STACK layers)
+            let mut j = i;
+
+            while j < layers.len() && j - i < STACK && matches!(layers[j].1, Slot::Raster(_)) {
+                j += 1;
+            }
+
+            loading |= self.draw_rasters(&mut layers[i..j], ctx);
+            i = j;
+        }
+        if sun {
+            self.layers = layers;
+            self.draw_shadows(ctx.view);
+            layers = std::mem::take(&mut self.layers);
+            for k in above {
+                let id = layers[k].0;
+
+                if let Slot::Layer(layer) = &mut layers[k].1 {
+                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                }
+            }
+        }
+        self.layers = layers;
+        if let Some((terrain, _)) = &self.terrain {
+            terrain.finish(&self.redraw);
+        }
+
+        loading
+    }
+
+    /// Draws consecutive raster layers in one composited pass over the relief, each in its columns of the canvas (all
+    /// of it, or its side of the swipe); whether tiles are still loading
+    fn draw_rasters(&mut self, slots: &mut [(u32, Slot)], ctx: &DrawContext) -> bool {
+        let mut loading = false;
+        let mut stack: Vec<&mut RasterSource> = slots
+            .iter_mut()
+            .filter_map(|(id, slot)| match slot {
+                Slot::Raster(source) => {
+                    source.clip = self.swipe_columns(*id).unwrap_or(crate::render::raster::UNCLIPPED);
+
+                    Some(source.as_mut())
+                }
+                Slot::Layer(_) => None,
+            })
+            .collect();
+
+        for source in &mut stack {
+            loading |= source.prepare(&self.gl, ctx);
+        }
+
+        let terrain = self
+            .terrain
+            .as_mut()
+            .map(|(source, exaggeration)| (source, *exaggeration));
+        let fog = self.sky.atmosphere.map(|a| a.fog(ctx.view));
+        let (frame, fade) = (self.frame, self.loading.fade_ms);
+
+        self.raster_pass
+            .draw(&self.gl, ctx.view, &mut stack, terrain, frame, ctx.now, fade, fog);
+        for source in &stack {
+            source.finish(&self.redraw);
+        }
+
+        loading
+    }
+
+    /// Asks one more frame when finer relief under the center came in during this one: the camera followed the
+    /// relief before this frame's uploads, else that frame would stay, drawn from the former altitude
+    fn redraw_if_relief_arrived(&self) {
+        if ground_elevation(self.terrain.as_ref(), self.camera.center)
+            .is_some_and(|h| (h - self.camera.elevation).abs() > 1e-6)
+        {
+            (self.redraw)();
+        }
+    }
+
+    /// Draws a layer over the ground, in its columns of the canvas only if it is a layer of the swipe; whether it is
+    /// still loading
+    fn draw_layer(&self, layer: &mut dyn Layer, id: u32, view: &View) -> bool {
+        self.in_columns(id, || layer.draw(&self.frame_state(view)))
+    }
+
+    /// Runs `draw` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over all
+    /// of it
+    pub(crate) fn in_columns<R>(&self, id: u32, draw: impl FnOnce() -> R) -> R {
+        let columns = self.swipe_columns(id);
+
+        if let Some([from, to]) = columns {
+            let height = (self.camera.height * self.pixel_ratio).ceil() as i32;
+            let from = from.max(0.0) as i32;
+            let to = to.min((self.camera.width * self.pixel_ratio).ceil() as f32) as i32;
+
+            // SAFETY: state change on the live context, set back below
+            unsafe {
+                self.gl.enable(glow::SCISSOR_TEST);
+                self.gl.scissor(from, 0, (to - from).max(0), height);
+            }
+        }
+
+        let result = draw();
+
+        if columns.is_some() {
+            // SAFETY: state change on the live context
+            unsafe { self.gl.disable(glow::SCISSOR_TEST) };
+        }
+
+        result
+    }
+
+    /// The columns of the canvas a layer of the swipe shows in (device pixels from the left), None for the others
+    fn swipe_columns(&self, id: u32) -> Option<[f32; 2]> {
+        let swipe = self.swipe.as_ref()?;
+        let x = (swipe.x * self.pixel_ratio) as f32;
+        let right = if swipe.layers.contains(&id) {
+            swipe.right
+        } else if swipe.others.contains(&id) {
+            !swipe.right
+        } else {
+            return None;
+        };
+
+        Some(if right { [x, 1e9] } else { [-1e9, x] })
+    }
+
+    /// Sets the state every layer starts from, whatever the last frame or a picking pass left (`gl::reset_state`: the
+    /// far side of the globe faces away and is culled), then clears the canvas (the depth written, no scissor: all of
+    /// it is cleared)
+    fn begin_frame(&self, w: f64, h: f64) {
+        let gl = &self.gl;
+
+        gl::reset_state(gl);
+
+        // SAFETY: frame setup on the live context
+        unsafe {
+            gl.viewport(0, 0, w.round() as i32, h.round() as i32);
+
+            let [r, g, b] = self.background;
+
+            gl.clear_color(r, g, b, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+        }
+    }
+
+    /// Places the labels before drawing, from the top layer down: a label shows only where none placed before it does
+    fn place_labels(&mut self, layers: &mut [(u32, Slot)], view: &View) {
+        let (width, height) = (self.camera.width, self.camera.height);
+        let mut grid = self
+            .label_grid
+            .take()
+            .unwrap_or_else(|| geo::collision::Grid::new(width, height));
+
+        grid.reset(width, height);
+        {
+            let frame = self.frame_state(view);
+
+            for (_, slot) in layers.iter_mut().rev() {
+                if let Slot::Layer(layer) = slot {
+                    layer.place(&frame, &mut grid);
+                }
+            }
+        }
+        self.label_grid = Some(grid);
+    }
+
+    /// What a layer gets to draw a frame of this view (`Layer::draw`, `Layer::draw_pick`)
+    pub(super) fn frame_state<'a>(&'a self, view: &'a View) -> Frame<'a> {
+        Frame {
+            gl: &self.gl,
+            raw: &self.raw,
+            camera: &self.camera,
+            view,
+            pixel_ratio: self.pixel_ratio,
+            number: self.frame,
+            loading: self.loading,
+            relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
+            ground: &self.raster_pass,
+            fog: self.sky.atmosphere.map(|a| a.fog(view)),
+            night: self.shadows.as_ref().map_or(0.0, shadows::Shadows::night),
+            glyphs: self.glyphs.as_ref().map(|g| (g.texture, g.size)),
+            icons: self.icons.as_ref().map(|i| (i.texture, i.size)),
+        }
+    }
+}
