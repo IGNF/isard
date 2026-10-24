@@ -58,7 +58,7 @@ running through them. The model's files are read in the workers (`map.readGrids`
 the streets round the buildings of the vector tiles (`vectorTiles().streetWind`: a potential flow, computed in a worker,
 its particles at street level).
 
-**Next.** Down to the streets of a city, and more of the models' files:
+**Next.** Wakes and eddies in the streets, and more of the models' files:
 
 - GRIB2 packed in JPEG 2000 (Météo-France's AROME, ECMWF's open data) and other grids (Lambert conformal, rotated
   latitude/longitude), NetCDF-4 (HDF5), Zarr; the fields at heights;

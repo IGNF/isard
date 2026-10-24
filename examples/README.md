@@ -5,28 +5,71 @@ basemap is OpenFreeMap's (OpenStreetMap data); the French examples take the IGN'
 BD TOPO and ADMIN EXPRESS, PLAN.IGN, orthophotos, WMS of the relief), the Moon's and Mars's come from NASA's Trek, no key
 needed.
 
+Each is also written in React, with components, in [`react/`](react/) (the same folder names).
+
+## Getting started
+
 | Example | Shows |
 |---|---|
-| [`globe`](globe/main.ts) | the globe turning in its atmosphere, a flight to a click |
-| [`basic`](basic/main.ts) | a map, the vector basemap, controls, a draggable marker and its popup |
-| [`network`](network/main.ts) | a network recolored at every move: walking times from the cursor, computed in the page |
-| [`geojson`](geojson/main.ts) | fills colored by values through a ramp, outlines, labels, picking |
-| [`buildings`](buildings/main.ts) | buildings raised to their height, colored by it, picked |
-| [`relief`](relief/main.ts) | the relief, a sky, and a fragment shader of the page drawn over the ground |
-| [`tiles3d`](tiles3d/main.ts) | a photomesh streamed as 3D Tiles |
-| [`models`](models/main.ts) | glTF models at positions: a row of wind turbines on the relief (one instanced draw), textured trucks, picked |
-| [`trees`](trees/main.ts) | the woods of the vector tiles as 3D trees over the relief, scattered by the workers, one instanced draw |
-| [`vector-3d`](vector-3d/main.ts) | a MapLibre style all as geometry: the streets, the water, the buildings raised from its fill-extrusion layer, trees, labels, picked |
-| [`vector-night`](vector-night/main.ts) | the 3D vector map at night: the scene tinted, the windows and the streets lit |
-| [`wind-streets`](wind-streets/main.ts) | the wind through the streets around the Louvre round the style's buildings (`vectorTiles().streetWind`), the GFS's wind at the center at the hour of a clock (`windAt`, `setWind`) |
-| [`wind`](wind/main.ts) | the wind 10 m above the ground over the whole world through a day, from the model's GRIB2 file (NOAA's GFS, `gfs-wind-10m.grib2`, read by `map.readGrids`) as particles carried by it, animated on the globe (`addFlow`), a clock for the hour (`setTime`) |
-| [`mall`](mall/main.ts) | inside a shopping mall: Les 4 Temps at La Défense, its five floors stacked (OpenStreetMap's indoor data, `les-4-temps.geojson`): shops, walls, escalators and stairs, lifts, facilities, named at their floor; floors, walls and names hidden on demand |
-| [`pointcloud`](pointcloud/main.ts) | the IGN's LiDAR HD over Notre-Dame de Paris: a COPC file read by range requests, colored by class, altitude or intensity, Eye-Dome Lighting, picked |
-| [`threejs`](threejs/main.ts) | a three.js scene in a custom layer, sharing the depth of the buildings |
-| [`vector`](vector/main.ts) | OpenFreeMap's vector styles, a restyled subset on its own layer, the water drawn as geometry and picked |
-| [`lambert93`](lambert93/main.ts) | data in Lambert-93: PLAN IGN reprojected from its Lambert-93 tiles, the arrondissements from a WFS in EPSG:2154, a GPX file parsed |
-| [`moon`](moon/main.ts) | a map of the Moon: NASA's LRO mosaic reprojected from longitudes and latitudes over LOLA's relief, the Apollo sites, Tycho and Copernicus in 3D |
-| [`mars`](mars/main.ts) | a map of Mars in its dusty halo: the Viking colour mosaic over MOLA's relief, Olympus Mons and Valles Marineris in 3D, the rovers |
+| [A map](basic/main.ts) | the vector basemap, controls, a draggable marker and its popup |
+| [The globe](globe/main.ts) | turning in its atmosphere, a flight to a click |
+| [Globe IGN](globe-ign/main.ts) | orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
+| [Stops on a line](react/stops/main.tsx) | React only: stops added by clicks, markers with their popups of JSX |
+
+## Data layers
+
+| Example | Shows |
+|---|---|
+| [GeoJSON layers](geojson/main.ts) | fills by value, outlines, labels, picking |
+| [Travel times on hover](network/main.ts) | a network recolored at every move |
+| [Buildings](buildings/main.ts) | raised to their height, colored by it |
+| [Lambert-93 data](lambert93/main.ts) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
+
+## Basemaps and relief
+
+| Example | Shows |
+|---|---|
+| [Vector basemaps](vector/main.ts) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
+| [Relief and a ground shader](relief/main.ts) | your GLSL over the mountains |
+| [The Moon](moon/main.ts) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
+| [Mars](mars/main.ts) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
+
+## 3D
+
+| Example | Shows |
+|---|---|
+| [3D Tiles](tiles3d/main.ts) | the Lille photomesh |
+| [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
+| [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
+| [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
+| [Panoramas](panoramas/main.ts) | street-level images of Paris projected onto the buildings, a walk from one to the next |
+| [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
+| [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
+
+## 3D vector map
+
+| Example | Shows |
+|---|---|
+| [A 3D vector map](vector-3d/main.ts) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
+| [Paris by night](vector-night/main.ts) | the 3D vector map once the sun has set: lit windows, glowing streets |
+| [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
+| [Trees](trees/main.ts) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
+
+## Flows
+
+| Example | Shows |
+|---|---|
+| [Wind](wind/main.ts) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
+| [Wind in the streets](wind-streets/main.ts) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
+
+## Analysis and comparison
+
+| Example | Shows |
+|---|---|
+| [Viewshed](viewshed/main.ts) | what can be seen from a point over the relief and the buildings (prototype) |
+| [Viewshed on a mesh](viewshed-mesh/main.ts) | the same over the textured mesh of Strasbourg (3D Tiles) |
+| [Swipe](swipe/main.ts) | the orthophotos of 1950-1965 against today's, either side of a line |
+| [Swipe on a mesh](swipe-mesh/main.ts) | the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line |
 
 `bun run dev` at the root builds them and serves them on http://127.0.0.1:5180/examples/. They are also live in the
 documentation, next to their code.

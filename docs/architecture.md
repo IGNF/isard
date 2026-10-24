@@ -30,10 +30,10 @@ It ships as five WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
-| `isard_core_bg.wasm` | ~272 KB | first, by every map: the engine without 3D Tiles |
-| `isard_bg.wasm` | ~446 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
+| `isard_core_bg.wasm` | ~278 KB | first, by every map: the engine without 3D Tiles |
+| `isard_bg.wasm` | ~452 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
-| `isard_grid_bg.wasm` | ~58 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads: its grids to the page |
+| `isard_grid_bg.wasm` | ~66 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
@@ -72,9 +72,9 @@ Two workers keep the heavy work off the main thread:
   lines and buildings into geometry, styled per feature and made ready for the GPU by the tessellation module,
   scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
   the relief's PNG tiles, draws the rasters reprojected from other grids (Lambert-93) and reads a model's GRIB2 and
-  NetCDF files into grids with the grid module (`map.readGrids`). Its entry answers the
-  page's messages; its jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
-  the trees). On the page, `src/basemap/workerpool.ts` shares the workers among the vector tiles: a vector tile always
+  NetCDF files into grids with the grid module (`map.readGrids`), and computes the wind through a city's streets round
+  the buildings of its tiles (`streetWind`). Its entry answers the page's messages; its jobs are in
+  `src/workers/basemap/` (the state they share, the images, the labels, the geometry, the trees, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers among the vector tiles: a vector tile always
   goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
@@ -120,7 +120,7 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
 
 ## Building and packaging
 
-`bun run build` (`scripts/build.ts`) compiles the crates to the four modules, generates their bindings
+`bun run build` (`scripts/build.ts`) compiles the crates to the five modules, generates their bindings
 (wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the two workers on their own, and
 checks the gzipped sizes against their budgets (`scripts/size.ts`): a build over budget fails. The npm package
 ships the modules, the workers and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the

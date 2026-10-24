@@ -37,8 +37,8 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `keyboard` | true | arrows, `+`, `-`, `0` once the map has the focus ([keys](./guide/events#keyboard)) |
 | `ariaLabel` | `'Map'` | accessible name of the map |
 | `attributionControl` | true | the credits of the data shown; `false`, or `{ compact, customAttribution }` |
-| `assetsUrl` | next to the module | the folder isard's five files are served from (`isard/vite` sets it: [with a bundler](./guide/getting-started#with-a-bundler)) |
-| `coreWasmUrl`, `wasmUrl`, `pointsWasmUrl`, `workerUrl`, `basemapWorkerUrl` | next to the module | each file on its own, over `assetsUrl`; `wasmUrl` alone: the full engine from the start; `pointsWasmUrl`: the point cloud module of the workers |
+| `assetsUrl` | next to the module | the folder isard's seven files are served from (`isard/vite` sets it: [with a bundler](./guide/getting-started#with-a-bundler)) |
+| `coreWasmUrl`, `wasmUrl`, `pointsWasmUrl`, `tessWasmUrl`, `gridWasmUrl`, `workerUrl`, `basemapWorkerUrl` | next to the module | each file on its own, over `assetsUrl`; `wasmUrl` alone: the full engine from the start; `pointsWasmUrl`, `tessWasmUrl`, `gridWasmUrl`: the point cloud, tessellation and grid modules of the workers |
 | `tiles3d` | false | `true`: the engine with 3D Tiles from the start (else loaded with the first 3D Tiles layer, model or point cloud, a short stall); `'preload'`: downloaded and compiled once the map is idle ([3D Tiles](./layers/tiles3d#the-engine-with-3d-tiles)) |
 | `workers` | cores - 1 (1 to 4) | 3D Tiles decoding workers, `false` for the main thread (the PNG relief and the reprojected rasters too) |
 | `basemapTileSize` | 512 | texture size of the vector basemap's tiles; 256: a quarter of the work and memory, lines a little softer |
@@ -76,9 +76,9 @@ The map's methods are also grouped by theme, for a shorter completion list; each
 | `setBasemap(basemap, hillshade)` | under the other layers |
 | `setTerrain(terrain)` | `true`, `'ign'`, `false` or its options |
 | `setAtmosphere(options)` | undefined to remove it |
-| `vectorTiles({ style, workers, workerUrl, attribution })` (the map's workers, shared) | `.raster({ layers, extraLayers, size, opacity, minZoom, maxZoom, before })`, `.labels({ layers, maxTiles })`, `.ready`, `.destroy()` (removes its layers) |
+| `vectorTiles({ style, workers, workerUrl, attribution })` (the map's workers, shared) | `.raster({ layers, extraLayers, size, opacity, minZoom, maxZoom, before })`, `.vectors({ layers, streets })` (the style as geometry), `.extrusions(options)`, `.trees(options)`, `.streetWind({ wind, size, cell, height })`, `.labels({ layers, maxTiles })`, `.ready`, `.destroy()` (removes its layers) |
 
-`OPENFREEMAP_STYLES` (`positron`, `liberty`, `bright`) and `PLAN_STYLES` (`standard`, `grey`) are the URLs of the
+`OPENFREEMAP_STYLES` (`positron`, `liberty`, `bright`, `dark`, `fiord`) and `PLAN_STYLES` (`standard`, `grey`) are the URLs of the
 styles the basemaps use, for `vectorTiles({ style })`.
 
 ## Layers
@@ -97,7 +97,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addTiles3d({ url, maxScreenSpaceError, opacity, color, geoid })` | `Tiles3dLayer` | `setStyle`, `stats`; features picked with their properties, `color` tinting the layer, `geoid` for altitudes ([3D Tiles](./layers/tiles3d)) |
 | `addPanoramas({ url, orientationsUrl, calibrationUrl, crs, geoid, backgroundDistance })` | `Promise<Panoramas>` | `show`, `hide`, `nearest`, `enter`, `go`, `exit`: oriented street-level images projected onto the scene, a walk from one to the next ([panoramas](./guide/streetview)) |
 | `addPointCloud({ url, format, colorBy, pointSize, pointBudget, edl, classifications, crs })` | `PointCloudLayer` | `setStyle`, `stats`, `info`; a COPC file (range requests) or 3D Tiles points, points picked with their attributes ([point clouds](./layers/pointclouds)) |
-| `addFlow({ field \| fields, time, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setFields`, `setTime`, `setStyle`; particles carried by a wind or a current, animated, a model's hours mixed at a time ([flows](./layers/flows)); `flowFieldFromImage(url, { bounds, u, v })`, `flowFieldsFromImage(url, { …, count })`; `map.readGrids(url \| bytes)`: a GRIB2 or NetCDF file's grids, read in a worker, `windFields(grids)` their wind's components paired by time, `windAt(fields, time, lonLat)` the wind at a place and time; `vectorTiles().streetWind({ wind, size, cell, height })`: the wind through the streets round the style's buildings (`setWind`) |
+| `addFlow({ field \| fields, time, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setFields`, `setTime`, `setStyle`; particles carried by a wind or a current, animated, a model's hours mixed at a time ([flows](./layers/flows), and below) |
 | `addModels({ url \| data, instances, altitudeReference })` | `ModelLayer` | `setInstances`; instances `{ lonLat, altitude, heading, pitch, roll, scale }`, picked by index ([models](./layers/models)) |
 | `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGL drawing in every frame, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
 
@@ -110,6 +110,16 @@ configuration](./layers/#from-a-configuration)).
 | `setSwipe({ position, layers, side })` | `layers` shown on one side of a vertical line only, the layers beneath on the other ([swipe](./layers/#comparing-two-layers-swipe)) |
 | `setViewshed(options \| options[])` | what can be seen from observers, tinted ([viewshed](./examples/viewshed)) |
 | `setSun({ date } \| { azimuth, altitude }, opacity, night)` | the sun's shadows of buildings, trees, models and relief, the night after it sets: lit windows and streets ([sun and shadows](./guide/basemaps#sun-and-shadows)); `sunPosition(date, lonLat)` |
+
+### Flows and the models' files
+
+| Function | |
+|---|---|
+| `map.readGrids(url \| bytes)` | `Promise<Grid[]>`: a GRIB2 or classic NetCDF file's grids (name, units, level, time, bounds, values), read in a worker by the grid module |
+| `windFields(grids, { u, v, level })` | the wind's east and north components paired by time, a flow layer's `fields` |
+| `windAt(fields, time, lonLat)` | the wind `[u, v]` (m/s) at a place and time, between two hours their mix |
+| `flowFieldFromImage(url, { bounds, u, v })`, `flowFieldsFromImage(url, { …, count })` | a field (or several, one under the other) from an image, the components in red and green |
+| `vectorTiles().streetWind({ wind, size, cell, height, minZoom })` | a flow layer at street level round the style's buildings, its flow computed in a worker; `setWind([u, v])` turns it at once, `computed` resolves with the first square |
 
 ## Events and picking
 

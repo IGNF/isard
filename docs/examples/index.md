@@ -29,8 +29,6 @@ Mars's come from NASA, no key needed.
 | | |
 |---|---|
 | [Vector basemaps](./vector) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
-| [Wind in the streets](./wind-streets) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
-| [Wind](./wind) | the wind over the whole world through a day (NOAA's GFS) as particles it carries, a clock for the hour |
 | [Relief and a ground shader](./relief) | your GLSL over the mountains |
 | [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
@@ -58,6 +56,13 @@ as geometry, trees, the sun's shadows, the night.
 | [Paris by night](./vector-night) | the 3D vector map once the sun has set: lit windows, glowing streets |
 | [Inside a shopping mall](./mall) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 | [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
+
+## Flows
+
+| | |
+|---|---|
+| [Wind](./wind) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
+| [Wind in the streets](./wind-streets) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
 
 ## Analysis and comparison
 

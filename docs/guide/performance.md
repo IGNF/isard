@@ -22,13 +22,14 @@ Isard is built for maps where everything changes at every mouse move. What makes
   page, 289 points projected, then sampled in a worker from the source tiles each worker keeps); with `workers:
   false`, both run in the page. The basemap's labels are shaped in the page, each vector tile's once
   while it is kept: as the view moves, only the labels of the tiles that come into view are shaped.
-- **Less WebAssembly for most maps.** The engine comes in two builds: without 3D Tiles (`isard_core_bg.wasm`, 272 KB
-  gzipped), loaded by every map, and with them (`isard_bg.wasm`, 446 KB), loaded for the first 3D Tiles layer,
-  model or point cloud; the LAZ decoder of COPC point clouds (`isard_points_bg.wasm`, 43 KB) is loaded by the workers
-  with the first COPC chunk, the tessellation of the vector tiles drawn as geometry (`isard_tess_bg.wasm`, 37 KB) with
-  the first of them, the reader of GRIB2 and NetCDF files (`isard_grid_bg.wasm`, 58 KB) with the first file. That move costs a download and a stall of a frame or two, the map being rebuilt on the new engine; `tiles3d: true`
-  avoids it for a map that shows 3D Tiles at once, `tiles3d: 'preload'` downloads and compiles the full engine once
-  the map is idle (see [3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)).
+- **Less WebAssembly for most maps.** The engine comes in two builds: without 3D Tiles (`isard_core_bg.wasm`, 278 KB
+  gzipped), loaded by every map, and with them (`isard_bg.wasm`, 452 KB), loaded for the first 3D Tiles layer,
+  model or point cloud (that move costs a download and a stall of a frame or two, the map being rebuilt on the new
+  engine; `tiles3d: true` avoids it for a map that shows 3D Tiles at once, `tiles3d: 'preload'` downloads and compiles the full engine once
+  the map is idle: see [3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)). The other modules are loaded by the
+  workers when first needed: the LAZ decoder of COPC point clouds (`isard_points_bg.wasm`, 43 KB) with the first COPC
+  chunk, the tessellation of the vector tiles drawn as geometry (`isard_tess_bg.wasm`, 37 KB) with the first of them,
+  the grid module (`isard_grid_bg.wasm`, 66 KB) with the first GRIB2 or NetCDF file or the first streets' wind.
 - **No holes, no backlog.** Missing tiles covered by their nearest ancestor or descendants, coarse tiles first, stale
   requests aborted, transient errors retried, arrivals uploaded within a budget per frame, foveated loading and skipped
   levels during flights.

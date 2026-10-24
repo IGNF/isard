@@ -42,8 +42,6 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['Vector basemaps', 'vector'],
       ['Relief and a ground shader', 'relief'],
-      ['Wind', 'wind'],
-      ['Wind in the streets', 'wind-streets'],
       ['The Moon', 'moon'],
       ['Mars', 'mars'],
     ],
@@ -67,6 +65,13 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Paris by night', 'vector-night'],
       ['Inside a shopping mall', 'mall'],
       ['Trees', 'trees'],
+    ],
+  ],
+  [
+    'Flows',
+    [
+      ['Wind', 'wind'],
+      ['Wind in the streets', 'wind-streets'],
     ],
   ],
   [
