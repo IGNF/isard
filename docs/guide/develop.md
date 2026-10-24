@@ -71,7 +71,7 @@ bun run docs:check   # the API reference: every type a public signature uses is 
 The checks run on every push and pull request; the site is deployed once they pass on `main`.
 
 `bun run build` ends with the sizes of what the package ships, gzipped: the two engines (`isard_core_bg.wasm`
-without 3D Tiles, `isard_bg.wasm` with them), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
+without 3D Tiles, `isard_bg.wasm` with them), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
 budget about 5 % above its size when it was set, in `scripts/size.ts`: over one, the build fails, and so do the
 checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/size.ts`
 checks the last build again).

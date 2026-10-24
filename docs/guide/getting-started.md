@@ -23,10 +23,10 @@ pnpm add isard
 :::
 
 The package is ES modules with their types (your bundler keeps what you use), the engine in two builds
-(`isard_core_bg.wasm`, 272 KB gzipped, and `isard_bg.wasm`, 446 KB with 3D Tiles and point clouds), the point cloud
+(`isard_core_bg.wasm`, 278 KB gzipped, and `isard_bg.wasm`, 452 KB with 3D Tiles and point clouds), the point cloud
 module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud), the tessellation
 module (`isard_tess_bg.wasm`, 37 KB, loaded with the first vector tile drawn as geometry), the grid module
-(`isard_grid_bg.wasm`, 58 KB, GRIB2 and NetCDF files, loaded with the first one `map.readGrids` reads) and two workers:
+(`isard_grid_bg.wasm`, 66 KB, GRIB2 and NetCDF files, loaded with the first file `map.readGrids` reads or the first streets' wind) and two workers:
 `decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It needs WebGL2, and runs in every
 current browser.
 
@@ -78,13 +78,14 @@ outside the project too); in a build it copies the seven files (the engines `isa
 the modules `isard_points_bg.wasm`, `isard_tess_bg.wasm`, `isard_grid_bg.wasm` and the workers `decoder.worker.js`, `basemap.worker.js`) to `dist/isard/` and tells the maps
 of the page (`isard({ folder })` for another folder).
 
-Elsewhere, serve those five files from one folder and give it:
+Elsewhere, serve those seven files from one folder and give it:
 
 ```ts
 const map = await GeoMap.create(container, { assetsUrl: '/static/isard/' });
 ```
 
-Each file also has its own option (`coreWasmUrl`, `wasmUrl`, `pointsWasmUrl`, `workerUrl`, `basemapWorkerUrl`),
+Each file also has its own option (`coreWasmUrl`, `wasmUrl`, `pointsWasmUrl`, `tessWasmUrl`, `gridWasmUrl`,
+`workerUrl`, `basemapWorkerUrl`),
 which wins over `assetsUrl`; given `wasmUrl` without `coreWasmUrl`, the map loads the full engine from the start.
 
 ## In React

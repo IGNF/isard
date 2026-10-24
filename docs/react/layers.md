@@ -22,7 +22,7 @@ by the least it needs:
 | `values` (a `Float32Array`, one per feature or node) | `setValues`: the layer colored by its `ramp` |
 | `filter` | `setFilter`: the features shown, nothing else sent again |
 | its style (`color`, `width`, `opacity`, `visible`…) | `setStyle`, the changed keys only |
-| `instances` of models, `uniforms` and `textures` of a ground shader, `costs` and `edgeWidths` of a network | their own setters |
+| `instances` of models, `uniforms` and `textures` of a ground shader, `costs` and `edgeWidths` of a network, `field`, `fields`, `time` and `playing` of a flow | their own setters |
 | what is set at creation (`url`, `grid`, `geoid`, `nodes`, `code`…), a key taken away, the `type` | the layer made anew, in its place |
 
 Props are compared by identity: data, arrays and functions made anew at each render are sent again at each render.
@@ -86,6 +86,27 @@ const BLUE = (l: VectorSublayer) => ({ [l.kind === 'fill' ? 'fill-color' : 'line
 const water = useRef<VectorLayer>(undefined);
 <VectorGeometry ref={water} layers={WATER} paint={BLUE} visible={shown} />
 ```
+
+## Flows
+
+A flow layer takes its fields as any other layer takes its data; a new `time` mixes the model's hours there, the
+particles going on (`setTime`). The file is read once the map is there (`useMap`):
+
+```tsx
+const Wind = ({ time }: { time: number }) => {
+  const map = useMap();
+  const [fields, setFields] = useState<TimedField[]>();
+
+  useEffect(() => {
+    map?.readGrids('gfs-wind-10m.grib2').then((grids) => setFields(windFields(grids)));
+  }, [map]);
+
+  return fields ? <Layer type="flow" fields={fields} time={time} /> : null;
+};
+```
+
+The wind through a city's streets belongs to its vector tiles: `useMap()` then `map.vectorTiles({ style }).streetWind()`
+in an effect, `tiles.destroy()` on its way out (the example [Wind in the streets](../examples/wind-streets)).
 
 ## Custom layers
 

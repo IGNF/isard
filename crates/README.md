@@ -28,7 +28,7 @@ the two sides work together.
 | `isard_bg.wasm` | `engine` with `tiles3d` | when a 3D Tiles layer, a model, a point cloud or panoramas are added |
 | `isard_points_bg.wasm` | `pointcloud` with `module` | by the decoding workers, with the first point cloud |
 | `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
-| `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads |
+| `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
 
 Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 
@@ -59,7 +59,7 @@ cargo test -p isard-geo                      # one crate
 cargo test -p isard --no-default-features    # the engine without 3D Tiles
 cargo bench -p isard-geo                     # benchmarks: geo, tiles3d, engine (raster)
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
-bun run build                                # the four modules, their bindings, the package
+bun run build                                # the five modules, their bindings, the package
 ```
 
 The toolchain is pinned by `rust-toolchain.toml` (rustup installs it with the `wasm32-unknown-unknown` target);

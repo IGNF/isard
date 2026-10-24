@@ -62,6 +62,7 @@ export {
   IGN_ATTRIBUTION,
   IGN_PRESETS,
   type IgnPreset,
+  lambert93Grid,
 } from './geoplateforme.ts';
 export { type Grid, windAt, windFields } from './grids.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './layers/extrusions.ts';

@@ -45,14 +45,15 @@ General-purpose map libraries spend their time on things these maps do not need.
   its woods, the sun's shadows at any hour, the night with lit windows and glowing streets; indoor data floor by floor
   (a shopping mall, its shops raised and named).
 - 🌬️ **Wind and currents.** Particles carried by a field of velocities (a weather model's wind, an ocean's current),
-  their trails animated on the globe and the relief, colored by speed, as dense on screen at any zoom.
+  their trails animated on the globe and the relief, colored by speed; the model's hours along a clock, its own GRIB2
+  or NetCDF files read in workers, and down to a city's streets, round its buildings.
 - 🏙️ **Buildings and 3D Tiles.** Buildings colored by a value or by a network's travel times, photomeshes and city
   models in 3D Tiles (Draco, meshopt, KTX2).
 - ☁️ **Point clouds.** LiDAR in COPC read by range requests (the IGN's LiDAR HD, reprojected from Lambert-93 onto the
   relief), 3D Tiles points; colored by RGB, class, altitude or intensity, Eye-Dome Lighting, a point budget, picked.
 - 🧊 **Your own 3D.** glTF models at positions, instanced and picked; custom layers for your WebGL code or a three.js
   scene, in the map's frame and depth, with camera-relative matrices exact at any zoom.
-- 🦀 **Small and exact.** 272 KB of WebAssembly gzipped (446 KB once a 3D Tiles layer, a model or a point cloud is added), f64 on the CPU and f32 relative to the camera on the GPU
+- 🦀 **Small and exact.** 278 KB of WebAssembly gzipped (452 KB once a 3D Tiles layer, a model or a point cloud is added), f64 on the CPU and f32 relative to the camera on the GPU
   (centimetres at any zoom), frames on demand only, strict TypeScript types end to end.
 
 ## Quick start
@@ -61,12 +62,20 @@ General-purpose map libraries spend their time on things these maps do not need.
 bun add isard     # or npm install isard
 ```
 
+```html
+<div id="map" style="height: 100vh"></div>
+```
+
 ```ts
 import { GeoMap } from 'isard';
 
-const map = await GeoMap.create(container, { center: [2.4246, 48.8457], zoom: 14 });
-const network = map.addNetwork({ nodes, edges, max: 1800 }); // lon/lat pairs, node index pairs
-map.on('hover', ({ lonLat }) => lonLat && network.setValues(travelTimes(lonLat))); // one value per node
+const map = await GeoMap.create(document.getElementById('map')!, { center: [2.35, 48.85], zoom: 12 });
+
+map.addFills({
+  data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[2.33, 48.84], [2.37, 48.84], [2.37, 48.87], [2.33, 48.87], [2.33, 48.84]]] } },
+  color: '#2f6fd1',
+  opacity: 0.4,
+});
 ```
 
 That is the whole integration: the map fills its container, follows its size, handles mouse and touch and loads the
@@ -94,6 +103,10 @@ Live in the [documentation](https://ideal-adventure-zqn6y6p.pages.github.io/exam
     <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/tiles3d"><img src="docs/public/screenshots/tiles3d.jpg" alt="" /></a><br /><b>3D Tiles</b><br />the Lille photomesh</td>
   </tr>
   <tr>
+    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/vector-3d"><img src="docs/public/screenshots/vector-3d.jpg" alt="" /></a><br /><b>A 3D vector map</b><br />Paris from a MapLibre style all as geometry: streets, raised buildings, trees, the sun's shadows</td>
+    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/wind"><img src="docs/public/screenshots/wind.jpg" alt="" /></a><br /><b>Wind</b><br />NOAA's GFS read from its GRIB2 file, particles carried by its wind through a day</td>
+  </tr>
+  <tr>
     <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/moon"><img src="docs/public/screenshots/moon.jpg" alt="" /></a><br /><b>The Moon</b><br />another body, the LRO mosaic over LOLA's relief, the Apollo sites</td>
     <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/mars"><img src="docs/public/screenshots/mars.jpg" alt="" /></a><br /><b>Mars</b><br />its thin dusty halo, the Viking mosaic over MOLA's relief, famous sites</td>
   </tr>
@@ -112,6 +125,7 @@ Live in the [documentation](https://ideal-adventure-zqn6y6p.pages.github.io/exam
 | [3D Tiles](https://ideal-adventure-zqn6y6p.pages.github.io/layers/tiles3d) | `addTiles3d` | b3dm, pnts, glb, external tilesets, compressed or not |
 | [glTF models](https://ideal-adventure-zqn6y6p.pages.github.io/layers/models) | `addModels` | a glTF model at many positions, instanced, on the relief, picked |
 | [Point clouds](https://ideal-adventure-zqn6y6p.pages.github.io/layers/pointclouds) | `addPointCloud` | COPC (LiDAR HD) by range requests, pnts and glTF points; by class, altitude, intensity, EDL |
+| [Flows](https://ideal-adventure-zqn6y6p.pages.github.io/layers/flows) | `addFlow`, `readGrids` | particles carried by a wind or a current, a model's hours along a clock, its GRIB2 and NetCDF files read in workers, the wind through a city's streets (`streetWind`) |
 | [Custom layers](https://ideal-adventure-zqn6y6p.pages.github.io/layers/custom) | `addCustomLayer` | your WebGL code or a three.js scene in the map's frame, sharing its depth |
 
 Plus markers, popups, controls, picking within a radius, `easeTo`, `flyTo`, a sky and fog for tilted views. All in
@@ -152,6 +166,7 @@ crates/tiles3d/    3D Tiles tree, traversal and decoding                        
 crates/pointcloud/ COPC point clouds: header, octree hierarchy, traversal, LAZ chunks                    tested natively
 crates/engine/     the WebAssembly core: the engine, the ground, the layers, picking
 crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
+crates/grid/       the grid module: GRIB2 and NetCDF files read into grids, the wind through the streets  tested natively
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers
 apps/              the demo, the viewer (local files, a bridge for other apps) and the benchmark
 examples/          one page per example
@@ -164,8 +179,8 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 ## Roadmap
 
-The whole MapLibre style drawn as vectors, a 3D vector map to walk through, fluids on the globe (wind through the
-streets, animated), several projections on the globe, and smaller items: see
+The whole MapLibre style drawn as vectors, a 3D vector map to walk through, fluids on the globe (wakes behind the
+buildings, more of the models' files), several projections on the globe, and smaller items: see
 [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).
 
 ## Licence

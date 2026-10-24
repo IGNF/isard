@@ -3,6 +3,12 @@
 Every notable change of `isard` (published as `@ign-junn/isard` up to 0.1.1). The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Fixed
+
+- `lambert93Grid` exported by `isard` itself too, as the API reference says of the `isard/geoplateforme` helpers.
+
 ## [1.4.0] - 2026-10-24
 
 ### Added
@@ -20,7 +26,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A model's files read in the workers: `map.readGrids(url | bytes)` reads GRIB2 (regular latitude/longitude grids,
   packed simply, in groups or in groups of spatial differences, NOAA's GFS as it comes, with or without a bitmap) and
   classic NetCDF (the CF conventions: scale, offset, fill values, times "since" a date) into `Grid`s, by a module of its
-  own (`isard_grid_bg.wasm`, the crate `isard-grid`, 58 KB gzipped, loaded with the first file; `gridWasmUrl`);
+  own (`isard_grid_bg.wasm`, the crate `isard-grid`, 66 KB gzipped, loaded with the first file; `gridWasmUrl`);
   `windFields` pairs their wind's components by time into a flow layer's `fields`. The example Wind reads the GFS's
   GRIB2 file.
 - The wind through a city's streets: `vectorTiles().streetWind({ wind, size, cell, height })`, particles at street

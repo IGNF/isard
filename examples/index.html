@@ -8,37 +8,60 @@
       body { margin: 40px auto; max-width: 640px; font: 15px/1.5 system-ui, sans-serif; color: #1d2433; padding: 0 16px; }
       a { color: #2f5fd0; }
       li { margin: 6px 0; }
+      h2 { font-size: 17px; margin: 28px 0 8px; }
     </style>
   </head>
   <body>
     <h1>Isard examples</h1>
+    <h2>Getting started</h2>
     <ul>
+      <li><a href="basic/">A map</a>: the vector basemap, controls, a draggable marker and its popup</li>
       <li><a href="globe/">The globe</a>: turning in its atmosphere, a flight to a click</li>
-      <li><a href="basic/">A map</a>: the vector basemap, controls, a marker and its popup</li>
-      <li><a href="network/">Travel times on hover</a>: a network recolored at every move</li>
+      <li><a href="globe-ign/">Globe IGN</a>: orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search</li>
+      <li><a href="react/stops/">Stops on a line</a>: React only: stops added by clicks, markers with their popups of JSX</li>
+    </ul>
+    <h2>Data layers</h2>
+    <ul>
       <li><a href="geojson/">GeoJSON layers</a>: fills by value, outlines, labels, picking</li>
+      <li><a href="network/">Travel times on hover</a>: a network recolored at every move</li>
       <li><a href="buildings/">Buildings</a>: raised to their height, colored by it</li>
-      <li><a href="relief/">Relief and a ground shader</a>: GLSL of the page over the mountains</li>
+      <li><a href="lambert93/">Lambert-93 data</a>: PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file</li>
+    </ul>
+    <h2>Basemaps and relief</h2>
+    <ul>
+      <li><a href="vector/">Vector basemaps</a>: OpenFreeMap's styles, a restyled subset, the water drawn as geometry</li>
+      <li><a href="relief/">Relief and a ground shader</a>: your GLSL over the mountains</li>
+      <li><a href="moon/">The Moon</a>: another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D</li>
+      <li><a href="mars/">Mars</a>: a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D</li>
+    </ul>
+    <h2>3D</h2>
+    <ul>
       <li><a href="tiles3d/">3D Tiles</a>: the Lille photomesh</li>
       <li><a href="tiles3d-features/">3D Tiles features</a>: buildings picked with their properties, the layer tinted</li>
       <li><a href="models/">glTF models</a>: wind turbines on the relief, textured trucks, picked</li>
-      <li><a href="trees/">Trees</a>: the woods of a vector map as 3D trees over the relief</li>
-      <li><a href="vector-3d/">A 3D vector map</a>: a MapLibre style all as geometry, its buildings raised, its trees</li>
-      <li><a href="vector-night/">Paris by night</a>: the 3D vector map once the sun has set, lit windows and streets</li>
-      <li><a href="wind-streets/">Wind in the streets</a>: the model's wind through the streets around the Louvre, round the buildings</li>
-      <li><a href="wind/">Wind</a>: the wind over the whole world through a day (NOAA's GFS) as particles it carries, a clock for the hour</li>
-      <li><a href="mall/">Inside a shopping mall</a>: Les 4 Temps, its five floors stacked with their escalators and lifts, from OpenStreetMap's indoor data</li>
-      <li><a href="pointcloud/">Point clouds</a>: Notre-Dame de Paris in the IGN's LiDAR HD (COPC), picked</li>
-      <li><a href="viewshed/">Viewshed</a>: what can be seen from a point over the relief and the buildings (prototype)</li>
-      <li><a href="viewshed-mesh/">Viewshed on a mesh</a>: the same over the textured mesh of Strasbourg (3D Tiles)</li>
-      <li><a href="panoramas/">Panoramas</a>: street-level images of Paris projected onto the buildings, a walk</li>
-      <li><a href="swipe/">Swipe</a>: the orthophotos of 1950-1965 against today's, either side of a line</li>
+      <li><a href="pointcloud/">Point clouds</a>: Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests</li>
+      <li><a href="panoramas/">Panoramas</a>: street-level images of Paris projected onto the buildings, a walk from one to the next</li>
       <li><a href="panels/">3D panels</a>: elements of the page standing in 3D, raised markers</li>
       <li><a href="threejs/">three.js in the map</a>: a custom layer sharing the depth of the buildings</li>
-      <li><a href="vector/">Vector basemaps</a>: OpenFreeMap's styles, a restyled subset</li>
-      <li><a href="lambert93/">Lambert-93 data</a>: PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file</li>
-      <li><a href="moon/">The Moon</a>: another body, the LRO mosaic, the Apollo sites</li>
-      <li><a href="mars/">Mars</a>: its thin dusty halo, the Viking mosaic, famous sites</li>
+    </ul>
+    <h2>3D vector map</h2>
+    <ul>
+      <li><a href="vector-3d/">A 3D vector map</a>: Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels</li>
+      <li><a href="vector-night/">Paris by night</a>: the 3D vector map once the sun has set: lit windows, glowing streets</li>
+      <li><a href="mall/">Inside a shopping mall</a>: Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data</li>
+      <li><a href="trees/">Trees</a>: the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles</li>
+    </ul>
+    <h2>Flows</h2>
+    <ul>
+      <li><a href="wind/">Wind</a>: the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour</li>
+      <li><a href="wind-streets/">Wind in the streets</a>: the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock</li>
+    </ul>
+    <h2>Analysis and comparison</h2>
+    <ul>
+      <li><a href="viewshed/">Viewshed</a>: what can be seen from a point over the relief and the buildings (prototype)</li>
+      <li><a href="viewshed-mesh/">Viewshed on a mesh</a>: the same over the textured mesh of Strasbourg (3D Tiles)</li>
+      <li><a href="swipe/">Swipe</a>: the orthophotos of 1950-1965 against today's, either side of a line</li>
+      <li><a href="swipe-mesh/">Swipe on a mesh</a>: the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line</li>
     </ul>
   </body>
 </html>
