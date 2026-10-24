@@ -153,7 +153,9 @@ const draw = async (
         .replace('{z}', String(rz))
         .replace('{x}', String(Math.floor(x / n)))
         .replace('{y}', String(Math.floor(y / n)));
-      const picture = await image(url, priority).catch(() => undefined);
+      // None there (404, 204): drawn without it; any other failure fails the tile, which the engine asks for again
+      // rather than keeping it without this layer
+      const picture = await image(url, priority);
 
       if (aborted.has(id)) return undefined;
       if (!picture) continue;

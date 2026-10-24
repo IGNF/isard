@@ -15,7 +15,7 @@ import type { StreetFlows } from '../grid-module.ts';
 import type { ExtrusionLayer, ExtrusionOptions } from '../layers/extrusions.ts';
 import type { Feature, Size } from '../layers/features.ts';
 import type { FlowLayer, FlowOptions } from '../layers/flow.ts';
-import { type LoadedSprite, loadSprites, readPixels } from '../layers/icons.ts';
+import { type LoadedSprite, loadSprites, readPixels, spriteSources } from '../layers/icons.ts';
 import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
@@ -341,10 +341,27 @@ export class VectorTiles {
   /** The style's sprites (their JSON and their images), loaded once, for the fill patterns and the icons */
   private sprites: Promise<LoadedSprite[]> | undefined;
 
+  /** The style's sprites, kept once all of them came: one that failed is asked for again by the next layer */
   private loadSprites(sprite: Style['sprite']): Promise<LoadedSprite[]> {
-    this.sprites ??= loadSprites(sprite).catch(() => []);
+    if (this.sprites) return this.sprites;
 
-    return this.sprites;
+    const wanted = spriteSources(sprite).length;
+    const loading: Promise<LoadedSprite[]> = loadSprites(sprite)
+      .catch(() => [])
+      .then((loaded) => {
+        if (loaded.length < wanted && this.sprites === loading) {
+          console.warn(
+            `isard: ${wanted - loaded.length} of the style's sprites not loaded, its icons and patterns missing`,
+          );
+          this.sprites = undefined;
+        }
+
+        return loaded;
+      });
+
+    this.sprites = loading;
+
+    return loading;
   }
 
   /** Prefix of the names of its sprites' images among the map's icons */
@@ -477,7 +494,8 @@ export class VectorTiles {
         const work: BasemapWork = { type: 'polygons', key, z, x, y, priority: index < 4 ? 'auto' : 'low' };
 
         held.set(k, controller);
-        this.request(z, x, y, work, controller.signal).then(
+        settle(
+          this.request(z, x, y, work, controller.signal),
           (r) => {
             if (controller.signal.aborted || !('polygons' in r)) return;
 
@@ -487,7 +505,6 @@ export class VectorTiles {
             extrusions.setTile(k, { arrays: tile.arrays, properties: tile.properties as P[] });
           },
           () => {
-            // A failure is asked for again on the next update
             if (held.get(k) === controller) held.delete(k);
           },
         );
@@ -760,14 +777,14 @@ export class VectorTiles {
         const work: BasemapWork = { type: 'trees', key, z, x, y, spacing: metres, maxTrees, priority };
 
         held.set(k, controller);
-        this.request(z, x, y, work, controller.signal).then(
+        settle(
+          this.request(z, x, y, work, controller.signal),
           (r) => {
             if (controller.signal.aborted || !('trees' in r)) return;
             found.set(k, r.trees);
             send();
           },
           () => {
-            // A failure is asked for again on the next update
             if (held.get(k) === controller) held.delete(k);
           },
         );
@@ -885,7 +902,8 @@ export class VectorTiles {
         held.set(k, controller);
 
         return [
-          ask({ key, maxzoom }, t, false, index < 4 ? 'high' : 'auto', controller.signal).then(
+          settle(
+            ask({ key, maxzoom }, t, false, index < 4 ? 'high' : 'auto', controller.signal),
             async (r) => {
               if (controller.signal.aborted || !('vectors' in r)) return;
               vector.setTile(k, r.vectors);
@@ -893,19 +911,20 @@ export class VectorTiles {
               if (style !== state.style) await restyleTile(await state.renderer, k);
             },
             () => {
-              // A failure is asked for again on the next update
               if (held.get(k) === controller) held.delete(k);
             },
           ),
         ];
       });
-      // Out of view: those still asked for go at once, those drawn once their replacements are there (no hole)
+      // Out of view: those still asked for go at once, those drawn once their replacements are there (no hole). The
+      // drawn ones are those the engine shows, held or not (a recut forgets what it held, not what is drawn)
       const drop = (drawn: boolean) => {
         const shown = new Set(vector.tileKeys);
+        const known = new Set([...held.keys(), ...(drawn ? shown : [])]);
 
-        [...held].forEach(([k, controller]) => {
+        known.forEach((k) => {
           if (keys.has(k) || shown.has(k) !== drawn) return;
-          controller.abort();
+          held.get(k)?.abort();
           held.delete(k);
           vector.removeTile(k);
         });
@@ -1244,6 +1263,20 @@ export const dashes = (value: Json | undefined, zoom: number): [number, number, 
 
 /** Metres around the view's center where every tree is drawn at zoom 16 (twice as far a zoom level out) */
 const TREES_NEAR_METRES = 350;
+
+/**
+ * A tile's request and what is done with its answer (`use`): on a failure of either, `forget` (the tile asked for again
+ * by the next update), an error of `use` (the engine refusing the tile) reported, never left unhandled
+ */
+const settle = <T>(request: Promise<T>, use: (answer: T) => unknown, forget: () => void): Promise<void> =>
+  request.then(async (answer) => {
+    try {
+      await use(answer);
+    } catch (error) {
+      console.warn('isard: a vector tile not drawn', error);
+      forget();
+    }
+  }, forget);
 
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
  * not its casing, a railway, a path or a tunnel */
