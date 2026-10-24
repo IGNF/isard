@@ -28,8 +28,9 @@ const BUDGETS = {
   // held to the ground's range over each tile), about 15 KB; 263 until their buildings (the style's fill-extrusion
   // layers raised into blocks in the tiles), about 3.4 KB; 267 until the sun's shadows (its depth map, the pass over
   // the screen), about 2 KB; 270 until the night (its tint, the lit windows and streets), about 2.4 KB; 272 until the
-  // flow layers (particles carried by a wind, their trails) and the labels over the ground, about 4.3 KB
-  'isard_core_bg.wasm': 277,
+  // flow layers (particles carried by a wind, their trails) and the labels over the ground, about 4.3 KB; 277 until the
+  // flows' fields mixed from hour to hour, about 0.4 KB
+  'isard_core_bg.wasm': 278,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -41,8 +42,9 @@ const BUDGETS = {
   // 416 until the panoramas (their images projected onto the scene, a backdrop sphere), about 3.5 KB; 420 until the
   // vector tiles drawn as geometry, about 14.5 KB; 435 until their buildings, about 3.4 KB; 439 until the sun's shadows,
   // about 2 KB; 442 until the night, about 2.4 KB; 445 until the lights in the swipe and the colors' end checked for
-  // translucency, about 0.4 KB; 446 until the flow layers and the labels over the ground, about 5 KB
-  'isard_bg.wasm': 452,
+  // translucency, about 0.4 KB; 446 until the flow layers and the labels over the ground, about 5 KB; 452 until the
+  // flows' fields mixed from hour to hour, about 0.4 KB
+  'isard_bg.wasm': 453,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

@@ -1254,4 +1254,46 @@ describe('flow layers', () => {
     expect(wind.playing).toBe(false);
     wind.remove();
   });
+
+  test("a model's hours: the two fields around the time sent, mixed by how far between them", async () => {
+    const { map, engine } = await create();
+    const hour = (u: number) => ({
+      width: 2,
+      height: 2,
+      u: [u, u, u, u],
+      v: [0, 0, 0, 0],
+      bounds: [2, 48, 3, 49] as [number, number, number, number],
+    });
+    const wind = map.addFlow({
+      fields: [
+        { time: 3_600_000, field: hour(2) },
+        { time: 0, field: hour(1) },
+        { time: 7_200_000, field: hour(3) },
+      ],
+      time: 1_800_000,
+      playing: false,
+    });
+    const first = (a: unknown[] | undefined, k = 3) => (a?.[k] as Float32Array | undefined)?.[0];
+    const length = (a: unknown[] | undefined) => (a?.[1] as Float32Array | undefined)?.length;
+
+    // Sorted by time: halfway between the first two
+    expect(first(engine.last('setFlowField'))).toBe(1);
+    expect(first(engine.last('setFlowNext'), 1)).toBe(2);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0.5);
+    // Within the same two: only the blend
+    const sent = engine.args('setFlowField').length;
+
+    wind.setTime(2_700_000);
+    expect(engine.args('setFlowField').length).toBe(sent);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0.75);
+    // Between the next two, then past the last: its field alone
+    wind.setTime(new Date(5_400_000));
+    expect(first(engine.last('setFlowField'))).toBe(2);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0.5);
+    wind.setTime(9_000_000);
+    expect(first(engine.last('setFlowField'))).toBe(3);
+    expect(length(engine.last('setFlowNext'))).toBe(0);
+    expect(engine.last('setFlowBlend')?.[1]).toBe(0);
+    wind.remove();
+  });
 });

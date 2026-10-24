@@ -38,8 +38,19 @@ export interface FlowStyle {
   density: number;
 }
 
-export interface FlowOptions extends Partial<FlowStyle> {
+/** A field at a time: one of a model's hours */
+export interface TimedField {
+  time: Date | number;
   field: FlowField;
+}
+
+export interface FlowOptions extends Partial<FlowStyle> {
+  /** The field; or `fields`, at their times, mixed at `time` */
+  field?: FlowField;
+  /** Fields at their times, on one grid (a model's hours): the layer's field at `time` the mix of the two around it */
+  fields?: readonly TimedField[];
+  /** The time the fields are mixed at (default the first one's) */
+  time?: Date | number;
   /** Particles moving, rounded up to a multiple of 4096 (default 16384) */
   particles?: number;
   /** Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw */
@@ -62,7 +73,10 @@ const COLORS: Ramp = [
 ];
 
 export class FlowLayer extends Layer {
-  private field: FlowField;
+  /** The fields by time (one at time 0 for a single field), the time shown, the two sent to the engine */
+  private fields: { time: number; field: FlowField }[];
+  private time: number;
+  private sent: [FlowField, FlowField | undefined] | undefined;
   private style: FlowStyle;
   private readonly particles: number;
   private readonly trail: number;
@@ -74,7 +88,8 @@ export class FlowLayer extends Layer {
   /** @internal */
   constructor(map: LayerHost, options: FlowOptions) {
     super(map);
-    this.field = options.field;
+    this.fields = timed(options);
+    this.time = options.time === undefined ? (this.fields[0]?.time ?? 0) : Number(options.time);
     this.particles = options.particles ?? 16384;
     this.trail = options.trail ?? 24;
     this.style = {
@@ -122,9 +137,24 @@ export class FlowLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** A new field: the trails start again */
+  /** A new field (on another grid, the trails start again) */
   setField(field: FlowField): void {
-    this.field = field;
+    this.setFields([{ time: 0, field }], 0);
+  }
+
+  /** New fields at their times (a model's hours), mixed at `time` (default the one shown) */
+  setFields(fields: readonly TimedField[], time?: Date | number): void {
+    this.fields = timed({ fields });
+    if (time !== undefined) this.time = Number(time);
+    this.sent = undefined;
+    if (this.id >= 0) this.sendField(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /** The time the fields are mixed at: between two of the model's hours, the field goes linearly from one to the
+   * other (before the first and after the last, theirs); the particles go on */
+  setTime(time: Date | number): void {
+    this.time = Number(time);
     if (this.id >= 0) this.sendField(this.map.engine, this.id);
     this.map.requestRender();
   }
@@ -151,10 +181,20 @@ export class FlowLayer extends Layer {
     this.frame = requestAnimationFrame(tick);
   }
 
+  /** The two fields around the time and how far between them, the fields sent only when they change */
   private sendField(engine: Engine, id: number): void {
-    const { width, height, u, v, bounds } = this.field;
+    const { fields, time } = this;
+    const [a, b] = around(fields, time);
 
-    engine.setFlowField(id, width, height, Float32Array.from(u), Float32Array.from(v), Float64Array.from(bounds));
+    if (!a) return;
+    if (this.sent?.[0] !== a.field || this.sent?.[1] !== b?.field) {
+      const { width, height, u, v, bounds } = a.field;
+
+      engine.setFlowField(id, width, height, Float32Array.from(u), Float32Array.from(v), Float64Array.from(bounds));
+      engine.setFlowNext(id, Float32Array.from(b?.field.u ?? []), Float32Array.from(b?.field.v ?? []));
+      this.sent = [a.field, b?.field];
+    }
+    engine.setFlowBlend(id, b ? (time - a.time) / (b.time - a.time) : 0);
   }
 
   private sendStyle(engine: Engine, id: number): void {
@@ -177,6 +217,8 @@ export class FlowLayer extends Layer {
   protected create(engine: Engine): number {
     const id = engine.addFlow(this.particles, this.trail);
 
+    // A new engine: everything sent again
+    this.sent = undefined;
     this.sendField(engine, id);
     this.sendStyle(engine, id);
 
@@ -194,6 +236,24 @@ export class FlowLayer extends Layer {
   }
 }
 
+/** The fields around a time: the one before and the one after, or the first or last alone outside them */
+const around = <T extends { time: number }>(fields: readonly T[], time: number): [T | undefined, T | undefined] => {
+  const after = fields.findIndex((f) => f.time > time);
+
+  if (after < 0) return [fields.at(-1), undefined];
+  if (after === 0) return [fields[0], undefined];
+
+  return [fields[after - 1], fields[after]];
+};
+
+/** The fields of the options by time: `fields` sorted, or `field` alone (at time 0) */
+const timed = ({ field, fields }: Pick<FlowOptions, 'field' | 'fields'>): { time: number; field: FlowField }[] => {
+  if (fields?.length)
+    return fields.map((f) => ({ time: Number(f.time), field: f.field })).sort((a, b) => a.time - b.time);
+  if (field) return [{ time: 0, field }];
+  throw new Error('isard: a flow layer needs a field or fields');
+};
+
 /**
  * A field from an image (PNG, as wind maps ship them): the east component in red, the north in green, each scaled
  * from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent; its pixels the grid's points over
@@ -204,6 +264,27 @@ export const flowFieldFromImage = async (
   options: { bounds: FlowField['bounds']; u: [min: number, max: number]; v: [min: number, max: number] },
   init?: RequestInit,
 ): Promise<FlowField> => {
+  const [field] = await flowFieldsFromImage(url, { ...options, count: 1 }, init);
+
+  if (!field) throw new Error(`isard: ${String(url)}: no field`);
+
+  return field;
+};
+
+/**
+ * The fields of an image holding `count` of them one under the other (a model's hours, the first at the top), each
+ * read as `flowFieldFromImage` reads one
+ */
+export const flowFieldsFromImage = async (
+  url: string | URL,
+  options: {
+    bounds: FlowField['bounds'];
+    u: [min: number, max: number];
+    v: [min: number, max: number];
+    count: number;
+  },
+  init?: RequestInit,
+): Promise<FlowField[]> => {
   const response = await fetch(url, init);
 
   if (!response.ok) throw new Error(`isard: ${String(url)}: ${response.status}`);
@@ -220,15 +301,22 @@ export const flowFieldFromImage = async (
   const { data } = g.getImageData(0, 0, width, height);
   const [u0, u1] = options.u;
   const [v0, v1] = options.v;
-  const u = new Float32Array(width * height);
-  const v = new Float32Array(width * height);
+  const count = Math.max(1, Math.floor(options.count));
+  const rows = Math.floor(height / count);
 
-  for (let i = 0; i < width * height; i++) {
-    const none = (data[i * 4 + 3] ?? 0) < 128;
+  return Array.from({ length: count }, (_, k) => {
+    const u = new Float32Array(width * rows);
+    const v = new Float32Array(width * rows);
+    const first = k * rows * width;
 
-    u[i] = none ? Number.NaN : u0 + ((data[i * 4] ?? 0) / 255) * (u1 - u0);
-    v[i] = none ? Number.NaN : v0 + ((data[i * 4 + 1] ?? 0) / 255) * (v1 - v0);
-  }
+    for (let i = 0; i < width * rows; i++) {
+      const at = (first + i) * 4;
+      const none = (data[at + 3] ?? 0) < 128;
 
-  return { width, height, u, v, bounds: options.bounds };
+      u[i] = none ? Number.NaN : u0 + ((data[at] ?? 0) / 255) * (u1 - u0);
+      v[i] = none ? Number.NaN : v0 + ((data[at + 1] ?? 0) / 255) * (v1 - v0);
+    }
+
+    return { width, height: rows, u, v, bounds: options.bounds };
+  });
 };

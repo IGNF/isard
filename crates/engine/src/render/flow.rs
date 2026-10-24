@@ -152,6 +152,9 @@ struct Field {
     v: Vec<f32>,
     /// Round the world: the column after the east one is the west one again
     wraps: bool,
+    /// The field it goes towards (the model's next hour, on the same grid) and how far, 0 to 1
+    next: Option<(Vec<f32>, Vec<f32>)>,
+    blend: f64,
 }
 
 impl Field {
@@ -176,7 +179,16 @@ impl Field {
             u: u[..n].to_vec(),
             v: v[..n].to_vec(),
             wraps: (east - west + step - 360.0).abs() < step * 0.5,
+            next: None,
+            blend: 0.0,
         })
+    }
+
+    /// Whether another field lies on the same grid
+    fn same_grid(&self, other: &Self) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.bounds.iter().zip(other.bounds).all(|(a, b)| (a - b).abs() < 1e-9)
     }
 
     /// The velocity at a longitude and latitude (bilinear, m/s), None outside the field or where it has none
@@ -221,7 +233,13 @@ impl Field {
             .map(|&(r, c, w)| f64::from(grid[r * self.width + c]) * w)
             .sum::<f64>()
         };
-        let (u, v) = (sample(&self.u), sample(&self.v));
+        let (mut u, mut v) = (sample(&self.u), sample(&self.v));
+
+        // Towards the next field, as far as the blend says
+        if let Some((u2, v2)) = self.next.as_ref().filter(|_| self.blend > 0.0) {
+            u += (sample(u2) - u) * self.blend;
+            v += (sample(v2) - v) * self.blend;
+        }
 
         (u.is_finite() && v.is_finite()).then_some((u, v))
     }
@@ -349,7 +367,19 @@ impl FlowLayer {
 
     /// A new field (`width` × `height` points over `bounds`, west, south, east, north); the trails start again
     pub fn set_field(&mut self, gl: &glow::Context, width: usize, height: usize, u: &[f32], v: &[f32], bounds: &[f64]) {
-        self.field = Field::new(width, height, u, v, bounds).unwrap_or_default();
+        let field = Field::new(width, height, u, v, bounds).unwrap_or_default();
+
+        // On the same grid (the model's next hour), the particles go on; on another one they start again
+        if field.width > 0 && field.same_grid(&self.field) {
+            self.field = Field {
+                next: self.field.next.take(),
+                blend: self.field.blend,
+                ..field
+            };
+
+            return;
+        }
+        self.field = field;
         self.particles.fill(Particle::default());
         self.filled = 0;
 
@@ -366,6 +396,18 @@ impl FlowLayer {
         };
         self.drape.delete(gl);
         self.drape = Drape::new();
+    }
+
+    /// The field the layer's goes towards, on its grid (east and north components; empty or of another size: none)
+    pub fn set_next(&mut self, u: &[f32], v: &[f32]) {
+        let n = self.field.width * self.field.height;
+
+        self.field.next = (n > 0 && u.len() >= n && v.len() >= n).then(|| (u[..n].to_vec(), v[..n].to_vec()));
+    }
+
+    /// How far towards the next field, 0 to 1
+    pub fn set_blend(&mut self, blend: f64) {
+        self.field.blend = if blend.is_finite() { blend.clamp(0.0, 1.0) } else { 0.0 };
     }
 
     /// A random number in [0, 1)
@@ -621,11 +663,29 @@ impl Engine {
 
     /// The field of a flow layer: `width` × `height` points over `bounds` (west, south, east, north, degrees: the
     /// longitudes and latitudes of the corner points; a last column one step short of 360° round the world), their
-    /// east and north components (m/s, row after row from the north; not a number: none there)
+    /// east and north components (m/s, row after row from the north; not a number: none there). On the grid of the
+    /// field before, the particles go on (its next field and blend kept); on another one, they start again
     #[wasm_bindgen(js_name = setFlowField)]
     pub fn set_flow_field(&mut self, id: u32, width: usize, height: usize, u: &[f32], v: &[f32], bounds: &[f64]) {
         if let Some((layer, gl)) = self.layer_mut::<FlowLayer>(id) {
             layer.set_field(gl, width, height, u, v, bounds);
+        }
+    }
+
+    /// The field a flow layer's goes towards, on its grid (the model's next hour: east and north components, row after
+    /// row; empty: none), mixed in by `setFlowBlend`
+    #[wasm_bindgen(js_name = setFlowNext)]
+    pub fn set_flow_next(&mut self, id: u32, u: &[f32], v: &[f32]) {
+        if let Some((layer, _)) = self.layer_mut::<FlowLayer>(id) {
+            layer.set_next(u, v);
+        }
+    }
+
+    /// How far a flow layer's field has gone towards its next one, 0 to 1 (the time between the model's two hours)
+    #[wasm_bindgen(js_name = setFlowBlend)]
+    pub fn set_flow_blend(&mut self, id: u32, blend: f64) {
+        if let Some((layer, _)) = self.layer_mut::<FlowLayer>(id) {
+            layer.set_blend(blend);
         }
     }
 
@@ -702,6 +762,10 @@ mod tests {
         assert_eq!(region.at(2.9, 48.1), None);
         region.u[3] = 1.0;
         assert_eq!(region.at(2.9, 48.1), Some((1.0, 0.0)));
+        // Halfway to a next field
+        region.next = Some((vec![3.0; 4], vec![2.0; 4]));
+        region.blend = 0.5;
+        assert_eq!(region.at(2.0, 49.0), Some((2.0, 1.0)));
         // Arrays too short or bounds upside down: no field
         assert!(Field::new(3, 3, &[0.0; 8], &[0.0; 9], &[0.0, 0.0, 1.0, 1.0]).is_none());
         assert!(Field::new(2, 2, &[0.0; 4], &[0.0; 4], &[1.0, 0.0, 0.0, 1.0]).is_none());

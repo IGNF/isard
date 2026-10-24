@@ -20,8 +20,28 @@ const wind = map.addFlow({
 
 wind.pause();              // the particles stop where they are; wind.play() again
 wind.step(1 / 60);         // a step at once (a still image after so many)
-wind.setField(next);       // the next hour of the model: the trails start again
+wind.setField(next);       // another field: on the same grid the particles go on, on another one they start again
 ```
+
+A model's hours, mixed as a clock runs:
+
+```ts
+import { flowFieldsFromImage } from 'isard';
+
+// Nine fields one under the other in one image: the run of 00:00 UTC every 3 hours
+const fields = await flowFieldsFromImage('gfs-wind-24h.png', { bounds, u, v, count: 9 });
+const run = Date.UTC(2026, 9, 22);
+const wind = map.addFlow({
+  fields: fields.map((field, k) => ({ time: run + k * 3 * 3_600_000, field })),
+  time: run + 6 * 3_600_000,
+});
+
+wind.setTime(run + 7.5 * 3_600_000); // halfway between 06:00 and 09:00: the field goes from one to the other
+```
+
+Between two of the fields (on one grid), the layer's field is their linear mix at the time; before the first and after
+the last, theirs. Only the two around the time are on the engine, sent when the time passes one; the particles go on
+as the time changes.
 
 Particles carried by a field of velocities, their trails drawn on the globe and the relief and animated, colored by
 their speed: a wind map, ocean currents. The field is a grid of longitudes and latitudes, from west to east and from
@@ -39,6 +59,6 @@ segments in 3D, so that they stay where they are as the camera moves.
 A layer that plays asks for a frame at every animation frame (the map is then never idle; `pause` it to stop). On a
 laptop, 16384 particles with trails of 24 positions keep 60 frames a second.
 
-GRIB2 or NetCDF files are read once into an image or arrays (as the [Wind](../examples/wind) example's was, from
+GRIB2 or NetCDF files are read once into an image or arrays (as the [Wind](../examples/wind) example's were, from
 NOAA's GFS with ecCodes); the [roadmap](../guide/roadmap#fluids-on-the-globe) has the flow through the streets of a
 city and the hours blended as a clock runs.
