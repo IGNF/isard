@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `addExtrusions({ roof, roofHeight })`: the extrusion layers' roofs, as `vectors()` builds them: flat by default, one
+  of OpenStreetMap's `roof:shape` per building (hipped, gabled, pyramidal, mansard; the others as the nearest of them),
+  or `generated` from its outline; their height as their slopes make it unless given. Changing them with `setStyle`
+  builds the blocks again. `VectorTiles.extrusions({ roofs })` makes them as `vectors()` does (`'data'`,
+  `'generated'`, `'flat'` by default). The buildings example generates the BD TOPO's roofs.
 - `vectors({ roofs })`: the buildings' roofs, flat by default; as their data says when the tiles have it (`roof:shape`:
   hipped, gabled, pyramidal, mansard; `roof:height`), or generated from their outline (`'generated'`: hipped or gabled
   under 450 m², a mansard under 3000 m², flat past that and for courtyards). A roof is the lower envelope of planes

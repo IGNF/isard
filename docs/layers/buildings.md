@@ -16,6 +16,21 @@ Blocks with depth, lit by the side they face, darker towards their foot. In reli
 the roof at its height over the ground at the centroid. A translucent layer draws its depth first: each pixel shows
 its nearest face only.
 
+## Roofs
+
+Flat by default. `roof` gives each building a shape, one of OpenStreetMap's `roof:shape` (`hipped`, `gabled`,
+`pyramidal`, `mansard`; the others drawn as the nearest of them), or `generated` from its outline (hipped, or gabled if
+it is long, under 450 m²; a mansard under 3000 m²; flat past that); `roofHeight` its height in metres (by default, as
+its slopes make it):
+
+```ts
+map.addExtrusions({ data, height: (p) => p.hauteur ?? 6, roof: (p) => p.roof_shape ?? 'generated' });
+```
+
+A roof is the lower envelope of planes rising from the outline's edges, fitted into the building's height (at most
+half of it). A concave outline (an L, a T) is roofed in wings, their eaves level; one with a courtyard, or too ragged,
+stays flat. The roofs are geometry: changing `roof` or `roofHeight` with `setStyle` builds the blocks again.
+
 ## Tiles
 
 For a tiled source (BD TOPO vector tiles), the application loads the tiles and hands their buildings over; GeoJSON,

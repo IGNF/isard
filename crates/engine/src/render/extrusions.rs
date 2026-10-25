@@ -391,7 +391,7 @@ impl ExtrusionLayer {
         })
     }
 
-    /// Adds or replaces the batch `key`: polygons and the feature of each, `feature_count` features
+    /// Adds or replaces the batch `key`: polygons and the feature of each, `feature_count` features, their `roofs`
     pub fn set_batch(
         &mut self,
         gl: &glow::Context,
@@ -399,6 +399,7 @@ impl ExtrusionLayer {
         polygons: &Polygons,
         feature: &[u32],
         feature_count: usize,
+        roofs: shapes::Roofs,
     ) -> Result<(), String> {
         let others: usize = self
             .batches
@@ -411,7 +412,7 @@ impl ExtrusionLayer {
 
         let (min, max) = overlay::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
         let origin = (min + max) / 2.0;
-        let mut blocks = shapes::extrude(polygons, origin);
+        let mut blocks = shapes::extrude_in(polygons, origin, None, roofs);
         let chunks = shapes::chunk_blocks(&mut blocks);
 
         // Polygon numbers to features
@@ -728,7 +729,7 @@ impl Engine {
     }
 
     /// Adds or replaces batch `key` of an extrusion layer: polygons as for `addFills`, `feature_count` features (the
-    /// feature style gives each its height and base height as its two sizes, metres)
+    /// feature style gives each its height and base height as its two sizes, metres), each polygon's roof (`Roofs`)
     ///
     /// # Errors
     ///
@@ -748,6 +749,9 @@ impl Engine {
         polygon_start: &[u32],
         feature: &[u32],
         feature_count: usize,
+        roofs: &[u8],
+        roof_heights: &[f32],
+        metres: f64,
     ) -> Result<(), JsValue> {
         let points = overlay::points(points);
 
@@ -758,7 +762,14 @@ impl Engine {
                 polygon_start,
             };
 
-            layer.set_batch(gl, key, &polygons, feature, feature_count)?;
+            let roofs = shapes::Roofs {
+                shapes: roofs,
+                heights: roof_heights,
+                metres,
+                ..shapes::Roofs::default()
+            };
+
+            layer.set_batch(gl, key, &polygons, feature, feature_count, roofs)?;
         }
 
         Ok(())

@@ -1,6 +1,7 @@
 /**
- * Buildings: the IGN's BD TOPO buildings (Géoplateforme WFS), over PLAN.IGN, raised to their height and colored by it through a ramp, with depth; the building under
- * the cursor described. A tilted view, the relief off.
+ * Buildings: the IGN's BD TOPO buildings (Géoplateforme WFS), over PLAN.IGN, raised to their height and colored by it
+ * through a ramp, with depth, their roofs generated from their outlines; the building under the cursor described. A
+ * tilted view, the relief off.
  */
 import { GeoMap, geoplateformeWfs } from 'isard';
 import { element } from '../shared/page.ts';
@@ -20,6 +21,8 @@ const buildings = await geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414,
 const layer = map.addExtrusions({
   data: buildings,
   height: (p) => p.hauteur ?? 6,
+  // The BD TOPO has no roof shapes: hipped or gabled for the houses, a mansard for the middling buildings
+  roof: 'generated',
   color: '#d9d6cc',
   ramp: [
     [0, '#fde0c5'],
