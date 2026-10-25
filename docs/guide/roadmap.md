@@ -34,7 +34,8 @@ rise to their height (in `vectors()` from the style's `fill-extrusion` layers, o
 `extrusions()`) under their roofs (in `vectors()`: hipped, gabled, pyramidal or mansard, from OpenStreetMap's
 `roof:shape` when the tiles have it, else generated from their outline), and their woods and grass grow 3D trees (`trees()`, see
 [Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view. The sun casts their shadows
-(`setSun`, see [Sun and shadows](./basemaps#sun-and-shadows)); after it sets, the night tints the scene and lights the
+(`setSun`, see [Sun and shadows](./basemaps#sun-and-shadows)), its light golden as it sinks and the shadows blue
+and softer far away; after it sets, the night tints the scene and lights the
 windows and the streets.
 
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
@@ -44,7 +45,6 @@ geometry from the tiles:
   them (the trees of a city's open data), simplified far away instead of thinned;
 - the buildings' facades, and roofs over the concave outlines (flat today) and on `extrusions()`;
 - landmarks and street furniture as models at their positions;
-- light: the sun's color through the day (golden at dusk), softer shadows far away;
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.

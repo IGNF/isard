@@ -203,7 +203,8 @@ On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to t
 
 `setSun` (or the `sun` option) lights the scene with the sun: buildings, trees, models, 3D Tiles and the relief cast
 their shadows on the ground and on one another, and the walls turned away from it fall in their own shade; the
-labels stay over the shadows. The sun stands where it is at a date over the map's center (`sunPosition` gives its
+labels stay over the shadows. Its light takes the color of its altitude, nearly white high up, golden under 15°,
+orange at the horizon, and the shadows the sky's bluer light; they soften far from the camera. The sun stands where it is at a date over the map's center (`sunPosition` gives its
 azimuth and altitude anywhere), or where you put it.
 
 ```ts

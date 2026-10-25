@@ -56,6 +56,9 @@ uniform float u_flat;
 // Whether the sun casts shadows; how dark the night is (0 to 1)
 uniform bool u_shadows;
 uniform float u_night;
+// The sun's light on what it reaches (white high up, golden low) and the sky's in the shadows (bluish)
+uniform vec3 u_sun_light;
+uniform vec3 u_sky_light;
 // Without the sun, its map drawn from straight above: how far around a pixel the sky is looked for (local frame)
 uniform float u_sky_radius;
 ";
@@ -115,12 +118,15 @@ float shadow(vec3 p, vec3 normal) {
   vec3 s = l.xyz / l.w * 0.5 + 0.5;
   // A margin against the map's own texels: more on surfaces the sun grazes
   float slope = min(sqrt(max(1.0 - facing * facing, 0.0)) / facing, 20.0);
-  float reference = s.z - u_texel_opacity.x * (1.0 + slope);
+  // Softer far away: the samples spread up to three times as wide past the view's center (a penumbra seen from
+  // further), the margin with them
+  float spread = 1.0 + 2.0 * smoothstep(0.6, 1.6, length(p - u_eye) / u_area.w);
+  float reference = s.z - u_texel_opacity.x * (1.0 + slope) * spread;
   // Nine samples, each compared and filtered by the hardware: soft edges
   float lit = 0.0;
   for (int x = -1; x <= 1; x++) {
     for (int y = -1; y <= 1; y++) {
-      lit += texture(u_sun_map, vec3(s.xy + vec2(x, y) / MAP, reference));
+      lit += texture(u_sun_map, vec3(s.xy + vec2(x, y) * spread / MAP, reference));
     }
   }
   lit /= 9.0;
@@ -134,7 +140,13 @@ void main() {
   float shade = u_shadows && drawn ? shadow(p, normal) : 0.0;
   // At night without the sun: the less sky, the darker
   float hidden = !u_shadows && u_night > 0.0 && drawn ? sky_hidden(p, normal) : 0.0;
-  color = vec4(mix(vec3(1.0), NIGHT * (1.0 - SKY_DARK * hidden), u_night) * (1.0 - shade), 1.0);
+  // In the sun its light's color, in the shadows the sky's, as dark as the shadows' opacity
+  vec3 light = vec3(1.0);
+  if (u_shadows && drawn) {
+    float opacity = max(u_texel_opacity.y, 1e-3);
+    light = mix(u_sun_light, u_sky_light * (1.0 - opacity), shade / opacity);
+  }
+  color = vec4(mix(vec3(1.0), NIGHT * (1.0 - SKY_DARK * hidden), u_night) * light, 1.0);
 }";
 
 /// The sun the page set: toward it in the local frame (x east, y south, z up) if it casts shadows, their opacity, how
@@ -144,13 +156,15 @@ pub(super) struct Sun {
     toward: Option<DVec3>,
     opacity: f32,
     night: f32,
+    /// The colors of its light and of the sky's in the shadows (`sun_light`)
+    light: [[f32; 3]; 2],
 }
 
 /// The GPU side: the sun's map, the screen's depth, the darkening pass
 pub(super) struct Shadows {
     sun: Sun,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 12],
+    uniforms: [Option<glow::UniformLocation>; 14],
     vao: glow::VertexArray,
     map: glow::Texture,
     map_target: glow::Framebuffer,
@@ -183,6 +197,8 @@ impl Shadows {
                 "u_shadows",
                 "u_night",
                 "u_sky_radius",
+                "u_sun_light",
+                "u_sky_light",
             ],
         );
 
@@ -248,6 +264,35 @@ pub fn toward_sun(azimuth: f64, altitude: f64) -> DVec3 {
     let (a, h) = (azimuth.to_radians(), altitude.to_radians());
 
     DVec3::new(a.sin() * h.cos(), -a.cos() * h.cos(), h.sin())
+}
+
+/// The color of the sun's light at an altitude (degrees above the horizon) and of the sky's light in the shadows,
+/// multiplied into the frame: nearly white high up, golden under 15°, orange at the horizon, the shadows bluer as the
+/// sun sinks (its light crossing more air, the sky's blue left to the shade)
+#[must_use]
+pub fn sun_light(altitude: f64) -> [[f32; 3]; 2] {
+    // Stops of altitude and the sun's color there, then the shadows'
+    const STOPS: [(f64, [f32; 3], [f32; 3]); 4] = [
+        (0.0, [1.0, 0.76, 0.56], [0.76, 0.8, 1.0]),
+        (5.0, [1.0, 0.84, 0.68], [0.8, 0.84, 1.0]),
+        (15.0, [1.0, 0.93, 0.84], [0.86, 0.9, 1.0]),
+        (40.0, [1.0, 0.99, 0.97], [0.92, 0.94, 1.0]),
+    ];
+    let h = if altitude.is_finite() { altitude } else { 90.0 };
+    let i = STOPS.iter().position(|s| s.0 >= h).unwrap_or(STOPS.len());
+
+    if i == 0 {
+        return [STOPS[0].1, STOPS[0].2];
+    }
+    if i == STOPS.len() {
+        return [STOPS[i - 1].1, STOPS[i - 1].2];
+    }
+
+    let ((h0, sun0, sky0), (h1, sun1, sky1)) = (STOPS[i - 1], STOPS[i]);
+    let t = ((h - h0) / (h1 - h0)) as f32;
+    let mix = |a: [f32; 3], b: [f32; 3]| std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t);
+
+    [mix(sun0, sun1), mix(sky0, sky1)]
 }
 
 /// The sun's view: an orthographic box along its rays over the disc of `radius` around `center` (local frame),
@@ -354,6 +399,8 @@ impl Engine {
                 shadows_u,
                 night,
                 sky_radius,
+                sun_light,
+                sky_light,
             ] = &shadows.uniforms;
             let t = toward.normalize();
             let flat_ground = self.terrain.is_none() && view.globe.factor <= 0.0;
@@ -367,6 +414,8 @@ impl Engine {
             gl.uniform_1_i32(shadows_u.as_ref(), i32::from(sun.toward.is_some()));
             gl.uniform_1_f32(night.as_ref(), sun.night);
             gl.uniform_1_f32(sky_radius.as_ref(), (SKY_METRES * view.vertical) as f32);
+            gl.uniform_3_f32_slice(sun_light.as_ref(), &sun.light[0]);
+            gl.uniform_3_f32_slice(sky_light.as_ref(), &sun.light[1]);
             gl.uniform_3_f32(eye.as_ref(), view.eye.x as f32, view.eye.y as f32, view.eye.z as f32);
             gl.uniform_4_f32(
                 area.as_ref(),
@@ -423,6 +472,7 @@ impl Engine {
             toward: shadows.then(|| toward_sun(azimuth, altitude.min(90.0))),
             opacity: opacity.min(1.0),
             night,
+            light: sun_light(altitude),
         };
 
         match &mut self.shadows {
@@ -438,6 +488,22 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sun_s_light_warms_as_it_sinks_and_the_shadows_turn_blue() {
+        let [high, high_sky] = sun_light(60.0);
+        let [low, low_sky] = sun_light(3.0);
+
+        // High up nearly white; low, its blue gone first
+        assert!(high[2] > 0.9 && low[2] < 0.7 && low[0] > 0.99);
+        // The shadows bluer than the sun's light, the more so low down
+        assert!(high_sky[2] > high_sky[0] && low_sky[0] < high_sky[0]);
+        // Between two stops: between their colors; under the horizon, the horizon's
+        let [mid, _] = sun_light(10.0);
+
+        assert!(mid[2] > sun_light(5.0)[0][2] && mid[2] < sun_light(15.0)[0][2]);
+        assert_eq!(sun_light(-4.0), sun_light(0.0));
+    }
 
     #[test]
     fn the_sun_is_where_its_azimuth_and_altitude_say() {
