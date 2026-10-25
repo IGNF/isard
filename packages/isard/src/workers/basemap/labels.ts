@@ -18,6 +18,9 @@ import {
 import type { Priority } from '../basemap.worker.ts';
 import { aborted, lonLat, type Renderer, shown, tile, value } from './tiles.ts';
 
+/** The line kept on each side of a text along it (CSS pixels): half the longest text that follows a line's bends */
+const PATH_PIXELS = 300;
+
 /** How a layer's text or icon (`prefix`) meets the others: allowed to overlap, ignored by the placement */
 const overlapOf = (layer: StyleLayer, prefix: 'text' | 'icon', ctx: Context): CandidateOverlap => {
   const allow = Boolean(value(layer, 'layout', `${prefix}-allow-overlap`, ctx, false));
@@ -51,7 +54,8 @@ const cased = (t: string, transform: unknown): string => {
 };
 
 /** Points every `spacing` along a line (tile units, x and y interleaved), the first half a spacing in (the middle of a
- * shorter line): each point and the segment it lies on (x, y, x0, y0, x1, y1) */
+ * shorter line): each point, the segment it lies on and how far along the line it is (x, y, x0, y0, x1, y1, the
+ * segment's index, the distance) */
 export const lineAnchors = (line: readonly number[], spacing: number): number[][] => {
   let length = 0;
 
@@ -73,10 +77,32 @@ export const lineAnchors = (line: readonly number[], spacing: number): number[][
     while (d > 0 && next <= walked + d) {
       const t = (next - walked) / d;
 
-      out.push([ax + (bx - ax) * t, ay + (by - ay) * t, ax, ay, bx, by]);
+      out.push([ax + (bx - ax) * t, ay + (by - ay) * t, ax, ay, bx, by, i / 2 - 1, next]);
       next += spacing;
     }
     walked += d;
+  }
+
+  return out;
+};
+
+/** The part of a line (tile units, interleaved) from `from` to `to` along it (distances from its start) */
+export const lineBetween = (line: readonly number[], from: number, to: number): number[] => {
+  const out: number[] = [];
+  let walked = 0;
+
+  for (let i = 2; i + 1 < line.length; i += 2) {
+    const [ax, ay, bx, by] = [line[i - 2] ?? 0, line[i - 1] ?? 0, line[i] ?? 0, line[i + 1] ?? 0];
+    const d = Math.hypot(bx - ax, by - ay);
+    const [s0, s1] = [walked, walked + d];
+
+    walked = s1;
+    if (d <= 0 || s1 < from || s0 > to) continue;
+
+    const at = (s: number) => [ax + ((bx - ax) * (s - s0)) / d, ay + ((by - ay) * (s - s0)) / d];
+
+    if (out.length === 0) out.push(...at(Math.max(from, s0)));
+    out.push(...at(Math.min(to, s1)));
   }
 
   return out;
@@ -233,6 +259,40 @@ export const labels = async (
             const [lon0, lat0] = lonLat(z, x, y, data.extent, ax, ay);
 
             out.push({ ...base, lon, lat, along: [lon1 - lon0, lat1 - lat0] });
+          }
+        }
+      } else if (t && textAlong) {
+        // Texts along lines every `symbol-spacing` CSS pixels, each with the line around it, as long before as after
+        // (up to `PATH_PIXELS`), for the text to follow its bends; the placement keeps those that fit
+        const pixels = data.extent / (512 * 2 ** (zoom - z));
+        const spacing = Number(value(layer, 'layout', 'symbol-spacing', ctx, 250)) * pixels;
+
+        for (const line of f.geometry) {
+          let length = 0;
+
+          for (let i = 2; i + 1 < line.length; i += 2) {
+            length += Math.hypot((line[i] ?? 0) - (line[i - 2] ?? 0), (line[i + 1] ?? 0) - (line[i - 1] ?? 0));
+          }
+          if (length < data.extent / 32) continue;
+
+          for (const [px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0, , s = 0] of lineAnchors(
+            line,
+            Math.max(spacing, 1),
+          )) {
+            if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) continue;
+
+            const half = Math.min(s, length - s, PATH_PIXELS * pixels);
+            const part = lineBetween(line, s - half, s + half);
+            const path: number[] = [];
+
+            for (let i = 0; i + 1 < part.length; i += 2)
+              path.push(...lonLat(z, x, y, data.extent, part[i] ?? 0, part[i + 1] ?? 0));
+
+            const [lon, lat] = lonLat(z, x, y, data.extent, px, py);
+            const [lon1, lat1] = lonLat(z, x, y, data.extent, bx, by);
+            const [lon0, lat0] = lonLat(z, x, y, data.extent, ax, ay);
+
+            out.push({ ...base, lon, lat, along: [lon1 - lon0, lat1 - lat0], ...(path.length >= 4 ? { path } : {}) });
           }
         }
       } else {

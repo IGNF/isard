@@ -19,3 +19,5 @@ tests/visual/out/
 integrations/qgis/isard_viewer/viewer/
 integrations/qgis/dist/
 __pycache__/
+# Scratch scripts and screenshots, never committed
+.tmp/

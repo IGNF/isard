@@ -84,6 +84,9 @@ export interface LabelCandidate {
   lat: number;
   /** On a line: the direction there (degrees of longitude and latitude) */
   along?: [number, number];
+  /** A text along a line: the line around it (longitudes and latitudes interleaved), as long before it as after it,
+   * for the text to follow its bends */
+  path?: number[];
   /** Its text runs along the line (`symbol-placement: line`, `text-rotation-alignment` not `viewport`) */
   textAlong?: boolean;
   textOptional?: boolean;

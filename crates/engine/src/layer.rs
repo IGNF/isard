@@ -139,8 +139,12 @@ pub trait Layer: Any {
         false
     }
 
-    /// Places its labels before the frame is drawn, the top layer first, all layers sharing one collision grid
-    fn place(&mut self, _frame: &Frame, _grid: &mut geo::collision::Grid) {}
+    /// Places its labels before the frame is drawn, the top layer first, all layers sharing one collision grid; not
+    /// `full`, the labels already placed only follow the camera, their boxes as they were. Whether it waits for a full
+    /// placement (the camera moved since its last)
+    fn place(&mut self, _frame: &Frame, _grid: &mut geo::collision::Grid, _full: bool) -> bool {
+        false
+    }
 
     /// Layer `id` was removed: references to it (a network coloring buildings) are dropped
     fn forget(&mut self, _id: u32) {}

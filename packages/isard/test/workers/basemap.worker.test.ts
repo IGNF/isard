@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { StyleLayer } from '../../src/basemap/vectorstyle.ts';
 import { clipLine, clipRing } from '../../src/workers/basemap/geometry.ts';
-import { lineAnchors } from '../../src/workers/basemap/labels.ts';
+import { lineAnchors, lineBetween } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap.worker.ts';
@@ -410,9 +410,18 @@ describe('labels', () => {
       [100, 25],
       [100, 75],
     ]);
-    expect(anchors[2]?.slice(2)).toEqual([100, 0, 100, 100]);
+    // Its segment, the segment's index and how far along the line it is
+    expect(anchors[2]?.slice(2)).toEqual([100, 0, 100, 100, 1, 125]);
     expect(lineAnchors([0, 0, 10, 0], 50).map(([x]) => x)).toEqual([5]);
     expect(lineAnchors([0, 0], 50)).toEqual([]);
+  });
+
+  test('lineBetween: the part of a line between two distances along it, round its corners', () => {
+    const line = [0, 0, 100, 0, 100, 100];
+
+    expect(lineBetween(line, 75, 125)).toEqual([75, 0, 100, 0, 100, 25]);
+    expect(lineBetween(line, 10, 20)).toEqual([10, 0, 20, 0]);
+    expect(lineBetween(line, 300, 400)).toEqual([]);
   });
 });
 

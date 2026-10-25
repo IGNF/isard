@@ -136,6 +136,8 @@ pub struct Engine {
     surface_ground: Option<(glam::DVec2, f64, f64)>,
     /// The collision grid of the labels, kept from frame to frame
     label_grid: Option<geo::collision::Grid>,
+    /// When the labels were last placed in full, their collisions worked out again (ms, `place_labels`)
+    placed_at: f64,
     /// What can be seen from a point, drawn over the frame
     viewshed: Option<viewshed::Viewshed>,
     /// The sun's shadows, if a sun is set (`setSun`)
@@ -240,6 +242,7 @@ impl Engine {
             settle_base: None,
             surface_ground: None,
             label_grid: None,
+            placed_at: f64::NEG_INFINITY,
         })
     }
 

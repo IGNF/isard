@@ -33,6 +33,10 @@ Isard is built for maps where everything changes at every mouse move. What makes
   modules are built without WebAssembly SIMD: measured on the streets' wind (300 sweeps over 300 × 300 cells), 219 ms
   without it and 215 with it, its sweeps depending on each other as the LAZ decoding and the triangulation do; the 2 %
   is not worth leaving out Safari before 16.4.
+- **Labels placed as MapLibre's.** Their collisions are worked out every 300 ms while the map moves (and at once
+  when it stops), in a grid of 16-pixel cells; in between only the labels shown follow the camera. Over a drag of
+  the 3D vector example (thousands of candidates along the streets, one box per glyph of a curved text), the main
+  thread spends 1.7 ms a frame.
 - **No holes, no backlog.** Missing tiles covered by their nearest ancestor or descendants, coarse tiles first, stale
   requests aborted, transient errors retried, arrivals uploaded within a budget per frame, foveated loading and skipped
   levels during flights.

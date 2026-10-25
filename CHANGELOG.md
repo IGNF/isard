@@ -7,6 +7,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Texts along lines follow their bends (`placement: 'line'`, a vector style's `symbol-placement: line`): each glyph
+  placed along the line from the anchor and turned with it, read left to right, its own box in the collision grid; not
+  shown round a bend sharper than 45° between two glyphs or off the line's ends; on one line of text. A vector
+  basemap's texts along lines repeat every `symbol-spacing`. Labels fade in and out (300 ms), keeping their opacity
+  as their tiles come again. About 4 KB gzipped more for the engines.
+- The labels' collisions worked out again every 300 ms while the map moves (and at once when it stops), as MapLibre's:
+  in between the labels shown follow the map, their boxes as they were. The collision grid in cells of 16 pixels,
+  reaching past the screen. A vector basemap's main thread as before its texts along lines (1.7 ms a frame over the
+  3D vector example's drag).
 - GRIB2 packed with CCSDS (data template 5.42), as Météo-France's AROME and ECMWF's open data come: `map.readGrids`
   decodes it in the grid module (CCSDS 121.0-B, as libaec codes it; tested against ecCodes, fuzzed). About 2.4 KB
   gzipped more for the grid module. The example Wind over France (AROME every 2.5 km through the hours of a run), in

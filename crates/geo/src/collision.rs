@@ -20,13 +20,17 @@ pub struct Grid {
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 /// FNV-1a prime
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
+/// How far the grid reaches past each side of the screen (CSS pixels): the labels placed just off it (and the glyphs of
+/// a text along a line, further) binned where they are, not piled up in the cells along the edge
+const PAD: f64 = 256.0;
 
 impl Grid {
     /// A grid over a screen of `width` × `height` CSS pixels
     #[must_use]
     pub fn new(width: f64, height: f64) -> Self {
         let mut grid = Self {
-            cell: 64.0,
+            // About a glyph: a text along a line takes a box for each of its glyphs, and a test scans the few nearby
+            cell: 16.0,
             cols: 1,
             rows: 1,
             cells: Vec::new(),
@@ -42,8 +46,8 @@ impl Grid {
     /// Empties the grid for a screen of `width` × `height` CSS pixels, keeping its allocations (a grid reused frame
     /// after frame allocates nothing once warm)
     pub fn reset(&mut self, width: f64, height: f64) {
-        self.cols = (width / self.cell).ceil().clamp(1.0, 4096.0) as usize;
-        self.rows = (height / self.cell).ceil().clamp(1.0, 4096.0) as usize;
+        self.cols = ((width + 2.0 * PAD) / self.cell).ceil().clamp(1.0, 4096.0) as usize;
+        self.rows = ((height + 2.0 * PAD) / self.cell).ceil().clamp(1.0, 4096.0) as usize;
         for cell in &mut self.cells {
             cell.clear();
         }
@@ -59,9 +63,9 @@ impl Grid {
         self.hash
     }
 
-    /// Cells a box touches, clamped to the screen
+    /// Cells a box touches, clamped to the grid
     fn span(&self, r: &Rect) -> (usize, usize, usize, usize) {
-        let clamp = |v: f64, n: usize| ((v / self.cell).floor().max(0.0) as usize).min(n - 1);
+        let clamp = |v: f64, n: usize| (((v + PAD) / self.cell).floor().max(0.0) as usize).min(n - 1);
 
         (
             clamp(r[0], self.cols),
