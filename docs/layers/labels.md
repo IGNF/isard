@@ -35,11 +35,11 @@ the names of the shops of a mall on their floor, as in [Inside a shopping mall](
 out (300 ms, as MapLibre's), and keep their opacity as the tiles bringing them come again.
 
 Labels are drawn over everything on a flat map (the hills hide them in relief). With `occluded: true`, a label is
-hidden whole when something solid stands before its anchor (a building, a tree, a model), as Mapbox GL's Standard style
-hides them: the depth of the solid scene is read at each label's anchor, taken from the sun's shadows when they drew it,
-else drawn once a frame for the layer. A label in a building then needs its `height` on the roof. A hidden label takes
-no room from the others: the visibility of the labels is read back after each placement (without waiting for the
-GPU), and the next one leaves out those hidden.
+hidden when something solid stands before its anchor (a building, a tree, a model), as Mapbox GL's Standard style hides
+them: after each placement, the depth of the solid scene is read at five pixels around each label's anchor (taken from
+the sun's shadows when they drew it, else drawn for the layer), read back without waiting for the GPU, and the next
+placement leaves out the labels behind something nearer by more than some metres. They fade out and in as the others
+do, and take no room from the labels that show. A label in a building then needs its `height` on the roof.
 
 ### Along lines
 

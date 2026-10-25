@@ -1,9 +1,9 @@
 //! The labels' visibility read back for the placement: a point per label drawn into a small target where nothing solid
-//! stands before its anchor (the test of the labels drawn, `BEHIND`), read without waiting for the GPU (into a pixel
+//! stands before its anchor (`VISIBILITY_VERTEX`), read without waiting for the GPU (into a pixel
 //! pack buffer behind a fence, taken on a later frame once the GPU is past it). A label hidden by a building then takes
 //! no room from the labels that show: the next placement leaves it out.
 
-use super::shaders::{BEHIND, VISIBILITY_FRAGMENT, VISIBILITY_VERTEX};
+use super::shaders::{VISIBILITY_FRAGMENT, VISIBILITY_VERTEX};
 use crate::layer::Frame;
 use crate::render::drape::Drape;
 use crate::render::gl::{self, Objects, unit};
@@ -18,6 +18,7 @@ const COLUMNS: i32 = 256;
 pub(super) struct Visibility {
     overlay: Overlay,
     target_u: Option<glow::UniformLocation>,
+    depths_u: Option<glow::UniformLocation>,
     vao: glow::VertexArray,
     framebuffer: glow::Framebuffer,
     pack: glow::Buffer,
@@ -33,14 +34,18 @@ impl Visibility {
     pub(super) fn new(gl: &glow::Context, labels_unit: u32) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let overlay = Overlay::new(&mut objects, gl, &[BEHIND, VISIBILITY_VERTEX], &[VISIBILITY_FRAGMENT])?;
+        let overlay = Overlay::new(&mut objects, gl, &[VISIBILITY_VERTEX], &[VISIBILITY_FRAGMENT])?;
         let vao = objects.vertex_array()?;
         let framebuffer = objects.framebuffer()?;
         let pack = objects.buffer()?;
 
         objects.keep();
 
-        let [labels, scene, target_u] = gl::uniforms(gl, overlay.program, ["u_labels", "u_scene_depth", "u_target"]);
+        let [labels, scene, target_u, depths_u] = gl::uniforms(
+            gl,
+            overlay.program,
+            ["u_labels", "u_scene_depth", "u_target", "u_depths"],
+        );
 
         gl::sampler_units(
             gl,
@@ -51,6 +56,7 @@ impl Visibility {
         Ok(Self {
             overlay,
             target_u,
+            depths_u,
             vao,
             framebuffer,
             pack,
@@ -101,6 +107,13 @@ impl Visibility {
             gl.disable(glow::BLEND);
             self.overlay.begin(frame, origin, depth_bias, drape);
             gl.uniform_2_f32(self.target_u.as_ref(), COLUMNS as f32, rows as f32);
+            let view = frame.view;
+            gl.uniform_3_f32(
+                self.depths_u.as_ref(),
+                view.near as f32,
+                view.far as f32,
+                view.vertical as f32,
+            );
             gl.bind_vertex_array(Some(self.vao));
             gl.draw_arrays(glow::POINTS, 0, count as i32);
             gl.bind_vertex_array(None);

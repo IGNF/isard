@@ -35,7 +35,7 @@ use geo::collision;
 use glam::DVec2;
 use glow::HasContext;
 use placement::{Curve, PlaceKey, Room};
-use shaders::{BEHIND, FRAGMENT, UNIFORMS, VERTEX};
+use shaders::{FRAGMENT, UNIFORMS, VERTEX};
 use visibility::Visibility;
 use wasm_bindgen::prelude::*;
 
@@ -146,7 +146,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 13],
+    uniforms: [Option<glow::UniformLocation>; 11],
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -222,7 +222,7 @@ impl SymbolLayer {
     pub fn new(gl: &glow::Context, redraw: &std::rc::Rc<dyn Fn()>) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let overlay = Overlay::new(&mut objects, gl, &[BEHIND, VERTEX], &[FRAGMENT])?;
+        let overlay = Overlay::new(&mut objects, gl, &[VERTEX], &[FRAGMENT])?;
         let program = overlay.program;
         let vao = objects.vertex_array()?;
         let quads = objects.buffer()?;
@@ -277,7 +277,6 @@ impl SymbolLayer {
                 (uniforms[7].as_ref(), ICONS_UNIT),
                 (uniforms[9].as_ref(), GLYPHS_UNIT),
                 (uniforms[10].as_ref(), FADE_UNIT),
-                (uniforms[11].as_ref(), unit::SCENE_DEPTH),
             ],
         );
 
@@ -614,22 +613,9 @@ impl Layer for SymbolLayer {
             self.uploaded = true;
         }
 
-        let [
-            ratio,
-            atlas_size_u,
-            _,
-            _,
-            _,
-            opacity,
-            icon_size_u,
-            _,
-            night,
-            _,
-            _,
-            _,
-            occluded,
-        ] = &self.uniforms;
-        // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
+        let [ratio, atlas_size_u, _, _, _, opacity, icon_size_u, _, night, _, _] = &self.uniforms;
+        // Hidden by the placement when the solid scene's depth is there (its visibility read back, the labels fading as
+        // they are hidden or shown again), else cut by the depth test
         let behind = scene_depth.filter(|_| self.style.occluded);
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);
         let icon_size = icons.map_or((1, 1), |i| i.1);
@@ -642,7 +628,6 @@ impl Layer for SymbolLayer {
             gl.uniform_1_f32(opacity.as_ref(), stops(&self.style.opacity, camera.zoom) as f32);
             gl.uniform_2_f32(icon_size_u.as_ref(), icon_size.0 as f32, icon_size.1 as f32);
             gl.uniform_1_f32(night.as_ref(), frame.night);
-            gl.uniform_1_i32(occluded.as_ref(), i32::from(behind.is_some()));
             // The sampler units are set once, by `SymbolLayer::new`
             for (unit, target, texture) in [
                 (LABELS_UNIT, glow::TEXTURE_2D, Some(self.labels_table.texture)),

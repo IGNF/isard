@@ -2,17 +2,6 @@
 //! signed distance turned into its fill and halo, an icon premultiplied or a distance field taking the icon color) and
 //! the names of its uniforms.
 
-/// Whether something solid stands before a label's anchor (its clip position): the solid scene's depth read there.
-/// Shared by the labels drawn and their visibility read back for the placement (`visibility`)
-pub(super) const BEHIND: &str = r"
-uniform highp sampler2D u_scene_depth;
-bool behind_scene(vec4 c) {
-  if (c.w <= 0.0) return false;
-  vec3 ndc = c.xyz / c.w;
-  return all(lessThan(abs(ndc.xy), vec2(1.0))) && ndc.z * 0.5 + 0.5 > texture(u_scene_depth, ndc.xy * 0.5 + 0.5).r;
-}
-";
-
 /// Vertex shader: the quad of a glyph or icon around its label's anchor, scaled and turned as its placement says
 pub(super) const VERTEX: &str = r"
 uniform float u_pixel_ratio;
@@ -26,8 +15,6 @@ uniform highp sampler2D u_glyphs;
 uniform highp sampler2D u_fade;
 // Size of the icon atlas, texels
 uniform vec2 u_icon_size;
-// Whether to hide a label behind the solid scene (`occluded`, `BEHIND`)
-uniform bool u_occluded;
 layout(location = 0) in uint a_label;
 layout(location = 1) in vec4 a_rect;
 layout(location = 2) in vec4 a_uv;
@@ -66,9 +53,6 @@ void main() {
   vec2 merc = u_origin + offset;
   vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
   c.z -= u_depth_bias;
-  // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text overlaps
-  // a wall
-  if (u_occluded && behind_scene(c)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 q = (a_rect.xy + corner * a_rect.zw) * scale;
   float angle = a_angle;
@@ -149,7 +133,7 @@ void main() {
 }";
 
 /// The uniforms of the program, in the order of `SymbolLayer::uniforms`
-pub(super) const UNIFORMS: [&str; 13] = [
+pub(super) const UNIFORMS: [&str; 11] = [
     "u_pixel_ratio",
     "u_atlas_size",
     "u_labels",
@@ -161,22 +145,44 @@ pub(super) const UNIFORMS: [&str; 13] = [
     "u_night",
     "u_glyphs",
     "u_fade",
-    "u_scene_depth",
-    "u_occluded",
 ];
 
 /// Vertex shader of the visibility pass: a point per label, at its texel of the target (`COLUMNS` across), 1 where
-/// nothing solid stands before its anchor
+/// nothing solid stands before its anchor. The solid scene's depth read at five pixels around the anchor, put back
+/// into distances (`u_depths`: near and far planes, pixels per metre): hidden where three stand nearer than the label by
+/// more than some metres, so that a label on a roof, or between walls a pixel away, does not waver
 pub(super) const VISIBILITY_VERTEX: &str = r"
 uniform highp sampler2D u_labels;
+uniform highp sampler2D u_scene_depth;
 uniform vec2 u_target;
+uniform vec3 u_depths;
 out float v_seen;
+
+// The distance along the view of a depth of the scene (an OpenGL perspective)
+float distance_of(float depth) {
+  float z = depth * 2.0 - 1.0;
+  return 2.0 * u_depths.x * u_depths.y / (u_depths.y + u_depths.x - z * (u_depths.y - u_depths.x));
+}
+
+bool behind_scene(vec4 c) {
+  if (c.w <= 0.0) return false;
+  vec2 uv = c.xy / c.w * 0.5 + 0.5;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return false;
+  float margin = max(3.0 * u_depths.z, 0.02 * c.w);
+  vec2 px = 1.0 / u_viewport;
+  int nearer = 0;
+  for (int k = 0; k < 5; k++) {
+    vec2 at = uv + px * (k == 0 ? vec2(0.0) : vec2(k == 1 ? 2.0 : k == 2 ? -2.0 : 0.0, k == 3 ? 2.0 : k == 4 ? -2.0 : 0.0));
+    if (distance_of(texture(u_scene_depth, at).r) < c.w - margin) nearer++;
+  }
+  return nearer >= 3;
+}
+
 void main() {
   uint label = uint(gl_VertexID);
   vec3 head = texelFetch(u_labels, table_texel(label * 5u), 0).xyz;
   vec2 merc = u_origin + head.xy;
   vec4 c = u_matrix * vec4(project_up(plane_of(head.xy), merc, altitude(merc) + head.z), 1.0);
-  c.z -= u_depth_bias;
   v_seen = behind_scene(c) ? 0.0 : 1.0;
   vec2 at = vec2(float(label % uint(u_target.x)), float(label / uint(u_target.x))) + 0.5;
   gl_Position = vec4(at / u_target * 2.0 - 1.0, 0.0, 1.0);
