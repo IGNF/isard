@@ -9,15 +9,16 @@ What isard may do next. Nothing here is started, unless its **Today** says so; t
 workers cut the tiles and make them ready for the GPU (the tessellation module), the main thread only uploads them;
 over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
 rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles; the fills' outlines,
-the lines' caps and the colors and opacities following the camera's zoom match MapLibre's drawing. Past the source's
+the lines' caps, joins (`miter`, `bevel`, `round`) and offset (`line-offset`) and the colors and opacities following the
+camera's zoom match MapLibre's drawing. Past the source's
 deepest level, its tiles are cut again into deeper ones down to level 18 (overzoom), their filters and styles those of
 their level, no wall rising where a building is cut at a tile's edge. The rest of the style is still drawn into images
 by `raster()`, and a tile's filters are those of its level.
 
 **Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
-- fill patterns, circles, line joins (`miter`, `bevel`; round today);
-- `line-offset`, `line-blur`, `fill-translate` and `line-translate`;
+- fill patterns and circles;
+- `line-blur`, `fill-translate` and `line-translate`;
 - the zoom expressions of filters evaluated as the camera zooms, not once per tile level (as the colors already are).
 
 The raster path stays, as a fallback for heavy styles and small devices.

@@ -138,6 +138,50 @@ fn line_of<'a>(
 /// edge with fewer than two points is straight); `origin`: subtracted from every point.
 #[must_use]
 pub fn build(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec2) -> Pieces {
+    cut(nodes, edges, lines, origin, None)
+}
+
+/// `build`, with the bends of each piece in the same order: the direction its line comes from at its start and the
+/// one it goes on in at its end (`diamond` angles in Mercator), its own where its line starts or ends or runs on
+/// straight (a piece split at a square's side). What the vector tiles' lines join and offset with
+#[must_use]
+pub fn build_bent(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec2) -> (Pieces, Vec<[f32; 2]>) {
+    let mut bends = Vec::new();
+    let pieces = cut(nodes, edges, lines, origin, Some(&mut bends));
+
+    (pieces, bends)
+}
+
+/// A direction as a diamond angle: 0 to 4 round the unit square of its components' absolute values (0 along x, 1
+/// along y, 2 against x, 3 against y), which turns back into the direction without trigonometry
+#[must_use]
+pub fn diamond(d: DVec2) -> f64 {
+    let s = d.x.abs() + d.y.abs();
+
+    match (d.y >= 0.0, d.x >= 0.0) {
+        (true, true) => d.y / s,
+        (true, false) => 1.0 - d.x / s,
+        (false, false) => 2.0 - d.y / s,
+        (false, true) => 3.0 + d.x / s,
+    }
+}
+
+/// The direction of the segment of `points` from `i` to `i + 1` (`diamond`), if it has one
+fn direction(points: &[DVec2], i: usize) -> Option<f64> {
+    let (a, b) = (points.get(i)?, points.get(i + 1)?);
+    let d = *b - *a;
+
+    (d.is_finite() && d != DVec2::ZERO).then(|| diamond(d))
+}
+
+/// `build` and `build_bent`: the bends written to `bends` if given
+fn cut(
+    nodes: &[DVec2],
+    edges: &[u32],
+    lines: Option<&Lines>,
+    origin: DVec2,
+    mut bends: Option<&mut Vec<[f32; 2]>>,
+) -> Pieces {
     let edge_count = edges.len() / 2;
     // Points that are not numbers are left out (and the pieces that reach them)
     let (mut min, mut max) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
@@ -159,7 +203,8 @@ pub fn build(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec
     // Two passes over the edges: the pieces of each square counted, then written straight at their place (no
     // unsorted copy: millions of pieces for a region)
     let f32s = |p: DVec2| [p.x as f32, p.y as f32];
-    let each = |visit: &mut dyn FnMut(u32, Piece)| {
+    let bent = bends.is_some();
+    let each = |visit: &mut dyn FnMut(u32, Piece, [f32; 2])| {
         let mut ends = [DVec2::ZERO; 2];
 
         for e in 0..edge_count {
@@ -171,9 +216,22 @@ pub fn build(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec
                 .sum();
             let mut along = 0.0;
 
-            for w in points.windows(2).filter(|w| finite(w)) {
+            for (i, w) in points.windows(2).enumerate().filter(|(_, w)| finite(w)) {
                 let length = w[0].distance(w[1]);
                 let parts = (length / size).ceil().max(1.0) as usize;
+                // Its direction, and those of the segments before and after it that have one (a point repeated has
+                // none); none of it for a network
+                let (own, before, after) = if bent {
+                    let own = direction(points, i).unwrap_or(0.0);
+
+                    (
+                        own,
+                        (0..i).rev().find_map(|j| direction(points, j)).unwrap_or(own),
+                        (i + 1..points.len()).find_map(|j| direction(points, j)).unwrap_or(own),
+                    )
+                } else {
+                    (0.0, 0.0, 0.0)
+                };
 
                 for k in 0..parts {
                     let (t0, t1) = (k as f64 / parts as f64, (k + 1) as f64 / parts as f64);
@@ -190,6 +248,10 @@ pub fn build(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec
                             fractions: [fraction(t0) as f32, fraction(t1) as f32],
                             edge: e as u32,
                         },
+                        [
+                            (if k == 0 { before } else { own }) as f32,
+                            (if k + 1 == parts { after } else { own }) as f32,
+                        ],
                     );
                 }
                 along += length;
@@ -199,7 +261,7 @@ pub fn build(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec
     let squares = grid.len();
     let mut start = vec![0u32; squares + 1];
 
-    each(&mut |s, _| start[s as usize + 1] += 1);
+    each(&mut |s, _, _| start[s as usize + 1] += 1);
     for s in 0..squares {
         start[s + 1] += start[s];
     }
@@ -207,8 +269,17 @@ pub fn build(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVec
     let mut fill = start.clone();
     let mut pieces = vec![Piece::default(); start[squares] as usize];
 
-    each(&mut |s, piece| {
-        pieces[fill[s as usize] as usize] = piece;
+    if let Some(bends) = &mut bends {
+        bends.clear();
+        bends.resize(pieces.len(), [0.0; 2]);
+    }
+    each(&mut |s, piece, bend| {
+        let at = fill[s as usize] as usize;
+
+        pieces[at] = piece;
+        if let Some(bends) = &mut bends {
+            bends[at] = bend;
+        }
         fill[s as usize] += 1;
     });
 
@@ -443,6 +514,66 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 mod tests {
     use super::*;
     use crate::view::camera::{Camera, mercator};
+
+    #[test]
+    fn diamond_angles_go_round_the_square() {
+        let at = |x: f64, y: f64| diamond(DVec2::new(x, y));
+
+        assert_eq!(
+            [at(1.0, 0.0), at(0.0, 2.0), at(-3.0, 0.0), at(0.0, -1.0)],
+            [0.0, 1.0, 2.0, 3.0]
+        );
+        assert_eq!(
+            [at(1.0, 1.0), at(-1.0, 1.0), at(-1.0, -1.0), at(1.0, -1.0)],
+            [0.5, 1.5, 2.5, 3.5]
+        );
+        // Towards 4 just under the x axis
+        assert!(at(1.0, -1e-9) > 3.99);
+    }
+
+    #[test]
+    fn bent_pieces_know_the_directions_around_them() {
+        // South: a diamond angle of 1
+        const SOUTH: f32 = 1.0;
+
+        // East, a point repeated, then south (y grows towards the south), as one line
+        let points = [
+            DVec2::new(0.1, 0.1),
+            DVec2::new(0.2, 0.1),
+            DVec2::new(0.2, 0.1),
+            DVec2::new(0.2, 0.2),
+        ];
+        let lines = Lines {
+            start: &[0, 4],
+            points: &points,
+        };
+        let nodes = [points[0], points[3]];
+        let (built, bends) = build_bent(&nodes, &[0, 1], Some(&lines), DVec2::ZERO);
+
+        assert_eq!(bends.len(), built.pieces.len());
+
+        let at = |east: bool| {
+            built
+                .pieces
+                .iter()
+                .zip(&bends)
+                .filter(|(p, _)| {
+                    let (dx, dy) = ((p.to[0] - p.from[0]).abs(), (p.to[1] - p.from[1]).abs());
+
+                    dx + dy > 0.0 && (dx > dy) == east
+                })
+                .map(|(_, b)| *b)
+                .collect::<Vec<_>>()
+        };
+        let (east, south) = (at(true), at(false));
+
+        // The east pieces go on south at the corner (only the last one), the south ones come from the east
+        assert!(east.iter().all(|b| b[0] == 0.0) && east.iter().any(|b| (b[1] - SOUTH).abs() < 1e-6));
+        assert_eq!(east.iter().filter(|b| b[1] > 0.0).count(), 1);
+        assert!(south.iter().any(|b| b[0] == 0.0) && south.iter().all(|b| (b[1] - SOUTH).abs() < 1e-6));
+        // Without bends, the same pieces
+        assert_eq!(build(&nodes, &[0, 1], Some(&lines), DVec2::ZERO).pieces, built.pieces);
+    }
 
     fn middle(q: &Piece) -> DVec2 {
         DVec2::new(f64::from(q.from[0] + q.to[0]), f64::from(q.from[1] + q.to[1])) / 2.0

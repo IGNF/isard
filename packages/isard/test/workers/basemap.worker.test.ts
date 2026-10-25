@@ -495,7 +495,11 @@ describe('vectors', () => {
         type: 'line',
         source: 'plan',
         'source-layer': 'route',
-        paint: { 'line-width': ['interpolate', ['linear'], ['zoom'], 0, 2, 10, 12], 'line-gap-width': 1 },
+        paint: {
+          'line-width': ['interpolate', ['linear'], ['zoom'], 0, 2, 10, 12],
+          'line-gap-width': 1,
+          'line-offset': ['interpolate', ['linear'], ['zoom'], 0, 0, 10, -10],
+        },
       },
     ]);
     const answer = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0 });
@@ -522,6 +526,9 @@ describe('vectors', () => {
     // The road's width over the zooms tile 1 is drawn at, its gap folded in as a casing (gap + 2 widths)
     expect([...styles.slice(64 + 8, 64 + 10)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
     expect(styles[64 + 12]).toBeCloseTo(1 + 2 * 2.5);
+    // Its offset, the second size, over the same zooms
+    expect([...styles.slice(64 + 16, 64 + 18)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
+    expect(styles[64 + 20]).toBeCloseTo(-0.5);
 
     // Restyled: the styles alone, of the same features
     const again = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0, styles: true });

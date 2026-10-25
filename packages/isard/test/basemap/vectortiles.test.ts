@@ -260,6 +260,14 @@ describe('vectors', () => {
     expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][5] as Float32Array) ?? [])]).toEqual([
       0, 0, 0, 0, 1, 1, 1, 1, 8, 9, 10, 10, 0, 0.5, 1, 1,
     ]);
+    // The joins: MapLibre's defaults, miter and a limit of 2 (0 round, 1 miter, 2 bevel, then the limit)
+    expect(vector.layers.map((l) => [l.join, l.miterLimit])).toEqual([
+      ['miter', 2],
+      ['miter', 2],
+    ]);
+    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][8] as Float32Array) ?? [])]).toEqual([
+      1, 2, 1, 2,
+    ]);
     expect(asked().map((m) => [m.z, m.x, m.y])).toEqual([
       [2, 1, 1],
       [2, 2, 1],

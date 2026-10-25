@@ -298,6 +298,9 @@ export const vectors = async (
       const gap = Number(at('line-gap-width', 0, zoom));
 
       out[12 + k] = Math.max(0, gap > 0 ? gap + 2 * width : width);
+      // Its offset to the right of the line (CSS pixels), the second size
+      out[16 + k] = zoom;
+      out[20 + k] = Number(at('line-offset', 0, zoom)) || 0;
     });
     styles.push(...out);
     properties.push(props);

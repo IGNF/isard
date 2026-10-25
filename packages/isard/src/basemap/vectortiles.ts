@@ -280,9 +280,9 @@ export class VectorTiles {
    * again (`setPaintProperty`, `setLayoutProperty`). Its tiles follow the view, while it moves too, coarser far away in a
    * tilted view, and those leaving it stay until the ones replacing them are there; past the source's deepest level,
    * cut again from its tiles down to level 18 (overzoom: their filters and styles those of their level). The fills' outlines are drawn one
-   * pixel wide, the lines' ends as their `line-cap` says (their joins round), the colors follow the camera's zoom. The
-   * layers drawn with a pattern and the circles are left out (the raster path draws them), as are `line-offset`,
-   * `line-blur` and the translations (`fill-translate`, `line-translate`); `raster` stays the lighter path for heavy
+   * pixel wide, the lines' ends as their `line-cap` says, their joins as their `line-join` says (and `line-miter-limit`),
+   * offset by `line-offset`; the colors follow the camera's zoom. The layers drawn with a pattern and the circles are
+   * left out (the raster path draws them), as are `line-blur` and the translations (`fill-translate`, `line-translate`); `raster` stays the lighter path for heavy
    * styles and small devices. At night (`setSun`) the line layers `streets` keeps glow (by default those whose id names
    * a road, not its casing, a railway, a path or a tunnel).
    */

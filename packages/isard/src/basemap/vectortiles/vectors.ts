@@ -45,6 +45,20 @@ const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'squ
   return v === 'round' || v === 'square' ? v : 'butt';
 };
 
+/** A `line-join` as the engine draws it, at the camera's zoom (MapLibre's default: miter) */
+const lineJoin = (value: Json | undefined, zoom: number): 'miter' | 'bevel' | 'round' => {
+  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+
+  return v === 'round' || v === 'bevel' ? v : 'miter';
+};
+
+/** A `line-miter-limit` at the camera's zoom (MapLibre's default: 2) */
+const miterLimit = (value: Json | undefined, zoom: number): number => {
+  const v = Number(isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : (value ?? 2));
+
+  return Number.isFinite(v) ? v : 2;
+};
+
 /** The options of `VectorTiles.vectors` */
 export interface VectorsOptions {
   layers?: (layer: StyleLayer) => boolean;
@@ -81,6 +95,8 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       visible: l.layout?.visibility !== 'none',
       opacity: zoomOnly(l.paint?.[`${l.type}-opacity`], 1) ?? 1,
       cap: lineCap(l.layout?.['line-cap'], zoom),
+      join: lineJoin(l.layout?.['line-join'], zoom),
+      miterLimit: miterLimit(l.layout?.['line-miter-limit'], zoom),
       lit: l.type === 'line' && streets(l),
       dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
     }));

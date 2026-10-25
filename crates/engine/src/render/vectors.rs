@@ -22,10 +22,10 @@ use crate::render::features::fills;
 use crate::render::features::lines;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
-use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE, RELIEF_SEGMENTS};
+use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, RELIEF_SEGMENTS};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::shapes::{self, OwnedPolygons};
-use geo::mesh::vector_tiles::{self, TileFills, TileLines};
+use geo::mesh::vector_tiles::{self, TileFills, TileLines, TilePiece};
 use glam::DVec2;
 use glow::HasContext;
 use std::collections::BTreeMap;
@@ -55,6 +55,10 @@ pub struct Sublayer {
     pub dash: [f32; 4],
     /// The caps of its lines' ends: 0 butt, 1 round, 2 square
     pub cap: u8,
+    /// The joins of its lines' pieces: 0 round, 1 miter, 2 bevel
+    pub join: u8,
+    /// A miter longer than this many line widths is bevelled (`line-miter-limit`)
+    pub miter_limit: f32,
     /// Its lines glow at night (streets)
     pub lit: bool,
     /// Zoom range and visibility (the opacity is the features')
@@ -72,7 +76,7 @@ pub struct ReadyTile<'a> {
     pub fill_ranges: Vec<[(u32, u32); 2]>,
     /// Whether the prisms were built
     pub prism: bool,
-    /// Line pieces (`pieces::Piece`), as bytes
+    /// Line pieces with their bends (`vector_tiles::TilePiece`), as bytes
     pub pieces: &'a [u8],
     /// Feature and length of each line
     pub line_table: &'a [f32],
@@ -98,12 +102,26 @@ struct FillProgram {
     features: FeatureUniforms,
 }
 
-/// The line program and its uniforms
+/// The line program and its uniforms: those of a line layer's, then the joins'
 struct LineProgram {
     overlay: Overlay,
     uniforms: [Option<glow::UniformLocation>; 9],
+    joins: [Option<glow::UniformLocation>; 2],
     features: FeatureUniforms,
 }
+
+/// The line program draws its pieces' joins and offset from their bends (`lines::VERTEX`)
+const BENDS: &str = "#define BENDS\n";
+/// Bytes per line piece (`vector_tiles::TilePiece`)
+const TILE_PIECE_STRIDE: i32 = 36;
+/// The attributes of a line piece: a piece's (`overlay::PIECE_ATTRIBUTES`), then its bends
+const TILE_PIECE_ATTRIBUTES: [gl::Attribute; 4] = [
+    PIECE_ATTRIBUTES[0],
+    PIECE_ATTRIBUTES[1],
+    PIECE_ATTRIBUTES[2],
+    (3, 2, true, 28),
+];
+const _: () = assert!(TILE_PIECE_STRIDE as usize == size_of::<TilePiece>());
 
 /// The light of the streets at night (warm, as sodium and LED lamps mixed), and how far it spreads past a line's width
 /// (CSS pixels)
@@ -135,7 +153,12 @@ impl VectorLayer {
             &gl::vertex_shader(&[gl::PROJECT, &layout, fills::VERTEX]),
             &gl::fragment_shader(&[fills::FRAGMENT]),
         )?;
-        let overlay = Overlay::new(&mut objects, gl, &[LINE, &layout, lines::VERTEX], &[lines::FRAGMENT])?;
+        let overlay = Overlay::new(
+            &mut objects,
+            gl,
+            &[LINE, &layout, BENDS, lines::VERTEX],
+            &[BENDS, lines::FRAGMENT],
+        )?;
         let line_program = overlay.program;
         let block = BlockProgram::new(&mut objects, gl, &layout, extrusions::FRAGMENT)?;
         let windows = BlockProgram::new(&mut objects, gl, &layout, extrusions::WINDOWS)?;
@@ -156,6 +179,7 @@ impl VectorLayer {
             line: LineProgram {
                 overlay,
                 uniforms: line_uniforms,
+                joins: gl::uniforms(gl, line_program, ["u_join", "u_miter_limit"]),
                 features: FeatureUniforms::new(gl, line_program),
             },
             block,
@@ -222,7 +246,7 @@ impl VectorLayer {
         feature_count: usize,
     ) -> Result<(), String> {
         if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
-            || !ready.pieces.len().is_multiple_of(size_of::<pieces::Piece>())
+            || !ready.pieces.len().is_multiple_of(size_of::<TilePiece>())
             || !ready.blocks.len().is_multiple_of(size_of::<shapes::Block>())
         {
             return Err("vector tiles: vertices, pieces or blocks cut short".into());
@@ -238,7 +262,7 @@ impl VectorLayer {
         overlay::pick_ids_fit(others + feature_count, "vector tiles");
 
         let index_count = ready.indices.len() as u32;
-        let piece_count = (ready.pieces.len() / size_of::<pieces::Piece>()) as u32;
+        let piece_count = (ready.pieces.len() / size_of::<TilePiece>()) as u32;
         let clamp = |(first, end): (u32, u32), len: u32| {
             let first = first.min(len);
 
@@ -278,7 +302,7 @@ impl VectorLayer {
             gl.bind_vertex_array(Some(line_vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(line_buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, ready.pieces, glow::STATIC_DRAW);
-            for location in 0..3 {
+            for location in 0..4 {
                 gl.enable_vertex_attrib_array(location);
                 gl.vertex_attrib_divisor(location, 1);
             }
@@ -514,6 +538,8 @@ impl VectorLayer {
             gl.uniform_1_i32(segments.as_ref(), parts);
             gl.uniform_4_f32_slice(dash.as_ref(), &sublayer.dash);
             gl.uniform_1_i32(cap.as_ref(), i32::from(sublayer.cap.min(2)));
+            gl.uniform_1_i32(line.joins[0].as_ref(), i32::from(sublayer.join.min(2)));
+            gl.uniform_1_f32(line.joins[1].as_ref(), sublayer.miter_limit);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             let extra = if glow.is_some() {
@@ -553,7 +579,7 @@ impl VectorLayer {
                 tile.features.bind_textures(gl, false);
                 gl.bind_vertex_array(Some(tile.line_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(tile.line_buffer));
-                gl::draw_instances(gl, &PIECE_ATTRIBUTES, PIECE_STRIDE, 2 * (parts + 1), &[range]);
+                gl::draw_instances(gl, &TILE_PIECE_ATTRIBUTES, TILE_PIECE_STRIDE, 2 * (parts + 1), &[range]);
             }
         }
         // SAFETY: state set back on the live context
