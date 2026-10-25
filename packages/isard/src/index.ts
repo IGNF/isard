@@ -22,7 +22,7 @@ export {
   zxyToTileId,
 } from './basemap/pmtiles.ts';
 export { basicStyle, type PmtilesOptions } from './basemap/pmtileslayer.ts';
-export { type TreeColors, treeModel } from './basemap/trees.ts';
+export { coniferModel, type TreeColors, treeModel } from './basemap/trees.ts';
 export type {
   CandidateIcon,
   CandidateOverlap,
@@ -121,6 +121,7 @@ export type { ClassStyle, PointCloudOptions, PointCloudStyle, PointColor } from 
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer } from './layers/pointclouds.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './layers/symbols.ts';
 export { SymbolLayer } from './layers/symbols.ts';
+export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export { GeoMap, type LayerSpec } from './map.ts';

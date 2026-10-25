@@ -32,7 +32,8 @@ The raster path stays, as a fallback for heavy styles and small devices.
 **Today.** The vector tiles' fills and lines stay vectors on the globe and the relief (`vectors()`), their buildings
 rise to their height (in `vectors()` from the style's `fill-extrusion` layers, or on a layer of their own with
 `extrusions()`) under their roofs (hipped, gabled, pyramidal or mansard, from OpenStreetMap's `roof:shape` when the
-data has it, else generated from their outline) and their windows on their walls (`facades`), and their woods and grass grow 3D trees (`trees()`, see
+data has it, else generated from their outline) and their windows on their walls (`facades`), and their woods and grass grow 3D trees, broadleaved or conifers by the forest's type, or stand at the
+trees of a source that has them (`trees()`, `addTrees`, see
 [Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view. The sun casts their shadows
 (`setSun`, see [Sun and shadows](./basemaps#sun-and-shadows)), its light golden as it sinks and the shadows blue
 and softer far away; after it sets, the night tints the scene and lights the
@@ -41,8 +42,7 @@ windows and the streets.
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
 geometry from the tiles:
 
-- trees of several kinds (broadleaved, conifers, by the forest's type), placed at the trees of a source that has
-  them (the trees of a city's open data), simplified far away instead of thinned;
+- the trees simplified far away instead of thinned, and more kinds of them (palms, poplars, shrubs);
 - landmarks and street furniture as models at their positions;
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`

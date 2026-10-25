@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Trees of two kinds: `trees()` grows conifers among the broadleaved trees by their wood's data (OpenStreetMap's
+  `leaf_type`, PLAN IGN's `nature`; OpenMapTiles' forests a third conifers), drawn on a layer that goes with the one
+  returned (`coniferModel`, `TreeColors.conifer`); `map.addTrees({ data })` stands trees at the points of a source that
+  has them (a city's street trees), conifers by their leaf type or genus, scaled to their height.
 - The buildings' facades: `vectors({ facades: true })`, `addExtrusions({ facades: true })` (`VectorLayer.setFacades`)
   draw the windows on the walls, a grid of bays and floors along each wall and up from its foot, glass by day (some
   panes lighter, some darker), the same windows lit at night; far away, the walls' even tone. The 3D vector examples

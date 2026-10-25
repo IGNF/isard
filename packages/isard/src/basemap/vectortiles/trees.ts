@@ -2,7 +2,7 @@
 
 import type { Layer, ModelLayer } from '../../layers/layers.ts';
 import type { BasemapWork } from '../../workers/basemap.worker.ts';
-import { isWoodland, TREE_NUMBERS, type TreeColors, treeModel, treeSpacing } from '../trees.ts';
+import { coniferModel, isWoodland, TREE_NUMBERS, type TreeColors, treeModel, treeSpacing } from '../trees.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
@@ -38,12 +38,14 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
     maxTrees = 30000,
     maxInstances = 25000,
   } = options;
+  const own = options.url !== undefined || options.data !== undefined;
   const model = options.url ? { url: options.url } : { data: options.data ?? treeModel(options.colors) };
-  const layer = map.addModels({
-    ...model,
-    instances: [],
-    ...(options.before ? { before: options.before } : {}),
-  });
+  const before = options.before ? { before: options.before } : {};
+  const layer = map.addModels({ ...model, instances: [], ...before });
+  // The conifers on a layer of their own, with it (a model of the page's: every tree)
+  const conifers = own ? undefined : map.addModels({ data: coniferModel(options.colors), instances: [], ...before });
+
+  if (conifers) layer.companions.push(conifers);
   const renderer = context.renderer((l) => l.type === 'fill' && layers(l), []);
 
   renderer.catch(() => undefined);
@@ -72,14 +74,26 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
     });
     if (chosen.length > maxInstances) chosen.sort((a, b) => a[0] - b[0]).splice(maxInstances);
 
-    const out = new Float64Array(chosen.length * 7);
+    // The engine's numbers of trees: longitude, latitude, altitude, heading, pitch, roll, scale each
+    const numbers = (of: typeof chosen): Float64Array => {
+      const out = new Float64Array(of.length * 7);
 
-    chosen.forEach(([, t, i], k) => {
-      const at = i * TREE_NUMBERS;
+      of.forEach(([, t, i], k) => {
+        const at = i * TREE_NUMBERS;
 
-      out.set([t[at] ?? 0, t[at + 1] ?? 0, 0, t[at + 3] ?? 0, 0, 0, t[at + 2] ?? 1], k * 7);
-    });
-    layer.setInstanceNumbers(out);
+        out.set([t[at] ?? 0, t[at + 1] ?? 0, 0, t[at + 3] ?? 0, 0, 0, t[at + 2] ?? 1], k * 7);
+      });
+
+      return out;
+    };
+    const conifer = ([, t, i]: (typeof chosen)[number]) => (t[i * TREE_NUMBERS + 5] ?? 0) === 1;
+
+    if (conifers) {
+      layer.setInstanceNumbers(numbers(chosen.filter((c) => !conifer(c))));
+      conifers.setInstanceNumbers(numbers(chosen.filter(conifer)));
+    } else {
+      layer.setInstanceNumbers(numbers(chosen));
+    }
   };
   const update = async () => {
     if (context.destroyed()) return;
