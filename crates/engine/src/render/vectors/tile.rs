@@ -40,6 +40,10 @@ pub(super) struct Tile {
     pub(super) block_indices: glow::Buffer,
     /// Per sublayer: its blocks' triangles
     pub(super) block_ranges: Vec<(u32, u32)>,
+    /// Its points (`circles::Point`), drawn as the circle sublayers' circles; per sublayer, its points (first, end)
+    pub(super) circle_vao: glow::VertexArray,
+    pub(super) circle_buffer: glow::Buffer,
+    pub(super) circle_ranges: Vec<(u32, u32)>,
     /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
     pub(super) raised: Vec<u8>,
     pub(super) drape: Drape,
@@ -64,6 +68,8 @@ impl Tile {
             gl.delete_vertex_array(self.block_vao);
             gl.delete_buffer(self.block_vertices);
             gl.delete_buffer(self.block_indices);
+            gl.delete_vertex_array(self.circle_vao);
+            gl.delete_buffer(self.circle_buffer);
         }
         self.features.delete(gl);
         self.drape.delete(gl);

@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectors()`: the style's circle layers, their points drawn as circles facing the screen (`circle-color`,
+  `circle-radius`, `circle-stroke-width` and `circle-stroke-color` with their opacities; picked by feature), and the
+  fills' patterns (`fill-pattern`, `background-pattern`) from the style's sprite, anchored to the world and fading from
+  one zoom's to the next's as MapLibre's (over the relief, a pattern's average color). The sprite's images go to the
+  workers only for the raster path.
 - `vectors()`: the lines joined as their `line-join` says (`miter`, MapLibre's default, bevelled past
   `line-miter-limit`; `bevel`; `round`, the only join before) and offset by `line-offset` (each feature's own,
   following the zoom; the ends of the pieces moved along their miters, so that offset lines still meet). Each line

@@ -13,7 +13,7 @@ import {
   vectorKind,
 } from '../../basemap/vectorstyle.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
-import type { Priority, TileMesh, TilePolygons, TileVectors } from '../basemap.worker.ts';
+import type { Priority, TileMesh, TilePolygons, TileStyles, TileVectors } from '../basemap.worker.ts';
 import { aborted, type Renderer, tile, value } from './tiles.ts';
 
 /**
@@ -84,8 +84,18 @@ export const polygons = async (r: Renderer, z: number, x: number, y: number, id:
 };
 
 /** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12, its
- * zoom range at 24 */
+ * zoom range at 24; a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel ratio), as the page
+ * resolves it from its index at 28 (a float the engine does not keep) */
 const STYLE_FLOATS = 32;
+
+/** The features a kind of sublayer draws, by their type (1 point, 2 line, 3 polygon): lines from lines and polygons'
+ * rings, circles from points, fills and blocks from polygons */
+const DRAWS: Record<NonNullable<ReturnType<typeof vectorKind>>, (type: number) => boolean> = {
+  line: (type) => type !== 1,
+  circle: (type) => type === 1,
+  fill: (type) => type === 3,
+  extrusion: (type) => type === 3,
+};
 
 /** The last zoom a tile of the deepest level is drawn at (stretched past it) */
 const LAST_ZOOM = 24;
@@ -254,7 +264,7 @@ export const vectors = async (
   id: number,
   stylesOnly: boolean,
   priority?: Priority,
-) => {
+): Promise<TileVectors | TileStyles | undefined> => {
   // Past the source's deepest level: cut from its tile there
   const d = Math.max(0, z - r.maxzoom);
   const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
@@ -277,7 +287,12 @@ export const vectors = async (
   const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
   const fillStart: number[] = [];
   const lineStart: number[] = [];
+  /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer */
+  const circles: Record<'points' | 'feature', number[]> = { points: [], feature: [] };
+  const circleStart: number[] = [];
   const styles: number[] = [];
+  /** The names of the fills' patterns (`fill-pattern`), a styled feature giving its own as its index past one */
+  const patterns: string[] = [];
   const properties: Record<string, Value>[] = [];
   const sublayer: number[] = [];
   const empty: Record<string, Value> = {};
@@ -314,11 +329,38 @@ export const vectors = async (
 
     out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
     out.splice(24, 2, ...shown);
+    if (!outline && (layer.type === 'fill' || layer.type === 'background')) {
+      // Its pattern in the middle of the tile's zooms: its name's index past one (the page puts its place in the icon
+      // atlas there)
+      const name = at(`${layer.type}-pattern`, '', (zooms[0] + colorEnd) / 2);
+
+      if (typeof name === 'string' && name) {
+        const known = patterns.indexOf(name);
+
+        out[28] = (known >= 0 ? known : patterns.push(name) - 1) + 1;
+      }
+    }
+    if (layer.type === 'circle') {
+      // A circle's colors in the middle of the tile's zooms: its second color is its stroke's, not the color at the
+      // end of the range
+      const middle = (zooms[0] + colorEnd) / 2;
+      const [r, g, b, a] = color(at('circle-stroke-color', '#000', middle)) ?? [0, 0, 0, 1];
+
+      out.splice(0, 8, ...paintAt(middle), r, g, b, a * Number(at('circle-stroke-opacity', 1, middle)));
+    }
     zooms.forEach((zoom, k) => {
       out[8 + k] = zoom;
       // A fill's outline: one pixel wide, as MapLibre draws it
       if (outline) {
         out[12 + k] = 1;
+
+        return;
+      }
+      // A circle: its radius and stroke width
+      if (layer.type === 'circle') {
+        out[12 + k] = Math.max(0, Number(at('circle-radius', 5, zoom)) || 0);
+        out[16 + k] = zoom;
+        out[20 + k] = Math.max(0, Number(at('circle-stroke-width', 0, zoom)) || 0);
 
         return;
       }
@@ -369,6 +411,7 @@ export const vectors = async (
   r.layers.forEach((layer, s) => {
     fillStart.push(fills.polygonStart.length);
     lineStart.push(lines.start.length);
+    circleStart.push(circles.feature.length);
 
     const kind = vectorKind(layer);
     // A fill's outline, drawn over it as lines of its sublayer (the rings as they come, past the tile's edge cut away:
@@ -394,7 +437,7 @@ export const vectors = async (
     const data = layers?.get(layer['source-layer'] ?? '');
 
     data?.features.forEach((feature) => {
-      if (kind === 'line' ? feature.type === 1 : feature.type !== 3) return;
+      if (!DRAWS[kind](feature.type)) return;
 
       const ctx = context(feature, z);
       const shown = filterZooms(layer, feature, z, last);
@@ -410,6 +453,20 @@ export const vectors = async (
       const o = outlined ? styled(s, layer, ctx, feature.properties, shown, true) : -1;
 
       if (stylesOnly) return;
+      if (kind === 'circle') {
+        // Each point inside the tile (one on its edge is the next tile's too: drawn once)
+        geometry.forEach((part) => {
+          for (let i = 0; i + 1 < part.length; i += 2) {
+            const [px = 0, py = 0] = [part[i], part[i + 1]];
+
+            if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) continue;
+            circles.points.push(...mercator(px, py, data.extent));
+            circles.feature.push(f);
+          }
+        });
+
+        return;
+      }
       if (kind === 'line') {
         // A polygon's rings, closed: its outline
         pushLines(geometry, feature.type === 3, f, data.extent);
@@ -448,11 +505,12 @@ export const vectors = async (
   });
   fillStart.push(fills.polygonStart.length);
   lineStart.push(lines.start.length);
+  circleStart.push(circles.feature.length);
   fills.ringStart.push(fills.points.length / 2);
   fills.polygonStart.push(fills.ringStart.length - 1);
   lines.start.push(lines.points.length / 2);
 
-  if (stylesOnly) return Float32Array.from(styles);
+  if (stylesOnly) return { styles: Float32Array.from(styles), patterns };
 
   return {
     fills: {
@@ -468,7 +526,13 @@ export const vectors = async (
       feature: Uint32Array.from(lines.feature),
       lineStart: Uint32Array.from(lineStart),
     },
+    circles: {
+      points: Float64Array.from(circles.points),
+      feature: Uint32Array.from(circles.feature),
+      circleStart: Uint32Array.from(circleStart),
+    },
     styles: Float32Array.from(styles),
+    patterns,
     tile: Float64Array.of(x / n, y / n, (x + 1) / n, (y + 1) / n),
     properties,
     sublayer: Uint16Array.from(sublayer),

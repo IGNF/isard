@@ -13,7 +13,7 @@
  */
 
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
-import { type LoadedSprite, loadSprites, spriteSources } from '../layers/icons.ts';
+import { type LoadedSprite, loadSprites, readPixels, spriteSources } from '../layers/icons.ts';
 import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer } from '../layers/vectors.ts';
@@ -113,6 +113,7 @@ export class VectorTiles {
       request: (vz, vx, vy, work, signal) => this.request(vz, vx, vy, work, signal),
       renderer: (select, extra, again) => this.renderer(select, extra, again),
       loadSprites: (sprite) => this.loadSprites(sprite),
+      addSprites: () => this.addSprites(),
       followView: (update, requests, moving) => {
         this.followView(update, requests, moving);
       },
@@ -145,6 +146,22 @@ export class VectorTiles {
     return loading;
   }
 
+  /** The style's sprites added to the map's icons, once */
+  private spritesAdded: Promise<void> | undefined;
+
+  /** The style's sprites among the map's icons (under `iconPrefix`), added once: the labels' icons, the fills'
+   * patterns */
+  private addSprites(): Promise<void> {
+    this.spritesAdded ??= this.ready.then(async ({ style }) => {
+      if (!style.sprite) return;
+      (await this.loadSprites(style.sprite)).forEach((sprite) => {
+        if (!this.destroyed) this.map.icons.addSprite(this.iconPrefix, sprite.icons, () => readPixels(sprite.image));
+      });
+    });
+
+    return this.spritesAdded;
+  }
+
   /** Prefix of the names of its sprites' images among the map's icons */
   private get iconPrefix(): string {
     return `${this.namespace}/`;
@@ -156,16 +173,19 @@ export class VectorTiles {
     return this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal);
   }
 
-  /** Sends a renderer of these layers to every worker (again under `again`, restyled); returns its key */
+  /** Sends a renderer of these layers to every worker (again under `again`, restyled), with the style's sprites if it
+   * `draws` the tiles into images with patterns (the raster path: the others take their images in the page); returns
+   * its key */
   private async renderer(
     select: (layer: StyleLayer) => boolean,
     extra: StyleLayer[],
     again?: string,
+    draws = false,
   ): Promise<Renderer> {
     const { style, tiles, maxzoom, rasters } = await this.ready;
     const key = again ?? rendererKey(this.namespace, this.keys++);
     const layers = [...style.layers.filter(select), ...extra];
-    const patterns = layers.some((l) => l.paint?.['fill-pattern'] !== undefined);
+    const patterns = draws && layers.some((l) => l.paint?.['fill-pattern'] !== undefined);
     // The images are downloaded once, copied to each worker
     const sprites: Sprite[] = patterns && style.sprite ? await this.loadSprites(style.sprite) : [];
 
@@ -193,7 +213,7 @@ export class VectorTiles {
   ): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
-    const renderer = this.renderer(drawn, extraLayers);
+    const renderer = this.renderer(drawn, extraLayers, undefined, true);
 
     // Its failure is reported by `ready` and each tile
     renderer.catch(() => undefined);
@@ -282,8 +302,10 @@ export class VectorTiles {
    * cut again from its tiles down to level 18 (overzoom: their styles those of their level; a filter reading the zoom
    * holds at the whole zoom under the camera's, as MapLibre evaluates it). The fills' outlines are drawn one
    * pixel wide, the lines' ends as their `line-cap` says, their joins as their `line-join` says (and `line-miter-limit`),
-   * offset by `line-offset`; the colors follow the camera's zoom. The layers drawn with a pattern and the circles are
-   * left out (the raster path draws them), as are `line-blur` and the translations (`fill-translate`, `line-translate`); `raster` stays the lighter path for heavy
+   * offset by `line-offset`; the colors follow the camera's zoom; the fills' patterns from the style's sprite (their
+   * average color over the relief), the circle layers' points as circles facing the screen. The lines' and buildings'
+   * patterns are left out (the raster path draws them), as are `line-blur` and the translations (`fill-translate`,
+   * `line-translate`); `raster` stays the lighter path for heavy
    * styles and small devices. At night (`setSun`) the line layers `streets` keeps glow (by default those whose id names
    * a road, not its casing, a railway, a path or a tunnel).
    */

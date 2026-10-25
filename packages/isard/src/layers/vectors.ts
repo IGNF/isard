@@ -18,7 +18,7 @@ export interface VectorSublayer {
   id: string;
   /** Its source layer, if any (not for a background) */
   sourceLayer: string | undefined;
-  kind: 'fill' | 'line' | 'extrusion';
+  kind: 'fill' | 'line' | 'extrusion' | 'circle';
   minZoom: number;
   maxZoom: number;
   visible: boolean;
@@ -166,7 +166,7 @@ export class VectorLayer extends Layer {
 
     engine.setVectorSublayers(
       id,
-      Uint8Array.from(s, (l) => ({ fill: 0, line: 1, extrusion: 2 })[l.kind]),
+      Uint8Array.from(s, (l) => ({ fill: 0, line: 1, extrusion: 2, circle: 3 })[l.kind]),
       Float64Array.from(s.flatMap((l) => [l.minZoom, l.maxZoom])),
       Uint8Array.from(s, (l) => (l.visible && this.shown ? 1 : 0)),
       Float32Array.from(s.flatMap((l) => l.dash)),
@@ -179,7 +179,7 @@ export class VectorLayer extends Layer {
 
   /** A tile to the engine: its mesh uploaded as it is, or without one its geometry, which the engine makes ready */
   private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): void {
-    const { fills, lines, styles, properties, mesh } = vectors;
+    const { fills, lines, circles, styles, properties, mesh } = vectors;
 
     if (mesh) {
       engine.setVectorTileMesh(
@@ -203,25 +203,25 @@ export class VectorLayer extends Layer {
         mesh.bounds,
         properties.length,
       );
-      engine.setFeatureStyle(id, styles, key);
-
-      return;
+    } else {
+      engine.setVectorTile(
+        id,
+        key,
+        fills.points,
+        fills.ringStart,
+        fills.polygonStart,
+        fills.feature,
+        fills.fillStart,
+        lines.points,
+        lines.start,
+        lines.feature,
+        lines.lineStart,
+        properties.length,
+        vectors.tile ?? new Float64Array(),
+      );
     }
-    engine.setVectorTile(
-      id,
-      key,
-      fills.points,
-      fills.ringStart,
-      fills.polygonStart,
-      fills.feature,
-      fills.fillStart,
-      lines.points,
-      lines.start,
-      lines.feature,
-      lines.lineStart,
-      properties.length,
-      vectors.tile ?? new Float64Array(),
-    );
+    // The circles' points, once the tile is there
+    if (circles) engine.setVectorTilePoints(id, key, circles.points, circles.feature, circles.circleStart);
     engine.setFeatureStyle(id, styles, key);
   }
 

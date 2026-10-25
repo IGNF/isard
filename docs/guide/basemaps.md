@@ -102,9 +102,12 @@ map.on('click', ({ point }) => {
 The fills' outlines (`fill-outline-color`) are drawn one pixel wide over them, the lines' ends as their `line-cap`
 says, their joins as their `line-join` says (`miter` by default, bevelled past `line-miter-limit`; `bevel`, `round`)
 and offset by `line-offset` (to the right of the line, each feature's own, following the zoom), and the colors and
-opacities follow the camera's zoom across the tiles of every level. The layers drawn with a pattern and the circles
-are left out (`raster()` draws them; the labels stay `labels()`'s), as are `line-blur` and the translations
-(`fill-translate`, `line-translate`). A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom
+opacities follow the camera's zoom across the tiles of every level. The fills' patterns (`fill-pattern`,
+`background-pattern`) come from the style's sprite, anchored to the world and fading from one zoom's to the next's as
+MapLibre's (over the relief, a pattern's average color); the circle layers' points are drawn as circles facing the
+screen (`circle-color`, `circle-radius`, `circle-stroke-width` and `circle-stroke-color`, their opacities). The lines'
+and buildings' patterns are left out (`raster()` draws them; the labels stay `labels()`'s), as are `line-blur` and the
+translations (`fill-translate`, `line-translate`). A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom
 under the camera's: `['>=', ['zoom'], 15]` shows its features from zoom 15, whatever the level of the tile drawn.
 `raster()` stays the lighter path, for heavy styles and small devices.
 

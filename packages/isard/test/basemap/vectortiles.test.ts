@@ -1,8 +1,10 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import type { Style } from '../../src/basemap/vectorstyle.ts';
+import { placePatterns } from '../../src/basemap/vectortiles/vectors.ts';
 import { dashes, VectorTiles } from '../../src/basemap/vectortiles.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/basemap/workerpool.ts';
+import { Icons } from '../../src/layers/icons.ts';
 import { VectorLayer } from '../../src/layers/vectors.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap.worker.ts';
@@ -497,4 +499,27 @@ describe('vectors', () => {
     expect(dashes(undefined, 10)).toEqual([0, 0, 0, 0]);
     expect(dashes([0, 0], 10)).toEqual([0, 0, 0, 0]);
   });
+});
+
+test("placePatterns: each fill's pattern, given by its name's index, placed in the icon atlas", () => {
+  const icons = new Icons();
+
+  icons.add('p/dots', { width: 4, height: 2, data: new Uint8Array(4 * 2 * 4).fill(255) }, { pixelRatio: 2 });
+
+  // Three features: the pattern, one the atlas does not have, none
+  const styles = new Float32Array(3 * 32);
+
+  styles[28] = 1;
+  styles[32 + 28] = 2;
+  styles[64 + 16] = 7;
+  placePatterns(styles, ['dots', 'missing'], icons, 'p/');
+
+  const dots = icons.get('p/dots');
+
+  expect([...styles.slice(12, 17)]).toEqual([dots?.x ?? -1, dots?.y ?? -1, 4, 2, 2]);
+  expect([...styles.slice(32 + 12, 32 + 17)]).toEqual([0, 0, 0, 0, 0]);
+  // Without a pattern: untouched (a line's second size, a circle's)
+  expect(styles[64 + 16]).toBe(7);
+  // No names: the styles as they are
+  expect(placePatterns(new Float32Array(32).fill(3), [], icons, 'p/')[16]).toBe(3);
 });

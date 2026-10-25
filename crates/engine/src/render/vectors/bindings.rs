@@ -24,7 +24,8 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion), its zoom range
+    /// The style layers of a vector tile layer, in drawing order: per layer, its kind (0 fill, 1 line, 2 extrusion, 3
+    /// circle), its zoom range
     /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
     /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
     /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round), whether its
@@ -73,6 +74,7 @@ impl Engine {
                     kind: match kind {
                         1 => Kind::Line,
                         2 => Kind::Extrusion,
+                        3 => Kind::Circle,
                         _ => Kind::Fill,
                     },
                     dash,
@@ -165,6 +167,16 @@ impl Engine {
         }
 
         Ok(())
+    }
+
+    /// The points of tile `key` of a vector tile layer, after the tile itself (`setVectorTile`, `setVectorTileMesh`):
+    /// Mercator, interleaved, each with its feature (styled as a circle's: a color, a radius and a stroke width, then the
+    /// stroke's color), `start` the first point of each sublayer and the end; the circle sublayers draw theirs
+    #[wasm_bindgen(js_name = setVectorTilePoints)]
+    pub fn set_vector_tile_points(&mut self, id: u32, key: u32, points: &[f64], feature: &[u32], start: &[u32]) {
+        if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
+            layer.set_points(gl, key, points, feature, start);
+        }
     }
 
     /// Adds or replaces tile `key` of a vector tile layer ready for the GPU, as the basemap workers make it (the

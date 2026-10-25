@@ -3,6 +3,8 @@
  * into geometry the engine draws, the tiles following the view, and how its style layers are read for the engine.
  */
 
+import { FLOATS } from '../../layers/features.ts';
+import type { Icons } from '../../layers/icons.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
 import type { BasemapWork, Priority } from '../../workers/basemap.worker.ts';
@@ -59,6 +61,31 @@ const miterLimit = (value: Json | undefined, zoom: number): number => {
   return Number.isFinite(v) ? v : 2;
 };
 
+/** A tile's styles with their fills' patterns placed: each feature's pattern, as its index past one into `names` (float
+ * 28, which the engine does not keep), replaced by its image's place in the icon atlas (texels, float 12) and pixel ratio (float 16), none if the
+ * atlas has no such image; the atlas uploaded */
+export const placePatterns = (
+  styles: Float32Array,
+  names: readonly string[] | undefined,
+  icons: Icons,
+  prefix: string,
+): Float32Array => {
+  if (!names?.length) return styles;
+  // Thousands of features a tile: a loop
+  for (let f = 0; f + FLOATS <= styles.length; f += FLOATS) {
+    const index = styles[f + 28] ?? 0;
+
+    if (index <= 0) continue;
+
+    const icon = icons.get(prefix + (names[index - 1] ?? ''));
+
+    styles.set(icon ? [icon.x, icon.y, icon.width, icon.height, icon.pixelRatio] : [0, 0, 0, 0, 0], f + 12);
+  }
+  icons.flush();
+
+  return styles;
+};
+
 /** The options of `VectorTiles.vectors` */
 export interface VectorsOptions {
   layers?: (layer: StyleLayer) => boolean;
@@ -81,6 +108,19 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   } = { renderer: context.renderer((l) => vectorKind(l) !== undefined && layers(l), []), update: 0, style: 0 };
 
   state.renderer.catch(() => undefined);
+
+  /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for before the first tiles */
+  const sprites = context.ready
+    .then(({ style }) =>
+      style.layers.some(
+        (l) => layers(l) && (l.paint?.['fill-pattern'] ?? l.paint?.['background-pattern']) !== undefined,
+      )
+        ? context.addSprites()
+        : undefined,
+    )
+    .catch(() => undefined);
+  const placed = (styles: Float32Array, names: readonly string[] | undefined) =>
+    placePatterns(styles, names, map.icons, context.iconPrefix);
   context.layers.push(vector);
 
   const sublayers = (list: StyleLayer[]): VectorSublayer[] => {
@@ -133,13 +173,15 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const restyleTile = async (renderer: { key: string; maxzoom: number }, k: string) => {
     const r = await ask(renderer, parseTileKey(k), true, 'auto').catch(() => undefined);
 
-    if (r && 'styles' in r) vector.setTileStyles(k, r.styles);
+    if (r && 'styles' in r) vector.setTileStyles(k, placed(r.styles, r.patterns));
   };
   const update = async () => {
     if (context.destroyed()) return;
 
     const generation = ++state.update;
     const { key, maxzoom, layers: list } = await state.renderer;
+
+    await sprites;
 
     vector.setSublayers(sublayers(state.own ?? list));
 
@@ -158,7 +200,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
           (signal) => ask({ key, maxzoom }, t, false, nearPriority(index, 'high', 'auto'), signal),
           async (r) => {
             if (!('vectors' in r)) return;
-            vector.setTile(k, r.vectors);
+            vector.setTile(k, { ...r.vectors, styles: placed(r.vectors.styles, r.vectors.patterns) });
             // Cut under a style changed since: its styles asked for again
             if (style !== state.style) await restyleTile(await state.renderer, k);
           },
