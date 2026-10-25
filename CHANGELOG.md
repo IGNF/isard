@@ -41,6 +41,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   roofs, which kept the same blue (the sun's map drawn from straight above, its heights giving each pixel's share of
   the sky within 25 metres). Two depth passes more a frame at night, as by day with shadows.
 
+### Fixed
+
+- `vectors()` over the relief with no raster layer under it (`basemap: 'none'`): its fills showed nowhere, the shadow
+  volumes they are drawn with finding no ground in the depth buffer. The relief's ground is now drawn (its depth
+  alone) when no raster layer draws it first, over the tiles a raster layer would draw (#42).
+
 ## [1.5.0] - 2026-10-24
 
 ### Added

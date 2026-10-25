@@ -61,8 +61,14 @@ const show = () => {
 
 shown.onchange = show;
 geometry.onchange = show;
-// Opened at `#geometry`: the rivers as geometry from the start (the visual tests' view of `vectors()`)
-geometry.checked = location.hash === '#geometry';
+// Opened at `#geometry`: the rivers as geometry from the start (the visual tests' view of `vectors()`); at `#relief`,
+// over the relief with no basemap under them (their water areas lying on a ground no raster layer draws)
+geometry.checked = location.hash === '#geometry' || location.hash === '#relief';
+if (location.hash === '#relief') {
+  map.setBasemap('none');
+  map.setTerrain(true);
+  map.setCamera({ pitch: 50 });
+}
 show();
 
 // A river or a lake picked: its name and its style layer
