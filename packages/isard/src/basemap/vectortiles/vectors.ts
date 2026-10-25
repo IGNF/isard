@@ -86,6 +86,14 @@ export const placePatterns = (
   return styles;
 };
 
+/** A `fill-translate` or `line-translate` at the camera's zoom (CSS pixels; none if it is not two numbers) */
+export const translation = (value: Json | undefined, zoom: number): [number, number] => {
+  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const [x, y] = Array.isArray(v) ? v.map(Number) : [];
+
+  return Number.isFinite(x) && Number.isFinite(y) ? [x ?? 0, y ?? 0] : [0, 0];
+};
+
 /** The options of `VectorTiles.vectors` */
 export interface VectorsOptions {
   layers?: (layer: StyleLayer) => boolean;
@@ -137,6 +145,8 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       cap: lineCap(l.layout?.['line-cap'], zoom),
       join: lineJoin(l.layout?.['line-join'], zoom),
       miterLimit: miterLimit(l.layout?.['line-miter-limit'], zoom),
+      translate: translation(l.paint?.[`${l.type}-translate`], zoom),
+      translateAnchor: l.paint?.[`${l.type}-translate-anchor`] === 'viewport' ? 'viewport' : 'map',
       lit: l.type === 'line' && streets(l),
       dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
     }));

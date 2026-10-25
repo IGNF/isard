@@ -106,8 +106,9 @@ opacities follow the camera's zoom across the tiles of every level. The fills' p
 `background-pattern`) come from the style's sprite, anchored to the world and fading from one zoom's to the next's as
 MapLibre's (over the relief, a pattern's average color); the circle layers' points are drawn as circles facing the
 screen (`circle-color`, `circle-radius`, `circle-stroke-width` and `circle-stroke-color`, their opacities). The lines'
-and buildings' patterns are left out (`raster()` draws them; the labels stay `labels()`'s), as are `line-blur` and the
-translations (`fill-translate`, `line-translate`). A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom
+edges fade over their `line-blur`, and the fills and lines move by their `fill-translate` and `line-translate` on the
+screen, turning with the map or not (`*-translate-anchor`). The lines' and buildings' patterns are left out
+(`raster()` draws them; the labels stay `labels()`'s). A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom
 under the camera's: `['>=', ['zoom'], 15]` shows its features from zoom 15, whatever the level of the tile drawn.
 `raster()` stays the lighter path, for heavy styles and small devices.
 

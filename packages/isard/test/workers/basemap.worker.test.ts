@@ -499,6 +499,7 @@ describe('vectors', () => {
           'line-width': ['interpolate', ['linear'], ['zoom'], 0, 2, 10, 12],
           'line-gap-width': 1,
           'line-offset': ['interpolate', ['linear'], ['zoom'], 0, 0, 10, -10],
+          'line-blur': 3,
         },
       },
     ]);
@@ -529,6 +530,8 @@ describe('vectors', () => {
     // Its offset, the second size, over the same zooms
     expect([...styles.slice(64 + 16, 64 + 18)]).toEqual([0.5, 1 - 1 / 6].map(Math.fround));
     expect(styles[64 + 20]).toBeCloseTo(-0.5);
+    // Its blur, the zoom range's third number
+    expect(styles[64 + 26]).toBe(3);
 
     // Restyled: the styles alone, of the same features
     const again = await ask({ type: 'vectors', key, z: 1, x: 1, y: 0, styles: true });

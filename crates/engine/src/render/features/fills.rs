@@ -51,6 +51,8 @@ uniform vec2 u_atlas_size;
 // 65536: the patterns anchored to the world, exact around the view)
 uniform float u_pattern_zoom;
 uniform vec4 u_pattern_center;
+// How far the fill moves on screen (`fill-translate`: clip units, times w)
+uniform vec2 u_translate;
 flat out vec4 v_pattern;
 flat out float v_pattern_ratio;
 // Where the pixel lies in CSS pixels of the world at the two zooms
@@ -92,6 +94,9 @@ void main() {
   // The prisms reach past the far plane: kept on it rather than clipped (depth clamp), so that their far faces
   // still count behind the ground
   if (u_volume && c.w > 0.0) c.z = min(c.z, c.w * 0.999999);
+#ifdef PATTERNS
+  c.xy += u_translate * c.w;
+#endif
   gl_Position = c;
 }";
 

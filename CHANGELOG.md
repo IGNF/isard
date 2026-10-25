@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectors()`: the lines' `line-blur` (each feature's, their edges fading over it) and the fills' and lines'
+  translations (`fill-translate`, `line-translate`, turning with the map unless `*-translate-anchor` is `viewport`;
+  the fills picked where they are drawn).
 - `vectors()`: the style's circle layers, their points drawn as circles facing the screen (`circle-color`,
   `circle-radius`, `circle-stroke-width` and `circle-stroke-color` with their opacities; picked by feature), and the
   fills' patterns (`fill-pattern`, `background-pattern`) from the style's sprite, anchored to the world and fading from
