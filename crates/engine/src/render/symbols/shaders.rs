@@ -2,6 +2,17 @@
 //! signed distance turned into its fill and halo, an icon premultiplied or a distance field taking the icon color) and
 //! the names of its uniforms.
 
+/// Whether something solid stands before a label's anchor (its clip position): the solid scene's depth read there.
+/// Shared by the labels drawn and their visibility read back for the placement (`visibility`)
+pub(super) const BEHIND: &str = r"
+uniform highp sampler2D u_scene_depth;
+bool behind_scene(vec4 c) {
+  if (c.w <= 0.0) return false;
+  vec3 ndc = c.xyz / c.w;
+  return all(lessThan(abs(ndc.xy), vec2(1.0))) && ndc.z * 0.5 + 0.5 > texture(u_scene_depth, ndc.xy * 0.5 + 0.5).r;
+}
+";
+
 /// Vertex shader: the quad of a glyph or icon around its label's anchor, scaled and turned as its placement says
 pub(super) const VERTEX: &str = r"
 uniform float u_pixel_ratio;
@@ -15,8 +26,7 @@ uniform highp sampler2D u_glyphs;
 uniform highp sampler2D u_fade;
 // Size of the icon atlas, texels
 uniform vec2 u_icon_size;
-// The solid scene's depth seen from the camera, and whether to hide a label behind it (`occluded`)
-uniform highp sampler2D u_scene_depth;
+// Whether to hide a label behind the solid scene (`occluded`, `BEHIND`)
 uniform bool u_occluded;
 layout(location = 0) in uint a_label;
 layout(location = 1) in vec4 a_rect;
@@ -56,15 +66,9 @@ void main() {
   vec2 merc = u_origin + offset;
   vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
   c.z -= u_depth_bias;
-  if (u_occluded && c.w > 0.0) {
-    // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text
-    // overlaps a wall
-    vec3 ndc = c.xyz / c.w;
-    if (all(lessThan(abs(ndc.xy), vec2(1.0))) && ndc.z * 0.5 + 0.5 > texture(u_scene_depth, ndc.xy * 0.5 + 0.5).r) {
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      return;
-    }
-  }
+  // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text overlaps
+  // a wall
+  if (u_occluded && behind_scene(c)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 q = (a_rect.xy + corner * a_rect.zw) * scale;
   float angle = a_angle;
@@ -160,3 +164,29 @@ pub(super) const UNIFORMS: [&str; 13] = [
     "u_scene_depth",
     "u_occluded",
 ];
+
+/// Vertex shader of the visibility pass: a point per label, at its texel of the target (`COLUMNS` across), 1 where
+/// nothing solid stands before its anchor
+pub(super) const VISIBILITY_VERTEX: &str = r"
+uniform highp sampler2D u_labels;
+uniform vec2 u_target;
+out float v_seen;
+void main() {
+  uint label = uint(gl_VertexID);
+  vec3 head = texelFetch(u_labels, table_texel(label * 5u), 0).xyz;
+  vec2 merc = u_origin + head.xy;
+  vec4 c = u_matrix * vec4(project_up(plane_of(head.xy), merc, altitude(merc) + head.z), 1.0);
+  c.z -= u_depth_bias;
+  v_seen = behind_scene(c) ? 0.0 : 1.0;
+  vec2 at = vec2(float(label % uint(u_target.x)), float(label / uint(u_target.x))) + 0.5;
+  gl_Position = vec4(at / u_target * 2.0 - 1.0, 0.0, 1.0);
+  gl_PointSize = 1.0;
+}
+";
+
+/// Fragment shader of the visibility pass
+pub(super) const VISIBILITY_FRAGMENT: &str = r"
+in float v_seen;
+out vec4 color;
+void main() { color = vec4(v_seen); }
+";

@@ -417,8 +417,9 @@ impl SymbolLayer {
         let mut curve = std::mem::take(&mut self.curve);
         let follow = room.is_none();
 
-        for (label, state) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0) {
-            if follow && state[0] == 0.0 {
+        for (i, (label, state)) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0).enumerate() {
+            // Hidden by the solid scene (`occluded`): no room taken from the labels that show
+            if (follow && state[0] == 0.0) || (!follow && self.occlusion.hidden.get(i).copied().unwrap_or(false)) {
                 continue;
             }
 

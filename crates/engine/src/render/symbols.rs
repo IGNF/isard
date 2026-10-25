@@ -22,6 +22,7 @@ pub(crate) mod atlas;
 mod build;
 mod placement;
 mod shaders;
+mod visibility;
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -34,7 +35,8 @@ use geo::collision;
 use glam::DVec2;
 use glow::HasContext;
 use placement::{Curve, PlaceKey, Room};
-use shaders::{FRAGMENT, UNIFORMS, VERTEX};
+use shaders::{BEHIND, FRAGMENT, UNIFORMS, VERTEX};
+use visibility::Visibility;
 use wasm_bindgen::prelude::*;
 
 /// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
@@ -184,6 +186,23 @@ pub struct SymbolLayer {
     min: DVec2,
     max: DVec2,
     drape: Drape,
+    /// The labels hidden by the solid scene, for the placement (`occluded`)
+    occlusion: Occlusion,
+}
+
+/// The labels' visibility read back for the placement (`occluded`)
+#[derive(Default)]
+struct Occlusion {
+    /// The pass reading it, made at its first read
+    visibility: Option<Visibility>,
+    /// The labels found hidden (none known: every one may show), whether that changed since the last placement and
+    /// whether the next frame reads it again (after each placement)
+    hidden: Vec<bool>,
+    changed: bool,
+    read: bool,
+    /// Bumped by each set of labels: a read of the labels before is dropped
+    labels_version: u64,
+    read_version: u64,
 }
 
 /// What tells a label from one set of labels to the next: its anchor and its text's box
@@ -203,7 +222,7 @@ impl SymbolLayer {
     pub fn new(gl: &glow::Context, redraw: &std::rc::Rc<dyn Fn()>) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let overlay = Overlay::new(&mut objects, gl, &[VERTEX], &[FRAGMENT])?;
+        let overlay = Overlay::new(&mut objects, gl, &[BEHIND, VERTEX], &[FRAGMENT])?;
         let program = overlay.program;
         let vao = objects.vertex_array()?;
         let quads = objects.buffer()?;
@@ -297,6 +316,7 @@ impl SymbolLayer {
             min: DVec2::ZERO,
             max: DVec2::ZERO,
             drape: Drape::new(),
+            occlusion: Occlusion::default(),
         })
     }
 
@@ -373,6 +393,8 @@ impl SymbolLayer {
         }
         (self.min, self.max, self.origin) = (min, max, origin);
         self.labels = labels;
+        self.occlusion.hidden.clear();
+        self.occlusion.labels_version += 1;
         self.visible = vec![0.0; n * 4];
         self.glyph_state = vec![0.0; curved * 4];
         self.placed = None;
@@ -425,6 +447,43 @@ impl SymbolLayer {
 
     /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
     /// placed fading out; waits for nothing (`Layer::place`)
+    /// Takes the labels' visibility read back (a change asks a frame, placed anew), then reads it again after a
+    /// placement, the labels' table and the scene's depth still bound (`draw`); none known without the scene's depth
+    fn update_hidden(&mut self, frame: &Frame, scene: bool) {
+        let o = &mut self.occlusion;
+
+        if !scene {
+            o.changed |= !o.hidden.is_empty();
+            o.hidden.clear();
+
+            return;
+        }
+        if o.visibility.is_none() {
+            o.visibility = Visibility::new(frame.gl, LABELS_UNIT).ok();
+        }
+
+        let Some(visibility) = o.visibility.as_mut() else {
+            return;
+        };
+
+        if let Some(hidden) = visibility.poll(frame.gl)
+            && o.read_version == o.labels_version
+            && hidden != o.hidden
+        {
+            o.hidden = hidden;
+            o.changed = true;
+            (self.redraw)();
+        }
+        if std::mem::take(&mut o.read) {
+            o.read_version = o.labels_version;
+            visibility.request(frame, self.origin, (DEPTH_BIAS, &self.drape), self.labels.len());
+        }
+        // Polled on the next frames until the GPU is past it
+        if visibility.waiting() {
+            (self.redraw)();
+        }
+    }
+
     fn place_anew(&mut self, frame: &Frame, grid: &mut collision::Grid, key: PlaceKey) -> bool {
         // The states of the last placement kept aside, its buffer reused for the new ones
         std::mem::swap(&mut self.visible, &mut self.previous);
@@ -462,6 +521,7 @@ impl SymbolLayer {
         }
         self.uploaded &= self.visible == self.previous;
         self.placed = Some((key, boxes));
+        self.occlusion.read = self.style.occluded;
 
         false
     }
@@ -491,7 +551,8 @@ impl Layer for SymbolLayer {
             None => (false, false),
         };
 
-        if !same && !follow {
+        // Labels found hidden or shown again by the solid scene: placed anew at the next full placement
+        if (!same && !follow) || (full && std::mem::take(&mut self.occlusion.changed)) {
             return self.place_anew(frame, grid, key);
         }
         for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
@@ -603,11 +664,15 @@ impl Layer for SymbolLayer {
             gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, self.quad_count);
             gl.bind_vertex_array(None);
         }
+        self.update_hidden(frame, behind.is_some());
 
         false
     }
 
     fn delete(&mut self, gl: &glow::Context) {
+        if let Some(mut visibility) = self.occlusion.visibility.take() {
+            visibility.delete(gl);
+        }
         self.overlay.delete(gl, self.vao, self.quads);
         self.labels_table.delete(gl);
         self.visible_table.delete(gl);
