@@ -467,11 +467,6 @@ impl SymbolLayer {
         };
 
         if let Some(hidden) = visibility.poll(frame.gl) {
-            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                "VISDEBUG polled frame {} hidden {}",
-                frame.number,
-                hidden.iter().filter(|&&h| h).count()
-            )));
             // Of the labels set since: read again
             if o.read_keys.len() != self.labels.len()
                 || !o.read_keys.iter().zip(&self.labels).all(|(k, l)| *k == fade_key(l))
@@ -561,13 +556,17 @@ impl Layer for SymbolLayer {
             None => (false, false),
         };
 
+        {
+            let o = &self.occlusion;
+            let shown_hidden = o.hidden.iter().zip(&self.fade).filter(|&(&h, f)| h && (f[0] > 0.0 || f[1] > 0.0)).count();
+            let targeted = o.hidden.iter().zip(&self.targets).filter(|&(&h, t)| h && (t[0] || t[1])).count();
+            let sample: Vec<String> = o.hidden.iter().zip(&self.fade).zip(&self.targets).filter(|((h, f), _)| **h && (f[0] > 0.0 || f[1] > 0.0)).take(3).map(|((_, f), t)| format!("{f:?}{t:?}")).collect();
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG targeted {targeted} {sample:?}")));
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG place frame {} full {} same {} follow {} changed {} hidden {} hidden-but-faded-in {}", frame.number, full, same, follow, o.changed, o.hidden.iter().filter(|&&h| h).count(), shown_hidden)));
+        }
         // Labels found hidden or shown again by the solid scene: placed anew at the next full placement, without reading
         // their visibility again (it would be the same: no placement after placement)
         if full && std::mem::take(&mut self.occlusion.changed) {
-            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                "VISDEBUG replace frame {}",
-                frame.number
-            )));
             let reading = self.occlusion.read;
 
             self.place_anew(frame, grid, key);
@@ -612,23 +611,8 @@ impl Layer for SymbolLayer {
 
             self.drape.update(gl, self.min - pad, self.max + pad, source);
         }
-        let was = self.fading;
         let stepping = self.step_fade();
-        if was && !stepping {
-            let shown_hidden = self
-                .occlusion
-                .hidden
-                .iter()
-                .zip(&self.fade)
-                .filter(|(h, f)| **h && (f[0] > 0.0 || f[1] > 0.0))
-                .count();
-            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!(
-                "VISDEBUG fade done frame {} hidden {} still shown {}",
-                frame.number,
-                self.occlusion.hidden.iter().filter(|&&h| h).count(),
-                shown_hidden
-            )));
-        }
+        web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG draw frame {} fading {}", frame.number, stepping)));
         if stepping {
             (self.redraw)();
         }
