@@ -59,6 +59,8 @@ export class VectorLayer extends Layer {
   private nextKey = 0;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
   private shown = true;
+  /** Its buildings' walls show their windows (`setFacades`) */
+  private facades = false;
   /** @internal Resolved once the style is loaded and its layers drawn known (set by its `VectorTiles`) */
   styled: Promise<void> = Promise.resolve();
   /** @internal Changes a property of a style layer drawn (set by its `VectorTiles`) */
@@ -162,6 +164,13 @@ export class VectorLayer extends Layer {
     this.restyle?.(layer, 'layout', name, value);
   }
 
+  /** Whether its buildings' walls show their windows: glass by day, some lit at night (only the lit ones without) */
+  setFacades(facades: boolean): void {
+    this.facades = facades;
+    this.map.engine.setFacades(this.id, facades);
+    this.map.requestRender();
+  }
+
   setVisible(visible: boolean): void {
     this.shown = visible;
     this.sendSublayers(this.map.engine, this.id);
@@ -244,6 +253,7 @@ export class VectorLayer extends Layer {
     const id = engine.addVectorTiles();
 
     this.sendSublayers(engine, id);
+    engine.setFacades(id, this.facades);
     // An engine made anew (after a context loss, or the one with 3D Tiles): its tiles cut again by the workers, once
     // the layer has its id there. Keeping their geometry here would double the memory they take
     this.tiles.clear();

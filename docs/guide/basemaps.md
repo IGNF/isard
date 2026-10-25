@@ -92,7 +92,8 @@ when the tiles have it; with `roofs: 'generated'`, a building with no roof data 
 gabled if it is long, under 450 m²; a mansard under 3000 m²; flat past that, and for an outline with a courtyard).
 A concave outline (an L, a T) is roofed in wings, cut where they meet, their eaves level and each wing's ridge closed by
 a gable against the next; one too ragged (more than six wings) stays flat. The roof is fitted into the building's
-height (at most half of it) and built over its whole outline across the tiles.
+height (at most half of it) and built over its whole outline across the tiles. With `facades: true`, their walls
+show their windows (see [Buildings](../layers/buildings#facades)).
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles

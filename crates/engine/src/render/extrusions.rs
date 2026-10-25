@@ -126,19 +126,13 @@ void main() {
 #endif
 }";
 
-/// The fragment shader of the lit windows at night, drawn added over the blocks once the night has darkened the
-/// frame: floors of 3.2 metres, bays of 3 metres along each wall (counted along its line from a fixed point: they
-/// stay on the wall as the view moves and in any tile), about one window in three lit, the same ones from frame to
-/// frame (a hash of the floor, the bay and where the building stands)
-pub(crate) const WINDOWS: &str = r"
-// How dark the night is (0 to 1)
-uniform float u_night;
+/// GLSL of the fragment shaders of the blocks: a wall's windows, a grid of bays (3 m) and floors (3.2 m) along the wall
+/// and up from its foot (`v_along`, `v_heights`), the same by day (the facades, glass) and at night (the lit windows)
+pub(crate) const FACADE: &str = r"
 flat in vec2 v_place;
 flat in vec2 v_heights;
 in float v_level;
-in float v_roof;
 in float v_along;
-out vec4 color;
 
 float hash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -146,24 +140,43 @@ float hash(vec3 p) {
   return fract((p.x + p.y) * p.z);
 }
 
+// How much of a window covers this point of a wall, its edges smoothed over a pixel; its bay and floor (`id`), how
+// far up the wall (metres) and how near (`near`: 0 as the bays shrink under two pixels, where they would shimmer)
+float window_at(out vec2 id, out float metres, out float near) {
+  metres = mix(v_heights.x, v_heights.y, v_level) - v_heights.x;
+  vec2 cell = vec2(v_along / 3.0, metres / 3.2);
+  id = floor(cell);
+  vec2 f = fract(cell);
+  float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
+  near = 1.0 - smoothstep(0.25, 0.5, edge);
+  // None past the top of the wall
+  if (metres > v_heights.y - v_heights.x - 0.5) return 0.0;
+  return smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
+    * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
+}
+";
+
+/// The fragment shader of the lit windows at night, drawn added over the blocks once the night has darkened the
+/// frame: floors of 3.2 metres, bays of 3 metres along each wall (counted along its line from a fixed point: they
+/// stay on the wall as the view moves and in any tile), about one window in three lit, the same ones from frame to
+/// frame (a hash of the floor, the bay and where the building stands)
+pub(crate) const WINDOWS: &str = r"
+// How dark the night is (0 to 1)
+uniform float u_night;
+in float v_roof;
+out vec4 color;
+
 void main() {
   // The roofs and the gables have none
   if (v_roof > 0.5 || v_level > 0.999 || u_night <= 0.0) discard;
-  float x = v_along;
-  float metres = mix(v_heights.x, v_heights.y, v_level) - v_heights.x;
-  vec2 cell = vec2(x / 3.0, metres / 3.2);
-  vec2 id = floor(cell);
-  vec2 f = fract(cell);
-  // Their edges smoothed over a pixel; faded out as the bays shrink under two pixels (far away, where thousands of
-  // windows would add up into a glare)
-  float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
-  float far = 1.0 - smoothstep(0.25, 0.5, edge);
-  float window = smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
-    * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
+  vec2 id;
+  float metres, near;
+  // Faded out far away, where thousands of windows would add up into a glare
+  float window = window_at(id, metres, near);
   float lit = step(0.66, hash(vec3(id.x + 0.37 * v_place.y, id.y, v_place.x)));
-  // Not the ground floor's shop fronts, nor past the top of the wall
-  if (id.y < 1.0 || metres > v_heights.y - v_heights.x - 0.5) lit = 0.0;
-  float a = window * lit * u_night * far;
+  // Not the ground floor's shop fronts
+  if (id.y < 1.0) lit = 0.0;
+  float a = window * lit * u_night * near;
   if (a <= 0.01) discard;
   // Warm light, some windows bluer (screens), drawn with additive blending
   vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, v_place.x + 7.0 * v_place.y))));
@@ -174,10 +187,11 @@ void main() {
 pub(crate) const FRAGMENT: &str = r"
 uniform float u_layer;
 uniform bool u_pick;
+// The walls' windows drawn (`FACADE`)
+uniform bool u_facades;
 flat in vec4 v_color;
 flat in uint v_id;
 in float v_shade;
-in float v_level;
 in float v_roof;
 out vec4 color;
 #ifdef PATTERNS
@@ -200,7 +214,17 @@ void main() {
 #endif
   // Darker towards the foot of the walls (the roofs, at level 1 all over, are not)
   float gradient = mix(0.82, 1.0, clamp(v_level, 0.0, 1.0));
-  color = vec4(c.rgb * v_shade * gradient, c.a);
+  vec3 rgb = c.rgb * v_shade * gradient;
+  if (u_facades && v_roof < 0.5 && v_level < 0.999) {
+    vec2 id;
+    float metres, near;
+    float window = window_at(id, metres, near);
+    // Glass, some panes lighter (the sky in them) or darker (blinds), lit by the side the wall faces; far away, the
+    // quarter of the wall the windows cover as an even tone
+    vec3 glass = mix(vec3(0.2, 0.25, 0.32), vec3(0.45, 0.52, 0.62), hash(vec3(id.yx + 3.0, v_place.x + v_place.y)));
+    rgb = mix(rgb, glass * (0.55 + 0.45 * v_shade), 0.8 * mix(0.25, window, near));
+  }
+  color = vec4(rgb, c.a);
 }";
 
 /// Uniforms of an extrusion program, by name (besides the anchor, the projection, the drape and the feature styles)
@@ -308,6 +332,8 @@ pub(crate) struct BlockProgram {
     pub(crate) uniforms: [Option<glow::UniformLocation>; 7],
     /// The windows': how dark the night is
     pub(crate) night: Option<glow::UniformLocation>,
+    /// The blocks': whether their walls show their windows (`FACADE`)
+    pub(crate) facades: Option<glow::UniformLocation>,
     /// The vector tiles' patterns (`PATTERNS`): the atlas's size, the whole zoom, the batch's origin, the fraction of
     /// the zoom (none in the other programs)
     pub(crate) patterns: [Option<glow::UniformLocation>; 4],
@@ -322,7 +348,7 @@ impl BlockProgram {
     pub(crate) fn new(objects: &mut Objects, gl: &glow::Context, layout: &str, fragment: &str) -> Result<Self, String> {
         let program = objects.program(
             &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, layout, VERTEX]),
-            &gl::fragment_shader(&[fragment]),
+            &gl::fragment_shader(&[FACADE, fragment]),
         )?;
         let uniforms = gl::uniforms(gl, program, UNIFORMS);
 
@@ -335,7 +361,7 @@ impl BlockProgram {
             ],
         );
 
-        let [night, atlas] = gl::uniforms(gl, program, ["u_night", "u_atlas"]);
+        let [night, atlas, facades] = gl::uniforms(gl, program, ["u_night", "u_atlas", "u_facades"]);
 
         gl::sampler_units(gl, program, &[(atlas.as_ref(), ATLAS_UNIT)]);
 
@@ -343,6 +369,7 @@ impl BlockProgram {
             program,
             uniforms,
             night,
+            facades,
             patterns: gl::uniforms(
                 gl,
                 program,
@@ -368,6 +395,8 @@ pub struct ExtrusionLayer {
     ramp: Option<(Vec<u8>, f32, f32)>,
     /// The network whose node values color the blocks: its id, its values texture, the highest value shown
     link: Option<(u32, glow::Texture, f32)>,
+    /// Its walls show their windows (`setFacades`)
+    pub facades: bool,
 }
 
 impl ExtrusionLayer {
@@ -388,6 +417,7 @@ impl ExtrusionLayer {
             layer: LayerStyle::default(),
             ramp: None,
             link: None,
+            facades: false,
         })
     }
 
@@ -554,6 +584,7 @@ impl ExtrusionLayer {
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_f32(linked_max.as_ref(), self.link.map_or(0.0, |(_, _, max)| max));
+            gl.uniform_1_i32(program.facades.as_ref(), i32::from(self.facades));
             gl.active_texture(glow::TEXTURE0 + NETWORK_UNIT);
             gl.bind_texture(glow::TEXTURE_2D, self.link.map(|(_, t, _)| t));
             program.projection.set(gl, view);
@@ -773,6 +804,16 @@ impl Engine {
         }
 
         Ok(())
+    }
+
+    /// Whether the buildings of an extrusion layer, or of a vector tiles layer, show their windows on their walls
+    #[wasm_bindgen(js_name = setFacades)]
+    pub fn set_facades(&mut self, id: u32, on: bool) {
+        if let Some((layer, _)) = self.layer_mut::<ExtrusionLayer>(id) {
+            layer.facades = on;
+        } else if let Some((layer, _)) = self.layer_mut::<crate::render::vectors::VectorLayer>(id) {
+            layer.facades = on;
+        }
     }
 
     /// Removes batch `key` of an extrusion layer (nothing if there is none)
