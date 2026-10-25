@@ -38,13 +38,19 @@ uniform float u_linked_max;
 layout(location = 0) in vec2 a_offset;
 layout(location = 1) in vec2 a_centroid;
 layout(location = 2) in uint a_feature;
+// 0: foot of a wall, 1: top of a wall, 2: roof, 3: gable wall
 layout(location = 3) in float a_level;
 layout(location = 4) in float a_shade;
 layout(location = 5) in float a_along;
+// How far under its roof's top the vertex lies, how high its roof stands (metres; 0, 0: flat)
+layout(location = 6) in vec2 a_roof;
 flat out vec4 v_color;
 flat out uint v_id;
 out float v_shade;
+// 0 at the foot of the walls, 1 at their top and over the roof
 out float v_level;
+// 1 on the roof, 0 on the walls (the windows and the patterns' walls)
+out float v_roof;
 // For the lit windows at night: where the building stands (a cell of some 40 m), its base and height, the distance
 // along its wall (metres)
 flat out vec2 v_place;
@@ -94,14 +100,20 @@ void main() {
 #endif
   if (!feature_visible(f) || height <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 merc = u_origin + a_offset;
-  // The foot on the ground under it, the roof over the ground at the centroid
-  float h = a_level > 0.5 ? altitude(u_origin + a_centroid) + height : altitude(merc) + base;
+  // The roof within the building, at most half of its height over its base; the walls up to it
+  float roof = min(a_roof.y, 0.5 * max(height - base, 0.0));
+  float squeeze = a_roof.y > 0.0 ? roof / a_roof.y : 0.0;
+  float top = height - roof;
+  float over = a_level > 1.5 ? height - a_roof.x * squeeze : a_level > 0.5 ? top : base;
+  // The foot on the ground under it, the walls' top and the roof over the ground at the centroid
+  float h = a_level > 0.5 ? altitude(u_origin + a_centroid) + over : altitude(merc) + base;
   gl_Position = u_matrix * vec4(project_up(plane_of(a_offset), merc, h), 1.0);
   v_shade = a_shade;
-  v_level = a_level;
+  v_level = min(a_level, 1.0);
+  v_roof = a_level > 1.5 && a_level < 2.5 ? 1.0 : 0.0;
   v_id = u_pick_base + f + 1u;
   v_place = mod(floor((u_origin + a_centroid) * 1048576.0), 4096.0);
-  v_heights = vec2(base, height);
+  v_heights = vec2(base, top);
   // Mercator to metres at its latitude
   float metres = u_body.x * cos(atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y))));
   v_along = a_along * metres;
@@ -109,7 +121,7 @@ void main() {
   float world = 512.0 * exp2(u_pattern_zoom);
   v_pattern_at = vec4(a_offset * world, a_offset * world * 2.0) + u_pattern_origin;
   // Up the wall from its foot, in the same pixels as along it
-  vec2 wall = vec2(a_along, a_level * (height - base) / metres) * world;
+  vec2 wall = vec2(a_along, (over - base) / metres) * world;
   v_wall_at = vec4(wall, wall * 2.0);
 #endif
 }";
@@ -124,6 +136,7 @@ uniform float u_night;
 flat in vec2 v_place;
 flat in vec2 v_heights;
 in float v_level;
+in float v_roof;
 in float v_along;
 out vec4 color;
 
@@ -134,8 +147,8 @@ float hash(vec3 p) {
 }
 
 void main() {
-  // The roofs, at level 1 all over, have none
-  if (fwidth(v_level) <= 0.0 || u_night <= 0.0) discard;
+  // The roofs and the gables have none
+  if (v_roof > 0.5 || v_level > 0.999 || u_night <= 0.0) discard;
   float x = v_along;
   float metres = mix(v_heights.x, v_heights.y, v_level) - v_heights.x;
   vec2 cell = vec2(x / 3.0, metres / 3.2);
@@ -165,6 +178,7 @@ flat in vec4 v_color;
 flat in uint v_id;
 in float v_shade;
 in float v_level;
+in float v_roof;
 out vec4 color;
 #ifdef PATTERNS
 in vec4 v_pattern_at;
@@ -178,13 +192,13 @@ void main() {
   }
   vec4 c = v_color;
 #ifdef PATTERNS
-  // Its pattern on the roofs (at level 1 all over) as on the ground, on the walls along them and up
+  // Its pattern on the roofs as on the ground, on the walls along them and up
   if (v_pattern_ratio > 0.0) {
-    vec4 p = pattern_faded(fwidth(v_level) <= 0.0 ? v_pattern_at : v_wall_at);
+    vec4 p = pattern_faded(v_roof > 0.5 ? v_pattern_at : v_wall_at);
     c = vec4(p.rgb, p.a * v_color.a);
   }
 #endif
-  // Darker towards the foot of the walls (the roofs, at level 1, are not)
+  // Darker towards the foot of the walls (the roofs, at level 1 all over, are not)
   float gradient = mix(0.82, 1.0, clamp(v_level, 0.0, 1.0));
   color = vec4(c.rgb * v_shade * gradient, c.a);
 }";
@@ -274,12 +288,14 @@ pub(crate) fn upload_block_bytes(
 
         let stride = size_of::<shapes::Block>() as i32;
 
-        // The attributes of a fill's vertex, then the shade and the distance along the wall
+        // The attributes of a fill's vertex, then the shade, the distance along the wall and the roof
         fills::shape_attributes(gl, stride);
         gl.enable_vertex_attrib_array(4);
         gl.vertex_attrib_pointer_f32(4, 1, glow::FLOAT, false, stride, 24);
         gl.enable_vertex_attrib_array(5);
         gl.vertex_attrib_pointer_f32(5, 1, glow::FLOAT, false, stride, 28);
+        gl.enable_vertex_attrib_array(6);
+        gl.vertex_attrib_pointer_f32(6, 2, glow::FLOAT, false, stride, 32);
         gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(indices));
         gl.buffer_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, bytes(triangles), glow::STATIC_DRAW);
         gl.bind_vertex_array(None);

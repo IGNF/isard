@@ -43,6 +43,8 @@ pub struct TileFills<'a> {
     pub raised: &'a [u8],
     /// The tile's corners (Mercator) its polygons are cut to: no wall of a block along its edges
     pub tile: Option<[DVec2; 2]>,
+    /// The roofs of its blocks, per polygon (`shapes::Roofs`; none: flat)
+    pub roofs: shapes::Roofs<'a>,
 }
 
 /// Line geometry of a tile: the polylines of every sublayer, one after the other
@@ -290,9 +292,9 @@ pub fn fill_mesh(
     (vertices, indices, ranges)
 }
 
-/// The blocks of a tile: the polygons of its raised sublayers (`raised`) extruded around `origin`, sublayer by
-/// sublayer, each vertex with the feature of its polygon (`polygon_feature`): the vertices, the triangles, and per
-/// sublayer its triangles (first, end; empty for the others)
+/// The blocks of a tile: the polygons of its raised sublayers (`raised`) extruded around `origin` with their `roofs`
+/// (per polygon), sublayer by sublayer, each vertex with the feature of its polygon (`polygon_feature`): the
+/// vertices, the triangles, and per sublayer its triangles (first, end; empty for the others)
 #[must_use]
 pub fn block_mesh(
     polygons: &Polygons,
@@ -301,6 +303,7 @@ pub fn block_mesh(
     raised: &[u8],
     origin: DVec2,
     tile: Option<[DVec2; 2]>,
+    roofs: shapes::Roofs,
 ) -> (Vec<Block>, Vec<u32>, Vec<(u32, u32)>) {
     let mut vertices: Vec<Block> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
@@ -316,7 +319,15 @@ pub fn block_mesh(
                 ring_start: polygons.ring_start,
                 polygon_start: starts,
             };
-            let blocks = shapes::extrude_in(&sub, origin, tile);
+            // The roofs of the sublayer's polygons
+            let roofs = shapes::Roofs {
+                shapes: roofs.shapes.get(part.clone()).unwrap_or_default(),
+                heights: roofs.heights.get(part.clone()).unwrap_or_default(),
+                // Where its outlines start (in the tile's whole list)
+                outline_start: roofs.outline_start.get(part.start..=part.end).unwrap_or_default(),
+                ..roofs
+            };
+            let blocks = shapes::extrude_in(&sub, origin, tile, roofs);
             let base = vertices.len() as u32;
 
             // Polygon numbers of the sublayer to features
@@ -367,6 +378,7 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         fills.raised,
         (min + max) / 2.0,
         fills.tile,
+        fills.roofs,
     );
 
     TileMesh {
@@ -475,6 +487,7 @@ mod tests {
             start: &[0, 1, 2],
             raised: &[],
             tile: None,
+            roofs: shapes::Roofs::default(),
         };
         let line_points = [0.5, 0.5, 0.503, 0.501];
         let lines = TileLines {
@@ -537,6 +550,7 @@ mod tests {
             start: &[0, 1, 2],
             raised: &[0, 1],
             tile: None,
+            roofs: shapes::Roofs::default(),
         };
         let lines = TileLines {
             lines: Polylines {

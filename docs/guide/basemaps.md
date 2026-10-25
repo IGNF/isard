@@ -80,7 +80,12 @@ See [Globe IGN](../examples/globe-ign).
 The fills, lines and buildings of the style can also be drawn as geometry rather than images: `vectors()` has the
 workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the
 relief, in the style's order, each style layer over its zoom range; the style's `fill-extrusion` layers rise into
-buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. They stay sharp at any zoom and pitch, are restyled without
+buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. Their roofs
+(`roofs`) are flat by default, or as their data says (`roof:shape`: hipped, gabled, pyramidal, mansard; `roof:height`)
+when the tiles have it; with `roofs: 'generated'`, a building with no roof data takes one from its outline (hipped, or
+gabled if it is long, under 450 m²; a mansard under 3000 m²; flat past that, and for a concave outline or one with a
+courtyard), the roof fitted into its height (at most half of it) and built over its whole outline across the tiles.
+They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
 follow the view, while it moves too (every quarter of a second, as the labels), coarser far away in a tilted view,

@@ -7,6 +7,7 @@ import { FLOATS } from '../../layers/features.ts';
 import type { Icons } from '../../layers/icons.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
+import type { RoofMode } from '../../workers/basemap/geometry.ts';
 import type { BasemapWork, Priority } from '../../workers/basemap.worker.ts';
 import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './context.ts';
@@ -111,11 +112,14 @@ export interface VectorsOptions {
   layers?: (layer: StyleLayer) => boolean;
   streets?: (layer: StyleLayer) => boolean;
   before?: Layer;
+  /** The buildings' roofs: from their data (`roof:shape`, `roof:height`; flat without, the default), generated from
+   * their outline where they have none (hipped, gabled or mansard by size and shape), or all flat */
+  roofs?: RoofMode;
 }
 
 export const vectors = (context: VectorTilesContext, options: VectorsOptions = {}): VectorLayer => {
   const { map } = context;
-  const { layers = () => true, streets = isStreet, before } = options;
+  const { layers = () => true, streets = isStreet, before, roofs = 'data' } = options;
   const vector = map.addVectorLayer(before);
   const state: {
     renderer: Promise<Renderer>;
@@ -175,7 +179,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     signal?: AbortSignal,
   ) => {
     const d = Math.max(0, z - maxzoom);
-    const work: BasemapWork = { type: 'vectors', key, z, x, y, deepest: deepestLevel(maxzoom), priority };
+    const work: BasemapWork = { type: 'vectors', key, z, x, y, deepest: deepestLevel(maxzoom), roofs, priority };
 
     // The geometry made ready for the GPU in the workers, with the prisms the relief needs
     return context.request(

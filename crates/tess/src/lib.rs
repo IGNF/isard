@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use geo::mesh::shapes::Polygons;
+use geo::mesh::shapes::{Polygons, Roofs};
 use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
 use wasm_bindgen::prelude::*;
 
@@ -98,7 +98,10 @@ impl TessellatedTile {
 /// (interleaved points, `ring_start`, `polygon_start`, the feature of each, `fill_start`: the first polygon of each
 /// sublayer and the end), its lines (interleaved points, `line_first`: the first point of each, the feature of each,
 /// `line_start`: the first line of each sublayer and the end); `raised`: per sublayer, whether its polygons are extruded
-/// into blocks rather than filled; `prism`: with the prisms the fills need over the relief; `tile`: the corners of the
+/// into blocks rather than filled; `roofs` and `roof_heights`: per polygon, the shape and height of its block's roof
+/// (`shapes::Roofs`; empty: flat), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved
+/// Mercator points, `roof_outline_start`: where each polygon's starts, and the end), `roof_metres` the metres per
+/// Mercator unit at the tile; `prism`: with the prisms the fills need over the relief; `tile`: the corners of the
 /// tile they are cut to (west, north, east, south, Mercator; empty: none), along whose edges no wall of a block rises
 #[wasm_bindgen(js_name = tessellateVectorTile)]
 #[must_use]
@@ -117,10 +120,16 @@ pub fn tessellate_vector_tile(
     line_feature: &[u32],
     line_start: &[u32],
     raised: &[u8],
+    roofs: &[u8],
+    roof_heights: &[f32],
+    roof_outlines: &[f64],
+    roof_outline_start: &[u32],
+    roof_metres: f64,
     prism: bool,
     tile: &[f64],
 ) -> TessellatedTile {
     let points = vector_tiles::points(points);
+    let outlines = vector_tiles::points(roof_outlines);
     let fills = TileFills {
         polygons: Polygons {
             points: &points,
@@ -131,6 +140,13 @@ pub fn tessellate_vector_tile(
         start: fill_start,
         raised,
         tile: vector_tiles::tile_corners(tile),
+        roofs: Roofs {
+            shapes: roofs,
+            heights: roof_heights,
+            outlines: &outlines,
+            outline_start: roof_outline_start,
+            metres: roof_metres,
+        },
     };
     let lines = TileLines {
         lines: Polylines {

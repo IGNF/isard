@@ -21,7 +21,7 @@ import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain
 import { type LabelCandidate, type RasterSource, type StyleLayer, vectorKind } from '../basemap/vectorstyle.ts';
 import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
 import { decodeGrids, type GridDescription, type StreetFlows } from '../grid-module.ts';
-import { polygons, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
+import { polygons, type RoofMode, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
 import { render } from './basemap/raster.ts';
 import { type StreetWork, streetFlowOf } from './basemap/street.ts';
@@ -64,6 +64,8 @@ export type BasemapWork =
       x: number;
       y: number;
       deepest?: number;
+      /** How the buildings' roofs are made (`RoofMode`) */
+      roofs?: RoofMode;
       styles?: boolean;
       /** With the prisms of the fills (a relief under them) */
       prism?: boolean;
@@ -137,6 +139,15 @@ export interface TileVectors {
     polygonStart: Uint32Array;
     feature: Uint32Array;
     fillStart: Uint32Array;
+    /** Per polygon, its block's roof: its shape's number (`RoofShape::number`, 255 generated) and height (metres) */
+    roofs?: Uint8Array;
+    roofHeights?: Float32Array;
+    /** The whole outlines of the buildings the tile cuts (Mercator, interleaved), where each polygon's starts (and the
+     * end; an empty one: whole) */
+    roofOutlines?: Float64Array;
+    roofOutlineStart?: Uint32Array;
+    /** Metres per Mercator unit at the tile */
+    roofMetres?: number;
   };
   lines: { points: Float64Array; start: Uint32Array; feature: Uint32Array; lineStart: Uint32Array };
   /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer (and
@@ -292,6 +303,9 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
         post({ id: data.id, vectors: mesh ? { ...out, mesh } : out }, [
           ...[fills.points, fills.ringStart, fills.polygonStart, fills.feature, fills.fillStart].map((a) => a.buffer),
+          ...[fills.roofs, fills.roofHeights, fills.roofOutlines, fills.roofOutlineStart].flatMap((a) =>
+            a ? [a.buffer] : [],
+          ),
           ...[lines.points, lines.start, lines.feature, lines.lineStart].map((a) => a.buffer),
           ...(out.circles
             ? [out.circles.points, out.circles.feature, out.circles.circleStart].map((a) => a.buffer)
