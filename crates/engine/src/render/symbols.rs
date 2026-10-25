@@ -33,7 +33,7 @@ use build::{Built, build};
 use geo::collision;
 use glam::DVec2;
 use glow::HasContext;
-use placement::{PlaceKey, Room};
+use placement::{Curve, PlaceKey, Room};
 use shaders::{FRAGMENT, UNIFORMS, VERTEX};
 use wasm_bindgen::prelude::*;
 
@@ -164,8 +164,8 @@ pub struct SymbolLayer {
     fading: bool,
     fade_uploaded: bool,
     redraw: std::rc::Rc<dyn Fn()>,
-    /// A curved text's line on screen, kept between placements (no allocation each)
-    scratch: Vec<DVec2>,
+    /// What placing a curved text works with, kept from one label and one placement to the next
+    curve: Curve,
     labels: Vec<Label>,
     /// Per label, this frame: what shows and turns (`shown`), angle on screen (radians, clockwise), text scale, icon
     /// scale
@@ -282,7 +282,7 @@ impl SymbolLayer {
             fading: false,
             fade_uploaded: true,
             redraw: redraw.clone(),
-            scratch: Vec::new(),
+            curve: Curve::default(),
             labels: Vec::new(),
             visible: Vec::new(),
             previous: Vec::new(),

@@ -31,6 +31,15 @@ const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
 /// Labels whose anchor is further than this out of the screen are not placed (CSS pixels)
 const MARGIN: f64 = 100.0;
 
+/// What placing a curved text works with, kept by the layer from one label to the next (nothing allocated once
+/// warm): its line on screen, the distance along it to each of its points, its glyphs placed so far
+#[derive(Default)]
+pub(super) struct Curve {
+    points: Vec<DVec2>,
+    along: Vec<f64>,
+    placed: Vec<(usize, DVec2, f64, collision::Rect)>,
+}
+
 /// Where a placement takes its boxes: the collision grid shared by the layers, and the layer's own list of them (none
 /// when the labels shown only follow the camera, tested against nothing)
 pub(super) struct Room<'a> {
@@ -242,22 +251,27 @@ fn wrapped(angle: f64) -> f64 {
 /// offsets from the anchor (CSS pixels) and angles go to `glyphs` (4 floats a slot), whether they changed to `changed`
 fn place_curved(
     label: &Label,
-    (at, points, k): (DVec2, &[DVec2], usize),
+    (at, k): (DVec2, usize),
     scale: f64,
     room: Option<&mut Room>,
+    curve: &mut Curve,
     (glyphs, changed): (&mut [f32], &mut bool),
 ) -> Option<[f32; 4]> {
+    let Curve { points, along, placed } = curve;
+
     if scale <= 0.0 || points.len() < 2 || label.glyphs.is_empty() {
         return None;
     }
 
-    let along: Vec<f64> = std::iter::once(0.0)
-        .chain(points.windows(2).scan(0.0, |d, w| {
-            *d += (w[1] - w[0]).length();
+    along.clear();
+    along.push(0.0);
+    along.extend(points.windows(2).scan(0.0, |d, w| {
+        *d += (w[1] - w[0]).length();
 
-            Some(*d)
-        }))
-        .collect();
+        Some(*d)
+    }));
+    placed.clear();
+
     let k = k.min(points.len() - 1);
     let start = along[k];
     // Read the way the line runs at the anchor, or the other way if that is right to left
@@ -269,12 +283,11 @@ fn place_curved(
     let reversed = ahead.x < 0.0;
     let overlap = label.flags & flag::TEXT_ALLOW_OVERLAP != 0;
     let mut previous: Option<f64> = None;
-    let mut placed = Vec::with_capacity(label.glyphs.len());
 
     // Each glyph tested as soon as it is placed: most candidates collide, and give up at their first glyph that does
     for &(index, rect) in &label.glyphs {
         let middle = f64::from(rect[0] + rect[2] / 2.0) * scale;
-        let (p, line) = point_along(points, &along, if reversed { start - middle } else { start + middle })?;
+        let (p, line) = point_along(points, along, if reversed { start - middle } else { start + middle })?;
         let angle = if reversed {
             wrapped(line + std::f64::consts::PI)
         } else {
@@ -302,11 +315,11 @@ fn place_curved(
     if let Some(room) = room
         && label.flags & flag::TEXT_IGNORE_PLACEMENT == 0
     {
-        for &(_, _, _, r) in &placed {
+        for &mut (_, _, _, r) in &mut *placed {
             room.take(r);
         }
     }
-    for (index, p, angle, _) in placed {
+    for &mut (index, p, angle, _) in placed {
         let d = p - at;
         let state = [d.x as f32, d.y as f32, angle as f32, 1.0];
 
@@ -401,7 +414,7 @@ impl SymbolLayer {
         let (camera, view) = (frame.camera, frame.view);
         let layer_scale = stops(&self.style.size, camera.zoom);
         let mut changed = false;
-        let mut points = std::mem::take(&mut self.scratch);
+        let mut curve = std::mem::take(&mut self.curve);
         let follow = room.is_none();
 
         for (label, state) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0) {
@@ -441,12 +454,13 @@ impl SymbolLayer {
                     * scale;
                 let project = |m: DVec2| screen_point(frame, m, altitude).map(|(p, _)| p);
 
-                line_on_screen(label, reach, project, &mut points).and_then(|k| {
+                line_on_screen(label, reach, project, &mut curve.points).and_then(|k| {
                     place_curved(
                         label,
-                        (at, &points, k),
+                        (at, k),
                         scale,
                         room.as_deref_mut(),
+                        &mut curve,
                         (&mut self.glyph_state, &mut changed),
                     )
                 })
@@ -479,7 +493,7 @@ impl SymbolLayer {
         if changed {
             self.uploaded = false;
         }
-        self.scratch = points;
+        self.curve = curve;
     }
 }
 
@@ -546,12 +560,16 @@ mod tests {
         let at = DVec2::new(100.0, 100.0);
         let state = place_curved(
             &curved(1),
-            (at, &line, 1),
+            (at, 1),
             1.0,
             Some(&mut Room {
                 grid: &mut grid,
                 boxes: &mut boxes,
             }),
+            &mut Curve {
+                points: line.to_vec(),
+                ..Curve::default()
+            },
             (&mut glyphs, &mut changed),
         );
 
@@ -570,12 +588,16 @@ mod tests {
         assert!(
             place_curved(
                 &curved(1),
-                (at, &back, 1),
+                (at, 1),
                 1.0,
                 Some(&mut Room {
                     grid: &mut grid,
                     boxes: &mut boxes
                 }),
+                &mut Curve {
+                    points: back.to_vec(),
+                    ..Curve::default()
+                },
                 (&mut glyphs, &mut changed)
             )
             .is_some()
@@ -593,9 +615,13 @@ mod tests {
 
             place_curved(
                 &curved(1),
-                (at, line, 1),
+                (at, 1),
                 scale,
                 Some(&mut Room { grid: &mut grid, boxes }),
+                &mut Curve {
+                    points: line.to_vec(),
+                    ..Curve::default()
+                },
                 (&mut [0f32; 12], &mut false),
             )
         };
