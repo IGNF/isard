@@ -21,7 +21,7 @@ use crate::render::extrusions::{self, BlockProgram};
 use crate::render::features::fills;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
 use crate::render::features::{circles, lines};
-use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
+use crate::render::gl::{self, DepthState, Objects, Projection, bytes, unit};
 use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, RELIEF_SEGMENTS};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::shapes::{self, OwnedPolygons};
@@ -97,10 +97,11 @@ pub struct ReadyTile<'a> {
     pub max: DVec2,
 }
 
-/// The fill program and its uniforms
+/// The fill program and its uniforms: those of a fill layer's, then the patterns'
 struct FillProgram {
     program: glow::Program,
     uniforms: [Option<glow::UniformLocation>; 5],
+    patterns: [Option<glow::UniformLocation>; 4],
     projection: Projection,
     features: FeatureUniforms,
 }
@@ -136,6 +137,11 @@ struct CircleProgram {
     pick_base: Option<glow::UniformLocation>,
     features: FeatureUniforms,
 }
+
+/// The fill program draws the features' patterns (`fills::VERTEX`)
+const PATTERNS: &str = "#define PATTERNS\n";
+/// The patterns' texture unit (the icon atlas)
+const ATLAS_UNIT: u32 = unit::OWN[0];
 
 /// The line program draws its pieces' joins and offset from their bends (`lines::VERTEX`)
 const BENDS: &str = "#define BENDS\n";
@@ -179,8 +185,8 @@ impl VectorLayer {
         let mut objects = Objects::new(gl);
         let layout = LAYOUT.glsl();
         let fill_program = objects.program(
-            &gl::vertex_shader(&[gl::PROJECT, &layout, fills::VERTEX]),
-            &gl::fragment_shader(&[fills::FRAGMENT]),
+            &gl::vertex_shader(&[gl::PROJECT, &layout, PATTERNS, fills::VERTEX]),
+            &gl::fragment_shader(&[PATTERNS, fills::FRAGMENT]),
         )?;
         let overlay = Overlay::new(
             &mut objects,
@@ -200,11 +206,19 @@ impl VectorLayer {
         let line_uniforms = gl::uniforms(gl, line_program, lines::UNIFORMS);
 
         gl::sampler_units(gl, line_program, &[(line_uniforms[1].as_ref(), lines::LINES_UNIT)]);
+        let [atlas] = gl::uniforms(gl, fill_program, ["u_atlas"]);
+
+        gl::sampler_units(gl, fill_program, &[(atlas.as_ref(), ATLAS_UNIT)]);
 
         Ok(Self {
             fill: FillProgram {
                 program: fill_program,
                 uniforms: gl::uniforms(gl, fill_program, fills::UNIFORMS),
+                patterns: gl::uniforms(
+                    gl,
+                    fill_program,
+                    ["u_atlas_size", "u_pattern_zoom", "u_pattern_center", "u_zoom_fraction"],
+                ),
                 projection: Projection::new(gl, fill_program),
                 features: FeatureUniforms::new(gl, fill_program),
             },
@@ -536,6 +550,7 @@ impl VectorLayer {
         let volume = relief.is_some();
         let fill = &self.fill;
         let [matrix, center_hi, center_lo, heights, volume_u] = &fill.uniforms;
+        let [atlas_size, pattern_zoom, pattern_center, zoom_fraction] = &fill.patterns;
         let ((xh, xl), (yh, yl)) = (overlay::split(camera.center.x), overlay::split(camera.center.y));
 
         let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
@@ -550,6 +565,20 @@ impl VectorLayer {
             gl.uniform_2_f32(center_hi.as_ref(), xh, yh);
             gl.uniform_2_f32(center_lo.as_ref(), xl, yl);
             gl.uniform_1_i32(volume_u.as_ref(), i32::from(volume));
+            // The patterns: the icon atlas (none: no pattern), the camera center in pixels of the world at the whole
+            // zoom under the camera's and at the next, worked out in f64 (modulo 65536: exact in the shader)
+            let (atlas, size) = frame.icons.map_or((None, (0, 0)), |(t, s)| (Some(t), s));
+            let whole = camera.zoom.floor();
+            let at = |zoom: f64| (camera.center * 512.0 * 2f64.powf(zoom)) % 65536.0;
+            let (a, b) = (at(whole), at(whole + 1.0));
+
+            gl.active_texture(glow::TEXTURE0 + ATLAS_UNIT);
+            gl.bind_texture(glow::TEXTURE_2D, atlas);
+            gl.active_texture(glow::TEXTURE0);
+            gl.uniform_2_f32(atlas_size.as_ref(), size.0 as f32, size.1 as f32);
+            gl.uniform_1_f32(pattern_zoom.as_ref(), whole as f32);
+            gl.uniform_4_f32(pattern_center.as_ref(), a.x as f32, a.y as f32, b.x as f32, b.y as f32);
+            gl.uniform_1_f32(zoom_fraction.as_ref(), (camera.zoom - whole) as f32);
             fill.projection.set(gl, view);
             gl.disable(glow::CULL_FACE);
         }
@@ -644,14 +673,8 @@ impl VectorLayer {
         Features::set_uniforms(gl, &line.features, camera.zoom, pixel_ratio, &sublayer.style, None);
         line.features.zoom_colors(gl, true);
 
-        let mut base = 0u32;
-
-        for tile in self.tiles.values() {
-            let first = base;
-
-            // Tiles out of view are skipped (their features still count for the picking ids)
-            base = base.wrapping_add(tile.features.count as u32);
-
+        // Tiles out of view are skipped (their features still count for the picking ids)
+        for (tile, first) in self.tiles_with_ids() {
             let Some(range) = ranges(tile).filter(|_| tile.shown.1) else {
                 continue;
             };
@@ -679,6 +702,18 @@ impl VectorLayer {
 }
 
 impl VectorLayer {
+    /// The tiles in their order, each with the first picking id of its features (those of the tiles before it count,
+    /// in view or not)
+    fn tiles_with_ids(&self) -> impl Iterator<Item = (&Tile, u32)> {
+        self.tiles.values().scan(0u32, |base, tile| {
+            let first = *base;
+
+            *base = base.wrapping_add(tile.features.count as u32);
+
+            Some((tile, first))
+        })
+    }
+
     /// Draws the circles of sublayer `s` over every tile in view, facing the screen; `pick`: the picking pass, with
     /// this layer number
     fn draw_circles(&self, frame: &Frame, s: usize, sublayer: &Sublayer, pick: Option<u8>) {
@@ -708,13 +743,7 @@ impl VectorLayer {
         // The second color is the stroke's, not the color at the end of the tile's zooms
         circle.features.zoom_colors(gl, false);
 
-        let mut base = 0u32;
-
-        for tile in self.tiles.values() {
-            let first = base;
-
-            base = base.wrapping_add(tile.features.count as u32);
-
+        for (tile, first) in self.tiles_with_ids() {
             let Some(range) = ranges(tile).filter(|_| tile.shown.1) else {
                 continue;
             };
@@ -765,14 +794,8 @@ impl VectorLayer {
         Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);
         block.features.zoom_colors(gl, true);
 
-        let mut base = 0u32;
-
-        for tile in self.tiles.values() {
-            let first = base;
-
-            // Tiles out of view are skipped (their features still count for the picking ids)
-            base = base.wrapping_add(tile.features.count as u32);
-
+        // Tiles out of view are skipped (their features still count for the picking ids)
+        for (tile, first) in self.tiles_with_ids() {
             let Some((start, end)) = tile.block_ranges.get(s).copied().filter(|r| tile.shown.2 && r.1 > r.0) else {
                 continue;
             };
@@ -955,13 +978,7 @@ impl Layer for VectorLayer {
                 continue;
             }
 
-            let mut base = 0u32;
-
-            for tile in self.tiles.values() {
-                let first = base;
-
-                base = base.wrapping_add(tile.features.count as u32);
-
+            for (tile, first) in self.tiles_with_ids() {
                 let Some(part) = tile.fill_parts.get(s) else {
                     continue;
                 };

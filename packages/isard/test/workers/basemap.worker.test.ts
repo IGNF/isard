@@ -662,6 +662,33 @@ describe('vectors', () => {
     expect(styles.slice(20, 24)).toEqual([2, 2, 2, 2]);
   });
 
+  test("a fill's pattern: its name listed with the tile, its index past one in its style", async () => {
+    const square: [number, number][] = [
+      [0, 0],
+      [2048, 0],
+      [2048, 2048],
+      [0, 2048],
+    ];
+
+    tiles.set('https://t/14/8302/5012.pbf', Uint8Array.from(polygonLayer('landuse', [square], 0)));
+
+    const key = await renderer([
+      { id: 'plain', type: 'fill', source: 'planet', 'source-layer': 'landuse', paint: { 'fill-color': '#0f0' } },
+      { id: 'dotted', type: 'fill', source: 'planet', 'source-layer': 'landuse', paint: { 'fill-pattern': 'dots' } },
+    ]);
+    const answer = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012 });
+    const tile = 'vectors' in answer ? answer.vectors : undefined;
+    const styles = [...(tile?.styles ?? [])];
+
+    expect(tile?.patterns).toEqual(['dots']);
+    expect([styles[28], styles[32 + 28]]).toEqual([0, 1]);
+
+    // Restyled: the styles and the names again
+    const again = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012, styles: true });
+
+    expect('patterns' in again && again.patterns).toEqual(['dots']);
+  });
+
   test('filterZooms: a filter at each whole zoom a tile is drawn over, as MapLibre evaluates it', () => {
     const feature = { type: 3 as const, properties: { rank: 2 }, geometry: [] };
     const layer = (filter: Json): StyleLayer => ({ id: 'l', type: 'fill', filter });

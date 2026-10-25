@@ -4,7 +4,6 @@
  */
 
 import type { Feature, Size } from '../../layers/features.ts';
-import { readPixels } from '../../layers/icons.ts';
 import type { SymbolLayer } from '../../layers/symbols.ts';
 import type { Anchor } from '../../ui/overlay.ts';
 import { isRecord } from '../../util/guards.ts';
@@ -156,11 +155,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     // Its icons from its sprites, before the first labels
     const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
 
-    if (icons && style.sprite) {
-      (await context.loadSprites(style.sprite)).forEach((sprite) => {
-        if (!context.destroyed()) map.icons.addSprite(context.iconPrefix, sprite.icons, () => readPixels(sprite.image));
-      });
-    }
+    if (icons) await context.addSprites();
 
     return context.renderer((l) => l.type === 'symbol' && layers(l), []);
   });

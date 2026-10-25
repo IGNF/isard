@@ -41,6 +41,33 @@ layout(location = 2) in uint a_feature;
 layout(location = 3) in float a_level;
 flat out vec4 v_color;
 
+#ifdef PATTERNS
+// The vector tiles' fills: a feature's pattern (`fill-pattern`) from the icon atlas (premultiplied): its place there
+// (texels: x, y, width, height) in the feature's second style texel, its image pixels per CSS pixel in the third (0:
+// none)
+uniform highp sampler2D u_atlas;
+uniform vec2 u_atlas_size;
+// The whole zoom under the camera's, and the camera center in CSS pixels of the world at it and at the next (modulo
+// 65536: the patterns anchored to the world, exact around the view)
+uniform float u_pattern_zoom;
+uniform vec4 u_pattern_center;
+flat out vec4 v_pattern;
+flat out float v_pattern_ratio;
+// Where the pixel lies in CSS pixels of the world at the two zooms
+out vec4 v_pattern_at;
+
+// The average of a pattern: what a fill over the relief shows (its pixels on the ground unknown there)
+vec4 pattern_average(vec4 rect) {
+  vec4 sum = vec4(0.0);
+  for (int k = 0; k < 16; k++) {
+    vec2 t = (vec2(float(k % 4), float(k / 4)) + 0.5) / 4.0;
+    sum += texelFetch(u_atlas, ivec2(rect.xy + t * rect.zw), 0);
+  }
+  sum /= 16.0;
+  return vec4(sum.rgb / max(sum.a, 1e-4), sum.a);
+}
+#endif
+
 void main() {
   uint f = a_feature;
   v_color = feature_color(f, 0u);
@@ -48,6 +75,17 @@ void main() {
   if (!feature_visible(f)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // The offset from the camera center, part by part: exact even for a polygon as large as the world
   vec2 d = (a_hi - u_center_hi) + (a_lo - u_center_lo);
+#ifdef PATTERNS
+  v_pattern = style_texel(f, 2u);
+  v_pattern_ratio = u_atlas_size.x > 0.0 ? style_texel(f, 3u).x : 0.0;
+  float world = 512.0 * exp2(u_pattern_zoom);
+  v_pattern_at = vec4(d * world, d * world * 2.0) + u_pattern_center;
+  if (v_pattern_ratio > 0.0 && u_volume) {
+    vec4 average = pattern_average(v_pattern);
+    v_color = vec4(average.rgb, v_color.a * average.a);
+    v_pattern_ratio = 0.0;
+  }
+#endif
   vec2 merc = a_hi + a_lo;
   float h = u_volume ? mix(u_heights.x, u_heights.y, a_level) : 0.0;
   vec4 c = u_matrix * vec4(project_up(d * u_world, merc, h), 1.0);
@@ -61,7 +99,31 @@ void main() {
 pub(crate) const FRAGMENT: &str = r"
 flat in vec4 v_color;
 out vec4 color;
-void main() { color = v_color; }";
+#ifdef PATTERNS
+uniform highp sampler2D u_atlas;
+uniform float u_zoom_fraction;
+flat in vec4 v_pattern;
+flat in float v_pattern_ratio;
+in vec4 v_pattern_at;
+
+// The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
+vec4 pattern_at(vec2 at) {
+  vec2 texel = mod(at * v_pattern_ratio, v_pattern.zw);
+  return texelFetch(u_atlas, ivec2(v_pattern.xy + texel), 0);
+}
+#endif
+
+void main() {
+  color = v_color;
+#ifdef PATTERNS
+  if (v_pattern_ratio > 0.0) {
+    // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine, over the
+    // zoom between (the same size at both ends)
+    vec4 c = mix(pattern_at(v_pattern_at.xy), pattern_at(v_pattern_at.zw), u_zoom_fraction);
+    color = vec4(c.rgb / max(c.a, 1e-4), c.a * v_color.a);
+  }
+#endif
+}";
 
 /// Uniforms of a fill program, by name (besides the projection and the feature styles)
 pub(crate) const UNIFORMS: [&str; 5] = ["u_matrix", "u_center_hi", "u_center_lo", "u_heights", "u_volume"];

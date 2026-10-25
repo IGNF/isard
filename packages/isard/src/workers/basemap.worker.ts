@@ -108,7 +108,7 @@ export type BasemapResponse =
   | { id: number; polygons: TilePolygons }
   | { id: number; trees: Float64Array }
   | { id: number; vectors: TileVectors }
-  | { id: number; styles: Float32Array }
+  | ({ id: number } & TileStyles)
   | { id: number; heights: Float32Array }
   | { id: number; grids: GridDescription[]; values: Float32Array[] }
   | { id: number; street: StreetFlows };
@@ -144,6 +144,8 @@ export interface TileVectors {
   circles?: { points: Float64Array; feature: Uint32Array; circleStart: Uint32Array };
   /** The style of each styled feature, `FLOATS` (32) each, as the engine's line layers take it */
   styles: Float32Array;
+  /** The names of the fills' patterns its styles point at (`resolvePatterns`) */
+  patterns?: string[];
   /** The tile's corners (west, north, east, south, Mercator): no wall of a building along its edges, where one cut
    * there goes on in the next tile */
   tile?: Float64Array;
@@ -153,6 +155,12 @@ export interface TileVectors {
   /** The geometry made ready for the GPU by the tessellation module (the engine's `setVectorTileMesh`); without it,
    * the engine does that on the main thread */
   mesh?: TileMesh;
+}
+
+/** The styles alone of a vector tile's features, restyled (as `TileVectors`'s) */
+export interface TileStyles {
+  styles: Float32Array;
+  patterns: string[];
 }
 
 /** A vector tile ready for the GPU, as the tessellation module makes it (`TessellatedTile`) */
@@ -276,7 +284,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
       const out = await vectors(r, data, data.id, data.styles === true, data.priority);
 
       if (!out) post({ id: data.id, missing: true });
-      else if (out instanceof Float32Array) post({ id: data.id, styles: out }, [out.buffer]);
+      else if (!('fills' in out)) post({ id: data.id, ...out }, [out.styles.buffer]);
       else {
         const raised = Uint8Array.from(r.layers, (l) => (vectorKind(l) === 'extrusion' ? 1 : 0));
         const mesh = (await tessellator()) ? tessellate(out, raised, data.prism === true) : undefined;
