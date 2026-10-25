@@ -47,6 +47,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The sun's light takes the color of its altitude (nearly white high up, golden under 15°, orange at the horizon) and
+  the shadows the sky's bluer light, as dark as their opacity; the shadows soften far from the camera (their samples
+  spreading up to three times as wide).
 - `vectors()`: a filter reading the zoom holds as MapLibre evaluates it, at the whole zoom under the camera's, not at
   the level of the tile drawn (drawn from half a level under it, a tile of level 15 showed `['>=', ['zoom'], 15]`
   from 14.5): each feature styled with the zooms its filter holds over, which the engine checks at the camera's zoom.

@@ -37,8 +37,9 @@ const BUDGETS = {
   // blur and the fills' and lines' translations, about 0.6 KB; 292 until the lines' and buildings' patterns and the
   // fills' over the relief (the ground's depth on demand), about 1.2 KB; 294 until the buildings' roofs (hipped,
   // gabled, pyramidal, mansard: the planes rising from their edges, fitted into their height, built over a building's
-  // whole outline then cut to the tile), about 5.5 KB
-  'isard_core_bg.wasm': 300,
+  // whole outline then cut to the tile), about 5.5 KB; 300 until the sun's light colored by its altitude and the
+  // shadows softer far away, about 0.5 KB
+  'isard_core_bg.wasm': 301,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -57,8 +58,8 @@ const BUDGETS = {
   // streets darker than the roofs (the sky they see, from the sun's map drawn from above), about 0.2 KB; 462 until the
   // vector tiles' circles and fill patterns, about 2.5 KB; 465 until the lines' blur and the translations, about 0.6 KB;
   // 466 until the lines' and buildings' patterns and the fills' over the relief, about 1.4 KB; 468 until the buildings'
-  // roofs, about 6 KB
-  'isard_bg.wasm': 475,
+  // roofs, about 6 KB; 475 until the sun's light colored by its altitude and the shadows softer far away, about 0.5 KB
+  'isard_bg.wasm': 476,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
