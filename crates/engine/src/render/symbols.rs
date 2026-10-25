@@ -473,9 +473,10 @@ impl SymbolLayer {
             o.changed = true;
             (self.redraw)();
         }
-        if std::mem::take(&mut o.read) {
+        // A read of labels set since in flight: this one once it is done
+        if o.read && visibility.request(frame, self.origin, (DEPTH_BIAS, &self.drape), self.labels.len()) {
+            o.read = false;
             o.read_version = o.labels_version;
-            visibility.request(frame, self.origin, (DEPTH_BIAS, &self.drape), self.labels.len());
         }
         // Polled on the next frames until the GPU is past it
         if visibility.waiting() {

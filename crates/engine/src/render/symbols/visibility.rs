@@ -25,8 +25,9 @@ pub(super) struct Visibility {
     /// The target and its rows, made at the first read and again when more labels need more rows (the pack buffer
     /// with it)
     target: Option<(glow::Texture, i32)>,
-    /// The read in flight: its fence, how many labels it covers and the frames it has waited
-    pending: Option<(glow::Fence, usize, u32)>,
+    /// The read in flight: its fence (none if the GPU could not make one: read on the next frame), how many labels it
+    /// covers and the frames it has waited
+    pending: Option<(Option<glow::Fence>, usize, u32)>,
 }
 
 /// Frames a read waits for its fence before it is taken all the same (a GPU that never signals it would keep the map
@@ -69,11 +70,21 @@ impl Visibility {
         })
     }
 
-    /// Draws the visibility of `count` labels and starts reading it back, unless a read is in flight; the labels'
-    /// table and the scene's depth bound to their units, `origin` and `drape` the layer's
-    pub(super) fn request(&mut self, frame: &Frame, origin: DVec2, (depth_bias, drape): (f64, &Drape), count: usize) {
-        if self.pending.is_some() || count == 0 {
-            return;
+    /// Draws the visibility of `count` labels and starts reading it back, unless a read is in flight (false: asked
+    /// again once it is done); the labels' table and the scene's depth bound to their units, `origin` and `drape` the
+    /// layer's
+    pub(super) fn request(
+        &mut self,
+        frame: &Frame,
+        origin: DVec2,
+        (depth_bias, drape): (f64, &Drape),
+        count: usize,
+    ) -> bool {
+        if self.pending.is_some() {
+            return false;
+        }
+        if count == 0 {
+            return true;
         }
 
         let gl = frame.gl;
@@ -87,7 +98,7 @@ impl Visibility {
                 }
 
                 let Ok(texture) = gl.create_texture() else {
-                    return;
+                    return true;
                 };
 
                 gl.bind_texture(glow::TEXTURE_2D, Some(texture));
@@ -132,10 +143,7 @@ impl Visibility {
                 glow::PixelPackData::BufferOffset(0),
             );
             gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
-            self.pending = gl
-                .fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)
-                .ok()
-                .map(|fence| (fence, count, 0));
+            self.pending = Some((gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0).ok(), count, 0));
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(
                 0,
@@ -145,6 +153,8 @@ impl Visibility {
             );
         }
         gl::reset_state(gl);
+
+        true
     }
 
     /// Whether a read is in flight
@@ -158,12 +168,14 @@ impl Visibility {
 
         // SAFETY: a fence and a buffer owned by the pass, read once the GPU is done with them (or past its patience)
         unsafe {
-            if waited < PATIENCE && gl.get_sync_parameter_i32(fence, glow::SYNC_STATUS) != glow::SIGNALED as i32 {
-                self.pending = Some((fence, count, waited + 1));
+            if let Some(fence) = fence {
+                if waited < PATIENCE && gl.get_sync_parameter_i32(fence, glow::SYNC_STATUS) != glow::SIGNALED as i32 {
+                    self.pending = Some((Some(fence), count, waited + 1));
 
-                return None;
+                    return None;
+                }
+                gl.delete_sync(fence);
             }
-            gl.delete_sync(fence);
             self.pending = None;
 
             let mut texels = vec![0u8; count * 4];
@@ -179,7 +191,7 @@ impl Visibility {
     pub(super) fn delete(&mut self, gl: &glow::Context) {
         // SAFETY: objects owned by the pass, not used afterwards
         unsafe {
-            if let Some((fence, ..)) = self.pending.take() {
+            if let Some((Some(fence), ..)) = self.pending.take() {
                 gl.delete_sync(fence);
             }
             if let Some((texture, _)) = self.target.take() {
