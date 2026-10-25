@@ -48,8 +48,9 @@ const BUDGETS = {
   // translucency, about 0.4 KB; 446 until the flow layers and the labels over the ground, about 5 KB; 452 until the
   // flows' fields mixed from hour to hour, about 0.4 KB; 453 until the flows' weights, their next hour promoted and
   // their trails drawn for the particles that move, about 0.1 KB; 454 until the texts along the bends of their lines and
-  // the labels fading, about 4 KB; 459 until the vector tiles' line joins and offset, about 2 KB
-  'isard_bg.wasm': 461,
+  // the labels fading, about 4 KB; 459 until the vector tiles' line joins and offset, about 2 KB; 461 until the night's
+  // streets darker than the roofs (the sky they see, from the sun's map drawn from above), about 0.2 KB
+  'isard_bg.wasm': 462,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

@@ -10,7 +10,9 @@
 //!
 //! At night (the sun under the horizon, or as the page says) the same pass tints the whole frame, the sky included,
 //! in the blue of the night, the shadows fading with the sun's light; then each layer adds its lights to it
-//! (`Layer::draw_lights`: lit windows, glowing streets), which the tint does not darken.
+//! (`Layer::draw_lights`: lit windows, glowing streets), which the tint does not darken. Without the sun, its map is
+//! drawn from straight above: the heights of what stands around each pixel, whose share of the sky (blocked by what
+//! rises over it nearby) lights it, so that the streets between the buildings are darker than their roofs.
 
 use super::Engine;
 use super::viewshed::UNPROJECT;
@@ -25,6 +27,9 @@ const MAP: i32 = 2048;
 
 /// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
 const REACH: f64 = 1.6;
+
+/// How far around a pixel the night looks for the sky the buildings hide (metres): a street's width or two
+const SKY_METRES: f64 = 25.0;
 
 /// The darkening pass, after `UNPROJECT`
 fn fragment() -> String {
@@ -51,31 +56,60 @@ uniform float u_flat;
 // Whether the sun casts shadows; how dark the night is (0 to 1)
 uniform bool u_shadows;
 uniform float u_night;
+// Without the sun, its map drawn from straight above: how far around a pixel the sky is looked for (local frame)
+uniform float u_sky_radius;
 ";
 
 const MAIN: &str = r"
 // The blue the night tints the frame with
 const vec3 NIGHT = vec3(0.16, 0.19, 0.33);
 
-// How much shadow lies on this pixel: 0 where the sun reaches it, or where nothing was drawn
-float shadow() {
+// How much darker the streets are than the roofs at night, where buildings hide all the sky they could
+const float SKY_DARK = 0.6;
+
+// The surface on this pixel (local frame) and its normal on screen, turned toward the camera; false where nothing was
+// drawn (the ground the plane z = 0 without relief)
+bool surface(out vec3 p, out vec3 normal) {
   float depth = texture(u_depth, v_ndc * 0.5 + 0.5).r;
-  vec3 p;
   if (depth < 1.0) {
     p = unproject(depth * 2.0 - 1.0);
   } else {
     vec3 a = unproject(-1.0);
     vec3 b = unproject(1.0);
-    if (u_flat < 0.5 || a.z <= b.z || a.z * b.z > 0.0) return 0.0;
+    if (u_flat < 0.5 || a.z <= b.z || a.z * b.z > 0.0) return false;
     p = mix(a, b, a.z / (a.z - b.z));
   }
-  float away = length(p.xy - u_area.xy);
-  if (away > u_area.w) return 0.0;
-  // The surface's normal on screen, turned toward the camera: the point tested is moved off its surface by a texel
-  // and a half of the sun's map, so that the surface does not shade itself where the sun grazes it (a wall turned
-  // away from the sun is in the shade of its own building in the sun's map)
-  vec3 normal = normalize(cross(dFdx(p), dFdy(p)));
+  normal = normalize(cross(dFdx(p), dFdy(p)));
   if (dot(normal, u_eye - p) < 0.0) normal = -normal;
+  return true;
+}
+
+// How faded the sun's map is at `p`: 1 inside, 0 at its edge and past it
+float inside(vec3 p) {
+  return 1.0 - smoothstep(0.75 * u_area.w, u_area.w, length(p.xy - u_area.xy));
+}
+
+// The share of the sky hidden from `p` (0 to 1), the sun's map drawn from straight above: in twelve directions round
+// it, at two distances, whether something stands over the line rising from it at 30°
+float sky_hidden(vec3 p, vec3 normal) {
+  vec3 from = p + normal * 1.5 * u_area.z;
+  float hidden = 0.0;
+  for (int k = 0; k < 12; k++) {
+    float a = float(k) * 0.5236 + (k >= 6 ? 0.2618 : 0.0);
+    float d = u_sky_radius * (k >= 6 ? 1.0 : 0.5);
+    vec4 l = u_light * vec4(from + vec3(cos(a) * d, sin(a) * d, d * 0.577), 1.0);
+    vec3 s = l.xyz / l.w * 0.5 + 0.5;
+    hidden += 1.0 - texture(u_sun_map, vec3(s.xy, s.z - u_texel_opacity.x));
+  }
+  return hidden / 12.0 * inside(p);
+}
+
+// How much shadow lies on `p`: 0 where the sun reaches it
+float shadow(vec3 p, vec3 normal) {
+  if (length(p.xy - u_area.xy) > u_area.w) return 0.0;
+  // The point tested is moved off its surface by a texel and a half of the sun's map, so that the surface does not
+  // shade itself where the sun grazes it (a wall turned away from the sun is in the shade of its own building in the
+  // sun's map)
   float facing = max(abs(dot(normal, u_sun)), 0.05);
   vec4 l = u_light * vec4(p + normal * 1.5 * u_area.z, 1.0);
   vec3 s = l.xyz / l.w * 0.5 + 0.5;
@@ -90,13 +124,17 @@ float shadow() {
     }
   }
   lit /= 9.0;
-  float edge = 1.0 - smoothstep(0.75 * u_area.w, u_area.w, away);
-  return u_texel_opacity.y * (1.0 - lit) * edge;
+  return u_texel_opacity.y * (1.0 - lit) * inside(p);
 }
 
 void main() {
-  float shade = u_shadows ? shadow() : 0.0;
-  color = vec4(mix(vec3(1.0), NIGHT, u_night) * (1.0 - shade), 1.0);
+  vec3 p;
+  vec3 normal;
+  bool drawn = (u_shadows || u_night > 0.0) && surface(p, normal);
+  float shade = u_shadows && drawn ? shadow(p, normal) : 0.0;
+  // At night without the sun: the less sky, the darker
+  float hidden = !u_shadows && u_night > 0.0 && drawn ? sky_hidden(p, normal) : 0.0;
+  color = vec4(mix(vec3(1.0), NIGHT * (1.0 - SKY_DARK * hidden), u_night) * (1.0 - shade), 1.0);
 }";
 
 /// The sun the page set: toward it in the local frame (x east, y south, z up) if it casts shadows, their opacity, how
@@ -112,7 +150,7 @@ pub(super) struct Sun {
 pub(super) struct Shadows {
     sun: Sun,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 11],
+    uniforms: [Option<glow::UniformLocation>; 12],
     vao: glow::VertexArray,
     map: glow::Texture,
     map_target: glow::Framebuffer,
@@ -144,6 +182,7 @@ impl Shadows {
                 "u_flat",
                 "u_shadows",
                 "u_night",
+                "u_sky_radius",
             ],
         );
 
@@ -288,10 +327,10 @@ impl Engine {
         let sun_view = sun_view(view, toward, center, radius, height);
         let texel = 2.0 * radius / f64::from(MAP) / sun_view.far.max(1e-9);
 
-        // SAFETY: offscreen passes on the live context (when the sun casts shadows), then the darkening multiplied into
-        // the default framebuffer; the state set back after
+        // SAFETY: offscreen passes on the live context (when the sun casts shadows, or from straight above at night),
+        // then the darkening multiplied into the default framebuffer; the state set back after
         unsafe {
-            if sun.toward.is_some() {
+            if sun.toward.is_some() || sun.night > 0.0 {
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(shadows.map_target));
                 gl.viewport(0, 0, MAP, MAP);
                 self.draw_solid_depth(&sun_view);
@@ -314,6 +353,7 @@ impl Engine {
                 flat,
                 shadows_u,
                 night,
+                sky_radius,
             ] = &shadows.uniforms;
             let t = toward.normalize();
             let flat_ground = self.terrain.is_none() && view.globe.factor <= 0.0;
@@ -326,6 +366,7 @@ impl Engine {
             gl.uniform_3_f32(toward_u.as_ref(), t.x as f32, t.y as f32, t.z as f32);
             gl.uniform_1_i32(shadows_u.as_ref(), i32::from(sun.toward.is_some()));
             gl.uniform_1_f32(night.as_ref(), sun.night);
+            gl.uniform_1_f32(sky_radius.as_ref(), (SKY_METRES * view.vertical) as f32);
             gl.uniform_3_f32(eye.as_ref(), view.eye.x as f32, view.eye.y as f32, view.eye.z as f32);
             gl.uniform_4_f32(
                 area.as_ref(),

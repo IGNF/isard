@@ -12,6 +12,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   following the zoom; the ends of the pieces moved along their miters, so that offset lines still meet). Each line
   piece carries the directions of the line around it, 8 bytes more; about 2 KB gzipped more for the engines, 0.6 KB
   for the tessellation module.
+
 - Texts along lines follow their bends (`placement: 'line'`, a vector style's `symbol-placement: line`): each glyph
   placed along the line from the anchor and turned with it, read left to right, its own box in the collision grid; not
   shown round a bend sharper than 45° between two glyphs or off the line's ends; on one line of text. A vector
@@ -25,6 +26,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   decodes it in the grid module (CCSDS 121.0-B, as libaec codes it; tested against ecCodes, fuzzed). About 2.4 KB
   gzipped more for the grid module. The example Wind over France (AROME every 2.5 km through the hours of a run), in
   TypeScript and React.
+
+### Changed
+
+- At night, the ground is darker where the buildings around hide the sky: the streets and courtyards read under the
+  roofs, which kept the same blue (the sun's map drawn from straight above, its heights giving each pixel's share of
+  the sky within 25 metres). Two depth passes more a frame at night, as by day with shadows.
 
 ## [1.5.0] - 2026-10-24
 

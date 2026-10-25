@@ -205,7 +205,9 @@ camera); what the map did not load for its view casts none. They cost two more d
 frame.
 
 As the sun sets, the night falls (from 6° above the horizon to 6° under it; `night`, 0 to 1, sets it by hand): the
-scene, the sky included, is tinted in the blue of the night, the shadows fade, and the lights come on over the tint:
+scene, the sky included, is tinted in the blue of the night, the shadows fade, the ground darker where the buildings
+around hide the sky (the streets and courtyards under the roofs, the foot of the walls), and the lights come on over
+the tint:
 the windows of the buildings, floor by floor (the same ones from frame to frame; those of `vectors()` and of
 `extrusions()`), and the streets of `vectors()`, glowing (the line layers whose id names a road, not its casing, a
 railway, a path or a tunnel; `streets` chooses them for another style). The labels stay over all of it, their dark
