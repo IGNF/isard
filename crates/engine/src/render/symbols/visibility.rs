@@ -1,7 +1,7 @@
 //! The labels' visibility read back for the placement: a point per label drawn into a small target where nothing solid
-//! stands before its anchor (`VISIBILITY_VERTEX`), read without waiting for the GPU (into a pixel
-//! pack buffer behind a fence, taken on a later frame once the GPU is past it). A label hidden by a building then takes
-//! no room from the labels that show: the next placement leaves it out.
+//! stands before its anchor (`VISIBILITY_VERTEX`), read without waiting for the GPU (into a pixel pack buffer behind a
+//! fence, taken on a later frame once the GPU is past it). A label hidden by a building then takes no room from the
+//! labels that show: the next placement leaves it out.
 
 use super::shaders::{VISIBILITY_FRAGMENT, VISIBILITY_VERTEX};
 use crate::layer::Frame;
@@ -14,6 +14,19 @@ use glow::HasContext;
 /// Labels across a row of the target
 const COLUMNS: i32 = 256;
 
+/// Frames a read waits for its fence before it is taken all the same (a GPU that never signals it would keep the map
+/// drawing)
+const PATIENCE: u32 = 8;
+
+/// A read in flight: its fence (none if the GPU could not make one: taken on the next frame), how many labels it covers
+/// and the frames it has waited
+#[derive(Clone, Copy)]
+struct Read {
+    fence: Option<glow::Fence>,
+    count: usize,
+    waited: u32,
+}
+
 /// The visibility pass and its read in flight
 pub(super) struct Visibility {
     overlay: Overlay,
@@ -25,14 +38,8 @@ pub(super) struct Visibility {
     /// The target and its rows, made at the first read and again when more labels need more rows (the pack buffer
     /// with it)
     target: Option<(glow::Texture, i32)>,
-    /// The read in flight: its fence (none if the GPU could not make one: read on the next frame), how many labels it
-    /// covers and the frames it has waited
-    pending: Option<(Option<glow::Fence>, usize, u32)>,
+    pending: Option<Read>,
 }
-
-/// Frames a read waits for its fence before it is taken all the same (a GPU that never signals it would keep the map
-/// drawing)
-const PATIENCE: u32 = 8;
 
 impl Visibility {
     /// The pass, its target made at its first read; `labels_unit`: the unit of the labels' table
@@ -87,7 +94,7 @@ impl Visibility {
             return true;
         }
 
-        let gl = frame.gl;
+        let (gl, view) = (frame.gl, frame.view);
         let rows = (count as i32 + COLUMNS - 1) / COLUMNS;
 
         // SAFETY: offscreen pass on objects owned by the pass, the default framebuffer, viewport and state set back
@@ -122,7 +129,6 @@ impl Visibility {
             gl.disable(glow::BLEND);
             self.overlay.begin(frame, origin, depth_bias, drape);
             gl.uniform_2_f32(self.target_u.as_ref(), COLUMNS as f32, rows as f32);
-            let view = frame.view;
             gl.uniform_3_f32(
                 self.depths_u.as_ref(),
                 view.near as f32,
@@ -143,7 +149,11 @@ impl Visibility {
                 glow::PixelPackData::BufferOffset(0),
             );
             gl.bind_buffer(glow::PIXEL_PACK_BUFFER, None);
-            self.pending = Some((gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0).ok(), count, 0));
+            self.pending = Some(Read {
+                fence: gl.fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0).ok(),
+                count,
+                waited: 0,
+            });
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(
                 0,
@@ -164,13 +174,18 @@ impl Visibility {
 
     /// The labels hidden, once the GPU is past the read in flight (none before)
     pub(super) fn poll(&mut self, gl: &glow::Context) -> Option<Vec<bool>> {
-        let (fence, count, waited) = self.pending?;
+        let read = self.pending?;
 
         // SAFETY: a fence and a buffer owned by the pass, read once the GPU is done with them (or past its patience)
         unsafe {
-            if let Some(fence) = fence {
-                if waited < PATIENCE && gl.get_sync_parameter_i32(fence, glow::SYNC_STATUS) != glow::SIGNALED as i32 {
-                    self.pending = Some((Some(fence), count, waited + 1));
+            if let Some(fence) = read.fence {
+                if read.waited < PATIENCE
+                    && gl.get_sync_parameter_i32(fence, glow::SYNC_STATUS) != glow::SIGNALED as i32
+                {
+                    self.pending = Some(Read {
+                        waited: read.waited + 1,
+                        ..read
+                    });
 
                     return None;
                 }
@@ -178,7 +193,7 @@ impl Visibility {
             }
             self.pending = None;
 
-            let mut texels = vec![0u8; count * 4];
+            let mut texels = vec![0u8; read.count * 4];
 
             gl.bind_buffer(glow::PIXEL_PACK_BUFFER, Some(self.pack));
             gl.get_buffer_sub_data(glow::PIXEL_PACK_BUFFER, 0, &mut texels);
@@ -191,7 +206,7 @@ impl Visibility {
     pub(super) fn delete(&mut self, gl: &glow::Context) {
         // SAFETY: objects owned by the pass, not used afterwards
         unsafe {
-            if let Some((Some(fence), ..)) = self.pending.take() {
+            if let Some(fence) = self.pending.take().and_then(|r| r.fence) {
                 gl.delete_sync(fence);
             }
             if let Some((texture, _)) = self.target.take() {

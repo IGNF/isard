@@ -87,6 +87,11 @@ pub mod flag {
     pub const TEXT_CURVED: u32 = 2048;
 }
 
+/// While frames are drawn with the view still, the labels' visibility read again at most this often (ms): the solid
+/// scene changes as its tiles come (a building that came after the last read hides labels too); a map left still
+/// reads nothing, a moving one reads after its placements only (a read can wait on the GPU)
+const REREAD_MS: f64 = 500.0;
+
 /// Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
 const DEPTH_BIAS: f64 = 0.01;
 
@@ -202,6 +207,10 @@ struct Occlusion {
     read: bool,
     /// The labels the read in flight covers (`fade_key`): read again if they were set again meanwhile
     read_keys: Vec<[u64; 6]>,
+    /// When the last read began (ms) and the view of the last frame: read again every `REREAD_MS` while frames are
+    /// drawn with the view still (the scene's tiles coming)
+    read_at: f64,
+    view: [u64; 5],
 }
 
 /// What tells a label from one set of labels to the next: its anchor and its text's box
@@ -445,10 +454,9 @@ impl SymbolLayer {
         self.style.visible && zoom >= self.style.min_zoom && zoom < self.style.max_zoom && self.quad_count > 0
     }
 
-    /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
-    /// placed fading out; waits for nothing (`Layer::place`)
-    /// Takes the labels' visibility read back (a change asks a frame, placed anew), then reads it again after a
-    /// placement, the labels' table and the scene's depth still bound (`draw`); none known without the scene's depth
+    /// Takes the labels' visibility read back (a change asks a frame, placed anew at once on a still map), then reads it
+    /// again after a placement, or now and then while the view stays still (`REREAD_MS`); the labels' table and the
+    /// scene's depth still bound (`draw`). None known without the scene's depth
     fn update_hidden(&mut self, frame: &Frame, scene: bool) {
         let o = &mut self.occlusion;
 
@@ -467,20 +475,32 @@ impl SymbolLayer {
         };
 
         if let Some(hidden) = visibility.poll(frame.gl) {
-            // Of the labels set since: read again
-            if o.read_keys.len() != self.labels.len()
-                || !o.read_keys.iter().zip(&self.labels).all(|(k, l)| *k == fade_key(l))
-            {
-                o.read = true;
-            } else if hidden != o.hidden {
+            // Of labels set since: read again
+            let same = o.read_keys.len() == self.labels.len()
+                && o.read_keys.iter().zip(&self.labels).all(|(k, l)| *k == fade_key(l));
+
+            o.read |= !same;
+            if same && hidden != o.hidden {
                 o.hidden = hidden;
                 o.changed = true;
-                (self.redraw)();
             }
         }
+        // A change of visibility waiting for its full placement: a frame asked for (a still map places in full at once)
+        if o.changed {
+            (self.redraw)();
+        }
+
+        let now = crate::js::now();
+        let c = frame.camera;
+        // Exactly the same view: nothing moved
+        let view = [c.center.x, c.center.y, c.zoom, c.bearing, c.pitch].map(f64::to_bits);
+
+        o.read |= view == o.view && now - o.read_at >= REREAD_MS;
+        o.view = view;
         // A read of labels set since in flight: this one once it is done
         if o.read && visibility.request(frame, self.origin, (DEPTH_BIAS, &self.drape), self.labels.len()) {
             o.read = false;
+            o.read_at = now;
             o.read_keys = self.labels.iter().map(fade_key).collect();
         }
         // Polled on the next frames until the GPU is past it
@@ -489,7 +509,10 @@ impl SymbolLayer {
         }
     }
 
-    fn place_anew(&mut self, frame: &Frame, grid: &mut collision::Grid, key: PlaceKey) -> bool {
+    /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
+    /// placed fading out; the labels' visibility read again after it if `reread` (not after a placement made for a
+    /// change of visibility: it would be the same); waits for nothing (`Layer::place`)
+    fn place_anew(&mut self, frame: &Frame, grid: &mut collision::Grid, key: PlaceKey, reread: bool) -> bool {
         // The states of the last placement kept aside, its buffer reused for the new ones
         std::mem::swap(&mut self.visible, &mut self.previous);
         self.visible.clear();
@@ -526,7 +549,7 @@ impl SymbolLayer {
         }
         self.uploaded &= self.visible == self.previous;
         self.placed = Some((key, boxes));
-        self.occlusion.read = self.style.occluded;
+        self.occlusion.read |= reread && self.style.occluded;
 
         false
     }
@@ -559,20 +582,11 @@ impl Layer for SymbolLayer {
         // Labels found hidden or shown again by the solid scene: placed anew at the next full placement, without reading
         // their visibility again (it would be the same: no placement after placement)
         if full && std::mem::take(&mut self.occlusion.changed) {
-            let reading = self.occlusion.read;
-
-            self.place_anew(frame, grid, key);
-            self.occlusion.read = reading;
-
-            return false;
+            return self.place_anew(frame, grid, key, false);
         }
         if !same && !follow {
-            return self.place_anew(frame, grid, key);
+            return self.place_anew(frame, grid, key, true);
         }
-        // A change of visibility waiting for the next full placement: frames asked for until it comes (on a map left
-        // still, none would)
-        let waiting = self.occlusion.changed;
-
         for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
             grid.insert(r);
         }
@@ -580,7 +594,7 @@ impl Layer for SymbolLayer {
             self.place_labels(frame, None);
         }
 
-        !same || waiting
+        !same
     }
 
     fn draw(&mut self, frame: &Frame) -> bool {
@@ -655,6 +669,7 @@ impl Layer for SymbolLayer {
                 (ICONS_UNIT, glow::TEXTURE_2D, icons.map(|i| i.0)),
                 (GLYPHS_UNIT, glow::TEXTURE_2D, Some(self.glyphs_table.texture)),
                 (FADE_UNIT, glow::TEXTURE_2D, Some(self.fade_table.texture)),
+                // For the visibility pass after the draw (`update_hidden`)
                 (unit::SCENE_DEPTH, glow::TEXTURE_2D, behind),
             ] {
                 gl.active_texture(glow::TEXTURE0 + unit);

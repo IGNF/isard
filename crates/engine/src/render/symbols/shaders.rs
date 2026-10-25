@@ -168,12 +168,12 @@ bool behind_scene(vec4 c) {
   if (c.w <= 0.0) return false;
   vec2 uv = c.xy / c.w * 0.5 + 0.5;
   if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return false;
+  // The anchor and two pixels around it
+  const vec2 TAPS[5] = vec2[5](vec2(0.0), vec2(2.0, 0.0), vec2(-2.0, 0.0), vec2(0.0, 2.0), vec2(0.0, -2.0));
   float margin = max(3.0 * u_depths.z, 0.02 * c.w);
-  vec2 px = 1.0 / u_viewport;
   int nearer = 0;
   for (int k = 0; k < 5; k++) {
-    vec2 at = uv + px * (k == 0 ? vec2(0.0) : vec2(k == 1 ? 2.0 : k == 2 ? -2.0 : 0.0, k == 3 ? 2.0 : k == 4 ? -2.0 : 0.0));
-    if (distance_of(texture(u_scene_depth, at).r) < c.w - margin) nearer++;
+    if (distance_of(texture(u_scene_depth, uv + TAPS[k] / (2.0 * u_viewport)).r) < c.w - margin) nearer++;
   }
   return nearer >= 3;
 }
