@@ -90,17 +90,28 @@ to them so that every request carries them.
                                               │ (one frame per animation frame at most)
  frame-loop ──► Engine.render()
                  ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
+                 ├─ labels placed, the top layer first, in one collision grid (geo::collision)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, flows, 3D Tiles, models, point clouds, custom
                  ├─ the sun's shadows (a depth map from the sun); at night, its blue, then the lights (windows, streets)
                  ├─ effects: viewsheds (a depth cube per observer), swipe
-                 └─ labels placed and drawn last
+                 └─ labels drawn last
             ◄── the tiles to request, whether it is still loading
  frame-loop ──► overlays positioned, 'render' / 'move' / 'idle' events
 ```
 
 Nothing is drawn while nothing changes: the map is idle once every tile in view has arrived and no animation runs
 (`idle` event, `layer.ready`).
+
+**Labels.** The page shapes them (`src/layers/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
+box and, for a text that follows its line's bends, the line around it. The engine places them
+(`crates/engine/src/render/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
+text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/geo/src/collision.rs`), what
+fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it
+stops; in between, each layer takes its boxes again and only lays out the labels it shows for the new camera (angles,
+sizes, glyphs along their line), so a frame of motion costs about what the labels shown cost. A layer whose labels or
+style change is placed at once. What a label shows fades in and out over 300 ms (its opacity in a texture the shader
+reads), keeping its opacity when a tile brings it again.
 
 ## A tile
 

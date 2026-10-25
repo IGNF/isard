@@ -118,11 +118,11 @@ const lineMiddle = (
 
     return m.slice(1).map((p, i) => Math.hypot(p[0] - (m[i]?.[0] ?? 0), p[1] - (m[i]?.[1] ?? 0)));
   });
-  const total = (d: number[]) => d.reduce((a, b) => a + b, 0);
-  const best = lengths.reduce((b, d, i) => (total(d) > total(lengths[b] ?? []) ? i : b), 0);
+  const totals = lengths.map((d) => d.reduce((a, b) => a + b, 0));
+  const best = totals.reduce((b, t, i) => (t > (totals[b] ?? 0) ? i : b), 0);
   const line = lines[best] ?? [];
   const segments = lengths[best] ?? [];
-  let rest = total(segments) / 2;
+  let rest = (totals[best] ?? 0) / 2;
 
   for (let i = 1; i < line.length; i += 1) {
     const [a, b] = [line[i - 1], line[i]];

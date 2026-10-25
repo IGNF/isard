@@ -403,17 +403,6 @@ impl SymbolLayer {
         let mut changed = false;
         let mut points = std::mem::take(&mut self.scratch);
         let follow = room.is_none();
-        // Following the camera, a label keeps the parts it showed
-        let kept = |placed: [f32; 4], state: &[f32; 4]| {
-            if !follow {
-                return placed;
-            }
-
-            let parts = TEXT | ICON;
-            let bits = (placed[0] as u32 & !parts) | (state[0] as u32 & parts);
-
-            [bits as f32, placed[1], placed[2], placed[3]]
-        };
 
         for (label, state) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0) {
             if follow && state[0] == 0.0 {
@@ -441,8 +430,9 @@ impl SymbolLayer {
             if scale <= 0.0 && icon_scale <= 0.0 {
                 continue;
             }
-            // A curved text: its line on screen at the anchor's altitude, as far as its glyphs reach (and one more)
-            if label.flags & flag::TEXT_CURVED != 0 {
+
+            let placed = if label.flags & flag::TEXT_CURVED != 0 {
+                // A curved text: its line on screen at the anchor's altitude, as far as its glyphs reach (and one more)
                 let reach = label
                     .glyphs
                     .iter()
@@ -451,39 +441,40 @@ impl SymbolLayer {
                     * scale;
                 let project = |m: DVec2| screen_point(frame, m, altitude).map(|(p, _)| p);
 
-                if let Some(k) = line_on_screen(label, reach, project, &mut points)
-                    && let Some(placed) = place_curved(
+                line_on_screen(label, reach, project, &mut points).and_then(|k| {
+                    place_curved(
                         label,
                         (at, &points, k),
                         scale,
                         room.as_deref_mut(),
                         (&mut self.glyph_state, &mut changed),
                     )
-                {
-                    let placed = kept(placed, state);
+                })
+            } else {
+                // The angle of its line on screen, from a step of one pixel along it
+                let along = label.direction != DVec2::ZERO && label.flags & (flag::TEXT_ALONG | flag::ICON_ALONG) != 0;
+                let line = along
+                    .then(|| {
+                        let step = label.direction.normalize() / view.world_size;
 
-                    changed |= follow && placed.map(f32::to_bits) != state.map(f32::to_bits);
-                    *state = placed;
-                }
+                        screen_point(frame, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead))
+                    })
+                    .flatten();
+
+                place_label(label, at, (scale, icon_scale), line, room.as_deref_mut())
+            };
+            let Some(mut placed) = placed else {
                 continue;
+            };
+
+            if follow {
+                // Following the camera, a label keeps the parts it showed
+                let parts = TEXT | ICON;
+
+                placed[0] = ((placed[0] as u32 & !parts) | (state[0] as u32 & parts)) as f32;
+                changed |= placed.map(f32::to_bits) != state.map(f32::to_bits);
             }
-
-            // The angle of its line on screen
-            let mut line = None;
-
-            if label.direction != DVec2::ZERO && label.flags & (flag::TEXT_ALONG | flag::ICON_ALONG) != 0 {
-                // A step of one pixel along the line
-                let step = label.direction.normalize() / view.world_size;
-
-                line = screen_point(frame, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead));
-            }
-
-            if let Some(placed) = place_label(label, at, (scale, icon_scale), line, room.as_deref_mut()) {
-                let placed = kept(placed, state);
-
-                changed |= follow && placed.map(f32::to_bits) != state.map(f32::to_bits);
-                *state = placed;
-            }
+            *state = placed;
         }
         if changed {
             self.uploaded = false;

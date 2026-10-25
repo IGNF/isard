@@ -159,6 +159,9 @@ pub struct SymbolLayer {
     targets: Vec<[bool; 2]>,
     fade_table: Table,
     faded_at: f64,
+    /// Whether an opacity was still on its way at the last step (else the next starts from nothing: a map left idle a
+    /// while does not jump to the end of a fade)
+    fading: bool,
     fade_uploaded: bool,
     redraw: std::rc::Rc<dyn Fn()>,
     /// A curved text's line on screen, kept between placements (no allocation each)
@@ -276,6 +279,7 @@ impl SymbolLayer {
             targets: Vec::new(),
             fade_table,
             faded_at: 0.0,
+            fading: false,
             fade_uploaded: true,
             redraw: redraw.clone(),
             scratch: Vec::new(),
@@ -379,7 +383,12 @@ impl SymbolLayer {
     /// on its way (a frame asked for)
     fn step_fade(&mut self) -> bool {
         let now = crate::js::now();
-        let dt = (now - self.faded_at).clamp(0.0, FADE_MS);
+        // From the last frame of a fade under way; a fade starting now starts from nothing
+        let dt = if self.fading {
+            (now - self.faded_at).clamp(0.0, FADE_MS)
+        } else {
+            0.0
+        };
         let step = (dt / FADE_MS) as f32;
         let mut moving = false;
 
@@ -400,6 +409,7 @@ impl SymbolLayer {
                 moving |= (f[part] - goal).abs() > f32::EPSILON;
             }
         }
+        self.fading = moving;
 
         moving
     }
@@ -467,12 +477,9 @@ impl Layer for SymbolLayer {
         // Nothing changed since the last placement, or only the camera between two full ones: the same boxes again,
         // the same states or the labels shown laid out for this camera
         let key = PlaceKey::new(frame, &self.style, grid);
-        let Some((same, follow)) = self
-            .placed
-            .as_ref()
-            .map(|(last, _)| (*last == key, !full && last.same_style(&key)))
-        else {
-            return self.place_anew(frame, grid, key);
+        let (same, follow) = match &self.placed {
+            Some((last, _)) => (*last == key, !full && last.same_style(&key)),
+            None => (false, false),
         };
 
         if !same && !follow {

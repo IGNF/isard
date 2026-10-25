@@ -33,15 +33,18 @@ fn paths_of(paths: &[f64], n: usize) -> Vec<(Vec<DVec2>, usize)> {
     (0..n)
         .map(|_| {
             let count = paths.get(at).copied().unwrap_or(0.0);
-            let anchor = paths.get(at + 1).copied().unwrap_or(0.0);
+            let anchor = paths.get(at.saturating_add(1)).copied().unwrap_or(0.0);
             let points = if count.is_finite() && count >= 0.0 {
                 count as usize
             } else {
                 0
             };
-            let line = paths.get(at + 2..at + 2 + points * 2).map(overlay::points);
+            // A count past the array's end is cut short (and none), not an overflow
+            let start = at.saturating_add(2);
+            let end = points.saturating_mul(2).saturating_add(start);
+            let line = paths.get(start..end).map(overlay::points);
 
-            at += 2 + points * 2;
+            at = end;
             match line {
                 Some(line) if points >= 2 && anchor >= 0.0 && (anchor as usize) < points => (line, anchor as usize),
                 _ => (Vec::new(), 0),
@@ -187,6 +190,16 @@ mod tests {
             build(&[0.5, 0.5], &[0.0; 4], &style, &quads, &[2.0, 5.0, 0.1, 0.5, 0.2, 0.5]).labels[0].path,
             []
         );
+        // A count past any array: none, and the labels after it none either
+        let huge = build(
+            &[0.5, 0.5, 0.6, 0.6],
+            &[0.0; 8],
+            &[style, style].concat(),
+            &quads,
+            &[1e300, 0.0, 0.1],
+        );
+
+        assert!(huge.labels.iter().all(|l| l.path.is_empty()));
     }
 
     #[test]
