@@ -276,6 +276,15 @@ const present = (part: TextPart, loaded: Map<string, Map<number, Glyph>>): boole
   return true;
 };
 
+/** The main thread's time a shaping takes before it lets a frame be drawn (ms): the labels of new tiles, thousands of
+ * features at the deeper zooms, are shaped over several frames instead of holding one */
+const SLICE_MS = 6;
+/** Features shaped between two looks at the time */
+const SLICE_FEATURES = 128;
+
+/** Lets the browser draw a frame and handle the events waiting */
+const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** The labels of chunks one after the other, the quads' label indices moved past those of the chunks before */
 const concat = (chunks: readonly Chunk[]): Labels => {
   if (chunks.length === 1 && chunks[0]) return chunks[0];
@@ -308,6 +317,20 @@ const concat = (chunks: readonly Chunk[]): Labels => {
   }
 
   return out;
+};
+
+/** The pieces of a group's labels as one chunk, valid as long as its first piece (the glyphs and icons it saw) */
+const joined = (first: Chunk, rest: readonly Chunk[]): Chunk => {
+  if (rest.length === 0) return first;
+
+  const pieces = [first, ...rest];
+
+  return {
+    ...first,
+    ...concat(pieces),
+    count: pieces.reduce((n, c) => n + c.count, 0),
+    complete: pieces.every((c) => c.complete),
+  };
 };
 
 export class SymbolLayer<P = Properties> extends Layer {
@@ -438,13 +461,29 @@ export class SymbolLayer<P = Properties> extends Layer {
     if (generation !== this.generation) return;
 
     const built = new Map<readonly Feature<P>[], Chunk>();
+    let since = performance.now();
 
-    todo.forEach(({ group, base: b, parts }) => {
-      const chunk = this.build(group, b, parts, loaded);
+    // A slice of features at a time, a frame let through past `SLICE_MS`; a group shaped is kept even if a newer
+    // update began meanwhile (that one reuses it), the rest dropped
+    for (const { group, base: b, parts } of todo) {
+      const slice = (from: number) => this.build(group, b, parts, loaded, from, from + SLICE_FEATURES);
+      const first = slice(0);
+      const rest: Chunk[] = [];
+
+      for (let from = SLICE_FEATURES; from < group.length; from += SLICE_FEATURES) {
+        if (performance.now() - since > SLICE_MS) {
+          await pause();
+          since = performance.now();
+        }
+        rest.push(slice(from));
+      }
+
+      const chunk = joined(first, rest);
 
       built.set(group, chunk);
       if (keep) this.chunks.set(group, chunk);
-    });
+      if (generation !== this.generation) return;
+    }
     this.labels = concat(
       groups.map((g) => built.get(g) ?? this.chunks.get(g)).filter((c): c is Chunk => c !== undefined),
     );
@@ -454,12 +493,14 @@ export class SymbolLayer<P = Properties> extends Layer {
     this.map.requestRender();
   }
 
-  /** The labels of a group of features, `base` the index of its first feature */
+  /** The labels of a group's features `from` to `to` (excluded), `base` the index of the group's first feature */
   private build(
     group: readonly Feature<P>[],
     base: number,
     parts: TextPart[][],
     loaded: Map<string, Map<number, Glyph>>,
+    from: number,
+    to: number,
   ): Chunk {
     const { font, size, anchor, offset, maxWidth, lineHeight, color, haloColor, haloWidth, overlap, placement } =
       this.style;
@@ -474,7 +515,8 @@ export class SymbolLayer<P = Properties> extends Layer {
     let count = 0;
     let complete = true;
 
-    group.forEach((f, k) => {
+    group.slice(from, to).forEach((f, j) => {
+      const k = from + j;
       const i = base + k;
       const p = f.properties;
       const text = parts[k];

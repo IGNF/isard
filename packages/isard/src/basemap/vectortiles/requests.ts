@@ -5,6 +5,8 @@
 
 export class TileRequests {
   private readonly held = new Map<string, AbortController>();
+  /** The requests not answered yet, by key */
+  private readonly pending = new Map<string, Promise<void>>();
 
   /** Whether the tile is held or asked for */
   has(key: string): boolean {
@@ -33,16 +35,29 @@ export class TileRequests {
       if (this.held.get(key) === controller) this.held.delete(key);
     };
 
-    return request(controller.signal).then(async (answer) => {
-      if (controller.signal.aborted) return;
+    const answered = request(controller.signal)
+      .then(async (answer) => {
+        if (controller.signal.aborted) return;
 
-      try {
-        await use(answer);
-      } catch (error) {
-        console.warn('isard: a vector tile not drawn', error);
-        forget();
-      }
-    }, forget);
+        try {
+          await use(answer);
+        } catch (error) {
+          console.warn('isard: a vector tile not drawn', error);
+          forget();
+        }
+      }, forget)
+      .finally(() => {
+        if (this.pending.get(key) === answered) this.pending.delete(key);
+      });
+
+    this.pending.set(key, answered);
+
+    return answered;
+  }
+
+  /** Resolves once the tiles of `keys` asked for, by this update or an earlier one, are answered (or dropped) */
+  answered(keys: Iterable<string>): Promise<void> {
+    return Promise.all([...keys].map((k) => this.pending.get(k))).then(() => undefined);
   }
 
   /** Aborts the tile's request and forgets it */
