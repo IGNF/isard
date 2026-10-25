@@ -75,6 +75,10 @@ plan.extrusions<{ hauteur?: number }>({
 });
 ```
 
+Their roofs (`roofs`) are made as `vectors()` makes them: flat by default, from the tiles' `roof:shape` and
+`roof:height` (`'data'`), or generated from each outline where the tiles have none (`'generated'`); `roof` and
+`roofHeight` (see [Buildings](../layers/buildings#roofs)) give them any other way.
+
 See [Globe IGN](../examples/globe-ign).
 
 The fills, lines and buildings of the style can also be drawn as geometry rather than images: `vectors()` has the

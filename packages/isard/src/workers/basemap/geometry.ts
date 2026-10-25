@@ -12,6 +12,7 @@ import {
   usesZoom,
   vectorKind,
 } from '../../basemap/vectorstyle.ts';
+import { GENERATED_ROOF, metresAt, roofNumber } from '../../util/roofs.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
 import type { Priority, TileMesh, TilePolygons, TileStyles, TileVectors } from '../basemap.worker.ts';
 import { aborted, type Renderer, tile, value } from './tiles.ts';
@@ -98,31 +99,6 @@ const DRAWS: Record<NonNullable<ReturnType<typeof vectorKind>>, (type: number) =
   extrusion: (type) => type === 3,
 };
 
-/** OpenStreetMap's `roof:shape` as the engine's roofs (`RoofShape::number`: 1 flat, 2 hipped, 3 gabled, 4 pyramidal,
- * 5 mansard), the shapes it does not draw as the nearest of them */
-const ROOF_SHAPES: Readonly<Record<string, number>> = {
-  flat: 1,
-  skillion: 1,
-  hipped: 2,
-  'half-hipped': 2,
-  side_hipped: 2,
-  dome: 2,
-  onion: 2,
-  round: 2,
-  gabled: 3,
-  saltbox: 3,
-  pyramidal: 4,
-  cone: 4,
-  mansard: 5,
-  gambrel: 5,
-};
-
-/** The Earth's circumference (metres) */
-const EARTH_METRES = 40_075_016.686;
-
-/** A roof generated from its building's outline (`shapes::GENERATED_ROOF`) */
-const GENERATED_ROOF = 255;
-
 /** How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where
  * they have none, or all flat */
 export type RoofMode = 'data' | 'generated' | 'flat';
@@ -131,7 +107,7 @@ export type RoofMode = 'data' | 'generated' | 'flat';
  * it), from its properties (`roof:shape` or `roof_shape`, `roof:height` or `roof_height`) and the `mode` */
 export const roofOf = (properties: Record<string, Value>, mode: RoofMode): [number, number] => {
   const name = properties['roof:shape'] ?? properties.roof_shape;
-  const given = typeof name === 'string' ? ROOF_SHAPES[name] : undefined;
+  const given = typeof name === 'string' && name !== 'generated' ? roofNumber(name) : undefined;
   const height = Number(properties['roof:height'] ?? properties.roof_height ?? Number.NaN);
   const fallback = mode === 'generated' ? GENERATED_ROOF : 0;
 
@@ -597,7 +573,7 @@ export const vectors = async (
       roofOutlines: Float64Array.from(fills.roofOutlines),
       roofOutlineStart: Uint32Array.from(fills.roofOutlineStart),
       // Metres per Mercator unit at the tile's middle (its latitude's)
-      roofMetres: EARTH_METRES * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n)))),
+      roofMetres: metresAt((y + 0.5) / n),
     },
     lines: {
       points: Float64Array.from(lines.points),

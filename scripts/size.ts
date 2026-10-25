@@ -102,11 +102,13 @@ const BUDGETS = {
   // the doc comments of every export, which wasm-bindgen copies into the bindings as JSDoc, about 2.5 KB (no code); 50
   // until the vector tiles drawn as geometry (their exports), about 1.5 KB; 52 until the flow layers' exports, about
   // 0.9 KB; 53.5 until the flows' weights and their next hour promoted (two exports, mostly their doc), about 0.5 KB;
-  // 55 until the vector tiles' roofs (their arrays and doc), about 0.2 KB
-  bindings: 55.5,
+  // 55 until the vector tiles' roofs (their arrays and doc), about 0.2 KB; 55.5 until the extrusion layers' roofs (their
+  // arrays), about 0.1 KB
+  bindings: 56,
   // 13 until the COPC chunks (their range requests, the point cloud module's bindings), about 1.4 KB; 15 until the
-  // engine's bindings of the vector tiles drawn as geometry, which it bundles, about 0.2 KB
-  'decoder.worker.js': 16,
+  // engine's bindings of the vector tiles drawn as geometry, which it bundles, about 0.2 KB; 16 until the extrusion
+  // layers' roofs (the engine's bindings), under 0.1 KB
+  'decoder.worker.js': 16.5,
   // 8.6 until the raster layers of a style, flat extrusions, line gaps and zoom expressions of text sizes; 9.2 until
   // the PNG relief decoded and the equirectangular rasters reprojected in the workers, about 1.3 KB; 11 until the icons
   // of the labels (their properties, icons alone along lines, the layers past the source's deepest level), 0.7 KB

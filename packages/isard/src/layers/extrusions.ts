@@ -6,6 +6,7 @@
  */
 
 import type { LayerHost } from '../types.ts';
+import { metresAt, roofNumber } from '../util/roofs.ts';
 import type { Engine } from '../wasm/isard.js';
 import {
   evaluate,
@@ -31,6 +32,12 @@ export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
   height: Styled<number, P>;
   /** Height of the foot of the walls, metres (default 0) */
   base: Styled<number, P>;
+  /** Its roof's shape (default `flat`): one of OpenStreetMap's `roof:shape` (hipped, gabled, pyramidal, mansard; the
+   * others drawn as the nearest of them), or `generated` from its outline (hipped or gabled under 450 m², a mansard
+   * under 3000 m², flat past that). Fitted into the building's height, at most half of it */
+  roof: Styled<string, P>;
+  /** Its roof's height over the walls' top, metres (default: as its slopes make it) */
+  roofHeight: Styled<number, P>;
 }
 
 export interface ExtrusionOptions<P = Properties> extends Partial<ExtrusionStyle<P>>, Placement {
@@ -177,9 +184,12 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.style = { ...this.style, ...style };
 
     const engine = this.map.engine;
+    // The roofs are geometry: the blocks built again
+    const reshaped = style.roof !== undefined || style.roofHeight !== undefined;
 
     this.tiles.forEach((tile) => {
-      this.sendStyle(engine, this.id, tile);
+      if (reshaped) this.sendTile(engine, this.id, tile);
+      else this.sendStyle(engine, this.id, tile);
     });
     this.sendLayer(engine, this.id);
     this.map.requestRender();
@@ -268,11 +278,44 @@ export class ExtrusionLayer<P = Properties> extends Layer {
   private sendTile(engine: Engine, id: number, tile: Tile<P>): void {
     const g = tile.arrays ?? polygonGeometry(tile.features ?? []);
     const n = tile.properties.length;
+    const { roofs, heights } = this.roofs(tile, g.feature);
+    // The metres per Mercator unit at the middle of the batch (a batch spanning a country errs by a few hundredths)
+    const [north, south] = g.points.reduce(
+      ([lo, hi], v, i) => (i % 2 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]),
+      [1, 0],
+    );
+    const metres = north <= south ? metresAt((north + south) / 2) : 0;
 
-    engine.setExtrusionBatch(id, tile.batch, g.points, g.ringStart, g.polygonStart, g.feature, n);
+    engine.setExtrusionBatch(
+      id,
+      tile.batch,
+      g.points,
+      g.ringStart,
+      g.polygonStart,
+      g.feature,
+      n,
+      roofs,
+      heights,
+      metres,
+    );
     this.sendStyle(engine, id, tile);
     if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
     if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
+  }
+
+  /** Each polygon's roof (`roofNumber`: none if all flat) and height, from its feature's style */
+  private roofs(tile: Tile<P>, feature: Uint32Array): { roofs: Uint8Array; heights: Float32Array } {
+    const { roof, roofHeight } = this.style;
+
+    if (roof === 'flat') return { roofs: new Uint8Array(), heights: new Float32Array() };
+
+    const shapes = tile.properties.map((p, i) => roofNumber(evaluate(roof, p, i)) ?? 0);
+    const heights = tile.properties.map((p, i) => evaluate(roofHeight, p, i));
+
+    return {
+      roofs: Uint8Array.from(feature, (f) => shapes[f] ?? 0),
+      heights: Float32Array.from(feature, (f) => heights[f] ?? Number.NaN),
+    };
   }
 
   private sendStyle(engine: Engine, id: number, tile: Tile<P>): void {
@@ -341,6 +384,8 @@ export const extrusionStyle = <P>(options: ExtrusionOptions<P>): ExtrusionStyle<
     color: '#e4e1dc',
     height: 6,
     base: 0,
+    roof: 'flat',
+    roofHeight: Number.NaN,
     ...rest,
   };
 };
