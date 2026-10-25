@@ -19,8 +19,8 @@ use crate::layer::{Frame, Layer};
 use crate::render::drape::Drape;
 use crate::render::extrusions::{self, BlockProgram};
 use crate::render::features::fills;
-use crate::render::features::lines;
 use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
+use crate::render::features::{circles, lines};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes};
 use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, RELIEF_SEGMENTS};
 use geo::mesh::pieces::{self, Grid};
@@ -44,6 +44,9 @@ pub enum Kind {
     Line,
     /// Polygons raised into blocks (a style's `fill-extrusion` layers): their height and base height are the features'
     Extrusion,
+    /// Points drawn as circles facing the screen (a style's `circle` layers): their radius and stroke width are the
+    /// features' sizes, their stroke color their second color
+    Circle,
 }
 
 /// A style layer drawn: what it draws, its dashes (lines), its zoom range and visibility
@@ -110,6 +113,30 @@ struct LineProgram {
     features: FeatureUniforms,
 }
 
+/// Uploads `data` into `buffer` and enables the first `count` attributes of `vao` as attributes of each instance
+/// (their pointers set at each draw, `gl::draw_instances`)
+fn per_instance(gl: &glow::Context, (vao, buffer): (glow::VertexArray, glow::Buffer), data: &[u8], count: usize) {
+    // SAFETY: state and upload of objects owned by the caller, on the live context
+    unsafe {
+        gl.bind_vertex_array(Some(vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, data, glow::STATIC_DRAW);
+        for location in 0..count as u32 {
+            gl.enable_vertex_attrib_array(location);
+            gl.vertex_attrib_divisor(location, 1);
+        }
+        gl.bind_vertex_array(None);
+    }
+}
+
+/// The circle program and its uniforms: those of a circle layer's, then the first picking id of a tile
+struct CircleProgram {
+    overlay: Overlay,
+    uniforms: [Option<glow::UniformLocation>; 4],
+    pick_base: Option<glow::UniformLocation>,
+    features: FeatureUniforms,
+}
+
 /// The line program draws its pieces' joins and offset from their bends (`lines::VERTEX`)
 const BENDS: &str = "#define BENDS\n";
 /// Bytes per line piece (`vector_tiles::TilePiece`)
@@ -140,6 +167,7 @@ pub struct VectorLayer {
     line: LineProgram,
     block: BlockProgram,
     windows: BlockProgram,
+    circle: CircleProgram,
     sublayers: Vec<Sublayer>,
     tiles: BTreeMap<u32, Tile>,
 }
@@ -161,6 +189,9 @@ impl VectorLayer {
             &[BENDS, lines::FRAGMENT],
         )?;
         let line_program = overlay.program;
+        let circle_overlay = Overlay::new(&mut objects, gl, &[&layout, circles::VERTEX], &[circles::FRAGMENT])?;
+        let circle_program = circle_overlay.program;
+        let [pick_base] = gl::uniforms(gl, circle_program, ["u_pick_base"]);
         let block = BlockProgram::new(&mut objects, gl, &layout, extrusions::FRAGMENT)?;
         let windows = BlockProgram::new(&mut objects, gl, &layout, extrusions::WINDOWS)?;
 
@@ -185,6 +216,12 @@ impl VectorLayer {
             },
             block,
             windows,
+            circle: CircleProgram {
+                overlay: circle_overlay,
+                uniforms: gl::uniforms(gl, circle_program, circles::UNIFORMS),
+                pick_base,
+                features: FeatureUniforms::new(gl, circle_program),
+            },
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
         })
@@ -193,6 +230,56 @@ impl VectorLayer {
     /// The style layers drawn, in order
     pub fn set_sublayers(&mut self, sublayers: Vec<Sublayer>) {
         self.sublayers = sublayers;
+    }
+
+    /// The points of tile `key` (Mercator, interleaved), each with its feature, `start` the first of each sublayer
+    /// (and the end): the circle sublayers draw theirs. A tile of points alone takes their extent as its own
+    pub fn set_points(&mut self, gl: &glow::Context, key: u32, points: &[f64], feature: &[u32], start: &[u32]) {
+        let Some(tile) = self.tiles.get_mut(&key) else {
+            return;
+        };
+        let merc = vector_tiles::points(points);
+        let count = merc.len().min(feature.len());
+
+        // No fill nor line: its extent is nowhere yet
+        if tile.grid.size <= 1e-9
+            && let Some((min, max)) = vector_tiles::bounds(&merc[..count])
+        {
+            let size = (max - min).max_element();
+
+            tile.origin = (min + max) / 2.0;
+            tile.grid = Grid {
+                min,
+                size: if size > 0.0 { size } else { 1e-9 },
+                cols: 1,
+                rows: 1,
+            };
+        }
+
+        let origin = tile.origin;
+        let data: Vec<circles::Point> = merc[..count]
+            .iter()
+            .zip(feature)
+            .map(|(p, &feature)| circles::Point {
+                offset: [(p.x - origin.x) as f32, (p.y - origin.y) as f32],
+                feature,
+            })
+            .collect();
+
+        tile.circle_ranges = start
+            .windows(2)
+            .map(|w| {
+                let first = w[0].min(count as u32);
+
+                (first, w[1].min(count as u32).max(first))
+            })
+            .collect();
+        // SAFETY: an upload into a buffer owned by the tile, on the live context
+        unsafe {
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(tile.circle_buffer));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&data), glow::STATIC_DRAW);
+            gl.bind_buffer(glow::ARRAY_BUFFER, None);
+        }
     }
 
     /// Per sublayer, whether it is raised (its polygons extruded into blocks)
@@ -290,6 +377,8 @@ impl VectorLayer {
         let block_vao = objects.vertex_array()?;
         let block_vertices = objects.buffer()?;
         let block_indices = objects.buffer()?;
+        let circle_vao = objects.vertex_array()?;
+        let circle_buffer = objects.buffer()?;
         let features = Features::new(gl, feature_count, LAYOUT)?;
 
         objects.keep();
@@ -300,15 +389,10 @@ impl VectorLayer {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(fill_vertices));
             fills::shape_attributes(gl, size_of::<shapes::Vertex>() as i32);
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(fill_indices));
-            gl.bind_vertex_array(Some(line_vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(line_buffer));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, ready.pieces, glow::STATIC_DRAW);
-            for location in 0..4 {
-                gl.enable_vertex_attrib_array(location);
-                gl.vertex_attrib_divisor(location, 1);
-            }
-            gl.bind_vertex_array(None);
         }
+        per_instance(gl, (line_vao, line_buffer), ready.pieces, TILE_PIECE_ATTRIBUTES.len());
+        // Its points come after (`set_points`)
+        per_instance(gl, (circle_vao, circle_buffer), &[], circles::ATTRIBUTES.len());
         extrusions::upload_block_bytes(
             gl,
             block_vao,
@@ -341,6 +425,9 @@ impl VectorLayer {
             line_buffer,
             line_table,
             line_ranges,
+            circle_vao,
+            circle_buffer,
+            circle_ranges: Vec::new(),
             block_vao,
             block_vertices,
             block_indices,
@@ -592,6 +679,60 @@ impl VectorLayer {
 }
 
 impl VectorLayer {
+    /// Draws the circles of sublayer `s` over every tile in view, facing the screen; `pick`: the picking pass, with
+    /// this layer number
+    fn draw_circles(&self, frame: &Frame, s: usize, sublayer: &Sublayer, pick: Option<u8>) {
+        let &Frame {
+            gl,
+            camera,
+            pixel_ratio,
+            ..
+        } = frame;
+        let circle = &self.circle;
+        let [on_ground, layer, pick_u, slop] = &circle.uniforms;
+        let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| r.1 > r.0);
+
+        if !self.tiles.values().any(|t| t.shown.1 && ranges(t).is_some()) {
+            return;
+        }
+
+        circle.overlay.begin_view(frame, circles::DEPTH_BIAS);
+        // SAFETY: uniforms on the program in use (`begin_view`)
+        unsafe {
+            gl.uniform_1_f32(on_ground.as_ref(), 0.0);
+            gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
+            gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
+            gl.uniform_1_f32(slop.as_ref(), if pick.is_some() { circles::PICK_SLOP } else { 0.0 });
+        }
+        Features::set_uniforms(gl, &circle.features, camera.zoom, pixel_ratio, &sublayer.style, None);
+        // The second color is the stroke's, not the color at the end of the tile's zooms
+        circle.features.zoom_colors(gl, false);
+
+        let mut base = 0u32;
+
+        for tile in self.tiles.values() {
+            let first = base;
+
+            base = base.wrapping_add(tile.features.count as u32);
+
+            let Some(range) = ranges(tile).filter(|_| tile.shown.1) else {
+                continue;
+            };
+
+            circle.overlay.begin_batch(frame, tile.origin, &tile.drape);
+            // SAFETY: draw with objects owned by this layer and its tile
+            unsafe {
+                gl.uniform_1_u32(circle.pick_base.as_ref(), first);
+                tile.features.bind_textures(gl, false);
+                gl.bind_vertex_array(Some(tile.circle_vao));
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(tile.circle_buffer));
+                gl::draw_instances(gl, &circles::ATTRIBUTES, circles::STRIDE, 4, &[range]);
+            }
+        }
+        // SAFETY: state set back on the live context
+        unsafe { gl.bind_vertex_array(None) };
+    }
+
     /// Draws the blocks of sublayer `s` over every tile in view (depth tested and written); `pick`: the picking pass,
     /// with this layer number
     fn draw_blocks(&self, frame: &Frame, s: usize, style: &LayerStyle, pick: Option<u8>) {
@@ -710,6 +851,12 @@ impl Layer for VectorLayer {
                     drop(depth);
                 }
                 Kind::Extrusion => self.draw_raised(frame, s, &sublayer.style),
+                Kind::Circle => {
+                    let depth = DepthState::over_ground(gl, frame.relief.is_some());
+
+                    self.draw_circles(frame, s, sublayer, None);
+                    drop(depth);
+                }
             }
         }
 
@@ -775,6 +922,11 @@ impl Layer for VectorLayer {
                     let _depth = DepthState::solid(frame.gl);
 
                     self.draw_blocks(frame, s, &sublayer.style, Some(layer));
+                }
+                Kind::Circle => {
+                    let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+
+                    self.draw_circles(frame, s, sublayer, Some(layer));
                 }
             }
         }

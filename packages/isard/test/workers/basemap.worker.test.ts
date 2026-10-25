@@ -626,6 +626,42 @@ describe('vectors', () => {
     expect([...(child?.styles.slice(24, 26) ?? [])]).toEqual([15, 99]);
   });
 
+  test("a circle layer's points, each with its colors, radius and stroke width", async () => {
+    tiles.set('https://t/14/8301/5011.pbf', Uint8Array.from(layer('poi', 1, [[1024, 2048]])));
+
+    const key = await renderer([
+      {
+        id: 'dots',
+        type: 'circle',
+        source: 'planet',
+        'source-layer': 'poi',
+        paint: {
+          'circle-color': '#ff0000',
+          'circle-opacity': ['case', ['has', 'missing'], 1, 0.5],
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 4, 15, 8],
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#0000ff',
+        },
+      },
+    ]);
+    const answer = await ask({ type: 'vectors', key, z: 14, x: 8301, y: 5011 });
+    const tile = 'vectors' in answer ? answer.vectors : undefined;
+
+    // Its point in Mercator, its sublayer's points from 0 to 1
+    expect([...(tile?.circles?.points ?? [])]).toEqual([(8301 + 0.25) / 2 ** 14, (5011 + 0.5) / 2 ** 14]);
+    expect([...(tile?.circles?.feature ?? [])]).toEqual([0]);
+    expect([...(tile?.circles?.circleStart ?? [])]).toEqual([0, 1]);
+
+    const styles = [...(tile?.styles ?? [])];
+
+    // Its color with its opacity (of the feature), then its stroke's color
+    expect(styles.slice(0, 8)).toEqual([1, 0, 0, 0.5, 0, 0, 1, 1]);
+    // Its radius over the tile's zooms (13.5, then 15 to 20: the source's deepest level, stretched), its stroke width
+    expect(styles.slice(8, 12)).toEqual([13.5, 15, 17, 20]);
+    expect(styles.slice(12, 16)).toEqual([4, 8, 8, 8]);
+    expect(styles.slice(20, 24)).toEqual([2, 2, 2, 2]);
+  });
+
   test('filterZooms: a filter at each whole zoom a tile is drawn over, as MapLibre evaluates it', () => {
     const feature = { type: 3 as const, properties: { rank: 2 }, geometry: [] };
     const layer = (filter: Json): StyleLayer => ({ id: 'l', type: 'fill', filter });

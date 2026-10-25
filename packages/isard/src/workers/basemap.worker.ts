@@ -139,6 +139,9 @@ export interface TileVectors {
     fillStart: Uint32Array;
   };
   lines: { points: Float64Array; start: Uint32Array; feature: Uint32Array; lineStart: Uint32Array };
+  /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer (and
+   * the end) */
+  circles?: { points: Float64Array; feature: Uint32Array; circleStart: Uint32Array };
   /** The style of each styled feature, `FLOATS` (32) each, as the engine's line layers take it */
   styles: Float32Array;
   /** The tile's corners (west, north, east, south, Mercator): no wall of a building along its edges, where one cut
@@ -282,6 +285,9 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
         post({ id: data.id, vectors: mesh ? { ...out, mesh } : out }, [
           ...[fills.points, fills.ringStart, fills.polygonStart, fills.feature, fills.fillStart].map((a) => a.buffer),
           ...[lines.points, lines.start, lines.feature, lines.lineStart].map((a) => a.buffer),
+          ...(out.circles
+            ? [out.circles.points, out.circles.feature, out.circles.circleStart].map((a) => a.buffer)
+            : []),
           out.styles.buffer,
           out.sublayer.buffer,
           ...(mesh

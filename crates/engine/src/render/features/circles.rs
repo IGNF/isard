@@ -18,10 +18,13 @@ use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
 
-const VERTEX: &str = r"
+/// The vertex shader of a circle program (after the feature styles): also the vector tiles' circles
+pub(crate) const VERTEX: &str = r"
 // 1: lying on the ground; 0: facing the screen
 uniform float u_on_ground;
 uniform float u_slop;
+// Added to the picking ids: the features of the batches before (0 for a circle layer)
+uniform uint u_pick_base;
 layout(location = 0) in vec2 a_point;
 layout(location = 1) in uint a_feature;
 flat out vec4 v_fill;
@@ -62,10 +65,11 @@ void main() {
   gl_Position = c;
   v_offset = corner * extent;
   v_radii = vec2(radius, radius + stroke);
-  v_id = f + 1u;
+  v_id = u_pick_base + f + 1u;
 }";
 
-const FRAGMENT: &str = r"
+/// The fragment shader of a circle program: also the vector tiles' circles
+pub(crate) const FRAGMENT: &str = r"
 uniform float u_layer;
 uniform bool u_pick;
 flat in vec4 v_fill;
@@ -90,29 +94,31 @@ void main() {
   color = vec4(c.rgb, c.a * (1.0 - outside));
 }";
 
-const UNIFORMS: [&str; 4] = ["u_on_ground", "u_layer", "u_pick", "u_slop"];
+/// Uniforms of the pass, by name (besides `Overlay`'s)
+pub(crate) const UNIFORMS: [&str; 4] = ["u_on_ground", "u_layer", "u_pick", "u_slop"];
 
 /// Circles in relief are pulled towards the camera by this fraction of their distance
-const DEPTH_BIAS: f64 = 0.003;
+pub(crate) const DEPTH_BIAS: f64 = 0.003;
 /// Extra radius in the picking pass, device pixels
-const PICK_SLOP: f32 = 4.0;
+pub(crate) const PICK_SLOP: f32 = 4.0;
 /// Margin around the points when culling the layer, CSS pixels: the circles reach that far out of their centers
 const CULL_MARGIN: f64 = 128.0;
 /// Bytes per point: offset (2 × f32), feature
-const STRIDE: i32 = 12;
+pub(crate) const STRIDE: i32 = 12;
 /// The attributes of a point: offset, feature
-const ATTRIBUTES: [gl::Attribute; 2] = [(0, 2, true, 0), (1, 1, false, 8)];
+pub(crate) const ATTRIBUTES: [gl::Attribute; 2] = [(0, 2, true, 0), (1, 1, false, 8)];
 const _: () = assert!(STRIDE as usize == size_of::<Point>());
 /// Squares of the culling grid along the longer side of the layer
 const SQUARES_ACROSS: f64 = 32.0;
 /// Smallest square of the culling grid, Mercator (about 100 m at the equator)
 const MIN_SQUARE: f64 = 100.0 / 40_075_016.686;
 
+/// A point as uploaded: its offset from the origin (Mercator), its feature
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Point {
-    offset: [f32; 2],
-    feature: u32,
+pub(crate) struct Point {
+    pub(crate) offset: [f32; 2],
+    pub(crate) feature: u32,
 }
 
 /// Points sorted by square of their culling grid, offsets from the middle of their bounds
