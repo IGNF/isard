@@ -200,7 +200,7 @@ struct Occlusion {
     hidden: Vec<bool>,
     changed: bool,
     read: bool,
-    /// The labels the read in flight covers (`fade_key`): its answer goes to them in the labels set since
+    /// The labels the read in flight covers (`fade_key`): read again if they were set again meanwhile
     read_keys: Vec<[u64; 6]>,
 }
 
@@ -368,29 +368,22 @@ impl SymbolLayer {
         self.fade_table.replace(gl, fade_table);
 
         // The labels that were there already keep their opacity (labels come again as tiles load: no blinking), the
-        // others fade in
-        let before: std::collections::HashMap<_, [f32; 4]> = self
+        // others fade in; and those hidden by the solid scene stay so (shown again until the next read, they would
+        // blink)
+        let hidden = |i: usize| self.occlusion.hidden.get(i).copied().unwrap_or(false);
+        let before: std::collections::HashMap<_, ([f32; 4], bool)> = self
             .labels
             .iter()
             .zip(&self.fade)
-            .map(|(l, &f)| (fade_key(l), f))
+            .enumerate()
+            .map(|(i, (l, &f))| (fade_key(l), (f, hidden(i))))
             .collect();
-
-        // And stay hidden by the solid scene (the labels set again as tiles come: shown again until the next read, they
-        // would blink)
-        let hidden: std::collections::HashSet<_> = self
-            .labels
-            .iter()
-            .zip(&self.occlusion.hidden)
-            .filter(|&(_, &h)| h)
-            .map(|(l, _)| fade_key(l))
-            .collect();
-
-        self.occlusion.hidden = labels.iter().map(|l| hidden.contains(&fade_key(l))).collect();
-        self.fade = labels
+        let (fade, hidden) = labels
             .iter()
             .map(|l| before.get(&fade_key(l)).copied().unwrap_or_default())
-            .collect();
+            .unzip();
+
+        (self.fade, self.occlusion.hidden) = (fade, hidden);
         self.targets = vec![[false; 2]; n];
         self.fade_uploaded = false;
         // SAFETY: uploads into objects owned by this layer
@@ -473,17 +466,13 @@ impl SymbolLayer {
             return;
         };
 
-        if let Some(read) = visibility.poll(frame.gl) {
-            // The answer to the labels it covered, wherever they are in the labels set since
-            let seen: std::collections::HashMap<_, bool> = o.read_keys.iter().copied().zip(read).collect();
-            let hidden: Vec<bool> = self
-                .labels
-                .iter()
-                .zip(&o.hidden)
-                .map(|(l, &h)| seen.get(&fade_key(l)).copied().unwrap_or(h))
-                .collect();
-
-            if hidden != o.hidden {
+        if let Some(hidden) = visibility.poll(frame.gl) {
+            // Of the labels set since: read again
+            if o.read_keys.len() != self.labels.len()
+                || !o.read_keys.iter().zip(&self.labels).all(|(k, l)| *k == fade_key(l))
+            {
+                o.read = true;
+            } else if hidden != o.hidden {
                 o.hidden = hidden;
                 o.changed = true;
                 (self.redraw)();
