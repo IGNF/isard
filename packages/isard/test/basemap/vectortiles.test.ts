@@ -524,6 +524,13 @@ test("placePatterns: each fill's pattern, given by its name's index, placed in t
   expect([...styles.slice(32 + 12, 32 + 17)]).toEqual([0, 0, 0, 0, 0]);
   // Without a pattern: untouched (a line's second size, a circle's)
   expect(styles[64 + 16]).toBe(7);
+
+  // A line's or a building's pattern: its place in its second color, its pixel ratio at 27
+  const line = new Float32Array(32);
+
+  line[29] = 1;
+  placePatterns(line, ['dots'], icons, 'p/');
+  expect([...line.slice(4, 8), line[27], line[16]]).toEqual([dots?.x ?? -1, dots?.y ?? -1, 4, 2, 2, 0]);
   // No names: the styles as they are
   expect(placePatterns(new Float32Array(32).fill(3), [], icons, 'p/')[16]).toBe(3);
 });

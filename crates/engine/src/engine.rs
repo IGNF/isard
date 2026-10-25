@@ -138,6 +138,9 @@ pub struct Engine {
     label_grid: Option<geo::collision::Grid>,
     /// When the labels were last placed in full, their collisions worked out again (ms, `place_labels`)
     placed_at: f64,
+    /// The relief's ground depth of the frame, for the layers that need it (`Layer::wants_ground_depth`), and the frame
+    /// it was drawn for: drawn once, on demand
+    ground_depth: std::cell::RefCell<(crate::render::gl::DepthTarget, u64)>,
     /// What can be seen from a point, drawn over the frame
     viewshed: Option<viewshed::Viewshed>,
     /// The sun's shadows, if a sun is set (`setSun`)
@@ -243,6 +246,7 @@ impl Engine {
             surface_ground: None,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
+            ground_depth: std::cell::RefCell::default(),
         })
     }
 
@@ -493,6 +497,7 @@ impl Drop for Engine {
             terrain.delete(gl);
         }
         self.raster_pass.delete(gl);
+        self.ground_depth.borrow_mut().0.delete(gl);
         self.globe.delete(gl);
         self.sky.delete(gl);
         self.grid.delete(gl);

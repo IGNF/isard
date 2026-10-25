@@ -51,6 +51,21 @@ flat out vec2 v_place;
 flat out vec2 v_heights;
 out float v_along;
 
+#ifdef PATTERNS
+// The vector tiles' blocks: a feature's pattern (`fill-extrusion-pattern`) from the icon atlas, its place there in its
+// second color, its image pixels per CSS pixel in its zoom range's fourth number (0: none; its color then gives its
+// opacity alone)
+uniform vec2 u_atlas_size;
+uniform float u_pattern_zoom;
+// The batch's origin in CSS pixels of the world at the whole zoom under the camera's and at the next (modulo 65536)
+uniform vec4 u_pattern_origin;
+flat out vec4 v_pattern;
+flat out float v_pattern_ratio;
+// Where the pixel lies, in CSS pixels of the world at the two zooms: on the ground (the roofs), along the wall and up it
+out vec4 v_pattern_at;
+out vec4 v_wall_at;
+#endif
+
 float node(float i) {
   uint k = uint(i);
   float t = texelFetch(u_network, table_texel(k), 0).r;
@@ -72,6 +87,11 @@ void main() {
   // Through the ramp by its value, else its color (following the zoom for the vector tiles' blocks)
   v_color = ramp_color(u_ramp_range.z > 0.5 ? style_texel(f, 0u) : feature_color(f, 0u), value);
   v_color.a *= layer_opacity();
+#ifdef PATTERNS
+  v_pattern_ratio = u_atlas_size.x > 0.0 ? style_texel(f, 5u).w : 0.0;
+  v_pattern = style_texel(f, STYLE_TEXELS - 1u);
+  if (v_pattern_ratio > 0.0) v_color = vec4(1.0, 1.0, 1.0, style_texel(f, 0u).a * layer_opacity());
+#endif
   if (!feature_visible(f) || height <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 merc = u_origin + a_offset;
   // The foot on the ground under it, the roof over the ground at the centroid
@@ -83,7 +103,15 @@ void main() {
   v_place = mod(floor((u_origin + a_centroid) * 1048576.0), 4096.0);
   v_heights = vec2(base, height);
   // Mercator to metres at its latitude
-  v_along = a_along * u_body.x * cos(atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y))));
+  float metres = u_body.x * cos(atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y))));
+  v_along = a_along * metres;
+#ifdef PATTERNS
+  float world = 512.0 * exp2(u_pattern_zoom);
+  v_pattern_at = vec4(a_offset * world, a_offset * world * 2.0) + u_pattern_origin;
+  // Up the wall from its foot, in the same pixels as along it
+  vec2 wall = vec2(a_along, a_level * (height - base) / metres) * world;
+  v_wall_at = vec4(wall, wall * 2.0);
+#endif
 }";
 
 /// The fragment shader of the lit windows at night, drawn added over the blocks once the night has darkened the
@@ -138,15 +166,27 @@ flat in uint v_id;
 in float v_shade;
 in float v_level;
 out vec4 color;
+#ifdef PATTERNS
+in vec4 v_pattern_at;
+in vec4 v_wall_at;
+#endif
 
 void main() {
   if (u_pick) {
     color = pick_color(v_id, u_layer);
     return;
   }
+  vec4 c = v_color;
+#ifdef PATTERNS
+  // Its pattern on the roofs (at level 1 all over) as on the ground, on the walls along them and up
+  if (v_pattern_ratio > 0.0) {
+    vec4 p = pattern_faded(fwidth(v_level) <= 0.0 ? v_pattern_at : v_wall_at);
+    c = vec4(p.rgb, p.a * v_color.a);
+  }
+#endif
   // Darker towards the foot of the walls (the roofs, at level 1, are not)
   float gradient = mix(0.82, 1.0, clamp(v_level, 0.0, 1.0));
-  color = vec4(v_color.rgb * v_shade * gradient, v_color.a);
+  color = vec4(c.rgb * v_shade * gradient, c.a);
 }";
 
 /// Uniforms of an extrusion program, by name (besides the anchor, the projection, the drape and the feature styles)
@@ -166,6 +206,8 @@ pub(crate) const MAX_HEIGHT: f64 = 1000.0;
 /// Texture units of the anchors and the network values
 pub(crate) const ANCHORS_UNIT: u32 = unit::OWN[0];
 pub(crate) const NETWORK_UNIT: u32 = unit::OWN[1];
+/// Texture unit of the vector tiles' patterns (the icon atlas)
+pub(crate) const ATLAS_UNIT: u32 = unit::OWN[2];
 
 struct Batch {
     features: Features,
@@ -250,6 +292,9 @@ pub(crate) struct BlockProgram {
     pub(crate) uniforms: [Option<glow::UniformLocation>; 7],
     /// The windows': how dark the night is
     pub(crate) night: Option<glow::UniformLocation>,
+    /// The vector tiles' patterns (`PATTERNS`): the atlas's size, the whole zoom, the batch's origin, the fraction of
+    /// the zoom (none in the other programs)
+    pub(crate) patterns: [Option<glow::UniformLocation>; 4],
     pub(crate) anchor: Anchor,
     pub(crate) projection: Projection,
     pub(crate) drape: DrapeUniforms,
@@ -274,12 +319,19 @@ impl BlockProgram {
             ],
         );
 
-        let [night] = gl::uniforms(gl, program, ["u_night"]);
+        let [night, atlas] = gl::uniforms(gl, program, ["u_night", "u_atlas"]);
+
+        gl::sampler_units(gl, program, &[(atlas.as_ref(), ATLAS_UNIT)]);
 
         Ok(Self {
             program,
             uniforms,
             night,
+            patterns: gl::uniforms(
+                gl,
+                program,
+                ["u_atlas_size", "u_pattern_zoom", "u_pattern_origin", "u_zoom_fraction"],
+            ),
             anchor: Anchor::new(gl, program),
             projection: Projection::new(gl, program),
             drape: DrapeUniforms::new(gl, program),

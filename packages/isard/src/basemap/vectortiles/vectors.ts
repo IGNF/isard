@@ -61,9 +61,10 @@ const miterLimit = (value: Json | undefined, zoom: number): number => {
   return Number.isFinite(v) ? v : 2;
 };
 
-/** A tile's styles with their fills' patterns placed: each feature's pattern, as its index past one into `names` (float
- * 28, which the engine does not keep), replaced by its image's place in the icon atlas (texels, float 12) and pixel ratio (float 16), none if the
- * atlas has no such image; the atlas uploaded */
+/** A tile's styles with their patterns placed: each feature's pattern, as its index past one into `names` (float 28
+ * for a fill, 29 for a line or a building: floats the engine does not keep), replaced by its image's place in the icon
+ * atlas (texels) and pixel ratio, at 12 and 16 for a fill, 4 and 27 for a line or a building; none if the atlas has no
+ * such image; the atlas uploaded */
 export const placePatterns = (
   styles: Float32Array,
   names: readonly string[] | undefined,
@@ -73,18 +74,29 @@ export const placePatterns = (
   if (!names?.length) return styles;
   // Thousands of features a tile: a loop
   for (let f = 0; f + FLOATS <= styles.length; f += FLOATS) {
-    const index = styles[f + 28] ?? 0;
+    const fill = styles[f + 28] ?? 0;
+    const line = styles[f + 29] ?? 0;
+    const index = fill > 0 ? fill : line;
 
     if (index <= 0) continue;
 
     const icon = icons.get(prefix + (names[index - 1] ?? ''));
+    const place = icon ? [icon.x, icon.y, icon.width, icon.height] : [0, 0, 0, 0];
+    const ratio = icon?.pixelRatio ?? 0;
 
-    styles.set(icon ? [icon.x, icon.y, icon.width, icon.height, icon.pixelRatio] : [0, 0, 0, 0, 0], f + 12);
+    if (fill > 0) styles.set([...place, ratio], f + 12);
+    else {
+      styles.set(place, f + 4);
+      styles[f + 27] = ratio;
+    }
   }
   icons.flush();
 
   return styles;
 };
+
+/** The paint properties of the patterns `vectors()` draws, whose images come from the style's sprite */
+const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-extrusion-pattern'];
 
 /** A `fill-translate` or `line-translate` at the camera's zoom (CSS pixels; none if it is not two numbers) */
 export const translation = (value: Json | undefined, zoom: number): [number, number] => {
@@ -120,9 +132,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for before the first tiles */
   const sprites = context.ready
     .then(({ style }) =>
-      style.layers.some(
-        (l) => layers(l) && (l.paint?.['fill-pattern'] ?? l.paint?.['background-pattern']) !== undefined,
-      )
+      style.layers.some((l) => layers(l) && PATTERNS.some((k) => l.paint?.[k] !== undefined))
         ? context.addSprites()
         : undefined,
     )
@@ -147,6 +157,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       miterLimit: miterLimit(l.layout?.['line-miter-limit'], zoom),
       translate: translation(l.paint?.[`${l.type}-translate`], zoom),
       translateAnchor: l.paint?.[`${l.type}-translate-anchor`] === 'viewport' ? 'viewport' : 'map',
+      patterned: l.paint?.['fill-pattern'] !== undefined || l.paint?.['background-pattern'] !== undefined,
       lit: l.type === 'line' && streets(l),
       dash: l.type === 'line' ? dashes(l.paint?.['line-dasharray'], zoom) : [0, 0, 0, 0],
     }));
