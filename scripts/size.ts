@@ -38,8 +38,9 @@ const BUDGETS = {
   // fills' over the relief (the ground's depth on demand), about 1.2 KB; 294 until the buildings' roofs (hipped,
   // gabled, pyramidal, mansard: the planes rising from their edges, fitted into their height, built over a building's
   // whole outline then cut to the tile), about 5.5 KB; 300 until the sun's light colored by its altitude and the
-  // shadows softer far away, about 0.5 KB
-  'isard_core_bg.wasm': 301,
+  // shadows softer far away, about 0.5 KB; 301 until the roofs over concave outlines (cut into convex parts at their
+  // inward corners), about 2.7 KB
+  'isard_core_bg.wasm': 304,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -58,16 +59,17 @@ const BUDGETS = {
   // streets darker than the roofs (the sky they see, from the sun's map drawn from above), about 0.2 KB; 462 until the
   // vector tiles' circles and fill patterns, about 2.5 KB; 465 until the lines' blur and the translations, about 0.6 KB;
   // 466 until the lines' and buildings' patterns and the fills' over the relief, about 1.4 KB; 468 until the buildings'
-  // roofs, about 6 KB; 475 until the sun's light colored by its altitude and the shadows softer far away, about 0.5 KB
-  'isard_bg.wasm': 476,
+  // roofs, about 6 KB; 475 until the sun's light colored by its altitude and the shadows softer far away, about 0.5 KB;
+  // 476 until the roofs over concave outlines, about 2.7 KB
+  'isard_bg.wasm': 479,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36 until the buildings extruded there too (earcut's roofs, the walls), about 2.5 KB; 37 until the bends of the
   // lines' pieces (the directions around them, for their joins and offset), about 0.6 KB; 38 until the buildings' roofs,
-  // about 5.7 KB
-  'isard_tess_bg.wasm': 44,
+  // about 5.7 KB; 44 until the roofs over concave outlines, about 2.7 KB
+  'isard_tess_bg.wasm': 47,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59 until the wind of a city's streets (the buildings laid on a grid, the potential flow round them), about 7 KB;
