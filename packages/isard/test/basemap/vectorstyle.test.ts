@@ -8,9 +8,18 @@ import {
   type Json,
   labelFont,
   text,
+  usesZoom,
   zoomOnly,
   zoomStops,
 } from '../../src/basemap/vectorstyle.ts';
+
+test('usesZoom: whether an expression reads the zoom, however deep', () => {
+  expect(usesZoom(['>=', ['zoom'], 14])).toBe(true);
+  expect(usesZoom(['all', ['==', ['get', 'class'], 'river'], ['<', ['zoom'], 10]])).toBe(true);
+  expect(usesZoom(['==', ['get', 'class'], 'river'])).toBe(false);
+  expect(usesZoom(['==', 'class', 'river'])).toBe(false);
+  expect(usesZoom(undefined)).toBe(false);
+});
 
 const ctx: Context = {
   zoom: 12,

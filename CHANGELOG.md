@@ -1,6 +1,6 @@
 # Changelog
 
-Every notable change of `isard` (published as `@ign-junn/isard` up to 0.1.1). The format follows [Keep a Changelog](https://keepachangelog.com), the
+Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
 ## [Unreleased]
@@ -29,6 +29,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `vectors()`: a filter reading the zoom holds as MapLibre evaluates it, at the whole zoom under the camera's, not at
+  the level of the tile drawn (drawn from half a level under it, a tile of level 15 showed `['>=', ['zoom'], 15]`
+  from 14.5): each feature styled with the zooms its filter holds over, which the engine checks at the camera's zoom.
 - At night, the ground is darker where the buildings around hide the sky: the streets and courtyards read under the
   roofs, which kept the same blue (the sun's map drawn from straight above, its heights giving each pixel's share of
   the sky within 25 metres). Two depth passes more a frame at night, as by day with shadows.

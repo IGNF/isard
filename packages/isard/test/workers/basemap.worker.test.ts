@@ -1,7 +1,7 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
-import type { StyleLayer } from '../../src/basemap/vectorstyle.ts';
-import { clipLine, clipRing } from '../../src/workers/basemap/geometry.ts';
+import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
+import { clipLine, clipRing, filterZooms } from '../../src/workers/basemap/geometry.ts';
 import { lineAnchors, lineBetween } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
@@ -592,7 +592,7 @@ describe('vectors', () => {
     tiles.set('https://t/14/8300/5010.pbf', Uint8Array.from([...polygonLayer('landuse', [quarter], 0)]));
 
     const key = await renderer([
-      // Drawn from zoom 15 only: in the tiles of level 15, not 14
+      // Drawn from zoom 15 only: hidden under it, whatever the tile
       { id: 'near', type: 'fill', source: 'planet', 'source-layer': 'landuse', filter: ['>=', ['zoom'], 15] },
     ]);
     const vectorsOf = async (z: number, x: number, y: number, deepest?: number) => {
@@ -607,7 +607,9 @@ describe('vectors', () => {
     // The south-east child: none of it
     const away = await vectorsOf(15, 16601, 10021, 18);
 
-    expect(polygonsOf(source)).toBe(0);
+    // The source's own tile, its deepest (stretched past it): kept, shown from zoom 15
+    expect(polygonsOf(source)).toBe(1);
+    expect([...(source?.styles.slice(24, 26) ?? [])]).toEqual([15, 99]);
     expect(polygonsOf(child)).toBe(1);
     expect(polygonsOf(away)).toBe(0);
     const xs = [...(child?.fills.points ?? [])].filter((_, i) => i % 2 === 0);
@@ -619,6 +621,27 @@ describe('vectors', () => {
       14.5, 14.833, 15.167, 15.5,
     ]);
     expect([...((await vectorsOf(18, 132800, 80160, 18))?.styles.slice(8, 12) ?? [])]).toEqual([17.5, 19, 21, 24]);
+    // Shown from zoom 15, as MapLibre's whole zooms: hidden while the camera is under 15 (a tile of level 15 drawn from
+    // 14.5)
+    expect([...(child?.styles.slice(24, 26) ?? [])]).toEqual([15, 99]);
+  });
+
+  test('filterZooms: a filter at each whole zoom a tile is drawn over, as MapLibre evaluates it', () => {
+    const feature = { type: 3 as const, properties: { rank: 2 }, geometry: [] };
+    const layer = (filter: Json): StyleLayer => ({ id: 'l', type: 'fill', filter });
+
+    // Not reading the zoom: evaluated once, at every zoom or none
+    expect(filterZooms(layer(['==', ['get', 'rank'], 2]), feature, 14, 14)).toEqual([0, 0]);
+    expect(filterZooms(layer(['==', ['get', 'rank'], 3]), feature, 14, 14)).toBeUndefined();
+    // A tile of level 14 is drawn from 13.5 to 14.5: the filter at 13 and at 14
+    expect(filterZooms(layer(['>=', ['zoom'], 14]), feature, 14, 14)).toEqual([14, 99]);
+    expect(filterZooms(layer(['<', ['zoom'], 14]), feature, 14, 14)).toEqual([0, 14]);
+    expect(filterZooms(layer(['>=', ['zoom'], 15]), feature, 14, 14)).toBeUndefined();
+    expect(filterZooms(layer(['all', ['>=', ['zoom'], 13], ['==', ['get', 'rank'], 2]]), feature, 14, 14)).toEqual([
+      0, 99,
+    ]);
+    // The deepest level, stretched past it: every whole zoom up to the last
+    expect(filterZooms(layer(['<=', ['zoom'], 17]), feature, 16, 24)).toEqual([0, 18]);
   });
 
   test("a fill's outline as a line of its sublayer, one pixel wide; its color at both ends of the tile's zooms", async () => {

@@ -645,6 +645,9 @@ export const filter = (f: Json | undefined, ctx: Context): boolean => {
   return compile(f)(ctx);
 };
 
+/** Whether an expression reads the zoom (a filter that does holds at some zooms only) */
+export const usesZoom = (e: Json | undefined): boolean => Array.isArray(e) && (e[0] === 'zoom' || e.some(usesZoom));
+
 /** The operators that read the feature */
 const FEATURE_OPERATORS: ReadonlySet<unknown> = new Set(['get', 'has', '!has', 'geometry-type', 'properties', 'id']);
 

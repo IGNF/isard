@@ -128,9 +128,10 @@ const _: () = assert!(TILE_PIECE_STRIDE as usize == size_of::<TilePiece>());
 const STREET_LIGHT: [f32; 3] = [1.0, 0.72, 0.38];
 const STREET_GLOW_PX: f64 = 10.0;
 
-/// The features' styles of every tile: a color, a line's width or a block's height and base height, then the color
-/// at the last zoom of the tile's range (the colors follow the camera's zoom)
-const LAYOUT: Layout = Layout::CIRCLE;
+/// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the zoom
+/// range it shows over (its filter evaluated at each zoom), then the color at the last zoom of the tile's range (the
+/// colors follow the camera's zoom)
+const LAYOUT: Layout = Layout::VECTOR;
 
 /// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), the three programs
 /// they share

@@ -32,7 +32,8 @@ use lines::LineLayer;
 use wasm_bindgen::prelude::*;
 
 /// Texels per feature in the style given to `Features::set_style`: color, second color, size 0 (zooms, values), size
-/// 1 (zooms, values), two unused
+/// 1 (zooms, values), the zoom range it shows over (a vector tile's feature: from x included to y excluded; none if y
+/// is not over x), one unused
 pub const TEXELS: usize = 8;
 /// Floats per feature in the style given to `Features::set_style`
 pub const FLOATS: usize = TEXELS * 4;
@@ -40,10 +41,11 @@ pub const FLOATS: usize = TEXELS * 4;
 pub const NO_VALUE: f32 = 1e29;
 
 /// The texels of the style a layer keeps per feature, in this order (the texel of the given style each one is): color,
-/// size 0 zooms and values, size 1 zooms and values, second color. A layer keeps the first ones it needs
-const ORDER: [usize; 6] = [0, 2, 3, 4, 5, 1];
+/// size 0 zooms and values, size 1 zooms and values. A layer keeps the first ones it needs, then its zoom range and its
+/// second color if it has them (`Layout::texel_order`)
+const ORDER: [usize; 5] = [0, 2, 3, 4, 5];
 
-/// How many texels of the style a layer keeps per feature (the first of `ORDER`)
+/// How many texels of the style a layer keeps per feature (see `ORDER`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Layout(usize);
 
@@ -56,6 +58,9 @@ impl Layout {
     pub const EXTRUSION: Self = Self(5);
     /// A circle's colors, radius and stroke width
     pub const CIRCLE: Self = Self(6);
+    /// A vector tile's feature: a circle's texels (a line's offset or a block's base height its second size) and the
+    /// zoom range it shows over, before its second color
+    pub const VECTOR: Self = Self(7);
 
     /// Texels per feature
     #[must_use]
@@ -71,12 +76,24 @@ impl Layout {
         format!("const uint STYLE_TEXELS = {}u;\n{FEATURES}", self.0)
     }
 
+    /// The texels of the given style this layout keeps, in order: the first of `ORDER`, then the zoom range (texel 6)
+    /// and the second color (texel 1, always the last) for the layouts that have them
+    fn texel_order(self) -> impl Iterator<Item = usize> {
+        let own = self.0.min(ORDER.len());
+
+        ORDER[..own]
+            .iter()
+            .copied()
+            .chain((self.0 >= 7).then_some(6))
+            .chain((self.0 >= 6).then_some(1))
+    }
+
     /// A style as given (`FLOATS` per feature) in this layout
     fn pack(self, style: &[f32]) -> Vec<f32> {
         let mut packed = Vec::with_capacity(style.len() / FLOATS * self.0 * 4);
 
         for s in style.as_chunks::<FLOATS>().0 {
-            for &k in &ORDER[..self.0] {
+            for k in self.texel_order() {
                 packed.extend_from_slice(&s[k * 4..k * 4 + 4]);
             }
         }
@@ -114,7 +131,15 @@ float stops(vec4 z, vec4 v) {
   return v.w;
 }
 
-bool feature_visible(uint f) { return texelFetch(u_mask, table_texel(f), 0).r > 0.5; }
+bool feature_visible(uint f) {
+  if (texelFetch(u_mask, table_texel(f), 0).r <= 0.5) return false;
+  // A vector tile's feature: its zoom range (its filter at each zoom), none if empty
+  if (STYLE_TEXELS == 7u) {
+    vec4 range = style_texel(f, 5u);
+    if (range.y > range.x && (u_zoom < range.x || u_zoom >= range.y)) return false;
+  }
+  return true;
+}
 
 // The color of value `v` through the layer's ramp, with the alpha of `c`; `c` without a ramp or a value
 vec4 ramp_color(vec4 c, float v) {
@@ -686,6 +711,11 @@ mod tests {
             &[16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0]
         );
         assert!(Layout::LINE.glsl().starts_with("const uint STYLE_TEXELS = 3u;"));
+        // A vector tile's feature: a circle's, its zoom range before its second color
+        let vector = Layout::VECTOR.pack(&style);
+
+        assert_eq!(vector.len(), 2 * 7 * 4);
+        assert_eq!(&vector[20..28], &[24.0, 25.0, 26.0, 27.0, 4.0, 5.0, 6.0, 7.0]);
     }
 
     #[test]
