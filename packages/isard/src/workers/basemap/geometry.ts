@@ -9,6 +9,7 @@ import {
   filter,
   isFeatureDependent,
   type StyleLayer,
+  usesZoom,
   vectorKind,
 } from '../../basemap/vectorstyle.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
@@ -82,8 +83,41 @@ export const polygons = async (r: Renderer, z: number, x: number, y: number, id:
   } satisfies TilePolygons;
 };
 
-/** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12 */
+/** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12, its
+ * zoom range at 24 */
 const STYLE_FLOATS = 32;
+
+/** The last zoom a tile of the deepest level is drawn at (stretched past it) */
+const LAST_ZOOM = 24;
+
+/**
+ * The zooms a feature shows over by its layer's filter, as MapLibre evaluates a filter (at the whole zoom under the
+ * camera's): its filter at each whole zoom of the range a tile of level `z` is drawn over (`z - 1` to `last`), from
+ * the first where it holds to past the last (open at the ends of the range, `[0, 0]` for a filter that does not read
+ * the zoom); undefined if it holds at none
+ */
+export const filterZooms = (
+  layer: StyleLayer,
+  feature: TileFeature,
+  z: number,
+  last: number,
+): [number, number] | undefined => {
+  if (!usesZoom(layer.filter)) return filter(layer.filter, context(feature, z)) ? [0, 0] : undefined;
+
+  let from: number | undefined;
+  let to = 0;
+
+  for (let k = z - 1; k <= last; k += 1) {
+    if (filter(layer.filter, context(feature, k))) {
+      from ??= k;
+      to = k + 1;
+    } else if (from !== undefined) {
+      break;
+    }
+  }
+
+  return from === undefined ? undefined : [from <= z - 1 ? 0 : from, to > last ? 99 : to];
+};
 
 /**
  * A ring cut to the square [0, `extent`] (Sutherland–Hodgman), its points interleaved, unclosed: a polygon lying
@@ -232,6 +266,8 @@ export const vectors = async (
 
   const n = 2 ** z;
   const zooms = styleZooms(z, Math.max(deepest, r.maxzoom));
+  // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
+  const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
   const fills: Record<'points' | 'ringStart' | 'polygonStart' | 'feature', number[]> = {
     points: [],
     ringStart: [],
@@ -253,6 +289,7 @@ export const vectors = async (
     layer: StyleLayer,
     ctx: Context,
     props: Record<string, Value>,
+    shown: [number, number],
     outline = false,
   ): number => {
     const at = (key: string, fallback: unknown, zoom: number) => value(layer, 'paint', key, { ...ctx, zoom }, fallback);
@@ -276,6 +313,7 @@ export const vectors = async (
     const colorEnd = zooms[3] - zooms[0] > 1.5 ? zooms[1] : zooms[3];
 
     out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
+    out.splice(24, 2, ...shown);
     zooms.forEach((zoom, k) => {
       out[8 + k] = zoom;
       // A fill's outline: one pixel wide, as MapLibre draws it
@@ -342,7 +380,7 @@ export const vectors = async (
 
     if (!kind) return;
     if (layer.type === 'background') {
-      const f = styled(s, layer, { zoom: z, properties: {}, type: 'Unknown' }, empty);
+      const f = styled(s, layer, { zoom: z, properties: {}, type: 'Unknown' }, empty, [0, 0]);
 
       if (stylesOnly) return;
       fills.polygonStart.push(fills.ringStart.length);
@@ -359,16 +397,17 @@ export const vectors = async (
       if (kind === 'line' ? feature.type === 1 : feature.type !== 3) return;
 
       const ctx = context(feature, z);
+      const shown = filterZooms(layer, feature, z, last);
 
-      if (!filter(layer.filter, ctx)) return;
+      if (!shown) return;
 
       // In the units of the tile asked for (the same as the source's but past its deepest level)
       const geometry = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
 
       if (!geometry) return;
 
-      const f = styled(s, layer, ctx, feature.properties);
-      const o = outlined ? styled(s, layer, ctx, feature.properties, true) : -1;
+      const f = styled(s, layer, ctx, feature.properties, shown);
+      const o = outlined ? styled(s, layer, ctx, feature.properties, shown, true) : -1;
 
       if (stylesOnly) return;
       if (kind === 'line') {

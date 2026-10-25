@@ -12,7 +12,7 @@ import { TileRequests } from './requests.ts';
 import { nearPriority, parseTileKey, type TileTriple, tileKey, tileTriples } from './tiles.ts';
 
 /** The deepest level `vectors()` cuts its tiles at: past the source's deepest level, its tiles cut again into deeper
- * ones (overzoom, as MapLibre does) down to level 18, their filters and styles those of their level, smaller tiles
+ * ones (overzoom, as MapLibre does) down to level 18, their styles those of their level, smaller tiles
  * drawn in a closer view; past it, the tiles of that level stretched */
 const OVERZOOM_LEVEL = 18;
 
