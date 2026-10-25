@@ -25,9 +25,13 @@ pub(super) struct Visibility {
     /// The target and its rows, made at the first read and again when more labels need more rows (the pack buffer
     /// with it)
     target: Option<(glow::Texture, i32)>,
-    /// The read in flight: its fence and how many labels it covers
-    pending: Option<(glow::Fence, usize)>,
+    /// The read in flight: its fence, how many labels it covers and the frames it has waited
+    pending: Option<(glow::Fence, usize, u32)>,
 }
+
+/// Frames a read waits for its fence before it is taken all the same (a GPU that never signals it would keep the map
+/// drawing)
+const PATIENCE: u32 = 8;
 
 impl Visibility {
     /// The pass, its target made at its first read; `labels_unit`: the unit of the labels' table
@@ -131,7 +135,7 @@ impl Visibility {
             self.pending = gl
                 .fence_sync(glow::SYNC_GPU_COMMANDS_COMPLETE, 0)
                 .ok()
-                .map(|fence| (fence, count));
+                .map(|fence| (fence, count, 0));
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(
                 0,
@@ -150,11 +154,13 @@ impl Visibility {
 
     /// The labels hidden, once the GPU is past the read in flight (none before)
     pub(super) fn poll(&mut self, gl: &glow::Context) -> Option<Vec<bool>> {
-        let (fence, count) = self.pending?;
+        let (fence, count, waited) = self.pending?;
 
-        // SAFETY: a fence and a buffer owned by the pass, read once the GPU is done with them
+        // SAFETY: a fence and a buffer owned by the pass, read once the GPU is done with them (or past its patience)
         unsafe {
-            if gl.get_sync_parameter_i32(fence, glow::SYNC_STATUS) != glow::SIGNALED as i32 {
+            if waited < PATIENCE && gl.get_sync_parameter_i32(fence, glow::SYNC_STATUS) != glow::SIGNALED as i32 {
+                self.pending = Some((fence, count, waited + 1));
+
                 return None;
             }
             gl.delete_sync(fence);
@@ -173,7 +179,7 @@ impl Visibility {
     pub(super) fn delete(&mut self, gl: &glow::Context) {
         // SAFETY: objects owned by the pass, not used afterwards
         unsafe {
-            if let Some((fence, _)) = self.pending.take() {
+            if let Some((fence, ..)) = self.pending.take() {
                 gl.delete_sync(fence);
             }
             if let Some((texture, _)) = self.target.take() {

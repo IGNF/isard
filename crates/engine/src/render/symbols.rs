@@ -550,8 +550,17 @@ impl Layer for SymbolLayer {
             None => (false, false),
         };
 
-        // Labels found hidden or shown again by the solid scene: placed anew at the next full placement
-        if (!same && !follow) || (full && std::mem::take(&mut self.occlusion.changed)) {
+        // Labels found hidden or shown again by the solid scene: placed anew at the next full placement, without reading
+        // their visibility again (it would be the same: no placement after placement)
+        if full && std::mem::take(&mut self.occlusion.changed) {
+            let reading = self.occlusion.read;
+
+            self.place_anew(frame, grid, key);
+            self.occlusion.read = reading;
+
+            return false;
+        }
+        if !same && !follow {
             return self.place_anew(frame, grid, key);
         }
         for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
