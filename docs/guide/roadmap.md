@@ -43,7 +43,7 @@ geometry from the tiles:
 
 - trees of several kinds (broadleaved, conifers, by the forest's type), placed at the trees of a source that has
   them (the trees of a city's open data), simplified far away instead of thinned;
-- the buildings' facades, and roofs over the concave outlines (flat today) and on `extrusions()`;
+- the buildings' facades, and roofs on `extrusions()`;
 - landmarks and street furniture as models at their positions;
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`

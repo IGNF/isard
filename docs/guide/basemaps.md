@@ -83,8 +83,10 @@ relief, in the style's order, each style layer over its zoom range; the style's 
 buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. Their roofs
 (`roofs`) are flat by default, or as their data says (`roof:shape`: hipped, gabled, pyramidal, mansard; `roof:height`)
 when the tiles have it; with `roofs: 'generated'`, a building with no roof data takes one from its outline (hipped, or
-gabled if it is long, under 450 m²; a mansard under 3000 m²; flat past that, and for a concave outline or one with a
-courtyard), the roof fitted into its height (at most half of it) and built over its whole outline across the tiles.
+gabled if it is long, under 450 m²; a mansard under 3000 m²; flat past that, and for an outline with a courtyard).
+A concave outline (an L, a T) is roofed in wings, cut where they meet, their eaves level and each wing's ridge closed by
+a gable against the next; one too ragged (more than six wings) stays flat. The roof is fitted into the building's
+height (at most half of it) and built over its whole outline across the tiles.
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
