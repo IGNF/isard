@@ -84,7 +84,7 @@ export const polygons = async (r: Renderer, z: number, x: number, y: number, id:
 };
 
 /** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12, its
- * zoom range at 24; a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel ratio), as the page
+ * zoom range at 24 (a line's blur at 26); a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel ratio), as the page
  * resolves it from its index at 28 (a float the engine does not keep) */
 const STYLE_FLOATS = 32;
 
@@ -373,6 +373,9 @@ export const vectors = async (
         return;
       }
       if (layer.type !== 'line') return;
+
+      // Its blur in the middle of the tile's zooms (CSS pixels), the zoom range's third number
+      if (k === 0) out[26] = Math.max(0, Number(at('line-blur', 0, (zooms[0] + colorEnd) / 2)) || 0);
 
       const width = Number(at('line-width', 1, zoom));
       const gap = Number(at('line-gap-width', 0, zoom));

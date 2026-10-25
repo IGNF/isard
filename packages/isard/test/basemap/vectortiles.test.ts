@@ -1,7 +1,7 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import type { Style } from '../../src/basemap/vectorstyle.ts';
-import { placePatterns } from '../../src/basemap/vectortiles/vectors.ts';
+import { placePatterns, translation } from '../../src/basemap/vectortiles/vectors.ts';
 import { dashes, VectorTiles } from '../../src/basemap/vectortiles.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/basemap/workerpool.ts';
 import { Icons } from '../../src/layers/icons.ts';
@@ -270,6 +270,10 @@ describe('vectors', () => {
     expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][8] as Float32Array) ?? [])]).toEqual([
       1, 2, 1, 2,
     ]);
+    // No translation: none, turning with the map (x, y, then 0 map or 1 viewport)
+    expect([...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][9] as Float32Array) ?? [])]).toEqual([
+      0, 0, 0, 0, 0, 0,
+    ]);
     expect(asked().map((m) => [m.z, m.x, m.y])).toEqual([
       [2, 1, 1],
       [2, 2, 1],
@@ -522,4 +526,13 @@ test("placePatterns: each fill's pattern, given by its name's index, placed in t
   expect(styles[64 + 16]).toBe(7);
   // No names: the styles as they are
   expect(placePatterns(new Float32Array(32).fill(3), [], icons, 'p/')[16]).toBe(3);
+});
+
+test('translation: a fill-translate or line-translate at the camera zoom, none if it is not two numbers', () => {
+  expect(translation([3, -2], 10)).toEqual([3, -2]);
+  expect(
+    translation(['interpolate', ['linear'], ['zoom'], 10, ['literal', [0, 0]], 12, ['literal', [4, 2]]], 11),
+  ).toEqual([2, 1]);
+  expect(translation(undefined, 10)).toEqual([0, 0]);
+  expect(translation(['a', 'b'], 10)).toEqual([0, 0]);
 });

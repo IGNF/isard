@@ -30,7 +30,8 @@ impl Engine {
     /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
     /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round), whether its
     /// lines glow at night (streets; 0 or 1), the joins of its lines (two numbers: 0 round, 1 miter, 2 bevel, then the
-    /// miter limit in line widths; missing: round)
+    /// miter limit in line widths; missing: round), the translation of its fills or lines (three numbers: x and y in CSS
+    /// pixels, x right and y down, then 0 if it turns with the map, 1 if it stays on the screen; missing: none)
     #[wasm_bindgen(js_name = setVectorSublayers)]
     #[expect(
         clippy::too_many_arguments,
@@ -47,6 +48,7 @@ impl Engine {
         caps: &[u8],
         lit: &[u8],
         joins: &[f32],
+        translates: &[f32],
     ) {
         let sublayers = kinds
             .iter()
@@ -90,6 +92,14 @@ impl Engine {
                         .filter(|l| l.is_finite())
                         .unwrap_or(2.0)
                         .max(1.0),
+                    translate: [0, 1].map(|k| {
+                        translates
+                            .get(i * 3 + k)
+                            .copied()
+                            .filter(|t| t.is_finite())
+                            .unwrap_or(0.0)
+                    }),
+                    translate_viewport: translates.get(i * 3 + 2).is_some_and(|&a| a > 0.5),
                     lit: lit.get(i).is_some_and(|&l| l != 0),
                     style: LayerStyle {
                         min_zoom: zoom(0, 0.0),

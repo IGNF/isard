@@ -52,6 +52,10 @@ layout(location = 3) in vec2 a_bends;
 uniform int u_join;
 // A miter longer than this many line widths is bevelled
 uniform float u_miter_limit;
+// How far the line moves on screen (`line-translate`: clip units, times w)
+uniform vec2 u_translate;
+// How far its edge fades (`line-blur`, device pixels: the feature's, in its zoom range's third number)
+flat out float v_blur;
 // The turn at each end (cosine, sine towards `v_across`), seen from the piece going out of it: the start's first
 flat out vec4 v_turns;
 // Whether each end is mitered (1) or bevelled (0)
@@ -121,7 +125,7 @@ bool bent_vertex(float width, float offset, out StripVertex v, out float len, ou
   vec2 across = k == 0 ? m0 : k == u_segments ? m1 : normal;
   vec2 s = c.xy / c.w * u_viewport - across * offset + normal * v.side * v.half_width
     + dir * v.cap * v.half_width * cap_length;
-  gl_Position = vec4(s / u_viewport * c.w, c.z, c.w);
+  gl_Position = vec4(s / u_viewport * c.w + u_translate * c.w, c.z, c.w);
   return true;
 }
 #endif
@@ -142,6 +146,7 @@ void main() {
   float cap_length = 1.0;
 #ifdef BENDS
   float offset = feature_size(f, 1u) * u_pixel_ratio;
+  v_blur = max(style_texel(f, 5u).z, 0.0) * u_pixel_ratio;
   if (c0.w <= 0.0 || c1.w <= 0.0 || !bent_vertex(width, offset, v, len, cap_length)) { hide(); return; }
 #else
   // Both ends pushed out by a half width: room for the round caps
@@ -182,6 +187,7 @@ out vec4 color;
 uniform int u_join;
 flat in vec4 v_turns;
 flat in vec2 v_miters;
+flat in float v_blur;
 #endif
 
 void main() {
@@ -212,6 +218,10 @@ void main() {
   }
 #endif
   float alpha = clamp(v_half * 0.5 - d + 0.5, 0.0, 1.0);
+#ifdef BENDS
+  // Blurred: the edge fading over that many pixels
+  if (v_blur > 1.0) alpha = clamp((v_half * 0.5 - d + 0.5) / v_blur, 0.0, 1.0);
+#endif
   if (u_dash.x > 0.0) {
     float period = u_dash.x + u_dash.y + u_dash.z + u_dash.w;
     float p = mod(v_dash, period);

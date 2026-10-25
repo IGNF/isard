@@ -26,6 +26,7 @@ use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBU
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::shapes::{self, OwnedPolygons};
 use geo::mesh::vector_tiles::{self, TileFills, TileLines, TilePiece};
+use geo::view::camera::TILE_SIZE;
 use glam::DVec2;
 use glow::HasContext;
 use std::collections::BTreeMap;
@@ -64,8 +65,50 @@ pub struct Sublayer {
     pub miter_limit: f32,
     /// Its lines glow at night (streets)
     pub lit: bool,
+    /// How far its fills or lines are moved on screen (CSS pixels, x right, y down: `fill-translate`,
+    /// `line-translate`), turning with the map unless `translate_viewport` (`*-translate-anchor`)
+    pub translate: [f32; 2],
+    pub translate_viewport: bool,
     /// Zoom range and visibility (the opacity is the features')
     pub style: LayerStyle,
+}
+
+impl Sublayer {
+    /// Its translation in clip units (what a clip position moves by, times its w): turned with the map's bearing unless
+    /// anchored to the viewport
+    fn clip_translation(&self, frame: &Frame) -> [f32; 2] {
+        let [x, y] = self.translate.map(f64::from);
+        let (x, y) = if self.translate_viewport {
+            (x, y)
+        } else {
+            // A vector of the map's frame (east, south) on the screen of a camera turned by its bearing
+            let (sin, cos) = (-frame.camera.bearing).to_radians().sin_cos();
+
+            (x * cos - y * sin, x * sin + y * cos)
+        };
+
+        // Screen y runs down, clip y up
+        [
+            (2.0 * x / frame.camera.width) as f32,
+            (-2.0 * y / frame.camera.height) as f32,
+        ]
+    }
+
+    /// Where a point of the ground was before its translation (Mercator), as the picking on the CPU tests it, under a
+    /// camera at `zoom` turned by `bearing` (degrees)
+    fn untranslated(&self, m: DVec2, zoom: f64, bearing: f64) -> DVec2 {
+        let [x, y] = self.translate.map(f64::from);
+        // Anchored to the viewport: the screen's vector back in the map's frame (east, south)
+        let (x, y) = if self.translate_viewport {
+            let (sin, cos) = bearing.to_radians().sin_cos();
+
+            (x * cos - y * sin, x * sin + y * cos)
+        } else {
+            (x, y)
+        };
+
+        m - DVec2::new(x, y) / (TILE_SIZE * 2f64.powf(zoom))
+    }
 }
 
 /// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
@@ -97,20 +140,20 @@ pub struct ReadyTile<'a> {
     pub max: DVec2,
 }
 
-/// The fill program and its uniforms: those of a fill layer's, then the patterns'
+/// The fill program and its uniforms: those of a fill layer's, then the patterns' and the translation's
 struct FillProgram {
     program: glow::Program,
     uniforms: [Option<glow::UniformLocation>; 5],
-    patterns: [Option<glow::UniformLocation>; 4],
+    patterns: [Option<glow::UniformLocation>; 5],
     projection: Projection,
     features: FeatureUniforms,
 }
 
-/// The line program and its uniforms: those of a line layer's, then the joins'
+/// The line program and its uniforms: those of a line layer's, then the joins' and the translation's
 struct LineProgram {
     overlay: Overlay,
     uniforms: [Option<glow::UniformLocation>; 9],
-    joins: [Option<glow::UniformLocation>; 2],
+    joins: [Option<glow::UniformLocation>; 3],
     features: FeatureUniforms,
 }
 
@@ -176,6 +219,8 @@ pub struct VectorLayer {
     circle: CircleProgram,
     sublayers: Vec<Sublayer>,
     tiles: BTreeMap<u32, Tile>,
+    /// The bearing of the last frame drawn (degrees): the picking on the CPU undoes the translations on the screen
+    bearing: f64,
 }
 
 impl VectorLayer {
@@ -217,7 +262,13 @@ impl VectorLayer {
                 patterns: gl::uniforms(
                     gl,
                     fill_program,
-                    ["u_atlas_size", "u_pattern_zoom", "u_pattern_center", "u_zoom_fraction"],
+                    [
+                        "u_atlas_size",
+                        "u_pattern_zoom",
+                        "u_pattern_center",
+                        "u_zoom_fraction",
+                        "u_translate",
+                    ],
                 ),
                 projection: Projection::new(gl, fill_program),
                 features: FeatureUniforms::new(gl, fill_program),
@@ -225,7 +276,7 @@ impl VectorLayer {
             line: LineProgram {
                 overlay,
                 uniforms: line_uniforms,
-                joins: gl::uniforms(gl, line_program, ["u_join", "u_miter_limit"]),
+                joins: gl::uniforms(gl, line_program, ["u_join", "u_miter_limit", "u_translate"]),
                 features: FeatureUniforms::new(gl, line_program),
             },
             block,
@@ -238,6 +289,7 @@ impl VectorLayer {
             },
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
+            bearing: 0.0,
         })
     }
 
@@ -538,7 +590,8 @@ impl VectorLayer {
     }
 
     /// Draws the fills of sublayer `s` over every tile in view
-    fn draw_fills(&self, frame: &Frame, s: usize, style: &LayerStyle) {
+    fn draw_fills(&self, frame: &Frame, s: usize, sublayer: &Sublayer) {
+        let style = &sublayer.style;
         let &Frame {
             gl,
             camera,
@@ -550,7 +603,7 @@ impl VectorLayer {
         let volume = relief.is_some();
         let fill = &self.fill;
         let [matrix, center_hi, center_lo, heights, volume_u] = &fill.uniforms;
-        let [atlas_size, pattern_zoom, pattern_center, zoom_fraction] = &fill.patterns;
+        let [atlas_size, pattern_zoom, pattern_center, zoom_fraction, translate] = &fill.patterns;
         let ((xh, xl), (yh, yl)) = (overlay::split(camera.center.x), overlay::split(camera.center.y));
 
         let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
@@ -579,6 +632,9 @@ impl VectorLayer {
             gl.uniform_1_f32(pattern_zoom.as_ref(), whole as f32);
             gl.uniform_4_f32(pattern_center.as_ref(), a.x as f32, a.y as f32, b.x as f32, b.y as f32);
             gl.uniform_1_f32(zoom_fraction.as_ref(), (camera.zoom - whole) as f32);
+            let [tx, ty] = sublayer.clip_translation(frame);
+
+            gl.uniform_2_f32(translate.as_ref(), tx, ty);
             fill.projection.set(gl, view);
             gl.disable(glow::CULL_FACE);
         }
@@ -657,6 +713,9 @@ impl VectorLayer {
             gl.uniform_1_i32(cap.as_ref(), i32::from(sublayer.cap.min(2)));
             gl.uniform_1_i32(line.joins[0].as_ref(), i32::from(sublayer.join.min(2)));
             gl.uniform_1_f32(line.joins[1].as_ref(), sublayer.miter_limit);
+            let [tx, ty] = sublayer.clip_translation(frame);
+
+            gl.uniform_2_f32(line.joins[2].as_ref(), tx, ty);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             let extra = if glow.is_some() {
@@ -851,6 +910,7 @@ impl Layer for VectorLayer {
             return false;
         }
         self.prepare(frame);
+        self.bearing = frame.camera.bearing;
 
         let gl = frame.gl;
 
@@ -860,7 +920,7 @@ impl Layer for VectorLayer {
             }
             match sublayer.kind {
                 Kind::Fill => {
-                    self.draw_fills(frame, s, &sublayer.style);
+                    self.draw_fills(frame, s, sublayer);
                     // Its outlines (`fill-outline-color`), as lines of the sublayer
                     let depth = DepthState::over_ground(gl, frame.relief.is_some());
 
@@ -983,7 +1043,8 @@ impl Layer for VectorLayer {
                     continue;
                 };
                 let polygons = tile.polygons.as_polygons();
-                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, m));
+                let at = sublayer.untranslated(m, zoom, self.bearing);
+                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
 
                 if let Some(p) = hit
                     && (p.feature as usize) < tile.features.count
@@ -1007,5 +1068,43 @@ impl Layer for VectorLayer {
             gl.delete_program(self.block.program);
             gl.delete_program(self.windows.program);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn translated(translate: [f32; 2], translate_viewport: bool) -> Sublayer {
+        Sublayer {
+            kind: Kind::Fill,
+            dash: [0.0; 4],
+            cap: 0,
+            join: 0,
+            miter_limit: 2.0,
+            lit: false,
+            translate,
+            translate_viewport,
+            style: LayerStyle::default(),
+        }
+    }
+
+    #[test]
+    fn the_picking_undoes_a_translation_where_it_was_drawn() {
+        let m = DVec2::new(0.5, 0.5);
+        // 512 CSS pixels at zoom 0: the whole world
+        let close = |a: DVec2, b: DVec2| (a - b).length() < 1e-12;
+
+        // Anchored to the map: east by 128 pixels, whatever the bearing
+        let map = translated([128.0, 0.0], false);
+
+        assert!(close(map.untranslated(m, 0.0, 90.0), DVec2::new(0.25, 0.5)));
+        // Anchored to the viewport: right on the screen, south once the camera looks east (bearing 90)
+        let viewport = translated([128.0, 0.0], true);
+
+        assert!(close(viewport.untranslated(m, 0.0, 0.0), DVec2::new(0.25, 0.5)));
+        assert!(close(viewport.untranslated(m, 0.0, 90.0), DVec2::new(0.5, 0.25)));
+        // Half as far in Mercator one zoom in
+        assert!(close(map.untranslated(m, 1.0, 0.0), DVec2::new(0.375, 0.5)));
     }
 }
