@@ -26,6 +26,9 @@ clock(element('clock'), {
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
-tiles.vectors({ roofs: 'generated' });
+const city = tiles.vectors({ roofs: 'generated' });
+
+// The buildings opaque: the style's let the streets and their labels show through them (`fill-extrusion-opacity` 0.8)
+city.setPaintProperty('building-3d', 'fill-extrusion-opacity', 1);
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.labels();
