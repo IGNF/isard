@@ -329,6 +329,7 @@ impl Engine {
             view,
             pixel_ratio: self.pixel_ratio,
             number: self.frame,
+            changes: self.changes,
             loading: self.loading,
             relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
             ground: &self.raster_pass,

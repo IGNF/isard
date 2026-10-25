@@ -94,6 +94,9 @@ pub struct Engine {
     layers: Vec<(u32, Slot)>,
     next_id: u32,
     frame: u64,
+    /// Bumped by each change the page makes to a layer (`layer_mut`: tiles, buildings, models come or go): what the
+    /// labels hidden by the solid scene are read again after
+    changes: u64,
     /// Asks the page for a new frame (the `redraw` callback of the constructor)
     pub(crate) redraw: Rc<dyn Fn()>,
     background: [f32; 3],
@@ -220,6 +223,7 @@ impl Engine {
             layers: Vec::new(),
             next_id: 1,
             frame: 0,
+            changes: 0,
             redraw,
             background: [0.95, 0.95, 0.94],
             grid,
@@ -453,6 +457,8 @@ impl Engine {
 
     /// The layer of this id if it is a `T`, with the context to update it
     pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<(&mut T, &glow::Context)> {
+        self.changes += 1;
+
         let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
             return None;
         };

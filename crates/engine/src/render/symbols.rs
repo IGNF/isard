@@ -87,9 +87,10 @@ pub mod flag {
     pub const TEXT_CURVED: u32 = 2048;
 }
 
-/// While frames are drawn with the view still, the labels' visibility read again at most this often (ms): the solid
-/// scene changes as its tiles come (a building that came after the last read hides labels too); a map left still
-/// reads nothing, a moving one reads after its placements only (a read can wait on the GPU)
+/// While the layers change with the view still (their tiles coming: `Frame::changes`), the labels' visibility read
+/// again at most this often (ms): a building that came after the last read hides labels too. A map left still reads
+/// nothing, nor do the frames a read asks for (on a slow GPU they would keep reading); a moving one reads after its
+/// placements only (a read can wait on the GPU)
 const REREAD_MS: f64 = 500.0;
 
 /// Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
@@ -207,9 +208,10 @@ struct Occlusion {
     read: bool,
     /// The labels the read in flight covers (`fade_key`): read again if they were set again meanwhile
     read_keys: Vec<[u64; 6]>,
-    /// When the last read began (ms) and the view of the last frame: read again every `REREAD_MS` while frames are
-    /// drawn with the view still (the scene's tiles coming)
+    /// When the last read began (ms), the layers' changes then (`Frame::changes`) and the view of the last frame: read
+    /// again every `REREAD_MS` while the layers change with the view still
     read_at: f64,
+    read_changes: u64,
     view: [u64; 5],
 }
 
@@ -495,12 +497,17 @@ impl SymbolLayer {
         // Exactly the same view: nothing moved
         let view = [c.center.x, c.center.y, c.zoom, c.bearing, c.pitch].map(f64::to_bits);
 
-        o.read |= view == o.view && now - o.read_at >= REREAD_MS;
+        // The layers changed since the last read, the view still: read again, frames asked for until it is time
+        if self.style.occluded && view == o.view && frame.changes != o.read_changes {
+            o.read |= now - o.read_at >= REREAD_MS;
+            (self.redraw)();
+        }
         o.view = view;
         // A read of labels set since in flight: this one once it is done
         if o.read && visibility.request(frame, self.origin, (DEPTH_BIAS, &self.drape), self.labels.len()) {
             o.read = false;
             o.read_at = now;
+            o.read_changes = frame.changes;
             o.read_keys = self.labels.iter().map(fade_key).collect();
         }
         // Polled on the next frames until the GPU is past it

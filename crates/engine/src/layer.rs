@@ -71,6 +71,9 @@ pub struct Frame<'a> {
         expect(dead_code, reason = "read by the 3D Tiles layers only")
     )]
     pub number: u64,
+    /// The page's changes to the layers so far (tiles, buildings, models come or go): a layer depending on others'
+    /// content sees when it changed
+    pub changes: u64,
     #[cfg_attr(
         not(feature = "tiles3d"),
         expect(dead_code, reason = "read by the 3D Tiles layers only")
