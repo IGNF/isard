@@ -32,6 +32,27 @@ release.
    docs page and, when it shows on a map, an example.
 4. Commit messages say what changed, as a sentence; describe the change in `CHANGELOG.md` under `[Unreleased]`.
 
+## Before merging into `main`
+
+Green checks are not enough: each pull request is reviewed against these points before it is merged, and what falls
+short is fixed in the pull request, not left for later.
+
+- **Performance.** Speed and lightness are what isard is for. A change of the drawing, the workers or the data path
+  is measured before and after (`bun run perf`: frame times, main thread a frame, long tasks, heap; a profile when a
+  number moves) and does not make them worse without a reason written in the pull request. Sizes stay within their
+  budgets, raised only on purpose.
+- **No technical debt.** No workaround, `TODO`, dead code, temporary file or test page left behind; no shortcut taken
+  that the next change will have to undo. What the change found broken or awkward nearby is fixed or written down in
+  an issue.
+- **Readable.** A developer new to the code understands it: names that say what things are, functions of one purpose,
+  the comments the code around has (why, not what), no clever trick where a plain loop reads better.
+- **Clean and in the repository's conventions.** It reads like the code around it: same idioms, same structure, same
+  style of comments and docs (`biome.json`, `rustfmt.toml`, the workspace lints, the code's own habits).
+- **No duplication.** It reuses what exists (shaders, helpers, the geometry and style paths) rather than copying it;
+  code repeated in the change is shared.
+- **It fits.** It belongs where it is and agrees with the design around it (the architecture page): no second way of
+  doing what the code already does, the public API consistent with the rest.
+
 ## Releases
 
 Raising the version (`packages/isard/package.json`, `[workspace.package]` of `Cargo.toml`, a `CHANGELOG.md` section)
