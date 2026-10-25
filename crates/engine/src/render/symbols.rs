@@ -200,9 +200,8 @@ struct Occlusion {
     hidden: Vec<bool>,
     changed: bool,
     read: bool,
-    /// Bumped by each set of labels: a read of the labels before is dropped
-    labels_version: u64,
-    read_version: u64,
+    /// The labels the read in flight covers (`fade_key`): its answer goes to them in the labels set since
+    read_keys: Vec<[u64; 6]>,
 }
 
 /// What tells a label from one set of labels to the next: its anchor and its text's box
@@ -377,6 +376,17 @@ impl SymbolLayer {
             .map(|(l, &f)| (fade_key(l), f))
             .collect();
 
+        // And stay hidden by the solid scene (the labels set again as tiles come: shown again until the next read, they
+        // would blink)
+        let hidden: std::collections::HashSet<_> = self
+            .labels
+            .iter()
+            .zip(&self.occlusion.hidden)
+            .filter(|&(_, &h)| h)
+            .map(|(l, _)| fade_key(l))
+            .collect();
+
+        self.occlusion.hidden = labels.iter().map(|l| hidden.contains(&fade_key(l))).collect();
         self.fade = labels
             .iter()
             .map(|l| before.get(&fade_key(l)).copied().unwrap_or_default())
@@ -392,8 +402,6 @@ impl SymbolLayer {
         }
         (self.min, self.max, self.origin) = (min, max, origin);
         self.labels = labels;
-        self.occlusion.hidden.clear();
-        self.occlusion.labels_version += 1;
         self.visible = vec![0.0; n * 4];
         self.glyph_state = vec![0.0; curved * 4];
         self.placed = None;
@@ -465,18 +473,26 @@ impl SymbolLayer {
             return;
         };
 
-        if let Some(hidden) = visibility.poll(frame.gl)
-            && o.read_version == o.labels_version
-            && hidden != o.hidden
-        {
-            o.hidden = hidden;
-            o.changed = true;
-            (self.redraw)();
+        if let Some(read) = visibility.poll(frame.gl) {
+            // The answer to the labels it covered, wherever they are in the labels set since
+            let seen: std::collections::HashMap<_, bool> = o.read_keys.iter().copied().zip(read).collect();
+            let hidden: Vec<bool> = self
+                .labels
+                .iter()
+                .zip(&o.hidden)
+                .map(|(l, &h)| seen.get(&fade_key(l)).copied().unwrap_or(h))
+                .collect();
+
+            if hidden != o.hidden {
+                o.hidden = hidden;
+                o.changed = true;
+                (self.redraw)();
+            }
         }
         // A read of labels set since in flight: this one once it is done
         if o.read && visibility.request(frame, self.origin, (DEPTH_BIAS, &self.drape), self.labels.len()) {
             o.read = false;
-            o.read_version = o.labels_version;
+            o.read_keys = self.labels.iter().map(fade_key).collect();
         }
         // Polled on the next frames until the GPU is past it
         if visibility.waiting() {
