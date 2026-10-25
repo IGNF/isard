@@ -246,7 +246,9 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     };
 
     drop(false);
-    await Promise.all(loads);
+    // Every tile of the view, those an earlier update asked for too: a tile out of view stays drawn until all of them
+    // are there
+    await Promise.all([...loads, requests.answered(keys)]);
     // A later update (the view moved again meanwhile) drops for its own view: these keys are no longer the view
     if (!context.destroyed() && generation === state.update) drop(true);
   };

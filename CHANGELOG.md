@@ -64,6 +64,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `vectors()` over the relief with no raster layer under it (`basemap: 'none'`): its fills showed nowhere, the shadow
   volumes they are drawn with finding no ground in the depth buffer. The relief's ground is now drawn (its depth
   alone) when no raster layer draws it first, over the tiles a raster layer would draw (#42).
+- Zooming jerked and tiles blinked out: `vectors()` dropped a tile out of view once the tiles its own update asked for
+  were there, not those an earlier update was still waiting for, leaving a hole for a frame or more; the labels of new
+  tiles (thousands of features past the source's deepest level, shaped again at each whole zoom) held the main thread
+  up to 200 ms. A tile out of view now stays drawn until every tile of the view is there, and the labels are shaped a
+  slice at a time, a frame let through every 6 ms: zooming in and out of the 3D vector example, no frame over 50 ms
+  (217 before), two long tasks instead of thirteen.
 
 ## [1.5.0] - 2026-10-24
 
