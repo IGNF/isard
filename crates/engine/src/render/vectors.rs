@@ -261,6 +261,8 @@ pub struct VectorLayer {
     tiles: BTreeMap<u32, Tile>,
     /// The bearing of the last frame drawn (degrees): the picking on the CPU undoes the translations on the screen
     bearing: f64,
+    /// Its buildings' walls show their windows (`setFacades`)
+    pub facades: bool,
 }
 
 impl VectorLayer {
@@ -354,6 +356,7 @@ impl VectorLayer {
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
             bearing: 0.0,
+            facades: false,
         })
     }
 
@@ -931,6 +934,7 @@ impl VectorLayer {
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_i32(linked.as_ref(), 0);
             gl.uniform_1_f32(linked_max.as_ref(), 0.0);
+            gl.uniform_1_i32(block.facades.as_ref(), i32::from(self.facades));
             block.projection.set(gl, view);
         }
         Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);

@@ -38,6 +38,8 @@ export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
   roof: Styled<string, P>;
   /** Its roof's height over the walls' top, metres (default: as its slopes make it) */
   roofHeight: Styled<number, P>;
+  /** The walls show their windows: glass by day, some lit at night (default false: only the lit ones) */
+  facades: boolean;
 }
 
 export interface ExtrusionOptions<P = Properties> extends Partial<ExtrusionStyle<P>>, Placement {
@@ -341,6 +343,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
 
     engine.setFeatureRamp(id, r?.rgba, r?.min ?? 0, r?.max ?? 1);
     engine.setFeatureLayer(id, Float32Array.from(stops(opacity)), minZoom, maxZoom, visible);
+    engine.setFacades(id, this.style.facades);
   }
 
   private sendLink(engine: Engine, id: number): void {
@@ -386,6 +389,7 @@ export const extrusionStyle = <P>(options: ExtrusionOptions<P>): ExtrusionStyle<
     base: 0,
     roof: 'flat',
     roofHeight: Number.NaN,
+    facades: false,
     ...rest,
   };
 };
