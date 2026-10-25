@@ -69,6 +69,8 @@ pub struct Sublayer {
     /// `line-translate`), turning with the map unless `translate_viewport` (`*-translate-anchor`)
     pub translate: [f32; 2],
     pub translate_viewport: bool,
+    /// Its fills have patterns (`fill-pattern`): over the relief they read the ground's depth
+    pub patterned: bool,
     /// Zoom range and visibility (the opacity is the features')
     pub style: LayerStyle,
 }
@@ -144,17 +146,51 @@ pub struct ReadyTile<'a> {
 struct FillProgram {
     program: glow::Program,
     uniforms: [Option<glow::UniformLocation>; 5],
-    patterns: [Option<glow::UniformLocation>; 5],
+    patterns: [Option<glow::UniformLocation>; 9],
     projection: Projection,
     features: FeatureUniforms,
 }
 
-/// The line program and its uniforms: those of a line layer's, then the joins' and the translation's
+/// The line program and its uniforms: those of a line layer's, then the joins', the translation's and the patterns'
 struct LineProgram {
     overlay: Overlay,
     uniforms: [Option<glow::UniformLocation>; 9],
-    joins: [Option<glow::UniformLocation>; 3],
+    joins: [Option<glow::UniformLocation>; 4],
     features: FeatureUniforms,
+}
+
+/// Binds the icon atlas (the patterns' images) to `unit` and sets its size on the program in use (none: 0, 0, no
+/// pattern drawn)
+fn bind_atlas(frame: &Frame, unit: u32, size_uniform: Option<&glow::UniformLocation>) {
+    let (atlas, size) = frame.icons.map_or((None, (0, 0)), |(t, s)| (Some(t), s));
+    let gl = frame.gl;
+
+    // SAFETY: a binding and a uniform on the program in use, the atlas owned by the engine
+    unsafe {
+        gl.active_texture(glow::TEXTURE0 + unit);
+        gl.bind_texture(glow::TEXTURE_2D, atlas);
+        gl.active_texture(glow::TEXTURE0);
+        gl.uniform_2_f32(size_uniform, size.0 as f32, size.1 as f32);
+    }
+}
+
+/// Sets the whole zoom under the camera's and the fraction past it on the program in use (the patterns fade from one's
+/// to the next's); the whole zoom
+fn set_pattern_zoom(
+    frame: &Frame,
+    whole_uniform: Option<&glow::UniformLocation>,
+    fraction_uniform: Option<&glow::UniformLocation>,
+) -> f64 {
+    let zoom = frame.camera.zoom;
+    let whole = zoom.floor();
+
+    // SAFETY: uniforms on the program in use
+    unsafe {
+        frame.gl.uniform_1_f32(whole_uniform, whole as f32);
+        frame.gl.uniform_1_f32(fraction_uniform, (zoom - whole) as f32);
+    }
+
+    whole
 }
 
 /// Uploads `data` into `buffer` and enables the first `count` attributes of `vao` as attributes of each instance
@@ -185,6 +221,10 @@ struct CircleProgram {
 const PATTERNS: &str = "#define PATTERNS\n";
 /// The patterns' texture unit (the icon atlas)
 const ATLAS_UNIT: u32 = unit::OWN[0];
+/// The ground's depth under the patterns over the relief
+const GROUND_DEPTH_UNIT: u32 = unit::OWN[1];
+/// The lines' patterns' texture unit (the icon atlas; the first is the line table's)
+const LINE_ATLAS_UNIT: u32 = unit::OWN[1];
 
 /// The line program draws its pieces' joins and offset from their bends (`lines::VERTEX`)
 const BENDS: &str = "#define BENDS\n";
@@ -231,7 +271,7 @@ impl VectorLayer {
         let layout = LAYOUT.glsl();
         let fill_program = objects.program(
             &gl::vertex_shader(&[gl::PROJECT, &layout, PATTERNS, fills::VERTEX]),
-            &gl::fragment_shader(&[PATTERNS, fills::FRAGMENT]),
+            &gl::fragment_shader(&[PATTERNS, features_mod::PATTERN, fills::FRAGMENT]),
         )?;
         let overlay = Overlay::new(
             &mut objects,
@@ -243,17 +283,33 @@ impl VectorLayer {
         let circle_overlay = Overlay::new(&mut objects, gl, &[&layout, circles::VERTEX], &[circles::FRAGMENT])?;
         let circle_program = circle_overlay.program;
         let [pick_base] = gl::uniforms(gl, circle_program, ["u_pick_base"]);
-        let block = BlockProgram::new(&mut objects, gl, &layout, extrusions::FRAGMENT)?;
-        let windows = BlockProgram::new(&mut objects, gl, &layout, extrusions::WINDOWS)?;
+        // The blocks with their patterns (`fill-extrusion-pattern`), the windows over them
+        let patterned = format!("{PATTERNS}{layout}");
+        let block_fragment = format!("{PATTERNS}{}{}", features_mod::PATTERN, extrusions::FRAGMENT);
+        let block = BlockProgram::new(&mut objects, gl, &patterned, &block_fragment)?;
+        let windows = BlockProgram::new(&mut objects, gl, &patterned, extrusions::WINDOWS)?;
 
         objects.keep();
 
         let line_uniforms = gl::uniforms(gl, line_program, lines::UNIFORMS);
 
-        gl::sampler_units(gl, line_program, &[(line_uniforms[1].as_ref(), lines::LINES_UNIT)]);
-        let [atlas] = gl::uniforms(gl, fill_program, ["u_atlas"]);
+        let [line_atlas] = gl::uniforms(gl, line_program, ["u_atlas"]);
 
-        gl::sampler_units(gl, fill_program, &[(atlas.as_ref(), ATLAS_UNIT)]);
+        gl::sampler_units(
+            gl,
+            line_program,
+            &[
+                (line_uniforms[1].as_ref(), lines::LINES_UNIT),
+                (line_atlas.as_ref(), LINE_ATLAS_UNIT),
+            ],
+        );
+        let [atlas, ground_depth] = gl::uniforms(gl, fill_program, ["u_atlas", "u_ground_depth"]);
+
+        gl::sampler_units(
+            gl,
+            fill_program,
+            &[(atlas.as_ref(), ATLAS_UNIT), (ground_depth.as_ref(), GROUND_DEPTH_UNIT)],
+        );
 
         Ok(Self {
             fill: FillProgram {
@@ -268,6 +324,10 @@ impl VectorLayer {
                         "u_pattern_center",
                         "u_zoom_fraction",
                         "u_translate",
+                        "u_ground",
+                        "u_inverse",
+                        "u_screen",
+                        "u_world_size",
                     ],
                 ),
                 projection: Projection::new(gl, fill_program),
@@ -276,7 +336,11 @@ impl VectorLayer {
             line: LineProgram {
                 overlay,
                 uniforms: line_uniforms,
-                joins: gl::uniforms(gl, line_program, ["u_join", "u_miter_limit", "u_translate"]),
+                joins: gl::uniforms(
+                    gl,
+                    line_program,
+                    ["u_join", "u_miter_limit", "u_translate", "u_atlas_size"],
+                ),
                 features: FeatureUniforms::new(gl, line_program),
             },
             block,
@@ -603,7 +667,17 @@ impl VectorLayer {
         let volume = relief.is_some();
         let fill = &self.fill;
         let [matrix, center_hi, center_lo, heights, volume_u] = &fill.uniforms;
-        let [atlas_size, pattern_zoom, pattern_center, zoom_fraction, translate] = &fill.patterns;
+        let [
+            atlas_size,
+            pattern_zoom,
+            pattern_center,
+            zoom_fraction,
+            translate,
+            ground,
+            inverse,
+            screen,
+            world_size,
+        ] = &fill.patterns;
         let ((xh, xl), (yh, yl)) = (overlay::split(camera.center.x), overlay::split(camera.center.y));
 
         let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
@@ -618,23 +692,31 @@ impl VectorLayer {
             gl.uniform_2_f32(center_hi.as_ref(), xh, yh);
             gl.uniform_2_f32(center_lo.as_ref(), xl, yl);
             gl.uniform_1_i32(volume_u.as_ref(), i32::from(volume));
-            // The patterns: the icon atlas (none: no pattern), the camera center in pixels of the world at the whole
-            // zoom under the camera's and at the next, worked out in f64 (modulo 65536: exact in the shader)
-            let (atlas, size) = frame.icons.map_or((None, (0, 0)), |(t, s)| (Some(t), s));
-            let whole = camera.zoom.floor();
-            let at = |zoom: f64| (camera.center * 512.0 * 2f64.powf(zoom)) % 65536.0;
+            // The patterns, and the camera center in pixels of the world at the whole zoom under the camera's and at the
+            // next, worked out in f64 (modulo 65536: exact in the shader)
+            bind_atlas(frame, ATLAS_UNIT, atlas_size.as_ref());
+            let whole = set_pattern_zoom(frame, pattern_zoom.as_ref(), zoom_fraction.as_ref());
+            let at = |zoom: f64| (camera.center * TILE_SIZE * 2f64.powf(zoom)) % 65536.0;
             let (a, b) = (at(whole), at(whole + 1.0));
 
-            gl.active_texture(glow::TEXTURE0 + ATLAS_UNIT);
-            gl.bind_texture(glow::TEXTURE_2D, atlas);
-            gl.active_texture(glow::TEXTURE0);
-            gl.uniform_2_f32(atlas_size.as_ref(), size.0 as f32, size.1 as f32);
-            gl.uniform_1_f32(pattern_zoom.as_ref(), whole as f32);
             gl.uniform_4_f32(pattern_center.as_ref(), a.x as f32, a.y as f32, b.x as f32, b.y as f32);
-            gl.uniform_1_f32(zoom_fraction.as_ref(), (camera.zoom - whole) as f32);
             let [tx, ty] = sublayer.clip_translation(frame);
 
             gl.uniform_2_f32(translate.as_ref(), tx, ty);
+            // Over the relief on a flat view, the ground under each pixel from its depth (`Frame::ground_depth`)
+            let ground_depth = frame.ground_depth.filter(|_| view.globe.factor <= 0.0);
+
+            gl.uniform_1_i32(ground.as_ref(), i32::from(ground_depth.is_some()));
+            gl.active_texture(glow::TEXTURE0 + GROUND_DEPTH_UNIT);
+            gl.bind_texture(glow::TEXTURE_2D, ground_depth);
+            gl.active_texture(glow::TEXTURE0);
+            gl.uniform_matrix_4_f32_slice(inverse.as_ref(), false, &gl::mat4(&view.inverse));
+            gl.uniform_2_f32(
+                screen.as_ref(),
+                (camera.width * pixel_ratio) as f32,
+                (camera.height * pixel_ratio) as f32,
+            );
+            gl.uniform_1_f32(world_size.as_ref(), view.world_size as f32);
             fill.projection.set(gl, view);
             gl.disable(glow::CULL_FACE);
         }
@@ -716,6 +798,7 @@ impl VectorLayer {
             let [tx, ty] = sublayer.clip_translation(frame);
 
             gl.uniform_2_f32(line.joins[2].as_ref(), tx, ty);
+            bind_atlas(frame, LINE_ATLAS_UNIT, line.joins[3].as_ref());
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             let extra = if glow.is_some() {
@@ -853,6 +936,11 @@ impl VectorLayer {
         Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);
         block.features.zoom_colors(gl, true);
 
+        let [atlas_size, pattern_zoom, pattern_origin, zoom_fraction] = &block.patterns;
+
+        bind_atlas(frame, extrusions::ATLAS_UNIT, atlas_size.as_ref());
+        let whole = set_pattern_zoom(frame, pattern_zoom.as_ref(), zoom_fraction.as_ref());
+
         // Tiles out of view are skipped (their features still count for the picking ids)
         for (tile, first) in self.tiles_with_ids() {
             let Some((start, end)) = tile.block_ranges.get(s).copied().filter(|r| tile.shown.2 && r.1 > r.0) else {
@@ -860,6 +948,12 @@ impl VectorLayer {
             };
 
             block.anchor.set_origin(gl, view, tile.origin);
+            // Its origin in pixels of the world at the two zooms, worked out in f64 (modulo 65536: exact in the shader)
+            let at = |zoom: f64| (tile.origin * TILE_SIZE * 2f64.powf(zoom)) % 65536.0;
+            let (a, b) = (at(whole), at(whole + 1.0));
+
+            // SAFETY: a uniform of the program in use
+            unsafe { gl.uniform_4_f32(pattern_origin.as_ref(), a.x as f32, a.y as f32, b.x as f32, b.y as f32) };
             tile.drape.bind(gl, &block.drape, relief);
             // Leaves the first unit active: the values and the ramp bound too (the shader reads them, uncolored)
             tile.features.bind_textures(gl, true);
@@ -948,6 +1042,12 @@ impl Layer for VectorLayer {
 
     fn pickable(&self) -> bool {
         true
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        self.sublayers
+            .iter()
+            .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
     }
 
     fn draw_lights(&self, frame: &Frame, night: f32) {
@@ -1085,6 +1185,7 @@ mod tests {
             lit: false,
             translate,
             translate_viewport,
+            patterned: false,
             style: LayerStyle::default(),
         }
     }

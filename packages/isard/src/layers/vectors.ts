@@ -36,6 +36,9 @@ export interface VectorSublayer {
    * turning with the map or staying on the screen (`*-translate-anchor`); none and `map` if left out */
   translate?: [number, number];
   translateAnchor?: 'map' | 'viewport';
+  /** Its fills have patterns (`fill-pattern`, `background-pattern`): over the relief, the engine finds the ground under
+   * them */
+  patterned?: boolean;
   /** Its lines glow at night (the streets: its id names a road, not its casing; `setSun`) */
   lit: boolean;
 }
@@ -179,6 +182,7 @@ export class VectorLayer extends Layer {
       Uint8Array.from(s, (l) => (l.lit ? 1 : 0)),
       Float32Array.from(s.flatMap((l) => [{ round: 0, miter: 1, bevel: 2 }[l.join ?? 'round'], l.miterLimit ?? 2])),
       Float32Array.from(s.flatMap((l) => [...(l.translate ?? [0, 0]), l.translateAnchor === 'viewport' ? 1 : 0])),
+      Uint8Array.from(s, (l) => (l.patterned ? 1 : 0)),
     );
   }
 

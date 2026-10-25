@@ -56,6 +56,11 @@ uniform float u_miter_limit;
 uniform vec2 u_translate;
 // How far its edge fades (`line-blur`, device pixels: the feature's, in its zoom range's third number)
 flat out float v_blur;
+// Its pattern (`line-pattern`) from the icon atlas: its place there (texels) in the feature's second color, its image
+// pixels per CSS pixel in its zoom range's fourth number (0: none; its color then gives its opacity alone)
+uniform vec2 u_atlas_size;
+flat out vec4 v_pattern;
+flat out float v_pattern_ratio;
 // The turn at each end (cosine, sine towards `v_across`), seen from the piece going out of it: the start's first
 flat out vec4 v_turns;
 // Whether each end is mitered (1) or bevelled (0)
@@ -139,6 +144,10 @@ void main() {
   float width = feature_size(f, 0u) * u_pixel_ratio + u_slop * (u_glow.a > 0.0 ? v_near : 1.0);
   v_color = feature_color(f, 0u);
   v_color.a *= layer_opacity();
+#ifdef BENDS
+  // A pattern: the alpha of its color alone (its second color holds the pattern's place)
+  if (u_atlas_size.x > 0.0 && style_texel(f, 5u).w > 0.0) v_color = vec4(0.0, 0.0, 0.0, style_texel(f, 0u).a * layer_opacity());
+#endif
   if (!feature_visible(f) || width <= 0.0 || v_color.a <= 0.0) { hide(); return; }
   StripVertex v;
   // Device pixels, as the strip
@@ -147,6 +156,8 @@ void main() {
 #ifdef BENDS
   float offset = feature_size(f, 1u) * u_pixel_ratio;
   v_blur = max(style_texel(f, 5u).z, 0.0) * u_pixel_ratio;
+  v_pattern_ratio = u_atlas_size.x > 0.0 ? style_texel(f, 5u).w : 0.0;
+  v_pattern = style_texel(f, STYLE_TEXELS - 1u);
   if (c0.w <= 0.0 || c1.w <= 0.0 || !bent_vertex(width, offset, v, len, cap_length)) { hide(); return; }
 #else
   // Both ends pushed out by a half width: room for the round caps
@@ -185,9 +196,12 @@ in float v_dash;
 out vec4 color;
 #ifdef BENDS
 uniform int u_join;
+uniform highp sampler2D u_atlas;
 flat in vec4 v_turns;
 flat in vec2 v_miters;
 flat in float v_blur;
+flat in vec4 v_pattern;
+flat in float v_pattern_ratio;
 #endif
 
 void main() {
@@ -245,6 +259,15 @@ void main() {
     return;
   }
   color = vec4(v_color.rgb, v_color.a * alpha);
+#ifdef BENDS
+  if (v_pattern_ratio > 0.0) {
+    // As MapLibre: the pattern as tall as the line, repeated along it (`v_dash`: line widths along the line)
+    vec2 size = v_pattern.zw;
+    vec2 t = vec2(mod(v_dash * size.y / size.x, 1.0), clamp(v_across / v_half + 0.5, 0.0, 0.999));
+    vec4 c = texelFetch(u_atlas, ivec2(v_pattern.xy + t * size), 0);
+    color = vec4(c.rgb / max(c.a, 1e-4), c.a * v_color.a * alpha);
+  }
+#endif
 }";
 
 /// Uniforms of the pass, by name (besides `Overlay`'s)

@@ -57,6 +57,8 @@ flat out vec4 v_pattern;
 flat out float v_pattern_ratio;
 // Where the pixel lies in CSS pixels of the world at the two zooms
 out vec4 v_pattern_at;
+// The pattern's average: over the relief where the ground under a pixel is unknown (on the globe)
+flat out vec4 v_average;
 
 // The average of a pattern: what a fill over the relief shows (its pixels on the ground unknown there)
 vec4 pattern_average(vec4 rect) {
@@ -82,11 +84,7 @@ void main() {
   v_pattern_ratio = u_atlas_size.x > 0.0 ? style_texel(f, 3u).x : 0.0;
   float world = 512.0 * exp2(u_pattern_zoom);
   v_pattern_at = vec4(d * world, d * world * 2.0) + u_pattern_center;
-  if (v_pattern_ratio > 0.0 && u_volume) {
-    vec4 average = pattern_average(v_pattern);
-    v_color = vec4(average.rgb, v_color.a * average.a);
-    v_pattern_ratio = 0.0;
-  }
+  v_average = v_pattern_ratio > 0.0 && u_volume ? pattern_average(v_pattern) : vec4(0.0);
 #endif
   vec2 merc = a_hi + a_lo;
   float h = u_volume ? mix(u_heights.x, u_heights.y, a_level) : 0.0;
@@ -105,27 +103,39 @@ pub(crate) const FRAGMENT: &str = r"
 flat in vec4 v_color;
 out vec4 color;
 #ifdef PATTERNS
-uniform highp sampler2D u_atlas;
-uniform float u_zoom_fraction;
-flat in vec4 v_pattern;
-flat in float v_pattern_ratio;
+uniform bool u_volume;
+uniform float u_pattern_zoom;
+uniform vec4 u_pattern_center;
+// Over the relief on a flat view: the ground's depth (a depth texture of the screen), what turns a pixel back into the
+// local frame, the screen's size (device pixels) and the world's (pixels of the local frame)
+uniform bool u_ground;
+uniform highp sampler2D u_ground_depth;
+uniform mat4 u_inverse;
+uniform vec2 u_screen;
+uniform float u_world_size;
 in vec4 v_pattern_at;
-
-// The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
-vec4 pattern_at(vec2 at) {
-  vec2 texel = mod(at * v_pattern_ratio, v_pattern.zw);
-  return texelFetch(u_atlas, ivec2(v_pattern.xy + texel), 0);
-}
+flat in vec4 v_average;
 #endif
 
 void main() {
   color = v_color;
 #ifdef PATTERNS
   if (v_pattern_ratio > 0.0) {
-    // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine, over the
-    // zoom between (the same size at both ends)
-    vec4 c = mix(pattern_at(v_pattern_at.xy), pattern_at(v_pattern_at.zw), u_zoom_fraction);
-    color = vec4(c.rgb / max(c.a, 1e-4), c.a * v_color.a);
+    vec4 at = v_pattern_at;
+    if (u_volume) {
+      // The prism's face drawn is not the ground: the ground under the pixel from its depth, or the average
+      if (!u_ground) {
+        color = vec4(v_average.rgb, v_average.a * v_color.a);
+        return;
+      }
+      vec2 uv = gl_FragCoord.xy / u_screen;
+      vec4 p = u_inverse * vec4(uv * 2.0 - 1.0, texture(u_ground_depth, uv).r * 2.0 - 1.0, 1.0);
+      vec2 d = p.xy / p.w / u_world_size;
+      float world = 512.0 * exp2(u_pattern_zoom);
+      at = vec4(d * world, d * world * 2.0) + u_pattern_center;
+    }
+    vec4 c = pattern_faded(at);
+    color = vec4(c.rgb, c.a * v_color.a);
   }
 #endif
 }";

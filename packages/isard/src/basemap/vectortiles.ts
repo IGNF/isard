@@ -302,10 +302,10 @@ export class VectorTiles {
    * cut again from its tiles down to level 18 (overzoom: their styles those of their level; a filter reading the zoom
    * holds at the whole zoom under the camera's, as MapLibre evaluates it). The fills' outlines are drawn one
    * pixel wide, the lines' ends as their `line-cap` says, their joins as their `line-join` says (and `line-miter-limit`),
-   * offset by `line-offset`; the colors follow the camera's zoom; the fills' patterns from the style's sprite (their
-   * average color over the relief), the circle layers' points as circles facing the screen, the lines' blur, the fills'
-   * and lines' translations. The lines' and buildings' patterns are left out (the raster path draws them); `raster`
-   * stays the lighter path for heavy
+   * offset by `line-offset`; the colors follow the camera's zoom; the fills', lines' and buildings' patterns from the
+   * style's sprite (the fills' over the relief too; on the globe, their average color there), the circle layers' points
+   * as circles facing the screen, the lines' blur, the fills' and lines' translations; `raster` stays the lighter path
+   * for heavy
    * styles and small devices. At night (`setSun`) the line layers `streets` keeps glow (by default those whose id names
    * a road, not its casing, a railway, a path or a tunnel).
    */

@@ -551,13 +551,8 @@ export const evaluate = (e: Json, ctx: Context): unknown => {
 const LEGACY_COMPARISONS = new Set(['==', '!=', '<', '<=', '>', '>=']);
 
 /** The kind of geometry a style layer is drawn with as vectors (`vectors()`: backgrounds as fills, extrusions raised
- * into blocks); undefined for the others (symbols, circles, rasters) and for the layers drawn with a pattern (their
- * images are the raster path's) */
+ * into blocks, circles); undefined for the others (symbols, rasters) */
 export const vectorKind = (layer: StyleLayer): 'fill' | 'line' | 'extrusion' | 'circle' | undefined => {
-  const paint = layer.paint ?? {};
-
-  // The fills' patterns are drawn (`fill-pattern`, `background-pattern`), not yet those of the lines and buildings
-  if (['line-pattern', 'fill-extrusion-pattern'].some((k) => k in paint)) return undefined;
   if (layer.type === 'line') return 'line';
   if (layer.type === 'fill-extrusion') return 'extrusion';
   if (layer.type === 'circle') return 'circle';

@@ -10,7 +10,7 @@ workers cut the tiles and make them ready for the GPU (the tessellation module),
 over the relief, each tile's fills reach no higher nor lower than the ground under it, which keeps them at the frame
 rate of the raster path. The style's `fill-extrusion` layers rise into buildings in the same tiles; the fills' outlines,
 the lines' caps, joins (`miter`, `bevel`, `round`) and offset (`line-offset`), the colors and opacities following the
-camera's zoom, the filters reading it (at the whole zoom under the camera's), the fills' patterns, the lines' blur and
+camera's zoom, the filters reading it (at the whole zoom under the camera's), the patterns, the lines' blur and
 the translations match MapLibre's drawing. Past the
 source's deepest level, its tiles are cut again into deeper ones down to level 18 (overzoom), their styles those of
 their level, no wall rising where a building is cut at a tile's edge. The rest of the style is still drawn into images
@@ -18,8 +18,8 @@ by `raster()`.
 
 **Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
-- the lines' and buildings' patterns (`line-pattern`, `fill-extrusion-pattern`), the fills' patterns over the relief
-  (their average color there today).
+- the fills' patterns over the relief on the globe (their average color there today);
+- the translations along the ground in a tilted view (on the screen today).
 
 The raster path stays, as a fallback for heavy styles and small devices.
 

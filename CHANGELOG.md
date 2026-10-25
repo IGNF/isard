@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectors()`: the lines' and buildings' patterns (`line-pattern` as tall as the line, repeated along it;
+  `fill-extrusion-pattern` on the roofs as the fills' and along the walls), and the fills' patterns over the relief
+  (the ground under each pixel from its depth, drawn once a frame when a patterned layer needs it; on the globe, their
+  average color still).
 - `vectors()`: the lines' `line-blur` (each feature's, their edges fading over it) and the fills' and lines'
   translations (`fill-translate`, `line-translate`, turning with the map unless `*-translate-anchor` is `viewport`;
   the fills picked where they are drawn).

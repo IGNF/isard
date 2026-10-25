@@ -34,8 +34,9 @@ const BUDGETS = {
   // (each glyph placed along it) and the labels fading in and out, about 4 KB; 284 until the vector tiles' lines joined
   // as `line-join` says and offset (`line-offset`), about 2 KB; 287 until the vector tiles' circles (their points, the
   // circle program) and fill patterns (from the icon atlas, fading between zooms), about 3.5 KB; 291 until the lines'
-  // blur and the fills' and lines' translations, about 0.6 KB
-  'isard_core_bg.wasm': 292,
+  // blur and the fills' and lines' translations, about 0.6 KB; 292 until the lines' and buildings' patterns and the
+  // fills' over the relief (the ground's depth on demand), about 1.2 KB
+  'isard_core_bg.wasm': 294,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -52,8 +53,9 @@ const BUDGETS = {
   // their trails drawn for the particles that move, about 0.1 KB; 454 until the texts along the bends of their lines and
   // the labels fading, about 4 KB; 459 until the vector tiles' line joins and offset, about 2 KB; 461 until the night's
   // streets darker than the roofs (the sky they see, from the sun's map drawn from above), about 0.2 KB; 462 until the
-  // vector tiles' circles and fill patterns, about 2.5 KB; 465 until the lines' blur and the translations, about 0.6 KB
-  'isard_bg.wasm': 466,
+  // vector tiles' circles and fill patterns, about 2.5 KB; 465 until the lines' blur and the translations, about 0.6 KB;
+  // 466 until the lines' and buildings' patterns and the fills' over the relief, about 1.4 KB
+  'isard_bg.wasm': 468,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

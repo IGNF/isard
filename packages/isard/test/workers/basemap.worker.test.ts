@@ -678,18 +678,26 @@ describe('vectors', () => {
     const key = await renderer([
       { id: 'plain', type: 'fill', source: 'planet', 'source-layer': 'landuse', paint: { 'fill-color': '#0f0' } },
       { id: 'dotted', type: 'fill', source: 'planet', 'source-layer': 'landuse', paint: { 'fill-pattern': 'dots' } },
+      {
+        id: 'walls',
+        type: 'fill-extrusion',
+        source: 'planet',
+        'source-layer': 'landuse',
+        paint: { 'fill-extrusion-height': 10, 'fill-extrusion-pattern': 'bricks' },
+      },
     ]);
     const answer = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012 });
     const tile = 'vectors' in answer ? answer.vectors : undefined;
     const styles = [...(tile?.styles ?? [])];
 
-    expect(tile?.patterns).toEqual(['dots']);
-    expect([styles[28], styles[32 + 28]]).toEqual([0, 1]);
+    expect(tile?.patterns).toEqual(['dots', 'bricks']);
+    // A fill's at 28, a building's at 29 (its place goes in its second color)
+    expect([styles[28], styles[32 + 28], styles[64 + 29]]).toEqual([0, 1, 2]);
 
     // Restyled: the styles and the names again
     const again = await ask({ type: 'vectors', key, z: 14, x: 8302, y: 5012, styles: true });
 
-    expect('patterns' in again && again.patterns).toEqual(['dots']);
+    expect('patterns' in again && again.patterns).toEqual(['dots', 'bricks']);
   });
 
   test('filterZooms: a filter at each whole zoom a tile is drawn over, as MapLibre evaluates it', () => {

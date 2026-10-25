@@ -89,6 +89,9 @@ pub struct Frame<'a> {
     pub icons: Option<(glow::Texture, (i32, i32))>,
     /// How dark the night is, 0 to 1 (`setSun`): the labels turn light on dark
     pub night: f32,
+    /// The depth of the relief's ground this frame (device pixels, a depth texture), for a layer that asked for it
+    /// (`Layer::wants_ground_depth`)
+    pub ground_depth: Option<glow::Texture>,
 }
 
 /// A layer drawn over the ground. The frame starts with blending on, back faces culled, no depth test: a layer that
@@ -136,6 +139,12 @@ pub trait Layer: Any {
 
     /// Whether `pick_ground` may find features (the picking then needs the ground position under the cursor)
     fn picks_ground(&self) -> bool {
+        false
+    }
+
+    /// Whether it needs the depth of the relief's ground to draw at this zoom (`Frame::ground_depth`: the patterns of
+    /// the fills lying on it)
+    fn wants_ground_depth(&self, _zoom: f64) -> bool {
         false
     }
 

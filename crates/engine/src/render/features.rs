@@ -102,6 +102,29 @@ impl Layout {
     }
 }
 
+/// GLSL of a feature's pattern in a fragment shader (the vector tiles' fills and blocks, before their own): the icon
+/// atlas (premultiplied), the pattern's place there and image pixels per CSS pixel (0: none), and the pattern at a place
+/// given in CSS pixels of the world at the whole zoom under the camera's (`xy`) and at the next (`zw`)
+pub(crate) const PATTERN: &str = r"
+uniform highp sampler2D u_atlas;
+uniform float u_zoom_fraction;
+flat in vec4 v_pattern;
+flat in float v_pattern_ratio;
+
+// The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
+vec4 pattern_at(vec2 at) {
+  vec2 texel = mod(at * v_pattern_ratio, v_pattern.zw);
+  return texelFetch(u_atlas, ivec2(v_pattern.xy + texel), 0);
+}
+
+// As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine, over the zoom
+// between (the same size at both ends); straight alpha
+vec4 pattern_faded(vec4 at) {
+  vec4 c = mix(pattern_at(at.xy), pattern_at(at.zw), u_zoom_fraction);
+  return vec4(c.rgb / max(c.a, 1e-4), c.a);
+}
+";
+
 /// GLSL of the feature styles, after `STYLE_TEXELS` (`Layout::glsl`)
 const FEATURES: &str = r"
 uniform highp sampler2D u_style;

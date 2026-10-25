@@ -84,8 +84,9 @@ export const polygons = async (r: Renderer, z: number, x: number, y: number, id:
 };
 
 /** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12, its
- * zoom range at 24 (a line's blur at 26); a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel ratio), as the page
- * resolves it from its index at 28 (a float the engine does not keep) */
+ * zoom range at 24 (a line's blur at 26); a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel
+ * ratio), a line's or a building's at 4 and 27, as the page resolves them from their index at 28 or 29 (floats the
+ * engine does not keep) */
 const STYLE_FLOATS = 32;
 
 /** The features a kind of sublayer draws, by their type (1 point, 2 line, 3 polygon): lines from lines and polygons'
@@ -329,15 +330,16 @@ export const vectors = async (
 
     out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
     out.splice(24, 2, ...shown);
-    if (!outline && (layer.type === 'fill' || layer.type === 'background')) {
-      // Its pattern in the middle of the tile's zooms: its name's index past one (the page puts its place in the icon
-      // atlas there)
+    if (!outline && ['fill', 'background', 'line', 'fill-extrusion'].includes(layer.type)) {
+      // Its pattern in the middle of the tile's zooms: its name's index past one, at 28 for a fill, 29 for a line or a
+      // building (the page puts its place in the icon atlas)
       const name = at(`${layer.type}-pattern`, '', (zooms[0] + colorEnd) / 2);
 
       if (typeof name === 'string' && name) {
         const known = patterns.indexOf(name);
 
-        out[28] = (known >= 0 ? known : patterns.push(name) - 1) + 1;
+        out[layer.type === 'fill' || layer.type === 'background' ? 28 : 29] =
+          (known >= 0 ? known : patterns.push(name) - 1) + 1;
       }
     }
     if (layer.type === 'circle') {

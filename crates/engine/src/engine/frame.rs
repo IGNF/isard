@@ -188,7 +188,17 @@ impl Engine {
     /// Draws a layer over the ground, in its columns of the canvas only if it is a layer of the swipe; whether it is
     /// still loading
     fn draw_layer(&self, layer: &mut dyn Layer, id: u32, view: &View) -> bool {
-        self.in_columns(id, || layer.draw(&self.frame_state(view)))
+        let ground_depth = layer
+            .wants_ground_depth(self.camera.zoom)
+            .then(|| self.ground_depth(view))
+            .flatten();
+
+        self.in_columns(id, || {
+            layer.draw(&Frame {
+                ground_depth,
+                ..self.frame_state(view)
+            })
+        })
     }
 
     /// Runs `draw` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over all
@@ -300,6 +310,34 @@ impl Engine {
             night: self.shadows.as_ref().map_or(0.0, shadows::Shadows::night),
             glyphs: self.glyphs.as_ref().map(|g| (g.texture, g.size)),
             icons: self.icons.as_ref().map(|i| (i.texture, i.size)),
+            ground_depth: None,
         }
+    }
+
+    /// The depth of the relief's ground this frame, drawn on the first call of the frame (the layers out while they
+    /// draw: the ground alone); none without relief or if its target cannot be made
+    fn ground_depth(&self, view: &View) -> Option<glow::Texture> {
+        self.terrain.as_ref()?;
+
+        let mut held = self.ground_depth.borrow_mut();
+        let size = (
+            (self.camera.width * self.pixel_ratio).round() as i32,
+            (self.camera.height * self.pixel_ratio).round() as i32,
+        );
+        let (framebuffer, texture) = held.0.at(&self.gl, size).ok()?;
+
+        if held.1 != self.frame {
+            held.1 = self.frame;
+            // SAFETY: an offscreen pass on the live context, the default framebuffer and the frame's state set back
+            unsafe {
+                self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+                self.gl.viewport(0, 0, size.0, size.1);
+                self.draw_solid_depth(view);
+                self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            gl::reset_state(&self.gl);
+        }
+
+        Some(texture)
     }
 }
