@@ -26,6 +26,6 @@ clock(element('clock'), {
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
-tiles.vectors();
+tiles.vectors({ roofs: 'generated' });
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.labels();

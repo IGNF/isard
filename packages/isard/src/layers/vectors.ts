@@ -227,6 +227,11 @@ export class VectorLayer extends Layer {
         lines.lineStart,
         properties.length,
         vectors.tile ?? new Float64Array(),
+        fills.roofs ?? new Uint8Array(),
+        fills.roofHeights ?? new Float32Array(),
+        fills.roofOutlines ?? new Float64Array(),
+        fills.roofOutlineStart ?? new Uint32Array(),
+        fills.roofMetres ?? 0,
       );
     }
     // The circles' points, once the tile is there

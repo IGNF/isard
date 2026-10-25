@@ -468,5 +468,83 @@ fn no_wall_rises_along_the_edges_of_the_tile_a_building_is_cut_to() {
     let tile = [DVec2::new(0.5, 0.32), DVec2::new(0.51, 0.34)];
 
     assert_eq!(walls(&extrude(&polygons, DVec2::ZERO)), 4);
-    assert_eq!(walls(&extrude_in(&polygons, DVec2::ZERO, Some(tile))), 3);
+    assert_eq!(
+        walls(&extrude_in(&polygons, DVec2::ZERO, Some(tile), Roofs::default())),
+        3
+    );
+}
+
+#[test]
+fn blocks_take_their_roofs_flat_where_a_tile_cuts_them() {
+    // A square of some 10 m at 48° north, its roof hipped; the same cut by a tile's edge along its west side
+    let side = 10.0 / 26_800_000.0;
+    let square = |x: f64| {
+        vec![
+            DVec2::new(x, 0.35),
+            DVec2::new(x + side, 0.35),
+            DVec2::new(x + side, 0.35 + side),
+            DVec2::new(x, 0.35 + side),
+        ]
+    };
+    let blocks = |points: Vec<DVec2>, tile: Option<[DVec2; 2]>, whole: &[DVec2]| {
+        let (ring_start, polygon_start) = ([0, points.len() as u32], [0, 1]);
+        let polygons = Polygons {
+            points: &points,
+            ring_start: &ring_start,
+            polygon_start: &polygon_start,
+        };
+        let roofs = Roofs {
+            shapes: &[RoofShape::Hipped.number()],
+            heights: &[f32::NAN],
+            outlines: whole,
+            outline_start: &[0, whole.len() as u32],
+            metres: 26_800_000.0,
+        };
+
+        extrude_in(&polygons, DVec2::new(0.5, 0.35), tile, roofs)
+    };
+    let is_level = |v: &Block, level: f32| (v.level - level).abs() < 0.5;
+    let whole = blocks(square(0.5), None, &[]);
+    let roof: Vec<&Block> = whole.vertices.iter().filter(|v| is_level(v, 2.0)).collect();
+
+    // Four slopes of three points, their top at the roof's height (depth 0), their foot on the walls' top
+    assert_eq!(roof.len(), 12);
+    assert!(roof.iter().any(|v| v.roof[0].abs() < 1e-6) && roof.iter().all(|v| v.roof[1] > 2.0));
+    assert!(
+        whole
+            .vertices
+            .iter()
+            .filter(|v| is_level(v, 1.0))
+            .all(|v| (v.roof[0] - v.roof[1]).abs() < 1e-6)
+    );
+    // Cut at its west side by a tile: flat, at the building's height
+    let tile = [DVec2::new(0.5, 0.0), DVec2::new(1.0, 1.0)];
+    let cut = blocks(square(0.5), Some(tile), &[]);
+
+    assert!(cut.vertices.iter().all(|v| v.roof[0].abs() + v.roof[1].abs() < 1e-6));
+    assert_eq!(cut.vertices.iter().filter(|v| is_level(v, 2.0)).count(), 4);
+    // Its east half in a tile, its whole outline given: the hipped roof over the whole building, cut down the middle
+    // (its top on the tile's edge), as high as the whole one
+    let middle = 0.5 + side / 2.0;
+    let half = vec![
+        DVec2::new(middle, 0.35),
+        DVec2::new(0.5 + side, 0.35),
+        DVec2::new(0.5 + side, 0.35 + side),
+        DVec2::new(middle, 0.35 + side),
+    ];
+    let east = blocks(
+        half,
+        Some([DVec2::new(middle, 0.0), DVec2::new(1.0, 1.0)]),
+        &square(0.5),
+    );
+    let peak = |b: &Blocks| b.vertices.iter().map(|v| v.roof[1]).fold(0.0, f32::max);
+
+    assert!((peak(&east) - peak(&whole)).abs() < 1e-3);
+    assert!(
+        east.vertices
+            .iter()
+            .filter(|v| is_level(v, 2.0))
+            .all(|v| f64::from(v.offset[0]) >= side / 2.0 - 1e-9)
+    );
+    assert!(east.vertices.iter().any(|v| is_level(v, 2.0) && v.roof[0].abs() < 1e-3));
 }

@@ -191,3 +191,4 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard.js';
+export type { RoofMode } from './workers/basemap/geometry.ts';

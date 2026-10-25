@@ -17,14 +17,16 @@
 //! part by part.
 //!
 //! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square) and
-//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square).
+//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square) and `roofs` (the shapes of the roofs).
 
 mod extrusion;
+mod roofs;
 #[cfg(test)]
 mod tests;
 mod triangulation;
 
-pub use extrusion::{Block, BlockChunks, Blocks, chunk_blocks, extrude, extrude_in};
+pub use extrusion::{Block, BlockChunks, Blocks, GENERATED_ROOF, Roofs, chunk_blocks, extrude, extrude_in};
+pub use roofs::{Roof, RoofFace, RoofShape, generated as generated_roof, roof};
 pub use triangulation::{Chunks, Mesh, Vertex, chunk, square_for, triangulate, triangulate_in, triangulate_with};
 
 use glam::DVec2;

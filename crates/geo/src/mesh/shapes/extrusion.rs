@@ -1,13 +1,15 @@
-//! Extruded polygons (buildings): a roof per polygon and a shaded wall along every edge, then the blocks sorted by
-//! square of their centroids (`chunk_blocks`).
+//! Extruded polygons (buildings): a roof per polygon (flat, or of a shape: `roofs`) and a shaded wall along every
+//! edge, then the blocks sorted by square of their centroids (`chunk_blocks`).
 
+use super::roofs::{self, RoofFace, RoofShape};
 use super::{Polygons, area, polygon_rings, ring};
 use crate::mesh::pieces::{Grid, sort_by_square};
 use glam::DVec2;
 
-/// A vertex of an extruded polygon (32 bytes): its position and its polygon's centroid relative to the layer origin,
+/// A vertex of an extruded polygon (40 bytes): its position and its polygon's centroid relative to the layer origin,
 /// its feature (its polygon's number here, which the layer replaces by the polygon's feature), its level (0: foot of
-/// a wall, 1: roof), its shade (the light on its face) and how far along its wall it lies
+/// a wall, 1: top of a wall, 2: roof, 3: gable wall), its shade (the light on its face), how far along its wall it
+/// lies, and its roof's
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Block {
@@ -17,14 +19,51 @@ pub struct Block {
     pub centroid: [f32; 2],
     /// Number of the polygon in the input, until the layer writes its feature there
     pub feature: u32,
-    /// 0: foot of a wall, 1: roof
+    /// 0: foot of a wall, 1: top of a wall, 2: roof, 3: gable wall (between the walls' top and the roof)
     pub level: f32,
-    /// Light on its face, 1 on the roofs, 0.72 to 0.92 on the walls
+    /// Light on its face, 1 on the flat roofs, 0.72 to 0.92 on the walls
     pub shade: f32,
     /// Mercator distance along its wall's line from a multiple of `ALONG_STEP` (0 on the roofs): where the windows'
     /// bays fall at night, the same wherever the view or the tile cutting the wall is
     pub along: f32,
+    /// How far under its roof's top it lies and how high its roof stands over the walls' top (metres; 0, 0: a flat
+    /// roof). The layer fits the roof into the building's height
+    pub roof: [f32; 2],
 }
+
+/// The roofs of polygons extruded: per polygon, its shape's number (`RoofShape::number`; 0 or missing: flat;
+/// `GENERATED_ROOF`: as its outline makes it, `roofs::generated`), its height (metres; not a number or missing: as its
+/// slopes make it) and, for a building a tile cuts, its whole outline (the roof is built over it, then cut to the tile:
+/// its ridges go on in the next tile); the metres per Mercator unit where they stand (the page knows its tile's
+/// latitude)
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Roofs<'a> {
+    /// Shape of each polygon's roof
+    pub shapes: &'a [u8],
+    /// Height of each polygon's roof
+    pub heights: &'a [f32],
+    /// The whole outlines of the buildings cut, one after the other (Mercator)
+    pub outlines: &'a [DVec2],
+    /// Where each polygon's whole outline starts in `outlines`, and the end (an empty one: the polygon is whole)
+    pub outline_start: &'a [u32],
+    /// Metres per Mercator unit (0: no roof can be built)
+    pub metres: f64,
+}
+
+impl Roofs<'_> {
+    /// Polygon `p`'s whole outline, if it was cut
+    fn outline(&self, p: usize) -> Option<&[DVec2]> {
+        let (start, end) = (
+            *self.outline_start.get(p)? as usize,
+            *self.outline_start.get(p + 1)? as usize,
+        );
+
+        self.outlines.get(start..end).filter(|o| o.len() >= 3)
+    }
+}
+
+/// A polygon's roof generated from its outline (`Roofs::shapes`)
+pub const GENERATED_ROOF: u8 = 255;
 
 /// The steps the distances along the walls are counted from (Mercator, some 10 km at the equator): small numbers,
 /// exact in 32 bits, the same for a wall in any tile (but one cut across a step, rarely)
@@ -49,13 +88,14 @@ const LIGHT: DVec2 = DVec2::new(-std::f64::consts::FRAC_1_SQRT_2, -std::f64::con
 /// rings, shaded by the side it faces. Positions relative to `origin`.
 #[must_use]
 pub fn extrude(polygons: &Polygons, origin: DVec2) -> Blocks {
-    extrude_in(polygons, origin, None)
+    extrude_in(polygons, origin, None, Roofs::default())
 }
 
 /// `extrude` of polygons cut to a tile (`tile`: its corners, Mercator): no wall along the tile's edges, where a
-/// building cut there goes on in the next tile
+/// building cut there goes on in the next tile; their `roofs` (a polygon with a courtyard, cut by the tile or whose
+/// roof cannot be built over its outline keeps a flat one)
 #[must_use]
-pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>) -> Blocks {
+pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, roofs: Roofs) -> Blocks {
     let mut out = Blocks::default();
     let mut earcut = earcut::Earcut::new();
     let (mut flat, mut holes, mut triangles): (Vec<[f64; 2]>, Vec<u32>, Vec<u32>) =
@@ -71,6 +111,22 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>) 
         let centroid = outer.iter().sum::<DVec2>() / outer.len() as f64;
         let radius = outer.iter().map(|q| q.distance(centroid)).fold(0.0, f64::max);
         let c = f32s(centroid - origin);
+        let metres = roofs.metres;
+        // The whole building's outline: its roof built over it then cut to the tile; a building cut without it keeps a
+        // flat roof (its ridges would stop at the tile's edge)
+        let whole = roofs.outline(p);
+        let cut = whole.is_none() && tile.is_some_and(|t| outer.iter().any(|&q| on_tile_edge(q, t)));
+        let outline = whole.unwrap_or(outer);
+        let shape = match roofs.shapes.get(p) {
+            Some(&GENERATED_ROOF) => Some(roofs::generated(outline, metres)),
+            Some(&n) => RoofShape::from_number(n),
+            None => None,
+        };
+        let height = roofs.heights.get(p).map(|&h| f64::from(h)).filter(|h| h.is_finite());
+        let sloped = shape
+            .filter(|_| rings.len() == 1 && !cut)
+            .and_then(|s| roofs::roof(outline, s, metres, height));
+        let peak = sloped.as_ref().map_or(0.0, |r| r.peak as f32);
         let vertex = |m: DVec2, level: f32, shade: f32, along: f64| Block {
             offset: f32s(m - origin),
             centroid: c,
@@ -78,9 +134,37 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>) 
             level,
             shade,
             along: along as f32,
+            roof: [peak, peak],
         };
 
-        // Roof
+        if let Some(sloped) = &sloped {
+            let face_vertex = |(m, down): (DVec2, f64), level: f32, shade: f32| Block {
+                roof: [down as f32, peak],
+                ..vertex(m, level, shade, 0.0)
+            };
+
+            // Cut to the tile when built over the whole building
+            let cut_to = |face: &RoofFace| match (whole, tile) {
+                (Some(_), Some(t)) => clip_to(&face.points, t),
+                _ => face.points.clone(),
+            };
+
+            for face in &sloped.faces {
+                push_face(&mut out, &cut_to(face), |q| face_vertex(q, 2.0, roof_shade(face)));
+            }
+            for gable in &sloped.gables {
+                let light = wall_shade(DVec2::new(gable.normal.x, gable.normal.y));
+
+                push_face(&mut out, &cut_to(gable), |q| face_vertex(q, 3.0, light));
+            }
+            push_walls(&mut out, &rings, tile, vertex);
+            out.parts
+                .push((first_index, out.indices.len() as u32, centroid, radius_of(radius)));
+
+            continue;
+        }
+
+        // A flat roof
         flat.clear();
         holes.clear();
 
@@ -100,18 +184,83 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>) 
 
         let start = out.vertices.len() as u32;
 
-        out.vertices.extend(all.iter().map(|&m| vertex(m, 1.0, 1.0, 0.0)));
+        out.vertices.extend(all.iter().map(|&m| vertex(m, 2.0, 1.0, 0.0)));
         out.indices.extend(triangles.iter().map(|&i| start + i));
         push_walls(&mut out, &rings, tile, vertex);
-
-        // Its holes reach no further than its outer ring
-        let radius = if radius.is_finite() { radius } else { 0.0 };
-
         out.parts
-            .push((first_index, out.indices.len() as u32, centroid, radius));
+            .push((first_index, out.indices.len() as u32, centroid, radius_of(radius)));
     }
 
     out
+}
+
+/// How far a polygon reaches from its centroid (its holes no further than its outer ring), 0 if not a number
+fn radius_of(radius: f64) -> f64 {
+    if radius.is_finite() { radius } else { 0.0 }
+}
+
+/// Whether a point lies on one of a tile's edges (`tile`: its corners)
+fn on_tile_edge(q: DVec2, [min, max]: [DVec2; 2]) -> bool {
+    let near = |u: f64, v: f64| (u - v).abs() <= 1e-12;
+
+    near(q.x, min.x) || near(q.x, max.x) || near(q.y, min.y) || near(q.y, max.y)
+}
+
+/// The light on a wall facing `normal` (horizontal, unit): 0.72 to 0.92, the brightest facing the light
+fn wall_shade(normal: DVec2) -> f32 {
+    (0.72 + 0.2 * normal.dot(LIGHT).max(0.0)) as f32
+}
+
+/// The light on a roof's face: 1 on a flat one, a slope a little brighter facing the light than away from it
+fn roof_shade(face: &RoofFace) -> f32 {
+    let n = face.normal;
+
+    (0.8 + 0.2 * n.z + 0.15 * DVec2::new(n.x, n.y).dot(LIGHT)).clamp(0.6, 1.0) as f32
+}
+
+/// A convex face (its points with their depth under the roof's top) as a fan of triangles, `vertex` making each of
+/// its points' vertices
+fn push_face(out: &mut Blocks, points: &[(DVec2, f64)], vertex: impl Fn((DVec2, f64)) -> Block) {
+    let s = out.vertices.len() as u32;
+
+    out.vertices.extend(points.iter().map(|&q| vertex(q)));
+    out.indices
+        .extend((1..points.len().saturating_sub(1) as u32).flat_map(|k| [s, s + k, s + k + 1]));
+}
+
+/// A convex face cut to a tile (`[min, max]`, Mercator): its points inside kept, those where its edges cross the
+/// tile's sides added, their depth under the roof's top along (a face is flat: linear across it)
+fn clip_to(points: &[(DVec2, f64)], [min, max]: [DVec2; 2]) -> Vec<(DVec2, f64)> {
+    // Each side as the half-plane where `n·p + c` is at most 0
+    let sides = [
+        (DVec2::NEG_X, min.x),
+        (DVec2::X, -max.x),
+        (DVec2::NEG_Y, min.y),
+        (DVec2::Y, -max.y),
+    ];
+    let mut face = points.to_vec();
+
+    for (n, c) in sides {
+        let value = |p: DVec2| n.dot(p) + c;
+        let mut kept = Vec::with_capacity(face.len() + 1);
+
+        for i in 0..face.len() {
+            let ((p, dp), (q, dq)) = (face[i], face[(i + 1) % face.len()]);
+            let (vp, vq) = (value(p), value(q));
+
+            if vp <= 0.0 {
+                kept.push((p, dp));
+            }
+            if (vp < 0.0) != (vq < 0.0) {
+                let t = vp / (vp - vq);
+
+                kept.push((p + (q - p) * t, dp + (dq - dp) * t));
+            }
+        }
+        face = kept;
+    }
+
+    face
 }
 
 /// The walls of one extruded polygon: a quad along every edge of its rings, each with its own four vertices (flat
@@ -146,7 +295,7 @@ fn push_walls(
             }
 
             let normal = DVec2::new(d.y, -d.x).normalize() * sign;
-            let shade = (0.72 + 0.2 * normal.dot(LIGHT).max(0.0)) as f32;
+            let shade = wall_shade(normal);
             let s = out.vertices.len() as u32;
             let along = a.dot(d.normalize());
             let (from, to) = (along - (along / ALONG_STEP).floor() * ALONG_STEP, d.length());

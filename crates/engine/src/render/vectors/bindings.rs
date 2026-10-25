@@ -4,7 +4,7 @@
 use super::{Kind, ReadyTile, Sublayer, VectorLayer, ranges};
 use crate::engine::Engine;
 use crate::render::features::LayerStyle;
-use geo::mesh::shapes::Polygons;
+use geo::mesh::shapes::{Polygons, Roofs};
 use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
 use glam::DVec2;
 use wasm_bindgen::prelude::*;
@@ -125,7 +125,11 @@ impl Engine {
     /// `addLines` (`line_start`: the first line of each sublayer, and the end), `feature_count` features, styled as an
     /// extrusion layer's (`setFeatureStyle` with the key: a color, then a line's width or a block's height and base);
     /// `tile`: the corners of the tile they are cut to (west, north, east, south; empty: none), along whose edges no
-    /// wall of a block rises
+    /// wall of a block rises; `roofs` and `roof_heights`: per polygon, the shape and height of its block's roof
+    /// (`shapes::Roofs`: 0 flat, 1 to 5 `RoofShape::number`, 255 generated from its outline; metres, not a number: as
+    /// its slopes make it; empty: flat), the whole outlines of the buildings the tile cuts (`roof_outlines`, interleaved
+    /// Mercator points, `roof_outline_start`: where each polygon's starts, and the end), `roof_metres` the metres per
+    /// Mercator unit at the tile
     ///
     /// # Errors
     ///
@@ -151,8 +155,14 @@ impl Engine {
         line_start: &[u32],
         feature_count: usize,
         tile: &[f64],
+        roofs: &[u8],
+        roof_heights: &[f32],
+        roof_outlines: &[f64],
+        roof_outline_start: &[u32],
+        roof_metres: f64,
     ) -> Result<(), JsValue> {
         let points = vector_tiles::points(points);
+        let outlines = vector_tiles::points(roof_outlines);
 
         if let Some((layer, gl)) = self.layer_mut::<VectorLayer>(id) {
             let raised = layer.raised();
@@ -166,6 +176,13 @@ impl Engine {
                 start: fill_start,
                 raised: &raised,
                 tile: vector_tiles::tile_corners(tile),
+                roofs: Roofs {
+                    shapes: roofs,
+                    heights: roof_heights,
+                    outlines: &outlines,
+                    outline_start: roof_outline_start,
+                    metres: roof_metres,
+                },
             };
             let lines = TileLines {
                 lines: Polylines {
@@ -266,6 +283,7 @@ impl Engine {
                 raised: &[],
                 // Its blocks already made
                 tile: None,
+                roofs: Roofs::default(),
             };
 
             layer.install(gl, key, &ready, &fills, feature_count)?;

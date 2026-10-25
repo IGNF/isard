@@ -98,6 +98,46 @@ const DRAWS: Record<NonNullable<ReturnType<typeof vectorKind>>, (type: number) =
   extrusion: (type) => type === 3,
 };
 
+/** OpenStreetMap's `roof:shape` as the engine's roofs (`RoofShape::number`: 1 flat, 2 hipped, 3 gabled, 4 pyramidal,
+ * 5 mansard), the shapes it does not draw as the nearest of them */
+const ROOF_SHAPES: Readonly<Record<string, number>> = {
+  flat: 1,
+  skillion: 1,
+  hipped: 2,
+  'half-hipped': 2,
+  side_hipped: 2,
+  dome: 2,
+  onion: 2,
+  round: 2,
+  gabled: 3,
+  saltbox: 3,
+  pyramidal: 4,
+  cone: 4,
+  mansard: 5,
+  gambrel: 5,
+};
+
+/** The Earth's circumference (metres) */
+const EARTH_METRES = 40_075_016.686;
+
+/** A roof generated from its building's outline (`shapes::GENERATED_ROOF`) */
+const GENERATED_ROOF = 255;
+
+/** How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where
+ * they have none, or all flat */
+export type RoofMode = 'data' | 'generated' | 'flat';
+
+/** A building's roof for the engine: its shape's number (0 flat) and height (metres; not a number: as its slopes make
+ * it), from its properties (`roof:shape` or `roof_shape`, `roof:height` or `roof_height`) and the `mode` */
+export const roofOf = (properties: Record<string, Value>, mode: RoofMode): [number, number] => {
+  const name = properties['roof:shape'] ?? properties.roof_shape;
+  const given = typeof name === 'string' ? ROOF_SHAPES[name] : undefined;
+  const height = Number(properties['roof:height'] ?? properties.roof_height ?? Number.NaN);
+  const fallback = mode === 'generated' ? GENERATED_ROOF : 0;
+
+  return [mode === 'flat' ? 0 : (given ?? fallback), height];
+};
+
 /** The last zoom a tile of the deepest level is drawn at (stretched past it) */
 const LAST_ZOOM = 24;
 
@@ -261,7 +301,13 @@ export const overzoomed = (
  */
 export const vectors = async (
   r: Renderer,
-  { z, x, y, deepest = r.maxzoom }: { z: number; x: number; y: number; deepest?: number },
+  {
+    z,
+    x,
+    y,
+    deepest = r.maxzoom,
+    roofs: roofMode = 'data',
+  }: { z: number; x: number; y: number; deepest?: number; roofs?: RoofMode },
   id: number,
   stylesOnly: boolean,
   priority?: Priority,
@@ -279,11 +325,20 @@ export const vectors = async (
   const zooms = styleZooms(z, Math.max(deepest, r.maxzoom));
   // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
   const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
-  const fills: Record<'points' | 'ringStart' | 'polygonStart' | 'feature', number[]> = {
+  const fills: Record<
+    'points' | 'ringStart' | 'polygonStart' | 'feature' | 'roofs' | 'roofHeights' | 'roofOutlines' | 'roofOutlineStart',
+    number[]
+  > = {
     points: [],
     ringStart: [],
     polygonStart: [],
     feature: [],
+    // Per polygon, its block's roof (`roofOf`; flat for a fill), and the whole outline of a building the tile cuts
+    // (its roof built over it: its ridges go on in the next tile)
+    roofs: [],
+    roofHeights: [],
+    roofOutlines: [],
+    roofOutlineStart: [],
   };
   const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
   const fillStart: number[] = [];
@@ -433,6 +488,9 @@ export const vectors = async (
       if (stylesOnly) return;
       fills.polygonStart.push(fills.ringStart.length);
       fills.feature.push(f);
+      fills.roofs.push(0);
+      fills.roofHeights.push(Number.NaN);
+      fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
       fills.ringStart.push(fills.points.length / 2);
       fills.points.push(x / n, y / n, (x + 1) / n, y / n, (x + 1) / n, (y + 1) / n, x / n, (y + 1) / n);
 
@@ -480,6 +538,7 @@ export const vectors = async (
       }
       if (o >= 0) pushLines(geometry, true, o, data.extent);
       let outline = false;
+      const [roof, roofHeight] = kind === 'extrusion' ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
 
       geometry.forEach((ring) => {
         // Twice the signed area: positive for a ring turning clockwise on screen, an outline (as `polygons`)
@@ -501,6 +560,14 @@ export const vectors = async (
         if (area > 0) {
           fills.polygonStart.push(fills.ringStart.length);
           fills.feature.push(f);
+          fills.roofs.push(roof);
+          fills.roofHeights.push(roofHeight);
+          fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
+          // A building with a roof the tile cuts: its whole outline
+          if (roof !== 0 && ring.some((v) => v < 0 || v > data.extent)) {
+            for (let i = 0; i + 1 < ring.length; i += 2)
+              fills.roofOutlines.push(...mercator(ring[i] ?? 0, ring[i + 1] ?? 0, data.extent));
+          }
         }
         fills.ringStart.push(fills.points.length / 2);
         for (let i = 0; i + 1 < clipped.length; i += 2)
@@ -513,6 +580,7 @@ export const vectors = async (
   circleStart.push(circles.feature.length);
   fills.ringStart.push(fills.points.length / 2);
   fills.polygonStart.push(fills.ringStart.length - 1);
+  fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
   lines.start.push(lines.points.length / 2);
 
   if (stylesOnly) return { styles: Float32Array.from(styles), patterns };
@@ -524,6 +592,12 @@ export const vectors = async (
       polygonStart: Uint32Array.from(fills.polygonStart),
       feature: Uint32Array.from(fills.feature),
       fillStart: Uint32Array.from(fillStart),
+      roofs: Uint8Array.from(fills.roofs),
+      roofHeights: Float32Array.from(fills.roofHeights),
+      roofOutlines: Float64Array.from(fills.roofOutlines),
+      roofOutlineStart: Uint32Array.from(fills.roofOutlineStart),
+      // Metres per Mercator unit at the tile's middle (its latitude's)
+      roofMetres: EARTH_METRES * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n)))),
     },
     lines: {
       points: Float64Array.from(lines.points),
@@ -584,6 +658,11 @@ export const tessellate = (out: TileVectors, raised: Uint8Array, prism: boolean)
       lines.feature,
       lines.lineStart,
       raised,
+      fills.roofs ?? new Uint8Array(),
+      fills.roofHeights ?? new Float32Array(),
+      fills.roofOutlines ?? new Float64Array(),
+      fills.roofOutlineStart ?? new Uint32Array(),
+      fills.roofMetres ?? 0,
       prism,
       out.tile ?? new Float64Array(),
     );

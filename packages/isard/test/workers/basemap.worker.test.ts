@@ -809,7 +809,49 @@ describe('vectors', () => {
 
     expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 0, 0, 0]);
     expect([...(mesh?.blockRanges ?? [])]).toEqual([0, (2 + 4 * 2) * 3]);
-    expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 32);
+    expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 40);
+    // Flat: its roof the data does not give (the default)
+    expect([...(tile?.fills.roofs ?? [])]).toEqual([0]);
+  });
+
+  test("a small building's roof generated from its outline: a hipped roof over its walls", async () => {
+    // Some 20 by 16 metres at 48° north (0.4 m a tile unit at level 14)
+    const house: [number, number][] = [
+      [1000, 1000],
+      [1050, 1000],
+      [1050, 1040],
+      [1000, 1040],
+    ];
+    // Another across the tile's west edge (its source tile's buffer holds all of it)
+    const across: [number, number][] = [
+      [-20, 2000],
+      [30, 2000],
+      [30, 2040],
+      [-20, 2040],
+    ];
+
+    tiles.set('https://t/14/8192/5002.pbf', Uint8Array.from([...polygonLayer('building', [house, across], 9)]));
+
+    const key = await renderer([
+      {
+        id: 'building-3d',
+        type: 'fill-extrusion',
+        source: 'planet',
+        'source-layer': 'building',
+        paint: { 'fill-extrusion-height': ['get', 'hauteur'] },
+      },
+    ]);
+
+    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
+
+    const answer = await ask({ type: 'vectors', key, z: 14, x: 8192, y: 5002, roofs: 'generated' });
+    const tile = 'vectors' in answer ? answer.vectors : undefined;
+
+    expect([...(tile?.fills.roofs ?? [])]).toEqual([255, 255]);
+    expect(tile?.fills.roofMetres).toBeGreaterThan(20_000_000);
+    // The first whole, the second cut: its whole outline (its four corners and its closing point) for its roof
+    expect([...(tile?.fills.roofOutlineStart ?? [])]).toEqual([0, 0, 5]);
+    expect(tile?.fills.roofOutlines?.[0]).toBeLessThan(8192 / 2 ** 14);
   });
 
   test('a GRIB2 file read into grids by the grid module, as ecCodes reads it; a file it cannot read, its error', async () => {

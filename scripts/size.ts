@@ -35,8 +35,10 @@ const BUDGETS = {
   // as `line-join` says and offset (`line-offset`), about 2 KB; 287 until the vector tiles' circles (their points, the
   // circle program) and fill patterns (from the icon atlas, fading between zooms), about 3.5 KB; 291 until the lines'
   // blur and the fills' and lines' translations, about 0.6 KB; 292 until the lines' and buildings' patterns and the
-  // fills' over the relief (the ground's depth on demand), about 1.2 KB
-  'isard_core_bg.wasm': 294,
+  // fills' over the relief (the ground's depth on demand), about 1.2 KB; 294 until the buildings' roofs (hipped,
+  // gabled, pyramidal, mansard: the planes rising from their edges, fitted into their height, built over a building's
+  // whole outline then cut to the tile), about 5.5 KB
+  'isard_core_bg.wasm': 300,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -54,15 +56,17 @@ const BUDGETS = {
   // the labels fading, about 4 KB; 459 until the vector tiles' line joins and offset, about 2 KB; 461 until the night's
   // streets darker than the roofs (the sky they see, from the sun's map drawn from above), about 0.2 KB; 462 until the
   // vector tiles' circles and fill patterns, about 2.5 KB; 465 until the lines' blur and the translations, about 0.6 KB;
-  // 466 until the lines' and buildings' patterns and the fills' over the relief, about 1.4 KB
-  'isard_bg.wasm': 468,
+  // 466 until the lines' and buildings' patterns and the fills' over the relief, about 1.4 KB; 468 until the buildings'
+  // roofs, about 6 KB
+  'isard_bg.wasm': 475,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36 until the buildings extruded there too (earcut's roofs, the walls), about 2.5 KB; 37 until the bends of the
-  // lines' pieces (the directions around them, for their joins and offset), about 0.6 KB
-  'isard_tess_bg.wasm': 38,
+  // lines' pieces (the directions around them, for their joins and offset), about 0.6 KB; 38 until the buildings' roofs,
+  // about 5.7 KB
+  'isard_tess_bg.wasm': 44,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59 until the wind of a city's streets (the buildings laid on a grid, the potential flow round them), about 7 KB;
@@ -94,8 +98,9 @@ const BUDGETS = {
   // request headers, the surface queries, the 3D Tiles features and the relief at a position, about 0.5 KB; 46 until
   // the doc comments of every export, which wasm-bindgen copies into the bindings as JSDoc, about 2.5 KB (no code); 50
   // until the vector tiles drawn as geometry (their exports), about 1.5 KB; 52 until the flow layers' exports, about
-  // 0.9 KB; 53.5 until the flows' weights and their next hour promoted (two exports, mostly their doc), about 0.5 KB
-  bindings: 55,
+  // 0.9 KB; 53.5 until the flows' weights and their next hour promoted (two exports, mostly their doc), about 0.5 KB;
+  // 55 until the vector tiles' roofs (their arrays and doc), about 0.2 KB
+  bindings: 55.5,
   // 13 until the COPC chunks (their range requests, the point cloud module's bindings), about 1.4 KB; 15 until the
   // engine's bindings of the vector tiles drawn as geometry, which it bundles, about 0.2 KB
   'decoder.worker.js': 16,
@@ -109,8 +114,9 @@ const BUDGETS = {
   // the trees scattered over the woods of the tiles, about 0.6 KB; 18 until their cells bounded per tile, about 0.1 KB
   // 18.5 until the grid module's bindings and the grids read there (`map.readGrids`), about 0.8 KB; 19.5 until the
   // streets' buildings laid on their grid (`streetWind`), about 0.4 KB; 20 until the texts along lines every
-  // `symbol-spacing` with the line around them, about 0.3 KB
-  'basemap.worker.js': 21,
+  // `symbol-spacing` with the line around them, about 0.3 KB; 21 until the buildings' roofs (`roof:shape` read), about
+  // 0.1 KB
+  'basemap.worker.js': 21.5,
 } as const;
 
 const root = join(import.meta.dir, '..');

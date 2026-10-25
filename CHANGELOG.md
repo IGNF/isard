@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectors({ roofs })`: the buildings' roofs, flat by default; as their data says when the tiles have it (`roof:shape`:
+  hipped, gabled, pyramidal, mansard; `roof:height`), or generated from their outline (`'generated'`: hipped or gabled
+  under 450 m², a mansard under 3000 m², flat past that and for concave outlines or courtyards). A roof is the lower
+  envelope of planes rising from its outline's edges, built over the whole building and cut to each tile (its ridges
+  go on across the tiles), fitted into the building's height. The 3D vector examples use the generated roofs. About
+  5.5 KB gzipped more for the engines and the tessellation module.
 - `vectors()`: the lines' and buildings' patterns (`line-pattern` as tall as the line, repeated along it;
   `fill-extrusion-pattern` on the roofs as the fills' and along the walls), and the fills' patterns over the relief
   (the ground under each pixel from its depth, drawn once a frame when a patterned layer needs it; on the globe, their
