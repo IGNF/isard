@@ -550,7 +550,7 @@ impl ExtrusionLayer {
 
             let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
 
-            program.anchor.set_view(gl, view, viewport, false, 0.0);
+            program.anchor.set_view(gl, view, viewport, 0.0);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_f32(linked_max.as_ref(), self.link.map_or(0.0, |(_, _, max)| max));

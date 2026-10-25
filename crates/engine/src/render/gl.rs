@@ -43,4 +43,6 @@ pub mod unit {
     pub const MASK: u32 = 10;
     /// The feature ramps (`RAMP_TEXELS` wide)
     pub const RAMP: u32 = 11;
+    /// The solid scene's depth seen from the camera (`Frame::scene_depth`)
+    pub const SCENE_DEPTH: u32 = 13;
 }

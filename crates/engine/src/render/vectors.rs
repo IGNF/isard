@@ -926,7 +926,7 @@ impl VectorLayer {
         // SAFETY: uniforms on the program in use
         unsafe {
             gl.use_program(Some(block.program));
-            block.anchor.set_view(gl, view, viewport, false, 0.0);
+            block.anchor.set_view(gl, view, viewport, 0.0);
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             gl.uniform_1_i32(linked.as_ref(), 0);

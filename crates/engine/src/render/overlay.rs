@@ -128,7 +128,7 @@ impl Overlay {
         })
     }
 
-    /// Puts the program in use and sets what they share: the view (with `depth_bias` in relief), the origin of the
+    /// Puts the program in use and sets what they share: the view (with `depth_bias`), the origin of the
     /// offsets drawn, the projection and the relief under them (`drape`)
     pub fn begin(&self, frame: &Frame, origin: DVec2, depth_bias: f64, drape: &Drape) {
         self.begin_view(frame, depth_bias);
@@ -143,7 +143,6 @@ impl Overlay {
             camera,
             view,
             pixel_ratio,
-            relief,
             ..
         } = frame;
 
@@ -152,7 +151,7 @@ impl Overlay {
 
         let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
 
-        self.anchor.set_view(gl, view, viewport, relief.is_some(), depth_bias);
+        self.anchor.set_view(gl, view, viewport, depth_bias);
         self.projection.set(gl, view);
     }
 
@@ -271,11 +270,12 @@ impl Anchor {
         ))
     }
 
-    /// The view: its matrix, half the viewport (device pixels), the horizon of the globe and, in relief, the depth
-    /// bias (a fraction of the distance: 2 × near × fraction in clip space). Program in use
-    pub fn set_view(&self, gl: &glow::Context, view: &View, viewport: (f64, f64), relief: bool, depth_bias: f64) {
+    /// The view: its matrix, half the viewport (device pixels), the horizon of the globe and the depth bias (a
+    /// fraction of the distance: 2 × near × fraction in clip space; it counts where a layer is tested against the
+    /// depth: in relief, or hidden by the buildings). Program in use
+    pub fn set_view(&self, gl: &glow::Context, view: &View, viewport: (f64, f64), depth_bias: f64) {
         let [matrix, _, _, _, viewport_u, bias_u, horizon_u] = &self.0;
-        let bias = if relief { 2.0 * view.near * depth_bias } else { 0.0 };
+        let bias = 2.0 * view.near * depth_bias;
         let horizon = horizon(view);
 
         // SAFETY: uniform uploads on the program in use

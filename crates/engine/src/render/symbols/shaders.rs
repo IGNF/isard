@@ -15,6 +15,9 @@ uniform highp sampler2D u_glyphs;
 uniform highp sampler2D u_fade;
 // Size of the icon atlas, texels
 uniform vec2 u_icon_size;
+// The solid scene's depth seen from the camera, and whether to hide a label behind it (`occluded`)
+uniform highp sampler2D u_scene_depth;
+uniform bool u_occluded;
 layout(location = 0) in uint a_label;
 layout(location = 1) in vec4 a_rect;
 layout(location = 2) in vec4 a_uv;
@@ -53,6 +56,15 @@ void main() {
   vec2 merc = u_origin + offset;
   vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
   c.z -= u_depth_bias;
+  if (u_occluded && c.w > 0.0) {
+    // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text
+    // overlaps a wall
+    vec3 ndc = c.xyz / c.w;
+    if (all(lessThan(abs(ndc.xy), vec2(1.0))) && ndc.z * 0.5 + 0.5 > texture(u_scene_depth, ndc.xy * 0.5 + 0.5).r) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+  }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 q = (a_rect.xy + corner * a_rect.zw) * scale;
   float angle = a_angle;
@@ -133,7 +145,7 @@ void main() {
 }";
 
 /// The uniforms of the program, in the order of `SymbolLayer::uniforms`
-pub(super) const UNIFORMS: [&str; 11] = [
+pub(super) const UNIFORMS: [&str; 13] = [
     "u_pixel_ratio",
     "u_atlas_size",
     "u_labels",
@@ -145,4 +157,6 @@ pub(super) const UNIFORMS: [&str; 11] = [
     "u_night",
     "u_glyphs",
     "u_fade",
+    "u_scene_depth",
+    "u_occluded",
 ];

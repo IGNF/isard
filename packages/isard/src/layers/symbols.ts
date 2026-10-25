@@ -31,6 +31,10 @@ import { Layer } from './layers.ts';
 export interface SymbolStyle<P = Properties> extends Omit<FeatureLayerStyle<P>, 'ramp'> {
   /** Metres over the ground the label stands at (default 0): on a floor of a building, over a roof */
   height: Styled<number, P>;
+  /** The labels hidden by what stands before them on a flat map too: the buildings, trees and models (default false:
+   * drawn over them; in relief, the hills hide them either way). A label in a building then needs its `height` on
+   * its roof */
+  occluded: boolean;
   /** The text: a string (`\n` breaks lines) or runs with their own scale and font; empty: no label */
   text: Styled<string | TextPart[], P>;
   /** A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs) */
@@ -690,7 +694,7 @@ export class SymbolLayer<P = Properties> extends Layer {
   }
 
   private sendLayer(engine: Engine, id: number): void {
-    const { opacity, minZoom, maxZoom, visible } = this.style;
+    const { opacity, minZoom, maxZoom, visible, occluded } = this.style;
 
     // The sizes are per label; the layer's own scale stays 1
     engine.setSymbolLayer(
@@ -700,6 +704,7 @@ export class SymbolLayer<P = Properties> extends Layer {
       minZoom,
       maxZoom,
       visible,
+      occluded,
     );
   }
 
@@ -728,6 +733,7 @@ export const symbolStyle = <P>(options: SymbolOptions<P>): SymbolStyle<P> => {
     visible: true,
     filter: undefined,
     height: 0,
+    occluded: false,
     text: '',
     font: DEFAULT_FONT,
     size: 12,

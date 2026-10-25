@@ -92,6 +92,9 @@ pub struct Frame<'a> {
     /// The depth of the relief's ground this frame (device pixels, a depth texture), for a layer that asked for it
     /// (`Layer::wants_ground_depth`)
     pub ground_depth: Option<glow::Texture>,
+    /// The solid scene's depth seen from the camera this frame (the relief, buildings, trees and models; device pixels,
+    /// a depth texture), for a layer that asked for it (`Layer::wants_scene_depth`)
+    pub scene_depth: Option<glow::Texture>,
 }
 
 /// A layer drawn over the ground. The frame starts with blending on, back faces culled, no depth test: a layer that
@@ -145,6 +148,11 @@ pub trait Layer: Any {
     /// Whether it needs the depth of the relief's ground to draw at this zoom (`Frame::ground_depth`: the patterns of
     /// the fills lying on it)
     fn wants_ground_depth(&self, _zoom: f64) -> bool {
+        false
+    }
+
+    /// Whether it needs the solid scene's depth to draw (`Frame::scene_depth`: the labels hidden by the buildings)
+    fn wants_scene_depth(&self) -> bool {
         false
     }
 
