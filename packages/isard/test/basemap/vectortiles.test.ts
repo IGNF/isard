@@ -28,7 +28,12 @@ const fetchMock = mock(async (url: string) => {
   return new Response(null, { status: 404 });
 });
 // `window`: the timers of the updates while the camera moves
-const restore = setGlobals({ fetch: fetchMock, window: globalThis });
+// The tiles' uploads wait for a frame (`VectorLayer`): one a task later
+const restore = setGlobals({
+  fetch: fetchMock,
+  window: globalThis,
+  requestAnimationFrame: (callback: (now: number) => void) => setTimeout(() => callback(performance.now()), 0),
+});
 afterAll(restore);
 
 /** What VectorTiles needs of a map to resolve its style: workers */
@@ -210,7 +215,8 @@ describe('vectors', () => {
       },
     });
     const vector = tiles.vectors();
-    const flush = () => new Promise((r) => setTimeout(r, 0));
+    // A task later, then the frame that uploads the tiles come in
+    const flush = () => new Promise((r) => setTimeout(r, 0)).then(() => new Promise((r) => setTimeout(r, 0)));
     const worker = workers[0] as FakeWorker;
     const asked = () =>
       worker.messages.filter((m) => m.type === 'vectors') as (Extract<BasemapWork, { type: 'vectors' }> & {
