@@ -556,6 +556,14 @@ impl Layer for SymbolLayer {
             None => (false, false),
         };
 
+        {
+            let o = &self.occlusion;
+            let shown_hidden = o.hidden.iter().zip(&self.fade).filter(|&(&h, f)| h && (f[0] > 0.0 || f[1] > 0.0)).count();
+            let targeted = o.hidden.iter().zip(&self.targets).filter(|&(&h, t)| h && (t[0] || t[1])).count();
+            let sample: Vec<String> = o.hidden.iter().zip(&self.fade).zip(&self.targets).filter(|((h, f), _)| **h && (f[0] > 0.0 || f[1] > 0.0)).take(3).map(|((_, f), t)| format!("{f:?}{t:?}")).collect();
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG targeted {targeted} {sample:?}")));
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG place frame {} full {} same {} follow {} changed {} hidden {} hidden-but-faded-in {}", frame.number, full, same, follow, o.changed, o.hidden.iter().filter(|&&h| h).count(), shown_hidden)));
+        }
         // Labels found hidden or shown again by the solid scene: placed anew at the next full placement, without reading
         // their visibility again (it would be the same: no placement after placement)
         if full && std::mem::take(&mut self.occlusion.changed) {
@@ -603,7 +611,9 @@ impl Layer for SymbolLayer {
 
             self.drape.update(gl, self.min - pad, self.max + pad, source);
         }
-        if self.step_fade() {
+        let stepping = self.step_fade();
+        web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG draw frame {} fading {}", frame.number, stepping)));
+        if stepping {
             (self.redraw)();
         }
         if !self.fade_uploaded {
