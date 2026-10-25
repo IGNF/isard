@@ -42,7 +42,7 @@ const BUDGETS = {
   // inward corners), about 2.7 KB; 304 until the labels hidden by the buildings (the solid scene's depth on demand,
   // read at each label's anchor), about 1.1 KB; 305 until the placement leaving out the labels hidden (their visibility
   // drawn and read back without waiting for the GPU), about 1.7 KB, and the buildings' facades, about 0.7 KB
-  'isard_core_bg.wasm': 312,
+  'isard_core_bg.wasm': 307,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -64,7 +64,7 @@ const BUDGETS = {
   // roofs, about 6 KB; 475 until the sun's light colored by its altitude and the shadows softer far away, about 0.5 KB;
   // 476 until the roofs over concave outlines, about 2.7 KB; 479 until the labels hidden by the buildings, about 1.1 KB;
   // 480 until the placement leaving them out, about 1.7 KB, and the buildings' facades, about 0.7 KB
-  'isard_bg.wasm': 487,
+  'isard_bg.wasm': 482,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -107,11 +107,11 @@ const BUDGETS = {
   // 0.9 KB; 53.5 until the flows' weights and their next hour promoted (two exports, mostly their doc), about 0.5 KB;
   // 55 until the vector tiles' roofs (their arrays and doc), about 0.2 KB; 55.5 until the extrusion layers' roofs (their
   // arrays), about 0.1 KB
-  bindings: 58,
+  bindings: 56,
   // 13 until the COPC chunks (their range requests, the point cloud module's bindings), about 1.4 KB; 15 until the
   // engine's bindings of the vector tiles drawn as geometry, which it bundles, about 0.2 KB; 16 until the extrusion
   // layers' roofs (the engine's bindings), under 0.1 KB
-  'decoder.worker.js': 18,
+  'decoder.worker.js': 16.5,
   // 8.6 until the raster layers of a style, flat extrusions, line gaps and zoom expressions of text sizes; 9.2 until
   // the PNG relief decoded and the equirectangular rasters reprojected in the workers, about 1.3 KB; 11 until the icons
   // of the labels (their properties, icons alone along lines, the layers past the source's deepest level), 0.7 KB
