@@ -347,6 +347,10 @@ for (const name of examples) {
   const errors: string[] = [];
 
   page.on('pageerror', (e) => errors.push(String(e)));
+  let debugLines = 0;
+  page.on('console', (m) => {
+    if (m.text().startsWith('VISDEBUG') && (name === 'vector-3d') && debugLines++ < 400) console.log(m.text());
+  });
 
   const [width, height] = VIEWPORTS[name] ?? [WIDTH, HEIGHT];
 

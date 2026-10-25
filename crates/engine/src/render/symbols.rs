@@ -451,6 +451,7 @@ impl SymbolLayer {
     /// placement, the labels' table and the scene's depth still bound (`draw`); none known without the scene's depth
     fn update_hidden(&mut self, frame: &Frame, scene: bool) {
         let o = &mut self.occlusion;
+        web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG frame {} scene {} occluded {} vis {} read {} hidden {}/{} labels {}", frame.number, scene, self.style.occluded, o.visibility.is_some(), o.read, o.hidden.iter().filter(|&&h| h).count(), o.hidden.len(), self.labels.len())));
 
         if !scene {
             o.changed |= !o.hidden.is_empty();
@@ -467,6 +468,7 @@ impl SymbolLayer {
         };
 
         if let Some(hidden) = visibility.poll(frame.gl) {
+            web_sys::console::log_1(&wasm_bindgen::JsValue::from_str(&format!("VISDEBUG polled {} hidden of {} keys {} same {}", hidden.iter().filter(|&&h| h).count(), hidden.len(), o.read_keys.len(), o.read_keys.len() == self.labels.len())));
             // Of the labels set since: read again
             if o.read_keys.len() != self.labels.len()
                 || !o.read_keys.iter().zip(&self.labels).all(|(k, l)| *k == fade_key(l))
