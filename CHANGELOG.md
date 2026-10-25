@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectors()`: the lines joined as their `line-join` says (`miter`, MapLibre's default, bevelled past
+  `line-miter-limit`; `bevel`; `round`, the only join before) and offset by `line-offset` (each feature's own,
+  following the zoom; the ends of the pieces moved along their miters, so that offset lines still meet). Each line
+  piece carries the directions of the line around it, 8 bytes more; about 2 KB gzipped more for the engines, 0.6 KB
+  for the tessellation module.
 - Texts along lines follow their bends (`placement: 'line'`, a vector style's `symbol-placement: line`): each glyph
   placed along the line from the anchor and turned with it, read left to right, its own box in the collision grid; not
   shown round a bend sharper than 45° between two glyphs or off the line's ends; on one line of text. A vector

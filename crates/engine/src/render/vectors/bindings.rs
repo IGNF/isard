@@ -28,7 +28,8 @@ impl Engine {
     /// (two numbers: shown from the first, included, to the second, excluded), whether it shows (0 or 1), its dashes
     /// (four numbers: dash, gap, dash, gap, in line widths; 0: solid), its opacity as zoom stops (four zooms then four
     /// values; missing: opaque), the caps of its lines' ends (0 butt, 1 round, 2 square; missing: round), whether its
-    /// lines glow at night (streets; 0 or 1)
+    /// lines glow at night (streets; 0 or 1), the joins of its lines (two numbers: 0 round, 1 miter, 2 bevel, then the
+    /// miter limit in line widths; missing: round)
     #[wasm_bindgen(js_name = setVectorSublayers)]
     #[expect(
         clippy::too_many_arguments,
@@ -44,6 +45,7 @@ impl Engine {
         opacities: &[f32],
         caps: &[u8],
         lit: &[u8],
+        joins: &[f32],
     ) {
         let sublayers = kinds
             .iter()
@@ -75,6 +77,17 @@ impl Engine {
                     },
                     dash,
                     cap: caps.get(i).copied().unwrap_or(1).min(2),
+                    // A join that is not a number is round, a limit that is not one MapLibre's default
+                    join: joins
+                        .get(i * 2)
+                        .filter(|j| j.is_finite())
+                        .map_or(0, |&j| j.clamp(0.0, 2.0) as u8),
+                    miter_limit: joins
+                        .get(i * 2 + 1)
+                        .copied()
+                        .filter(|l| l.is_finite())
+                        .unwrap_or(2.0)
+                        .max(1.0),
                     lit: lit.get(i).is_some_and(|&l| l != 0),
                     style: LayerStyle {
                         min_zoom: zoom(0, 0.0),

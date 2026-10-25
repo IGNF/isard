@@ -44,6 +44,88 @@ out float v_along;
 // Distance along the line, in line widths (the dashes)
 out float v_dash;
 
+#ifdef BENDS
+// The vector tiles' lines: the direction their line comes from at the piece's start and goes on in at its end
+// (diamond angles in Mercator, `pieces::diamond`), their joins as `line-join` says (0 round, 1 miter, 2 bevel) and their offset (`line-offset`, the
+// feature's second size: CSS pixels, to the right of the line)
+layout(location = 3) in vec2 a_bends;
+uniform int u_join;
+// A miter longer than this many line widths is bevelled
+uniform float u_miter_limit;
+// The turn at each end (cosine, sine towards `v_across`), seen from the piece going out of it: the start's first
+flat out vec4 v_turns;
+// Whether each end is mitered (1) or bevelled (0)
+flat out vec2 v_miters;
+
+// The direction of a diamond angle (not of unit length)
+vec2 diamond(float t) {
+  return t < 1.0 ? vec2(1.0 - t, t) : t < 2.0 ? vec2(1.0 - t, 2.0 - t) : t < 3.0 ? vec2(t - 3.0, 2.0 - t) : vec2(t - 3.0, t - 4.0);
+}
+
+// Clip position of a point off the piece (Mercator offset), standing on the ground in relief
+vec4 offset_clip(vec2 offset) {
+  vec2 merc = u_origin + offset;
+  vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc)), 1.0);
+  c.z -= u_depth_bias;
+  return c;
+}
+
+// Direction on screen (device pixels, y up) from clip position a to b; `fallback` if they meet or one is behind
+vec2 toward(vec4 a, vec4 b, vec2 fallback) {
+  if (a.w <= 0.0 || b.w <= 0.0) return fallback;
+  vec2 d = b.xy / b.w * u_viewport - a.xy / a.w * u_viewport;
+  return length(d) > 1e-6 ? normalize(d) : fallback;
+}
+
+// The miter of two unit normals: along their bisector, as long as the corner of two strips a unit wide reaches
+vec2 miter(vec2 a, vec2 b) { return (a + b) / max(1.0 + dot(a, b), 0.1); }
+
+// `strip_vertex` for a piece whose ends join the pieces around it, `offset` device pixels to the right of its line:
+// its ends moved along the miters with the pieces before and after (so that offset lines still meet), pushed out
+// far enough for a miter; its length on screen between them, and how far its ends are pushed out (half widths)
+bool bent_vertex(float width, float offset, out StripVertex v, out float len, out float cap_length) {
+  vec4 c0 = piece_clip(0.0);
+  vec4 c1 = piece_clip(1.0);
+  vec2 u = toward(c0, c1, vec2(1.0, 0.0));
+  vec2 n = vec2(-u.y, u.x);
+  float l = length(a_piece.zw - a_piece.xy);
+  vec2 back = a_piece.xy - l * normalize(diamond(a_bends.x));
+  vec2 ahead = a_piece.zw + l * normalize(diamond(a_bends.y));
+  vec2 u0 = a_fractions.x > 0.0 ? toward(offset_clip(back), c0, u) : u;
+  vec2 u1 = a_fractions.y < 1.0 ? toward(c1, offset_clip(ahead), u) : u;
+  v_turns = vec4(dot(u0, u), dot(u0, n), dot(u1, u), dot(u1, n));
+  // MapLibre's limit: the miter against the width, 1 / cos(turn / 2)
+  float limit = max(u_miter_limit, 1.0);
+  v_miters = vec2(
+    u_join == 1 && sqrt(max(0.5 + 0.5 * v_turns.x, 0.0)) * limit >= 1.0 ? 1.0 : 0.0,
+    u_join == 1 && sqrt(max(0.5 + 0.5 * v_turns.z, 0.0)) * limit >= 1.0 ? 1.0 : 0.0
+  );
+  cap_length = u_join == 1 ? max(1.0, sqrt(limit * limit - 1.0)) : 1.0;
+  vec2 m0 = miter(n, vec2(-u0.y, u0.x));
+  vec2 m1 = miter(n, vec2(-u1.y, u1.x));
+  len = length((c1.xy / c1.w * u_viewport - offset * m1) - (c0.xy / c0.w * u_viewport - offset * m0));
+
+  int k = gl_VertexID >> 1;
+  v.side = float(gl_VertexID & 1) * 2.0 - 1.0;
+  float step = 1.0 / float(u_segments);
+  v.t = float(k) * step;
+  v.cap = k == 0 ? -1.0 : k == u_segments ? 1.0 : 0.0;
+  v.half_width = width * 0.5 + 1.0;
+  vec4 c = piece_clip(v.t);
+  vec4 prev = k > 0 ? piece_clip(v.t - step) : c;
+  vec4 next = k < u_segments ? piece_clip(v.t + step) : c;
+  if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) return false;
+  vec2 dir = toward(prev, next, u);
+  vec2 normal = vec2(-dir.y, dir.x);
+  // The normal is to the left (y up): the offset goes the other way
+  vec2 across = k == 0 ? m0 : k == u_segments ? m1 : normal;
+  vec2 s = c.xy / c.w * u_viewport - across * offset + normal * v.side * v.half_width
+    + dir * v.cap * v.half_width * cap_length;
+  gl_Position = vec4(s / u_viewport * c.w, c.z, c.w);
+  return true;
+}
+#endif
+
 void main() {
   vec2 line = texelFetch(u_lines, table_texel(a_line), 0).xy;
   uint f = uint(line.x);
@@ -55,12 +137,20 @@ void main() {
   v_color.a *= layer_opacity();
   if (!feature_visible(f) || width <= 0.0 || v_color.a <= 0.0) { hide(); return; }
   StripVertex v;
+  // Device pixels, as the strip
+  float len;
+  float cap_length = 1.0;
+#ifdef BENDS
+  float offset = feature_size(f, 1u) * u_pixel_ratio;
+  if (c0.w <= 0.0 || c1.w <= 0.0 || !bent_vertex(width, offset, v, len, cap_length)) { hide(); return; }
+#else
   // Both ends pushed out by a half width: room for the round caps
   if (c0.w <= 0.0 || c1.w <= 0.0 || !strip_vertex(width, 1.0, v)) { hide(); return; }
-  // Device pixels, as the strip
-  float len = length(c1.xy / c1.w * u_viewport - c0.xy / c0.w * u_viewport);
+  len = length(c1.xy / c1.w * u_viewport - c0.xy / c0.w * u_viewport);
+#endif
   v_length = len;
-  v_along = v.cap < 0.0 ? -v.half_width : v.cap > 0.0 ? len + v.half_width : v.t * len;
+  float pushed = v.half_width * cap_length;
+  v_along = v.cap < 0.0 ? -pushed : v.cap > 0.0 ? len + pushed : v.t * len;
   v_across = v.side * v.half_width;
   v_half = width;
   v_dash = mix(a_fractions.x, a_fractions.y, v.t) * line.y * u_world * u_pixel_ratio / max(width, 1e-3);
@@ -88,6 +178,11 @@ in float v_across;
 in float v_along;
 in float v_dash;
 out vec4 color;
+#ifdef BENDS
+uniform int u_join;
+flat in vec4 v_turns;
+flat in vec2 v_miters;
+#endif
 
 void main() {
   // Distance to the piece (pixels), round beyond its ends; at the end of its line, as its cap says
@@ -96,6 +191,26 @@ void main() {
   float d = length(vec2(along, v_across));
   if (cap && u_cap == 0) d = max(along + v_half * 0.5, abs(v_across));
   if (cap && u_cap == 2) d = max(along, abs(v_across));
+#ifdef BENDS
+  if (along > 0.0 && !cap && u_join != 0) {
+    // A miter or a bevel past an end: the strip carried on, up to the bisector with the next piece (a little past it,
+    // where that piece meets it), seen from the piece going out of that end
+    bool start = v_along < 0.0;
+    vec2 turn = start ? v_turns.xy : v_turns.zw;
+    vec2 q = vec2(along, start ? -v_across : v_across);
+    vec2 bisector = vec2(1.0 + turn.x, turn.y);
+    float cos_half = 0.5 * length(bisector);
+    if (cos_half < 1e-3 || dot(q, bisector) / (2.0 * cos_half) > 0.5) discard;
+    float half_width = v_half * 0.5;
+    d = abs(v_across);
+    if ((start ? v_miters.x : v_miters.y) < 0.5) {
+      // Bevelled: cut along the line through the two strips' outer corners, which lies cos(turn / 2) half widths out
+      float outer = turn.y >= 0.0 ? 1.0 : -1.0;
+      vec2 out_dir = vec2(outer * turn.y, -outer * (1.0 + turn.x)) / (2.0 * cos_half);
+      d = max(d, dot(q, out_dir) + half_width * (1.0 - cos_half));
+    }
+  }
+#endif
   float alpha = clamp(v_half * 0.5 - d + 0.5, 0.0, 1.0);
   if (u_dash.x > 0.0) {
     float period = u_dash.x + u_dash.y + u_dash.z + u_dash.w;

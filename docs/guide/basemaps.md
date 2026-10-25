@@ -100,10 +100,11 @@ map.on('click', ({ point }) => {
 ```
 
 The fills' outlines (`fill-outline-color`) are drawn one pixel wide over them, the lines' ends as their `line-cap`
-says (their joins are round), and the colors and opacities follow the camera's zoom across the tiles of every level.
-The layers drawn with a pattern and the circles are left out (`raster()` draws them; the labels stay `labels()`'s),
-as are `line-offset`, `line-blur` and the translations (`fill-translate`, `line-translate`); a tile's filters are
-those of its own level. `raster()` stays the lighter path, for heavy styles and small devices.
+says, their joins as their `line-join` says (`miter` by default, bevelled past `line-miter-limit`; `bevel`, `round`)
+and offset by `line-offset` (to the right of the line, each feature's own, following the zoom), and the colors and
+opacities follow the camera's zoom across the tiles of every level. The layers drawn with a pattern and the circles
+are left out (`raster()` draws them; the labels stay `labels()`'s), as are `line-blur` and the translations
+(`fill-translate`, `line-translate`); a tile's filters are those of its own level. `raster()` stays the lighter path, for heavy styles and small devices.
 
 A source of a PMTiles archive is named as MapLibre's PMTiles protocol does: `url: 'pmtiles://https://…/a.pmtiles'`
 (or `tiles: ['pmtiles://…/{z}/{x}/{y}']`), its deepest level from the archive's header; its tiles are read by range

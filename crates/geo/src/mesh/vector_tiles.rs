@@ -20,6 +20,17 @@ pub struct Polylines<'a> {
     pub feature: &'a [u32],
 }
 
+/// A piece of a tile's line as uploaded (36 bytes): the piece, then the direction its line comes from at its start
+/// and the one it goes on in at its end (`pieces::build_bent`), which its joins and offset are drawn with
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct TilePiece {
+    /// The piece
+    pub piece: Piece,
+    /// Diamond angles in Mercator (`pieces::diamond`, y towards the south)
+    pub bends: [f32; 2],
+}
+
 /// Fill geometry of a tile: the polygons of every sublayer, one after the other
 pub struct TileFills<'a> {
     /// The polygons, Mercator 0-1
@@ -54,8 +65,8 @@ pub struct TileMesh {
     pub fill_ranges: Vec<[(u32, u32); 2]>,
     /// Whether the prisms were built (the fills drawn over the relief)
     pub prism: bool,
-    /// Line pieces, sublayer after sublayer
-    pub pieces: Vec<Piece>,
+    /// Line pieces with their bends, sublayer after sublayer
+    pub pieces: Vec<TilePiece>,
     /// Feature and length of each line, two floats each
     pub line_table: Vec<f32>,
     /// Per sublayer: its pieces (first, end)
@@ -128,6 +139,18 @@ pub fn parts(start: &[u32], len: usize) -> Vec<Range<usize>> {
 /// points; `start` and `feature` as they come from the page, whatever their lengths and values
 #[must_use]
 pub fn build_lines(geometry: &Polylines, points: &[DVec2], origin: DVec2) -> (pieces::Pieces, Vec<f32>) {
+    let (built, _, table) = lines_of(geometry, points, origin, false);
+
+    (built, table)
+}
+
+/// `build_lines`, and the bends of the pieces if `bent` (`pieces::build_bent`; empty otherwise)
+fn lines_of(
+    geometry: &Polylines,
+    points: &[DVec2],
+    origin: DVec2,
+    bent: bool,
+) -> (pieces::Pieces, Vec<[f32; 2]>, Vec<f32>) {
     let count = geometry.start.len().saturating_sub(1).min(geometry.feature.len());
     let mut nodes = Vec::with_capacity(count * 2);
     let mut edges = Vec::with_capacity(count * 2);
@@ -159,13 +182,19 @@ pub fn build_lines(geometry: &Polylines, points: &[DVec2], origin: DVec2) -> (pi
         points,
     };
 
-    (pieces::build(&nodes, &edges, Some(&lines), origin), table)
+    if bent {
+        let (built, bends) = pieces::build_bent(&nodes, &edges, Some(&lines), origin);
+
+        (built, bends, table)
+    } else {
+        (pieces::build(&nodes, &edges, Some(&lines), origin), Vec::new(), table)
+    }
 }
 
-/// The pieces of the lines of every sublayer around `origin`, one sublayer after the other: the pieces, the line table
-/// (feature and length of each line) and the pieces of each sublayer
+/// The pieces of the lines of every sublayer around `origin`, one sublayer after the other: the pieces with their
+/// bends, the line table (feature and length of each line) and the pieces of each sublayer
 #[must_use]
-pub fn line_mesh(geometry: &TileLines, origin: DVec2) -> (Vec<Piece>, Vec<f32>, Vec<(u32, u32)>) {
+pub fn line_mesh(geometry: &TileLines, origin: DVec2) -> (Vec<TilePiece>, Vec<f32>, Vec<(u32, u32)>) {
     let points = points(geometry.lines.points);
     let count = geometry
         .lines
@@ -183,14 +212,17 @@ pub fn line_mesh(geometry: &TileLines, origin: DVec2) -> (Vec<Piece>, Vec<f32>, 
             start: geometry.lines.start.get(part.start..=part.end).unwrap_or_default(),
             feature: &geometry.lines.feature[part.clone()],
         };
-        let (built, sub_table) = build_lines(&sub, &points, origin);
+        let (built, bends, sub_table) = lines_of(&sub, &points, origin, true);
         // The pieces point at the lines of the sublayer: past those of the sublayers before in the table
         let offset = (table.len() / 2) as u32;
         let first = all.len() as u32;
 
-        all.extend(built.pieces.iter().map(|p| Piece {
-            edge: p.edge + offset,
-            ..*p
+        all.extend(built.pieces.iter().zip(&bends).map(|(p, &bends)| TilePiece {
+            piece: Piece {
+                edge: p.edge + offset,
+                ..*p
+            },
+            bends,
         }));
         table.extend(sub_table);
         ranges.push((first, all.len() as u32));
@@ -389,10 +421,10 @@ mod tests {
         assert_eq!(ranges[1].1 as usize, all.len());
         // The pieces of the second sublayer point at its lines, after the first one's
         for p in &all[ranges[0].0 as usize..ranges[0].1 as usize] {
-            assert_eq!(p.edge, 0);
+            assert_eq!(p.piece.edge, 0);
         }
         for p in &all[ranges[1].0 as usize..ranges[1].1 as usize] {
-            assert!(p.edge == 1 || p.edge == 2, "{}", p.edge);
+            assert!(p.piece.edge == 1 || p.piece.edge == 2, "{}", p.piece.edge);
         }
     }
 

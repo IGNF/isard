@@ -31,8 +31,9 @@ const BUDGETS = {
   // flow layers (particles carried by a wind, their trails) and the labels over the ground, about 4.3 KB; 277 until the
   // flows' fields mixed from hour to hour, about 0.4 KB; 278 until the flows' weights, their next hour promoted and
   // their trails drawn for the particles that move, about 0.1 KB; 279 until the texts along the bends of their lines
-  // (each glyph placed along it) and the labels fading in and out, about 4 KB
-  'isard_core_bg.wasm': 284,
+  // (each glyph placed along it) and the labels fading in and out, about 4 KB; 284 until the vector tiles' lines joined
+  // as `line-join` says and offset (`line-offset`), about 2 KB
+  'isard_core_bg.wasm': 287,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -47,14 +48,15 @@ const BUDGETS = {
   // translucency, about 0.4 KB; 446 until the flow layers and the labels over the ground, about 5 KB; 452 until the
   // flows' fields mixed from hour to hour, about 0.4 KB; 453 until the flows' weights, their next hour promoted and
   // their trails drawn for the particles that move, about 0.1 KB; 454 until the texts along the bends of their lines and
-  // the labels fading, about 4 KB
-  'isard_bg.wasm': 459,
+  // the labels fading, about 4 KB; 459 until the vector tiles' line joins and offset, about 2 KB
+  'isard_bg.wasm': 461,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
-  // 36 until the buildings extruded there too (earcut's roofs, the walls), about 2.5 KB
-  'isard_tess_bg.wasm': 37,
+  // 36 until the buildings extruded there too (earcut's roofs, the walls), about 2.5 KB; 37 until the bends of the
+  // lines' pieces (the directions around them, for their joins and offset), about 0.6 KB
+  'isard_tess_bg.wasm': 38,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59 until the wind of a city's streets (the buildings laid on a grid, the potential flow round them), about 7 KB;
