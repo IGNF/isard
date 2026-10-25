@@ -61,13 +61,15 @@ const STILL = new Set(['threejs', 'wind', 'wind-france', 'wind-streets']);
 
 /**
  * Views of an example opened at another camera or state (the `#view` of its URL), run with it: the pitched views over
- * the relief of the Moon and Mars, the vector basemaps' rivers drawn as geometry (`vectors()`)
+ * the relief of the Moon and Mars, the vector basemaps' rivers drawn as geometry (`vectors()`), flat and over the relief
+ * with no basemap
  */
 const VIEWS: Record<string, [example: string, view: string]> = {
   'moon-tycho': ['moon', 'tycho'],
   'mars-olympus-mons': ['mars', 'olympus-mons'],
   'mars-valles-marineris': ['mars', 'valles-marineris'],
   'vector-geometry': ['vector', 'geometry'],
+  'vector-relief': ['vector', 'relief'],
 };
 
 /**
@@ -85,6 +87,7 @@ const VIEWPORTS: Record<string, [number, number]> = {
   'moon-tycho': [240, 150],
   'mars-olympus-mons': [240, 150],
   'mars-valles-marineris': [320, 200],
+  'vector-relief': [320, 200],
 };
 
 /**

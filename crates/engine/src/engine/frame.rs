@@ -84,6 +84,12 @@ impl Engine {
 
         self.place_labels(&mut layers, ctx.view, ctx.now, ctx.moving);
 
+        // The relief's ground under everything even when no raster layer draws it first: the fills lying on it count
+        // the ground's depth
+        if self.terrain.is_some() && !matches!(layers.first(), Some((_, Slot::Raster(_)))) {
+            loading |= self.draw_rasters(&mut [], ctx);
+        }
+
         let mut i = 0;
         // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
         // lights go over it (the solid scene drawn again for the shadows needs the layers back)

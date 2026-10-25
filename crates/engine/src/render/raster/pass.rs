@@ -3,10 +3,10 @@
 
 use super::cache::Sample;
 use super::shaders::{DEPTH_FRAGMENT, FRAGMENT, VERTEX};
-use super::{INSTANCE, RasterSource, STACK};
+use super::{INSTANCE, RasterSource, STACK, TILE_PX};
 use crate::render::gl::{self, Grid, Objects, Projection};
 use geo::view::camera::View;
-use geo::view::tiles::TileId;
+use geo::view::tiles::{self, TileId};
 use glow::HasContext;
 
 /// Instance attributes: location, floats, byte offset in the instance (rects, then 3 per layer, then the heights)
@@ -72,6 +72,10 @@ impl Stack {
 }
 
 /// Draws a stack of raster sources in one pass: the tiles of the first one (the base), each composited with what
+/// The deepest tiles of the relief's ground drawn alone (no raster layer): as a raster layer's, past which the tiles
+/// only grow smaller than the relief's own detail
+const GROUND_MAX_Z: u8 = 20;
+
 /// the others have on its area
 pub struct RasterPass {
     program: glow::Program,
@@ -248,8 +252,10 @@ impl RasterPass {
     }
 
     /// One draw call for the whole stack (1 to `STACK` sources, prepared for this frame), in relief over `terrain`
-    /// (prepared too) when given: `relief` is its vertical exaggeration. `now`: the time (ms), for the fade-in;
-    /// `fog`: color and range of the atmosphere's fog (`Atmosphere::fog`)
+    /// (prepared too) when given: `relief` is its vertical exaggeration. Without a source, the relief's ground alone
+    /// over the tiles a raster layer would draw (the mesh the lines are draped on), its depth written and its color
+    /// left as it is (the fills lying on it need it). `now`: the time (ms), for the fade-in; `fog`: color and range of
+    /// the atmosphere's fog (`Atmosphere::fog`)
     #[expect(
         clippy::too_many_arguments,
         reason = "the state of the frame, given by `Engine::draw_rasters`"
@@ -266,16 +272,19 @@ impl RasterPass {
         fog: Option<([f32; 3], [f32; 2])>,
     ) {
         let n = sources.len().min(STACK);
-
-        if n == 0 {
-            return;
-        }
-
+        // The tiles of the first source, or those a raster layer would draw over the relief without one
+        let tiles = match (sources.first_mut(), &terrain) {
+            (Some(first), _) => std::mem::take(&mut first.plan.tiles),
+            (None, Some(_)) => tiles::select(view, 0, GROUND_MAX_Z, TILE_PX)
+                .into_iter()
+                .map(|s| s.tile)
+                .collect(),
+            (None, None) => return,
+        };
         let index = self.drawn.min(1);
 
         self.drawn += 1;
 
-        let tiles = std::mem::take(&mut sources[0].plan.tiles);
         let stack = &mut self.stacks[index];
 
         stack.tiles.clear();
@@ -290,7 +299,9 @@ impl RasterPass {
             terrain.as_mut().map(|(s, _)| &mut **s),
             clock,
         );
-        sources[0].plan.tiles = tiles;
+        if let Some(first) = sources.first_mut() {
+            first.plan.tiles = tiles;
+        }
 
         let count = (self.data.len() / INSTANCE) as i32;
         let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
@@ -392,8 +403,10 @@ impl RasterPass {
             for (k, unit) in [t0, t1, t2, t3].into_iter().enumerate() {
                 gl.uniform_1_i32(unit.as_ref(), k as i32);
                 gl.active_texture(glow::TEXTURE0 + k as u32);
-                // Unused units get the base pool, so every sampler has a valid texture
-                gl.bind_texture(glow::TEXTURE_2D_ARRAY, Some(sources[if k < n { k } else { 0 }].pool));
+                // Unused units get the base pool (the relief's without a source), so every sampler has a valid texture
+                let pool = sources.get(if k < n { k } else { 0 }).map(|s| s.pool).or(terrain);
+
+                gl.bind_texture(glow::TEXTURE_2D_ARRAY, pool);
             }
             // Without relief the elevation unit stays empty: the shader never reads it
             gl.uniform_1_i32(heights_u.as_ref(), STACK as i32);
