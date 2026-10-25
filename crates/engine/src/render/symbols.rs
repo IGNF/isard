@@ -569,6 +569,10 @@ impl Layer for SymbolLayer {
         if !same && !follow {
             return self.place_anew(frame, grid, key);
         }
+        // A change of visibility waiting for the next full placement: frames asked for until it comes (on a map left
+        // still, none would)
+        let waiting = self.occlusion.changed;
+
         for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
             grid.insert(r);
         }
@@ -576,7 +580,7 @@ impl Layer for SymbolLayer {
             self.place_labels(frame, None);
         }
 
-        !same
+        !same || waiting
     }
 
     fn draw(&mut self, frame: &Frame) -> bool {
