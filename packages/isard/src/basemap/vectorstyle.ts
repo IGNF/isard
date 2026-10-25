@@ -91,6 +91,8 @@ export interface LabelCandidate {
   textAlong?: boolean;
   textOptional?: boolean;
   icon?: CandidateIcon;
+  /** Metres over the ground: a point in a building of the style's, on its roof */
+  height?: number;
   font: string;
   size: Json;
   color: string;

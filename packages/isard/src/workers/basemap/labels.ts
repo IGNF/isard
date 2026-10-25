@@ -1,5 +1,6 @@
 /** The label candidates of a tile: the texts and icons of the style's symbol layers, for the page to shape and place */
 
+import type { TileFeature } from '../../basemap/mvt.ts';
 import {
   type CandidateIcon,
   type CandidateOverlap,
@@ -138,6 +139,89 @@ const iconOf = (
   };
 };
 
+/** Squares across a tile of the grid the buildings are found by */
+const ROOF_GRID = 16;
+
+/**
+ * The height of the building under a point of a tile (its units), the highest if several: the buildings of the
+ * style's `fill-extrusion` layers shown at `zoom`, at their `fill-extrusion-height`; undefined outside them. A label
+ * there stands on its roof, not hidden by its walls. The buildings found through a grid of the tile's squares
+ */
+export const roofsOf = (
+  r: Renderer,
+  layers: Map<string, { extent: number; features: TileFeature[] }>,
+  zoom: number,
+): ((px: number, py: number) => number | undefined) => {
+  const buildings: { rings: number[][]; height: number; box: [number, number, number, number] }[] = [];
+  const cells = new Map<number, number[]>();
+  let extent = 4096;
+
+  r.layers.forEach((layer) => {
+    if (layer.type !== 'fill-extrusion' || !shown(layer, zoom)) return;
+
+    const data = layers.get(layer['source-layer'] ?? '');
+
+    if (!data) return;
+    extent = data.extent;
+    for (const f of data.features) {
+      const ctx = context(f, zoom);
+
+      if (f.type !== 3 || !filter(layer.filter, ctx)) continue;
+
+      const height = Number(value(layer, 'paint', 'fill-extrusion-height', ctx, 0));
+
+      if (!(height > 0)) continue;
+
+      const box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+
+      for (const ring of f.geometry)
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          const [x, y] = [ring[i] ?? 0, ring[i + 1] ?? 0];
+
+          box[0] = Math.min(box[0], x);
+          box[1] = Math.min(box[1], y);
+          box[2] = Math.max(box[2], x);
+          box[3] = Math.max(box[3], y);
+        }
+      buildings.push({ rings: f.geometry, height, box });
+    }
+  });
+
+  const cellOf = (v: number) => Math.max(0, Math.min(ROOF_GRID - 1, Math.floor((v / extent) * ROOF_GRID)));
+
+  buildings.forEach(({ box }, b) => {
+    for (let cy = cellOf(box[1]); cy <= cellOf(box[3]); cy++)
+      for (let cx = cellOf(box[0]); cx <= cellOf(box[2]); cx++) {
+        const k = cy * ROOF_GRID + cx;
+        const cell = cells.get(k);
+
+        if (cell) cell.push(b);
+        else cells.set(k, [b]);
+      }
+  });
+
+  /** Whether a point is inside rings (even-odd: the holes left out) */
+  const inside = (rings: number[][], px: number, py: number): boolean => {
+    let odd = false;
+
+    for (const ring of rings)
+      for (let i = 0, j = ring.length - 2; i + 1 < ring.length; j = i, i += 2) {
+        const [xi, yi, xj, yj] = [ring[i] ?? 0, ring[i + 1] ?? 0, ring[j] ?? 0, ring[j + 1] ?? 0];
+
+        if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) odd = !odd;
+      }
+
+    return odd;
+  };
+
+  return (px, py) =>
+    (cells.get(cellOf(py) * ROOF_GRID + cellOf(px)) ?? []).reduce<number | undefined>((top, b) => {
+      const building = buildings[b];
+
+      return building && inside(building.rings, px, py) ? Math.max(top ?? 0, building.height) : top;
+    }, undefined);
+};
+
 export const labels = async (
   r: Renderer,
   z: number,
@@ -153,6 +237,7 @@ export const labels = async (
   if (!layers || aborted.has(id)) return [];
 
   const out: LabelCandidate[] = [];
+  const roofAt = roofsOf(r, layers, zoom);
   // The text size of a layer when it depends on the zoom only: legacy stops as they are, an expression as stops
   const sizes = new Map<StyleLayer, Json>();
   const sizeOf = (layer: StyleLayer): Json => {
@@ -240,8 +325,9 @@ export const labels = async (
             if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) continue;
 
             const [lon, lat] = lonLat(z, x, y, data.extent, px, py);
+            const height = roofAt(px, py);
 
-            out.push({ ...base, lon, lat });
+            out.push({ ...base, lon, lat, ...(height === undefined ? {} : { height }) });
           }
         }
       } else if (!t && placement === 'line') {

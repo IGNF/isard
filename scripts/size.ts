@@ -39,8 +39,9 @@ const BUDGETS = {
   // gabled, pyramidal, mansard: the planes rising from their edges, fitted into their height, built over a building's
   // whole outline then cut to the tile), about 5.5 KB; 300 until the sun's light colored by its altitude and the
   // shadows softer far away, about 0.5 KB; 301 until the roofs over concave outlines (cut into convex parts at their
-  // inward corners), about 2.7 KB
-  'isard_core_bg.wasm': 304,
+  // inward corners), about 2.7 KB; 304 until the labels hidden by the buildings (the solid scene's depth on demand,
+  // read at each label's anchor), about 1.1 KB
+  'isard_core_bg.wasm': 305,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341 until the icons of the symbol layers, about 1.9 KB; 348 until the custom layers and the glTF models (their
   // instances drawn in one call, their file decoded and uploaded as a 3D Tiles tile, picked), about 7.5 KB; 356 until
@@ -60,8 +61,8 @@ const BUDGETS = {
   // vector tiles' circles and fill patterns, about 2.5 KB; 465 until the lines' blur and the translations, about 0.6 KB;
   // 466 until the lines' and buildings' patterns and the fills' over the relief, about 1.4 KB; 468 until the buildings'
   // roofs, about 6 KB; 475 until the sun's light colored by its altitude and the shadows softer far away, about 0.5 KB;
-  // 476 until the roofs over concave outlines, about 2.7 KB
-  'isard_bg.wasm': 479,
+  // 476 until the roofs over concave outlines, about 2.7 KB; 479 until the labels hidden by the buildings, about 1.1 KB
+  'isard_bg.wasm': 480,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -120,8 +121,9 @@ const BUDGETS = {
   // 18.5 until the grid module's bindings and the grids read there (`map.readGrids`), about 0.8 KB; 19.5 until the
   // streets' buildings laid on their grid (`streetWind`), about 0.4 KB; 20 until the texts along lines every
   // `symbol-spacing` with the line around them, about 0.3 KB; 21 until the buildings' roofs (`roof:shape` read), about
-  // 0.1 KB
-  'basemap.worker.js': 21.5,
+  // 0.1 KB; 21.5 until the labels on the roofs of the buildings they stand in (the buildings found through a grid),
+  // about 0.5 KB
+  'basemap.worker.js': 22,
 } as const;
 
 const root = join(import.meta.dir, '..');

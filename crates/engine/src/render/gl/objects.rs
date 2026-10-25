@@ -201,6 +201,11 @@ impl DepthTarget {
         Ok((framebuffer, texture))
     }
 
+    /// Its texture, if made
+    pub fn texture(&self) -> Option<glow::Texture> {
+        self.0.map(|(texture, ..)| texture)
+    }
+
     /// Deletes the texture and framebuffer if made; the target can be used again (made anew on the next `target`)
     pub fn delete(&mut self, gl: &glow::Context) {
         if let Some((texture, framebuffer, _)) = self.0.take() {

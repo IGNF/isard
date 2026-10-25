@@ -99,11 +99,15 @@ impl Engine {
         while i < layers.len() {
             let id = layers[i].0;
 
-            if let Slot::Layer(layer) = &mut layers[i].1 {
+            if let Slot::Layer(layer) = &layers[i].1 {
                 if sun && layer.above_shadows() {
                     above.push(i);
                 } else {
-                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                    let scene = self.scene_depth_for(&mut layers, i, ctx.view);
+
+                    if let Slot::Layer(layer) = &mut layers[i].1 {
+                        loading |= self.draw_layer(layer.as_mut(), id, ctx.view, scene);
+                    }
                 }
                 i += 1;
                 continue;
@@ -125,9 +129,10 @@ impl Engine {
             layers = std::mem::take(&mut self.layers);
             for k in above {
                 let id = layers[k].0;
+                let scene = self.scene_depth_for(&mut layers, k, ctx.view);
 
                 if let Slot::Layer(layer) = &mut layers[k].1 {
-                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view);
+                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view, scene);
                 }
             }
         }
@@ -187,7 +192,7 @@ impl Engine {
 
     /// Draws a layer over the ground, in its columns of the canvas only if it is a layer of the swipe; whether it is
     /// still loading
-    fn draw_layer(&self, layer: &mut dyn Layer, id: u32, view: &View) -> bool {
+    fn draw_layer(&self, layer: &mut dyn Layer, id: u32, view: &View, scene_depth: Option<glow::Texture>) -> bool {
         let ground_depth = layer
             .wants_ground_depth(self.camera.zoom)
             .then(|| self.ground_depth(view))
@@ -196,9 +201,30 @@ impl Engine {
         self.in_columns(id, || {
             layer.draw(&Frame {
                 ground_depth,
+                scene_depth,
                 ..self.frame_state(view)
             })
         })
+    }
+
+    /// The solid scene's depth for layer `k` of the frame's `layers` if it asks for it (`Layer::wants_scene_depth`):
+    /// the shadows' if they drew it this frame, else drawn once a frame, the layers given back to the engine meanwhile
+    /// (out of it, the solid scene would be the ground alone)
+    fn scene_depth_for(&mut self, layers: &mut Vec<(u32, Slot)>, k: usize, view: &View) -> Option<glow::Texture> {
+        if !matches!(&layers[k].1, Slot::Layer(layer) if layer.wants_scene_depth()) {
+            return None;
+        }
+        if let Some(depth) = self.shadows.as_ref().and_then(|s| s.screen_depth(self.frame)) {
+            return Some(depth);
+        }
+
+        self.layers = std::mem::take(layers);
+
+        let depth = self.scene_depth(view);
+
+        *layers = std::mem::take(&mut self.layers);
+
+        depth
     }
 
     /// Runs `draw` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over all
@@ -311,15 +337,26 @@ impl Engine {
             glyphs: self.glyphs.as_ref().map(|g| (g.texture, g.size)),
             icons: self.icons.as_ref().map(|i| (i.texture, i.size)),
             ground_depth: None,
+            scene_depth: None,
         }
+    }
+
+    /// The solid scene's depth this frame, drawn on the first call of the frame (the layers in the engine); none if its
+    /// target cannot be made
+    fn scene_depth(&self, view: &View) -> Option<glow::Texture> {
+        self.depth_once(&self.scene_depth, view)
     }
 
     /// The depth of the relief's ground this frame, drawn on the first call of the frame (the layers out while they
     /// draw: the ground alone); none without relief or if its target cannot be made
     fn ground_depth(&self, view: &View) -> Option<glow::Texture> {
         self.terrain.as_ref()?;
+        self.depth_once(&self.ground_depth, view)
+    }
 
-        let mut held = self.ground_depth.borrow_mut();
+    /// The solid scene's depth into `held`'s target, drawn once a frame (`draw_solid_depth`)
+    fn depth_once(&self, held: &std::cell::RefCell<(gl::DepthTarget, u64)>, view: &View) -> Option<glow::Texture> {
+        let mut held = held.borrow_mut();
         let size = (
             (self.camera.width * self.pixel_ratio).round() as i32,
             (self.camera.height * self.pixel_ratio).round() as i32,

@@ -3,8 +3,11 @@
  * view, shaped in the page once per tile, placed by the engine in a symbol layer of their own.
  */
 
+import { ExtrusionLayer } from '../../layers/extrusions.ts';
 import type { Feature, Size } from '../../layers/features.ts';
+import type { Layer } from '../../layers/layers.ts';
 import type { SymbolLayer } from '../../layers/symbols.ts';
+import { VectorLayer } from '../../layers/vectors.ts';
 import type { Anchor } from '../../ui/overlay.ts';
 import { isRecord } from '../../util/guards.ts';
 import { Lru } from '../../util/lru.ts';
@@ -107,6 +110,12 @@ export const tileLabels = (candidates: readonly LabelCandidate[]): TileLabels =>
 const labelsKey = (z: number, x: number, y: number, zoom: number): string =>
   `${tileKey(z, x, y)}${zoom > z ? `@${zoom}` : ''}`;
 
+/** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
+ * vectors shown */
+const raisesBuildings = (layer: Layer): boolean =>
+  layer instanceof ExtrusionLayer ||
+  (layer instanceof VectorLayer && layer.layers.some((l) => l.kind === 'extrusion' && l.visible));
+
 /** The options of `VectorTiles.labels` */
 export interface LabelsOptions {
   layers?: (layer: StyleLayer) => boolean;
@@ -157,7 +166,8 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
 
     if (icons) await context.addSprites();
 
-    return context.renderer((l) => l.type === 'symbol' && layers(l), []);
+    // With the buildings: a label in one stands on its roof
+    return context.renderer((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion', []);
   });
 
   renderer.catch(() => undefined);
@@ -170,10 +180,24 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
   let shown = '';
   /** The update asked again after tiles failed */
   let retry = 0;
+  /** The labels hidden by the buildings the basemap raises, those in one standing on its roof */
+  let occluded = false;
   const update = async () => {
     if (context.destroyed()) return;
 
     const { key, maxzoom } = await renderer;
+    const others = context.layers.filter((l) => l !== symbol);
+
+    // Its vectors' style layers known first
+    await Promise.all(others.map((l) => (l instanceof VectorLayer ? l.styled : undefined)));
+
+    const raised = others.some(raisesBuildings);
+
+    if (raised !== occluded) {
+      occluded = raised;
+      symbol.setStyle({ occluded, height: occluded ? (p) => p.height ?? 0 : 0 });
+    }
+
     const run = ++generation;
     const camera = map.getCamera();
     const zoom = Math.max(0, Math.min(Math.floor(camera.zoom), 24));

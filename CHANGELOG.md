@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The labels hidden by the buildings, as Mapbox GL's Standard style hides them: `labels()` of a `vectorTiles()` that
+  raises its buildings (`vectors()` with a `fill-extrusion` layer, or `extrusions()`) hides a label whole when a
+  building, a tree or a model stands before its anchor, and lifts a label in a building onto its roof (its style's
+  `fill-extrusion-height`). `addSymbols({ occluded: true })` for any symbol layer. The solid scene's depth is read at
+  each label's anchor, taken from the sun's shadows when they drew it (no cost), else drawn once a frame. About 1.1 KB
+  gzipped more for the engines, 0.5 KB for the basemap worker.
 - `addExtrusions({ roof, roofHeight })`: the extrusion layers' roofs, as `vectors()` builds them: flat by default, one
   of OpenStreetMap's `roof:shape` per building (hipped, gabled, pyramidal, mansard; the others as the nearest of them),
   or `generated` from its outline; their height as their slopes make it unless given. Changing them with `setStyle`

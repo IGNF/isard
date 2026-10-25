@@ -141,6 +141,9 @@ pub struct Engine {
     /// The relief's ground depth of the frame, for the layers that need it (`Layer::wants_ground_depth`), and the frame
     /// it was drawn for: drawn once, on demand
     ground_depth: std::cell::RefCell<(crate::render::gl::DepthTarget, u64)>,
+    /// The solid scene's depth of the frame, for the layers that need it (`Layer::wants_scene_depth`) when the shadows
+    /// did not draw it, and the frame it was drawn for
+    scene_depth: std::cell::RefCell<(crate::render::gl::DepthTarget, u64)>,
     /// What can be seen from a point, drawn over the frame
     viewshed: Option<viewshed::Viewshed>,
     /// The sun's shadows, if a sun is set (`setSun`)
@@ -247,6 +250,7 @@ impl Engine {
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
             ground_depth: std::cell::RefCell::default(),
+            scene_depth: std::cell::RefCell::default(),
         })
     }
 
@@ -498,6 +502,7 @@ impl Drop for Engine {
         }
         self.raster_pass.delete(gl);
         self.ground_depth.borrow_mut().0.delete(gl);
+        self.scene_depth.borrow_mut().0.delete(gl);
         self.globe.delete(gl);
         self.sky.delete(gl);
         self.grid.delete(gl);

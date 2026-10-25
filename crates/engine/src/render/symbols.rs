@@ -5,8 +5,8 @@
 //! it in between, as `MapLibre`'s), every symbol layer sharing one collision grid from the top
 //! layer down (a label's text and icon showing only where nothing placed before them does, as `MapLibre`'s
 //! `*-allow-overlap`, `*-ignore-placement` and `*-optional` say), and draws each glyph and icon as an instanced quad
-//! facing the screen. In relief a label stands on the ground, and the hills hide it; on the globe, a label past its
-//! horizon is not placed.
+//! facing the screen. In relief a label stands on the ground, and the hills hide it; a layer `occluded` is hidden by
+//! the buildings before it on a flat map too; on the globe, a label past its horizon is not placed.
 //!
 //! The atlas has pages of one size (the layers of a texture array), so it never runs out: the atlas coordinates of a
 //! glyph count its page's rows first (`v + page × height`, as if the pages were stacked), and the shader takes the
@@ -85,7 +85,7 @@ pub mod flag {
     pub const TEXT_CURVED: u32 = 2048;
 }
 
-/// Labels in relief are pulled towards the camera by this fraction of their distance
+/// Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
 const DEPTH_BIAS: f64 = 0.01;
 
 #[repr(C)]
@@ -133,6 +133,9 @@ pub struct SymbolStyle {
     pub max_zoom: f64,
     /// Shown at all (the application's toggle)
     pub visible: bool,
+    /// Hidden by what stands before it on a flat map too (the buildings, the trees, the models), as the hills hide
+    /// every label in relief
+    pub occluded: bool,
 }
 
 /// A symbol layer: labels (text and icon quads from the glyph and icon atlases), placed against the collision grid
@@ -141,7 +144,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 11],
+    uniforms: [Option<glow::UniformLocation>; 13],
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -255,6 +258,7 @@ impl SymbolLayer {
                 (uniforms[7].as_ref(), ICONS_UNIT),
                 (uniforms[9].as_ref(), GLYPHS_UNIT),
                 (uniforms[10].as_ref(), FADE_UNIT),
+                (uniforms[11].as_ref(), unit::SCENE_DEPTH),
             ],
         );
 
@@ -265,6 +269,7 @@ impl SymbolLayer {
                 min_zoom: 0.0,
                 max_zoom: 24.0,
                 visible: true,
+                occluded: false,
             },
             overlay,
             uniforms,
@@ -467,6 +472,10 @@ impl Layer for SymbolLayer {
         true
     }
 
+    fn wants_scene_depth(&self) -> bool {
+        self.style.occluded
+    }
+
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
         if !self.shows(frame.camera.zoom) {
             self.hide_all();
@@ -503,6 +512,7 @@ impl Layer for SymbolLayer {
             relief,
             glyphs,
             icons,
+            scene_depth,
             ..
         } = frame;
 
@@ -543,7 +553,23 @@ impl Layer for SymbolLayer {
             self.uploaded = true;
         }
 
-        let [ratio, atlas_size_u, _, _, _, opacity, icon_size_u, _, night, _, _] = &self.uniforms;
+        let [
+            ratio,
+            atlas_size_u,
+            _,
+            _,
+            _,
+            opacity,
+            icon_size_u,
+            _,
+            night,
+            _,
+            _,
+            _,
+            occluded,
+        ] = &self.uniforms;
+        // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
+        let behind = scene_depth.filter(|_| self.style.occluded);
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);
         let icon_size = icons.map_or((1, 1), |i| i.1);
 
@@ -555,6 +581,7 @@ impl Layer for SymbolLayer {
             gl.uniform_1_f32(opacity.as_ref(), stops(&self.style.opacity, camera.zoom) as f32);
             gl.uniform_2_f32(icon_size_u.as_ref(), icon_size.0 as f32, icon_size.1 as f32);
             gl.uniform_1_f32(night.as_ref(), frame.night);
+            gl.uniform_1_i32(occluded.as_ref(), i32::from(behind.is_some()));
             // The sampler units are set once, by `SymbolLayer::new`
             for (unit, target, texture) in [
                 (LABELS_UNIT, glow::TEXTURE_2D, Some(self.labels_table.texture)),
@@ -563,13 +590,14 @@ impl Layer for SymbolLayer {
                 (ICONS_UNIT, glow::TEXTURE_2D, icons.map(|i| i.0)),
                 (GLYPHS_UNIT, glow::TEXTURE_2D, Some(self.glyphs_table.texture)),
                 (FADE_UNIT, glow::TEXTURE_2D, Some(self.fade_table.texture)),
+                (unit::SCENE_DEPTH, glow::TEXTURE_2D, behind),
             ] {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(target, texture);
             }
             gl.active_texture(glow::TEXTURE0);
 
-            let _depth = DepthState::over_ground(gl, relief.is_some());
+            let _depth = DepthState::over_ground(gl, relief.is_some() || (self.style.occluded && behind.is_none()));
 
             gl.bind_vertex_array(Some(self.vao));
             gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, self.quad_count);
@@ -631,8 +659,12 @@ impl Engine {
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
-    /// zoom range, visibility
+    /// zoom range, visibility, hidden by the buildings
     #[wasm_bindgen(js_name = setSymbolLayer)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
     pub fn set_symbol_layer(
         &mut self,
         id: u32,
@@ -641,6 +673,7 @@ impl Engine {
         min_zoom: f64,
         max_zoom: f64,
         visible: bool,
+        occluded: bool,
     ) {
         if let Some((layer, _)) = self.layer_mut::<SymbolLayer>(id) {
             if let Some(size) = stops_of(size) {
@@ -652,6 +685,7 @@ impl Engine {
             layer.style.min_zoom = min_zoom;
             layer.style.max_zoom = max_zoom;
             layer.style.visible = visible;
+            layer.style.occluded = occluded;
         }
     }
 }

@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
 import { clipLine, clipRing, filterZooms } from '../../src/workers/basemap/geometry.ts';
-import { lineAnchors, lineBetween } from '../../src/workers/basemap/labels.ts';
+import { lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap.worker.ts';
@@ -422,6 +422,47 @@ describe('labels', () => {
     expect(lineBetween(line, 75, 125)).toEqual([75, 0, 100, 0, 100, 25]);
     expect(lineBetween(line, 10, 20)).toEqual([10, 0, 20, 0]);
     expect(lineBetween(line, 300, 400)).toEqual([]);
+  });
+});
+
+describe('roofs under the labels', () => {
+  test('a point in a building is on its roof (the highest of two), none outside or in a courtyard', () => {
+    const square = (x0: number, y0: number, x1: number, y1: number) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
+    const buildings = [
+      // A block with a courtyard
+      { type: 3 as const, properties: { h: 20 }, geometry: [square(100, 100, 400, 400), square(200, 200, 300, 300)] },
+      // A tower over a corner of it
+      { type: 3 as const, properties: { h: 60 }, geometry: [square(350, 350, 500, 500)] },
+      // Under the style's filter: no roof
+      { type: 3 as const, properties: { h: 99, hide: true }, geometry: [square(600, 600, 700, 700)] },
+    ];
+    const roofAt = roofsOf(
+      {
+        tiles: '',
+        maxzoom: 14,
+        rasters: {},
+        sprites: [],
+        patterns: new Map(),
+        layers: [
+          {
+            id: 'building-3d',
+            type: 'fill-extrusion',
+            source: 'osm',
+            'source-layer': 'building',
+            filter: ['!', ['has', 'hide']],
+            paint: { 'fill-extrusion-height': ['get', 'h'] },
+          },
+        ],
+      },
+      new Map([['building', { extent: 4096, features: buildings }]]),
+      16,
+    );
+
+    expect(roofAt(150, 150)).toBe(20);
+    expect(roofAt(250, 250)).toBeUndefined();
+    expect(roofAt(380, 380)).toBe(60);
+    expect(roofAt(650, 650)).toBeUndefined();
+    expect(roofAt(2000, 2000)).toBeUndefined();
   });
 });
 

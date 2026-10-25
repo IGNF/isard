@@ -169,6 +169,8 @@ pub(super) struct Shadows {
     map: glow::Texture,
     map_target: glow::Framebuffer,
     screen: DepthTarget,
+    /// The frame the screen's depth was last drawn for
+    screen_frame: std::cell::Cell<u64>,
 }
 
 impl Shadows {
@@ -236,7 +238,13 @@ impl Shadows {
             map,
             map_target,
             screen: DepthTarget::default(),
+            screen_frame: std::cell::Cell::new(u64::MAX),
         })
+    }
+
+    /// The solid scene's depth seen from the camera, if drawn for `frame` (`draw_shadows`)
+    pub(super) fn screen_depth(&self, frame: u64) -> Option<glow::Texture> {
+        self.screen.texture().filter(|_| self.screen_frame.get() == frame)
     }
 
     /// How dark the night is, 0 to 1
@@ -382,6 +390,7 @@ impl Engine {
                 gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
                 gl.viewport(0, 0, size.0, size.1);
                 self.draw_solid_depth(view);
+                shadows.screen_frame.set(self.frame);
             }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(0, 0, size.0, size.1);
