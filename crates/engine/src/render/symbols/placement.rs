@@ -31,6 +31,26 @@ const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
 /// Labels whose anchor is further than this out of the screen are not placed (CSS pixels)
 const MARGIN: f64 = 100.0;
 
+/// Where a placement takes its boxes: the collision grid shared by the layers, and the layer's own list of them (none
+/// when the labels shown only follow the camera, tested against nothing)
+pub(super) struct Room<'a> {
+    pub(super) grid: &'a mut collision::Grid,
+    pub(super) boxes: &'a mut Vec<collision::Rect>,
+}
+
+impl Room<'_> {
+    /// Whether a box overlaps one already taken
+    fn collides(&self, r: &collision::Rect) -> bool {
+        self.grid.collides(r)
+    }
+
+    /// Takes a box, in the grid and in the layer's list
+    fn take(&mut self, r: collision::Rect) {
+        self.grid.insert(r);
+        self.boxes.push(r);
+    }
+}
+
 /// What a placement depends on: the camera (and the screen), the labels, the relief under them, the style, and the
 /// collision grid as the layers above left it
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -76,6 +96,12 @@ impl PlaceKey {
             grid: grid.fingerprint(),
         }
     }
+
+    /// Whether two placements had the same style (only the camera, the relief or the layers above changed between
+    /// them)
+    pub(super) fn same_style(&self, other: &Self) -> bool {
+        self.style == other.style
+    }
 }
 
 /// The box of a label on screen around its anchor `at`: its rect (CSS pixels at the shaped size) scaled and turned by
@@ -114,15 +140,14 @@ fn keep_upright(mut angle: f64) -> f64 {
 }
 
 /// Places a label whose anchor is at `at` on screen, its text and icon at their `scales`, `line` the angle of its line
-/// on screen (radians, clockwise) if it follows one: its boxes taken in the grid (and pushed to `boxes`), and its state
-/// if it shows (see `SymbolLayer::visible`)
+/// on screen (radians, clockwise) if it follows one: its boxes taken in the `room` (each part fitting without one), and
+/// its state if it shows (see `SymbolLayer::visible`)
 fn place_label(
     label: &Label,
     at: DVec2,
     (scale, icon_scale): (f64, f64),
     line: Option<f64>,
-    grid: &mut collision::Grid,
-    boxes: &mut Vec<collision::Rect>,
+    mut room: Option<&mut Room>,
 ) -> Option<[f32; 4]> {
     let f = label.flags;
     // The text kept upright along its line, the icon turned with it
@@ -162,19 +187,21 @@ fn place_label(
         parts &= !flag::ICON;
     }
 
+    let fits = |r: &collision::Rect| room.as_ref().is_none_or(|room| !room.collides(r));
     let (text, icon) = decide(
         parts,
-        f & flag::TEXT_ALLOW_OVERLAP != 0 || !grid.collides(&text_box),
-        f & flag::ICON_ALLOW_OVERLAP != 0 || !grid.collides(&icon_box),
+        f & flag::TEXT_ALLOW_OVERLAP != 0 || fits(&text_box),
+        f & flag::ICON_ALLOW_OVERLAP != 0 || fits(&icon_box),
     );
 
-    for (part, ignore, r) in [
-        (text, flag::TEXT_IGNORE_PLACEMENT, text_box),
-        (icon, flag::ICON_IGNORE_PLACEMENT, icon_box),
-    ] {
-        if part && f & ignore == 0 {
-            grid.insert(r);
-            boxes.push(r);
+    if let Some(room) = &mut room {
+        for (part, ignore, r) in [
+            (text, flag::TEXT_IGNORE_PLACEMENT, text_box),
+            (icon, flag::ICON_IGNORE_PLACEMENT, icon_box),
+        ] {
+            if part && f & ignore == 0 {
+                room.take(r);
+            }
         }
     }
 
@@ -211,14 +238,13 @@ fn wrapped(angle: f64) -> f64 {
 /// Places a curved text whose anchor is at `at` on screen, its line's points at `points` there, at its `scale`: each
 /// glyph at its distance from the anchor along the line, turned with it, read left to right (the other way along a
 /// line running right to left); it does not show if a glyph falls off the line's ends, the line turns more than
-/// `MAX_TURN` between two glyphs, or a glyph's box collides. The glyphs' offsets from the anchor (CSS pixels) and
-/// angles go to `glyphs` (4 floats a slot), whether they changed to `changed`
+/// `MAX_TURN` between two glyphs, or a glyph's box collides in the `room` (taken there if it shows). The glyphs'
+/// offsets from the anchor (CSS pixels) and angles go to `glyphs` (4 floats a slot), whether they changed to `changed`
 fn place_curved(
     label: &Label,
     (at, points, k): (DVec2, &[DVec2], usize),
     scale: f64,
-    grid: &mut collision::Grid,
-    boxes: &mut Vec<collision::Rect>,
+    room: Option<&mut Room>,
     (glyphs, changed): (&mut [f32], &mut bool),
 ) -> Option<[f32; 4]> {
     if scale <= 0.0 || points.len() < 2 || label.glyphs.is_empty() {
@@ -267,16 +293,17 @@ fn place_curved(
             angle,
         );
 
-        if !overlap && grid.collides(&r) {
+        if !overlap && room.as_ref().is_some_and(|room| room.collides(&r)) {
             return None;
         }
         placed.push((index, p, angle, r));
     }
 
-    if label.flags & flag::TEXT_IGNORE_PLACEMENT == 0 {
+    if let Some(room) = room
+        && label.flags & flag::TEXT_IGNORE_PLACEMENT == 0
+    {
         for &(_, _, _, r) in &placed {
-            grid.insert(r);
-            boxes.push(r);
+            room.take(r);
         }
     }
     for (index, p, angle, _) in placed {
@@ -367,15 +394,32 @@ impl SymbolLayer {
         }
     }
 
-    /// Places each label near enough the screen in its order, into `visible` (cleared before) and `grid`, the boxes
-    /// it takes added to `boxes`
-    pub(super) fn place_labels(&mut self, frame: &Frame, grid: &mut collision::Grid, boxes: &mut Vec<collision::Rect>) {
+    /// Places each label near enough the screen in its order, into `visible` (cleared before) and the `room`; without
+    /// one, only the labels shown (or fading out) follow the camera, their parts shown as they were, a curved text
+    /// that no longer fits its line kept as it was
+    pub(super) fn place_labels(&mut self, frame: &Frame, mut room: Option<&mut Room>) {
         let (camera, view) = (frame.camera, frame.view);
         let layer_scale = stops(&self.style.size, camera.zoom);
         let mut changed = false;
         let mut points = std::mem::take(&mut self.scratch);
+        let follow = room.is_none();
+        // Following the camera, a label keeps the parts it showed
+        let kept = |placed: [f32; 4], state: &[f32; 4]| {
+            if !follow {
+                return placed;
+            }
+
+            let parts = TEXT | ICON;
+            let bits = (placed[0] as u32 & !parts) | (state[0] as u32 & parts);
+
+            [bits as f32, placed[1], placed[2], placed[3]]
+        };
 
         for (label, state) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0) {
+            if follow && state[0] == 0.0 {
+                continue;
+            }
+
             let altitude = frame
                 .relief
                 .and_then(|(source, e)| source.altitude(label.merc).map(|h| h * f64::from(e)))
@@ -412,11 +456,13 @@ impl SymbolLayer {
                         label,
                         (at, &points, k),
                         scale,
-                        grid,
-                        boxes,
+                        room.as_deref_mut(),
                         (&mut self.glyph_state, &mut changed),
                     )
                 {
+                    let placed = kept(placed, state);
+
+                    changed |= follow && placed.map(f32::to_bits) != state.map(f32::to_bits);
                     *state = placed;
                 }
                 continue;
@@ -432,7 +478,10 @@ impl SymbolLayer {
                 line = screen_point(frame, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead));
             }
 
-            if let Some(placed) = place_label(label, at, (scale, icon_scale), line, grid, boxes) {
+            if let Some(placed) = place_label(label, at, (scale, icon_scale), line, room.as_deref_mut()) {
+                let placed = kept(placed, state);
+
+                changed |= follow && placed.map(f32::to_bits) != state.map(f32::to_bits);
                 *state = placed;
             }
         }
@@ -508,8 +557,10 @@ mod tests {
             &curved(1),
             (at, &line, 1),
             1.0,
-            &mut grid,
-            &mut boxes,
+            Some(&mut Room {
+                grid: &mut grid,
+                boxes: &mut boxes,
+            }),
             (&mut glyphs, &mut changed),
         );
 
@@ -530,8 +581,10 @@ mod tests {
                 &curved(1),
                 (at, &back, 1),
                 1.0,
-                &mut grid,
-                &mut boxes,
+                Some(&mut Room {
+                    grid: &mut grid,
+                    boxes: &mut boxes
+                }),
                 (&mut glyphs, &mut changed)
             )
             .is_some()
@@ -551,8 +604,7 @@ mod tests {
                 &curved(1),
                 (at, line, 1),
                 scale,
-                &mut grid,
-                boxes,
+                Some(&mut Room { grid: &mut grid, boxes }),
                 (&mut [0f32; 12], &mut false),
             )
         };
@@ -705,7 +757,17 @@ mod tests {
         let mut grid = collision::Grid::new(800.0, 600.0);
         let arrow = label(flag::ICON | flag::ICON_ALONG);
         let line = 0.75 * PI;
-        let state = place_label(&arrow, at, (1.0, 1.0), Some(line), &mut grid, &mut boxes).unwrap();
+        let state = place_label(
+            &arrow,
+            at,
+            (1.0, 1.0),
+            Some(line),
+            Some(&mut Room {
+                grid: &mut grid,
+                boxes: &mut boxes,
+            }),
+        )
+        .unwrap();
         let bits = state[0] as u32;
 
         assert_eq!(bits, shown::ICON | shown::TURN_ICON | shown::FLIP);
@@ -714,7 +776,17 @@ mod tests {
         // A shield stretched around its text turns with it, upright
         let mut grid = collision::Grid::new(800.0, 600.0);
         let shield = label(flag::TEXT | flag::ICON | flag::TEXT_ALONG | flag::ICON_ALONG | flag::ICON_UPRIGHT);
-        let state = place_label(&shield, at, (1.0, 1.0), Some(line), &mut grid, &mut boxes).unwrap();
+        let state = place_label(
+            &shield,
+            at,
+            (1.0, 1.0),
+            Some(line),
+            Some(&mut Room {
+                grid: &mut grid,
+                boxes: &mut boxes,
+            }),
+        )
+        .unwrap();
 
         assert_eq!(
             state[0] as u32,
@@ -727,16 +799,51 @@ mod tests {
         boxes.clear();
 
         let poi = label(flag::TEXT | flag::ICON | flag::ICON_IGNORE_PLACEMENT);
-        let state = place_label(&poi, at, (1.0, 2.0), None, &mut grid, &mut boxes).unwrap();
+        let state = place_label(
+            &poi,
+            at,
+            (1.0, 2.0),
+            None,
+            Some(&mut Room {
+                grid: &mut grid,
+                boxes: &mut boxes,
+            }),
+        )
+        .unwrap();
 
         assert_eq!(state, [(shown::TEXT | shown::ICON) as f32, 0.0, 1.0, 2.0]);
         assert_eq!(boxes, [[80.0, 95.0, 120.0, 105.0]]);
         // The same label again over it: its text does not fit, and its icon needs its text
-        assert!(place_label(&poi, at, (1.0, 2.0), None, &mut grid, &mut boxes).is_none());
+        assert!(
+            place_label(
+                &poi,
+                at,
+                (1.0, 2.0),
+                None,
+                Some(&mut Room {
+                    grid: &mut grid,
+                    boxes: &mut boxes
+                })
+            )
+            .is_none()
+        );
+        // Following the camera, without a room: it shows, taking nothing
+        assert!(place_label(&poi, at, (1.0, 2.0), None, None).is_some());
+        assert_eq!(boxes.len(), 1);
 
         // Shrunk to nothing, the text is none: the icon shows alone
         let mut grid = collision::Grid::new(800.0, 600.0);
-        let state = place_label(&poi, at, (0.0, 2.0), None, &mut grid, &mut boxes).unwrap();
+        let state = place_label(
+            &poi,
+            at,
+            (0.0, 2.0),
+            None,
+            Some(&mut Room {
+                grid: &mut grid,
+                boxes: &mut boxes,
+            }),
+        )
+        .unwrap();
 
         assert_eq!(state[0] as u32, shown::ICON);
     }

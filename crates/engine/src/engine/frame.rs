@@ -10,6 +10,11 @@ use geo::view::camera::View;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
 
+/// The labels' collisions are worked out again at most this often while the camera moves (ms): `MapLibre`'s placement,
+/// as long as a label's fade; in between the labels shown follow the map, their boxes as they were. A camera that
+/// stops is placed at once
+const PLACE_MS: f64 = 300.0;
+
 #[wasm_bindgen]
 impl Engine {
     /// Draws a frame: the backdrop, the ground and the layers over it bottom to top, then the panorama and the
@@ -77,7 +82,7 @@ impl Engine {
         // Taken out while they draw: each layer gets the engine's state, the rasters the relief to drape on
         let mut layers = std::mem::take(&mut self.layers);
 
-        self.place_labels(&mut layers, ctx.view);
+        self.place_labels(&mut layers, ctx.view, ctx.now, ctx.moving);
 
         let mut i = 0;
         // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
@@ -241,13 +246,18 @@ impl Engine {
         }
     }
 
-    /// Places the labels before drawing, from the top layer down: a label shows only where none placed before it does
-    fn place_labels(&mut self, layers: &mut [(u32, Slot)], view: &View) {
+    /// Places the labels before drawing, from the top layer down: a label shows only where none placed before it does.
+    /// In full every `PLACE_MS` at most while the camera is `moving` (a frame asked for while a layer waits for it),
+    /// at `now`
+    fn place_labels(&mut self, layers: &mut [(u32, Slot)], view: &View, now: f64, moving: bool) {
         let (width, height) = (self.camera.width, self.camera.height);
         let mut grid = self
             .label_grid
             .take()
             .unwrap_or_else(|| geo::collision::Grid::new(width, height));
+
+        let full = !moving || now - self.placed_at >= PLACE_MS;
+        let mut waiting = false;
 
         grid.reset(width, height);
         {
@@ -255,9 +265,15 @@ impl Engine {
 
             for (_, slot) in layers.iter_mut().rev() {
                 if let Slot::Layer(layer) = slot {
-                    layer.place(&frame, &mut grid);
+                    waiting |= layer.place(&frame, &mut grid, full);
                 }
             }
+        }
+        if full {
+            self.placed_at = now;
+        }
+        if waiting {
+            (self.redraw)();
         }
         self.label_grid = Some(grid);
     }

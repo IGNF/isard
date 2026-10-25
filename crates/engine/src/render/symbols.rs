@@ -1,7 +1,8 @@
 //! Symbol layer: text labels at points, drawn from signed distance field glyphs (in the format of `MapLibre`'s
 //! glyph ranges), with a halo, and their icons (a style's sprite, the application's images). The page shapes the text
 //! (`glyphs.ts`: lines, wrapping, anchors), lays the icons out (`icons.ts`: anchors, stretched to the text) and keeps
-//! both atlases; the engine places the labels each frame, every symbol layer sharing one collision grid from the top
+//! both atlases; the engine places the labels (in full every 300 ms while the camera moves, the labels shown following
+//! it in between, as `MapLibre`'s), every symbol layer sharing one collision grid from the top
 //! layer down (a label's text and icon showing only where nothing placed before them does, as `MapLibre`'s
 //! `*-allow-overlap`, `*-ignore-placement` and `*-optional` say), and draws each glyph and icon as an instanced quad
 //! facing the screen. In relief a label stands on the ground, and the hills hide it; on the globe, a label past its
@@ -32,7 +33,7 @@ use build::{Built, build};
 use geo::collision;
 use glam::DVec2;
 use glow::HasContext;
-use placement::PlaceKey;
+use placement::{PlaceKey, Room};
 use shaders::{FRAGMENT, UNIFORMS, VERTEX};
 use wasm_bindgen::prelude::*;
 
@@ -134,8 +135,8 @@ pub struct SymbolStyle {
     pub visible: bool,
 }
 
-/// A symbol layer: labels (text and icon quads from the glyph and icon atlases), placed each frame against the
-/// collision grid shared by the symbol layers, their state uploaded to a texture the shader reads
+/// A symbol layer: labels (text and icon quads from the glyph and icon atlases), placed against the collision grid
+/// shared by the symbol layers, their state uploaded to a texture the shader reads
 pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
@@ -406,32 +407,10 @@ impl SymbolLayer {
     fn shows(&self, zoom: f64) -> bool {
         self.style.visible && zoom >= self.style.min_zoom && zoom < self.style.max_zoom && self.quad_count > 0
     }
-}
 
-impl Layer for SymbolLayer {
-    fn above_shadows(&self) -> bool {
-        true
-    }
-
-    fn place(&mut self, frame: &Frame, grid: &mut collision::Grid) {
-        if !self.shows(frame.camera.zoom) {
-            self.hide_all();
-
-            return;
-        }
-
-        // Nothing changed since the last placement: the same boxes again, the same states
-        let key = PlaceKey::new(frame, &self.style, grid);
-
-        if let Some((last, boxes)) = &self.placed
-            && *last == key
-        {
-            for &r in boxes {
-                grid.insert(r);
-            }
-
-            return;
-        }
+    /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
+    /// placed fading out; waits for nothing (`Layer::place`)
+    fn place_anew(&mut self, frame: &Frame, grid: &mut collision::Grid, key: PlaceKey) -> bool {
         // The states of the last placement kept aside, its buffer reused for the new ones
         std::mem::swap(&mut self.visible, &mut self.previous);
         self.visible.clear();
@@ -440,7 +419,13 @@ impl Layer for SymbolLayer {
         let mut boxes = self.placed.take().map(|(_, b)| b).unwrap_or_default();
 
         boxes.clear();
-        self.place_labels(frame, grid, &mut boxes);
+        self.place_labels(
+            frame,
+            Some(&mut Room {
+                grid,
+                boxes: &mut boxes,
+            }),
+        );
 
         // What shows now is what the labels fade towards; a label no longer placed keeps its last state while it
         // fades out (taking no room)
@@ -462,6 +447,45 @@ impl Layer for SymbolLayer {
         }
         self.uploaded &= self.visible == self.previous;
         self.placed = Some((key, boxes));
+
+        false
+    }
+}
+
+impl Layer for SymbolLayer {
+    fn above_shadows(&self) -> bool {
+        true
+    }
+
+    fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
+        if !self.shows(frame.camera.zoom) {
+            self.hide_all();
+
+            return false;
+        }
+
+        // Nothing changed since the last placement, or only the camera between two full ones: the same boxes again,
+        // the same states or the labels shown laid out for this camera
+        let key = PlaceKey::new(frame, &self.style, grid);
+        let Some((same, follow)) = self
+            .placed
+            .as_ref()
+            .map(|(last, _)| (*last == key, !full && last.same_style(&key)))
+        else {
+            return self.place_anew(frame, grid, key);
+        };
+
+        if !same && !follow {
+            return self.place_anew(frame, grid, key);
+        }
+        for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
+            grid.insert(r);
+        }
+        if !same {
+            self.place_labels(frame, None);
+        }
+
+        !same
     }
 
     fn draw(&mut self, frame: &Frame) -> bool {

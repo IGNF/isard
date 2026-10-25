@@ -26,9 +26,11 @@ Text is drawn from signed distance fields (MapLibre's glyph format), loaded on f
 text: (p) => [{ text: p.name }, { text: '\nno data', scale: 0.85, font: 'Noto Sans Italic' }],
 ```
 
-Labels are placed at every frame, every symbol layer sharing one collision grid from the top layer down, in data
-order within a layer: a label shows only where no label placed before it does. Far labels of a tilted view are
-smaller (MapLibre's perspective ratio). A label stands on the ground (the relief under it), or `height` metres over it:
+Labels are placed with every symbol layer sharing one collision grid, from the top layer down and in data order within
+a layer: a label shows only where no label placed before it does. As MapLibre's, the placement is worked out again every
+300 ms while the map moves, and at once when it stops; in between the labels shown follow the map (texts along lines
+following their bends), those coming into view waiting for the next placement. Far labels of a tilted view are smaller
+(MapLibre's perspective ratio). A label stands on the ground (the relief under it), or `height` metres over it:
 the names of the shops of a mall on their floor, as in [Inside a shopping mall](../examples/mall). Labels fade in and
 out (300 ms, as MapLibre's), and keep their opacity as the tiles bringing them come again.
 
