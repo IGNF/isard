@@ -3,7 +3,7 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
-## [Unreleased]
+## [1.9.0] - 2026-10-26
 
 ### Changed
 
@@ -29,6 +29,10 @@ The API made one way of doing each thing (no aliases kept: each old call → its
 - Inside, for readability: the basemap worker's messages in `workers/basemap/protocol.ts`, its jobs a table by work
   type; `layers/layers.ts` split into a file per layer; shared helpers (`RAD`, `metresAt`, `tileUrl`, `clamp`,
   `fetchOk`); the docs of the tree (`develop.md`, `architecture.md`) as it stands.
+- The crates, for readability: the programs' uniforms by name, the tables uploaded by their texture and format, the
+  3D Tiles and vector tiles layers split into files, their shaders built as the others are, one naming of drawing
+  (`draw`, `prepare`, `draw_*`), the versions they share in `[workspace.dependencies]`, the rules in
+  `crates/README.md`. The view's bounds stop at Web Mercator's 85.0511° (85.06° before).
 
 ### Fixed
 
