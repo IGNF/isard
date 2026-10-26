@@ -42,7 +42,7 @@ windows and the streets.
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
 geometry from the tiles:
 
-- the trees simplified far away instead of thinned, and more kinds of them (palms, poplars, shrubs);
+- more kinds of trees (palms, poplars, shrubs);
 - landmarks and street furniture as models at their positions;
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`

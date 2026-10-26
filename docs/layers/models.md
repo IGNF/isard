@@ -28,8 +28,9 @@ Each instance:
 | `pitch`, `roll` | degrees, nose up, right side down |
 | `scale` | 1 by default: the file's metres |
 
-Each instance's matrix is made every frame in double precision relative to the camera: exact at any zoom, on the plane
-and the globe (where instances past the horizon are left out). Over the relief, the ground under an instance is the
+The instances are uploaded once (until they or the relief under them change), and the vertex shader puts each one in
+its east-north-up frame relative to the camera: exact at street level, on the plane and the globe (where instances past
+the horizon are left out), and a moving view costs the main thread nothing per instance. Over the relief, the ground under an instance is the
 copy of the relief kept on the CPU (32 × 32 altitudes per tile): on steep slopes a small model may stand a little in or
 above the ground drawn; a finer relief (its `maxZoom`) makes it closer.
 

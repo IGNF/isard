@@ -70,7 +70,8 @@ const BUDGETS = {
   // 476  roofs over concave outlines                                                              +2.7
   // 479  labels hidden by the buildings                                                           +1.1
   // 480  buildings' facades, labels hidden without wavering                                      +0.6
-  'isard_bg.wasm': 481,
+  // 481  models' instances placed by the GPU (their frames in the vertex shader)                  +0.1
+  'isard_bg.wasm': 482,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

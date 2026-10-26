@@ -44,6 +44,25 @@ describe('treeModel', () => {
   });
 });
 
+describe('the trees far away', () => {
+  test('simplified: a few times fewer triangles, as high', () => {
+    const json = (glb: Uint8Array) => {
+      const length = new DataView(glb.buffer).getUint32(12, true);
+
+      return JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length)));
+    };
+    const triangles = (glb: Uint8Array) =>
+      json(glb)
+        .accessors.filter((_: unknown, i: number) => i % 2 === 0)
+        .reduce((n: number, a: { count: number }) => n + a.count / 3, 0);
+
+    expect(triangles(treeModel({}, true)) * 3).toBeLessThan(triangles(treeModel()));
+    expect(triangles(coniferModel({}, true)) * 3).toBeLessThan(triangles(coniferModel()));
+    expect(json(treeModel({}, true)).accessors[2].max[1]).toBeCloseTo(10.2);
+    expect(json(coniferModel({}, true)).accessors[2].max[1]).toBeCloseTo(11);
+  });
+});
+
 describe('the conifers of a wood', () => {
   test("from OpenStreetMap's leaf type, PLAN IGN's nature, else OpenMapTiles' forests a third", () => {
     expect(coniferShare({ leaf_type: 'needleleaved' })).toBe(1);

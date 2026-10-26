@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The trees simplified far away instead of thinned: `trees()` draws every tree in full near the camera and, farther,
+  a simplified model (a few faces: some 30 triangles instead of 100), thinned four times more gently, up to three times
+  as many as the full ones (`treeModel` and `coniferModel` take `far`); the forest stays dense to the horizon.
+- The models' instances placed by the GPU: uploaded once (until they or the relief under them change), each put in its
+  east-north-up frame by the vertex shader, instead of each one's matrix made on the main thread at every frame the
+  view moved. The trees example: four times as many trees for 3.6 ms a frame (2.7 for a quarter of them before).
 - Trees of two kinds: `trees()` grows conifers among the broadleaved trees by their wood's data (OpenStreetMap's
   `leaf_type`, PLAN IGN's `nature`; OpenMapTiles' forests a third conifers), drawn on a layer that goes with the one
   returned (`coniferModel`, `TreeColors.conifer`); `map.addTrees({ data })` stands trees at the points of a source that

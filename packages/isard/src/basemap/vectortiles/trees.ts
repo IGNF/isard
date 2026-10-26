@@ -8,8 +8,23 @@ import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
 import { nearPriority, STREET_ZOOM, tileKey, tilesAround } from './tiles.ts';
 
-/** Metres around the view's center where every tree is drawn at zoom 16 (twice as far a zoom level out) */
+/** Metres around the view's center where every tree is drawn in full at zoom 16 (twice as far a zoom level out);
+ * past them, simplified (`treeModel(…, true)`) */
 const TREES_NEAR_METRES = 350;
+
+/** The engine's vertical field of view (radians, `camera::FOV`): where the camera stands behind the view's center */
+const FOV = 0.6435011087932844;
+
+/** How much denser the simplified trees far away stay than the full ones would (four times fewer triangles each): a
+ * tree twice as far kept as often */
+const FAR_DENSITY = 4;
+
+/** The simplified trees drawn at most, for so many full ones (`maxInstances`) */
+const FAR_INSTANCES = 3;
+
+/** While the camera moves, the trees chosen again once it has gone this share of the full trees' radius (or turned
+ * or zoomed as much): going through the tiles' trees at every frame of a drag would hold the main thread */
+const RESEND_SHARE = 0.05;
 
 /** Metres in a degree of latitude (and of longitude at the equator), near enough for the trees' distances */
 const METRES_PER_DEGREE = 111320;
@@ -42,10 +57,18 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
   const model = options.url ? { url: options.url } : { data: options.data ?? treeModel(options.colors) };
   const before = options.before ? { before: options.before } : {};
   const layer = map.addModels({ ...model, instances: [], ...before });
-  // The conifers on a layer of their own, with it (a model of the page's: every tree)
-  const conifers = own ? undefined : map.addModels({ data: coniferModel(options.colors), instances: [], ...before });
+  const add = (data: Uint8Array<ArrayBuffer>) => map.addModels({ data, instances: [], ...before });
+  // The other kinds and the simplified trees far away on layers of their own, with it: conifers near, the broadleaved
+  // and the conifers far away (a model of the page's: every tree, in full)
+  const others = own
+    ? undefined
+    : {
+        conifers: add(coniferModel(options.colors)),
+        farBroadleaved: add(treeModel(options.colors, true)),
+        farConifers: add(coniferModel(options.colors, true)),
+      };
 
-  if (conifers) layer.companions.push(conifers);
+  if (others) layer.companions.push(others.conifers, others.farBroadleaved, others.farConifers);
   const renderer = context.renderer((l) => l.type === 'fill' && layers(l), []);
 
   renderer.catch(() => undefined);
@@ -54,45 +77,73 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
   /** The tiles held or asked for, by key, and the trees of those that came */
   const requests = new TileRequests();
   const found = new Map<string, Float64Array>();
-  /** The trees drawn to the engine (longitude, latitude, altitude, heading, pitch, roll, scale each): all of them
-   * near the view's center, past `near` metres those of a rank under (near / distance)², at most `maxInstances` */
+  /** The trees drawn to the engine (longitude, latitude, altitude, heading, pitch, roll, scale each): all of them in
+   * full near the camera (as far as `TREES_NEAR_METRES` past the view's center), at most `maxInstances`; past `near`
+   * metres, simplified, those of a rank under
+   * `FAR_DENSITY` (near / distance)², at most `FAR_INSTANCES` times as many (a model of the page's: thinned as the
+   * full ones would be, none simplified) */
   const send = () => {
-    const { center, zoom } = map.getCamera();
-    const near = TREES_NEAR_METRES * 2 ** (16 - zoom);
+    const { center, zoom, pitch, bearing } = map.getCamera();
     const cos = Math.cos((center[1] * Math.PI) / 180);
-    const chosen: [score: number, tile: Float64Array, i: number][] = [];
+    // The ground under the camera (east, north metres from the center): the trees near it in full, as far as some way
+    // past the center
+    const back =
+      ((0.5 * map.getCanvas().clientHeight) / Math.tan(FOV / 2)) *
+      Math.sin((pitch * Math.PI) / 180) *
+      (map.metersPerPixel() ?? 0);
+    const [ex, ey] = [-back * Math.sin((bearing * Math.PI) / 180), -back * Math.cos((bearing * Math.PI) / 180)];
+    const near = TREES_NEAR_METRES * 2 ** (16 - zoom) + back;
+    const density = others ? FAR_DENSITY : 1;
+    /** Each tree of the tiles that may be drawn: in full (near, or every one with a model of the page's) or
+     * simplified, with its score (the lowest kept first) */
+    const visit = (each: (t: Float64Array, i: number, full: boolean, score: number) => void) => {
+      found.forEach((t) => {
+        for (let i = 0; i < t.length / TREE_NUMBERS; i += 1) {
+          const dx = ((t[i * TREE_NUMBERS] ?? 0) - center[0]) * METRES_PER_DEGREE * cos - ex;
+          const dy = ((t[i * TREE_NUMBERS + 1] ?? 0) - center[1]) * METRES_PER_DEGREE - ey;
+          const distance = (dx * dx + dy * dy) / (near * near);
+          const rank = t[i * TREE_NUMBERS + 4] ?? 0;
 
-    found.forEach((t) => {
-      for (let i = 0; i < t.length / TREE_NUMBERS; i += 1) {
-        const dx = ((t[i * TREE_NUMBERS] ?? 0) - center[0]) * METRES_PER_DEGREE * cos;
-        const dy = ((t[i * TREE_NUMBERS + 1] ?? 0) - center[1]) * METRES_PER_DEGREE;
-        const far = (dx * dx + dy * dy) / (near * near);
-        const score = (t[i * TREE_NUMBERS + 4] ?? 0) * Math.max(1, far);
-
-        if (score < 1) chosen.push([score, t, i]);
-      }
-    });
-    if (chosen.length > maxInstances) chosen.sort((a, b) => a[0] - b[0]).splice(maxInstances);
-
-    // The engine's numbers of trees: longitude, latitude, altitude, heading, pitch, roll, scale each
-    const numbers = (of: typeof chosen): Float64Array => {
-      const out = new Float64Array(of.length * 7);
-
-      of.forEach(([, t, i], k) => {
-        const at = i * TREE_NUMBERS;
-
-        out.set([t[at] ?? 0, t[at + 1] ?? 0, 0, t[at + 3] ?? 0, 0, 0, t[at + 2] ?? 1], k * 7);
+          if (distance <= 1) each(t, i, true, rank);
+          else if (rank * (distance / density) < 1) each(t, i, !others, rank * (distance / density));
+        }
       });
-
-      return out;
     };
-    const conifer = ([, t, i]: (typeof chosen)[number]) => (t[i * TREE_NUMBERS + 5] ?? 0) === 1;
+    // How many would be drawn: past a cap, the score kept lowered in proportion (the ranks are even, no sort needed)
+    let [fullCount, farCount] = [0, 0];
 
-    if (conifers) {
-      layer.setInstanceNumbers(numbers(chosen.filter((c) => !conifer(c))));
-      conifers.setInstanceNumbers(numbers(chosen.filter(conifer)));
-    } else {
-      layer.setInstanceNumbers(numbers(chosen));
+    visit((_, __, full) => {
+      if (full) fullCount += 1;
+      else farCount += 1;
+    });
+
+    const limits = [
+      Math.min(1, maxInstances / Math.max(fullCount, 1)),
+      Math.min(1, (maxInstances * FAR_INSTANCES) / Math.max(farCount, 1)),
+    ];
+    // The engine's numbers (longitude, latitude, altitude, heading, pitch, roll, scale): broadleaved and conifers in
+    // full, then simplified
+    const out: number[][] = [[], [], [], []];
+
+    visit((t, i, full, score) => {
+      if (score >= (limits[full ? 0 : 1] ?? 1)) return;
+
+      const at = i * TREE_NUMBERS;
+      const conifer = others && t[at + 5] === 1 ? 1 : 0;
+
+      out[(full ? 0 : 2) + conifer]?.push(t[at] ?? 0, t[at + 1] ?? 0, 0, t[at + 3] ?? 0, 0, 0, t[at + 2] ?? 1);
+    });
+
+    const none = new Float64Array();
+    const [broadleaved = none, conifers = none, farBroadleaved = none, farConifers = none] = out.map((o) =>
+      Float64Array.from(o),
+    );
+
+    layer.setInstanceNumbers(broadleaved);
+    if (others) {
+      others.conifers.setInstanceNumbers(conifers);
+      others.farBroadleaved.setInstanceNumbers(farBroadleaved);
+      others.farConifers.setInstanceNumbers(farConifers);
     }
   };
   const update = async () => {
@@ -141,7 +192,30 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
     });
   };
   // While the camera moves, the trees drawn follow its center (dense near it)
-  context.followView(update, requests, send);
+  /** The view the trees were last chosen for: center (metres), zoom, bearing, pitch */
+  let sent: [number, number, number, number, number] | undefined;
+  /** While the camera moves: the trees chosen again once it has gone far enough */
+  const follow = () => {
+    const { center, zoom, bearing, pitch } = map.getCamera();
+    const near = TREES_NEAR_METRES * 2 ** (16 - zoom);
+    const [x, y] = [
+      center[0] * METRES_PER_DEGREE * Math.cos((center[1] * Math.PI) / 180),
+      center[1] * METRES_PER_DEGREE,
+    ];
+
+    if (
+      sent &&
+      Math.hypot(x - sent[0], y - sent[1]) < RESEND_SHARE * near &&
+      Math.abs(zoom - sent[2]) < RESEND_SHARE &&
+      Math.abs(bearing - sent[3]) < 45 * RESEND_SHARE &&
+      Math.abs(pitch - sent[4]) < 45 * RESEND_SHARE
+    )
+      return;
+    sent = [x, y, zoom, bearing, pitch];
+    send();
+  };
+
+  context.followView(update, requests, follow);
 
   return layer;
 };
