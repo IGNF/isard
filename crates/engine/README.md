@@ -9,8 +9,9 @@ with it as `isard_bg.wasm` (3D Tiles, models, point clouds, panoramas; the map m
 
 | Module | |
 |---|---|
-| `engine` | the `Engine` exported to JavaScript: camera, frame, layers, requests; `engine/pick` (picking), `surface` (the surface under a point), `viewshed`, `panorama` |
-| `layer` | the `Layer` trait of what is drawn over the ground, and the `Frame` it gets |
+| `engine` | the `Engine` exported to JavaScript: its layers and what it reads of the view; its methods by concern in `engine/`: `camera` (the camera and its gestures), `settings`, `frame` (the frame loop), `pick` (picking), `surface` (the surface under a point), `shadows` (the sun's shadows and the night), `viewshed`, `panorama` |
+| `layer` | the `Layer` trait of what is drawn over the ground (and the naming of its drawing), the `Frame` it gets |
+| `js` | JavaScript values built for the page, the requests' headers, the console's warnings and errors |
 | `render/raster` | the raster pool and the ground pass: tiles cached in texture arrays, the relief, stand-ins while tiles load |
 | `render/features` | lines, circles and fills (shadow volumes over the relief), their per-feature styles in textures |
 | `render/vectors` | vector tiles drawn as geometry, style layer by style layer across the tiles |

@@ -39,7 +39,8 @@ pub fn read_grids(bytes: &[u8]) -> Result<GridSet, JsValue> {
     crate::read(bytes).map(GridSet).map_err(|e| JsValue::from_str(&e))
 }
 
-/// A grid's description as JSON (no values)
+/// A grid's description as JSON (no values), written by hand: a few flat fields, not worth serde and its share of the
+/// module's size; its strings escaped (backslashes, quotes, control characters)
 fn describe(g: &Grid) -> String {
     let text = |s: &str| {
         format!(

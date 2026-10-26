@@ -2,7 +2,7 @@
 //! colors and the picking
 
 /// After `gl::common`, `PROJECT`, `drape::ALTITUDE`, `overlay::ANCHOR` and `overlay::LINE`
-pub const VERTEX: &str = r"
+pub(super) const VERTEX: &str = r"
 uniform float u_width;
 uniform bool u_with_costs;
 uniform highp sampler2D u_values;
@@ -47,7 +47,7 @@ void main() {
 }";
 
 /// Value at a pixel of an edge; negative: unreached
-pub const VALUE: &str = r"
+pub(super) const VALUE: &str = r"
 uniform bool u_with_costs;
 in float v_fraction;
 flat in vec4 v_ends;
@@ -67,7 +67,7 @@ float value() {
 
 /// The shaded pass, after `VALUE`: each pixel of a line colored by its value through the ramp (contours, fade before
 /// the maximum, unreached color), or the halo when `u_halo` is set
-pub const FRAGMENT: &str = r"
+pub(super) const FRAGMENT: &str = r"
 uniform float u_max;
 uniform float u_contour;
 uniform float u_opacity;
@@ -107,7 +107,7 @@ void main() {
 }";
 
 /// Picking pass: the edge number (+1) in RGB, the layer in alpha; no blending, no antialiasing
-pub const PICK_FRAGMENT: &str = r"
+pub(super) const PICK_FRAGMENT: &str = r"
 uniform float u_layer;
 in float v_across;
 flat in float v_half;

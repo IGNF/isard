@@ -3,9 +3,9 @@
 //! `NORMAL_OCT16P`), around `RTC_CENTER`; or the same compressed by Draco (`3DTILES_draco_point_compression`), decoded
 //! by the caller. The batch table (per-point properties, `BATCH_ID`) is not read.
 
-use super::container::{slice, u32_at};
 use super::gltf::index;
 use super::{DracoGeometry, DracoRequest, Points};
+use crate::bytes::{slice, u32_at};
 use glam::{DMat4, DVec3};
 use serde_json::Value;
 

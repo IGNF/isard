@@ -625,7 +625,7 @@ impl Layer for VectorLayer {
 
                     // SAFETY: uniforms of the windows' program (in use once `draw_blocks_with` has begun)
                     unsafe { gl.use_program(Some(self.windows.program)) };
-                    // SAFETY: as above
+                    // SAFETY: a uniform of the windows' program, in use
                     unsafe {
                         gl.uniform_1_f32(night_u.as_ref(), night);
                     }

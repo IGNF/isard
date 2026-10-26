@@ -1,8 +1,8 @@
 //! The accessors of a glTF: their layout, their components read as f32 or exact indices, from interleaved buffer
 //! views or zeros, then their sparse substitutions.
 
-use super::container::slice;
 use super::gltf::{Gltf, index, offset};
+use crate::bytes::slice;
 use serde_json::Value;
 use std::rc::Rc;
 

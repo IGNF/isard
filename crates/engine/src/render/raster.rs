@@ -30,7 +30,7 @@ mod shaders;
 pub use cache::simulate_plans;
 pub use data::{terrain_geoid, terrain_levels, unpack_depth};
 pub use pass::RasterPass;
-pub use shaders::VERTEX;
+pub(crate) use shaders::VERTEX;
 
 use crate::layer::Loading;
 use crate::render::gl;

@@ -418,7 +418,7 @@ pub(crate) fn draw_volume(gl: &glow::Context, mut draw: impl FnMut()) {
         gl.depth_mask(false);
     }
     draw();
-    // SAFETY: as above
+    // SAFETY: state changes on the live context, set back at the end
     unsafe {
         // Color the counted ground, once per pixel
         gl.color_mask(true, true, true, true);
@@ -427,7 +427,7 @@ pub(crate) fn draw_volume(gl: &glow::Context, mut draw: impl FnMut()) {
         gl.stencil_op(glow::ZERO, glow::ZERO, glow::ZERO);
     }
     draw();
-    // SAFETY: as above
+    // SAFETY: the stencil test and the depth writes set back on the live context
     unsafe {
         gl.disable(glow::STENCIL_TEST);
         gl.depth_mask(true);
@@ -485,7 +485,7 @@ impl Layer for FillLayer {
         } else {
             draw_ranges(gl, &[top]);
         }
-        // SAFETY: as above
+        // SAFETY: the state set back on the live context
         unsafe {
             gl.bind_vertex_array(None);
             gl.enable(glow::CULL_FACE);

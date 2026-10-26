@@ -374,7 +374,8 @@ impl VectorLayer {
             // SAFETY: state changes on the live context, set back below and by the guard
             unsafe { gl.color_mask(false, false, false, false) };
             self.draw_blocks(frame, s, style, None);
-            // SAFETY: as above
+            // SAFETY: state changes on the live context (the colors written again, only where the depth just drawn is),
+            // set back by the guard
             unsafe {
                 gl.color_mask(true, true, true, true);
                 gl.depth_func(glow::EQUAL);
