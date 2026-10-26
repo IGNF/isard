@@ -23,6 +23,7 @@ import type { LabelCandidate, Style, StyleLayer } from './vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
 import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labels.ts';
+import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
 import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
 import {
@@ -289,6 +290,17 @@ export class VectorTiles {
    */
   trees(options: TreesOptions = {}): ModelLayer {
     return trees(this.context, options);
+  }
+
+  /**
+   * Street lamps along the style's streets (the road line layers, or those `layers` keeps) as 3D models, from street
+   * level (`minZoom`, default 16): the workers place them `spacing` metres apart (default 30) along each street, every
+   * other one on its other side, as far from its middle as its class says; their heads lit at night (`light`). All of
+   * them near the ground under the camera, fewer and fewer away from it, at most `maxInstances` drawn (default 15000).
+   * The models load the engine with 3D Tiles.
+   */
+  lamps(options: LampsOptions = {}): ModelLayer {
+    return lamps(this.context, options);
   }
 
   /**

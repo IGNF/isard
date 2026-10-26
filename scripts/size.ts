@@ -131,7 +131,8 @@ const BUDGETS = {
   // 21    buildings' roofs (`roof:shape` read)                                                    +0.1
   // 21.5  labels on the roofs of the buildings they stand in                                      +0.5
   // 22    landmarks: the buildings holding a theatre, a museum, a church…                        +0.1
-  'basemap.worker.js': 22.5,
+  // 22.5  street lamps placed along the streets                                                  +0.3
+  'basemap.worker.js': 23,
 } as const;
 
 const root = join(import.meta.dir, '..');

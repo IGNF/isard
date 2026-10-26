@@ -23,6 +23,7 @@ import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/request
 import { decodeGrids, type GridDescription, type StreetFlows } from '../grid-module.ts';
 import { polygons, type RoofMode, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
+import { lamps } from './basemap/lamps.ts';
 import { render } from './basemap/raster.ts';
 import { type StreetWork, streetFlowOf } from './basemap/street.ts';
 import { aborted, active, cache, cacheShare, renderers, type Sprite } from './basemap/tiles.ts';
@@ -51,6 +52,18 @@ export type BasemapWork =
       y: number;
       spacing: number[];
       maxTrees: number;
+      priority?: Priority;
+    }
+  /** Street lamps along the lines of the renderer's layers, `spacing` metres apart along each street, at most
+   * `maxLamps` */
+  | {
+      type: 'lamps';
+      key: string;
+      z: number;
+      x: number;
+      y: number;
+      spacing: number;
+      maxLamps: number;
       priority?: Priority;
     }
   /** The fills and lines of the renderer's layers cut to the tile, for the engine to draw as geometry; `styles`: their
@@ -109,6 +122,7 @@ export type BasemapResponse =
   | { id: number; labels: LabelCandidate[] }
   | { id: number; polygons: TilePolygons }
   | { id: number; trees: Float64Array }
+  | { id: number; lamps: Float64Array }
   | { id: number; vectors: TileVectors }
   | ({ id: number } & TileStyles)
   | { id: number; heights: Float32Array }
@@ -270,6 +284,11 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
       if (!out) post({ id: data.id, missing: true });
       else post({ id: data.id, trees: out }, [out.buffer]);
+    } else if (data.type === 'lamps') {
+      const out = await lamps(r, data.z, data.x, data.y, data.id, data.spacing, data.maxLamps, data.priority);
+
+      if (!out) post({ id: data.id, missing: true });
+      else post({ id: data.id, lamps: out }, [out.buffer]);
     } else if (data.type === 'street') {
       const street = await streetFlowOf(r, data, data.id);
 

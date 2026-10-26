@@ -43,7 +43,8 @@ windows and the streets.
 geometry from the tiles:
 
 - more kinds of trees (palms, poplars, shrubs);
-- landmarks and street furniture as models at their positions;
+- landmarks as models of their own (today recognized and floodlit at night), more street furniture (benches,
+  bins, bus shelters);
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.

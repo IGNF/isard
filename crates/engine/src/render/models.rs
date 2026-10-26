@@ -38,6 +38,8 @@ layout(location = 5) in vec3 a_model_z;
 layout(location = 6) in vec3 a_model_t;
 out vec2 v_uv;
 out vec3 v_local;
+// Metres above the instance's foot (the glow's part of the model, `GLOW_FRAGMENT`)
+out float v_up;
 flat out highp uint v_id;
 
 vec3 local_of(vec3 v) { return vec3(dot(v, u_east), -dot(v, u_north), dot(v, u_up)); }
@@ -66,10 +68,12 @@ void main() {
   // Past the horizon of the globe: left out
   if (u_globe > 0.0 && behind_globe(ground)) {
     v_local = vec3(0.0);
+    v_up = 0.0;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
   vec3 model = mat3(a_model_x, a_model_y, a_model_z) * a_position + a_model_t;
+  v_up = model.z;
   vec3 p = ground + enu_at(merc) * (model + vec3(0.0, 0.0, a_instance.z));
   v_local = p;
   gl_Position = u_matrix * vec4(p, 1.0);
@@ -93,6 +97,18 @@ void main() {
   if (dot(n, u_eye - v_local) < 0.0) n = -n;
   float light = 0.55 + 0.45 * max(dot(n, normalize(vec3(0.4, 0.5, 1.0))), 0.0);
   color = vec4(u_color.rgb * light, u_color.a);
+}";
+
+/// The fragment shader of the glow at night (`ModelLayer::glow`): the part of the model from a height up, added in its
+/// light (a street lamp's head)
+const GLOW_FRAGMENT: &str = "uniform float u_night;
+uniform vec3 u_glow;
+uniform float u_glow_from;
+in float v_up;
+out vec4 color;
+void main() {
+  if (v_up < u_glow_from) discard;
+  color = vec4(u_glow * u_night, 0.0);
 }";
 
 const PICK_FRAGMENT: &str = "uniform float u_layer;
@@ -236,6 +252,15 @@ pub fn instance_data(
 /// generation and exaggeration) and the mesh's anchor
 type DataKey = [u64; 6];
 
+/// A pass of the instances: their colors, their picking colors (the layer's ordinal), or their glow at night (how dark,
+/// from what height, its light)
+#[derive(Clone, Copy)]
+enum Pass {
+    Color,
+    Pick(u8),
+    Glow(f32, f32, [f32; 3]),
+}
+
 enum Arrival {
     /// Decoded on this thread (no loader)
     Mesh(Mesh, Vec<Option<web_sys::ImageBitmap>>),
@@ -271,6 +296,12 @@ pub struct ModelLayer {
     pick_program: glow::Program,
     pick_layer: Option<glow::UniformLocation>,
     pick_shared: (Anchor, Projection),
+    /// The glow at night: its program, its uniforms (night, color, height from), and the part of the model it lights:
+    /// metres from its foot up and its light (none: no glow, `setModelGlow`)
+    glow_program: glow::Program,
+    glow_uniforms: [Option<glow::UniformLocation>; 3],
+    glow_shared: (Anchor, Projection),
+    pub glow: Option<(f32, [f32; 3])>,
     /// The instances (`instance_data`), their origin, and what they were made for
     buffer: glow::Buffer,
     origin: Cell<DVec2>,
@@ -301,6 +332,7 @@ impl ModelLayer {
         let vertex = gl::vertex_shader(&[gl::PROJECT, ANCHOR, VERTEX]);
         let program = objects.program(&vertex, &gl::fragment_shader(&[FRAGMENT]))?;
         let pick_program = objects.program(&vertex, &gl::fragment_shader(&[PICK_FRAGMENT]))?;
+        let glow_program = objects.program(&vertex, &gl::fragment_shader(&[GLOW_FRAGMENT]))?;
         let buffer = objects.buffer()?;
 
         objects.keep();
@@ -311,6 +343,10 @@ impl ModelLayer {
             shared: (Anchor::new(gl, program), Projection::new(gl, program)),
             pick_layer,
             pick_shared: (Anchor::new(gl, pick_program), Projection::new(gl, pick_program)),
+            glow_program,
+            glow_uniforms: gl::uniforms(gl, glow_program, ["u_night", "u_glow", "u_glow_from"]),
+            glow_shared: (Anchor::new(gl, glow_program), Projection::new(gl, glow_program)),
+            glow: None,
             url,
             model: Model::Failed,
             inbox: Rc::default(),
@@ -508,12 +544,13 @@ impl ModelLayer {
     }
 
     /// Draws the instances (or their picking colors, `pick`: the layer's ordinal), the matrices uploaded
-    fn render(&self, frame: &Frame, mesh: &GpuMesh, pick: Option<u8>) {
+    fn render(&self, frame: &Frame, mesh: &GpuMesh, pass: Pass) {
         let gl = frame.gl;
         let view = frame.view;
         let count = self.instances.len() as i32;
-        // The models hide one another and what is drawn after them, and are hidden by the hills
-        let _depth = DepthState::solid(gl);
+        // The models hide one another and what is drawn after them, and are hidden by the hills (the glow over them as
+        // the lights' state says)
+        let _depth = (!matches!(pass, Pass::Glow(..))).then(|| DepthState::solid(gl));
 
         let viewport = (
             frame.camera.width * frame.pixel_ratio,
@@ -522,32 +559,41 @@ impl ModelLayer {
 
         // SAFETY: draws with objects owned by this layer and its mesh
         unsafe {
-            let (program, (anchor, projection)) = match pick {
-                Some(_) => (self.pick_program, &self.pick_shared),
-                None => (self.program, &self.shared),
+            let (program, (anchor, projection)) = match pass {
+                Pass::Pick(_) => (self.pick_program, &self.pick_shared),
+                Pass::Glow(..) => (self.glow_program, &self.glow_shared),
+                Pass::Color => (self.program, &self.shared),
             };
 
             gl.use_program(Some(program));
             anchor.set_view(gl, view, viewport, 0.0);
             anchor.set_origin(gl, view, self.origin.get());
             projection.set(gl, view);
-            if let Some(layer) = pick {
-                gl.uniform_1_f32(self.pick_layer.as_ref(), f32::from(layer));
-            } else {
-                let [texture, _, _, eye] = &self.uniforms;
+            match pass {
+                Pass::Pick(layer) => gl.uniform_1_f32(self.pick_layer.as_ref(), f32::from(layer)),
+                Pass::Glow(night, from, [r, g, b]) => {
+                    let [night_u, glow_u, from_u] = &self.glow_uniforms;
 
-                gl.uniform_1_i32(texture.as_ref(), 0);
+                    gl.uniform_1_f32(night_u.as_ref(), night);
+                    gl.uniform_3_f32(glow_u.as_ref(), r, g, b);
+                    gl.uniform_1_f32(from_u.as_ref(), from);
+                }
+                Pass::Color => {
+                    let [texture, _, _, eye] = &self.uniforms;
 
-                let e = view.eye.as_vec3();
+                    gl.uniform_1_i32(texture.as_ref(), 0);
 
-                gl.uniform_3_f32(eye.as_ref(), e.x, e.y, e.z);
-                gl.active_texture(glow::TEXTURE0);
+                    let e = view.eye.as_vec3();
+
+                    gl.uniform_3_f32(eye.as_ref(), e.x, e.y, e.z);
+                    gl.active_texture(glow::TEXTURE0);
+                }
             }
 
             let [_, textured, color, _] = &self.uniforms;
 
             for p in &mesh.primitives {
-                if pick.is_none() {
+                if matches!(pass, Pass::Color) {
                     gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });
                     gl.uniform_4_f32_slice(color.as_ref(), &p.color);
                     gl.bind_texture(glow::TEXTURE_2D, p.texture);
@@ -575,7 +621,7 @@ impl Layer for ModelLayer {
         }
 
         self.upload_instances(frame, mesh.anchor);
-        self.render(frame, mesh, None);
+        self.render(frame, mesh, Pass::Color);
 
         false
     }
@@ -588,10 +634,20 @@ impl Layer for ModelLayer {
         self.draw_pick(frame, 0);
     }
 
+    fn draw_lights(&self, frame: &Frame, night: f32) {
+        if let (Model::Ready(mesh), Some((from, light))) = (&self.model, self.glow)
+            && !self.instances.is_empty()
+        {
+            gl::begin_lights(frame.gl);
+            self.render(frame, mesh, Pass::Glow(night, from, light));
+            gl::end_lights(frame.gl);
+        }
+    }
+
     fn draw_pick(&self, frame: &Frame, layer: u8) {
         if let Model::Ready(mesh) = &self.model {
             self.upload_instances(frame, mesh.anchor);
-            self.render(frame, mesh, Some(layer));
+            self.render(frame, mesh, Pass::Pick(layer));
         }
     }
 
@@ -605,6 +661,7 @@ impl Layer for ModelLayer {
         unsafe {
             gl.delete_program(self.program);
             gl.delete_program(self.pick_program);
+            gl.delete_program(self.glow_program);
             gl.delete_buffer(self.buffer);
         }
     }
@@ -675,6 +732,16 @@ impl Engine {
         )?;
 
         Ok(self.add_layer(Box::new(layer)))
+    }
+
+    /// Lights at night the part of a model layer's model from `from` metres up (a street lamp's head) in `r, g, b`;
+    /// `from` not a number: none
+    #[wasm_bindgen(js_name = setModelGlow)]
+    pub fn set_model_glow(&mut self, id: u32, from: f32, r: f32, g: f32, b: f32) {
+        if let Some((layer, _)) = self.layer_mut::<ModelLayer>(id) {
+            layer.glow = (!from.is_nan()).then_some((from, [r, g, b]));
+            (self.redraw)();
+        }
     }
 
     /// Replaces the instances of a model layer (as for `addModels`) and the reference of their altitudes

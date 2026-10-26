@@ -34,7 +34,7 @@ const DEFAULT_COLORS: TreeColors = {
 
 /** A solid of revolution around the vertical (glTF +Y up), flat-shaded: rings of (height, radius), a point at the
  * top when its radius is 0; the triangles' positions and normals, one normal per face */
-const revolve = (
+export const revolve = (
   rings: [height: number, radius: number][],
   sides = SIDES,
 ): { positions: number[]; normals: number[] } => {
@@ -92,7 +92,7 @@ const bounds = (xyz: number[]): { min: number[]; max: number[] } => {
 
 /** Parts flat-shaded in their colors as a glTF binary: one mesh of a primitive each, its front +Z
  * (`ModelInstance.heading` turns it), standing on its origin */
-const glb = (
+export const glb = (
   parts: { positions: number[]; normals: number[] }[],
   colors: TreeColors[keyof TreeColors][],
 ): Uint8Array<ArrayBuffer> => {

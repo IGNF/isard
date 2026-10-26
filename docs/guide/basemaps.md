@@ -178,6 +178,19 @@ map.addTrees({ data: streetTrees, height: (p) => p.hauteurenm ?? 10 });
 
 The trees are glTF models: they load the engine with 3D Tiles.
 
+### Street lamps
+
+`tiles.lamps()` lines the style's streets with street lamps from street level (zoom 16 on): the workers place them
+30 m apart along each street (`spacing`), every other one on its other side, as far from its middle as its class says
+(OpenMapTiles' `primary` to `service`; none along motorways, paths and railways). Their heads light up at night
+(`light`, a warm white by default), as `ModelLayer.setGlow` lights any model from a height up. All of them near the
+ground under the camera, fewer and fewer away from it, at most `maxInstances` drawn (15000).
+
+```ts
+tiles.lamps(); // Paris's dark green cast iron, lit at night
+tiles.lamps({ spacing: 20, light: '#fff3e0' });
+```
+
 ## Relief
 
 ```ts
