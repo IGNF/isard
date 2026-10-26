@@ -36,6 +36,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
     'pointBudget',
   ]),
   models: new Set(),
+  trees: new Set(),
   ground: new Set(),
   flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
 };

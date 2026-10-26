@@ -51,6 +51,14 @@ describe('layerChange', () => {
 
     expect(layerChange(models, { ...models, instances })).toEqual({ rebuild: false, style: {}, own: { instances } });
   });
+
+  test('trees made anew whatever changed: their kinds and heights are cut at creation', () => {
+    const trees: LayerSpec = { type: 'trees', data: { type: 'FeatureCollection', features: [] } };
+
+    expect(layerChange(trees, { ...trees, data: { type: 'FeatureCollection', features: [] } })).toEqual({
+      rebuild: true,
+    });
+  });
 });
 
 describe('applyLayerChange', () => {

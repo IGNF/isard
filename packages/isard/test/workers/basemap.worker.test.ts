@@ -1170,3 +1170,61 @@ describe('landmarks', () => {
     expect(holdsLandmark([square(0, 0, 50, 50)], [])).toBe(false);
   });
 });
+
+describe('lamps', () => {
+  test('along the streets, every other one on the other side, none along a path; thinned past the maximum', async () => {
+    // A layer of lines, each of a class: the keys and values shared, a feature's tags pointing at them
+    const lines = (name: string, features: [cls: string, from: [number, number], to: [number, number]][]) => {
+      const classes = [...new Set(features.map(([c]) => c))];
+      const encoded = features.flatMap(([c, [x0, y0], [x1, y1]]) => {
+        const geometry = [
+          ...command(1, 1),
+          ...varint(zigzag(x0)),
+          ...varint(zigzag(y0)),
+          ...command(2, 1),
+          ...varint(zigzag(x1 - x0)),
+          ...varint(zigzag(y1 - y0)),
+        ];
+
+        return bytes(2, [...bytes(2, [0, classes.indexOf(c)]), ...uint(3, 2), ...bytes(4, geometry)]);
+      });
+
+      // The keys and values before the features, as the decoder reads them
+      return bytes(3, [
+        ...string(1, name),
+        ...string(3, 'class'),
+        ...classes.flatMap((c) => bytes(4, string(1, c))),
+        ...encoded,
+        ...uint(5, 4096),
+      ]);
+    };
+
+    tiles.set(
+      'https://t/14/8301/5600.pbf',
+      Uint8Array.from(
+        lines('transportation', [
+          ['minor', [100, 2048], [4000, 2048]],
+          ['path', [100, 1000], [4000, 1000]],
+        ]),
+      ),
+    );
+
+    const key = await renderer([
+      { id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' },
+    ]);
+    const answer = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 });
+    const lamps = 'lamps' in answer ? answer.lamps : new Float64Array();
+    const lat = (i: number) => lamps[i * TREE_NUMBERS + 1] ?? 0;
+    // A street across most of a tile of level 14 at 49° north (some 1.5 km): about 50 lamps 30 m apart
+    const count = lamps.length / TREE_NUMBERS;
+
+    expect(count).toBeGreaterThan(45);
+    expect(count).toBeLessThan(60);
+    // On both sides of the street, a lamp north of it then south
+    expect(Math.sign(lat(0) - lat(1))).toBe(-Math.sign(lat(1) - lat(2)));
+
+    const few = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 20 });
+
+    expect('lamps' in few ? few.lamps.length / TREE_NUMBERS : 0).toBeLessThan(40);
+  });
+});

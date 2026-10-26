@@ -37,7 +37,7 @@ export const dashes = (value: Json | undefined, zoom: number): [number, number, 
 
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
  * not its casing, a railway, a path or a tunnel */
-const isStreet = (layer: StyleLayer): boolean =>
+export const isStreet = (layer: StyleLayer): boolean =>
   /road|highway|street|motorway|trunk|primary|secondary|tertiary|minor|routier/i.test(layer.id) &&
   !/casing|outline|rail|path|track|ferry|tunnel|pier|area|pattern|label/i.test(layer.id);
 

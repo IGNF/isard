@@ -34,6 +34,7 @@ export type {
 } from './basemap/vectorstyle.ts';
 export type { VectorExtrusionOptions } from './basemap/vectortiles/extrusions.ts';
 export type { LabelsOptions } from './basemap/vectortiles/labels.ts';
+export type { LampsOptions } from './basemap/vectortiles/lamps.ts';
 export type { StreetWindLayer, StreetWindOptions } from './basemap/vectortiles/street-wind.ts';
 export type { LoadedStyle } from './basemap/vectortiles/style.ts';
 export type { TreesOptions } from './basemap/vectortiles/trees.ts';

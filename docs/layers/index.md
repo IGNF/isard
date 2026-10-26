@@ -33,7 +33,7 @@ for (const spec of layers) map.add(spec);
 ```
 
 The types: `lines`, `circles`, `fills`, `symbols`, `extrusions`, `raster`, `ground`, `network`, `tiles3d`,
-`pointcloud`, `models`.
+`pointcloud`, `models`, `trees` (`map.addTrees`), `flow`.
 
 ## Comparing two layers: swipe
 

@@ -47,6 +47,7 @@ export interface LayerHandles<P = Record<string, unknown>> {
   tiles3d: Tiles3dLayer;
   pointcloud: PointCloudLayer;
   models: ModelLayer;
+  trees: ModelLayer;
   flow: FlowLayer;
 }
 

@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Street lamps: `tiles.lamps()` places them along the style's streets (30 m apart, every other one on the other side,
+  as far from the middle as the street's class says), their heads lit at night; `ModelLayer.setGlow(from, color)`
+  lights any model from a height up at night (an additive pass of the model layer). The 3D vector examples show them.
+  About 0.3 KB gzipped more for the basemap worker.
+- `<VectorGeometry roofs facades>` in React (the roofs make the layer anew, the facades do not); `{ type: 'trees' }`
+  for `map.add` and `<Layer>` (`map.addTrees`, its handle a `ModelLayer`).
 - Landmarks: in `vectors()`, a building holding a theatre, a museum, a place of worship, a castle, a monument, an
   attraction or a town hall (OpenMapTiles' points of interest in its tile) has no office windows, and is floodlit at
   night (a warm light from the foot of its walls fading up them, each face as lit as it faces the lights): the Opéra
@@ -91,6 +97,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- `map.rebuildLayer` (a `<Layer>` or a bound layer made anew) moves the new layer's companions with it (the
+  conifers of `addTrees`), and no longer places it under the old one's companions, removed with it.
 - Zooming in a 3D vector map jerked as tiles came in: their meshes were all uploaded as they arrived, several in one
   frame (copying their buffers to the GPU, tens of milliseconds each), and the frames after waited on the GPU.
   `vectors()` now uploads them over several frames, 4 ms a frame (a tile out of view still drawn until its

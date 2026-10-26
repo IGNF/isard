@@ -645,6 +645,8 @@ export class ModelLayer extends Layer {
   /** The `blob:` URL of the page's bytes, revoked once the layer is gone */
   private readonly blob: string | undefined;
   private instances: Float64Array;
+  /** Its glow at night (`setGlow`) */
+  private glow: { from: number; color: string } | undefined;
   private ground: boolean;
 
   /** @internal */
@@ -683,6 +685,21 @@ export class ModelLayer extends Layer {
     this.map.requestRender();
   }
 
+  /** Lights at night the part of the model from `from` metres above its foot (a street lamp's head) in a CSS color;
+   * none without a color */
+  setGlow(from: number, color?: string): void {
+    this.glow = color === undefined ? undefined : { from, color };
+    if (this.id < 0) return;
+    this.sendGlow(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  private sendGlow(engine: Engine, id: number): void {
+    const [r = 0, g = 0, b = 0] = this.glow ? parseColor(this.glow.color) : [];
+
+    engine.setModelGlow(id, this.glow ? this.glow.from : Number.NaN, r, g, b);
+  }
+
   /** @internal The instances as the engine takes them (`instanceNumbers`: seven numbers each), above the ground */
   setInstanceNumbers(numbers: Float64Array): void {
     this.instances = numbers;
@@ -704,6 +721,10 @@ export class ModelLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    return engine.addModels(this.url, this.instances, this.ground);
+    const id = engine.addModels(this.url, this.instances, this.ground);
+
+    if (this.glow) this.sendGlow(engine, id);
+
+    return id;
   }
 }
