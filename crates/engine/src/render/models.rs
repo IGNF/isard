@@ -1,18 +1,21 @@
 //! Models: a glTF / GLB mesh drawn at many positions, in one instanced draw per primitive. The file is fetched and
 //! decoded like a 3D Tiles tile (`tiles3d::decode`: meshopt, quantization, Draco and KTX2 in the decoding workers),
-//! uploaded once; each instance gets its matrix every frame, made in f64 in the local frame (relative to the camera)
-//! from its position, heading, pitch, roll and scale, handed over in f32: exact at any zoom, on the plane and the
-//! globe. Textured surfaces are drawn unlit as the 3D Tiles are; surfaces without texture take their material's base
+//! uploaded once. The instances are uploaded once too (until they or the relief under them change): each one's Mercator
+//! offset from the layer's origin, its altitude and its model matrix (heading, pitch, roll, scale); the vertex shader
+//! puts each in its east-north-up frame where the view shows it (`View::enu_matrix` on the GPU, the offsets taken
+//! relative to the camera: exact at street level, on the plane and the globe), so a moving view costs the CPU nothing
+//! per instance. Textured surfaces are drawn unlit as the 3D Tiles are; surfaces without texture take their material's base
 //! color, lit from above so that their shape reads. Instances are picked by their index.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::gl::{self, DepthState, Objects};
+use crate::render::gl::{self, DepthState, Objects, Projection};
+use crate::render::overlay::{ANCHOR, Anchor};
 use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
 use crate::render::tiles3d::gpu::{GpuMesh, delete_mesh, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
-use geo::view::camera::View;
-use glam::{DMat4, DVec3};
+use geo::view::camera::mercator;
+use glam::{DMat4, DVec2, DVec3};
 use glow::HasContext;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -23,19 +26,53 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
-const VERTEX: &str = "uniform mat4 u_view_proj;
-layout(location = 0) in vec3 a_position;
+/// The vertex shader, after `PROJECT` and `ANCHOR`: a vertex of the mesh at an instance, in the instance's east-north-up
+/// frame
+const VERTEX: &str = "layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec2 a_uv;
-layout(location = 2) in mat4 a_model;
+// The instance (`INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model matrix
+layout(location = 2) in vec3 a_instance;
+layout(location = 3) in vec3 a_model_x;
+layout(location = 4) in vec3 a_model_y;
+layout(location = 5) in vec3 a_model_z;
+layout(location = 6) in vec3 a_model_t;
 out vec2 v_uv;
 out vec3 v_local;
 flat out highp uint v_id;
+
+vec3 local_of(vec3 v) { return vec3(dot(v, u_east), -dot(v, u_north), dot(v, u_up)); }
+
+// The east, north and up axes at a Mercator point, local units per metre, as View::enu_matrix
+mat3 enu_at(vec2 merc) {
+  float lat = atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y)));
+  float k = u_world / (u_body.x * cos(lat));
+  vec3 e = vec3(1.0, 0.0, 0.0);
+  vec3 n = vec3(0.0, -1.0, 0.0);
+  vec3 u = vec3(0.0, 0.0, 1.0);
+  if (u_globe > 0.0) {
+    float lon = merc.x * 6.2831853 - 3.1415927;
+    e = mix(e, local_of(vec3(-sin(lon), cos(lon), 0.0)), u_globe);
+    n = mix(n, local_of(vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))), u_globe);
+    u = mix(u, local_of(vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))), u_globe);
+  }
+  return mat3(e * k, n * k, u * k);
+}
+
 void main() {
-  vec4 p = a_model * vec4(a_position, 1.0);
+  vec2 merc = u_origin + a_instance.xy;
+  vec3 ground = project(plane_of(a_instance.xy), merc);
   v_uv = a_uv;
-  v_local = p.xyz;
   v_id = uint(gl_InstanceID) + 1u;
-  gl_Position = u_view_proj * p;
+  // Past the horizon of the globe: left out
+  if (u_globe > 0.0 && behind_globe(ground)) {
+    v_local = vec3(0.0);
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  vec3 model = mat3(a_model_x, a_model_y, a_model_z) * a_position + a_model_t;
+  vec3 p = ground + enu_at(merc) * (model + vec3(0.0, 0.0, a_instance.z));
+  v_local = p;
+  gl_Position = u_matrix * vec4(p, 1.0);
 }";
 
 const FRAGMENT: &str = "uniform sampler2D u_texture;
@@ -137,67 +174,67 @@ impl Instance {
     }
 }
 
-/// The model matrix of each instance (`Instance::matrix`), which the view does not change: computed once for the
-/// instances, not at every frame
+/// Floats per instance in the GPU's buffer: its Mercator offset from the layer's origin, its altitude (metres, the relief
+/// under it included), its model matrix (`Instance::matrix`: three columns, then the translation)
+const INSTANCE_FLOATS: usize = 15;
+
+/// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
+/// small from it in f32
 #[must_use]
-pub fn local_matrices(instances: &[Instance], anchor: DVec3) -> Vec<DMat4> {
-    instances.iter().map(|i| i.matrix(anchor)).collect()
-}
+pub fn origin_of(instances: &[Instance]) -> DVec2 {
+    let (min, max) = instances.iter().filter(|i| i.valid()).fold(
+        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+        |(min, max), i| {
+            let m = mercator(i.lon, i.lat);
 
-/// Fills `out` with the matrix of each instance in the local frame of a view (16 floats each, column-major), zeros
-/// for an instance left out (not a number, or behind the globe): an instance keeps its index in the buffer, which the
-/// picking gives back. `locals`: their model matrices (`local_matrices`); `ground`: the altitude of the relief under
-/// instance `i` (metres, as drawn), None without relief
-pub fn instance_matrices(
-    view: &View,
-    instances: &[Instance],
-    locals: &[DMat4],
-    ground: impl Fn(usize) -> Option<f64>,
-    out: &mut Vec<f32>,
-) {
-    out.clear();
+            (min.min(m), max.max(m))
+        },
+    );
 
-    for (i, (instance, model)) in instances.iter().zip(locals).enumerate() {
-        if !instance.valid() {
-            out.extend([0.0; 16]);
-            continue;
-        }
-
-        let altitude = instance.altitude + ground(i).unwrap_or(0.0);
-        let local = view.enu_matrix(DVec3::new(instance.lon, instance.lat, altitude)) * *model;
-
-        if view.globe.factor > 0.0 && !view.faces_camera(local.w_axis.truncate()) {
-            out.extend([0.0; 16]);
-            continue;
-        }
-        out.extend(gl::mat4(&local));
+    if min.x <= max.x {
+        (min + max) / 2.0
+    } else {
+        DVec2::splat(0.5)
     }
 }
 
-/// What the matrices of a view depend on: its local frame (center, world size, globe blend), its eye (instances behind
-/// the globe left out), the relief's altitudes under the instances (their generation, the relief's and its
-/// exaggeration) and the instances (their version)
-type MatrixKey = [u64; 10];
+/// The instances as the vertex shader reads them (`INSTANCE_FLOATS` each), from `origin`; `anchor` the mesh's, `ground`
+/// the altitude of the relief under instance `i` (metres, as drawn). One left out (not a number) all zeros: it keeps its
+/// index, which the picking gives back
+#[must_use]
+pub fn instance_data(
+    instances: &[Instance],
+    anchor: DVec3,
+    origin: DVec2,
+    ground: impl Fn(usize) -> Option<f64>,
+) -> Vec<f32> {
+    let mut out = Vec::with_capacity(instances.len() * INSTANCE_FLOATS);
 
-/// The matrices of a view, and what they were computed for
-type ViewMatrices = Option<(MatrixKey, Vec<f32>)>;
+    for (i, instance) in instances.iter().enumerate() {
+        if !instance.valid() {
+            out.extend([0.0; INSTANCE_FLOATS]);
+            continue;
+        }
 
-fn matrix_key(view: &View, relief: Option<(u64, u64, f32)>, version: u64) -> MatrixKey {
-    let (heights, source, exaggeration) = relief.unwrap_or((u64::MAX, u64::MAX, 0.0));
+        let offset = mercator(instance.lon, instance.lat) - origin;
+        let model = instance.matrix(anchor);
 
-    [
-        view.center.x.to_bits(),
-        view.center.y.to_bits(),
-        view.world_size.to_bits(),
-        view.globe.factor.to_bits(),
-        view.eye.x.to_bits(),
-        view.eye.y.to_bits(),
-        view.eye.z.to_bits(),
-        heights ^ source.rotate_left(32),
-        u64::from(exaggeration.to_bits()),
-        version,
-    ]
+        out.extend([
+            offset.x as f32,
+            offset.y as f32,
+            (instance.altitude + ground(i).unwrap_or(0.0)) as f32,
+        ]);
+        for column in [model.x_axis, model.y_axis, model.z_axis, model.w_axis] {
+            out.extend([column.x as f32, column.y as f32, column.z as f32]);
+        }
+    }
+
+    out
 }
+
+/// What the instances' buffer was made for: the instances (their version), the relief under them (its altitudes'
+/// generation and exaggeration) and the mesh's anchor
+type DataKey = [u64; 6];
 
 enum Arrival {
     /// Decoded on this thread (no loader)
@@ -224,24 +261,21 @@ pub struct ModelLayer {
     inbox: Rc<RefCell<Option<Arrival>>>,
     /// The decoding workers' pool (`load`, `abort`), if any
     loader: Option<JsValue>,
-    /// Where the model stands, one matrix each per frame
+    /// Where the model stands
     pub instances: Vec<Instance>,
     /// Altitudes above the relief (else above the ellipsoid)
     pub ground: bool,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 5],
+    uniforms: [Option<glow::UniformLocation>; 4],
+    shared: (Anchor, Projection),
     pick_program: glow::Program,
-    pick_uniforms: [Option<glow::UniformLocation>; 2],
-    /// The instances' matrices
+    pick_layer: Option<glow::UniformLocation>,
+    pick_shared: (Anchor, Projection),
+    /// The instances (`instance_data`), their origin, and what they were made for
     buffer: glow::Buffer,
-    /// The instances' model matrices for the mesh's anchor (`local_matrices`), until the instances change
-    locals: RefCell<Option<(DVec3, Vec<DMat4>)>>,
-    /// The matrices of the last two views asked for (the camera's and the sun's, each pass of a frame asking for one of
-    /// them: computed once a frame each, not once a pass, and not at all while neither moves), and which is uploaded
-    matrices: RefCell<[ViewMatrices; 2]>,
-    uploaded: Cell<Option<MatrixKey>>,
-    last_slot: Cell<usize>,
-    /// Bumped when the instances change: the matrices of the views kept before are no longer theirs
+    origin: Cell<DVec2>,
+    uploaded: Cell<Option<DataKey>>,
+    /// Bumped when the instances change: the buffer made before is no longer theirs
     version: u64,
     /// The relief's altitude under each instance (metres, before exaggeration), read again when the relief loads more
     /// (its generation) or the instances change: looked up once, not at every frame
@@ -264,20 +298,19 @@ impl ModelLayer {
         redraw: &Rc<dyn Fn()>,
     ) -> Result<Self, String> {
         let mut objects = Objects::new(gl);
-        let vertex = gl::vertex_shader(&[VERTEX]);
+        let vertex = gl::vertex_shader(&[gl::PROJECT, ANCHOR, VERTEX]);
         let program = objects.program(&vertex, &gl::fragment_shader(&[FRAGMENT]))?;
         let pick_program = objects.program(&vertex, &gl::fragment_shader(&[PICK_FRAGMENT]))?;
         let buffer = objects.buffer()?;
 
         objects.keep();
 
+        let [pick_layer] = gl::uniforms(gl, pick_program, ["u_layer"]);
         let mut layer = Self {
-            uniforms: gl::uniforms(
-                gl,
-                program,
-                ["u_view_proj", "u_texture", "u_textured", "u_color", "u_eye"],
-            ),
-            pick_uniforms: gl::uniforms(gl, pick_program, ["u_view_proj", "u_layer"]),
+            uniforms: gl::uniforms(gl, program, ["u_texture", "u_textured", "u_color", "u_eye"]),
+            shared: (Anchor::new(gl, program), Projection::new(gl, program)),
+            pick_layer,
+            pick_shared: (Anchor::new(gl, pick_program), Projection::new(gl, pick_program)),
             url,
             model: Model::Failed,
             inbox: Rc::default(),
@@ -287,10 +320,8 @@ impl ModelLayer {
             program,
             pick_program,
             buffer,
-            locals: RefCell::new(None),
-            matrices: RefCell::new([None, None]),
+            origin: Cell::new(DVec2::splat(0.5)),
             uploaded: Cell::new(None),
-            last_slot: Cell::new(1),
             version: 0,
             heights: RefCell::new(None),
             known: RefCell::new((0, HashMap::new())),
@@ -371,16 +402,24 @@ impl ModelLayer {
 
         self.model = match uploaded {
             Ok(mesh) => {
-                // SAFETY: setup of the arrays just uploaded: four columns of a matrix per instance
+                // SAFETY: setup of the arrays just uploaded: per instance its position and the columns of its model
+                // matrix, three floats each (`INSTANCE_FLOATS`)
                 unsafe {
                     for p in &mesh.primitives {
                         gl.bind_vertex_array(Some(p.vao));
                         gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
 
-                        for column in 0..4 {
-                            gl.enable_vertex_attrib_array(2 + column);
-                            gl.vertex_attrib_pointer_f32(2 + column, 4, glow::FLOAT, false, 64, 16 * column as i32);
-                            gl.vertex_attrib_divisor(2 + column, 1);
+                        for part in 0..5 {
+                            gl.enable_vertex_attrib_array(2 + part);
+                            gl.vertex_attrib_pointer_f32(
+                                2 + part,
+                                3,
+                                glow::FLOAT,
+                                false,
+                                (INSTANCE_FLOATS * 4) as i32,
+                                12 * part as i32,
+                            );
+                            gl.vertex_attrib_divisor(2 + part, 1);
                         }
                     }
                     gl.bind_vertex_array(None);
@@ -396,8 +435,8 @@ impl ModelLayer {
         };
     }
 
-    /// The instances' matrices for this frame's view, uploaded (the same view's of a former pass or frame as they were)
-    fn upload_matrices(&self, frame: &Frame, anchor: DVec3) {
+    /// The instances uploaded for this frame, made again when they, the relief under them or the mesh's anchor changed
+    fn upload_instances(&self, frame: &Frame, anchor: DVec3) {
         let relief = frame.relief.filter(|_| self.ground);
         let mut heights = self.heights.borrow_mut();
 
@@ -441,56 +480,30 @@ impl ModelLayer {
 
             under.get(i).copied().flatten().map(|h| h * f64::from(exaggeration))
         };
-        let key = matrix_key(
-            frame.view,
-            relief.map(|(source, exaggeration)| {
-                (
-                    heights.as_ref().map_or(0, |(g, _)| *g),
-                    source.generation(),
-                    exaggeration,
-                )
-            }),
+        let key = [
             self.version,
-        );
+            heights.as_ref().map_or(0, |(g, _)| *g),
+            relief.map_or(0, |(_, e)| u64::from(e.to_bits())),
+            anchor.x.to_bits(),
+            anchor.y.to_bits(),
+            anchor.z.to_bits(),
+        ];
 
         if self.uploaded.get() == Some(key) {
             return;
         }
 
-        let mut kept = self.matrices.borrow_mut();
-        // This view's matrices kept, else computed in place of the other view's than the last one used
-        let found = kept.iter().position(|m| m.as_ref().is_some_and(|(k, _)| *k == key));
-        let slot = found.unwrap_or_else(|| {
-            let slot = 1 - self.last_slot.get();
-            let (_, mut out) = kept[slot].take().unwrap_or((key, Vec::new()));
-            let mut locals = self.locals.borrow_mut();
-
-            if locals
-                .as_ref()
-                .is_none_or(|(a, l)| *a != anchor || l.len() != self.instances.len())
-            {
-                *locals = Some((anchor, local_matrices(&self.instances, anchor)));
-            }
-            if let Some((_, locals)) = locals.as_ref() {
-                instance_matrices(frame.view, &self.instances, locals, ground, &mut out);
-            }
-            kept[slot] = Some((key, out));
-
-            slot
-        });
-
-        self.last_slot.set(slot);
-        let Some((_, out)) = kept[slot].as_ref() else {
-            return;
-        };
+        let origin = origin_of(&self.instances);
+        let data = instance_data(&self.instances, anchor, origin, ground);
 
         // SAFETY: upload into a buffer owned by this layer
         unsafe {
             frame.gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
             frame
                 .gl
-                .buffer_data_u8_slice(glow::ARRAY_BUFFER, gl::bytes(out), glow::DYNAMIC_DRAW);
+                .buffer_data_u8_slice(glow::ARRAY_BUFFER, gl::bytes(&data), glow::STATIC_DRAW);
         }
+        self.origin.set(origin);
         self.uploaded.set(Some(key));
     }
 
@@ -502,19 +515,27 @@ impl ModelLayer {
         // The models hide one another and what is drawn after them, and are hidden by the hills
         let _depth = DepthState::solid(gl);
 
+        let viewport = (
+            frame.camera.width * frame.pixel_ratio,
+            frame.camera.height * frame.pixel_ratio,
+        );
+
         // SAFETY: draws with objects owned by this layer and its mesh
         unsafe {
+            let (program, (anchor, projection)) = match pick {
+                Some(_) => (self.pick_program, &self.pick_shared),
+                None => (self.program, &self.shared),
+            };
+
+            gl.use_program(Some(program));
+            anchor.set_view(gl, view, viewport, 0.0);
+            anchor.set_origin(gl, view, self.origin.get());
+            projection.set(gl, view);
             if let Some(layer) = pick {
-                let [matrix, ordinal] = &self.pick_uniforms;
-
-                gl.use_program(Some(self.pick_program));
-                gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&view.view_proj));
-                gl.uniform_1_f32(ordinal.as_ref(), f32::from(layer));
+                gl.uniform_1_f32(self.pick_layer.as_ref(), f32::from(layer));
             } else {
-                let [matrix, texture, _, _, eye] = &self.uniforms;
+                let [texture, _, _, eye] = &self.uniforms;
 
-                gl.use_program(Some(self.program));
-                gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&view.view_proj));
                 gl.uniform_1_i32(texture.as_ref(), 0);
 
                 let e = view.eye.as_vec3();
@@ -523,7 +544,7 @@ impl ModelLayer {
                 gl.active_texture(glow::TEXTURE0);
             }
 
-            let [_, _, textured, color, _] = &self.uniforms;
+            let [_, textured, color, _] = &self.uniforms;
 
             for p in &mesh.primitives {
                 if pick.is_none() {
@@ -553,7 +574,7 @@ impl Layer for ModelLayer {
             return false;
         }
 
-        self.upload_matrices(frame, mesh.anchor);
+        self.upload_instances(frame, mesh.anchor);
         self.render(frame, mesh, None);
 
         false
@@ -569,8 +590,7 @@ impl Layer for ModelLayer {
 
     fn draw_pick(&self, frame: &Frame, layer: u8) {
         if let Model::Ready(mesh) = &self.model {
-            // The picking pass's view may not be the last frame's
-            self.upload_matrices(frame, mesh.anchor);
+            self.upload_instances(frame, mesh.anchor);
             self.render(frame, mesh, Some(layer));
         }
     }
@@ -664,7 +684,6 @@ impl Engine {
             layer.instances = Instance::parse(instances);
             layer.ground = ground;
             layer.heights.replace(None);
-            layer.locals.replace(None);
             layer.version += 1;
             (self.redraw)();
         }
@@ -674,7 +693,7 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::view::camera::{Camera, mercator};
+    use geo::view::camera::mercator;
 
     fn instance(heading: f64, pitch: f64, roll: f64, scale: f64) -> Instance {
         Instance {
@@ -736,13 +755,7 @@ mod tests {
     }
 
     #[test]
-    fn instances_land_where_the_ground_is() {
-        let mut camera = Camera::new(2.424_573, 48.845_726, 16.0);
-
-        camera.width = 800.0;
-        camera.height = 600.0;
-
-        let view = camera.view();
+    fn instances_are_handed_over_from_their_origin_with_the_ground_under_them() {
         let instances = Instance::parse(&[
             2.424_573,
             48.845_726,
@@ -767,63 +780,29 @@ mod tests {
             0.0,
             3.0,
         ]);
-
-        assert_eq!(instances.len(), 3);
-
-        let mut out = Vec::new();
-
+        let origin = origin_of(&instances);
         // The relief 100 m high everywhere
-        instance_matrices(
-            &view,
-            &instances,
-            &local_matrices(&instances, DVec3::ZERO),
-            |_| Some(100.0),
-            &mut out,
+        let data = instance_data(&instances, DVec3::ZERO, origin, |_| Some(100.0));
+        let floats = INSTANCE_FLOATS;
+
+        assert_eq!(data.len(), 3 * floats);
+        // The origin halfway between the two instances standing; the first 110 m up, its offset from it small
+        let (a, b) = (mercator(2.424_573, 48.845_726), mercator(2.425, 48.846));
+
+        assert!((origin - (a + b) / 2.0).length() < 1e-12);
+        assert!((f64::from(data[0]) - (a.x - origin.x)).abs() < 1e-12);
+        assert!((data[2] - 110.0).abs() < 1e-4);
+        // The second all zeros (drawn as nothing)
+        assert!(data[floats..2 * floats].iter().all(|&v| v == 0.0));
+        // The third's model matrix: 3 m to a metre, turned by its heading
+        let column = DVec3::new(
+            f64::from(data[2 * floats + 3]),
+            f64::from(data[2 * floats + 4]),
+            f64::from(data[2 * floats + 5]),
         );
-        assert_eq!(out.len(), 48);
 
-        let k = view.pixels_per_metre(48.845_726);
-
-        // The first stands at the center, 110 m up; the second is all zeros
-        assert!((f64::from(out[12])).abs() < 1e-3 && (f64::from(out[13])).abs() < 1e-3);
-        assert!((f64::from(out[14]) - 110.0 * k).abs() < 1e-3);
-        assert!(out[16..32].iter().all(|&v| v == 0.0));
-
-        // The third where the plane puts its position, 3 m to a metre of its frame
-        let at = view.position(mercator(2.425, 48.846), 0.0);
-
-        assert!((f64::from(out[44]) - at.x).abs() < 1e-2 && (f64::from(out[45]) - at.y).abs() < 1e-2);
-
-        let column = DVec3::new(f64::from(out[32]), f64::from(out[33]), f64::from(out[34]));
-
-        assert!((column.length() / (3.0 * view.pixels_per_metre(48.846)) - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn instances_behind_the_globe_are_left_out() {
-        let mut camera = Camera::new(2.4, 48.8, 1.5);
-
-        camera.globe = true;
-        camera.width = 800.0;
-        camera.height = 600.0;
-
-        let view = camera.view();
-        let near = instance(0.0, 0.0, 0.0, 1.0);
-        let far = Instance {
-            lon: -177.6,
-            lat: -48.8,
-            ..near
-        };
-        let mut out = Vec::new();
-
-        instance_matrices(
-            &view,
-            &[near, far],
-            &local_matrices(&[near, far], DVec3::ZERO),
-            |_| None,
-            &mut out,
-        );
-        assert!(out[..16].iter().any(|&v| v != 0.0));
-        assert!(out[16..].iter().all(|&v| v == 0.0));
+        assert!((column.length() - 3.0).abs() < 1e-6);
+        // None standing: the center of the world
+        assert_eq!(origin_of(&instances[1..2]), DVec2::splat(0.5));
     }
 }
