@@ -3,6 +3,16 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Fixed
+
+- A map could be idle before its vector tiles were there: the engine knows only the tiles it holds, so once the
+  engine with 3D Tiles came (a model, trees, street lamps added) and the tiles were cut again from the workers' cache
+  (nothing on the network meanwhile), 'idle' came with no city drawn (`whenIdle`, the visual tests: Paris by night
+  blank now and then on the CI). The map now waits on the work of its vector tiles (the workers' cuts, the uploads
+  over frames).
+
 ## [1.6.0] - 2026-10-26
 
 ### Added

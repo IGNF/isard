@@ -443,4 +443,6 @@ export interface LayerHost {
   replaceLayer(layer: Layer, old: number): void;
   /** Resolves once the map is idle (everything in view loaded and drawn) */
   whenIdle(): Promise<void>;
+  /** Work the map waits on before it is idle (`GeoMap.track`) */
+  track<T>(work: Promise<T>): Promise<T>;
 }

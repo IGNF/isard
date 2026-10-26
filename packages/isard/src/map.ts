@@ -106,6 +106,8 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number):
 export class GeoMap {
   readonly canvas: HTMLCanvasElement;
   #engine: Engine;
+  /** The work the map waits on before it is idle (`track`) */
+  #working = 0;
   /** The engine class (core, or with 3D Tiles) and the engine with 3D Tiles loaded when needed */
   private readonly engines: MapEngines;
   /** The layers in drawing order and those kept on top */
@@ -209,6 +211,7 @@ export class GeoMap {
         interacting: () => this.interaction?.active === true,
         customLayers: () => this.layers.some((layer) => layer instanceof CustomLayer),
         upgrading: () => this.engines.upgrading !== undefined,
+        working: () => this.#working > 0,
         drawn: (hovered) => {
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
@@ -878,6 +881,24 @@ export class GeoMap {
     old.remove();
 
     return layer;
+  }
+
+  /**
+   * @internal Work the map waits on before it is idle (the vector tiles cut in the workers, uploaded over frames): the
+   * engine knows only the tiles it holds, not those coming (an engine made anew holds none until the workers cut them
+   * again from their cache, no request on the network meanwhile); a frame once it is done, to tell
+   */
+  track<T>(work: Promise<T>): Promise<T> {
+    this.#working += 1;
+
+    const done = () => {
+      this.#working -= 1;
+      this.requestRender();
+    };
+
+    work.then(done, done);
+
+    return work;
   }
 
   /** @internal Resolves once the map is idle (everything in view loaded and drawn) */

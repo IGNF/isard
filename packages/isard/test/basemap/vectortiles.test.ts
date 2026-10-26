@@ -180,6 +180,7 @@ describe('vectors', () => {
     const map = {
       engine,
       requestRender: () => {},
+      track: <T>(work: Promise<T>) => work,
       basemapWorkers: () => ({ pool, own: true }),
       hasLayer: () => false,
       dropVectorTiles: () => {},

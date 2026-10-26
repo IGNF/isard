@@ -695,6 +695,27 @@ describe('events', () => {
     expect(idle).toHaveBeenCalledTimes(1);
   });
 
+  test('not idle while the work it waits on goes on (the vector tiles cut in the workers): idle once it is done', async () => {
+    const { map } = await create();
+    const idle = mock(() => {});
+    const work: { done?: () => void } = {};
+
+    map.on('idle', idle);
+    map.track(
+      new Promise<void>((resolve) => {
+        work.done = resolve;
+      }),
+    );
+    map.requestRender();
+    frames.flush();
+    expect(idle).not.toHaveBeenCalled();
+    work.done?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    frames.flush();
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
+
   test('requestRender coalesces into one frame', async () => {
     const { map, engine } = await create();
     const before = engine.args('render').length;
