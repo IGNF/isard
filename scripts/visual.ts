@@ -108,6 +108,7 @@ const OPT_IN = new Set([
   'globe-ign',
   'panoramas',
   'panoramax',
+  'panoramax-360',
   'ifc',
   'ifc-scene',
   'swipe',

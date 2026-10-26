@@ -150,6 +150,7 @@ export { GeoMap, type LayerSpec } from './map.ts';
 export {
   PANORAMAX_API,
   type PanoramaxPicture,
+  type PanoramaxSequenceOptions,
   panoramaxPanoramas,
   panoramaxPhoto,
   panoramaxPicture,

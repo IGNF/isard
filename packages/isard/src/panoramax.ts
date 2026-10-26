@@ -117,32 +117,70 @@ export const panoramaxPhoto = (picture: PanoramaxPicture): PhotoOptions => ({
   fov: picture.fov,
 });
 
-/** The photos of a sequence in their order (its STAC items, page after page), `max` at most */
+/** Where `panoramaxSequence` reads a sequence */
+export interface PanoramaxSequenceOptions {
+  /** The instance's STAC API (default the IGN's) */
+  api?: string;
+  /** Photos at most (default 2000) */
+  max?: number;
+  /** A photo's id: the photos around it, half before and half after (a long sequence: a survey car's day), instead of
+   * the sequence's first */
+  around?: string;
+}
+
+/** A page of a sequence's STAC items: its photos, the pages before and after it */
+const sequencePage = async (url: string) => {
+  const response = await fetch(url, withHeaders(url));
+
+  if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+
+  const body: unknown = await response.json();
+  const items: unknown[] = isRecord(body) && Array.isArray(body.features) ? body.features : [];
+
+  return {
+    pictures: items.flatMap((item) => pictureOf(item) ?? []),
+    prev: isRecord(body) ? linkOf(body.links, 'prev') : undefined,
+    next: isRecord(body) ? linkOf(body.links, 'next') : undefined,
+  };
+};
+
+/**
+ * The photos of a sequence in their order (its STAC items, page after page), `max` at most: from its first, or
+ * `around` a photo (the page holding it, then those before and after). `options` may be the API's URL alone
+ */
 export const panoramaxSequence = async (
   sequence: string,
-  api = PANORAMAX_API,
-  max = 2000,
+  options: string | PanoramaxSequenceOptions = {},
+  maxPictures?: number,
 ): Promise<PanoramaxPicture[]> => {
-  const pictures: PanoramaxPicture[] = [];
-  let url: string | undefined = `${api}/collections/${encodeURIComponent(sequence)}/items?limit=500`;
+  const {
+    api = PANORAMAX_API,
+    max = maxPictures ?? 2000,
+    around,
+  } = typeof options === 'string' ? { api: options } : options;
+  const items = `${api}/collections/${encodeURIComponent(sequence)}/items?limit=500`;
+  const first = await sequencePage(around ? `${items}&withPicture=${encodeURIComponent(around)}` : items);
+  const pictures = first.pictures;
+  /** Where the photo asked for is (-1 without): as many before it, and after it, as half `max` */
+  const at = () => pictures.findIndex((p) => p.id === around);
+  let [prev, next] = [around ? first.prev : undefined, first.next];
 
-  while (url && pictures.length < max) {
-    const response = await fetch(url, withHeaders(url));
+  while (prev && at() >= 0 && at() < Math.floor(max / 2)) {
+    const page = await sequencePage(prev);
 
-    if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+    pictures.unshift(...page.pictures);
+    prev = page.prev;
+  }
+  while (next && pictures.length - at() - 1 < (around ? Math.ceil(max / 2) : max)) {
+    const page = await sequencePage(next);
 
-    const body: unknown = await response.json();
-    const items: unknown[] = isRecord(body) && Array.isArray(body.features) ? body.features : [];
-
-    items.forEach((item) => {
-      const picture = pictureOf(item);
-
-      if (picture) pictures.push(picture);
-    });
-    url = isRecord(body) ? linkOf(body.links, 'next') : undefined;
+    pictures.push(...page.pictures);
+    next = page.next;
   }
 
-  return pictures.slice(0, max);
+  const start = Math.max(0, Math.min(at() - Math.floor(max / 2), pictures.length - max));
+
+  return pictures.slice(start, start + max);
 };
 
 /** The 360° photos of a sequence as `map.addPanoramas({ photos })` takes them: their images of 2048 pixels across,

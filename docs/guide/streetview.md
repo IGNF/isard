@@ -99,11 +99,13 @@ the way its middle faces (`heading`), projected onto the scene around as a vehic
 their order (`enter`: the wheel, Z and S). Panoramax's sequences give theirs:
 
 ```ts
-const pictures = await panoramaxSequence(picture.sequence); // its photos in their order, from its STAC API
+// Its photos in their order from its STAC API, around this one: a survey car's day is thousands of photos
+const pictures = await panoramaxSequence(picture.sequence, { around: picture.id, max: 600 });
 const walk = await map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
 await walk.enter({ index: walk.list.findIndex((p) => p.id === picture.id) });
 ```
 
-`panoramaxPanoramas` keeps the sequence's 360° photos, their images of 2048 pixels across.
+`panoramaxPanoramas` keeps the sequence's 360° photos, their images of 2048 pixels across. `panoramaxSequence` reads
+2000 photos at most (`max`), from the sequence's first, or half before and half after the photo `around`.
 
-<LiveExample slug="panoramax" height="520px" />
+<LiveExample slug="panoramax-360" height="520px" />

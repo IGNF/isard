@@ -103,4 +103,24 @@ describe('Panoramax sequences', () => {
       { id: 'c', url: 'c.jpg', lonLat: [2.33, 48.87], heading: 30 },
     ]);
   });
+
+  test('around a photo of a long sequence: the page holding it, then as many photos before it as after', async () => {
+    const asked: string[] = [];
+    const page = (ids: string[], prev?: string, next?: string) => ({
+      features: ids.map((id) => item(id, 360)),
+      links: [...(prev ? [{ rel: 'prev', href: prev }] : []), ...(next ? [{ rel: 'next', href: next }] : [])],
+    });
+
+    globalThis.fetch = (async (url: string) => {
+      asked.push(url);
+      if (url.includes('withPicture=m')) return Response.json(page(['m'], 'https://p/before', 'https://p/after'));
+
+      return Response.json(url.endsWith('before') ? page(['k', 'l']) : page(['n', 'o']));
+    }) as unknown as typeof fetch;
+
+    const pictures = await panoramaxSequence('s', { api: 'https://p/api', around: 'm', max: 3 });
+
+    expect(pictures.map((p) => p.id)).toEqual(['l', 'm', 'n']);
+    expect(asked[0]).toBe('https://p/api/collections/s/items?limit=500&withPicture=m');
+  });
 });

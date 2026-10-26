@@ -65,12 +65,13 @@ const line = element('line');
 /** The 360° photos of the sequence walked in, as panoramas: one sequence at a time */
 const walk: { sequence?: string; set?: Panoramas } = {};
 
-/** The eye in a 360° photo, the photo projected onto the city around: its sequence read once, walked along */
+/** The eye in a 360° photo, the photo projected onto the city around: its sequence read once around it, walked
+ * along */
 const immerse = async (picture: PanoramaxPicture) => {
   if (walk.sequence !== picture.sequence || !walk.set) {
     walk.set?.exit();
     walk.set = await map.addPanoramas({
-      photos: panoramaxPanoramas(await panoramaxSequence(picture.sequence)),
+      photos: panoramaxPanoramas(await panoramaxSequence(picture.sequence, { around: picture.id })),
       backgroundDistance: 300,
     });
     walk.sequence = picture.sequence;

@@ -3,6 +3,16 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Added
+
+- `panoramaxSequence(sequence, { around, max, api })` reads a long sequence around a photo (the page holding it, then
+  half before and half after): a survey car's day is thousands of photos, the 2000 first of them far from the one
+  clicked. The Panoramax example walks a 360° photo's sequence from that photo.
+- The Panoramax 360° example (TypeScript and React): a walk in a survey car's 360° photos along the Louvre, each
+  projected onto the city around.
+
 ## [1.7.0] - 2026-10-26
 
 ### Added
