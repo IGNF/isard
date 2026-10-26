@@ -12,6 +12,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   elsewhere (a town it has none of yet, abroad). The coverage is read from the tileset's children (`tilesetCoverage`,
   a child tileset read when a tile meets it: Brussels out of the Nord's first box); `layer.buildings3d` for picking;
   `<Geometry buildings3d>` in React. The Bâtiments 3D example uses it.
+- 3D Tiles' facades: `addTiles3d({ facades: true })` or `tiles3dLayer.setFacades(true)` gives the walls of the
+  untextured meshes (the IGN's Bâtiments 3D) windows as the vector tiles' buildings have, glass by day and lit at night;
+  their faces lit as those buildings' are (the walls by the side they face, the roofs by their slope).
 
 ## [1.9.0] - 2026-10-26
 

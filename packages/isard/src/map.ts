@@ -1006,15 +1006,21 @@ export class GeoMap {
 
   /** Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap */
   addTiles3d(options: Tiles3dOptions): Tiles3dLayer {
-    const { url, maxScreenSpaceError = 16, opacity = 1, pointSize, color, geoid = false } = options;
+    const { url, maxScreenSpaceError = 16, opacity = 1, pointSize, color, geoid = false, facades = false } = options;
 
     return this.place(
-      new Tiles3dLayer(this, url, geoid, {
-        maxScreenSpaceError,
-        opacity,
-        ...(pointSize !== undefined ? { pointSize } : {}),
-        ...(color !== undefined ? { color } : {}),
-      }),
+      new Tiles3dLayer(
+        this,
+        url,
+        geoid,
+        {
+          maxScreenSpaceError,
+          opacity,
+          ...(pointSize !== undefined ? { pointSize } : {}),
+          ...(color !== undefined ? { color } : {}),
+        },
+        facades,
+      ),
       options.before,
     );
   }
