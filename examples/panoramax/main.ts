@@ -3,15 +3,20 @@
  * photos drawn from Panoramax's own style (`vectorTiles({ style: panoramaxStyle() })`) over the city of OpenFreeMap's
  * Liberty style; a photo clicked read from its STAC API (`panoramaxPicture`) and standing where it was taken, facing
  * its way (`map.addPhoto`). From there, the eye in its place (`setFirstPerson`), the photo left of the cursor and the
- * 3D map right of it (`setSwipe`, the line dragged); the photos before and after it in its sequence a click away.
+ * 3D map right of it (`setSwipe`, the line dragged); a 360° photo's sequence walked in instead (`addPanoramas` of its
+ * photos: each projected onto the city around, the wheel, Z and S going from one to the next); the photos before and
+ * after it in its sequence a click away.
  */
 import {
   GeoMap,
   type ModelLayer,
   OPENFREEMAP_STYLES,
+  type Panoramas,
   type PanoramaxPicture,
+  panoramaxPanoramas,
   panoramaxPhoto,
   panoramaxPicture,
+  panoramaxSequence,
   panoramaxStyle,
 } from 'isard';
 import { element } from '../shared/page.ts';
@@ -56,6 +61,25 @@ const shown: { picture?: PanoramaxPicture; layer?: ModelLayer; there: boolean; a
 /** Where the photo ends and the 3D map begins, from there: the line's x (CSS pixels from the map's left), dragged */
 const curtain = { x: map.getContainer().clientWidth / 2 };
 const line = element('line');
+
+/** The 360° photos of the sequence walked in, as panoramas: one sequence at a time */
+const walk: { sequence?: string; set?: Panoramas } = {};
+
+/** The eye in a 360° photo, the photo projected onto the city around: its sequence read once, walked along */
+const immerse = async (picture: PanoramaxPicture) => {
+  if (walk.sequence !== picture.sequence || !walk.set) {
+    walk.set?.exit();
+    walk.set = await map.addPanoramas({
+      photos: panoramaxPanoramas(await panoramaxSequence(picture.sequence)),
+      backgroundDistance: 300,
+    });
+    walk.sequence = picture.sequence;
+  }
+
+  const index = walk.set.list.findIndex((p) => p.id === picture.id);
+
+  await walk.set.enter({ index: Math.max(0, index) });
+};
 
 /** The point `metres` ahead of where a photo was taken, the way it looks */
 const ahead = ({ lonLat: [lon, lat], heading }: PanoramaxPicture, metres: number): [number, number] => {
@@ -103,6 +127,19 @@ const describe = (picture: PanoramaxPicture) => {
 const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
   const asked = ++shown.asked;
   const picture = known ?? (await panoramaxPicture(id));
+
+  // A 360° photo from there: its sequence walked in
+  if (there && picture.projection === 'equirectangular') {
+    shown.layer?.remove();
+    Object.assign(shown, { picture, layer: undefined, there });
+    map.setSwipe(undefined);
+    line.hidden = true;
+    describe(picture);
+    await immerse(picture);
+
+    return;
+  }
+  walk.set?.exit();
   const layer = await map.addPhoto({ ...panoramaxPhoto(picture), distance: there ? 3 : 15 });
 
   if (asked !== shown.asked) {

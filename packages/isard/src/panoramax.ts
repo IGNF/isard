@@ -6,6 +6,7 @@
  */
 
 import { withHeaders } from './engine/requests.ts';
+import type { PanoramaPhoto } from './layers/panoramas.ts';
 import type { PhotoOptions } from './layers/photos.ts';
 import type { LonLat } from './types.ts';
 import { isRecord } from './util/guards.ts';
@@ -47,12 +48,16 @@ export interface PanoramaxPicture {
 /** A value of a record as a string, '' without */
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-/** The id of a photo a STAC link points to (`…/items/<id>`) */
-const linkedId = (links: unknown, rel: string): string | undefined => {
+/** The URL of a STAC link (`next`, `prev`…) */
+const linkOf = (links: unknown, rel: string): string | undefined => {
   const link = Array.isArray(links) ? links.find((l) => isRecord(l) && l.rel === rel) : undefined;
 
-  return isRecord(link) ? text(link.href).split('/').at(-1) || undefined : undefined;
+  return isRecord(link) ? text(link.href) || undefined : undefined;
 };
+
+/** The id of a photo a STAC link points to (`…/items/<id>`) */
+const linkedId = (links: unknown, rel: string): string | undefined =>
+  linkOf(links, rel)?.split('/').at(-1) || undefined;
 
 /** A photo from its STAC item (`/search?ids=…`) */
 export const pictureOf = (item: unknown): PanoramaxPicture | undefined => {
@@ -111,3 +116,38 @@ export const panoramaxPhoto = (picture: PanoramaxPicture): PhotoOptions => ({
   projection: picture.projection,
   fov: picture.fov,
 });
+
+/** The photos of a sequence in their order (its STAC items, page after page), `max` at most */
+export const panoramaxSequence = async (
+  sequence: string,
+  api = PANORAMAX_API,
+  max = 2000,
+): Promise<PanoramaxPicture[]> => {
+  const pictures: PanoramaxPicture[] = [];
+  let url: string | undefined = `${api}/collections/${encodeURIComponent(sequence)}/items?limit=500`;
+
+  while (url && pictures.length < max) {
+    const response = await fetch(url, withHeaders(url));
+
+    if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+
+    const body: unknown = await response.json();
+    const items: unknown[] = isRecord(body) && Array.isArray(body.features) ? body.features : [];
+
+    items.forEach((item) => {
+      const picture = pictureOf(item);
+
+      if (picture) pictures.push(picture);
+    });
+    url = isRecord(body) ? linkOf(body.links, 'next') : undefined;
+  }
+
+  return pictures.slice(0, max);
+};
+
+/** The 360° photos of a sequence as `map.addPanoramas({ photos })` takes them: their images of 2048 pixels across,
+ * where they were taken, their middles facing their headings */
+export const panoramaxPanoramas = (pictures: readonly PanoramaxPicture[]): PanoramaPhoto[] =>
+  pictures
+    .filter((p) => p.projection === 'equirectangular')
+    .map((p) => ({ id: p.id, url: p.images.sd, lonLat: p.lonLat, heading: p.heading }));

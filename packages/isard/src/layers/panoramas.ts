@@ -1,9 +1,10 @@
 /**
- * Street-level panoramas: the oriented images of a vehicle's cameras around each of its positions (Stereopolis, the
- * iTowns immersive examples), projected onto the scene around the panorama shown. Their positions and attitudes come
- * as GeoJSON points (Lambert-93 by default, altitudes NGF-IGN69 raised by the RAF20 geoid onto the IGN relief), the
- * calibration of the cameras as JSON (rotation and position in the panorama frame, intrinsics, MicMac's radial
- * distortion), the images from a URL template with `{cameraId}` and `{panoId}`.
+ * Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's
+ * cameras around each of its positions (Stereopolis, the iTowns immersive examples: their positions and attitudes as
+ * GeoJSON points, Lambert-93 by default, altitudes NGF-IGN69 raised by the RAF20 geoid onto the IGN relief; the
+ * calibration of the cameras as JSON, rotation and position in the panorama frame, intrinsics, MicMac's radial
+ * distortion; the images from a URL template with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one
+ * equirectangular image each, where it was taken and the way its middle faces: Panoramax's).
  *
  * ```ts
  * const panoramas = await map.addPanoramas({ url, orientationsUrl, calibrationUrl });
@@ -15,7 +16,33 @@ import { withHeaders } from '../engine/requests.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 
-export interface PanoramaOptions {
+/** What the panoramas of either kind take */
+interface PanoramaLook {
+  /** Radius of the sphere around the panorama its images are a backdrop on, metres (default 1000) */
+  backgroundDistance?: number;
+  /** 0-1 (default 1) */
+  opacity?: number;
+}
+
+/** A 360° photo (an equirectangular image): where it was taken and the way its middle faces */
+export interface PanoramaPhoto {
+  /** Its image (JPEG, PNG), its middle the photo's `heading`, its top straight up */
+  url: string;
+  lonLat: LonLat;
+  /** Degrees clockwise from north of its middle (0 by default) */
+  heading?: number;
+  /** Metres of its camera above the ground (2.5 by default) */
+  height?: number;
+  id?: number | string;
+}
+
+/** 360° photos as panoramas (`photos`, in the order of their walk) */
+export interface PhotoPanoramaOptions extends PanoramaLook {
+  photos: readonly PanoramaPhoto[];
+}
+
+/** A vehicle's calibrated cameras around each of its positions (Stereopolis) */
+export interface CalibratedPanoramaOptions extends PanoramaLook {
   /** URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's */
   url: string;
   /** GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees) in properties */
@@ -27,11 +54,9 @@ export interface PanoramaOptions {
   /** Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
    * Lambert-93) */
   geoid?: boolean;
-  /** Radius of the sphere around the panorama its images are a backdrop on, metres (default 1000) */
-  backgroundDistance?: number;
-  /** 0-1 (default 1) */
-  opacity?: number;
 }
+
+export type PanoramaOptions = CalibratedPanoramaOptions | PhotoPanoramaOptions;
 
 /** A panorama: where it is and which way the vehicle faced */
 export interface Panorama {
@@ -170,6 +195,28 @@ const cameraNumbers = (c: Calibration): number[] => {
   ];
 };
 
+/** What shows a panorama of a set (its index): its frame to east, north, up (row-major), its cameras' numbers
+ * (`cameraNumbers`, 25 each), their images' URLs */
+interface PanoramaSource {
+  rotation(index: number): number[];
+  cameras(index: number): number[];
+  images(index: number): string[];
+}
+
+/** The numbers of a 360° photo's camera facing `heading` (its frame east, north, up): x right, y down, z ahead; no
+ * focal (the engine's sign of an equirectangular image) */
+export const photoCamera = (heading: number): number[] => {
+  const h = heading * RAD;
+
+  return [
+    ...[Math.cos(h), -Math.sin(h), 0],
+    ...[0, 0, -1],
+    ...[Math.sin(h), Math.cos(h), 0],
+    ...[0, 0, 0],
+    ...[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0],
+  ];
+};
+
 /** The panoramas of a set, one shown at a time */
 export class Panoramas {
   /** The panorama shown, if any */
@@ -179,11 +226,9 @@ export class Panoramas {
   /** @internal */
   constructor(
     private readonly host: PanoramaHost,
-    private readonly options: Required<Pick<PanoramaOptions, 'url' | 'backgroundDistance' | 'opacity'>>,
+    private readonly look: Required<PanoramaLook>,
     readonly list: readonly Panorama[],
-    private readonly attitudes: readonly Attitude[],
-    private readonly cameras: readonly Calibration[],
-    private readonly lambert93: boolean,
+    private readonly source: PanoramaSource,
   ) {}
 
   /** The panorama nearest to a position */
@@ -203,9 +248,8 @@ export class Panoramas {
   /** Shows a panorama (its index in `list`): projected as soon as its first image arrives, the others after */
   async show(index: number): Promise<void> {
     const pano = this.list[index];
-    const attitude = this.attitudes[index];
 
-    if (!pano || !attitude) return;
+    if (!pano) return;
 
     const shown = ++this.shown;
     // The images of the panorama shown before: no longer downloaded nor decoded
@@ -215,21 +259,19 @@ export class Panoramas {
     this.loading = controller;
     this.current = pano;
 
-    const rotation = panoramaRotation(attitude, pano.lonLat[0], this.lambert93);
-    const { url, backgroundDistance, opacity } = this.options;
+    const { backgroundDistance, opacity } = this.look;
 
     this.host.setPanorama(
       pano.lonLat[0],
       pano.lonLat[1],
       pano.height,
-      Float64Array.from(rotation),
-      Float64Array.from(this.cameras.flatMap(cameraNumbers)),
+      Float64Array.from(this.source.rotation(index)),
+      Float64Array.from(this.source.cameras(index)),
       backgroundDistance,
       opacity,
     );
     const images = Promise.all(
-      this.cameras.map(async (camera, k) => {
-        const src = url.replaceAll('{cameraId}', String(camera.id)).replaceAll('{panoId}', String(pano.id));
+      this.source.images(index).map(async (src, k) => {
         const response = await fetch(src, withHeaders(src, { signal: controller.signal }));
 
         if (!response.ok) throw new Error(`isard: panorama image ${src}: ${response.status}`);
@@ -363,8 +405,31 @@ export class Panoramas {
   }
 }
 
-/** Loads a set of panoramas: their positions and attitudes, the calibration of their cameras */
+/** Loads a set of panoramas: a vehicle's (their positions and attitudes, the calibration of their cameras), or 360°
+ * photos */
 export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions): Promise<Panoramas> => {
+  const look = { backgroundDistance: options.backgroundDistance ?? 1000, opacity: options.opacity ?? 1 };
+
+  if ('photos' in options) {
+    const photos = options.photos;
+    const list = photos.map((photo, index) => ({
+      index,
+      id: photo.id ?? index,
+      lonLat: photo.lonLat,
+      // Above the ground there as the relief has it (the ellipsoid without one)
+      height: (host.elevationAt(photo.lonLat) ?? 0) + (photo.height ?? 2.5),
+      heading: photo.heading ?? 0,
+    }));
+    // Their frame east, north, up: the camera turned to the photo's heading
+    const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
+    return new Panoramas(host, look, list, {
+      rotation: () => identity,
+      cameras: (i) => photoCamera(photos[i]?.heading ?? 0),
+      images: (i) => [photos[i]?.url ?? ''],
+    });
+  }
+
   const json = async <T>(src: string, is: (value: unknown) => value is T): Promise<T> => {
     const response = await fetch(src, withHeaders(src));
 
@@ -407,18 +472,17 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
     });
   });
 
-  return new Panoramas(
-    host,
-    {
-      url: options.url,
-      backgroundDistance: options.backgroundDistance ?? 1000,
-      opacity: options.opacity ?? 1,
-    },
-    list,
-    attitudes,
-    cameras,
-    lambert93,
-  );
+  const numbers = cameras.flatMap(cameraNumbers);
+
+  return new Panoramas(host, look, list, {
+    rotation: (i) =>
+      panoramaRotation(attitudes[i] ?? { heading: 0, pitch: 0, roll: 0 }, list[i]?.lonLat[0] ?? 0, lambert93),
+    cameras: () => numbers,
+    images: (i) =>
+      cameras.map((camera) =>
+        options.url.replaceAll('{cameraId}', String(camera.id)).replaceAll('{panoId}', String(list[i]?.id ?? i)),
+      ),
+  });
 };
 
 /** A step of the walk that failed (an image not found): told, the walk going on */

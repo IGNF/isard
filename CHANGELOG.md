@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- 360° photos at street level: `addPanoramas({ photos })` takes equirectangular images (where each was taken, the way
+  its middle faces), projected onto the scene around and walked along as a vehicle's panoramas are (the engine's
+  panorama pass: a camera without focal read as equirectangular). `panoramaxSequence` reads a Panoramax sequence's
+  photos in their order, `panoramaxPanoramas` gives its 360° ones; in the Panoramax example, From there on a 360° photo
+  walks in its sequence (the wheel, Z and S).
 - The BD TOPO's roofs at their height: `bdtopoRoofs()` raises a building to its ridge under a roof from its eaves to
   its ridge (`altitude_minimale_toit`, `altitude_maximale_toit`; flat under half a metre) where the BD TOPO gives them
   (most of the towns, not Paris yet), else to its `hauteur` (its eaves) under a roof generated within;
