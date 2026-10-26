@@ -9,7 +9,8 @@ import type { LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
-import type { Layer, ModelLayer, ModelOptions } from './layers.ts';
+import type { Layer } from './layers.ts';
+import type { ModelLayer, ModelOptions } from './models.ts';
 
 /** The options of `GeoMap.addPhoto` */
 export interface PhotoOptions {

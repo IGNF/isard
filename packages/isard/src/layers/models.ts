@@ -3,7 +3,7 @@
 import type { LayerHost, LonLat } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard.js';
-import { Layer } from './layer.ts';
+import { Layer } from './layers.ts';
 
 /** Where and how a model stands */
 export interface ModelInstance {
@@ -30,7 +30,7 @@ export interface ModelOptions {
 }
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
-export const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {
+const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {
   const out = new Float64Array(instances.length * 7);
 
   instances.forEach(({ lonLat, altitude = 0, heading = 0, pitch = 0, roll = 0, scale = 1 }, i) => {

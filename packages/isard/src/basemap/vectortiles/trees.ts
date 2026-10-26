@@ -1,6 +1,7 @@
 /** The trees of a vector basemap (`VectorTiles.trees`): 3D models scattered by the workers over its woods and grass */
 
-import type { Layer, ModelLayer } from '../../layers/layers.ts';
+import type { Layer } from '../../layers/layers.ts';
+import type { ModelLayer } from '../../layers/models.ts';
 import { coniferModel, isWoodland, type TreeColors, treeModel, treeSpacing } from '../trees.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';

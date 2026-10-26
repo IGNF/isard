@@ -53,8 +53,17 @@ tree, styles, placement), kept apart from the WebGL calls so that it can be test
 | `overlay-host.ts` | markers, popups, panels and controls positioned over the canvas after each frame |
 | `hover-pick.ts` | what is under the pointer, read back a frame or two later without stalling the GPU |
 | `workers.ts` | the shared pools of workers |
+| `events.ts` | the map's listeners and the events they hear |
+| `canvas.ts` | the canvas, its pixel ratio, the label canvas, a lost WebGL context watched |
+| `basemap-layers.ts`, `raster-source.ts` | the basemap's layers, a raster's source (its tiles, grid or loader) |
+| `layer-spec.ts` | `map.add({ type, … })`: a layer by its description |
+| `credits.ts` | the credits of the layers shown |
+| `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network |
+| `symbol-atlases.ts` | the glyphs and icons of the symbol layers, moved to each new engine |
+| `panorama-host.ts`, `viewshed.ts` | what the panoramas and the viewsheds need of the map |
 
-Each `add…` method returns a **layer handle** (`src/layers/`): a thin object holding the layer's id in the engine and
+Each `add…` method returns a **layer handle** (`src/layers/`, a file per kind of layer, `layers.ts` their base): a
+thin object holding the layer's id in the engine and
 sending it its data and style. The handles survive an engine change: on the upgrade to 3D Tiles or after a lost WebGL
 context, the map creates a new engine and every handle recreates its layer in it.
 
@@ -81,8 +90,8 @@ Two workers keep the heavy work off the main thread:
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
-Their messages are typed in `src/workers/basemap/protocol.ts` and `src/engine/protocol.ts`; the request headers of the page (`setRequestHeaders`) are sent
-to them so that every request carries them.
+Their messages are typed in `src/workers/basemap/protocol.ts` and `src/engine/protocol.ts`; the request headers of
+the page (`setRequestHeaders`) are sent to them so that every request carries them.
 
 ## A frame
 

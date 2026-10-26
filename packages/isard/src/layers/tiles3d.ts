@@ -4,7 +4,7 @@ import { rgb } from '../settings.ts';
 import type { LayerHost, Tiles3dStyle } from '../types.ts';
 import type { Engine, Tiles3dStats } from '../wasm/isard.js';
 import type { Feature } from './features.ts';
-import { Layer } from './layer.ts';
+import { Layer } from './layers.ts';
 
 /** Textured meshes in 3D Tiles */
 export class Tiles3dLayer extends Layer {

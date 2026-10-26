@@ -1,7 +1,8 @@
 /** PMTiles archives on the map (`GeoMap.addPmtiles`): their images as a raster layer, or their vector tiles drawn with
  * the style given or a plain one made from their layers' names */
 
-import type { Layer, RasterLayer } from '../layers/layers.ts';
+import type { Layer } from '../layers/layers.ts';
+import type { RasterLayer } from '../layers/raster.ts';
 import type { GeoMap } from '../map.ts';
 import type { RasterOptions } from '../types.ts';
 import { isRecord } from '../util/guards.ts';

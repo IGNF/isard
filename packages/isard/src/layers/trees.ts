@@ -8,7 +8,8 @@ import { turned } from '../basemap/placed.ts';
 import { coniferModel, TREE_METRES, type TreeColors, treeModel } from '../basemap/trees.ts';
 import { isRecord } from '../util/guards.ts';
 import { type FeatureData, featuresOf, type Geometry, type Position, type Properties } from './features.ts';
-import type { Layer, ModelInstance, ModelLayer, ModelOptions } from './layers.ts';
+import type { Layer } from './layers.ts';
+import type { ModelInstance, ModelLayer, ModelOptions } from './models.ts';
 
 /** The kind of a tree */
 export type TreeKind = 'broadleaved' | 'conifer';

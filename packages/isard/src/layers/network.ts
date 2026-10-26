@@ -5,7 +5,7 @@ import { parseColor, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import type { Engine, NetworkStats } from '../wasm/isard.js';
 import { stops } from './features.ts';
-import { Layer } from './layer.ts';
+import { Layer } from './layers.ts';
 
 /** Line network colored by a value per node (travel time, water depth…) */
 export class NetworkLayer extends Layer {

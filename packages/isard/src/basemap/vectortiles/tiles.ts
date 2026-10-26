@@ -18,7 +18,7 @@ export const STREET_ZOOM = 15;
 export const MAX_TILES = 36;
 
 /** Tiles nearest to the center asked for first: the others wait (for the raster tiles, for instance) */
-export const NEAR_TILES = 4;
+const NEAR_TILES = 4;
 
 /** Milliseconds between two updates of the tiles of a layer while the camera moves */
 export const VECTOR_MOVE_REFRESH_MS = 250;

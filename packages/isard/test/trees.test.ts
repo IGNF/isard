@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Feature } from '../src/layers/features.ts';
-import type { ModelLayer, ModelOptions } from '../src/layers/layers.ts';
+import type { ModelLayer, ModelOptions } from '../src/layers/models.ts';
 import { addTrees, treeKind } from '../src/layers/trees.ts';
 
 describe('trees at points', () => {

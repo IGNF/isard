@@ -4,7 +4,8 @@
  */
 
 import type { LoadedSprite } from '../../layers/icons.ts';
-import type { Layer, RasterLayer } from '../../layers/layers.ts';
+import type { Layer } from '../../layers/layers.ts';
+import type { RasterLayer } from '../../layers/raster.ts';
 import type { GeoMap } from '../../map.ts';
 import type { BasemapResponse, BasemapWork } from '../../workers/basemap/protocol.ts';
 import type { Style, StyleLayer } from '../vectorstyle.ts';

@@ -4,7 +4,7 @@
 import { BASEMAPS, HILLSHADE } from '../basemap/basemaps.ts';
 import type { LabelCandidate } from '../basemap/vectorstyle.ts';
 import { VECTOR_BASEMAPS, VectorTiles } from '../basemap/vectortiles.ts';
-import type { RasterLayer } from '../layers/layers.ts';
+import type { RasterLayer } from '../layers/raster.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { GeoMap } from '../map.ts';
 import type { BasemapName } from '../types.ts';

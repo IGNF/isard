@@ -21,16 +21,14 @@ import {
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
 import type { CircleLayer, FillLayer, LineLayer } from '../layers/features.ts';
 import type { FlowLayer } from '../layers/flow.ts';
-import type {
-  GroundLayer,
-  Layer as LayerHandle,
-  ModelLayer,
-  NetworkLayer,
-  RasterLayer,
-  Tiles3dLayer,
-} from '../layers/layers.ts';
+import type { GroundLayer } from '../layers/ground.ts';
+import type { Layer as LayerHandle } from '../layers/layers.ts';
+import type { ModelLayer } from '../layers/models.ts';
+import type { NetworkLayer } from '../layers/network.ts';
 import type { PointCloudLayer } from '../layers/pointclouds.ts';
+import type { RasterLayer } from '../layers/raster.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
+import type { Tiles3dLayer } from '../layers/tiles3d.ts';
 import type { LayerSpec } from '../map.ts';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 

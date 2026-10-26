@@ -14,7 +14,9 @@
 
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
 import { type LoadedSprite, loadSprites, readPixels, spriteSources } from '../layers/icons.ts';
-import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
+import type { Layer } from '../layers/layers.ts';
+import type { ModelLayer } from '../layers/models.ts';
+import type { RasterLayer } from '../layers/raster.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';

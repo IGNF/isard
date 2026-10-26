@@ -1,7 +1,8 @@
 /** The street lamps of a vector basemap (`VectorTiles.lamps`): 3D models placed by the workers along its streets, lit at
  * night */
 
-import type { Layer, ModelLayer } from '../../layers/layers.ts';
+import type { Layer } from '../../layers/layers.ts';
+import type { ModelLayer } from '../../layers/models.ts';
 import { LAMP_HEAD, lampModel } from '../furniture.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';

@@ -4,7 +4,8 @@
  * simplified model there when the kind has one), the tiles following the view.
  */
 
-import type { Layer, ModelLayer, ModelOptions } from '../../layers/layers.ts';
+import type { Layer } from '../../layers/layers.ts';
+import type { ModelLayer, ModelOptions } from '../../layers/models.ts';
 import type { GeoMap } from '../../map.ts';
 import { METRES_PER_DEGREE, RAD } from '../../util/geo.ts';
 import type { BasemapResponse, BasemapWork, Priority } from '../../workers/basemap/protocol.ts';

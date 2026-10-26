@@ -3,7 +3,7 @@
 import type { LayerHost, LonLat } from '../types.ts';
 import { toMercator } from '../util/geo.ts';
 import type { Engine } from '../wasm/isard.js';
-import { Layer } from './layer.ts';
+import { Layer } from './layers.ts';
 
 /** A texture of a ground layer (see `GroundLayer`) */
 export interface GroundTexture {

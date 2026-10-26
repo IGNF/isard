@@ -250,8 +250,11 @@ export class FakeElement {
     return [];
   }
 
-  getContext(): null {
-    return null;
+  /** The canvas's WebGL2 context, made by the engine (faked: nothing read from it) */
+  readonly gl = { getParameter: () => undefined };
+
+  getContext(kind?: string): { getParameter: () => undefined } | null {
+    return kind === 'webgl2' ? this.gl : null;
   }
 
   /** Reads of the element's place on the page (a forced layout in a browser) */

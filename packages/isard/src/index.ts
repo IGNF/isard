@@ -85,6 +85,8 @@ export {
   lambert93Grid,
 } from './geoplateforme.ts';
 export { type Grid, windAt, windFields } from './grids.ts';
+export type { CustomFrame, CustomLayerInterface } from './layers/custom.ts';
+export { CustomLayer } from './layers/custom.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './layers/extrusions.ts';
 export { ExtrusionLayer } from './layers/extrusions.ts';
 export type {
@@ -112,24 +114,13 @@ export type { FlowField, FlowOptions, FlowStyle, TimedField } from './layers/flo
 export { FlowLayer, flowFieldFromImage, flowFieldsFromImage } from './layers/flow.ts';
 export type { TextPart } from './layers/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './layers/glyphs.ts';
+export type { GroundOptions, GroundTexture } from './layers/ground.ts';
+export { GroundLayer } from './layers/ground.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './layers/icons.ts';
-export type {
-  CustomFrame,
-  CustomLayerInterface,
-  GroundOptions,
-  GroundTexture,
-  ModelInstance,
-  ModelOptions,
-} from './layers/layers.ts';
-export {
-  CustomLayer,
-  GroundLayer,
-  Layer,
-  ModelLayer,
-  NetworkLayer,
-  RasterLayer,
-  Tiles3dLayer,
-} from './layers/layers.ts';
+export { Layer } from './layers/layers.ts';
+export type { ModelInstance, ModelOptions } from './layers/models.ts';
+export { ModelLayer } from './layers/models.ts';
+export { NetworkLayer } from './layers/network.ts';
 export {
   type CalibratedPanoramaOptions,
   type Panorama,
@@ -141,8 +132,10 @@ export {
 export { type PhotoOptions, photoModel } from './layers/photos.ts';
 export type { ClassStyle, PointCloudOptions, PointCloudStyle, PointColor } from './layers/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer } from './layers/pointclouds.ts';
+export { RasterLayer } from './layers/raster.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './layers/symbols.ts';
 export { SymbolLayer } from './layers/symbols.ts';
+export { Tiles3dLayer } from './layers/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
 export type { HoverPicking } from './map/hover-pick.ts';

@@ -2,7 +2,7 @@
 
 import type { LayerHost, RasterOptions, RasterStyle } from '../types.ts';
 import type { Engine } from '../wasm/isard.js';
-import { Layer } from './layer.ts';
+import { Layer } from './layers.ts';
 
 /** Raster tiles (basemaps, overlays) */
 export class RasterLayer extends Layer {

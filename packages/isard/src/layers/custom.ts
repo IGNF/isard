@@ -3,7 +3,7 @@
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat } from '../types.ts';
 import type { Camera, Engine } from '../wasm/isard.js';
-import { Layer } from './layer.ts';
+import { Layer } from './layers.ts';
 
 // ── The page's own 3D content: custom layers, glTF models ──
 
@@ -79,8 +79,11 @@ export class CustomLayer extends Layer {
     camera: () => Camera,
   ) {
     super(map);
-    // The context the engine made on the canvas
-    this.gl = canvas.getContext('webgl2') as WebGL2RenderingContext;
+    // The context the engine made on the canvas (none once it is lost)
+    const gl = canvas.getContext('webgl2');
+
+    if (!gl) throw new Error('isard: a custom layer needs the WebGL2 context of the map');
+    this.gl = gl;
     this.frame = {
       matrixAt: ([lon, lat], altitude = 0) => {
         const m = matrix(lon, lat, altitude);

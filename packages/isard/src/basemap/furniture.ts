@@ -46,7 +46,7 @@ const YELLOW: Color = [0.95, 0.7, 0.02, 1];
 
 /** A bus shelter, 3.6 metres wide, 2.5 high: a back and two sides of glass in a steel frame, a roof, an advert at one
  * end; open toward the street (its front) */
-export const shelterModel = (): Uint8Array<ArrayBuffer> => {
+const shelterModel = (): Uint8Array<ArrayBuffer> => {
   const [w, d, h] = [1.8, 0.7, 2.5];
   const frame = join(
     box(-w, 0, -d, -w + 0.08, h, -d + 0.08),
@@ -63,7 +63,7 @@ export const shelterModel = (): Uint8Array<ArrayBuffer> => {
 };
 
 /** A waste basket of Paris, about a metre high: a green hoop on a post */
-export const binModel = (): Uint8Array<ArrayBuffer> => {
+const binModel = (): Uint8Array<ArrayBuffer> => {
   const post = box(-0.04, 0, -0.32, 0.04, 1.05, -0.24);
   const hoop = revolve(
     [
@@ -79,11 +79,11 @@ export const binModel = (): Uint8Array<ArrayBuffer> => {
 };
 
 /** A post box of La Poste, 1.3 metres high: a yellow box on a foot */
-export const postboxModel = (): Uint8Array<ArrayBuffer> =>
+const postboxModel = (): Uint8Array<ArrayBuffer> =>
   glb([box(-0.08, 0, -0.08, 0.08, 0.6, 0.08), box(-0.25, 0.6, -0.18, 0.25, 1.3, 0.18)], [STEEL, YELLOW]);
 
 /** A Wallace fountain, 2.7 metres high: a base, a column (its four caryatids), a dome, all dark green cast iron */
-export const fountainModel = (): Uint8Array<ArrayBuffer> =>
+const fountainModel = (): Uint8Array<ArrayBuffer> =>
   glb(
     [
       revolve(
@@ -104,7 +104,7 @@ export const fountainModel = (): Uint8Array<ArrayBuffer> =>
   );
 
 /** Bicycle racks: three steel hoops a metre apart, 0.8 metres high, across the front */
-export const rackModel = (): Uint8Array<ArrayBuffer> =>
+const rackModel = (): Uint8Array<ArrayBuffer> =>
   glb(
     [
       join(
@@ -119,7 +119,7 @@ export const rackModel = (): Uint8Array<ArrayBuffer> =>
   );
 
 /** A bench, 1.8 metres wide: a wooden seat and back on dark green feet, facing its front */
-export const benchModel = (): Uint8Array<ArrayBuffer> => {
+const benchModel = (): Uint8Array<ArrayBuffer> => {
   const feet = join(box(-0.85, 0, -0.25, -0.75, 0.45, 0.2), box(0.75, 0, -0.25, 0.85, 0.45, 0.2));
   const wood = join(box(-0.9, 0.42, -0.25, 0.9, 0.48, 0.22), box(-0.9, 0.5, -0.3, 0.9, 0.85, -0.25));
 

@@ -344,7 +344,7 @@ const styleZooms = (z: number, deepest: number): [number, number, number, number
  * among the `2^d × 2^d` it holds (overzoom); undefined if none of it lies in that tile (its points' bounds outside
  * it or along its edge: nothing left once cut to it)
  */
-export const overzoomed = (
+const overzoomed = (
   geometry: readonly (readonly number[])[],
   extent: number,
   d: number,

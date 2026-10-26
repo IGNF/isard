@@ -24,7 +24,8 @@ import {
   type Styled,
   stops,
 } from './features.ts';
-import { Layer, type NetworkLayer } from './layers.ts';
+import { Layer } from './layers.ts';
+import type { NetworkLayer } from './network.ts';
 
 export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
   /** CSS color (default `#e4e1dc`) */

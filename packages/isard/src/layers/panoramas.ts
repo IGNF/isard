@@ -165,7 +165,7 @@ const rotZ = (t: number) => [Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos
  * `quaternionFromRollPitchHeading`: Ry(-roll) · Rx(-pitch) · Rz(-heading)), turned by the meridian convergence of the
  * projection (Lambert-93: sin(46.5°) · (3° - longitude))
  */
-export const panoramaRotation = (attitude: Attitude, lon: number, lambert93: boolean): number[] => {
+const panoramaRotation = (attitude: Attitude, lon: number, lambert93: boolean): number[] => {
   const vehicle = times(times(rotY(-attitude.roll * RAD), rotX(-attitude.pitch * RAD)), rotZ(-attitude.heading * RAD));
   const convergence = lambert93 ? Math.sin(46.5 * RAD) * (3 - lon) * RAD : 0;
 

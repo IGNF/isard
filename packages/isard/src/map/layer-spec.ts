@@ -3,7 +3,9 @@
 import type { ExtrusionOptions } from '../layers/extrusions.ts';
 import type { CircleOptions, FillOptions, LineOptions } from '../layers/features.ts';
 import type { FlowOptions } from '../layers/flow.ts';
-import type { GroundOptions, Layer, ModelOptions } from '../layers/layers.ts';
+import type { GroundOptions } from '../layers/ground.ts';
+import type { Layer } from '../layers/layers.ts';
+import type { ModelOptions } from '../layers/models.ts';
 import type { PointCloudOptions } from '../layers/pointclouds.ts';
 import type { SymbolOptions } from '../layers/symbols.ts';
 import type { TreeOptions } from '../layers/trees.ts';

@@ -2,7 +2,8 @@
  * points of interest of the street (bus shelters, waste baskets, post boxes, drinking fountains, bicycle racks), each
  * facing its street, and benches along the pedestrian streets and the parks' paths */
 
-import type { Layer, ModelLayer } from '../../layers/layers.ts';
+import type { Layer } from '../../layers/layers.ts';
+import type { ModelLayer } from '../../layers/models.ts';
 import { FURNITURE, FURNITURE_MODELS } from '../furniture.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';

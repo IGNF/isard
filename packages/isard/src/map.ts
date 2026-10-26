@@ -14,6 +14,7 @@ import { onHeaderRules } from './engine/requests.ts';
 import { destroyedEngine, type EngineClass, engineUrl, gridUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import type { Grid } from './grids.ts';
+import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './layers/extrusions.ts';
 import {
   CircleLayer,
@@ -29,23 +30,17 @@ import {
 } from './layers/features.ts';
 import { FlowLayer, type FlowOptions } from './layers/flow.ts';
 import type { Glyphs } from './layers/glyphs.ts';
+import { GroundLayer, type GroundOptions } from './layers/ground.ts';
 import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
-import {
-  CustomLayer,
-  type CustomLayerInterface,
-  GroundLayer,
-  type GroundOptions,
-  type Layer,
-  ModelLayer,
-  type ModelOptions,
-  NetworkLayer,
-  RasterLayer,
-  Tiles3dLayer,
-} from './layers/layers.ts';
+import type { Layer } from './layers/layers.ts';
+import { ModelLayer, type ModelOptions } from './layers/models.ts';
+import { NetworkLayer } from './layers/network.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
 import { addPhoto, type PhotoOptions } from './layers/photos.ts';
 import { PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
+import { RasterLayer } from './layers/raster.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
+import { Tiles3dLayer } from './layers/tiles3d.ts';
 import { addTrees, type TreeOptions } from './layers/trees.ts';
 import { VectorLayer } from './layers/vectors.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
@@ -99,6 +94,22 @@ import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard.js';
 
 export type { LayerSpec } from './map/layer-spec.ts';
+
+/** Where a map of the Earth opens without a camera given: Saint-Mandé, the IGN's home, its streets in view; of another
+ * body, all of it */
+const EARTH_START: Camera = { center: [2.4246, 48.8457], zoom: 13, pitch: 0, bearing: 0 };
+const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
+
+/** The eye's pitch at street level (degrees from straight down): off the vertical, where its heading means nothing */
+const FIRST_PERSON_PITCH: [min: number, max: number] = [1, 179];
+
+/** The eye's field of view at street level (degrees): from a telephoto to a wide angle, the projection still sane */
+const FIRST_PERSON_FOV: [min: number, max: number] = [10, 140];
+
+/** A network's defaults: the values past which it is unreached (half an hour of travel, in seconds), its halo's
+ * opacity at the middle of a line (a glow, not a second line) */
+const NETWORK_MAX = 1800;
+const NETWORK_HALO_OPACITY = 0.11;
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number): Feature | undefined } =>
@@ -236,9 +247,7 @@ export class GeoMap {
       () => this.restore(),
     );
 
-    const start: Camera = this.earth
-      ? { center: [2.4246, 48.8457], zoom: 13, pitch: 0, bearing: 0 }
-      : { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
+    const start = this.earth ? EARTH_START : BODY_START;
 
     this.setCamera({ ...start, ...options });
     this.setBasemap(options.basemap ?? (this.earth ? 'osm-positron' : 'none'), options.hillshade ?? 0);
@@ -369,8 +378,8 @@ export class GeoMap {
     const lonLat: LonLat = [view.lonLat[0], view.lonLat[1]];
     const eye = { height: 1.7, pitch: 90, fov: 75, ...view, lonLat };
 
-    eye.pitch = clamp(eye.pitch, 1, 179);
-    eye.fov = clamp(eye.fov, 10, 140);
+    eye.pitch = clamp(eye.pitch, ...FIRST_PERSON_PITCH);
+    eye.fov = clamp(eye.fov, ...FIRST_PERSON_FOV);
     eye.bearing = ((eye.bearing % 360) + 360) % 360;
     this.#firstPerson = eye;
     this.engine.setFirstPerson(eye.lonLat[0], eye.lonLat[1], eye.height, eye.bearing, eye.pitch, eye.fov);
@@ -853,8 +862,14 @@ export class GeoMap {
 
   /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */
   addNetwork(options: NetworkOptions): NetworkLayer {
-    const { nodes, edges, lines, costs, edgeWidths, width = 2, max = 1800, contour = 0, opacity = 1 } = options;
-    const { halo = 0, haloOpacity = 0.11, ramp, unreachedColor = 'rgba(140, 140, 140, 0.25)', fade = 0 } = options;
+    const { nodes, edges, lines, costs, edgeWidths, width = 2, max = NETWORK_MAX, contour = 0, opacity = 1 } = options;
+    const {
+      halo = 0,
+      haloOpacity = NETWORK_HALO_OPACITY,
+      ramp,
+      unreachedColor = 'rgba(140, 140, 140, 0.25)',
+      fade = 0,
+    } = options;
     const style = { width, max, contour, opacity, halo, haloOpacity, ramp, unreachedColor, fade };
 
     validateNetwork(nodes, edges);
