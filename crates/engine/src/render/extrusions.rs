@@ -624,12 +624,12 @@ impl ExtrusionLayer {
     }
 
     /// Draws the squares in view of each batch (worked out by `draw`; anew for the picking pass if the view changed)
-    fn render(&self, frame: &Frame, pick: Option<u8>) {
-        self.render_with(&self.block, frame, pick);
+    fn draw_blocks(&self, frame: &Frame, pick: Option<u8>) {
+        self.draw_blocks_with(&self.block, frame, pick);
     }
 
-    /// Draws the batches as `render` with `program` (the blocks', or their windows')
-    fn render_with(&self, program: &BlockProgram, frame: &Frame, pick: Option<u8>) {
+    /// Draws the batches as `draw_blocks` with `program` (the blocks', or their windows')
+    fn draw_blocks_with(&self, program: &BlockProgram, frame: &Frame, pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
@@ -730,7 +730,7 @@ impl Layer for ExtrusionLayer {
             // Depth first: then each pixel is colored by its nearest face only
             // SAFETY: state changes on the live context, set back below and by the guard
             unsafe { gl.color_mask(false, false, false, false) };
-            self.render(frame, None);
+            self.draw_blocks(frame, None);
 
             // SAFETY: as above
             unsafe {
@@ -739,7 +739,7 @@ impl Layer for ExtrusionLayer {
                 gl.depth_mask(false);
             }
         }
-        self.render(frame, None);
+        self.draw_blocks(frame, None);
         drop(depth);
 
         false
@@ -764,7 +764,7 @@ impl Layer for ExtrusionLayer {
             gl.use_program(Some(self.windows.program));
             gl.uniform_1_f32(night_u.as_ref(), night);
         }
-        self.render_with(&self.windows, frame, None);
+        self.draw_blocks_with(&self.windows, frame, None);
         gl::end_lights(gl);
     }
 
@@ -781,7 +781,7 @@ impl Layer for ExtrusionLayer {
         // The blocks hide one another and what is drawn after them, and are hidden by the hills, as on screen
         let _depth = DepthState::solid(frame.gl);
 
-        self.render(frame, Some(layer));
+        self.draw_blocks(frame, Some(layer));
     }
 
     fn forget(&mut self, id: u32) {

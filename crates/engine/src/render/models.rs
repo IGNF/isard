@@ -591,7 +591,7 @@ impl ModelLayer {
 
     /// Draws the instances in a `pass`: their colors, their picking colors (the layer's ordinal) or their lights' glow;
     /// their instances uploaded (`upload_instances`)
-    fn render(&self, frame: &Frame, mesh: &GpuMesh, pass: Pass) {
+    fn draw_mesh(&self, frame: &Frame, mesh: &GpuMesh, pass: Pass) {
         let gl = frame.gl;
         let view = frame.view;
         let count = self.instances.len() as i32;
@@ -692,7 +692,7 @@ impl Layer for ModelLayer {
         }
 
         self.upload_instances(frame, mesh.anchor);
-        self.render(frame, mesh, Pass::Color);
+        self.draw_mesh(frame, mesh, Pass::Color);
 
         false
     }
@@ -710,7 +710,7 @@ impl Layer for ModelLayer {
             && !self.instances.is_empty()
         {
             gl::begin_lights(frame.gl);
-            self.render(frame, mesh, Pass::Glow(night, from, light));
+            self.draw_mesh(frame, mesh, Pass::Glow(night, from, light));
             gl::end_lights(frame.gl);
         }
     }
@@ -718,7 +718,7 @@ impl Layer for ModelLayer {
     fn draw_pick(&self, frame: &Frame, layer: u8) {
         if let Model::Ready(mesh) = &self.model {
             self.upload_instances(frame, mesh.anchor);
-            self.render(frame, mesh, Pass::Pick(layer));
+            self.draw_mesh(frame, mesh, Pass::Pick(layer));
         }
     }
 

@@ -86,7 +86,7 @@ impl PointCloudLayer {
     }
 
     /// Draws the nodes ready, into the EDL framebuffer then over the frame when the style asks for EDL
-    pub(super) fn render(&mut self, frame: &Frame) {
+    pub(super) fn draw_nodes(&mut self, frame: &Frame) {
         let (gl, view) = (frame.gl, frame.view);
         let look = self.look();
         let (strength, radius) = self.style.edl;

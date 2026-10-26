@@ -283,7 +283,7 @@ impl CircleLayer {
     }
 
     /// Draws the points of `ranges`; `pick`: the picking pass, with this layer number
-    fn render(&self, frame: &Frame, ranges: &[(u32, u32)], pick: Option<u8>) {
+    fn draw_ranges(&self, frame: &Frame, ranges: &[(u32, u32)], pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
@@ -349,7 +349,7 @@ impl Layer for CircleLayer {
 
         let _depth = DepthState::occluded(frame.gl);
 
-        self.render(frame, ranges, None);
+        self.draw_ranges(frame, ranges, None);
         self.visible = visible;
 
         false
@@ -374,7 +374,7 @@ impl Layer for CircleLayer {
         // depth)
         let _depth = DepthState::occluded(frame.gl);
 
-        self.render(frame, &ranges, Some(layer));
+        self.draw_ranges(frame, &ranges, Some(layer));
     }
 
     fn delete(&mut self, gl: &glow::Context) {

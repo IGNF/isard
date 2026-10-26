@@ -202,7 +202,7 @@ impl PointCloudLayer {
         let held = pages_held || nodes_held;
 
         self.unload_over_budget(frame, budget);
-        self.render(frame);
+        self.draw_nodes(frame);
 
         let in_flight = self.update_stats();
 
