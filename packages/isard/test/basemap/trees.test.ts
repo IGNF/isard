@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isWoodland, treeModel, treeSpacing } from '../../src/basemap/trees.ts';
+import { coniferModel, coniferShare, isWoodland, treeModel, treeSpacing } from '../../src/basemap/trees.ts';
 import type { StyleLayer } from '../../src/basemap/vectorstyle.ts';
 
 describe('treeModel', () => {
@@ -28,6 +28,32 @@ describe('treeModel', () => {
 
     expect(crown.max[1]).toBeCloseTo(10.2);
     expect(json.accessors[0].min[1]).toBe(0);
+  });
+
+  test('a conifer: a trunk and its cones in their colors, some 11 metres high, narrow at the top', () => {
+    const glb = coniferModel({ conifer: [0, 0, 1, 1] });
+    const view = new DataView(glb.buffer);
+    const jsonLength = view.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength)));
+    const crown = json.accessors[2];
+
+    expect(json.meshes[0].primitives).toHaveLength(2);
+    expect(json.materials[1].pbrMetallicRoughness.baseColorFactor).toEqual([0, 0, 1, 1]);
+    expect(crown.max[1]).toBeCloseTo(11);
+    expect(crown.max[0]).toBeCloseTo(2.4);
+  });
+});
+
+describe('the conifers of a wood', () => {
+  test("from OpenStreetMap's leaf type, PLAN IGN's nature, else OpenMapTiles' forests a third", () => {
+    expect(coniferShare({ leaf_type: 'needleleaved' })).toBe(1);
+    expect(coniferShare({ leaf_type: 'broadleaved', class: 'wood', subclass: 'forest' })).toBe(0);
+    expect(coniferShare({ leaf_type: 'mixed' })).toBe(0.5);
+    expect(coniferShare({ nature: 'Forêt fermée de conifères' })).toBe(1);
+    expect(coniferShare({ nature: 'Forêt fermée de feuillus' })).toBe(0);
+    expect(coniferShare({ nature: 'Forêt fermée mixte' })).toBe(0.5);
+    expect(coniferShare({ class: 'wood', subclass: 'forest' })).toBeCloseTo(0.35);
+    expect(coniferShare({ class: 'grass', subclass: 'park' })).toBe(0);
   });
 });
 

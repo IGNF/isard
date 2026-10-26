@@ -149,14 +149,23 @@ near the center of the view are fetched first (`fetch`'s `priority`).
 to walk through as Mapbox GL's Standard style shows it. The workers scatter them over the polygons of the vector tiles
 around the view, on a jittered grid (9 m apart in woods, 25 m on grass), the same trees whenever a tile comes back;
 the engine draws them in one instanced draw, on the relief, dense around the view's center and fewer and fewer away
-from it as the camera moves.
+from it as the camera moves. They are broadleaved trees or conifers by their wood's data: OpenStreetMap's `leaf_type`,
+PLAN IGN's `nature` (« Forêt fermée de conifères », « mixte »…); without it, OpenMapTiles' forests a third conifers
+and its other woods some, the grass of parks none. The conifers are drawn on a layer that goes with the one returned.
 
 ```ts
 const tiles = map.vectorTiles();
 
 tiles.trees(); // a low-poly tree
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] }, spacing: (layer) => (layer.id === 'park' ? 25 : 8) });
-tiles.trees({ url: '/models/oak.glb', layers: (layer) => layer.id === 'landcover_wood' }); // your own glTF
+tiles.trees({ url: '/models/oak.glb', layers: (layer) => layer.id === 'landcover_wood' }); // your own glTF, every tree
+```
+
+Trees at the points of a source that has them (a city's open data of its street trees) are drawn the same way with
+`map.addTrees`: a conifer where its `leaf_type` or its genus says so (Pinus, Abies, Cedrus…), scaled to its height:
+
+```ts
+map.addTrees({ data: streetTrees, height: (p) => p.hauteurenm ?? 10 });
 ```
 
 | Option | |

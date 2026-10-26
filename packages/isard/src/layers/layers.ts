@@ -73,17 +73,26 @@ export abstract class Layer {
   /** @internal */
   protected abstract create(engine: Engine): number;
 
+  /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
+  readonly companions: Layer[] = [];
+
   remove(): void {
     // Not created yet: a 3D Tiles layer or a model waiting for the engine with 3D Tiles
     if (this.#id >= 0) this.map.engine.removeLayer(this.#id);
     this.#id = -1;
     this.map.detach(this);
+    this.companions.forEach((c) => {
+      c.remove();
+    });
     this.map.requestRender();
   }
 
   /** Moves the layer under `other`, or on top of every layer (above the labels of a vector basemap too) */
   moveBefore(other: Layer | undefined): void {
     this.map.moveLayer(this, other);
+    this.companions.forEach((c) => {
+      c.moveBefore(other);
+    });
   }
 }
 

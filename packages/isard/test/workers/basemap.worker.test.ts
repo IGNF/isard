@@ -1,5 +1,6 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { TREE_NUMBERS } from '../../src/basemap/trees.ts';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
 import { clipLine, clipRing, filterZooms } from '../../src/workers/basemap/geometry.ts';
 import { lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
@@ -1052,9 +1053,9 @@ describe('trees', () => {
     const few = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 });
 
     // A quarter of a tile of level 14 at 49° north (some 800 m across): about 40² trees 20 m apart
-    expect(all.length / 5).toBeGreaterThan(1400);
-    expect(all.length / 5).toBeLessThan(1800);
-    // Longitude, latitude in the tile; scale 0.75 to 1.25; heading; rank
+    expect(all.length / TREE_NUMBERS).toBeGreaterThan(1400);
+    expect(all.length / TREE_NUMBERS).toBeLessThan(1800);
+    // Longitude, latitude in the tile; scale 0.75 to 1.25; heading; rank; kind (a wood of no data: broadleaved)
     const lon = (x: number) => (x / 2 ** 14) * 360 - 180;
 
     expect(all[0]).toBeGreaterThanOrEqual(lon(8300));
@@ -1063,8 +1064,9 @@ describe('trees', () => {
     expect(all[2]).toBeLessThan(1.25);
     expect(all[4]).toBeGreaterThanOrEqual(0);
     expect(all[4]).toBeLessThan(1);
+    expect(all[5]).toBe(0);
     // Thinned evenly to about the maximum
-    const count = 'trees' in few ? few.trees.length / 5 : 0;
+    const count = 'trees' in few ? few.trees.length / TREE_NUMBERS : 0;
 
     expect(count).toBeGreaterThan(350);
     expect(count).toBeLessThan(650);

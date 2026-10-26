@@ -1,6 +1,6 @@
 /** The trees of a tile: points scattered over the woods of its polygons, the same each time the tile is cut */
 
-import { TREE_NUMBERS } from '../../basemap/trees.ts';
+import { coniferShare, TREE_NUMBERS } from '../../basemap/trees.ts';
 import { context, filter } from '../../basemap/vectorstyle.ts';
 import { latitude } from '../../util/geo.ts';
 import type { Priority } from '../basemap.worker.ts';
@@ -92,7 +92,9 @@ export const scatter = (
 
 /**
  * Trees over the polygons of the renderer's layers in a tile: longitude, latitude, scale (0.75 to 1.25), heading
- * (degrees) and rank (in [0, 1): the page keeps the lowest far from the view) of each, `spacing[s]` metres apart in layer `s` on a jittered grid; past `maxTrees`, thinned evenly
+ * (degrees), rank (in [0, 1): the page keeps the lowest far from the view) and kind (1 a conifer, as many as its wood's
+ * `coniferShare`, else 0) of each, `spacing[s]` metres apart in layer `s` on a jittered grid; past `maxTrees`, thinned
+ * evenly
  */
 export const trees = async (
   r: Renderer,
@@ -111,7 +113,7 @@ export const trees = async (
 
   // Metres across the tile at its middle: the cells in tile units
   const tileMetres = (40075016.686 * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z;
-  const found: [x: number, y: number, k: number, extent: number][] = [];
+  const found: [x: number, y: number, k: number, extent: number, conifers: number][] = [];
 
   r.layers.forEach((layer, s) => {
     const metres = spacing[s] ?? 0;
@@ -123,6 +125,8 @@ export const trees = async (
 
     data.features.forEach((f) => {
       if (f.type !== 3 || !filter(layer.filter, context(f, z))) return;
+
+      const conifers = coniferShare(f.properties);
 
       // Its polygons: an outline (clockwise on screen) and the holes after it
       const polygons = f.geometry.reduce<number[][][]>((list, ring) => {
@@ -141,7 +145,7 @@ export const trees = async (
 
       polygons.forEach((rings) => {
         scatter(rings, data.extent, cell, [z, x, y], maxTrees * 4).forEach(([px, py, k]) => {
-          found.push([px, py, k, data.extent]);
+          found.push([px, py, k, data.extent, conifers]);
         });
       });
     });
@@ -152,11 +156,12 @@ export const trees = async (
   const kept = found.filter(([, , k]) => keep >= 1 || treeHash(Math.floor(k * 2 ** 31), z, x, y) < keep);
   const out = new Float64Array(kept.length * TREE_NUMBERS);
 
-  kept.forEach(([px, py, k, extent], i) => {
+  kept.forEach(([px, py, k, extent, conifers], i) => {
     const [lon, lat] = lonLat(z, x, y, extent, px, py);
     const rank = treeHash(Math.floor(k * 2 ** 31), 7, 11, 13);
+    const conifer = treeHash(Math.floor(k * 2 ** 31), 3, 5, 17) < conifers ? 1 : 0;
 
-    out.set([lon, lat, 0.75 + 0.5 * k, (k * 7919) % 360, rank], i * TREE_NUMBERS);
+    out.set([lon, lat, 0.75 + 0.5 * k, (k * 7919) % 360, rank, conifer], i * TREE_NUMBERS);
   });
 
   return out;

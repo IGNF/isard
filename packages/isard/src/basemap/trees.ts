@@ -1,12 +1,15 @@
 /**
- * The trees of a vector map (`VectorTiles.trees`): a low-poly tree made here as a glTF binary (no file to download),
- * its trunk and its crown flat-shaded in their colors, and the style layers they grow on by default.
+ * The trees of a vector map (`VectorTiles.trees`): low-poly trees made here as glTF binaries (no file to download), a
+ * broadleaved one and a conifer, their trunk and crown flat-shaded in their colors; the style layers they grow on by
+ * default, and the share of conifers in a wood from its data.
  */
 
+import type { Value } from './mvt.ts';
 import type { StyleLayer } from './vectorstyle.ts';
 
-/** Numbers of a tree in the workers' answer: longitude, latitude, scale, heading, rank */
-export const TREE_NUMBERS = 5;
+/** Numbers of a tree in the workers' answer: longitude, latitude, scale, heading, rank, kind (0 broadleaved, 1
+ * conifer) */
+export const TREE_NUMBERS = 6;
 
 /** A point or a vector: x, y, z */
 type Vec3 = [number, number, number];
@@ -14,15 +17,17 @@ type Vec3 = [number, number, number];
 /** Sides of the trunk and of the crown */
 const SIDES = 7;
 
-/** Colors of the trunk and of the crown (linear RGBA, as glTF's `baseColorFactor`) */
+/** Colors of the trunk, of the broadleaved crown and of the conifers' (linear RGBA, as glTF's `baseColorFactor`) */
 export interface TreeColors {
   trunk: [number, number, number, number];
   crown: [number, number, number, number];
+  conifer: [number, number, number, number];
 }
 
 const DEFAULT_COLORS: TreeColors = {
   trunk: [0.2, 0.12, 0.07, 1],
   crown: [0.12, 0.27, 0.08, 1],
+  conifer: [0.05, 0.16, 0.08, 1],
 };
 
 /** A solid of revolution around the vertical (glTF +Y up), flat-shaded: rings of (height, radius), a point at the
@@ -80,26 +85,12 @@ const bounds = (xyz: number[]): { min: number[]; max: number[] } => {
   return { min: axes.map((v) => Math.min(...v)), max: axes.map((v) => Math.max(...v)) };
 };
 
-/**
- * A tree as a glTF binary, about 10 metres high: a trunk and a rounded crown in `colors`, one mesh of two primitives,
- * its front +Z (`ModelInstance.heading` turns it), standing on its origin
- */
-export const treeModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuffer> => {
-  const { trunk, crown } = { ...DEFAULT_COLORS, ...colors };
-  const parts = [
-    revolve([
-      [0, 0.28],
-      [3.2, 0.2],
-    ]),
-    revolve([
-      [2.4, 0.6],
-      [3.6, 2.4],
-      [5.6, 2.9],
-      [7.8, 2.3],
-      [9.4, 1.1],
-      [10.2, 0],
-    ]),
-  ];
+/** Parts flat-shaded in their colors as a glTF binary: one mesh of a primitive each, its front +Z
+ * (`ModelInstance.heading` turns it), standing on its origin */
+const glb = (
+  parts: { positions: number[]; normals: number[] }[],
+  colors: TreeColors[keyof TreeColors][],
+): Uint8Array<ArrayBuffer> => {
   // The buffer: each part's positions then normals, 4-byte floats
   const floats = parts.flatMap((p) => [...p.positions, ...p.normals]);
   const bin = new Float32Array(floats);
@@ -125,7 +116,7 @@ export const treeModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuf
         primitives: parts.map((_, i) => ({ attributes: { POSITION: i * 2, NORMAL: i * 2 + 1 }, material: i })),
       },
     ],
-    materials: [trunk, crown].map((color) => ({
+    materials: colors.map((color) => ({
       pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: 0, roughnessFactor: 1 },
     })),
     accessors,
@@ -153,6 +144,54 @@ export const treeModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuf
   return out;
 };
 
+/**
+ * A broadleaved tree as a glTF binary, about 10 metres high: a trunk and a rounded crown in `colors`
+ */
+export const treeModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuffer> => {
+  const { trunk, crown } = { ...DEFAULT_COLORS, ...colors };
+  const parts = [
+    revolve([
+      [0, 0.28],
+      [3.2, 0.2],
+    ]),
+    revolve([
+      [2.4, 0.6],
+      [3.6, 2.4],
+      [5.6, 2.9],
+      [7.8, 2.3],
+      [9.4, 1.1],
+      [10.2, 0],
+    ]),
+  ];
+
+  return glb(parts, [trunk, crown]);
+};
+
+/** A cone of the conifers' crown: from `base` metres up, `radius` wide, to its point at `top` */
+const cone = (base: number, radius: number, top: number) =>
+  revolve([
+    [base, radius],
+    [top, 0],
+  ]);
+
+/**
+ * A conifer as a glTF binary, about 11 metres high: a trunk and three cones one over the other in `colors`
+ */
+export const coniferModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuffer> => {
+  const { trunk, conifer } = { ...DEFAULT_COLORS, ...colors };
+  const tiers = [cone(1.4, 2.4, 5.4), cone(3.6, 1.9, 8), cone(6, 1.3, 11)];
+  const crown = {
+    positions: tiers.flatMap((t) => t.positions),
+    normals: tiers.flatMap((t) => t.normals),
+  };
+  const stem = revolve([
+    [0, 0.24],
+    [2, 0.18],
+  ]);
+
+  return glb([stem, crown], [trunk, conifer]);
+};
+
 /** Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it) */
 const isGrass = (layer: StyleLayer): boolean => layer['source-layer'] === 'landcover' && /grass/i.test(layer.id);
 
@@ -169,3 +208,20 @@ export const isWoodland = (layer: StyleLayer): boolean =>
 
 /** Default spacing of the trees of a layer (metres): close in woods and forests, apart on grass */
 export const treeSpacing = (layer: StyleLayer): number => (isGrass(layer) ? 25 : 9);
+
+/**
+ * The share of conifers in a wood from its properties: OpenStreetMap's `leaf_type` (needleleaved, broadleaved,
+ * mixed), PLAN IGN's `nature` (« conifères », « feuillus », « mixte »); without them, OpenMapTiles' forests a third
+ * conifers and its other woods some, the grass of parks none
+ */
+export const coniferShare = (properties: Record<string, Value>): number => {
+  const leaf = properties.leaf_type;
+  const nature = typeof properties.nature === 'string' ? properties.nature : '';
+
+  if (leaf === 'needleleaved' || /conif/i.test(nature)) return 1;
+  if (leaf === 'broadleaved' || /feuillu/i.test(nature)) return 0;
+  if (leaf === 'mixed' || /mixte/i.test(nature)) return 0.5;
+  if (properties.class === 'wood') return properties.subclass === 'forest' ? 0.35 : 0.15;
+
+  return 0;
+};

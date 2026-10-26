@@ -45,6 +45,7 @@ import {
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
 import { PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
+import { addTrees, type TreeOptions } from './layers/trees.ts';
 import { VectorLayer } from './layers/vectors.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
@@ -1037,6 +1038,12 @@ export class GeoMap {
   /** A glTF model drawn at positions (see `ModelOptions`), with depth; on the engine with 3D Tiles, as they are */
   addModels(options: ModelOptions & { before?: Layer }): ModelLayer {
     return this.place(new ModelLayer(this, options), options.before);
+  }
+
+  /** Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,
+   * scaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned */
+  addTrees<P = Record<string, unknown>>(options: TreeOptions<P>): ModelLayer {
+    return addTrees((o) => this.addModels(o), options);
   }
 
   /**
