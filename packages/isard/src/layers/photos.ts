@@ -6,6 +6,7 @@
 
 import { withHeaders } from '../engine/requests.ts';
 import type { LonLat } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
 import type { Layer, ModelLayer, ModelOptions } from './layers.ts';
@@ -176,9 +177,7 @@ const imageOf = async ({ url, data }: PhotoOptions): Promise<Uint8Array> => {
       : new Uint8Array(data);
   if (!url) throw new Error('isard: a photo needs a url or data');
 
-  const response = await fetch(url, withHeaders(url));
-
-  if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url));
 
   return new Uint8Array(await response.arrayBuffer());
 };

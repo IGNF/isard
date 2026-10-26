@@ -5,6 +5,7 @@
  */
 
 import type { LayerHost } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard.js';
 import { parseColor, type Ramp } from './features.ts';
 import { Layer } from './layers.ts';
@@ -329,9 +330,7 @@ export const flowFieldsFromImage = async (
   },
   init?: RequestInit,
 ): Promise<FlowField[]> => {
-  const response = await fetch(url, init);
-
-  if (!response.ok) throw new Error(`isard: ${String(url)}: ${response.status}`);
+  const response = await fetchOk(url, init);
 
   const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
   const { width, height } = bitmap;

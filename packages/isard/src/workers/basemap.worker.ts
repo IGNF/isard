@@ -22,6 +22,7 @@ import { fetchHeights, type Surface } from '../basemap/terrain.ts';
 import { vectorKind } from '../basemap/vectorstyle.ts';
 import { setHeaderRules, withHeaders } from '../engine/requests.ts';
 import { decodeGrids } from '../grid-module.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { furniture } from './basemap/furniture.ts';
 import { polygons, tess, tessellate, tessellator, tileStyles, tileVectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
@@ -219,9 +220,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
 /** A file's bytes, with the page's request headers */
 const fetchBytes = async (url: string, signal: AbortSignal): Promise<ArrayBuffer> => {
-  const response = await fetch(url, withHeaders(url, { signal }));
-
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url, { signal }));
 
   return response.arrayBuffer();
 };

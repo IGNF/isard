@@ -100,7 +100,7 @@ export class TileLoader implements TileLoaderLike {
     this.workers = [];
     this.busy.clear();
     this.pending.forEach(({ reject }) => {
-      reject(new Error('loader destroyed'));
+      reject(new Error('isard: the decoding workers are destroyed'));
     });
     this.pending.clear();
   }

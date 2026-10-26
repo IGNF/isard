@@ -5,6 +5,7 @@
 import { epsgCode, isGeographic } from '../data/crs.ts';
 import { child, children, childText, parseXml } from '../data/xml.ts';
 import { withHeaders } from '../engine/requests.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { METRES_PER_DEGREE } from '../util/geo.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
@@ -91,12 +92,10 @@ export const wmtsGrid = async (
   matrixSet?: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<TileGrid> => {
-  const response = await fetch(
+  const response = await fetchOk(
     capabilities,
     withHeaders(capabilities, options.signal ? { signal: options.signal } : {}),
   );
-
-  if (!response.ok) throw new Error(`isard: ${response.status} for the WMTS capabilities`);
 
   return parseWmtsGrid(await response.text(), layer, matrixSet);
 };

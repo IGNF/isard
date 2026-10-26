@@ -257,8 +257,8 @@ describe('destroy', () => {
     const b = l.load(2, 'b.glb', transform, true, false);
 
     l.destroy();
-    await expect(a).rejects.toThrow('loader destroyed');
-    await expect(b).rejects.toThrow('loader destroyed');
+    await expect(a).rejects.toThrow('the decoding workers are destroyed');
+    await expect(b).rejects.toThrow('the decoding workers are destroyed');
     expect(FakeWorker.all.every((w) => w.terminated)).toBe(true);
     // An answer arriving after is ignored
     worker(0).reply({ type: 'tile', id: 1, tile });

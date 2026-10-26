@@ -9,6 +9,7 @@ import { withHeaders } from './engine/requests.ts';
 import type { PanoramaPhoto } from './layers/panoramas.ts';
 import type { PhotoOptions } from './layers/photos.ts';
 import type { LonLat } from './types.ts';
+import { fetchOk } from './util/fetch.ts';
 import { isRecord } from './util/guards.ts';
 
 /** The IGN's Panoramax instance */
@@ -96,9 +97,7 @@ export const pictureOf = (item: unknown): PanoramaxPicture | undefined => {
 /** A Panoramax photo by its id (a picture's `id` in its tiles), from the instance's STAC API */
 export const panoramaxPicture = async (id: string, api = PANORAMAX_API): Promise<PanoramaxPicture> => {
   const url = `${api}/search?ids=${encodeURIComponent(id)}`;
-  const response = await fetch(url, withHeaders(url));
-
-  if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url));
 
   const body: unknown = await response.json();
   const picture = isRecord(body) && Array.isArray(body.features) ? pictureOf(body.features[0]) : undefined;
@@ -130,9 +129,7 @@ export interface PanoramaxSequenceOptions {
 
 /** A page of a sequence's STAC items: its photos, the pages before and after it */
 const sequencePage = async (url: string) => {
-  const response = await fetch(url, withHeaders(url));
-
-  if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url));
 
   const body: unknown = await response.json();
   const items: unknown[] = isRecord(body) && Array.isArray(body.features) ? body.features : [];

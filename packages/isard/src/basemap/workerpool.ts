@@ -180,7 +180,7 @@ export class BasemapWorkers {
   request(worker: PoolWorker, work: BasemapWork, owner: object, signal?: AbortSignal): Promise<BasemapResponse> {
     return new Promise<BasemapResponse>((resolve, reject) => {
       if (this.terminated) return reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
-      if (signal?.aborted) return reject(new DOMException('aborted', 'AbortError'));
+      if (signal?.aborted) return reject(new DOMException('isard: aborted', 'AbortError'));
 
       const dead = this.dead.get(worker);
 
@@ -190,7 +190,7 @@ export class BasemapWorkers {
       const abort = () => {
         if (!this.pending.delete(id)) return;
         worker.postMessage({ type: 'abort', id } satisfies BasemapRequest);
-        reject(new DOMException('aborted', 'AbortError'));
+        reject(new DOMException('isard: aborted', 'AbortError'));
       };
       // The listener goes once the request is settled
       const settle = () => signal?.removeEventListener('abort', abort);

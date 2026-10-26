@@ -51,7 +51,7 @@ const takeCanvas = (size: number): { canvas: OffscreenCanvas; g: OffscreenCanvas
   // A canvas on the CPU: its pixels are read back here, in the worker, not on the main thread at the upload
   const g = canvas.getContext('2d', { willReadFrequently: true });
 
-  if (!g) throw new Error('no 2D context');
+  if (!g) throw new Error('isard: no 2D context');
   // The state a former tile left
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;

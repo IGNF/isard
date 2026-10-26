@@ -9,6 +9,7 @@ import { withHeaders } from './engine/requests.ts';
 import type { ExtrusionOptions } from './layers/extrusions.ts';
 import type { FeatureCollection, Properties } from './layers/features.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from './types.ts';
+import { fetchOk } from './util/fetch.ts';
 import { isRecord } from './util/guards.ts';
 
 /** Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features */
@@ -134,9 +135,7 @@ export const geoplateformeWfs = async <P = Properties>(
       ...(start > 0 ? { STARTINDEX: String(start) } : {}),
     }).toString();
 
-    const response = await fetch(url, withHeaders(url, options.signal ? { signal: options.signal } : {}));
-
-    if (!response.ok) throw new Error(`isard: ${typeName}: ${response.status}`);
+    const response = await fetchOk(url, withHeaders(url, options.signal ? { signal: options.signal } : {}));
 
     const json: unknown = await response.json();
 
@@ -268,9 +267,7 @@ export const geoplateformeGeocode = async (
   if (text.trim().length < 3) return [];
 
   const url = `${GEOCODING_URL}?text=${encodeURIComponent(text)}&type=StreetAddress,PositionOfInterest&maximumResponses=${options.count ?? 10}`;
-  const response = await fetch(url, withHeaders(url, options.signal ? { signal: options.signal } : {}));
-
-  if (!response.ok) throw new Error(`isard: geocoding: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url, options.signal ? { signal: options.signal } : {}));
 
   const json: unknown = await response.json();
   const results = isRecord(json) && Array.isArray(json.results) ? json.results : [];

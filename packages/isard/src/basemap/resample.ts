@@ -9,6 +9,7 @@
  */
 
 import { withHeaders } from '../engine/requests.ts';
+import { httpError } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
@@ -164,7 +165,7 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
         const response = await fetch(url, withHeaders(url));
 
         if (response.status === 404 || response.status === 204 || response.status === 410) return null;
-        if (!response.ok) throw new Error(`isard: ${response.status} for a raster to reproject`);
+        if (!response.ok) throw httpError(url, response.status);
 
         return createImageBitmap(await response.blob());
       })();

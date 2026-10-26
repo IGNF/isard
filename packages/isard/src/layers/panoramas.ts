@@ -14,6 +14,7 @@
 import { getCrs } from '../data/crs.ts';
 import { withHeaders } from '../engine/requests.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 
@@ -271,9 +272,7 @@ export class Panoramas {
     );
     const images = Promise.all(
       this.source.images(index).map(async (src, k) => {
-        const response = await fetch(src, withHeaders(src, { signal: controller.signal }));
-
-        if (!response.ok) throw new Error(`isard: panorama image ${src}: ${response.status}`);
+        const response = await fetchOk(src, withHeaders(src, { signal: controller.signal }));
 
         const blob = await response.blob();
 
@@ -430,9 +429,7 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
   }
 
   const json = async <T>(src: string, is: (value: unknown) => value is T): Promise<T> => {
-    const response = await fetch(src, withHeaders(src));
-
-    if (!response.ok) throw new Error(`isard: ${src}: ${response.status}`);
+    const response = await fetchOk(src, withHeaders(src));
 
     const value: unknown = await response.json();
 

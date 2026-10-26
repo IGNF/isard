@@ -5,6 +5,7 @@
  * skins are left out; normals too (the models are shaded by their faces).
  */
 
+import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { child, children, childText, parseXml, type XmlElement } from './xml.ts';
@@ -375,9 +376,7 @@ const gltfOf = (primitives: Primitive[], materials: Material[], images: ColladaI
 
 /** A COLLADA file and its textures (next to it) read as a glTF binary for `map.addModels({ data })` */
 export const loadCollada = async (url: string, init?: RequestInit): Promise<Uint8Array<ArrayBuffer>> => {
-  const response = await fetch(url, init);
-
-  if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+  const response = await fetchOk(url, init);
 
   const source = await response.text();
   const base = new URL(url, typeof document === 'undefined' ? undefined : document.baseURI);

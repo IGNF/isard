@@ -6,6 +6,7 @@
  */
 
 import { withHeaders } from '../engine/requests.ts';
+import { httpError } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
 
@@ -243,7 +244,7 @@ export class PMTiles {
       }),
     );
 
-    if (!response.ok) throw new Error(`${this.source}: HTTP ${response.status}`);
+    if (!response.ok) throw httpError(this.source, response.status);
     if (response.status === 206) return new Uint8Array(await response.arrayBuffer());
 
     // The whole file: kept, when small enough, for the next ranges
@@ -251,7 +252,7 @@ export class PMTiles {
 
     if (size > WHOLE_FILE_MAX) {
       await response.body?.cancel();
-      throw new Error(`${this.source}: the server ignores range requests (HTTP 206 expected)`);
+      throw new Error(`isard: ${this.source}: the server ignores range requests (HTTP 206 expected)`);
     }
 
     const whole = response.arrayBuffer().then((b) => new Uint8Array(b));

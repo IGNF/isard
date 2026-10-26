@@ -4,6 +4,7 @@
  * decoded in a worker of the map's pool (OffscreenCanvas), or in the page when the map has no workers.
  */
 import { withHeaders } from '../engine/requests.ts';
+import { httpError } from '../util/fetch.ts';
 
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = 'terrarium' | 'mapbox';
@@ -56,7 +57,7 @@ export const fetchHeights = async (
   const response = await fetch(url, withHeaders(url, { signal }));
 
   if (response.status === 404 || response.status === 204 || response.status === 410) return null;
-  if (!response.ok) throw new Error(`${response.url}: ${response.status}`);
+  if (!response.ok) throw httpError(url, response.status);
 
   // The colors as stored: no color management, no premultiplied alpha
   const bitmap = await createImageBitmap(await response.blob(), {
@@ -69,7 +70,7 @@ export const fetchHeights = async (
 
     const g = surface.canvas.getContext('2d', { willReadFrequently: true });
 
-    if (!g) throw new Error('no 2D context');
+    if (!g) throw new Error('isard: no 2D context');
     // Another size is resampled to the nearest pixel: an interpolated color is no altitude
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, SIZE, SIZE);

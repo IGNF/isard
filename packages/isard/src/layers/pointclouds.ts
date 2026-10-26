@@ -188,11 +188,13 @@ export const pointCloudCrs = (
 
     const code = parsed.code;
 
-    if (code === undefined) throw new Error('the file names no CRS: give it as `crs`');
+    if (code === undefined) throw new Error('isard: the file names no CRS: give it as `crs`');
     try {
       return getCrs(`EPSG:${code}`);
     } catch {
-      throw new Error(`the CRS of the file, EPSG:${code}, is not built in: give it as \`crs\` (proj4('EPSG:${code}'))`);
+      throw new Error(
+        `isard: the CRS of the file, EPSG:${code}, is not built in: give it as \`crs\` (proj4('EPSG:${code}'))`,
+      );
     }
   })();
   const code = typeof options.crs === 'string' ? (epsgCode(options.crs) ?? parsed.code) : parsed.code;

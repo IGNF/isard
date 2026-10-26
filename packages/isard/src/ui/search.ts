@@ -111,7 +111,7 @@ export class SearchControl implements Control {
           show();
         },
         (error: unknown) => {
-          if (!query.signal.aborted) console.warn(error);
+          if (!query.signal.aborted) console.warn('isard: search', error);
         },
       );
     };

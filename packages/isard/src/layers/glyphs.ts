@@ -11,6 +11,7 @@
 
 import { withHeaders } from '../engine/requests.ts';
 import type { Anchor } from '../ui/overlay.ts';
+import { httpError } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard.js';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
@@ -234,7 +235,7 @@ export class Glyphs {
       .replace('{fontstack}', encodeURIComponent(font))
       .replace('{range}', `${start}-${start + 255}`);
     const pending = fetch(url, withHeaders(url))
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${url}: ${r.status}`))))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(httpError(url, r.status))))
       .then((buffer) => {
         parse(buffer).forEach(({ glyph, bitmap }, id) => {
           if (glyph.width > 0 && bitmap.length >= (glyph.width + 2 * BUFFER) * (glyph.height + 2 * BUFFER)) {

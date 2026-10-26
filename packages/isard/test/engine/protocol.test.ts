@@ -127,7 +127,9 @@ describe('decoding worker', () => {
 
     const [answer] = await answered(1);
 
-    expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'Error: HTTP 404', aborted: false });
+    // The URL and the status said, as every request of isard that fails
+    expect(answer?.message).toMatchObject({ type: 'error', id: 6, aborted: false });
+    expect(answer?.message.type === 'error' && answer.message.error).toMatch(/^Error: isard: .+: HTTP 404$/);
     expect(wasm.decodeTile).not.toHaveBeenCalled();
   });
 

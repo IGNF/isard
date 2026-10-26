@@ -6,6 +6,7 @@
  * where the model stands (its map conversion in a projected CRS, else its site's latitude and longitude).
  */
 
+import { fetchOk } from '../util/fetch.ts';
 import { METRES_PER_DEGREE, RAD } from '../util/geo.ts';
 import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { getCrs } from './crs.ts';
@@ -391,14 +392,7 @@ type Answer =
  * when asked, the elements' properties on demand, where it stands
  */
 export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions = {}): Promise<IfcModel> => {
-  const bytes =
-    typeof source === 'string'
-      ? await fetch(source, options.init).then((r) => {
-          if (!r.ok) throw new Error(`isard: ${source}: ${r.status}`);
-
-          return r.arrayBuffer();
-        })
-      : source;
+  const bytes = typeof source === 'string' ? await fetchOk(source, options.init).then((r) => r.arrayBuffer()) : source;
   const script = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
   const worker = new Worker(script, { type: 'module' });
   /** The answers awaited, by request */
