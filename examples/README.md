@@ -47,13 +47,19 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
 
+## BIM
+
+| Example | Shows |
+|---|---|
+| [A BIM building](bim/main.ts) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
+| [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
+
 ## 3D vector map
 
 | Example | Shows |
 |---|---|
 | [A 3D vector map](vector-3d/main.ts) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
 | [Paris by night](vector-night/main.ts) | the 3D vector map once the sun has set: lit windows, glowing streets |
-| [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 | [Trees](trees/main.ts) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
 
 ## Flows

@@ -11,7 +11,7 @@ declarations.
 | `isard` | `GeoMap`, the layers' handles, markers, popups, panels, controls, and everything below |
 | `isard/react` | `IsardMap`, `Layer`, `CustomLayer`, `Marker`, `Popup`, `Panel`, `Control`, `Viewshed`, `Swipe`, `useMap`, `useMapEvent` ([React](./react/)) |
 | `isard/vite` | the Vite plugin serving the engines and workers ([with a bundler](./guide/getting-started#with-a-bundler)) |
-| `isard/formats` | `parseKml`, `parseGpx`, `parseTopoJson` |
+| `isard/formats` | `parseKml`, `parseGpx`, `parseTopoJson`, `loadCollada`, `parseCollada`, `colladaImages` |
 | `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, the `Crs` and `TileGrid` types |
 | `isard/geoplateforme` | `geoplateformeWmts`, `geoplateformeWms`, `geoplateformeWfs`, `geoplateformeGeocode`, `lambert93Grid`, `IGN_ATTRIBUTION` |
 
@@ -154,6 +154,7 @@ configuration](./layers/#from-a-configuration)).
 | `getCrs(crs)`, `registerCrs(name, crs)`, `lambertConformalConic(…)`, `transverseMercator(…)` | CRSs: built in (EPSG:4326, 3857, 2154, 3942-3950, UTM), proj4's converters, or yours ([projections](./guide/projections)) |
 | `reproject(data, crs)` | GeoJSON in a CRS (default the one its `crs` member names) to longitudes and latitudes |
 | `parseKml(text)`, `parseGpx(text)`, `parseTopoJson(topology, name)` | other formats as GeoJSON ([formats](./layers/features#other-crss-and-formats)) |
+| `loadCollada(url)`, `parseCollada(text, images)` | a COLLADA model (BIM and CAD exports) as a glTF binary for `addModels({ data })` ([COLLADA](./layers/models#collada-and-bim-models)) |
 | `IGN_ATTRIBUTION`, `OPENFREEMAP_ATTRIBUTION`, `TERRAIN_TILES_ATTRIBUTION` | credits of the sources, for `customAttribution` or `attribution` |
 | `setRequestHeaders(prefix, headers)` | headers added to every request isard makes to URLs starting with `prefix`, from the page, its workers and its engine: an access token for private sources ([private sources](./guide/geoplateforme#private-sources)) |
 | `GLYPHS_URL`, `DEFAULT_FONT` | the default glyphs (OpenFreeMap's fonts) and font of labels |

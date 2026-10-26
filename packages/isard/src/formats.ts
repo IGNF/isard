@@ -1,11 +1,15 @@
 /**
- * `isard/formats`: KML, GPX and TopoJSON read into GeoJSON feature collections, for the feature layers.
+ * `isard/formats`: KML, GPX and TopoJSON read into GeoJSON feature collections, for the feature layers; COLLADA models
+ * (BIM and CAD exports) into glTF binaries, for the model layers.
  *
  * ```ts
- * import { parseGpx } from 'isard/formats';
+ * import { loadCollada, parseGpx } from 'isard/formats';
  * map.addLines({ data: parseGpx(await (await fetch('track.gpx')).text()), color: '#0057b8' });
+ * map.addModels({ data: await loadCollada('building.dae'), instances: [{ lonLat: [4.2165, 44.844] }] });
  * ```
  */
+
+export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './data/collada.ts';
 export { parseGpx } from './data/gpx.ts';
 export { parseKml } from './data/kml.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';

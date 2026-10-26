@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- COLLADA models (BIM and CAD exports): `loadCollada(url)` and `parseCollada(text, images)` of `isard/formats` read a
+  `.dae` into a glTF binary for `addModels({ data })`: its meshes where its scene's nodes put them, in metres and turned
+  from its up axis to glTF's, its materials' colors, transparencies and textures. The examples' new BIM section: A
+  BIM building (iTowns' sample building on the IGN's orthophotos and relief, in TypeScript and React), and Inside a
+  shopping mall moved there.
 - Panoramax, the open street-level photos of the IGN and OpenStreetMap France: `panoramaxStyle()` gives its MapLibre
   style (its sequences and a dot at each photo, drawn as any style by `vectorTiles().vectors()`), `panoramaxPicture(id)`
   a photo's data from its STAC API (where and when, its heading, its field of view, its images, its producer and
