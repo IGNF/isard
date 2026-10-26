@@ -11,6 +11,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `<Geometry>` waits for its tiles, so a `<Layer type="tiles3d">` declared after it came first and the ground of the
   geometry was drawn over the buildings. Each component takes its place when it first renders (`LayerOrder.rank`);
   the Bâtiments 3D example drops its `order={1}`.
+- The Bâtiments 3D example stood its buildings some 40 metres over a flat map: their heights are altitudes, so the
+  example now has the IGN relief under it (`terrain: { model: 'ign' }`), as `batiments3d()`'s doc now says.
 
 ## [1.8.0] - 2026-10-26
 

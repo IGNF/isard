@@ -15,6 +15,9 @@ import { element } from '../../shared/page.ts';
 const DAY = { date: new Date('2026-06-21T17:15:00Z') };
 const NIGHT = { date: new Date('2026-06-21T21:30:00Z') };
 
+/** The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes */
+const IGN_RELIEF = { model: 'ign' } as const;
+
 /** The ground, the streets, the water: the style's layers but its buildings */
 const notBuildings = (l: StyleLayer) => l.type !== 'fill-extrusion';
 
@@ -41,6 +44,7 @@ const App = () => {
         pitch={62}
         bearing={-20}
         basemap="none"
+        terrain={IGN_RELIEF}
         sun={night ? NIGHT : DAY}
         onClick={({ point, lonLat }) => {
           const hit = buildings.current && map.current?.pickFeature(point, { layers: [buildings.current] });
