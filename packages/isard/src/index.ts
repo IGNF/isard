@@ -73,6 +73,7 @@ export {
   type BdTopoBuilding,
   batiments3d,
   bdtopoBuildings,
+  bdtopoRoofs,
   type GeocodedPlace,
   geoplateformeGeocode,
   geoplateformeWfs,

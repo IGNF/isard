@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The BD TOPO's roofs at their height: `bdtopoRoofs()` raises a building to its ridge under a roof from its eaves to
+  its ridge (`altitude_minimale_toit`, `altitude_maximale_toit`; flat under half a metre) where the BD TOPO gives them
+  (most of the towns, not Paris yet), else to its `hauteur` (its eaves) under a roof generated within;
+  `bdtopoBuildings` uses it, as the Buildings examples do (the React one now with roofs too).
 - Street furniture: `tiles.furniture()` places, from OpenMapTiles' points of interest of the street, a bus shelter at
   each bus stop, waste baskets, post boxes, drinking fountains (Wallace's) and bicycle racks, each facing the nearest
   street, and benches along the pedestrian streets and the paths of the parks and gardens; made here as glTF models

@@ -38,6 +38,14 @@ A roof is the lower envelope of planes rising from the outline's edges, fitted i
 half of it). A concave outline (an L, a T) is roofed in wings, their eaves level; one with a courtyard, or too ragged,
 stays flat. The roofs are geometry: changing `roof` or `roofHeight` with `setStyle` builds the blocks again.
 
+The BD TOPO gives each building the altitudes of its eaves and, in most towns, of its ridge: `bdtopoRoofs()` raises
+each one to its ridge under a roof as high as from its eaves to its ridge (flat under half a metre), and keeps its
+`hauteur` (its eaves) under a generated roof where the ridge is unknown:
+
+```ts
+map.addExtrusions({ data: await geoplateformeWfs('BDTOPO_V3:batiment', box), ...bdtopoRoofs() });
+```
+
 ## Tiles
 
 For a tiled source (BD TOPO vector tiles), the application loads the tiles and hands their buildings over; GeoJSON,

@@ -190,14 +190,47 @@ export const batiments3d = (options: Partial<Tiles3dOptions> = {}): Tiles3dOptio
   return { url: BATIMENTS_3D_URL, geoid: true, color: '#e4e1d8', maxScreenSpaceError: 16, ...options };
 };
 
-/** What a building of the BD TOPO gives its extrusion */
+/** What a building of the BD TOPO gives its extrusion: its height to the eaves (`hauteur`), the altitudes of its foot,
+ * its eaves and its ridge (metres; the ridge's known in some places only) */
 export interface BdTopoBuilding {
   hauteur: number | null;
+  altitude_minimale_sol?: number | null;
+  altitude_minimale_toit?: number | null;
+  altitude_maximale_toit?: number | null;
 }
+
+/** Metres under which a BD TOPO roof, from its eaves to its ridge, is drawn flat */
+const FLAT_ROOF_METRES = 0.5;
+
+/** A BD TOPO building's roof over its eaves (metres, from its ridge's and its eaves' altitudes), undefined unknown */
+const roofOver = (p: BdTopoBuilding): number | undefined => {
+  const [eaves, ridge] = [p.altitude_minimale_toit, p.altitude_maximale_toit];
+
+  return typeof eaves === 'number' && typeof ridge === 'number' && ridge >= eaves ? ridge - eaves : undefined;
+};
+
+/**
+ * A BD TOPO building's height, roof and roof height as `addExtrusions` takes them: raised to its ridge, its roof as
+ * high as from its eaves to its ridge (flat under half a metre), where the BD TOPO gives its ridge's altitude (most of
+ * the towns, not Paris yet); else to its `hauteur` (`defaultHeight` without one), its roof generated from its outline
+ * within it
+ */
+export const bdtopoRoofs = (
+  defaultHeight = 6,
+): Pick<ExtrusionOptions<BdTopoBuilding>, 'height' | 'roof' | 'roofHeight'> => ({
+  height: (p) => (p.hauteur ?? defaultHeight) + (roofOver(p) ?? 0),
+  roof: (p) => {
+    const over = roofOver(p);
+
+    return over === undefined || over >= FLAT_ROOF_METRES ? 'generated' : 'flat';
+  },
+  roofHeight: (p) => roofOver(p) ?? Number.NaN,
+});
 
 /**
  * The BD TOPO buildings of a box (west, south, east, north, degrees) as an extrusion layer, ready for
- * `map.addExtrusions`: from the Géoplateforme's WFS, raised to their `hauteur` (`defaultHeight` without one)
+ * `map.addExtrusions`: from the Géoplateforme's WFS, raised to their ridge under a roof of its height where the BD
+ * TOPO gives it (`bdtopoRoofs`), else to their `hauteur` (`defaultHeight` without one)
  */
 export const bdtopoBuildings = async (
   box: [number, number, number, number],
@@ -206,7 +239,7 @@ export const bdtopoBuildings = async (
   const { defaultHeight = 6, signal, ...style } = options;
   const data = await geoplateformeWfs<BdTopoBuilding>('BDTOPO_V3:batiment', box, signal ? { signal } : {});
 
-  return { data, height: (p) => p.hauteur ?? defaultHeight, color: '#e4e1d8', ...style };
+  return { data, ...bdtopoRoofs(defaultHeight), color: '#e4e1d8', ...style };
 };
 
 /** A place the Géoplateforme's geocoding found: its label, position and kind */

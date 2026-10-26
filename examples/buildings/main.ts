@@ -3,10 +3,10 @@
  * through a ramp, with depth, their roofs generated from their outlines; the building under the cursor described. A
  * tilted view, the relief off.
  */
-import { GeoMap, geoplateformeWfs } from 'isard';
+import { type BdTopoBuilding, bdtopoRoofs, GeoMap, geoplateformeWfs } from 'isard';
 import { element } from '../shared/page.ts';
 
-type Building = { hauteur: number | null; usage_1: string | null; nombre_de_logements: number | null };
+type Building = BdTopoBuilding & { usage_1: string | null; nombre_de_logements: number | null };
 
 const map = await GeoMap.create(element('map'), {
   center: [2.4225, 48.8452],
@@ -20,9 +20,9 @@ const map = await GeoMap.create(element('map'), {
 const buildings = await geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]);
 const layer = map.addExtrusions({
   data: buildings,
-  height: (p) => p.hauteur ?? 6,
-  // The BD TOPO has no roof shapes: hipped or gabled for the houses, a mansard for the middling buildings
-  roof: 'generated',
+  // Up to their ridge under a roof of its height where the BD TOPO gives it, else to their eaves; the BD TOPO has no
+  // roof shapes: hipped or gabled for the houses, a mansard for the middling buildings
+  ...bdtopoRoofs(),
   color: '#d9d6cc',
   ramp: [
     [0, '#fde0c5'],

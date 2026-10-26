@@ -1,17 +1,25 @@
 /**
- * Buildings in React: the IGN's BD TOPO buildings (Géoplateforme WFS), over PLAN.IGN, raised to their height and
- * colored by it through a ramp, with depth; the building under the cursor described. A tilted view, the relief off.
+ * Buildings in React: the IGN's BD TOPO buildings (Géoplateforme WFS), over PLAN.IGN, raised to their height under
+ * their roofs (`bdtopoRoofs`) and colored by it through a ramp, with depth; the building under the cursor described. A tilted view, the relief off.
  */
-import { type ExtrusionLayer, type FeatureCollection, geoplateformeWfs, type Ramp } from 'isard';
+import {
+  type BdTopoBuilding,
+  bdtopoRoofs,
+  type ExtrusionLayer,
+  type FeatureCollection,
+  geoplateformeWfs,
+  type Ramp,
+} from 'isard';
 import { IsardMap, Layer } from 'isard/react';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
-type Building = { hauteur: number | null; usage_1: string | null; nombre_de_logements: number | null };
+type Building = BdTopoBuilding & { usage_1: string | null; nombre_de_logements: number | null };
 
-// Outside the component: the same function and ramp at each render, the layer not updated for them
-const height = (p: Building) => p.hauteur ?? 6;
+// Outside the component: the same functions and ramp at each render, the layer not updated for them. Up to their
+// ridge under a roof of its height where the BD TOPO gives it, else to their eaves under a roof from their outline
+const ROOFS = bdtopoRoofs();
 const RAMP: Ramp = [
   [0, '#fde0c5'],
   [12, '#f59e72'],
@@ -58,7 +66,7 @@ const App = () => {
           <Layer
             type="extrusions"
             data={buildings}
-            height={height}
+            {...ROOFS}
             color="#d9d6cc"
             ramp={RAMP}
             values={heights}

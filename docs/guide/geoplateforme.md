@@ -22,7 +22,9 @@ map.addTiles3d(batiments3d()); // the Bâtiments 3D, in altitudes: raised by the
 | `'ign-ortho-3d'` | the orthophotos over the IGN relief, pitched |
 
 The options given win over the preset's (`IGN_PRESETS` to spread or read them). `bdtopoBuildings(box, { defaultHeight,
-color })` gives the options of an extrusion layer, from the WFS (each building at its `hauteur`);
+color })` gives the options of an extrusion layer, from the WFS: each building up to its ridge under a roof from its
+eaves to its ridge where the BD TOPO gives their altitudes (most of the towns; not Paris yet), else at its `hauteur`
+(its eaves) under a roof generated within (`bdtopoRoofs()`: the same for data of your own);
 `batiments3d(options)` those of the IGN's Bâtiments 3D (`geoid: true`: their heights are altitudes). Their server
 sends no CORS headers yet: a page of another origin loads them through a proxy (`batiments3d({ url })`).
 
@@ -82,9 +84,8 @@ See [Projections](./projections#the-geoplateforme-in-lambert-93).
 ## Features: BD TOPO, ADMIN EXPRESS…
 
 ```ts
-type Building = { hauteur: number | null };
-const buildings = await geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]);
-map.addExtrusions({ data: buildings, height: (p) => p.hauteur ?? 6 });
+const buildings = await geoplateformeWfs<BdTopoBuilding>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]);
+map.addExtrusions({ data: buildings, ...bdtopoRoofs() }); // their eaves, their ridge and their roof between
 ```
 
 `geoplateformeWfs` fetches the features of a WFS type in a box (west, south, east, north) as GeoJSON in longitudes and
