@@ -165,6 +165,16 @@ struct Field {
 }
 
 impl Field {
+    /// Its north-west and south-east corners in Mercator, its latitudes within Web Mercator's
+    fn mercator_bounds(&self) -> (DVec2, DVec2) {
+        let [west, south, east, north] = self.bounds;
+
+        (
+            camera::mercator(west, north.min(camera::MAX_LAT)),
+            camera::mercator(east, south.max(-camera::MAX_LAT)),
+        )
+    }
+
     /// The field of `width` × `height` points over `bounds`, or None if the arrays do not hold them
     fn new(width: usize, height: usize, mut u: Vec<f32>, mut v: Vec<f32>, bounds: &[f64]) -> Option<Self> {
         let [west, south, east, north] = *bounds else {
@@ -410,11 +420,7 @@ impl FlowLayer {
         self.filled = 0;
         self.moving.fill(0);
 
-        let [west, south, east, north] = self.field.bounds;
-        let (a, b) = (
-            camera::mercator(west, north.min(85.06)),
-            camera::mercator(east, south.max(-85.06)),
-        );
+        let (a, b) = self.field.mercator_bounds();
 
         self.origin = if self.field.wraps || self.field.width == 0 {
             DVec2::splat(0.5)
@@ -639,14 +645,9 @@ impl Layer for FlowLayer {
         let gl = frame.gl;
 
         if let Some((source, _)) = frame.relief {
-            let [west, south, east, north] = self.field.bounds;
+            let (north_west, south_east) = self.field.mercator_bounds();
 
-            self.drape.update(
-                gl,
-                camera::mercator(west, north.min(85.06)),
-                camera::mercator(east, south.max(-85.06)),
-                source,
-            );
+            self.drape.update(gl, north_west, south_east, source);
         }
 
         // Tested against the depth drawn (the relief, and the buildings in front of the particles of a street)

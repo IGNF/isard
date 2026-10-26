@@ -18,7 +18,7 @@
 //! JavaScript API in `bindings`.
 
 use crate::layer::{Frame, Layer};
-use crate::render::drape::Drape;
+use crate::render::drape::{DRAPE_MARGIN, Drape};
 use crate::render::extrusions::{self, BlockProgram};
 use crate::render::features::circles::{self};
 use crate::render::features::fills::{self};
@@ -547,7 +547,7 @@ impl VectorLayer {
             if let Some((source, _)) = relief
                 && (lines || blocks)
             {
-                let pad = DVec2::splat(1e-6);
+                let pad = DVec2::splat(DRAPE_MARGIN);
                 let max = tile.grid.min + DVec2::splat(tile.grid.size);
 
                 tile.drape.update(frame.gl, tile.grid.min - pad, max + pad, source);

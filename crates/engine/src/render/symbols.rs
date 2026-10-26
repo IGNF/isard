@@ -25,7 +25,7 @@ mod placement;
 mod shaders;
 
 use crate::layer::{Frame, Layer};
-use crate::render::drape::Drape;
+use crate::render::drape::{DRAPE_MARGIN, Drape};
 use crate::render::features::stops;
 use crate::render::gl::{self, DepthState, Objects, TABLE_WIDTH as WIDTH, Table, bytes, unit};
 use crate::render::overlay::Overlay;
@@ -519,7 +519,7 @@ impl Layer for SymbolLayer {
             return false;
         }
         if let Some((source, _)) = relief {
-            let pad = DVec2::splat(1e-6);
+            let pad = DVec2::splat(DRAPE_MARGIN);
 
             self.drape.update(gl, self.min - pad, self.max + pad, source);
         }

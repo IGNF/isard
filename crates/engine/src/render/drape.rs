@@ -9,6 +9,10 @@ use geo::view::page::table;
 use glam::DVec2;
 use glow::HasContext;
 
+/// A margin (Mercator) around the extent of a drape table (`Drape::update`): what lies on the very edge of a layer's
+/// extent (a circle's center, a label's anchor, a building's corner) still falls in a cell of the table
+pub const DRAPE_MARGIN: f64 = 1e-6;
+
 /// GLSL: `altitude(merc)` in metres (0 off the table or before any tile), times `u_relief`
 pub const ALTITUDE: &str = r"
 uniform highp usampler2D u_page;

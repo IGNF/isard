@@ -14,7 +14,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::{self, Drape, DrapeUniforms};
+use crate::render::drape::{self, DRAPE_MARGIN, Drape, DrapeUniforms};
 use crate::render::features::{FeatureUniforms, Features, LayerStyle, Layout, fills};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes, unit};
 use crate::render::network::NetworkLayer;
@@ -711,7 +711,7 @@ impl Layer for ExtrusionLayer {
         for batch in self.batches.values_mut() {
             batch.features.layer = self.layer;
             if let Some((source, _)) = frame.relief {
-                let pad = DVec2::splat(1e-6);
+                let pad = DVec2::splat(DRAPE_MARGIN);
 
                 batch.drape.update(frame.gl, batch.min - pad, batch.max + pad, source);
             }

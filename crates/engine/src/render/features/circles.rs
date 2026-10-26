@@ -9,7 +9,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::Drape;
+use crate::render::drape::{DRAPE_MARGIN, Drape};
 use crate::render::features::{FeatureUniforms, Features, Layout};
 use crate::render::gl::{self, DepthState, Objects, bytes};
 use crate::render::overlay::{self, Overlay};
@@ -275,8 +275,7 @@ impl CircleLayer {
 
     fn update_drape(&mut self, frame: &Frame) {
         if let Some((source, _)) = frame.relief {
-            // A little margin around the points: the page table covers at least a cell
-            let pad = DVec2::splat(1e-6);
+            let pad = DVec2::splat(DRAPE_MARGIN);
 
             self.drape.update(frame.gl, self.min - pad, self.max + pad, source);
         }
