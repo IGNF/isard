@@ -1020,20 +1020,20 @@ impl Layer for VectorLayer {
                 Kind::Fill => {
                     self.draw_fills(frame, s, sublayer);
                     // Its outlines (`fill-outline-color`), as lines of the sublayer
-                    let depth = DepthState::over_ground(gl, frame.relief.is_some());
+                    let depth = DepthState::occluded(gl);
 
                     self.draw_lines(frame, s, sublayer, None, None);
                     drop(depth);
                 }
                 Kind::Line => {
-                    let depth = DepthState::over_ground(gl, frame.relief.is_some());
+                    let depth = DepthState::occluded(gl);
 
                     self.draw_lines(frame, s, sublayer, None, None);
                     drop(depth);
                 }
                 Kind::Extrusion => self.draw_raised(frame, s, &sublayer.style),
                 Kind::Circle => {
-                    let depth = DepthState::over_ground(gl, frame.relief.is_some());
+                    let depth = DepthState::occluded(gl);
 
                     self.draw_circles(frame, s, sublayer, None);
                     drop(depth);
@@ -1102,7 +1102,7 @@ impl Layer for VectorLayer {
             match sublayer.kind {
                 Kind::Fill | Kind::Line => {
                     // Hidden by the hills as on screen (the picking pass drew the ground's depth)
-                    let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+                    let _depth = DepthState::occluded(frame.gl);
 
                     self.draw_lines(frame, s, sublayer, Some(layer), None);
                 }
@@ -1113,7 +1113,7 @@ impl Layer for VectorLayer {
                     self.draw_blocks(frame, s, &sublayer.style, Some(layer));
                 }
                 Kind::Circle => {
-                    let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+                    let _depth = DepthState::occluded(frame.gl);
 
                     self.draw_circles(frame, s, sublayer, Some(layer));
                 }

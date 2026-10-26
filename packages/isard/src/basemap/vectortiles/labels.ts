@@ -120,6 +120,9 @@ const raisesBuildings = (layer: Layer): boolean =>
 export interface LabelsOptions {
   layers?: (layer: StyleLayer) => boolean;
   maxTiles?: number;
+  /** Hidden by the solids before them (the buildings, the trees, the models) and lifted onto the roofs (default: when
+   * these tiles raise buildings; `true` for buildings raised by others, a `<VectorGeometry>` of the same style) */
+  occluded?: boolean;
 }
 
 export const labels = (context: VectorTilesContext, options: LabelsOptions = {}): SymbolLayer<LabelCandidate> => {
@@ -191,7 +194,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     // Its vectors' style layers known first
     await Promise.all(others.map((l) => (l instanceof VectorLayer ? l.styled : undefined)));
 
-    const raised = others.some(raisesBuildings);
+    const raised = options.occluded ?? others.some(raisesBuildings);
 
     if (raised !== occluded) {
       occluded = raised;

@@ -58,3 +58,37 @@ map.setFirstPerson(undefined);
 `setCamera` turns the camera around a point again.
 
 <LiveExample slug="panoramas" height="520px" />
+
+## Panoramax
+
+[Panoramax](https://panoramax.fr) is the open street-level imagery of the IGN and OpenStreetMap France: photos from
+cars, bikes and walkers, flat or 360°, under open licences. Its sequences and photos are vector tiles with their own
+MapLibre style, drawn as any style over the 3D map; a photo's data comes from its STAC API, and the photo stands
+where it was taken, facing its way:
+
+```ts
+import { panoramaxPhoto, panoramaxPicture, panoramaxStyle } from 'isard';
+
+const photos = map.vectorTiles({ style: panoramaxStyle() }).vectors(); // its sequences and a dot at each photo
+map.on('click', async ({ point }) => {
+  const feature = map.pickFeature(point, { layers: [photos], radius: 4 })?.feature;
+  // A photo's dot (the sequences have ids of their own)
+  const id = feature && 'layer' in feature && feature.layer === 'geovisio_pictures' ? feature.properties?.id : undefined;
+
+  if (typeof id !== 'string') return;
+
+  const picture = await panoramaxPicture(id); // where, when, its heading, its images, its producer and licence
+  await map.addPhoto(panoramaxPhoto(picture));
+});
+```
+
+`addPhoto` takes any photo (`url` or `data`: a JPEG or a PNG) with where it was taken (`lonLat`, `height` of its
+camera above the ground, 2 m by default) and the way it looked (`heading`). A flat photo stands on a frame `distance`
+ahead (15 m by default) across its field of view (`fov`); a 360° photo (`projection: 'equirectangular'`, its middle at
+`heading`) on a band round its camera, `span` degrees wide (120 by default). Each pixel lies where the camera saw it:
+from its place (`setFirstPerson` at its `lonLat` and `heading`), the photo lies over the buildings it shows, and
+`setSwipe` with its layer shows the photo on one side and the 3D map on the other. `panoramaxPicture` gives the
+photos before and after it in its sequence (`previous`, `next`). Panoramax's API answers any page; another instance
+than the IGN's is given as `api` (`panoramaxStyle(api)`, `panoramaxPicture(id, api)`).
+
+<LiveExample slug="panoramax" height="520px" />

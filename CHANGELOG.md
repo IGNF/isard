@@ -7,6 +7,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Panoramax, the open street-level photos of the IGN and OpenStreetMap France: `panoramaxStyle()` gives its MapLibre
+  style (its sequences and a dot at each photo, drawn as any style by `vectorTiles().vectors()`), `panoramaxPicture(id)`
+  a photo's data from its STAC API (where and when, its heading, its field of view, its images, its producer and
+  licence, the photos before and after it), `panoramaxPhoto` the photo for `addPhoto`. `map.addPhoto` stands any photo
+  where it was taken, facing its way (a glTF of the photo made by the page: flat on a frame across its field of view, a
+  360° one on a band round its camera, each pixel where the camera saw it); from its place (`setFirstPerson`) it lies
+  over the buildings it shows. The Panoramax example (TypeScript and React): a dot clicked, its photo in 3D, the photos
+  before and after it, the eye in its place with the photo left of the cursor and the 3D map right of it.
+- `labels({ occluded: true })`: the labels hidden by buildings another `vectorTiles()` raises (a `<VectorGeometry>` of
+  the same style, as in the React examples).
 - Street lamps: `tiles.lamps()` places them along the style's streets (30 m apart, every other one on the other side,
   as far from the middle as the street's class says), their heads lit at night; `ModelLayer.setGlow(from, color)`
   lights any model from a height up at night (an additive pass of the model layer). The 3D vector examples show them.
@@ -85,6 +95,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Lines and circles (of `vectors()`, `addLines`, `addCircles`) drawn after buildings, trees or models are hidden
+  behind them on a flat map too, as Mapbox GL's buildings hide its lines and circles (in relief they already were by
+  the hills); a second style over a 3D city (Panoramax's) no longer shows through its buildings.
 - The sun's light takes the color of its altitude (nearly white high up, golden under 15°, orange at the horizon) and
   the shadows the sky's bluer light, as dark as their opacity; the shadows soften far from the camera (their samples
   spreading up to three times as wide).
@@ -101,6 +114,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   they light, so a wall just behind another (the parts of a monument inside one another) caught light in streaks that
   came and went. The blocks' lights are now drawn only on the surfaces drawn (`invariant gl_Position`, depth `EQUAL`):
   at the Opéra Garnier, a third of the pixels changing as the view moves by a quarter pixel.
+- A paint property set as a `vectors()` style loads (`setPaintProperty` right after `vectors()`, or `paint` of a
+  `<VectorGeometry>`) was lost: the tiles cut under the former style before it came were never restyled.
 - Paris by night flickered as the view moved: the parts of a landmark's building (the Opéra Garnier's stage tower,
   the Louvre's wings) were not landmarks unless they held its point of interest, and their dark walls with lit windows
   fought the floodlit walls along them; a building inside a landmark's, or holding its middle, is now one too (a

@@ -128,15 +128,28 @@ impl<'a> DepthState<'a> {
     /// Drawn over the ground: in relief, tested against the ground's depth (`LEQUAL`, the hills hide what lies behind
     /// them) and not written; flat, no test
     pub fn over_ground(gl: &'a glow::Context, relief: bool) -> Self {
+        if relief {
+            return Self::occluded(gl);
+        }
         // SAFETY: state changes on a live context, set back by `drop`
         unsafe {
             gl.disable(glow::CULL_FACE);
+        }
 
-            if relief {
-                gl.enable(glow::DEPTH_TEST);
-                gl.depth_func(glow::LEQUAL);
-                gl.depth_mask(false);
-            }
+        Self(gl)
+    }
+
+    /// Drawn on the ground behind what stands before it: tested against the depth drawn (`LEQUAL`) and not written. In
+    /// relief, the ground's and the solids' (the hills and the buildings hide what lies behind them); flat, the ground
+    /// writes none: the solids' drawn before (the buildings, the trees, the models), as Mapbox GL's buildings hide its
+    /// lines and circles
+    pub fn occluded(gl: &'a glow::Context) -> Self {
+        // SAFETY: state changes on a live context, set back by `drop`
+        unsafe {
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::DEPTH_TEST);
+            gl.depth_func(glow::LEQUAL);
+            gl.depth_mask(false);
         }
 
         Self(gl)

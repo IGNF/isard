@@ -43,6 +43,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [Panoramas](panoramas/main.ts) | street-level images of Paris projected onto the buildings, a walk from one to the next |
+| [Panoramax](panoramax/main.ts) | the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken |
 | [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
 

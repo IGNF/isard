@@ -208,6 +208,9 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     if (context.destroyed()) return;
 
     const generation = ++state.update;
+    // The style the tiles are cut under: that of the renderer awaited, a restyle meanwhile (a paint property set as the
+    // style loads) asking their styles again once they are there
+    const style = state.style;
     const { key, maxzoom, layers: list } = await state.renderer;
 
     await sprites;
@@ -220,8 +223,6 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       const k = tileKey(...t);
 
       if (requests.has(k)) return [];
-
-      const style = state.style;
 
       return [
         requests.ask(

@@ -332,7 +332,7 @@ impl Layer for CircleLayer {
         }
         self.update_drape(frame);
 
-        let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+        let _depth = DepthState::occluded(frame.gl);
 
         self.render(frame, ranges, None);
         self.visible = visible;
@@ -357,7 +357,7 @@ impl Layer for CircleLayer {
 
         // The page table is the last frame's; hidden by the hills as on screen (the picking pass drew the ground's
         // depth)
-        let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+        let _depth = DepthState::occluded(frame.gl);
 
         self.render(frame, &ranges, Some(layer));
     }

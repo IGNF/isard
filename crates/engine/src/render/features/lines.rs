@@ -479,7 +479,7 @@ impl Layer for LineLayer {
         // Translucent: each pixel blended once (the joins overlap)
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         let translucent = self.features.translucent();
-        let depth = DepthState::over_ground(gl, frame.relief.is_some());
+        let depth = DepthState::occluded(gl);
 
         // SAFETY: state changes on the live context, set back below
         unsafe {
@@ -512,7 +512,7 @@ impl Layer for LineLayer {
         let look = overlay::look(self.origin, frame.view, frame.relief, 0.0);
         let ranges = overlay::pick_ranges(&self.visible, &self.grid, &self.start, frame.view, look);
         // Hidden by the hills as on screen (the picking pass drew the ground's depth)
-        let _depth = DepthState::over_ground(frame.gl, frame.relief.is_some());
+        let _depth = DepthState::occluded(frame.gl);
 
         self.render(frame, &ranges, Some(layer));
     }
