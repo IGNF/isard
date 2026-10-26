@@ -3,7 +3,7 @@
 import type { TileFeature, TileLayer } from '../../basemap/mvt.ts';
 import { type Context, color, context, filter, isFeatureDependent } from '../../basemap/vectorstyle.ts';
 import type { Priority } from '../basemap.worker.ts';
-import { aborted, image, paint, type Renderer, shown, source, spriteIcon, tile, value } from './tiles.ts';
+import { aborted, image, paint, type Renderer, shown, source, spriteIcon, tile, tileUrl, value } from './tiles.ts';
 
 const LINE_CAPS: ReadonlySet<unknown> = new Set<CanvasLineCap>(['butt', 'round', 'square']);
 const LINE_JOINS: ReadonlySet<unknown> = new Set<CanvasLineJoin>(['bevel', 'miter', 'round']);
@@ -149,10 +149,7 @@ const draw = async (
       // The canvas covers the Web Mercator tile (z, x, y): a source tile of 512 px covers it from a level coarser
       const rz = Math.max(0, Math.min(z - (source.tileSize >= 512 ? 1 : 0), source.maxzoom));
       const n = 2 ** (z - rz);
-      const url = source.tiles
-        .replace('{z}', String(rz))
-        .replace('{x}', String(Math.floor(x / n)))
-        .replace('{y}', String(Math.floor(y / n)));
+      const url = tileUrl(source.tiles, rz, Math.floor(x / n), Math.floor(y / n));
       // None there (404, 204): drawn without it; any other failure fails the tile, which the engine asks for again
       // rather than keeping it without this layer
       const picture = await image(url, priority);

@@ -2,16 +2,13 @@
 
 import type { StreetFlows } from '../../grid-module.ts';
 import type { FlowField, FlowLayer, FlowOptions } from '../../layers/flow.ts';
-import { latitude, longitude, mercatorX, mercatorY } from '../../util/geo.ts';
+import { EARTH_METRES, latitude, longitude, mercatorX, mercatorY } from '../../util/geo.ts';
 import type { BasemapWork } from '../../workers/basemap.worker.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
 import { isBuildings, isPolygonLayer } from './style.ts';
 import { STREET_ZOOM } from './tiles.ts';
-
-/** Earth's circumference at the equator (metres): the size of the Mercator square, 1 wide, at latitude 0 */
-const EARTH_CIRCUMFERENCE_METRES = 40_075_016.686;
 
 /** Pause before the first square that failed is asked for again (ms) */
 const RETRY_FIRST_MS = 1000;
@@ -81,7 +78,7 @@ export const streetWind = (context: VectorTilesContext, options: StreetWindOptio
     const camera = map.getCamera();
     const [x, y] = [mercatorX(camera.center[0]), mercatorY(camera.center[1])];
     // Half the square in Mercator, at its latitude
-    const half = size / 2 / (EARTH_CIRCUMFERENCE_METRES * Math.cos((camera.center[1] * Math.PI) / 180));
+    const half = size / 2 / (EARTH_METRES * Math.cos((camera.center[1] * Math.PI) / 180));
     const square = state.square;
 
     // Off street level: no square (its particles gone, asked for again back at street level)

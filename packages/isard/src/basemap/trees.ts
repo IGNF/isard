@@ -4,16 +4,9 @@
  * default, and the share of conifers in a wood from its data.
  */
 
-import { bounds, glbOf } from '../util/gltf.ts';
+import { glb, join, revolve } from './meshes.ts';
 import type { Value } from './mvt.ts';
 import type { StyleLayer } from './vectorstyle.ts';
-
-/** Numbers of a tree in the workers' answer: longitude, latitude, scale, heading, rank, kind (0 broadleaved, 1
- * conifer) */
-export const TREE_NUMBERS = 6;
-
-/** A point or a vector: x, y, z */
-type Vec3 = [number, number, number];
 
 /** Sides of the trunk and of the crown near the view; of the crown far away (a pyramid), of the trunk there */
 const SIDES = 7;
@@ -27,104 +20,13 @@ export interface TreeColors {
   conifer: [number, number, number, number];
 }
 
+/** The models' heights (metres): a tree's height from its data scales them by it */
+export const TREE_METRES = { broadleaved: 10.2, conifer: 11 } as const;
+
 const DEFAULT_COLORS: TreeColors = {
   trunk: [0.2, 0.12, 0.07, 1],
   crown: [0.12, 0.27, 0.08, 1],
   conifer: [0.05, 0.16, 0.08, 1],
-};
-
-/** A solid of revolution around the vertical (glTF +Y up), flat-shaded: rings of (height, radius), a point at the
- * top when its radius is 0; the triangles' positions and normals, one normal per face */
-export const revolve = (
-  rings: [height: number, radius: number][],
-  sides = SIDES,
-): { positions: number[]; normals: number[] } => {
-  const at = (k: number, [h, r]: [number, number]): Vec3 => {
-    const a = (k / sides) * Math.PI * 2;
-
-    return [Math.cos(a) * r, h, Math.sin(a) * r];
-  };
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const face = (a: Vec3, b: Vec3, c: Vec3) => {
-    const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-    const length = Math.hypot(...n);
-
-    // A degenerate face (two points at the apex) is left out
-    if (length === 0) return;
-    positions.push(...a, ...b, ...c);
-    [0, 1, 2].forEach(() => {
-      normals.push(n[0] / length, n[1] / length, n[2] / length);
-    });
-  };
-
-  rings.slice(1).forEach((ring, i) => {
-    const below = rings[i] ?? ring;
-
-    Array.from({ length: sides }, (_, k) => k).forEach((k) => {
-      const [a, b] = [at(k, below), at(k + 1, below)];
-      const [c, d] = [at(k, ring), at(k + 1, ring)];
-
-      // Counter-clockwise seen from outside
-      face(a, c, b);
-      face(b, c, d);
-    });
-  });
-  // The bottom closed: seen from below
-  const base = rings[0];
-
-  if (base && base[1] > 0) {
-    Array.from({ length: sides }, (_, k) => k).forEach((k) => {
-      face([0, base[0], 0], at(k, base), at(k + 1, base));
-    });
-  }
-
-  return { positions, normals };
-};
-
-/** Parts flat-shaded in their colors as a glTF binary: one mesh of a primitive each, its front +Z
- * (`ModelInstance.heading` turns it), standing on its origin */
-export const glb = (
-  parts: { positions: number[]; normals: number[] }[],
-  colors: TreeColors[keyof TreeColors][],
-): Uint8Array<ArrayBuffer> => {
-  // The buffer: each part's positions then normals, 4-byte floats
-  const floats = parts.flatMap((p) => [...p.positions, ...p.normals]);
-  const bin = new Float32Array(floats);
-  const views = parts.flatMap((p, i) => {
-    const before = parts.slice(0, i).reduce((n, q) => n + (q.positions.length + q.normals.length) * 4, 0);
-
-    return [
-      { buffer: 0, byteOffset: before, byteLength: p.positions.length * 4, target: 34962 },
-      { buffer: 0, byteOffset: before + p.positions.length * 4, byteLength: p.normals.length * 4, target: 34962 },
-    ];
-  });
-  const accessors = parts.flatMap((p, i) => [
-    { bufferView: i * 2, componentType: 5126, count: p.positions.length / 3, type: 'VEC3', ...bounds(p.positions) },
-    { bufferView: i * 2 + 1, componentType: 5126, count: p.normals.length / 3, type: 'VEC3' },
-  ]);
-  const gltf = {
-    asset: { version: '2.0', generator: 'isard' },
-    scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
-    meshes: [
-      {
-        primitives: parts.map((_, i) => ({ attributes: { POSITION: i * 2, NORMAL: i * 2 + 1 }, material: i })),
-      },
-    ],
-    materials: colors.map((color) => ({
-      pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: 0, roughnessFactor: 1 },
-      // Translucent (a shelter's glass): blended, seen from both sides
-      ...(color[3] < 1 && { alphaMode: 'BLEND', doubleSided: true }),
-    })),
-    accessors,
-    bufferViews: views,
-    buffers: [{ byteLength: bin.byteLength }],
-  };
-  return glbOf(gltf, new Uint8Array(bin.buffer));
 };
 
 /**
@@ -146,7 +48,7 @@ export const treeModel = (colors: Partial<TreeColors> = {}, far = false): Uint8A
       [
         [2.4, 0.8],
         [5.6, 2.9],
-        [10.2, 0],
+        [TREE_METRES.broadleaved, 0],
       ],
       FAR_SIDES,
     );
@@ -155,18 +57,24 @@ export const treeModel = (colors: Partial<TreeColors> = {}, far = false): Uint8A
   }
 
   const parts = [
-    revolve([
-      [0, 0.28],
-      [3.2, 0.2],
-    ]),
-    revolve([
-      [2.4, 0.6],
-      [3.6, 2.4],
-      [5.6, 2.9],
-      [7.8, 2.3],
-      [9.4, 1.1],
-      [10.2, 0],
-    ]),
+    revolve(
+      [
+        [0, 0.28],
+        [3.2, 0.2],
+      ],
+      SIDES,
+    ),
+    revolve(
+      [
+        [2.4, 0.6],
+        [3.6, 2.4],
+        [5.6, 2.9],
+        [7.8, 2.3],
+        [9.4, 1.1],
+        [TREE_METRES.broadleaved, 0],
+      ],
+      SIDES,
+    ),
   ];
 
   return glb(parts, [trunk, crown]);
@@ -174,10 +82,13 @@ export const treeModel = (colors: Partial<TreeColors> = {}, far = false): Uint8A
 
 /** A cone of the conifers' crown: from `base` metres up, `radius` wide, to its point at `top` */
 const cone = (base: number, radius: number, top: number) =>
-  revolve([
-    [base, radius],
-    [top, 0],
-  ]);
+  revolve(
+    [
+      [base, radius],
+      [top, 0],
+    ],
+    SIDES,
+  );
 
 /**
  * A conifer as a glTF binary, about 11 metres high: a trunk and three cones one over the other in `colors`; `far`: one
@@ -197,22 +108,22 @@ export const coniferModel = (colors: Partial<TreeColors> = {}, far = false): Uin
     const top = revolve(
       [
         [1.4, 2.3],
-        [11, 0],
+        [TREE_METRES.conifer, 0],
       ],
       FAR_SIDES,
     );
 
     return glb([stem, top], [trunk, conifer]);
   }
-  const tiers = [cone(1.4, 2.4, 5.4), cone(3.6, 1.9, 8), cone(6, 1.3, 11)];
-  const crown = {
-    positions: tiers.flatMap((t) => t.positions),
-    normals: tiers.flatMap((t) => t.normals),
-  };
-  const stem = revolve([
-    [0, 0.24],
-    [2, 0.18],
-  ]);
+  const tiers = [cone(1.4, 2.4, 5.4), cone(3.6, 1.9, 8), cone(6, 1.3, TREE_METRES.conifer)];
+  const crown = join(...tiers);
+  const stem = revolve(
+    [
+      [0, 0.24],
+      [2, 0.18],
+    ],
+    SIDES,
+  );
 
   return glb([stem, crown], [trunk, conifer]);
 };

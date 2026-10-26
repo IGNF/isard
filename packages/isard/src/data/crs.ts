@@ -10,6 +10,7 @@
  * `proj4('EPSG:27572')`, directly or by name through `registerCrs`.
  */
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../layers/features.ts';
+import { RAD } from '../util/geo.ts';
 import { isRecord } from '../util/guards.ts';
 
 /** A CRS: longitudes and latitudes (degrees) to its coordinates (x east, y north), and back. A converter of proj4
@@ -26,8 +27,6 @@ export type CrsLike = string | Crs;
 type Ellipsoid = [a: number, f: number];
 const GRS80: Ellipsoid = [6378137, 1 / 298.257222101];
 const WGS84: Ellipsoid = [6378137, 1 / 298.257223563];
-
-const RAD = Math.PI / 180;
 
 /** Isometric latitude of a latitude (radians) on an ellipsoid of eccentricity `e` */
 const isometric = (phi: number, e: number) => Math.atanh(Math.sin(phi)) - e * Math.atanh(e * Math.sin(phi));

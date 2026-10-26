@@ -12,10 +12,11 @@ import {
   usesZoom,
   vectorKind,
 } from '../../basemap/vectorstyle.ts';
-import { GENERATED_ROOF, metresAt, roofNumber } from '../../util/roofs.ts';
+import { metresAt, type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../util/roofs.ts';
+import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
 import type { Priority, TileMesh, TilePolygons, TileStyles, TileVectors } from '../basemap.worker.ts';
-import { aborted, type Renderer, tile, value } from './tiles.ts';
+import { aborted, type Renderer, tile, tileUrl, value } from './tiles.ts';
 import { inRings } from './trees.ts';
 
 /**
@@ -24,7 +25,7 @@ import { inRings } from './trees.ts';
  * vector tile specification)
  */
 export const polygons = async (r: Renderer, z: number, x: number, y: number, id: number, priority?: Priority) => {
-  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
   const out = {
     points: [] as number[],
@@ -84,15 +85,6 @@ export const polygons = async (r: Renderer, z: number, x: number, y: number, id:
     properties,
   } satisfies TilePolygons;
 };
-
-/** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12, its
- * zoom range at 24 (a line's blur at 26, a building's landmark flag there: `LANDMARK_FLOAT`); a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel
- * ratio), a line's or a building's at 4 and 27, as the page resolves them from their index at 28 or 29 (floats the
- * engine does not keep) */
-const STYLE_FLOATS = 32;
-
-/** Where a building's style says it is a landmark (1: drawn as a monument, no office windows, floodlit at night) */
-const LANDMARK_FLOAT = 26;
 
 /** OpenMapTiles' classes of points of interest whose building is a landmark */
 const LANDMARKS = new Set(['theatre', 'museum', 'place_of_worship', 'castle', 'monument', 'attraction', 'town_hall']);
@@ -178,19 +170,11 @@ const DRAWS: Record<NonNullable<ReturnType<typeof vectorKind>>, (type: number) =
   extrusion: (type) => type === 3,
 };
 
-/** How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where
- * they have none, or all flat */
-export type RoofMode = 'data' | 'generated' | 'flat';
-
-/** A building's roof for the engine: its shape's number (0 flat) and height (metres; not a number: as its slopes make
- * it), from its properties (`roof:shape` or `roof_shape`, `roof:height` or `roof_height`) and the `mode` */
+/** A building's roof for the engine: its shape's number (`roofShapeOf`; 0 none) and height (`roofHeightOf`) */
 export const roofOf = (properties: Record<string, Value>, mode: RoofMode): [number, number] => {
-  const name = properties['roof:shape'] ?? properties.roof_shape;
-  const given = typeof name === 'string' && name !== 'generated' ? roofNumber(name) : undefined;
-  const height = Number(properties['roof:height'] ?? properties.roof_height ?? Number.NaN);
-  const fallback = mode === 'generated' ? GENERATED_ROOF : 0;
+  const shape = roofShapeOf(properties, mode);
 
-  return [mode === 'flat' ? 0 : (given ?? fallback), height];
+  return [shape === undefined ? 0 : (roofNumber(shape) ?? 0), roofHeightOf(properties)];
 };
 
 /** The last zoom a tile of the deepest level is drawn at (stretched past it) */
@@ -414,7 +398,7 @@ export const vectors = async (
   const d = Math.max(0, z - r.maxzoom);
   const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
   const [ox, oy] = [x - vx * 2 ** d, y - vy * 2 ** d];
-  const url = r.tiles.replace('{z}', String(vz)).replace('{x}', String(vx)).replace('{y}', String(vy));
+  const url = tileUrl(r.tiles, vz, vx, vy);
   const layers = await tile(url, priority);
 
   if (aborted.has(id)) return undefined;
@@ -485,24 +469,24 @@ export const vectors = async (
 
       return [r, g, b, a * (ownOpacity ? Number(at(opacityKey, 1, zoom)) : 1)];
     };
-    const out = new Array<number>(STYLE_FLOATS).fill(0);
+    const out = new Array<number>(FLOATS).fill(0);
 
     // The color at the first and at the last zoom of the range the tile is drawn over (at the second for a tile of the
     // source's deepest level, styled over six levels past it: the engine mixes the two up to that zoom, see
     // `u_zoom_colors`): a color interpolated by zoom changes smoothly across tiles of other levels
     const colorEnd = zooms[3] - zooms[0] > 1.5 ? zooms[1] : zooms[3];
 
-    out.splice(0, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
-    out.splice(24, 2, ...shown);
+    out.splice(STYLE.color, 8, ...paintAt(zooms[0]), ...paintAt(colorEnd));
+    out.splice(STYLE.range, 2, ...shown);
     if (!outline && ['fill', 'background', 'line', 'fill-extrusion'].includes(layer.type)) {
-      // Its pattern in the middle of the tile's zooms: its name's index past one, at 28 for a fill, 29 for a line or a
-      // building (the page puts its place in the icon atlas)
+      // Its pattern in the middle of the tile's zooms: its name's index past one (the page puts its place in the icon
+      // atlas)
       const name = at(`${layer.type}-pattern`, '', (zooms[0] + colorEnd) / 2);
 
       if (typeof name === 'string' && name) {
         const known = patterns.indexOf(name);
 
-        out[layer.type === 'fill' || layer.type === 'background' ? 28 : 29] =
+        out[layer.type === 'fill' || layer.type === 'background' ? STYLE.fillPattern : STYLE.linePattern] =
           (known >= 0 ? known : patterns.push(name) - 1) + 1;
       }
     }
@@ -512,44 +496,44 @@ export const vectors = async (
       const middle = (zooms[0] + colorEnd) / 2;
       const [r, g, b, a] = color(at('circle-stroke-color', '#000', middle)) ?? [0, 0, 0, 1];
 
-      out.splice(0, 8, ...paintAt(middle), r, g, b, a * Number(at('circle-stroke-opacity', 1, middle)));
+      out.splice(STYLE.color, 8, ...paintAt(middle), r, g, b, a * Number(at('circle-stroke-opacity', 1, middle)));
     }
     zooms.forEach((zoom, k) => {
-      out[8 + k] = zoom;
+      out[STYLE.size + k] = zoom;
       // A fill's outline: one pixel wide, as MapLibre draws it
       if (outline) {
-        out[12 + k] = 1;
+        out[STYLE.size + 4 + k] = 1;
 
         return;
       }
       // A circle: its radius and stroke width
       if (layer.type === 'circle') {
-        out[12 + k] = Math.max(0, Number(at('circle-radius', 5, zoom)) || 0);
-        out[16 + k] = zoom;
-        out[20 + k] = Math.max(0, Number(at('circle-stroke-width', 0, zoom)) || 0);
+        out[STYLE.size + 4 + k] = Math.max(0, Number(at('circle-radius', 5, zoom)) || 0);
+        out[STYLE.size2 + k] = zoom;
+        out[STYLE.size2 + 4 + k] = Math.max(0, Number(at('circle-stroke-width', 0, zoom)) || 0);
 
         return;
       }
       // A building: its height and base height (metres) at the same zooms
       if (layer.type === 'fill-extrusion') {
-        out[12 + k] = Math.max(0, Number(at('fill-extrusion-height', 0, zoom)) || 0);
-        out[16 + k] = zoom;
-        out[20 + k] = Math.max(0, Number(at('fill-extrusion-base', 0, zoom)) || 0);
+        out[STYLE.size + 4 + k] = Math.max(0, Number(at('fill-extrusion-height', 0, zoom)) || 0);
+        out[STYLE.size2 + k] = zoom;
+        out[STYLE.size2 + 4 + k] = Math.max(0, Number(at('fill-extrusion-base', 0, zoom)) || 0);
 
         return;
       }
       if (layer.type !== 'line') return;
 
-      // Its blur in the middle of the tile's zooms (CSS pixels), the zoom range's third number
-      if (k === 0) out[26] = Math.max(0, Number(at('line-blur', 0, (zooms[0] + colorEnd) / 2)) || 0);
+      // Its blur in the middle of the tile's zooms (CSS pixels)
+      if (k === 0) out[STYLE.blur] = Math.max(0, Number(at('line-blur', 0, (zooms[0] + colorEnd) / 2)) || 0);
 
       const width = Number(at('line-width', 1, zoom));
       const gap = Number(at('line-gap-width', 0, zoom));
 
-      out[12 + k] = Math.max(0, gap > 0 ? gap + 2 * width : width);
+      out[STYLE.size + 4 + k] = Math.max(0, gap > 0 ? gap + 2 * width : width);
       // Its offset to the right of the line (CSS pixels), the second size
-      out[16 + k] = zoom;
-      out[20 + k] = Number(at('line-offset', 0, zoom)) || 0;
+      out[STYLE.size2 + k] = zoom;
+      out[STYLE.size2 + 4 + k] = Number(at('line-offset', 0, zoom)) || 0;
     });
     styles.push(...out);
     properties.push(props);
@@ -627,8 +611,7 @@ export const vectors = async (
       const o = outlined ? styled(s, layer, ctx, feature.properties, shown, true) : -1;
 
       // A landmark's building or one of its parts (in the source tile's units, as the points)
-      if (kind === 'extrusion' && landmarksIn(data.features).has(feature))
-        styles[f * STYLE_FLOATS + LANDMARK_FLOAT] = 1;
+      if (kind === 'extrusion' && landmarksIn(data.features).has(feature)) styles[f * FLOATS + STYLE.landmark] = 1;
 
       if (stylesOnly) return;
       if (kind === 'circle') {
@@ -678,8 +661,8 @@ export const vectors = async (
           fills.roofs.push(roof);
           fills.roofHeights.push(roofHeight);
           fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
-          // A building with a roof the tile cuts: its whole outline
-          if (roof !== 0 && ring.some((v) => v < 0 || v > data.extent)) {
+          // A building with a sloped roof the tile cuts: its whole outline (a flat one's as the tile cuts it)
+          if (roof > 1 && ring.some((v) => v < 0 || v > data.extent)) {
             for (let i = 0; i + 1 < ring.length; i += 2)
               fills.roofOutlines.push(...mercator(ring[i] ?? 0, ring[i + 1] ?? 0, data.extent));
           }

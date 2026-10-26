@@ -4,17 +4,15 @@
  * benches along the pedestrian streets and the paths of the parks and gardens. The same each time the tile is cut
  */
 
+import { FURNITURE } from '../../basemap/furniture.ts';
 import type { TileFeature } from '../../basemap/mvt.ts';
-import { latitude } from '../../util/geo.ts';
+import { tileMetres } from '../../util/geo.ts';
 import type { Priority } from '../basemap.worker.ts';
-import { lineAnchors } from './labels.ts';
-import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
+import { besideLine, lineAnchors } from './labels.ts';
+import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
 import { inRings, thinned, treeHash } from './trees.ts';
 
-/** The kinds of furniture, in the order of their numbers (`TREE_NUMBERS`' kind) */
-export const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'] as const;
-
-export type FurnitureKind = (typeof FURNITURE)[number];
+type FurnitureKind = (typeof FURNITURE)[number];
 
 /** The kind of a point of interest by its OpenMapTiles subclass */
 const OF_SUBCLASS: Readonly<Record<string, FurnitureKind>> = {
@@ -25,7 +23,7 @@ const OF_SUBCLASS: Readonly<Record<string, FurnitureKind>> = {
   bicycle_parking: 'rack',
 };
 
-/** The streets a piece of furniture faces: OpenMapTiles' classes of roads and pedestrian streets */
+/** The streets a piece of furniture faces: OpenMapTiles' classes of roads */
 const STREETS = new Set(['primary', 'secondary', 'tertiary', 'minor', 'service', 'trunk']);
 
 /** Metres a piece of furniture looks for its street within */
@@ -35,13 +33,13 @@ const FACING_METRES = 25;
  * from their middle */
 const BENCHES = { street: [24, 3.2], path: [18, 1.3] } as const;
 
-/** The points of a tile's layer as x, y and its features */
+/** The point features of a tile's layer */
 const pointsOf = (features: readonly TileFeature[]) => features.filter((f) => f.type === 1);
 
 /**
  * The street furniture of a tile: longitude, latitude, scale, heading (degrees, facing its street or path), rank (in
- * [0, 1): the page keeps the lowest far from the view) and kind (`FURNITURE`' index) of each, as the trees' numbers
- * (`TREE_NUMBERS`); past `maxObjects`, thinned evenly
+ * [0, 1): the page keeps the lowest far from the view) and kind (`FURNITURE`' index) of each, as things placed
+ * (`PLACED_NUMBERS`); past `maxObjects`, thinned evenly
  */
 export const furniture = async (
   r: Renderer,
@@ -52,7 +50,7 @@ export const furniture = async (
   maxObjects: number,
   priority?: Priority,
 ) => {
-  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 
   if (!layers || aborted.has(id)) return undefined;
@@ -61,7 +59,7 @@ export const furniture = async (
   const roads = layers.get('transportation');
   const extent = roads?.extent ?? poi?.extent ?? 4096;
   // Tile units a metre at the tile's middle
-  const units = extent / ((40075016.686 * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z);
+  const units = extent / tileMetres(z, y);
   const streets = (roads?.features ?? []).filter((f) => f.type === 2 && STREETS.has(String(f.properties.class)));
   // The parks', gardens' and lawns' outlines, each with its bounds (most points tested are outside them)
   const green = (layers.get('landcover')?.features ?? [])
@@ -89,7 +87,8 @@ export const furniture = async (
   // The streets' segments in a grid of cells as wide as the distance looked within: each search reads nine cells
   const cell = FACING_METRES * units;
   const grid = new Map<number, number[]>();
-  const cellOf = (cx: number, cy: number) => cx * 4096 + cy;
+  // A cell's key: its column and row, the buffer's negative ones too, in one number
+  const cellOf = (cx: number, cy: number) => (cx + 32_768) * 65_536 + cy + 32_768;
 
   streets.forEach((f) => {
     f.geometry.forEach((line) => {
@@ -159,16 +158,15 @@ export const furniture = async (
     const [spacing, side] = street ? BENCHES.street : BENCHES.path;
 
     f.geometry.forEach((line) => {
-      lineAnchors(line, spacing * units).forEach(([px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0, , along = 0], k) => {
+      lineAnchors(line, spacing * units).forEach((anchor, k) => {
+        const [px = 0, py = 0, , , , , along = 0] = anchor;
+
         if (path && !inGreen(px, py)) return;
 
-        const length = Math.hypot(bx - ax, by - ay) || 1;
-        const sign = k % 2 === 0 ? 1 : -1;
-        const [nx, ny] = [(-(by - ay) / length) * sign, ((bx - ax) / length) * sign];
         const rank = treeHash(Math.floor(px), Math.floor(py), Math.floor(along), 37);
 
         // Beside the line, its front toward it
-        push(px + nx * side * units, py + ny * side * units, (Math.atan2(-nx, ny) * 180) / Math.PI, rank, 'bench');
+        push(...besideLine(anchor, k, side * units), rank, 'bench');
       });
     });
   });

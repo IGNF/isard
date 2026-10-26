@@ -68,7 +68,6 @@ flat out float v_landmark;
 // second color, its image pixels per CSS pixel in its zoom range's fourth number (0: none; its color then gives its
 // opacity alone)
 uniform vec2 u_atlas_size;
-uniform float u_pattern_zoom;
 // The batch's origin in CSS pixels of the world at the whole zoom under the camera's and at the next (modulo 65536)
 uniform vec4 u_pattern_origin;
 flat out vec4 v_pattern;
@@ -126,10 +125,9 @@ void main() {
   float metres = u_body.x * cos(atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y))));
   v_along = a_along * metres;
 #ifdef PATTERNS
-  float world = 512.0 * exp2(u_pattern_zoom);
-  v_pattern_at = vec4(a_offset * world, a_offset * world * 2.0) + u_pattern_origin;
+  v_pattern_at = pattern_place(a_offset, u_pattern_origin);
   // Up the wall from its foot, in the same pixels as along it
-  vec2 wall = vec2(a_along, (over - base) / metres) * world;
+  vec2 wall = vec2(a_along, (over - base) / metres) * pattern_world();
   v_wall_at = vec4(wall, wall * 2.0);
 #endif
 }";
@@ -270,7 +268,7 @@ pub(crate) const MAX_HEIGHT: f64 = 1000.0;
 pub(crate) const ANCHORS_UNIT: u32 = unit::OWN[0];
 pub(crate) const NETWORK_UNIT: u32 = unit::OWN[1];
 /// Texture unit of the vector tiles' patterns (the icon atlas)
-pub(crate) const ATLAS_UNIT: u32 = unit::OWN[2];
+pub(crate) const BLOCK_PATTERN_UNIT: u32 = unit::OWN[2];
 
 struct Batch {
     features: Features,
@@ -405,7 +403,7 @@ impl BlockProgram {
 
         let [night, atlas, facades] = gl::uniforms(gl, program, ["u_night", "u_atlas", "u_facades"]);
 
-        gl::sampler_units(gl, program, &[(atlas.as_ref(), ATLAS_UNIT)]);
+        gl::sampler_units(gl, program, &[(atlas.as_ref(), BLOCK_PATTERN_UNIT)]);
 
         Ok(Self {
             program,

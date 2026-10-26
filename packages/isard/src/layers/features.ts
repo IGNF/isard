@@ -9,6 +9,7 @@ import { crsOf, reproject } from '../data/crs.ts';
 import type { LayerHost } from '../types.ts';
 import { parseCssColor } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
+import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
 import { Layer } from './layers.ts';
 
@@ -319,9 +320,6 @@ export const polygonGeometry = (features: Feature<unknown>[]) => {
 
 // ── Layers ──
 
-/** Floats per feature in the engine's style (see `setFeatureStyle`) */
-export const FLOATS = 32;
-
 /** What every feature layer shares: its data, its style in the engine, values, filter */
 export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends Layer {
   protected list: Feature<P>[];
@@ -437,10 +435,10 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
       const [color, second, size, size2] = this.featureStyle(f.properties, i);
       const o = i * FLOATS;
 
-      out.set(parseColor(color), o);
-      out.set(parseColor(second), o + 4);
-      out.set(stops(size), o + 8);
-      out.set(stops(size2), o + 16);
+      out.set(parseColor(color), o + STYLE.color);
+      out.set(parseColor(second), o + STYLE.second);
+      out.set(stops(size), o + STYLE.size);
+      out.set(stops(size2), o + STYLE.size2);
     });
     engine.setFeatureStyle(id, out);
     engine.setFeatureMask(id, this.mask());

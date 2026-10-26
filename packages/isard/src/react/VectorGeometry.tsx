@@ -13,7 +13,7 @@ import {
 } from 'react';
 import type { Style, StyleLayer } from '../basemap/vectorstyle.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
-import type { RoofMode } from '../workers/basemap/geometry.ts';
+import type { RoofMode } from '../util/roofs.ts';
 import { MapContext, SwipeContext } from './context.ts';
 
 export interface VectorGeometryProps {

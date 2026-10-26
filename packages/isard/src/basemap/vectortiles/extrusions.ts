@@ -1,8 +1,7 @@
 /** The extrusions of a vector basemap (`VectorTiles.extrusions`): its buildings raised, tile by tile around the view */
 
 import type { ExtrusionLayer, ExtrusionOptions } from '../../layers/extrusions.ts';
-import { isRecord } from '../../util/guards.ts';
-import type { RoofMode } from '../../workers/basemap/geometry.ts';
+import { type RoofMode, roofHeightOf, roofShapeOf } from '../../util/roofs.ts';
 import type { BasemapWork, TilePolygons } from '../../workers/basemap.worker.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -20,24 +19,11 @@ export type VectorExtrusionOptions<P> = Omit<ExtrusionOptions<P>, 'data'> & {
   roofs?: RoofMode;
 };
 
-/** The first of a feature's properties `names` it has */
-const property = (p: unknown, names: readonly string[]): unknown =>
-  isRecord(p) ? names.map((n) => p[n]).find((v) => v !== undefined) : undefined;
-
-/** The roof style of a `RoofMode`: a feature's `roof:shape` (or `roof_shape`), else flat or generated; its
- * `roof:height` */
-const roofStyle = <P>(mode: RoofMode): Pick<ExtrusionOptions<P>, 'roof' | 'roofHeight'> => {
-  const fallback = mode === 'generated' ? 'generated' : 'flat';
-
-  return {
-    roof: (p) => {
-      const shape = property(p, ['roof:shape', 'roof_shape']);
-
-      return typeof shape === 'string' && shape !== 'generated' ? shape : fallback;
-    },
-    roofHeight: (p) => Number(property(p, ['roof:height', 'roof_height']) ?? Number.NaN),
-  };
-};
+/** The roof style of a `RoofMode`, as the vector tiles' buildings read theirs (`roofShapeOf`, `roofHeightOf`) */
+const roofStyle = <P>(mode: RoofMode): Pick<ExtrusionOptions<P>, 'roof' | 'roofHeight'> => ({
+  roof: (p) => roofShapeOf(p, mode) ?? 'flat',
+  roofHeight: roofHeightOf,
+});
 
 export const extrusions = <P = Record<string, unknown>>(
   context: VectorTilesContext,

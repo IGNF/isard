@@ -5,10 +5,11 @@
 //! nearly convex one (a porch, a notch: nine tenths of its convex hull) takes its hull's roof; a concave one is cut
 //! into convex parts, a wall carried on from each corner turning inwards (an L in its two wings), each part roofed
 //! with the edges along the cuts closed by gables or covered by a slope in line with them, every part's eaves level
-//! (a narrower wing's ridge lower). A courtyard, or an outline
-//! too ragged (past `MAX_PARTS` parts), keeps a flat roof.
+//! (a narrower wing's ridge lower). A courtyard, or an outline too ragged (past `MAX_PARTS` parts), keeps a flat roof.
 
 use glam::{DVec2, DVec3};
+
+use super::area;
 
 /// The shape of a roof (OpenStreetMap's `roof:shape`, those drawn: the page reads the others as the nearest of them)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +27,8 @@ pub enum RoofShape {
 }
 
 impl RoofShape {
-    /// Its number among the polygons' roofs (`RoofShape::from_number`): 0 is none given
+    /// Its number among the polygons' roofs (`RoofShape::from_number`): 0 is none given. The numbers the page sends
+    /// (`ROOF_SHAPES` of `util/roofs.ts` mirrors them)
     #[must_use]
     pub fn number(self) -> u8 {
         match self {
@@ -82,6 +84,13 @@ const MANSARD_SLOPE: f64 = 2.75;
 const MANSARD_HEIGHT: f64 = 3.5;
 /// Most convex parts a concave outline is roofed in: past it, flat (an outline too ragged for a roof to read)
 const MAX_PARTS: usize = 6;
+/// A generated roof's building: under this area (square metres) hipped (or gabled), under `MANSARD_AREA` a mansard,
+/// past it flat
+const HIPPED_AREA: f64 = 450.0;
+/// A generated roof's building: under this area (square metres) and past `HIPPED_AREA`, a mansard
+const MANSARD_AREA: f64 = 3000.0;
+/// A generated roof's small building at least this long for its width (its smallest bounding rectangle): gabled
+const GABLED_ASPECT: f64 = 1.4;
 
 /// A roof's generated shape over an outline of no `roof:shape` (`metres`: metres per Mercator unit there): a small
 /// building's hipped roof (gabled if it is long), a middling one's mansard, a large one's flat roof
@@ -90,26 +99,26 @@ pub fn generated(ring: &[DVec2], metres: f64) -> RoofShape {
     let Some(outline) = cleaned(ring) else {
         return RoofShape::Flat;
     };
-    let area = signed_area(&outline).abs() * metres * metres;
+    let square_metres = (area(&outline) / 2.0).abs() * metres * metres;
     let (_, aspect) = long_axis(&outline);
 
-    if area < 450.0 {
-        if aspect >= 1.4 {
+    if square_metres < HIPPED_AREA {
+        if aspect >= GABLED_ASPECT {
             RoofShape::Gabled
         } else {
             RoofShape::Hipped
         }
-    } else if area < 3000.0 {
+    } else if square_metres < MANSARD_AREA {
         RoofShape::Mansard
     } else {
         RoofShape::Flat
     }
 }
 
-/// The roof of `shape` over an outer ring (Mercator, closing point optional; `metres`: metres per Mercator unit
-/// there), `height` metres high if given (else as its slopes make it): over a convex (or nearly convex) outline, one
-/// roof; over a concave one, a roof over each of its convex parts, their eaves level (`decompose`: an L's narrower
-/// wing meets its body's slope under a gable); none for a flat roof or an outline it cannot be built over (degenerate, too ragged)
+/// The roof of `shape` over an outer ring (Mercator, closing point optional; `metres`: metres per Mercator unit there),
+/// `height` metres high if given (else as its slopes make it): over a convex (or nearly convex) outline, one roof; over
+/// a concave one, a roof over each of its convex parts, their eaves level (`decompose`: an L's narrower wing meets its
+/// body's slope under a gable); none for a flat roof or an outline it cannot be built over (degenerate, too ragged)
 #[must_use]
 pub fn roof(ring: &[DVec2], shape: RoofShape, metres: f64, height: Option<f64>) -> Option<Roof> {
     if shape == RoofShape::Flat || metres.is_nan() || metres <= 0.0 {
@@ -223,7 +232,7 @@ fn part_roof(local: &[DVec2], interior: &[bool], shape: RoofShape) -> Option<Par
 
         let face = distinct(face);
 
-        if face.len() >= 3 && signed_area(&face) > 1e-6 {
+        if face.len() >= 3 && area(&face) / 2.0 > 1e-6 {
             faces.push((face, plane));
         }
     }
@@ -302,13 +311,13 @@ fn cleaned(ring: &[DVec2]) -> Option<Vec<DVec2>> {
         .filter(|&i| turn(&points, i).abs() > 0.1)
         .map(|i| points[i])
         .collect();
-    let area = signed_area(&kept);
+    let signed = area(&kept);
 
-    if kept.len() < 3 || area == 0.0 || area.is_nan() {
+    if kept.len() < 3 || signed == 0.0 || signed.is_nan() {
         return None;
     }
 
-    Some(if area > 0.0 {
+    Some(if signed > 0.0 {
         kept
     } else {
         kept.into_iter().rev().collect()
@@ -337,7 +346,7 @@ fn convex_enough(ring: &[DVec2]) -> Option<Vec<DVec2>> {
 
     let hull = hull(ring);
 
-    (hull.len() >= 3 && signed_area(ring).abs() >= 0.9 * signed_area(&hull).abs()).then_some(hull)
+    (hull.len() >= 3 && area(ring).abs() >= 0.9 * area(&hull).abs()).then_some(hull)
 }
 
 /// A part of an outline: its points, counterclockwise, and which of its edges (from each point to the next) it shares
@@ -477,13 +486,6 @@ fn hull(points: &[DVec2]) -> Vec<DVec2> {
     }
 
     out
-}
-
-/// The signed area of a ring (positive counterclockwise, x right and y up)
-fn signed_area(ring: &[DVec2]) -> f64 {
-    let n = ring.len();
-
-    (0..n).map(|i| ring[i].perp_dot(ring[(i + 1) % n])).sum::<f64>() / 2.0
 }
 
 /// The direction of a ring's longest side as its smallest bounding rectangle over its edges' directions has it, and

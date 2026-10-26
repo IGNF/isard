@@ -48,12 +48,13 @@ pub const QUAD_FLOATS: usize = 11;
 pub const LABEL_FLOATS: usize = 37;
 const LABELS_UNIT: u32 = unit::OWN[0];
 const VISIBLE_UNIT: u32 = unit::OWN[1];
-const ATLAS_UNIT: u32 = unit::OWN[2];
+/// The glyphs' atlas (a texture array, a page per font range)
+const GLYPH_ATLAS_UNIT: u32 = unit::OWN[2];
 const ICONS_UNIT: u32 = unit::OWN[3];
 const GLYPHS_UNIT: u32 = unit::OWN[4];
 const FADE_UNIT: u32 = unit::OWN[5];
 /// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`)
-const FADE_MS: f64 = 300.0;
+pub(crate) const FADE_MS: f64 = 300.0;
 /// Texels per label in the table: offset, fill, halo, halo width, icon color
 const TEXELS: usize = 5;
 
@@ -254,7 +255,7 @@ impl SymbolLayer {
             &[
                 (uniforms[2].as_ref(), LABELS_UNIT),
                 (uniforms[3].as_ref(), VISIBLE_UNIT),
-                (uniforms[4].as_ref(), ATLAS_UNIT),
+                (uniforms[4].as_ref(), GLYPH_ATLAS_UNIT),
                 (uniforms[7].as_ref(), ICONS_UNIT),
                 (uniforms[9].as_ref(), GLYPHS_UNIT),
                 (uniforms[10].as_ref(), FADE_UNIT),
@@ -593,7 +594,7 @@ impl Layer for SymbolLayer {
             for (unit, target, texture) in [
                 (LABELS_UNIT, glow::TEXTURE_2D, Some(self.labels_table.texture)),
                 (VISIBLE_UNIT, glow::TEXTURE_2D, Some(self.visible_table.texture)),
-                (ATLAS_UNIT, glow::TEXTURE_2D_ARRAY, glyphs.map(|g| g.0)),
+                (GLYPH_ATLAS_UNIT, glow::TEXTURE_2D_ARRAY, glyphs.map(|g| g.0)),
                 (ICONS_UNIT, glow::TEXTURE_2D, icons.map(|i| i.0)),
                 (GLYPHS_UNIT, glow::TEXTURE_2D, Some(self.glyphs_table.texture)),
                 (FADE_UNIT, glow::TEXTURE_2D, Some(self.fade_table.texture)),

@@ -1,21 +1,22 @@
 /** The trees of a tile: points scattered over the woods of its polygons, the same each time the tile is cut */
 
-import { coniferShare, TREE_NUMBERS } from '../../basemap/trees.ts';
+import { PLACED_NUMBERS, PLACED_RANK, turned } from '../../basemap/placed.ts';
+import { coniferShare } from '../../basemap/trees.ts';
 import { context, filter } from '../../basemap/vectorstyle.ts';
-import { latitude } from '../../util/geo.ts';
+import { tileMetres } from '../../util/geo.ts';
 import type { Priority } from '../basemap.worker.ts';
-import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
+import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
 
-/** Things as the trees' numbers (`TREE_NUMBERS`), past `max` thinned evenly by their rank: one in so many kept, the
+/** Things placed (`PLACED_NUMBERS` each), past `max` thinned evenly by their rank: one in so many kept, the
  * same ones each time */
 export const thinned = (found: readonly number[], max: number): Float64Array => {
-  const count = found.length / TREE_NUMBERS;
+  const count = found.length / PLACED_NUMBERS;
   const keep = count > max ? max / count : 1;
   const out: number[] = [];
 
   for (let i = 0; i < count; i += 1) {
-    if (keep >= 1 || (found[i * TREE_NUMBERS + 4] ?? 0) < keep)
-      out.push(...found.slice(i * TREE_NUMBERS, (i + 1) * TREE_NUMBERS));
+    if (keep >= 1 || (found[i * PLACED_NUMBERS + PLACED_RANK] ?? 0) < keep)
+      out.push(...found.slice(i * PLACED_NUMBERS, (i + 1) * PLACED_NUMBERS));
   }
 
   return Float64Array.from(out);
@@ -121,13 +122,13 @@ export const trees = async (
   maxTrees: number,
   priority?: Priority,
 ) => {
-  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 
   if (!layers || aborted.has(id)) return undefined;
 
   // Metres across the tile at its middle: the cells in tile units
-  const tileMetres = (40075016.686 * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z;
+  const across = tileMetres(z, y);
   const found: [x: number, y: number, k: number, extent: number, conifers: number][] = [];
 
   r.layers.forEach((layer, s) => {
@@ -136,7 +137,7 @@ export const trees = async (
 
     if (!data || !(metres > 0)) return;
 
-    const cell = (metres / tileMetres) * data.extent;
+    const cell = (metres / across) * data.extent;
 
     data.features.forEach((f) => {
       if (f.type !== 3 || !filter(layer.filter, context(f, z))) return;
@@ -169,14 +170,14 @@ export const trees = async (
   // Too many: one in so many kept, the same ones each time
   const keep = found.length > maxTrees ? maxTrees / found.length : 1;
   const kept = found.filter(([, , k]) => keep >= 1 || treeHash(Math.floor(k * 2 ** 31), z, x, y) < keep);
-  const out = new Float64Array(kept.length * TREE_NUMBERS);
+  const out = new Float64Array(kept.length * PLACED_NUMBERS);
 
   kept.forEach(([px, py, k, extent, conifers], i) => {
     const [lon, lat] = lonLat(z, x, y, extent, px, py);
     const rank = treeHash(Math.floor(k * 2 ** 31), 7, 11, 13);
     const conifer = treeHash(Math.floor(k * 2 ** 31), 3, 5, 17) < conifers ? 1 : 0;
 
-    out.set([lon, lat, 0.75 + 0.5 * k, (k * 7919) % 360, rank, conifer], i * TREE_NUMBERS);
+    out.set([lon, lat, 0.75 + 0.5 * k, turned(k), rank, conifer], i * PLACED_NUMBERS);
   });
 
   return out;

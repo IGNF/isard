@@ -211,6 +211,7 @@ export {
 } from './ui/overlay.ts';
 export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
 export { SearchControl, type SearchOptions } from './ui/search.ts';
+export type { RoofMode } from './util/roofs.ts';
 export { sunPosition } from './util/sun.ts';
 export type {
   Camera,
@@ -223,4 +224,3 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard.js';
-export type { RoofMode } from './workers/basemap/geometry.ts';

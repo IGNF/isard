@@ -41,11 +41,11 @@ export const lamps = (context: VectorTilesContext, options: LampsOptions = {}): 
     light = '#ffd9a0',
   } = options;
   const [layer] = placed(context, {
-    models: [lampModel()],
+    models: [{ data: lampModel() }],
     layers: (l) => l.type === 'line' && layers(l),
     work: (key, z, x, y, priority) => ({ type: 'lamps', key, z, x, y, spacing, maxLamps, priority }),
     read: (r) => ('lamps' in r ? r.lamps : undefined),
-    near: LAMPS_NEAR_METRES,
+    near: [LAMPS_NEAR_METRES, 17],
     minZoom,
     maxTiles,
     maxInstances,

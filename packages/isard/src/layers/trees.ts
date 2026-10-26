@@ -4,7 +4,9 @@
  * draw, scaled to the tree's height when the data gives it.
  */
 
-import { coniferModel, type TreeColors, treeModel } from '../basemap/trees.ts';
+import { turned } from '../basemap/placed.ts';
+import { coniferModel, TREE_METRES, type TreeColors, treeModel } from '../basemap/trees.ts';
+import { isRecord } from '../util/guards.ts';
 import { type FeatureData, featuresOf, type Geometry, type Position, type Properties } from './features.ts';
 import type { Layer, ModelInstance, ModelLayer, ModelOptions } from './layers.ts';
 
@@ -27,9 +29,6 @@ export interface TreeOptions<P = Properties> {
 /** The genera of conifers among street and park trees */
 const CONIFERS =
   /^(pinus|abies|picea|cedrus|larix|taxus|pseudotsuga|cupressus|sequoia|sequoiadendron|metasequoia|thuja|juniperus|chamaecyparis|cryptomeria|tsuga|araucaria|taxodium|ginkgo)\b/i;
-
-/** The heights of the models: what a tree's height scales them by */
-const MODEL_METRES: Record<TreeKind, number> = { broadleaved: 10.2, conifer: 11 };
 
 /** A tree's kind from its data: OpenStreetMap's `leaf_type`, else its genus */
 export const treeKind = (properties: Properties): TreeKind => {
@@ -60,18 +59,18 @@ export const addTrees = <P = Properties>(
   addModels: (options: ModelOptions & { before?: Layer }) => ModelLayer,
   options: TreeOptions<P>,
 ): ModelLayer => {
-  const kindOf = options.kind ?? ((p: P) => treeKind(p as Properties));
-  const heightOf = options.height ?? ((p: P) => treeHeight(p as Properties));
+  const kindOf = options.kind ?? ((p: P) => treeKind(isRecord(p) ? p : {}));
+  const heightOf = options.height ?? ((p: P) => treeHeight(isRecord(p) ? p : {}));
   const instances: Record<TreeKind, ModelInstance[]> = { broadleaved: [], conifer: [] };
 
   featuresOf(options.data).forEach((f, i) => {
     const points = pointsOf(f.geometry);
     const kind = kindOf(f.properties);
-    const scale = heightOf(f.properties) / MODEL_METRES[kind];
+    const scale = heightOf(f.properties) / TREE_METRES[kind];
 
     points.forEach(([lon = 0, lat = 0]) => {
       // Each turned its own way, the same each time
-      instances[kind].push({ lonLat: [lon, lat], heading: (i * 7919) % 360, scale });
+      instances[kind].push({ lonLat: [lon, lat], heading: turned(i), scale });
     });
   });
 

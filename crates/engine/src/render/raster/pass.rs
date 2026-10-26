@@ -71,11 +71,11 @@ impl Stack {
     }
 }
 
-/// Draws a stack of raster sources in one pass: the tiles of the first one (the base), each composited with what
 /// The deepest tiles of the relief's ground drawn alone (no raster layer): as a raster layer's, past which the tiles
 /// only grow smaller than the relief's own detail
 const GROUND_MAX_Z: u8 = 20;
 
+/// Draws a stack of raster sources in one pass: the tiles of the first one (the base), each composited with what
 /// the others have on its area
 pub struct RasterPass {
     program: glow::Program,

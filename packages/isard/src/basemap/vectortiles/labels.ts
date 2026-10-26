@@ -199,6 +199,9 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     if (raised !== occluded) {
       occluded = raised;
       symbol.setStyle({ occluded, height: occluded ? (p) => p.height ?? 0 : 0 });
+      // The labels asked again, with their heights or without
+      tiles.clear();
+      shown = '';
     }
 
     const run = ++generation;
@@ -253,6 +256,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
           y,
           priority: nearPriority(index),
           ...(deeper === undefined ? {} : { zoom: Number(deeper) }),
+          ...(occluded ? { roofs: true } : {}),
         };
         const p = context.request(tz, x, y, work).then(
           (r) => tileLabels('labels' in r ? r.labels : []),

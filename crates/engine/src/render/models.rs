@@ -571,7 +571,8 @@ impl ModelLayer {
         self.uploaded.set(Some(key));
     }
 
-    /// Draws the instances (or their picking colors, `pick`: the layer's ordinal), the matrices uploaded
+    /// Draws the instances in a `pass`: their colors, their picking colors (the layer's ordinal) or their lights' glow;
+    /// their instances uploaded (`upload_instances`)
     fn render(&self, frame: &Frame, mesh: &GpuMesh, pass: Pass) {
         let gl = frame.gl;
         let view = frame.view;

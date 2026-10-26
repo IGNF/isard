@@ -14,6 +14,7 @@
 import { getCrs } from '../data/crs.ts';
 import { withHeaders } from '../engine/requests.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
+import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 
 /** What the panoramas of either kind take */
@@ -144,8 +145,6 @@ interface Attitude {
   pitch: number;
   roll: number;
 }
-
-const RAD = Math.PI / 180;
 
 /** 3 × 3 product, row-major */
 const times = (a: number[], b: number[]): number[] =>

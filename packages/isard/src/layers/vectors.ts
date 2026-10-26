@@ -6,9 +6,10 @@
  */
 
 import type { LayerHost } from '../types.ts';
+import { FLOATS } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
 import type { TileVectors } from '../workers/basemap.worker.ts';
-import { type Feature, FLOATS, type Size, stops } from './features.ts';
+import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
 
 /** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
@@ -131,6 +132,9 @@ export class VectorLayer extends Layer {
   /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least, or a part of its blocks), the rest on the next
    * frames; a tile's `setTile` resolves once its blocks are all there */
   private flush(): void {
+    // Removed meanwhile, or between two engines (the new one asks for the tiles again)
+    if (this.id < 0) return;
+
     const start = performance.now();
     const within = () => performance.now() - start <= UPLOAD_MS;
 
@@ -177,6 +181,20 @@ export class VectorLayer extends Layer {
     if (!t || styles.length !== t.vectors.properties.length * FLOATS) return;
     this.map.engine.setFeatureStyle(this.id, styles, t.key);
     this.map.requestRender();
+  }
+
+  override remove(): void {
+    super.remove();
+    this.dispose();
+  }
+
+  /** @internal The tiles waiting resolved (dropped), none held */
+  override dispose(): void {
+    this.queue.forEach((waiting) => {
+      waiting.uploaded();
+    });
+    this.queue.clear();
+    this.tiles.clear();
   }
 
   /** @internal */
@@ -323,11 +341,7 @@ export class VectorLayer extends Layer {
     engine.setFacades(id, this.facades);
     // An engine made anew (after a context loss, or the one with 3D Tiles): its tiles cut again by the workers, once
     // the layer has its id there. Keeping their geometry here would double the memory they take
-    this.tiles.clear();
-    this.queue.forEach(({ uploaded }) => {
-      uploaded();
-    });
-    this.queue.clear();
+    this.dispose();
     queueMicrotask(() => this.recut?.());
 
     return id;

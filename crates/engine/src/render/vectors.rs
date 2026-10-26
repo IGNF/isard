@@ -79,6 +79,22 @@ pub struct Sublayer {
     pub style: LayerStyle,
 }
 
+/// A point (Mercator) in CSS pixels of the world at the `whole` zoom and at the next, worked out in f64 (modulo 65536:
+/// exact in the shader; `features::PATTERN_PLACE`)
+fn pattern_origin(m: DVec2, whole: f64) -> [f32; 4] {
+    let at = |zoom: f64| (m * TILE_SIZE * 2f64.powf(zoom)) % 65536.0;
+    let (a, b) = (at(whole), at(whole + 1.0));
+
+    [a.x as f32, a.y as f32, b.x as f32, b.y as f32]
+}
+
+/// A vector (x, y) turned by `degrees` (clockwise on a screen whose y runs down)
+fn rotate((x, y): (f64, f64), degrees: f64) -> (f64, f64) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+
+    (x * cos - y * sin, x * sin + y * cos)
+}
+
 impl Sublayer {
     /// Its translation in clip units (what a clip position moves by, times its w): turned with the map's bearing unless
     /// anchored to the viewport
@@ -88,9 +104,7 @@ impl Sublayer {
             (x, y)
         } else {
             // A vector of the map's frame (east, south) on the screen of a camera turned by its bearing
-            let (sin, cos) = (-frame.camera.bearing).to_radians().sin_cos();
-
-            (x * cos - y * sin, x * sin + y * cos)
+            rotate((x, y), -frame.camera.bearing)
         };
 
         // Screen y runs down, clip y up
@@ -106,9 +120,7 @@ impl Sublayer {
         let [x, y] = self.translate.map(f64::from);
         // Anchored to the viewport: the screen's vector back in the map's frame (east, south)
         let (x, y) = if self.translate_viewport {
-            let (sin, cos) = bearing.to_radians().sin_cos();
-
-            (x * cos - y * sin, x * sin + y * cos)
+            rotate((x, y), bearing)
         } else {
             (x, y)
         };
@@ -224,11 +236,11 @@ struct CircleProgram {
 /// The fill program draws the features' patterns (`fills::VERTEX`)
 const PATTERNS: &str = "#define PATTERNS\n";
 /// The patterns' texture unit (the icon atlas)
-const ATLAS_UNIT: u32 = unit::OWN[0];
+const FILL_PATTERN_UNIT: u32 = unit::OWN[0];
 /// The ground's depth under the patterns over the relief
 const GROUND_DEPTH_UNIT: u32 = unit::OWN[1];
 /// The lines' patterns' texture unit (the icon atlas; the first is the line table's)
-const LINE_ATLAS_UNIT: u32 = unit::OWN[1];
+const LINE_PATTERN_UNIT: u32 = unit::OWN[1];
 
 /// The line program draws its pieces' joins and offset from their bends (`lines::VERTEX`)
 const BENDS: &str = "#define BENDS\n";
@@ -276,8 +288,19 @@ impl VectorLayer {
         let mut objects = Objects::new(gl);
         let layout = LAYOUT.glsl();
         let fill_program = objects.program(
-            &gl::vertex_shader(&[gl::PROJECT, &layout, PATTERNS, fills::VERTEX]),
-            &gl::fragment_shader(&[PATTERNS, features_mod::PATTERN, fills::FRAGMENT]),
+            &gl::vertex_shader(&[
+                gl::PROJECT,
+                &layout,
+                PATTERNS,
+                features_mod::PATTERN_PLACE,
+                fills::VERTEX,
+            ]),
+            &gl::fragment_shader(&[
+                PATTERNS,
+                features_mod::PATTERN,
+                features_mod::PATTERN_PLACE,
+                fills::FRAGMENT,
+            ]),
         )?;
         let overlay = Overlay::new(
             &mut objects,
@@ -290,7 +313,7 @@ impl VectorLayer {
         let circle_program = circle_overlay.program;
         let [pick_base] = gl::uniforms(gl, circle_program, ["u_pick_base"]);
         // The blocks with their patterns (`fill-extrusion-pattern`), the windows over them
-        let patterned = format!("{PATTERNS}{layout}");
+        let patterned = format!("{PATTERNS}{layout}{}", features_mod::PATTERN_PLACE);
         let block_fragment = format!("{PATTERNS}{}{}", features_mod::PATTERN, extrusions::FRAGMENT);
         let block = BlockProgram::new(&mut objects, gl, &patterned, &block_fragment)?;
         let windows = BlockProgram::new(&mut objects, gl, &patterned, extrusions::WINDOWS)?;
@@ -306,7 +329,7 @@ impl VectorLayer {
             line_program,
             &[
                 (line_uniforms[1].as_ref(), lines::LINES_UNIT),
-                (line_atlas.as_ref(), LINE_ATLAS_UNIT),
+                (line_atlas.as_ref(), LINE_PATTERN_UNIT),
             ],
         );
         let [atlas, ground_depth] = gl::uniforms(gl, fill_program, ["u_atlas", "u_ground_depth"]);
@@ -314,7 +337,10 @@ impl VectorLayer {
         gl::sampler_units(
             gl,
             fill_program,
-            &[(atlas.as_ref(), ATLAS_UNIT), (ground_depth.as_ref(), GROUND_DEPTH_UNIT)],
+            &[
+                (atlas.as_ref(), FILL_PATTERN_UNIT),
+                (ground_depth.as_ref(), GROUND_DEPTH_UNIT),
+            ],
         );
 
         Ok(Self {
@@ -729,12 +755,9 @@ impl VectorLayer {
             gl.uniform_1_i32(volume_u.as_ref(), i32::from(volume));
             // The patterns, and the camera center in pixels of the world at the whole zoom under the camera's and at the
             // next, worked out in f64 (modulo 65536: exact in the shader)
-            bind_atlas(frame, ATLAS_UNIT, atlas_size.as_ref());
+            bind_atlas(frame, FILL_PATTERN_UNIT, atlas_size.as_ref());
             let whole = set_pattern_zoom(frame, pattern_zoom.as_ref(), zoom_fraction.as_ref());
-            let at = |zoom: f64| (camera.center * TILE_SIZE * 2f64.powf(zoom)) % 65536.0;
-            let (a, b) = (at(whole), at(whole + 1.0));
-
-            gl.uniform_4_f32(pattern_center.as_ref(), a.x as f32, a.y as f32, b.x as f32, b.y as f32);
+            gl.uniform_4_f32_slice(pattern_center.as_ref(), &pattern_origin(camera.center, whole));
             let [tx, ty] = sublayer.clip_translation(frame);
 
             gl.uniform_2_f32(translate.as_ref(), tx, ty);
@@ -833,7 +856,7 @@ impl VectorLayer {
             let [tx, ty] = sublayer.clip_translation(frame);
 
             gl.uniform_2_f32(line.joins[2].as_ref(), tx, ty);
-            bind_atlas(frame, LINE_ATLAS_UNIT, line.joins[3].as_ref());
+            bind_atlas(frame, LINE_PATTERN_UNIT, line.joins[3].as_ref());
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             let extra = if glow.is_some() {
@@ -972,9 +995,9 @@ impl VectorLayer {
         Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);
         block.features.zoom_colors(gl, true);
 
-        let [atlas_size, pattern_zoom, pattern_origin, zoom_fraction] = &block.patterns;
+        let [atlas_size, pattern_zoom, origin_at, zoom_fraction] = &block.patterns;
 
-        bind_atlas(frame, extrusions::ATLAS_UNIT, atlas_size.as_ref());
+        bind_atlas(frame, extrusions::BLOCK_PATTERN_UNIT, atlas_size.as_ref());
         let whole = set_pattern_zoom(frame, pattern_zoom.as_ref(), zoom_fraction.as_ref());
 
         // Tiles out of view are skipped (their features still count for the picking ids)
@@ -984,12 +1007,8 @@ impl VectorLayer {
             };
 
             block.anchor.set_origin(gl, view, tile.origin);
-            // Its origin in pixels of the world at the two zooms, worked out in f64 (modulo 65536: exact in the shader)
-            let at = |zoom: f64| (tile.origin * TILE_SIZE * 2f64.powf(zoom)) % 65536.0;
-            let (a, b) = (at(whole), at(whole + 1.0));
-
             // SAFETY: a uniform of the program in use
-            unsafe { gl.uniform_4_f32(pattern_origin.as_ref(), a.x as f32, a.y as f32, b.x as f32, b.y as f32) };
+            unsafe { gl.uniform_4_f32_slice(origin_at.as_ref(), &pattern_origin(tile.origin, whole)) };
             tile.drape.bind(gl, &block.drape, relief);
             // Leaves the first unit active: the values and the ramp bound too (the shader reads them, uncolored)
             tile.features.bind_textures(gl, true);
@@ -1176,12 +1195,13 @@ impl Layer for VectorLayer {
                 continue;
             }
 
+            let at = sublayer.untranslated(m, zoom, self.bearing);
+
             for (tile, first) in self.tiles_with_ids() {
                 let Some(part) = tile.fill_parts.get(s) else {
                     continue;
                 };
                 let polygons = tile.polygons.as_polygons();
-                let at = sublayer.untranslated(m, zoom, self.bearing);
                 let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
 
                 if let Some(p) = hit

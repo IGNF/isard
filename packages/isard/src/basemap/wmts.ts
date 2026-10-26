@@ -5,10 +5,9 @@
 import { epsgCode, isGeographic } from '../data/crs.ts';
 import { child, children, childText, parseXml } from '../data/xml.ts';
 import { withHeaders } from '../engine/requests.ts';
+import { METRES_PER_DEGREE } from '../util/geo.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
-/** Metres per degree, as WMTS counts the scale of a grid in degrees (OGC 07-057r7, 6.1) */
-const METRES_PER_DEGREE = (2 * Math.PI * 6378137) / 360;
 /** The size of a pixel by which WMTS turns scale denominators into resolutions, metres */
 const PIXEL = 0.00028;
 
@@ -35,6 +34,7 @@ export const parseWmtsGrid = (xml: string, layer: string, matrixSet?: string): T
   const geographic = isGeographic(crs);
   // EPSG's geographic CRSs have their latitude first (CRS:84 and the IGN's WGS84G do not)
   const latFirst = geographic && epsgCode(crs) === 4326 && /EPSG/i.test(crs);
+  // Metres per degree, as WMTS counts the scale of a grid in degrees (OGC 07-057r7, 6.1)
   const unit = geographic ? METRES_PER_DEGREE : 1;
   const limits = new Map<string, TileMatrix['limits']>();
 

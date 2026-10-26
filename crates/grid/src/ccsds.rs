@@ -62,14 +62,7 @@ fn entropy_decode(data: &[u8], options: Options, count: usize) -> Result<(Vec<u3
         return Err("CCSDS: bad parameters".into());
     }
 
-    // The block identifier's length: the larger the samples, the more ways to code a block
-    let id_len: u8 = match bits {
-        17.. => 5,
-        9..=16 => 4,
-        _ if restricted && bits <= 2 => 1,
-        _ if restricted && bits <= 4 => 2,
-        _ => 3,
-    };
+    let id_len = id_length(bits, restricted);
     let uncompressed = (1u32 << id_len) - 1;
 
     // At most a segment of zero blocks for each few bits: more samples than that cannot be in the data
@@ -100,56 +93,22 @@ fn entropy_decode(data: &[u8], options: Options, count: usize) -> Result<(Vec<u3
 
             let first = usize::from(reference);
 
-            if let Some(option) = low {
-                if option == 0 {
-                    // A run of zero blocks: one more than the fundamental sequence says, past ROS one less; ROS
-                    // itself, up to the end of the segment
-                    let fs = reader.unary()? as usize;
-                    let run = match fs + 1 {
-                        ROS => (SEGMENT - blocks % SEGMENT).min(interval - blocks),
-                        n if n > ROS => n - 1,
-                        n => n,
-                    };
+            match low {
+                Some(0) => {
+                    let run = zero_run(&mut reader, blocks, interval)?;
                     let zeros = run * block - first;
 
                     mapped.extend(std::iter::repeat_n(0, zeros.min(count.saturating_sub(mapped.len()))));
                     blocks += run;
                     continue;
                 }
-
-                // The second extension: pairs of samples (a, b) coded as one number (a + b)(a + b + 1) / 2 + b; in
-                // the reference block the first pair's first is the reference
-                let mut i = first;
-
-                while i < block {
-                    let m = reader.unary()?;
-                    let sum = (((8.0 * f64::from(m) + 1.0).sqrt() - 1.0) / 2.0).floor() as u32;
-                    // The floating root may land one off: the sum whose triangle holds m
-                    let sum = (sum.saturating_sub(1)..=sum + 1)
-                        .rev()
-                        .find(|s| s * (s + 1) / 2 <= m)
-                        .ok_or("CCSDS: bad second extension")?;
-                    let second = m - sum * (sum + 1) / 2;
-
-                    if i.is_multiple_of(2) {
-                        mapped.push(sum.checked_sub(second).ok_or("CCSDS: bad second extension")?);
-                        i += 1;
+                Some(_) => second_extension(&mut reader, &mut mapped, first, block)?,
+                None if id == uncompressed => {
+                    for _ in first..block {
+                        mapped.push(reader.read(bits)?);
                     }
-                    mapped.push(second);
-                    i += 1;
                 }
-            } else if id == uncompressed {
-                for _ in first..block {
-                    mapped.push(reader.read(bits)?);
-                }
-            } else {
-                // Split samples: k low bits each, after the unary high parts of the whole block
-                let k = (id - 1) as u8;
-                let high = (first..block).map(|_| reader.unary()).collect::<Result<Vec<_>, _>>()?;
-
-                for h in high {
-                    mapped.push((h << k) | reader.read(k)?);
-                }
+                None => split(&mut reader, &mut mapped, first, block, (id - 1) as u8)?,
             }
             blocks += 1;
         }
@@ -160,6 +119,66 @@ fn entropy_decode(data: &[u8], options: Options, count: usize) -> Result<(Vec<u3
     mapped.truncate(count);
 
     Ok((mapped, references))
+}
+
+/// The block identifier's length: the larger the samples, the more ways to code a block
+fn id_length(bits: u8, restricted: bool) -> u8 {
+    match bits {
+        17.. => 5,
+        9..=16 => 4,
+        _ if restricted && bits <= 2 => 1,
+        _ if restricted && bits <= 4 => 2,
+        _ => 3,
+    }
+}
+
+/// A run of zero blocks (`blocks` of the interval read already): one more than the fundamental sequence says, past
+/// ROS one less; ROS itself, up to the end of the segment
+fn zero_run(reader: &mut Reader, blocks: usize, interval: usize) -> Result<usize, String> {
+    let fs = reader.unary()? as usize;
+
+    Ok(match fs + 1 {
+        ROS => (SEGMENT - blocks % SEGMENT).min(interval - blocks),
+        n if n > ROS => n - 1,
+        n => n,
+    })
+}
+
+/// A block's samples from `first` on in the second extension: pairs of samples (a, b) coded as one number
+/// (a + b)(a + b + 1) / 2 + b; in the reference block the first pair's first is the reference
+fn second_extension(reader: &mut Reader, mapped: &mut Vec<u32>, first: usize, block: usize) -> Result<(), String> {
+    let mut i = first;
+
+    while i < block {
+        let m = reader.unary()?;
+        let sum = (((8.0 * f64::from(m) + 1.0).sqrt() - 1.0) / 2.0).floor() as u32;
+        // The floating root may land one off: the sum whose triangle holds m
+        let sum = (sum.saturating_sub(1)..=sum + 1)
+            .rev()
+            .find(|s| s * (s + 1) / 2 <= m)
+            .ok_or("CCSDS: bad second extension")?;
+        let second = m - sum * (sum + 1) / 2;
+
+        if i.is_multiple_of(2) {
+            mapped.push(sum.checked_sub(second).ok_or("CCSDS: bad second extension")?);
+            i += 1;
+        }
+        mapped.push(second);
+        i += 1;
+    }
+
+    Ok(())
+}
+
+/// A block's samples from `first` on split: `k` low bits each, after the unary high parts of the whole block
+fn split(reader: &mut Reader, mapped: &mut Vec<u32>, first: usize, block: usize, k: u8) -> Result<(), String> {
+    let high = (first..block).map(|_| reader.unary()).collect::<Result<Vec<_>, _>>()?;
+
+    for h in high {
+        mapped.push((h << k) | reader.read(k)?);
+    }
+
+    Ok(())
 }
 
 /// The preprocessing undone: each sample from the one before it and its folded difference, from each reference

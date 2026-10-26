@@ -1,10 +1,10 @@
 /** The street lamps of a tile: points along its streets, on one side then the other, the same each time the tile is cut */
 
 import { context, filter } from '../../basemap/vectorstyle.ts';
-import { latitude } from '../../util/geo.ts';
+import { tileMetres } from '../../util/geo.ts';
 import type { Priority } from '../basemap.worker.ts';
-import { lineAnchors } from './labels.ts';
-import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
+import { besideLine, lineAnchors } from './labels.ts';
+import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
 import { thinned, treeHash } from './trees.ts';
 
 /** Metres from a street's middle to its lamps, by OpenMapTiles' class of road (none along the others: motorways,
@@ -20,8 +20,8 @@ const SIDE_METRES: Readonly<Record<string, number>> = {
 /**
  * Lamps along the lines of the renderer's layers in a tile, `spacing` metres apart along each street, every other
  * one on its other side, as far from its middle as its class says (`SIDE_METRES`): longitude, latitude, scale, heading
- * (degrees, facing the street) and rank (in [0, 1): the page keeps the lowest far from the view) of each, as the trees'
- * numbers (`TREE_NUMBERS`, the kind 0); past `maxLamps`, thinned evenly. A street in several layers has its lamps once
+ * (degrees, facing the street) and rank (in [0, 1): the page keeps the lowest far from the view) of each, as things
+ * placed (`PLACED_NUMBERS`, the kind 0); past `maxLamps`, thinned evenly. A street in several layers has its lamps once
  */
 export const lamps = async (
   r: Renderer,
@@ -33,13 +33,13 @@ export const lamps = async (
   maxLamps: number,
   priority?: Priority,
 ) => {
-  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 
   if (!layers || aborted.has(id)) return undefined;
 
   // Metres across the tile at its middle: the distances in tile units
-  const tileMetres = (40075016.686 * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z;
+  const across = tileMetres(z, y);
   const seen = new Set<object>();
   const found: number[] = [];
 
@@ -48,7 +48,7 @@ export const lamps = async (
 
     if (!data) return;
 
-    const units = data.extent / tileMetres;
+    const units = data.extent / across;
 
     data.features.forEach((f) => {
       const side = SIDE_METRES[String(f.properties.class)];
@@ -56,24 +56,17 @@ export const lamps = async (
       if (f.type !== 2 || side === undefined || seen.has(f) || !filter(layer.filter, context(f, z))) return;
       seen.add(f);
       f.geometry.forEach((line) => {
-        lineAnchors(line, spacing * units).forEach(
-          ([px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0, , along = 0], k) => {
-            const length = Math.hypot(bx - ax, by - ay) || 1;
-            // Its side of the street: to the left of the line, then to the right
-            const sign = k % 2 === 0 ? 1 : -1;
-            const [nx, ny] = [(-(by - ay) / length) * sign, ((bx - ax) / length) * sign];
-            const [lx, ly] = [px + nx * side * units, py + ny * side * units];
+        lineAnchors(line, spacing * units).forEach((anchor, k) => {
+          // On one side of the street, then on the other, facing it
+          const [lx, ly, heading] = besideLine(anchor, k, side * units);
 
-            if (lx < 0 || ly < 0 || lx >= data.extent || ly >= data.extent) return;
+          if (lx < 0 || ly < 0 || lx >= data.extent || ly >= data.extent) return;
 
-            const [lon, lat] = lonLat(z, x, y, data.extent, lx, ly);
-            // Facing the street: the model's front toward the line (y towards the south in the tile)
-            const heading = (Math.atan2(-nx, ny) * 180) / Math.PI;
-            const rank = treeHash(Math.floor(lx), Math.floor(ly), Math.floor(along), 29);
+          const [lon, lat] = lonLat(z, x, y, data.extent, lx, ly);
+          const rank = treeHash(Math.floor(lx), Math.floor(ly), Math.floor(anchor[6] ?? 0), 29);
 
-            found.push(lon, lat, 1, heading, rank, 0);
-          },
-        );
+          found.push(lon, lat, 1, heading, rank, 0);
+        });
       });
     });
   });
