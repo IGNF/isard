@@ -1,5 +1,5 @@
-//! Panoramas: the oriented images of a street-level panorama (a vehicle's cameras around one position) projected onto
-//! the scene. The solid scene is drawn from the camera into a depth texture (as for the viewshed); a pass over the
+//! Panoramas: the oriented images of a street-level panorama (a vehicle's cameras around one position, or a 360°
+//! photo: one equirectangular camera) projected onto the scene. The solid scene is drawn from the camera into a depth texture (as for the viewshed); a pass over the
 //! screen puts each pixel back in the local frame, takes it into each camera of the panorama (its rotation and
 //! position in the panorama, its intrinsics and its radial distortion), and samples the camera's image there,
 //! weighted down toward the image's borders. Beyond `radius` metres, and where nothing was drawn (the sky), the pixel
@@ -73,21 +73,29 @@ void main() {
   for (int i = 0; i < CAMERAS; i++) {
     if (i >= u_count) break;
     vec4 c = u_cameras[i] * vec4(p - u_center.xyz, 1.0);
-    if (c.z <= 0.0) continue;
     vec4 k = u_intrinsics[i];
     vec4 s = u_sizes[i];
     if (s.w < 0.0) continue;
-    vec2 px = vec2(k.x * c.x / c.z + s.x * c.y / c.z + k.z, k.y * c.y / c.z + k.w);
-    // MicMac's radial distortion (poly357), within its limit
-    vec4 d = u_distortions[i];
-    vec2 v = px - d.xy;
-    float v2 = dot(v, v);
-    if (v2 > u_limits[i].y) continue;
-    px += (v2 * (d.z + v2 * (d.w + v2 * u_limits[i].x))) * v;
-    vec2 uv = px / s.yz;
-    vec2 edge = clamp(20.0 * min(uv, 1.0 - uv), 0.0, 1.0);
-    float w = min(edge.x, edge.y);
-    if (w <= 0.0) continue;
+    vec2 uv;
+    float w = 1.0;
+    if (k.x == 0.0) {
+      // A 360° camera (no focal): the image equirectangular, its middle straight ahead, its top straight up
+      vec3 d = normalize(c.xyz);
+      uv = vec2(0.5 + atan(d.x, d.z) / 6.2831853, 0.5 - asin(clamp(-d.y, -1.0, 1.0)) / 3.1415927);
+    } else {
+      if (c.z <= 0.0) continue;
+      vec2 px = vec2(k.x * c.x / c.z + s.x * c.y / c.z + k.z, k.y * c.y / c.z + k.w);
+      // MicMac's radial distortion (poly357), within its limit
+      vec4 d = u_distortions[i];
+      vec2 v = px - d.xy;
+      float v2 = dot(v, v);
+      if (v2 > u_limits[i].y) continue;
+      px += (v2 * (d.z + v2 * (d.w + v2 * u_limits[i].x))) * v;
+      uv = px / s.yz;
+      vec2 edge = clamp(20.0 * min(uv, 1.0 - uv), 0.0, 1.0);
+      w = min(edge.x, edge.y);
+      if (w <= 0.0) continue;
+    }
     vec3 image = texture(u_images, vec3(uv, s.w)).rgb;
     sum += vec4(image * w, w);
   }

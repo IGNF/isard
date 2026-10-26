@@ -130,7 +130,14 @@ export {
   RasterLayer,
   Tiles3dLayer,
 } from './layers/layers.ts';
-export { type Panorama, type PanoramaOptions, Panoramas } from './layers/panoramas.ts';
+export {
+  type CalibratedPanoramaOptions,
+  type Panorama,
+  type PanoramaOptions,
+  type PanoramaPhoto,
+  Panoramas,
+  type PhotoPanoramaOptions,
+} from './layers/panoramas.ts';
 export { type PhotoOptions, photoModel } from './layers/photos.ts';
 export type { ClassStyle, PointCloudOptions, PointCloudStyle, PointColor } from './layers/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer } from './layers/pointclouds.ts';
@@ -143,8 +150,10 @@ export { GeoMap, type LayerSpec } from './map.ts';
 export {
   PANORAMAX_API,
   type PanoramaxPicture,
+  panoramaxPanoramas,
   panoramaxPhoto,
   panoramaxPicture,
+  panoramaxSequence,
   panoramaxStyle,
 } from './panoramax.ts';
 export type {

@@ -91,4 +91,19 @@ from its place (`setFirstPerson` at its `lonLat` and `heading`), the photo lies 
 photos before and after it in its sequence (`previous`, `next`). Panoramax's API answers any page; another instance
 than the IGN's is given as `api` (`panoramaxStyle(api)`, `panoramaxPicture(id, api)`).
 
+### 360° photos at street level
+
+A 360° photo (an equirectangular image) is a panorama of one camera that sees all round: `addPanoramas({ photos })`
+takes a list of them, each where it was taken (`lonLat`, its camera `height` above the ground, 2.5 m by default) and
+the way its middle faces (`heading`), projected onto the scene around as a vehicle's cameras are, and walked along in
+their order (`enter`: the wheel, Z and S). Panoramax's sequences give theirs:
+
+```ts
+const pictures = await panoramaxSequence(picture.sequence); // its photos in their order, from its STAC API
+const walk = await map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
+await walk.enter({ index: walk.list.findIndex((p) => p.id === picture.id) });
+```
+
+`panoramaxPanoramas` keeps the sequence's 360° photos, their images of 2048 pixels across.
+
 <LiveExample slug="panoramax" height="520px" />

@@ -59,14 +59,14 @@ level (see [Panoramas and the street-level view](./streetview)); its images come
 (`vectorTiles({ style: panoramaxStyle() })`), a photo read from its STAC API (`panoramaxPicture`) stands where it was
 taken, facing its way (`addPhoto`: flat on a frame across its field of view, a 360° one on a band round its camera),
 and the eye in its place compares it with the 3D map (`setFirstPerson`, `setSwipe`; the [Panoramax](../examples/panoramax)
-example).
+example); its 360° photos are panoramas (`addPanoramas({ photos })`, `panoramaxSequence`): projected onto the city
+around, walked along their sequence.
 
 **Next.** [Panoramax](https://panoramax.ign.fr), the IGN's and OpenStreetMap France's open street-level imagery, on the
 map and at street level:
 
 - its photos filtered by date or kind (360° or flat);
-- its 360° photos (equirectangular) and its flat photos in `addPanoramas`, their positions and headings from its STAC
-  API: the photo projected onto the buildings and the relief, the street-level view walking along a sequence;
+- the walk going from a sequence to the ones that cross it, its flat photos in it too;
 
 **Standards.** [STAC](https://stacspec.org) (Panoramax's API), the
 [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec), XMP's GPano (the 360° photos).
