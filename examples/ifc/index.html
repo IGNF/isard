@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IFC models · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 280px;
+        max-height: calc(100% - 40px);
+        overflow: auto;
+      }
+      .panel table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11px;
+      }
+      .panel th {
+        text-align: left;
+        padding-top: 6px;
+      }
+      .panel td {
+        padding: 1px 4px 1px 0;
+        vertical-align: top;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>IFC models</h1>
+      <p>Two BIM models read from their IFC files in the page: the KIT's FZK-Haus at the site its file gives, in Karlsruhe, and buildingSMART's Duplex beside it. Show them up to a storey (from the lowest); click an element for its IFC properties.</p>
+      <div class="buttons" id="storeys"></div>
+      <div id="element"><p class="credit">Loading the models…</p></div>
+      <p class="credit">FZK-Haus: IAI / Karlsruhe Institute of Technology. Duplex: buildingSMART, CC BY 4.0. Read by web-ifc (ThatOpen, MPL-2.0).</p>
+    </div>
+    <script type="module" src="../dist/ifc/main.js"></script>
+  </body>
+</html>

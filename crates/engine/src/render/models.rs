@@ -5,14 +5,15 @@
 //! puts each in its east-north-up frame where the view shows it (`View::enu_matrix` on the GPU, the offsets taken
 //! relative to the camera: exact at street level, on the plane and the globe), so a moving view costs the CPU nothing
 //! per instance. Textured surfaces are drawn unlit as the 3D Tiles are; surfaces without texture take their material's base
-//! color, lit from above so that their shape reads. Instances are picked by their index.
+//! color, lit from above so that their shape reads. Instances are picked by their index; a model with features
+//! (`_BATCHID`, `EXT_mesh_features`: an IFC model's elements) by its feature's.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use crate::render::gl::{self, DepthState, Objects, Projection};
 use crate::render::overlay::{ANCHOR, Anchor};
 use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
-use crate::render::tiles3d::gpu::{GpuMesh, delete_mesh, upload, upload_decoded};
+use crate::render::tiles3d::gpu::{FEATURE_ATTRIBUTE, GpuMesh, delete_mesh, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
 use geo::view::camera::mercator;
 use glam::{DMat4, DVec2, DVec3};
@@ -36,6 +37,10 @@ layout(location = 3) in vec3 a_model_x;
 layout(location = 4) in vec3 a_model_y;
 layout(location = 5) in vec3 a_model_z;
 layout(location = 6) in vec3 a_model_t;
+// The feature of the vertex (`_BATCHID`, `EXT_mesh_features`: an IFC model's element), 0 without
+layout(location = 7) in float a_feature;
+// Picked by feature (a model with features: its elements), else by instance
+uniform bool u_by_feature;
 out vec2 v_uv;
 out vec3 v_local;
 // Metres above the instance's foot (the glow's part of the model, `GLOW_FRAGMENT`)
@@ -64,7 +69,7 @@ void main() {
   vec2 merc = u_origin + a_instance.xy;
   vec3 ground = project(plane_of(a_instance.xy), merc);
   v_uv = a_uv;
-  v_id = uint(gl_InstanceID) + 1u;
+  v_id = (u_by_feature ? uint(a_feature + 0.5) : uint(gl_InstanceID)) + 1u;
   // Past the horizon of the globe: left out
   if (u_globe > 0.0 && behind_globe(ground)) {
     v_local = vec3(0.0);
@@ -294,7 +299,8 @@ pub struct ModelLayer {
     uniforms: [Option<glow::UniformLocation>; 4],
     shared: (Anchor, Projection),
     pick_program: glow::Program,
-    pick_layer: Option<glow::UniformLocation>,
+    /// The picking program's uniforms: the layer's ordinal, whether its features are picked (not its instances)
+    pick_uniforms: [Option<glow::UniformLocation>; 2],
     pick_shared: (Anchor, Projection),
     /// The glow at night: its program, its uniforms (night, color, height from), and the part of the model it lights:
     /// metres from its foot up and its light (none: no glow, `setModelGlow`)
@@ -337,11 +343,10 @@ impl ModelLayer {
 
         objects.keep();
 
-        let [pick_layer] = gl::uniforms(gl, pick_program, ["u_layer"]);
         let mut layer = Self {
             uniforms: gl::uniforms(gl, program, ["u_texture", "u_textured", "u_color", "u_eye"]),
             shared: (Anchor::new(gl, program), Projection::new(gl, program)),
-            pick_layer,
+            pick_uniforms: gl::uniforms(gl, pick_program, ["u_layer", "u_by_feature"]),
             pick_shared: (Anchor::new(gl, pick_program), Projection::new(gl, pick_program)),
             glow_program,
             glow_uniforms: gl::uniforms(gl, glow_program, ["u_night", "u_glow", "u_glow_from"]),
@@ -570,7 +575,13 @@ impl ModelLayer {
             anchor.set_origin(gl, view, self.origin.get());
             projection.set(gl, view);
             match pass {
-                Pass::Pick(layer) => gl.uniform_1_f32(self.pick_layer.as_ref(), f32::from(layer)),
+                Pass::Pick(layer) => {
+                    let [layer_u, by_feature] = &self.pick_uniforms;
+
+                    gl.uniform_1_f32(layer_u.as_ref(), f32::from(layer));
+                    // A model with features (an IFC model's elements): the feature under the point, not the instance
+                    gl.uniform_1_i32(by_feature.as_ref(), i32::from(mesh.feature_count > 0));
+                }
                 Pass::Glow(night, from, [r, g, b]) => {
                     let [night_u, glow_u, from_u] = &self.glow_uniforms;
 
@@ -592,6 +603,8 @@ impl ModelLayer {
 
             let [_, textured, color, _] = &self.uniforms;
 
+            // Primitives without features: their vertices the feature 0
+            gl.vertex_attrib_1_f32(FEATURE_ATTRIBUTE, 0.0);
             for p in &mesh.primitives {
                 if matches!(pass, Pass::Color) {
                     gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });

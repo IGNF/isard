@@ -32,13 +32,13 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Data layers',
     [
       ['GeoJSON layers', 'geojson'],
+      ['Lambert-93 data', 'lambert93'],
       ['Travel times on hover', 'network'],
       ['Buildings', 'buildings'],
-      ['Lambert-93 data', 'lambert93'],
     ],
   ],
   [
-    'Basemaps and relief',
+    'Basemaps and terrain',
     [
       ['Vector basemaps', 'vector'],
       ['Relief and a ground shader', 'relief'],
@@ -47,31 +47,37 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
-    '3D',
+    '3D city',
+    [
+      ['A 3D vector map', 'vector-3d'],
+      ['Paris by night', 'vector-night'],
+      ['Trees', 'trees'],
+    ],
+  ],
+  [
+    '3D data',
     [
       ['3D Tiles', 'tiles3d'],
       ['3D Tiles features', 'tiles3d-features'],
-      ['glTF models', 'models'],
       ['Point clouds', 'pointcloud'],
-      ['Panoramas', 'panoramas'],
-      ['Panoramax', 'panoramax'],
+      ['glTF models', 'models'],
       ['3D panels', 'panels'],
       ['three.js in the map', 'threejs'],
     ],
   ],
   [
-    'BIM',
+    'Street level',
     [
-      ['A BIM building', 'bim'],
-      ['Inside a shopping mall', 'mall'],
+      ['Panoramas', 'panoramas'],
+      ['Panoramax', 'panoramax'],
     ],
   ],
   [
-    '3D vector map',
+    'BIM and indoor',
     [
-      ['A 3D vector map', 'vector-3d'],
-      ['Paris by night', 'vector-night'],
-      ['Trees', 'trees'],
+      ['IFC models', 'ifc'],
+      ['A BIM building', 'bim'],
+      ['Inside a shopping mall', 'mall'],
     ],
   ],
   [

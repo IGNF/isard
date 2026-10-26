@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- IFC models (BIM): `loadIfc(url | bytes)` of `isard/formats` reads an IFC file with web-ifc (ThatOpen, MPL-2.0;
+  fetched on first use from jsDelivr, or `webIfc`: a folder of yours) in a worker of its own: each storey a glTF binary
+  for `addModels`, each element a feature of it (its IFC class, name, storey), its properties on demand
+  (`model.properties(element)`: attributes, property and quantity sets), its site (`IfcSite`'s latitude and
+  longitude). A model with features (`_BATCHID`, `EXT_mesh_features`) is picked by feature: the hit's `index` is the
+  element under the point. The IFC models example (TypeScript and React): the KIT's FZK-Haus at its site in Karlsruhe
+  and buildingSMART's Duplex, storey by storey, an element's properties on a click.
 - COLLADA models (BIM and CAD exports): `loadCollada(url)` and `parseCollada(text, images)` of `isard/formats` read a
   `.dae` into a glTF binary for `addModels({ data })`: its meshes where its scene's nodes put them, in metres and turned
   from its up axis to glTF's, its materials' colors, transparencies and textures. The examples' new BIM section: A
@@ -100,6 +107,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The examples regrouped by what they show: Getting started, Data layers, Basemaps and terrain, 3D city (the vector
+  maps), 3D data (3D Tiles, point clouds, models, panels, three.js), Street level (panoramas, Panoramax), BIM and
+  indoor (IFC, COLLADA, a shopping mall), Flows, Analysis and comparison.
 - Zooming a pitched 3D city with Panoramax over it jerked: a far tile's buildings (10 MB and more) went to the GPU in
   one upload, tens of milliseconds, and Panoramax's sequences (a point every few metres, most segments under a pixel,
   each drawn as wide as the line) loaded the GPU until it stalled the page. A large tile's blocks now go a part at a
