@@ -2,8 +2,10 @@
 
 import type { TileFeature, TileLayer } from '../../basemap/mvt.ts';
 import { type Context, color, context, filter, isFeatureDependent } from '../../basemap/vectorstyle.ts';
-import type { Priority } from '../basemap.worker.ts';
-import { aborted, image, paint, type Renderer, shown, source, spriteIcon, tile, tileUrl, value } from './tiles.ts';
+import { tileUrl } from '../../util/geo.ts';
+import { clamp } from '../../util/math.ts';
+import type { Priority, WorkOf } from './protocol.ts';
+import { aborted, image, paint, type Renderer, shown, source, spriteIcon, tile, value } from './tiles.ts';
 
 const LINE_CAPS: ReadonlySet<unknown> = new Set<CanvasLineCap>(['butt', 'round', 'square']);
 const LINE_JOINS: ReadonlySet<unknown> = new Set<CanvasLineJoin>(['bevel', 'miter', 'round']);
@@ -51,7 +53,7 @@ const takeCanvas = (size: number): { canvas: OffscreenCanvas; g: OffscreenCanvas
   // A canvas on the CPU: its pixels are read back here, in the worker, not on the main thread at the upload
   const g = canvas.getContext('2d', { willReadFrequently: true });
 
-  if (!g) throw new Error('no 2D context');
+  if (!g) throw new Error('isard: no 2D context');
   // The state a former tile left
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
@@ -83,15 +85,9 @@ export const tileImage = (
   return createImageBitmap(g.getImageData(0, 0, canvas.width, canvas.height), { premultiplyAlpha: 'none' });
 };
 
-export const render = async (
-  r: Renderer,
-  z: number,
-  x: number,
-  y: number,
-  size: number,
-  id: number,
-  priority?: Priority,
-) => {
+export const render = async (r: Renderer, work: WorkOf<'render'>) => {
+  const { z, x, y, size, id, priority } = work;
+
   const s = source(r, z, x, y);
   const layers = await tile(s.url, priority);
 
@@ -147,7 +143,7 @@ const draw = async (
       if (!source) continue;
 
       // The canvas covers the Web Mercator tile (z, x, y): a source tile of 512 px covers it from a level coarser
-      const rz = Math.max(0, Math.min(z - (source.tileSize >= 512 ? 1 : 0), source.maxzoom));
+      const rz = clamp(z - (source.tileSize >= 512 ? 1 : 0), 0, source.maxzoom);
       const n = 2 ** (z - rz);
       const url = tileUrl(source.tiles, rz, Math.floor(x / n), Math.floor(y / n));
       // None there (404, 204): drawn without it; any other failure fails the tile, which the engine asks for again

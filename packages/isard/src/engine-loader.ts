@@ -4,8 +4,8 @@
  */
 
 import { defaultWorkerCount } from './basemap/workerpool.ts';
-import { DEFAULT_DECODERS } from './engine/decoders.ts';
-import { TileLoader } from './engine/loader.ts';
+import { DEFAULT_DECODERS } from './decoding/decoders.ts';
+import { TileLoader } from './decoding/loader.ts';
 import type { GeoMapOptions } from './types.ts';
 import type { Camera, Engine } from './wasm/isard.js';
 
@@ -170,6 +170,7 @@ export const preloadFullEngine = (url: string | URL, wanted: () => boolean): voi
 const compile = async (url: string | URL): Promise<WebAssembly.Module> => {
   const response = await fetch(url);
 
+  // The engine named: a page fails here first
   if (!response.ok) throw new Error(`isard: failed to load the engine from ${url}: ${response.status}`);
   try {
     return await WebAssembly.compileStreaming(response.clone());

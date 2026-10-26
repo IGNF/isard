@@ -4,9 +4,10 @@
  * of buildings.
  */
 
-import { withHeaders } from '../../engine/requests.ts';
 import { IGN_ATTRIBUTION } from '../../geoplateforme.ts';
+import { fetchOk } from '../../util/fetch.ts';
 import { isRecord } from '../../util/guards.ts';
+import { withHeaders } from '../../util/requests.ts';
 import { OPENFREEMAP_ATTRIBUTION } from '../basemaps.ts';
 import { pmtiles, pmtilesUrl } from '../pmtiles.ts';
 import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../vectorstyle.ts';
@@ -64,9 +65,7 @@ export interface LoadedStyle {
 
 /** Fetches a JSON document (a style, a TileJSON) */
 const json = async (url: string): Promise<unknown> => {
-  const response = await fetch(url, withHeaders(url));
-
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url));
 
   return response.json();
 };
@@ -75,7 +74,7 @@ const json = async (url: string): Promise<unknown> => {
 const fetchStyle = async (url: string): Promise<Style> => {
   const style = await json(url);
 
-  if (!isStyle(style)) throw new Error(`${url}: not a MapLibre style`);
+  if (!isStyle(style)) throw new Error(`isard: ${url}: not a MapLibre style`);
 
   return style;
 };
@@ -96,7 +95,7 @@ const isTileJson = (value: unknown): value is TileJson =>
 const fetchTileJson = async (url: string): Promise<TileJson> => {
   const tilejson = await json(url);
 
-  if (!isTileJson(tilejson)) throw new Error(`${url}: not a TileJSON`);
+  if (!isTileJson(tilejson)) throw new Error(`isard: ${url}: not a TileJSON`);
 
   return tilejson;
 };
@@ -125,7 +124,7 @@ export const loadStyle = async (input: string | Style): Promise<LoadedStyle> => 
   const style = typeof input === 'string' ? await fetchStyle(input) : input;
   const [name, source] = Object.entries(style.sources).find(([, s]) => s.type === 'vector') ?? [];
 
-  if (!name || !source) throw new Error('the style has no vector source');
+  if (!name || !source) throw new Error('isard: the style has no vector source');
 
   const resolved = await resolveSource(source);
   const tilejson = !resolved.tiles && source.url ? await fetchTileJson(source.url) : undefined;
@@ -133,7 +132,7 @@ export const loadStyle = async (input: string | Style): Promise<LoadedStyle> => 
   const maxzoom = resolved.maxzoom ?? tilejson?.maxzoom;
   const template = tiles?.[0];
 
-  if (!template) throw new Error(`source ${name} has no tiles`);
+  if (!template) throw new Error(`isard: the source ${name} has no tiles`);
 
   // Its raster sources of tiles, drawn into the same images (the shaded relief of a style at low zoom)
   const rasters: Record<string, RasterSource> = {};

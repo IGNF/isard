@@ -3,10 +3,10 @@
  * (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
  */
 
+import { headerRules, onHeaderRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard.js';
 import type { DecoderUrls } from './decoders.ts';
 import type { WorkerReply, WorkerRequest } from './protocol.ts';
-import { headerRules, onHeaderRules } from './requests.ts';
 
 interface Pending {
   resolve: (result: DecodedTile | Uint8Array<ArrayBuffer>) => void;
@@ -100,7 +100,7 @@ export class TileLoader implements TileLoaderLike {
     this.workers = [];
     this.busy.clear();
     this.pending.forEach(({ reject }) => {
-      reject(new Error('loader destroyed'));
+      reject(new Error('isard: the decoding workers are destroyed'));
     });
     this.pending.clear();
   }

@@ -102,7 +102,7 @@ export class MinimapControl implements Control {
         state.offs.push(() => element.removeEventListener('click', click));
         follow();
       },
-      (error: unknown) => console.warn(error),
+      (error: unknown) => console.warn('isard: minimap', error),
     );
 
     this.stop = () => {

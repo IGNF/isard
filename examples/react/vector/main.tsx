@@ -60,7 +60,7 @@ const Rivers = ({ shown }: { shown: boolean }) => {
     );
 
     return () => {
-      tiles.destroy();
+      tiles.remove();
     };
   }, [map]);
   // The rivers shown or hidden with the checkbox

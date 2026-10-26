@@ -1,12 +1,12 @@
 /** The pool of basemap workers the vector tiles share: a vector tile always goes to the same worker (its decoded copy
  * kept there), the requests of an owner cancelled together, the renderers broadcast to every worker */
 
-import { headerRules, onHeaderRules } from '../engine/requests.ts';
 import { assetUrl } from '../engine-loader.ts';
 import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
+import { headerRules, onHeaderRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard.js';
-import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap.worker.ts';
+import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap/protocol.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
 import type { PngEncoding } from './terrain.ts';
 
@@ -180,7 +180,7 @@ export class BasemapWorkers {
   request(worker: PoolWorker, work: BasemapWork, owner: object, signal?: AbortSignal): Promise<BasemapResponse> {
     return new Promise<BasemapResponse>((resolve, reject) => {
       if (this.terminated) return reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
-      if (signal?.aborted) return reject(new DOMException('aborted', 'AbortError'));
+      if (signal?.aborted) return reject(new DOMException('isard: aborted', 'AbortError'));
 
       const dead = this.dead.get(worker);
 
@@ -190,7 +190,7 @@ export class BasemapWorkers {
       const abort = () => {
         if (!this.pending.delete(id)) return;
         worker.postMessage({ type: 'abort', id } satisfies BasemapRequest);
-        reject(new DOMException('aborted', 'AbortError'));
+        reject(new DOMException('isard: aborted', 'AbortError'));
       };
       // The listener goes once the request is settled
       const settle = () => signal?.removeEventListener('abort', abort);

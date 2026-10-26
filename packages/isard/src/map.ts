@@ -10,10 +10,10 @@ import { SEA } from './basemap/basemaps.ts';
 import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
-import { onHeaderRules } from './engine/requests.ts';
 import { destroyedEngine, type EngineClass, engineUrl, gridUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import type { Grid } from './grids.ts';
+import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './layers/extrusions.ts';
 import {
   CircleLayer,
@@ -29,23 +29,17 @@ import {
 } from './layers/features.ts';
 import { FlowLayer, type FlowOptions } from './layers/flow.ts';
 import type { Glyphs } from './layers/glyphs.ts';
+import { GroundLayer, type GroundOptions } from './layers/ground.ts';
 import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
-import {
-  CustomLayer,
-  type CustomLayerInterface,
-  GroundLayer,
-  type GroundOptions,
-  type Layer,
-  ModelLayer,
-  type ModelOptions,
-  NetworkLayer,
-  RasterLayer,
-  Tiles3dLayer,
-} from './layers/layers.ts';
+import type { Layer } from './layers/layers.ts';
+import { ModelLayer, type ModelOptions } from './layers/models.ts';
+import { NetworkLayer } from './layers/network.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
 import { addPhoto, type PhotoOptions } from './layers/photos.ts';
 import { PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
+import { RasterLayer } from './layers/raster.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
+import { Tiles3dLayer } from './layers/tiles3d.ts';
 import { addTrees, type TreeOptions } from './layers/trees.ts';
 import { VectorLayer } from './layers/vectors.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
@@ -79,6 +73,7 @@ import type {
   LonLat,
   MapEvents,
   NetworkOptions,
+  PickOptions,
   Point,
   Projection,
   RasterOptions,
@@ -93,10 +88,29 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { Interaction } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
+import { RAD } from './util/geo.ts';
+import { clamp } from './util/math.ts';
+import { onHeaderRules } from './util/requests.ts';
 import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard.js';
 
 export type { LayerSpec } from './map/layer-spec.ts';
+
+/** Where a map of the Earth opens without a camera given: Saint-Mandé, the IGN's home, its streets in view; of another
+ * body, all of it */
+const EARTH_START: Camera = { center: [2.4246, 48.8457], zoom: 13, pitch: 0, bearing: 0 };
+const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
+
+/** The eye's pitch at street level (degrees from straight down): off the vertical, where its heading means nothing */
+const FIRST_PERSON_PITCH: [min: number, max: number] = [1, 179];
+
+/** The eye's field of view at street level (degrees): from a telephoto to a wide angle, the projection still sane */
+const FIRST_PERSON_FOV: [min: number, max: number] = [10, 140];
+
+/** A network's defaults: the values past which it is unreached (half an hour of travel, in seconds), its halo's
+ * opacity at the middle of a line (a glow, not a second line) */
+const NETWORK_MAX = 1800;
+const NETWORK_HALO_OPACITY = 0.11;
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number): Feature | undefined } =>
@@ -234,9 +248,7 @@ export class GeoMap {
       () => this.restore(),
     );
 
-    const start: Camera = this.earth
-      ? { center: [2.4246, 48.8457], zoom: 13, pitch: 0, bearing: 0 }
-      : { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
+    const start = this.earth ? EARTH_START : BODY_START;
 
     this.setCamera({ ...start, ...options });
     this.setBasemap(options.basemap ?? (this.earth ? 'osm-positron' : 'none'), options.hillshade ?? 0);
@@ -367,8 +379,8 @@ export class GeoMap {
     const lonLat: LonLat = [view.lonLat[0], view.lonLat[1]];
     const eye = { height: 1.7, pitch: 90, fov: 75, ...view, lonLat };
 
-    eye.pitch = Math.max(1, Math.min(179, eye.pitch));
-    eye.fov = Math.max(10, Math.min(140, eye.fov));
+    eye.pitch = clamp(eye.pitch, ...FIRST_PERSON_PITCH);
+    eye.fov = clamp(eye.fov, ...FIRST_PERSON_FOV);
     eye.bearing = ((eye.bearing % 360) + 360) % 360;
     this.#firstPerson = eye;
     this.engine.setFirstPerson(eye.lonLat[0], eye.lonLat[1], eye.height, eye.bearing, eye.pitch, eye.fov);
@@ -458,42 +470,6 @@ export class GeoMap {
   }
 
   // ── Camera ──
-
-  /**
-   * The camera's methods together: `get`, `set`, `easeTo`, `flyTo`, `bounds`, `firstPerson` and `setFirstPerson`
-   * (street level), `project`, `unproject`; the same as the map's own (`getCamera`, `setCamera`…)
-   */
-  readonly camera = {
-    get: (): Camera => this.getCamera(),
-    set: (camera: Partial<Camera>): void => this.setCamera(camera),
-    easeTo: (camera: Partial<Camera>, options?: number | AnimationOptions): void => this.easeTo(camera, options),
-    flyTo: (camera: Partial<Camera>, options?: FlyToOptions): void => this.flyTo(camera, options),
-    bounds: (): [west: number, south: number, east: number, north: number] => this.getBounds(),
-    firstPerson: (): Readonly<Required<FirstPersonView>> | undefined => this.firstPerson,
-    setFirstPerson: (view: FirstPersonView | undefined): void => this.setFirstPerson(view),
-    project: (lonLat: LonLat, height?: number): Point | undefined => this.project(lonLat, height),
-    unproject: (point: Point): LonLat | undefined => this.unproject(point),
-  } as const;
-
-  /**
-   * What lies under a point or at a position, together: `feature` (`pickFeature`), `surface` (`pickSurface`),
-   * `surfaceAt`, `elevationAt`, `metersPerPixel`
-   */
-  readonly query = {
-    feature: (point: Point, options?: { radius?: number; layers?: readonly Layer[] }): FeatureHit | undefined =>
-      this.pickFeature(point, options),
-    surface: (point: Point): { lonLat: LonLat; height: number } | undefined => this.pickSurface(point),
-    surfaceAt: (lonLat: LonLat): number | undefined => this.surfaceAt(lonLat),
-    elevationAt: (lonLat: LonLat): number | undefined => this.elevationAt(lonLat),
-    metersPerPixel: (point?: Point): number | undefined => this.metersPerPixel(point),
-  } as const;
-
-  /** What is drawn over the scene, together: `viewshed` (`setViewshed`), `sun` (`setSun`), `swipe` (`setSwipe`) */
-  readonly effects = {
-    viewshed: (options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void => this.setViewshed(options),
-    sun: (options: SunOptions | undefined): void => this.setSun(options),
-    swipe: (options: SwipeOptions | undefined): void => this.setSwipe(options),
-  } as const;
 
   getCamera(): Camera {
     return this.frames.camera ?? this.engine.camera();
@@ -675,7 +651,7 @@ export class GeoMap {
    * offscreen picking pass, whatever the number of features, but waits for the GPU to finish the frame (a stall): for
    * clicks and one-off queries. On hover, listen to 'hoverfeature' instead, which picks without waiting.
    */
-  pick(point: Point, radius = 0, layers?: readonly Layer[]): PickHit | undefined {
+  pick(point: Point, { radius = 0, layers }: PickOptions = {}): PickHit | undefined {
     const only = layers && Uint32Array.from(layers.map((l) => l.id));
 
     return this.engine.pick(point[0], point[1], radius, only);
@@ -686,8 +662,8 @@ export class GeoMap {
    * index there and, for line, circle and fill layers, the feature itself; undefined if none. `layers` restricts the
    * search to some layers (the others hide nothing).
    */
-  pickFeature(point: Point, options: { radius?: number; layers?: readonly Layer[] } = {}): FeatureHit | undefined {
-    const hit = this.pick(point, options.radius ?? 0, options.layers);
+  pickFeature(point: Point, options: PickOptions = {}): FeatureHit | undefined {
+    const hit = this.pick(point, options);
 
     return hit && this.featureHit(hit);
   }
@@ -731,6 +707,9 @@ export class GeoMap {
     const panoramas = await loadPanoramas(host, options);
 
     this.panoramaSets.add(panoramas);
+    panoramas.whenRemoved.push(() => {
+      this.panoramaSets.delete(panoramas);
+    });
 
     return panoramas;
   }
@@ -754,9 +733,8 @@ export class GeoMap {
     if (!a || !b) return undefined;
 
     // Haversine, on the mean radius of the body
-    const rad = Math.PI / 180;
-    const [dLat, dLon] = [(b[1] - a[1]) * rad, (b[0] - a[0]) * rad];
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
+    const [dLat, dLon] = [(b[1] - a[1]) * RAD, (b[0] - a[0]) * RAD];
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2;
 
     return 2 * this.settings.body.radius * Math.asin(Math.min(1, Math.sqrt(h)));
   }
@@ -829,7 +807,7 @@ export class GeoMap {
 
   /** Raster tiles ({z}, {x}, {y} URL; Web Mercator, or reprojected from another `grid`: longitudes and latitudes,
    * Lambert-93, UTM…), over the layers already added */
-  addRaster(options: RasterOptions & { before?: Layer }): RasterLayer {
+  addRaster(options: RasterOptions): RasterLayer {
     const { url, opacity = 1, saturation = 1, size, before } = options;
     const { loader, minZoom, maxZoom } = rasterSource(options, this.workers.remoteReprojection);
     const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader });
@@ -846,19 +824,25 @@ export class GeoMap {
    * `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url: 'pmtiles://…' })` and
    * a style source `pmtiles://…` in `vectorTiles` read archives too
    */
-  addPmtiles(url: string, options: PmtilesOptions = {}): Promise<RasterLayer | VectorTiles> {
-    return pmtilesLayer(this, url, options);
+  addPmtiles(options: PmtilesOptions): Promise<RasterLayer | VectorTiles> {
+    return pmtilesLayer(this, options);
   }
 
   /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */
   addNetwork(options: NetworkOptions): NetworkLayer {
-    const { nodes, edges, lines, costs, edgeWidths, width = 2, max = 1800, contour = 0, opacity = 1 } = options;
-    const { halo = 0, haloOpacity = 0.11, ramp, unreachedColor = 'rgba(140, 140, 140, 0.25)', fade = 0 } = options;
+    const { nodes, edges, lines, costs, edgeWidths, width = 2, max = NETWORK_MAX, contour = 0, opacity = 1 } = options;
+    const {
+      halo = 0,
+      haloOpacity = NETWORK_HALO_OPACITY,
+      ramp,
+      unreachedColor = 'rgba(140, 140, 140, 0.25)',
+      fade = 0,
+    } = options;
     const style = { width, max, contour, opacity, halo, haloOpacity, ramp, unreachedColor, fade };
 
     validateNetwork(nodes, edges);
 
-    return this.addLayer(new NetworkLayer(this, { nodes, edges, lines }, costs, style, edgeWidths));
+    return this.place(new NetworkLayer(this, { nodes, edges, lines }, costs, style, edgeWidths), options.before);
   }
 
   /**
@@ -931,7 +915,7 @@ export class GeoMap {
   }
 
   /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */
-  addGround(options: GroundOptions & { before?: Layer }): GroundLayer {
+  addGround(options: GroundOptions): GroundLayer {
     return this.place(new GroundLayer(this, options), options.before);
   }
 
@@ -1024,13 +1008,14 @@ export class GeoMap {
   addTiles3d(options: Tiles3dOptions): Tiles3dLayer {
     const { url, maxScreenSpaceError = 16, opacity = 1, pointSize, color, geoid = false } = options;
 
-    return this.addLayer(
+    return this.place(
       new Tiles3dLayer(this, url, geoid, {
         maxScreenSpaceError,
         opacity,
         ...(pointSize !== undefined ? { pointSize } : {}),
         ...(color !== undefined ? { color } : {}),
       }),
+      options.before,
     );
   }
 
@@ -1038,7 +1023,7 @@ export class GeoMap {
    * A point cloud (see `PointCloudOptions`): a COPC file read by range requests (IGN's LiDAR HD…), or 3D Tiles
    * points; with depth, on the engine with 3D Tiles; under `before` if given
    */
-  addPointCloud(options: PointCloudOptions & { before?: Layer }): PointCloudLayer {
+  addPointCloud(options: PointCloudOptions): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
   }
 
@@ -1059,7 +1044,7 @@ export class GeoMap {
   }
 
   /** A glTF model drawn at positions (see `ModelOptions`), with depth; on the engine with 3D Tiles, as they are */
-  addModels(options: ModelOptions & { before?: Layer }): ModelLayer {
+  addModels(options: ModelOptions): ModelLayer {
     return this.place(new ModelLayer(this, options), options.before);
   }
 
@@ -1145,7 +1130,7 @@ export class GeoMap {
     this.hoverPick.cancel();
     this.basemaps.destroy();
     [...this.vectorSets].forEach((tiles) => {
-      tiles.destroy();
+      tiles.remove();
     });
     this.vectorSets.clear();
     this.workers.terminate();

@@ -3,7 +3,7 @@
  * (the map is rebuilt on it then); and the workers decoding its 3D Tiles, started with the first engine that has them.
  */
 
-import type { TileLoader } from '../engine/loader.ts';
+import type { TileLoader } from '../decoding/loader.ts';
 import {
   type EngineClass,
   engineUrl,

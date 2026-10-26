@@ -4,17 +4,19 @@
  * draw, scaled to the tree's height when the data gives it.
  */
 
+import { coniferModel, type TreeColors, treeModel } from '../basemap/models/trees.ts';
 import { turned } from '../basemap/placed.ts';
-import { coniferModel, TREE_METRES, type TreeColors, treeModel } from '../basemap/trees.ts';
+import { TREE_METRES } from '../basemap/woods.ts';
+import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
 import { type FeatureData, featuresOf, type Geometry, type Position, type Properties } from './features.ts';
-import type { Layer, ModelInstance, ModelLayer, ModelOptions } from './layers.ts';
+import type { ModelInstance, ModelLayer, ModelOptions } from './models.ts';
 
 /** The kind of a tree */
 export type TreeKind = 'broadleaved' | 'conifer';
 
 /** The options of `GeoMap.addTrees` */
-export interface TreeOptions<P = Properties> {
+export interface TreeOptions<P = Properties> extends Placement {
   /** Points (and multipoints): a tree at each */
   data: FeatureData<P>;
   /** A tree's kind (default: its `leaf_type`, else a conifer if its genus is one: `genre`, `genus` or `species`
@@ -23,7 +25,6 @@ export interface TreeOptions<P = Properties> {
   /** A tree's height, metres (default: its `height`, `hauteur` or `hauteurenm`, else 10) */
   height?: (properties: P) => number;
   colors?: Partial<TreeColors>;
-  before?: Layer;
 }
 
 /** The genera of conifers among street and park trees */
@@ -56,7 +57,7 @@ const pointsOf = (geometry: Geometry | null): Position[] => {
 
 /** The broadleaved trees' layer (`addModels`: the map's), the conifers' with it (`Layer.companions`) */
 export const addTrees = <P = Properties>(
-  addModels: (options: ModelOptions & { before?: Layer }) => ModelLayer,
+  addModels: (options: ModelOptions) => ModelLayer,
   options: TreeOptions<P>,
 ): ModelLayer => {
   const kindOf = options.kind ?? ((p: P) => treeKind(isRecord(p) ? p : {}));

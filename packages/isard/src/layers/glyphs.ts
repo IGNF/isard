@@ -9,8 +9,10 @@
  * the coordinates of the glyphs placed so far stay valid as the atlas grows.
  */
 
-import { withHeaders } from '../engine/requests.ts';
 import type { Anchor } from '../ui/overlay.ts';
+import { httpError } from '../util/fetch.ts';
+import { clamp } from '../util/math.ts';
+import { withHeaders } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard.js';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
@@ -185,7 +187,7 @@ export class Glyphs {
     private readonly url = GLYPHS_URL,
     maxSize = 4096,
   ) {
-    this.maxSize = Math.max(512, Math.min(PAGE_MAX, maxSize));
+    this.maxSize = clamp(maxSize, 512, PAGE_MAX);
   }
 
   /** Sends the whole atlas to an engine (a new one after a context loss) */
@@ -234,7 +236,7 @@ export class Glyphs {
       .replace('{fontstack}', encodeURIComponent(font))
       .replace('{range}', `${start}-${start + 255}`);
     const pending = fetch(url, withHeaders(url))
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${url}: ${r.status}`))))
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(httpError(url, r.status))))
       .then((buffer) => {
         parse(buffer).forEach(({ glyph, bitmap }, id) => {
           if (glyph.width > 0 && bitmap.length >= (glyph.width + 2 * BUFFER) * (glyph.height + 2 * BUFFER)) {

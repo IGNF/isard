@@ -16,8 +16,9 @@ import {
   text,
   zoomStops,
 } from '../../basemap/vectorstyle.ts';
-import type { Priority } from '../basemap.worker.ts';
-import { aborted, lonLat, type Renderer, shown, tile, tileUrl, value } from './tiles.ts';
+import { tileUrl } from '../../util/geo.ts';
+import type { WorkOf } from './protocol.ts';
+import { aborted, lonLat, type Renderer, shown, tile, value } from './tiles.ts';
 
 /** The line kept on each side of a text along it (CSS pixels): half the longest text that follows a line's bends */
 const PATH_PIXELS = 300;
@@ -237,16 +238,8 @@ export const roofsOf = (
     }, undefined);
 };
 
-export const labels = async (
-  r: Renderer,
-  z: number,
-  x: number,
-  y: number,
-  id: number,
-  priority?: Priority,
-  zoom = z,
-  roofs = false,
-): Promise<LabelCandidate[]> => {
+export const labels = async (r: Renderer, work: WorkOf<'labels'>): Promise<LabelCandidate[]> => {
+  const { z, x, y, id, priority, zoom = z, roofs = false } = work;
   const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 

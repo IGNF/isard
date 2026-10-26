@@ -8,7 +8,7 @@
 import type { LayerHost } from '../types.ts';
 import { FLOATS } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
-import type { TileVectors } from '../workers/basemap.worker.ts';
+import type { TileVectors } from '../workers/basemap/protocol.ts';
 import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
 

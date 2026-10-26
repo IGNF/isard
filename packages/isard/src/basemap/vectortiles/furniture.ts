@@ -2,8 +2,10 @@
  * points of interest of the street (bus shelters, waste baskets, post boxes, drinking fountains, bicycle racks), each
  * facing its street, and benches along the pedestrian streets and the parks' paths */
 
-import type { Layer, ModelLayer } from '../../layers/layers.ts';
-import { FURNITURE, FURNITURE_MODELS } from '../furniture.ts';
+import type { ModelLayer } from '../../layers/models.ts';
+import type { Placement } from '../../types.ts';
+import { FURNITURE_MODELS } from '../models/furniture.ts';
+import { FURNITURE } from '../placed.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
 
@@ -12,7 +14,7 @@ import { placed } from './placed.ts';
 const FURNITURE_NEAR_METRES = 160;
 
 /** The options of `VectorTiles.furniture` */
-export interface FurnitureOptions {
+export interface FurnitureOptions extends Placement {
   /** From this zoom on (default 16.5) */
   minZoom?: number;
   maxTiles?: number;
@@ -20,7 +22,6 @@ export interface FurnitureOptions {
   maxObjects?: number;
   /** Pieces drawn at most (default 12000) */
   maxInstances?: number;
-  before?: Layer;
 }
 
 /** The layers of the street furniture, a kind each (`FURNITURE`'s order: shelters, bins, post boxes, fountains, racks,

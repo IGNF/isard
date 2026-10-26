@@ -3,7 +3,6 @@
  * `roof:shape`, those it does not draw as the nearest of them, or generated from a building's outline
  */
 
-import { EARTH_METRES } from './geo.ts';
 import { isRecord } from './guards.ts';
 
 /** OpenStreetMap's `roof:shape` as the engine's roofs (1 flat, 2 hipped, 3 gabled, 4 pyramidal, 5 mansard) */
@@ -53,6 +52,3 @@ export const roofShapeOf = (properties: unknown, mode: RoofMode): string | undef
 /** A building's roof height from its properties (`roof:height` or `roof_height`; not a number: as its slopes make it) */
 export const roofHeightOf = (properties: unknown): number =>
   Number(property(properties, ['roof:height', 'roof_height']) ?? Number.NaN);
-
-/** Metres per Mercator unit at a Mercator y (towards the south, [0, 1]): a roof's slopes run in metres */
-export const metresAt = (y: number): number => EARTH_METRES * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * y))));

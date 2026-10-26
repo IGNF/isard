@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ModelLayer, ModelOptions } from '../src/layers/layers.ts';
+import type { ModelLayer, ModelOptions } from '../src/layers/models.ts';
 import { addPhoto, imageSize, photoMesh, photoModel } from '../src/layers/photos.ts';
 import { panoramaxPhoto, pictureOf } from '../src/panoramax.ts';
 

@@ -4,10 +4,11 @@
  * other images with createImageBitmap, then transfers GPU-ready arrays back. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one.
  */
-import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../engine/decoders.ts';
-import type { WorkerReply, WorkerRequest } from '../engine/protocol.ts';
-import { setHeaderRules, withHeaders } from '../engine/requests.ts';
+import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../decoding/decoders.ts';
+import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
+import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
+import { setHeaderRules, withHeaders } from '../util/requests.ts';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard.js';
 import init, { decodeTile, dracoRequests } from '../wasm/isard.js';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';
@@ -68,9 +69,7 @@ const load = async (
       cache: reload ? 'reload' : 'default',
       ...(priority ? { priority } : {}),
     };
-    const response = await fetch(url, withHeaders(url, init));
-
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const response = await fetchOk(url, withHeaders(url, init));
 
     const bytes = new Uint8Array(await response.arrayBuffer());
     // Draco geometry first (its module loads on first use), then the tile itself
@@ -178,7 +177,7 @@ const fetchRange = async (
       await sleep(after > 0 ? after * 1000 : BUSY_PAUSE_MS * 2 ** (attempt - 1), signal);
       continue;
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw httpError(url, response.status);
     if (response.status !== 206) {
       // The whole file: taken only if it is no bigger than the range asked for (a small file), its length told or,
       // without one, read no further than that; a bigger one means the server ignores ranges (each node would read

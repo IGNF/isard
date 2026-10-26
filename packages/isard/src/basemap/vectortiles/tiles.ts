@@ -6,7 +6,7 @@
 import type { GeoMap } from '../../map.ts';
 import { mercatorX, mercatorY } from '../../util/geo.ts';
 import type { Camera } from '../../wasm/isard.js';
-import type { Priority } from '../../workers/basemap.worker.ts';
+import type { Priority } from '../../workers/basemap/protocol.ts';
 
 /** A tile: its level and its column and row at that level */
 export type TileTriple = [z: number, x: number, y: number];
@@ -18,7 +18,7 @@ export const STREET_ZOOM = 15;
 export const MAX_TILES = 36;
 
 /** Tiles nearest to the center asked for first: the others wait (for the raster tiles, for instance) */
-export const NEAR_TILES = 4;
+const NEAR_TILES = 4;
 
 /** Milliseconds between two updates of the tiles of a layer while the camera moves */
 export const VECTOR_MOVE_REFRESH_MS = 250;

@@ -6,7 +6,8 @@
  * the 3D Tiles.
  */
 import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
-import type { LayerHost } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
+import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type {
   Engine,
   PointCloudCrs,
@@ -15,7 +16,7 @@ import type {
   PointCloudStats,
   Tiles3dStats,
 } from '../wasm/isard.js';
-import { type Feature, parseColor, type Ramp, rampTexels } from './features.ts';
+import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
 
 /** What the points are colored by */
@@ -61,7 +62,7 @@ export interface PointCloudStyle {
   pointBudget: number;
 }
 
-export interface PointCloudOptions extends Partial<PointCloudStyle> {
+export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   /** A COPC file (`.copc.laz`) or a 3D Tiles `tileset.json` of points */
   url: string;
   /** Default: `'3dtiles'` for a `.json` URL, else `'copc'` */
@@ -188,11 +189,13 @@ export const pointCloudCrs = (
 
     const code = parsed.code;
 
-    if (code === undefined) throw new Error('the file names no CRS: give it as `crs`');
+    if (code === undefined) throw new Error('isard: the file names no CRS: give it as `crs`');
     try {
       return getCrs(`EPSG:${code}`);
     } catch {
-      throw new Error(`the CRS of the file, EPSG:${code}, is not built in: give it as \`crs\` (proj4('EPSG:${code}'))`);
+      throw new Error(
+        `isard: the CRS of the file, EPSG:${code}, is not built in: give it as \`crs\` (proj4('EPSG:${code}'))`,
+      );
     }
   })();
   const code = typeof options.crs === 'string' ? (epsgCode(options.crs) ?? parsed.code) : parsed.code;

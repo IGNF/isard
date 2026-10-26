@@ -1,8 +1,10 @@
 /** The trees of a vector basemap (`VectorTiles.trees`): 3D models scattered by the workers over its woods and grass */
 
-import type { Layer, ModelLayer } from '../../layers/layers.ts';
-import { coniferModel, isWoodland, type TreeColors, treeModel, treeSpacing } from '../trees.ts';
+import type { ModelLayer } from '../../layers/models.ts';
+import type { Placement } from '../../types.ts';
+import { coniferModel, type TreeColors, treeModel } from '../models/trees.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
+import { isWoodland, treeSpacing } from '../woods.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
 import { STREET_ZOOM } from './tiles.ts';
@@ -19,7 +21,7 @@ const FAR_DENSITY = 4;
 const FAR_INSTANCES = 3;
 
 /** The options of `VectorTiles.trees` */
-export interface TreesOptions {
+export interface TreesOptions extends Placement {
   layers?: (layer: StyleLayer) => boolean;
   spacing?: number | ((layer: StyleLayer) => number);
   minZoom?: number;
@@ -29,7 +31,6 @@ export interface TreesOptions {
   colors?: Partial<TreeColors>;
   url?: string;
   data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
-  before?: Layer;
 }
 
 /** The trees' layers: broadleaved in full (the one returned, holding the others), conifers, then both simplified far

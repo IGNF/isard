@@ -6,11 +6,12 @@
 import type { RemoteReprojection } from '../basemap/grid.ts';
 import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../basemap/terrain.ts';
 import { BasemapWorkers, defaultWorkerCount } from '../basemap/workerpool.ts';
-import { withHeaders } from '../engine/requests.ts';
 import { decodeGrids } from '../grid-module.ts';
 import { type Grid, gridOf } from '../grids.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** The workers of a map, created on first use */
 export class MapWorkers {
@@ -97,9 +98,7 @@ export class MapWorkers {
     // Against the page: the workers fetch it, and a relative URL would be theirs
     const absolute = url && typeof document !== 'undefined' ? new URL(url, document.baseURI).href : url;
     const fetchFile = async (at: string) => {
-      const response = await fetch(at, withHeaders(at, signal ? { signal } : {}));
-
-      if (!response.ok) throw new Error(`isard: ${at}: ${response.status}`);
+      const response = await fetchOk(at, withHeaders(at, signal ? { signal } : {}));
 
       return response.arrayBuffer();
     };

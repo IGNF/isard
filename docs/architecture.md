@@ -53,8 +53,17 @@ tree, styles, placement), kept apart from the WebGL calls so that it can be test
 | `overlay-host.ts` | markers, popups, panels and controls positioned over the canvas after each frame |
 | `hover-pick.ts` | what is under the pointer, read back a frame or two later without stalling the GPU |
 | `workers.ts` | the shared pools of workers |
+| `events.ts` | the map's listeners and the events they hear |
+| `canvas.ts` | the canvas, its pixel ratio, the label canvas, a lost WebGL context watched |
+| `basemap-layers.ts`, `raster-source.ts` | the basemap's layers, a raster's source (its tiles, grid or loader) |
+| `layer-spec.ts` | `map.add({ type, … })`: a layer by its description |
+| `credits.ts` | the credits of the layers shown |
+| `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network |
+| `symbol-atlases.ts` | the glyphs and icons of the symbol layers, moved to each new engine |
+| `panorama-host.ts`, `viewshed.ts` | what the panoramas and the viewsheds need of the map |
 
-Each `add…` method returns a **layer handle** (`src/layers/`): a thin object holding the layer's id in the engine and
+Each `add…` method returns a **layer handle** (`src/layers/`, a file per kind of layer, `layers.ts` their base): a
+thin object holding the layer's id in the engine and
 sending it its data and style. The handles survive an engine change: on the upgrade to 3D Tiles or after a lost WebGL
 context, the map creates a new engine and every handle recreates its layer in it.
 
@@ -73,15 +82,16 @@ Two workers keep the heavy work off the main thread:
   scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
   the relief's PNG tiles, draws the rasters reprojected from other grids (Lambert-93) and reads a model's GRIB2 and
   NetCDF files into grids with the grid module (`map.readGrids`), and computes the wind through a city's streets round
-  the buildings of its tiles (`streetWind`). Its entry answers the page's messages; its jobs are in
-  `src/workers/basemap/` (the state they share, the images, the labels, the geometry, the trees, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers among the vector tiles: a vector tile always
-  goes to the same worker, which keeps it decoded.
+  the buildings of its tiles (`streetWind`). Its entry answers the page's messages, each work run by its job (a
+  table by type); the jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
+  the trees, lamps and furniture, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers
+  among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
-Their messages are typed in `src/engine/protocol.ts`; the request headers of the page (`setRequestHeaders`) are sent
-to them so that every request carries them.
+Their messages are typed in `src/workers/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of
+the page (`setRequestHeaders`, `src/util/requests.ts`) are sent to them so that every request carries them.
 
 ## A frame
 
@@ -125,7 +135,7 @@ reads), keeping its opacity when a tile brings it again.
   (the relief's lowest and highest blocks there), and restyles it without cutting it again. Past the source's deepest
   level, the tiles are cut again from its tiles down to level 18 (overzoom), each by the worker that keeps its source
   tile; a building cut at a tile's edge rises no wall there.
-- **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/engine/loader.ts`)
+- **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/decoding/loader.ts`)
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (budgets in GPU memory and points).
 

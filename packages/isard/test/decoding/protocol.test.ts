@@ -1,6 +1,6 @@
-/** The decoding worker's side of the protocol (src/engine/protocol.ts): what it fetches, what it answers */
+/** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { WorkerReply, WorkerRequest } from '../../src/engine/protocol.ts';
+import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
 import { pointsWasm, setGlobals, wasm } from '../fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
@@ -127,7 +127,9 @@ describe('decoding worker', () => {
 
     const [answer] = await answered(1);
 
-    expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'Error: HTTP 404', aborted: false });
+    // The URL and the status said, as every request of isard that fails
+    expect(answer?.message).toMatchObject({ type: 'error', id: 6, aborted: false });
+    expect(answer?.message.type === 'error' && answer.message.error).toMatch(/^Error: isard: .+: HTTP 404$/);
     expect(wasm.decodeTile).not.toHaveBeenCalled();
   });
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { TileLoader } from '../../src/engine/loader.ts';
-import type { WorkerReply, WorkerRequest } from '../../src/engine/protocol.ts';
+import { TileLoader } from '../../src/decoding/loader.ts';
+import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
 import type { DecodedTile } from '../../src/wasm/isard.js';
 import { setGlobals } from '../fakes.ts';
 
@@ -257,8 +257,8 @@ describe('destroy', () => {
     const b = l.load(2, 'b.glb', transform, true, false);
 
     l.destroy();
-    await expect(a).rejects.toThrow('loader destroyed');
-    await expect(b).rejects.toThrow('loader destroyed');
+    await expect(a).rejects.toThrow('the decoding workers are destroyed');
+    await expect(b).rejects.toThrow('the decoding workers are destroyed');
     expect(FakeWorker.all.every((w) => w.terminated)).toBe(true);
     // An answer arriving after is ignored
     worker(0).reply({ type: 'tile', id: 1, tile });

@@ -19,9 +19,10 @@ import type { LampsOptions } from '../basemap/vectortiles/lamps.ts';
 import type { TreesOptions } from '../basemap/vectortiles/trees.ts';
 import type { VectorTiles as VectorTilesHandle, VectorTilesOptions } from '../basemap/vectortiles.ts';
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
-import type { Layer as LayerHandle, ModelLayer } from '../layers/layers.ts';
+import type { Layer as LayerHandle } from '../layers/layers.ts';
+import type { ModelLayer } from '../layers/models.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
-import type { LabelCandidate } from '../workers/basemap.worker.ts';
+import type { LabelCandidate } from '../workers/basemap/protocol.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
 export interface VectorTilesProps extends VectorTilesOptions {
@@ -53,7 +54,7 @@ const VectorTilesComponent = forwardRef<VectorTilesHandle | undefined, Omit<Vect
       latest.current?.(made);
 
       return () => {
-        made.destroy();
+        made.remove();
         setTiles(undefined);
       };
     }, [binding, stable]);

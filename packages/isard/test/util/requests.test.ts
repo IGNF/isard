@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { headerRules, onHeaderRules, setRequestHeaders, withHeaders } from '../../src/engine/requests.ts';
+import { headerRules, onHeaderRules, setRequestHeaders, withHeaders } from '../../src/util/requests.ts';
 
 afterEach(() => {
   headerRules().forEach(([prefix]) => {

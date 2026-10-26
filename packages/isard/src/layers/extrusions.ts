@@ -5,8 +5,9 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
-import type { LayerHost } from '../types.ts';
-import { metresAt, roofNumber } from '../util/roofs.ts';
+import type { LayerHost, Placement } from '../types.ts';
+import { metresAt } from '../util/geo.ts';
+import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
 import {
@@ -15,7 +16,6 @@ import {
   type FeatureData,
   type FeatureLayerStyle,
   featuresOf,
-  type Placement,
   type Properties,
   parseColor,
   polygonGeometry,
@@ -23,7 +23,8 @@ import {
   type Styled,
   stops,
 } from './features.ts';
-import { Layer, type NetworkLayer } from './layers.ts';
+import { Layer } from './layers.ts';
+import type { NetworkLayer } from './network.ts';
 
 export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
   /** CSS color (default `#e4e1dc`) */

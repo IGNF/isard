@@ -7,7 +7,7 @@ import { BasemapWorkers, type PoolWorker } from '../../src/basemap/workerpool.ts
 import { Icons } from '../../src/layers/icons.ts';
 import { VectorLayer } from '../../src/layers/vectors.ts';
 import type { GeoMap } from '../../src/map.ts';
-import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap.worker.ts';
+import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap/protocol.ts';
 import { setGlobals } from '../fakes.ts';
 
 class FakeWorker {
@@ -334,7 +334,7 @@ describe('vectors', () => {
     await flush();
     expect(worker.messages.length).toBe(sent);
     expect(vector.layers[1]?.visible).toBe(false);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('the layer removed: its tiles no longer asked for as the view moves, those coming dropped', async () => {
@@ -377,7 +377,7 @@ describe('vectors', () => {
     await flush();
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('a long move: the tiles of the view it reaches asked for before it stops', async () => {
@@ -400,7 +400,7 @@ describe('vectors', () => {
         .slice(2)
         .map((m) => [m.z, m.x, m.y]),
     ).toEqual([[3, 6, 7]]);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('a tile made ready for the GPU in the workers: its mesh uploaded as it is, not kept; the prisms asked for', async () => {
@@ -441,7 +441,7 @@ describe('vectors', () => {
     expect(
       Object.keys((vector as unknown as { tiles: Map<string, { vectors: object }> }).tiles.get('2/1/1')?.vectors ?? {}),
     ).toEqual(['properties', 'sublayer']);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('an engine made anew: the tiles cut again by the workers, none sent from a copy', async () => {
@@ -479,7 +479,7 @@ describe('vectors', () => {
     await flush();
     expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
     expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(sent + 2);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test("past the source's deepest level: the tiles in view down to level 18, cut from those of the source", async () => {
@@ -491,7 +491,7 @@ describe('vectors', () => {
     // The view asked for down to level 18 (the source's tiles stop at 14)
     expect(calls.filter(([n]) => n === 'vectorTilesInView').map(([, args]) => args)).toContainEqual([0, 18]);
     expect(asked().at(-1)).toMatchObject({ z: 16, x: 32768, y: 21000, deepest: 18 });
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('a tile cut under the former style, there after a restyle: its styles asked for again', async () => {
@@ -522,7 +522,7 @@ describe('vectors', () => {
       [2, 1, 1],
       [2, 2, 1],
     ]);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('a paint change as the style loads: the tiles cut under the former style restyled once there', async () => {
@@ -547,7 +547,7 @@ describe('vectors', () => {
       [2, 1, 1],
       [2, 2, 1],
     ]);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test("a large tile's blocks uploaded a part at a time: its tile there once they all are", async () => {
@@ -563,7 +563,7 @@ describe('vectors', () => {
     expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(1);
     expect(calls.filter(([n]) => n === 'uploadVectorTile').length).toBe(4);
     expect(there).toBe(true);
-    tiles.destroy();
+    tiles.remove();
   });
 
   test('line-dasharray as the engine takes it', () => {

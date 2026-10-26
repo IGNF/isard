@@ -1,10 +1,10 @@
 /** The street lamps of a tile: points along its streets, on one side then the other, the same each time the tile is cut */
 
 import { context, filter } from '../../basemap/vectorstyle.ts';
-import { tileMetres } from '../../util/geo.ts';
-import type { Priority } from '../basemap.worker.ts';
+import { tileMetres, tileUrl } from '../../util/geo.ts';
 import { besideLine, lineAnchors } from './labels.ts';
-import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
+import type { WorkOf } from './protocol.ts';
+import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
 import { thinned, treeHash } from './trees.ts';
 
 /** Metres from a street's middle to its lamps, by OpenMapTiles' class of road (none along the others: motorways,
@@ -23,16 +23,9 @@ const SIDE_METRES: Readonly<Record<string, number>> = {
  * (degrees, facing the street) and rank (in [0, 1): the page keeps the lowest far from the view) of each, as things
  * placed (`PLACED_NUMBERS`, the kind 0); past `maxLamps`, thinned evenly. A street in several layers has its lamps once
  */
-export const lamps = async (
-  r: Renderer,
-  z: number,
-  x: number,
-  y: number,
-  id: number,
-  spacing: number,
-  maxLamps: number,
-  priority?: Priority,
-) => {
+export const lamps = async (r: Renderer, work: WorkOf<'lamps'>) => {
+  const { z, x, y, id, spacing, maxLamps, priority } = work;
+
   const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 

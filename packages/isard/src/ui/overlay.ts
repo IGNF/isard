@@ -5,6 +5,7 @@
  */
 import type { GeoMap } from '../map.ts';
 import type { LonLat, Point } from '../types.ts';
+import { RAD } from '../util/geo.ts';
 
 /** Which part of the element sits on the position */
 export type Anchor =
@@ -307,7 +308,7 @@ export class Marker {
 
     this.stem.style.display = '';
     this.stem.style.height = `${Math.hypot(dx, dy)}px`;
-    this.stem.style.transform = `rotate(${Math.atan2(dy, dx) - Math.PI / 2}rad)`;
+    this.stem.style.transform = `rotate(${Math.atan2(dy, dx) - Math.PI / 2}RAD)`;
   }
 
   private local(e: PointerEvent): Point | undefined {
@@ -652,8 +653,7 @@ export class Panel {
     const local = map.engine.localMatrix(this.lonLat[0], this.lonLat[1], ground);
     // The element's pixels to the local frame (metres, x east, y north, z up): its bottom edge centered on the
     // position, `height` up, facing `heading`, leant back by `pitch`
-    const rad = Math.PI / 180;
-    const [hd, pt] = [this.heading * rad, this.pitch * rad];
+    const [hd, pt] = [this.heading * RAD, this.pitch * RAD];
     const s = this.width / w;
     // Across it (left to right as read from the side it faces), and up it
     const [ax, ay] = [-Math.cos(hd), Math.sin(hd)];

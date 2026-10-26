@@ -12,10 +12,12 @@
  * ```
  */
 import { getCrs } from '../data/crs.ts';
-import { withHeaders } from '../engine/requests.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
+import { clamp } from '../util/math.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {
@@ -163,7 +165,7 @@ const rotZ = (t: number) => [Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos
  * `quaternionFromRollPitchHeading`: Ry(-roll) · Rx(-pitch) · Rz(-heading)), turned by the meridian convergence of the
  * projection (Lambert-93: sin(46.5°) · (3° - longitude))
  */
-export const panoramaRotation = (attitude: Attitude, lon: number, lambert93: boolean): number[] => {
+const panoramaRotation = (attitude: Attitude, lon: number, lambert93: boolean): number[] => {
   const vehicle = times(times(rotY(-attitude.roll * RAD), rotX(-attitude.pitch * RAD)), rotZ(-attitude.heading * RAD));
   const convergence = lambert93 ? Math.sin(46.5 * RAD) * (3 - lon) * RAD : 0;
 
@@ -221,6 +223,8 @@ export class Panoramas {
   /** The panorama shown, if any */
   current: Panorama | undefined;
   private shown = 0;
+  /** @internal What forgets it once it is removed (the map's sets of panoramas) */
+  readonly whenRemoved: (() => void)[] = [];
 
   /** @internal */
   constructor(
@@ -271,9 +275,7 @@ export class Panoramas {
     );
     const images = Promise.all(
       this.source.images(index).map(async (src, k) => {
-        const response = await fetch(src, withHeaders(src, { signal: controller.signal }));
-
-        if (!response.ok) throw new Error(`isard: panorama image ${src}: ${response.status}`);
+        const response = await fetchOk(src, withHeaders(src, { signal: controller.signal }));
 
         const blob = await response.blob();
 
@@ -368,7 +370,7 @@ export class Panoramas {
 
         const [east, north] = [(p.lonLat[0] - here.lonLat[0]) * cos, p.lonLat[1] - here.lonLat[1]];
         const d = Math.hypot(east, north);
-        const off = Math.acos(Math.max(-1, Math.min(1, (east * Math.sin(look) + north * Math.cos(look)) / (d || 1))));
+        const off = Math.acos(clamp((east * Math.sin(look) + north * Math.cos(look)) / (d || 1), -1, 1));
 
         return off < 60 * RAD && d < nearest.distance ? { best: p, distance: d } : nearest;
       },
@@ -402,6 +404,15 @@ export class Panoramas {
     this.hide();
     this.host.setFirstPerson(undefined);
   }
+
+  /** Removes the panoramas from the map: the walk ended (the eye back above the map), the panorama shown hidden */
+  remove(): void {
+    if (this.stopWalking) this.exit();
+    else this.hide();
+    this.whenRemoved.splice(0).forEach((forget) => {
+      forget();
+    });
+  }
 }
 
 /** Loads a set of panoramas: a vehicle's (their positions and attitudes, the calibration of their cameras), or 360°
@@ -430,9 +441,7 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
   }
 
   const json = async <T>(src: string, is: (value: unknown) => value is T): Promise<T> => {
-    const response = await fetch(src, withHeaders(src));
-
-    if (!response.ok) throw new Error(`isard: ${src}: ${response.status}`);
+    const response = await fetchOk(src, withHeaders(src));
 
     const value: unknown = await response.json();
 

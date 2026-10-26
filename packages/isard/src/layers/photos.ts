@@ -4,14 +4,15 @@
  * its camera, each pixel where the camera saw it. Seen from where it was taken, it lies over the buildings it shows.
  */
 
-import { withHeaders } from '../engine/requests.ts';
-import type { LonLat } from '../types.ts';
+import type { LonLat, Placement } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
-import type { Layer, ModelLayer, ModelOptions } from './layers.ts';
+import { withHeaders } from '../util/requests.ts';
+import type { ModelLayer, ModelOptions } from './models.ts';
 
 /** The options of `GeoMap.addPhoto` */
-export interface PhotoOptions {
+export interface PhotoOptions extends Placement {
   /** The image (JPEG or PNG); or its bytes (`data`) */
   url?: string;
   data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
@@ -29,7 +30,6 @@ export interface PhotoOptions {
   height?: number;
   /** Metres from its camera to the photo drawn (15 by default) */
   distance?: number;
-  before?: Layer;
 }
 
 /** A photo's surface: positions (glTF: x left, y up, z ahead, metres from its foot), image coordinates, triangles */
@@ -176,16 +176,14 @@ const imageOf = async ({ url, data }: PhotoOptions): Promise<Uint8Array> => {
       : new Uint8Array(data);
   if (!url) throw new Error('isard: a photo needs a url or data');
 
-  const response = await fetch(url, withHeaders(url));
-
-  if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);
+  const response = await fetchOk(url, withHeaders(url));
 
   return new Uint8Array(await response.arrayBuffer());
 };
 
 /** The photo's layer (`addModels`: the map's), its image read */
 export const addPhoto = async (
-  addModels: (options: ModelOptions & { before?: Layer }) => ModelLayer,
+  addModels: (options: ModelOptions) => ModelLayer,
   options: PhotoOptions,
 ): Promise<ModelLayer> => {
   const data = photoModel(await imageOf(options), options);

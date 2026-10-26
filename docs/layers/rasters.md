@@ -14,7 +14,7 @@ covered by their ancestor.
 
 ```ts
 map.addRaster({ url: 'pmtiles://https://…/satellite.pmtiles', maxZoom: 19 });
-await map.addPmtiles('https://…/archive.pmtiles');   // raster or vector, as its header says
+await map.addPmtiles({ url: 'https://…/archive.pmtiles' });   // raster or vector, as its header says
 ```
 
 A [PMTiles](https://docs.protomaps.com/pmtiles/) archive (v3): one file of tiles, read by HTTP range requests, with
@@ -24,7 +24,7 @@ archive), then each tile in its own range; gzipped directories and tiles are dec
 magnified. The server must answer ranges (`206`) and allow them across origins (CORS); a server sending a whole file
 of up to 64 MB instead is read from memory. `blob:` URLs work too: a file dropped on the page.
 
-`map.addPmtiles(url, { kind, style, opacity, size, attribution })` reads the header first: images (PNG, JPEG, WebP,
+`map.addPmtiles({ url, kind, style, opacity, size, attribution })` reads the header first: images (PNG, JPEG, WebP,
 AVIF) give a raster layer, vector tiles a [vector source](../guide/basemaps#vector-tiles-of-your-own-style) drawn with
 `style`, or by default `basicStyle` of the archive's layers (`vector_layers` of its metadata): each layer's polygons,
 lines and points in a color, the `name` of points as labels. The archive's `attribution` is credited, as text.

@@ -6,6 +6,7 @@
 import type { AnimationOptions, FlyToOptions } from '../types.ts';
 import type { Camera, Engine } from '../wasm/isard.js';
 import { fromMercator, toMercator } from './geo.ts';
+import { clamp } from './math.ts';
 
 /** A step of an animation, at `now` (milliseconds, the frame's time): false once done */
 export type Step = (now: number) => boolean;
@@ -15,7 +16,7 @@ type Target = () => Pick<Engine, 'setCamera' | 'clearPreload'>;
 
 /** MapLibre's default easing: cubic Bézier (0.25, 0.1, 0.25, 1) */
 export const defaultEasing = (t: number): number => {
-  if (t <= 0 || t >= 1) return Math.max(0, Math.min(1, t));
+  if (t <= 0 || t >= 1) return clamp(t, 0, 1);
 
   // Solve x(u) = t for the curve parameter, Newton then bisection
   const [x1, y1, x2, y2] = [0.25, 0.1, 0.25, 1];
@@ -27,7 +28,7 @@ export const defaultEasing = (t: number): number => {
     const dx = 3 * x1 * (1 - u) ** 2 + 6 * (x2 - x1) * u * (1 - u) + 3 * (1 - x2) * u * u;
 
     if (Math.abs(x) < 1e-6 || dx === 0) break;
-    u = Math.max(0, Math.min(1, u - x / dx));
+    u = clamp(u - x / dx, 0, 1);
   }
 
   return bezier(u, y1, y2);

@@ -1,7 +1,8 @@
 /** `<CustomLayer>`: your WebGL code or a three.js scene among the layers of the components */
 
 import { type ReactNode, useContext, useEffect, useRef } from 'react';
-import type { CustomLayerInterface, Layer as LayerHandle } from '../layers/layers.ts';
+import type { CustomLayerInterface } from '../layers/custom.ts';
+import type { Layer as LayerHandle } from '../layers/layers.ts';
 import { MapContext, useRank } from './context.ts';
 
 export interface CustomLayerProps {

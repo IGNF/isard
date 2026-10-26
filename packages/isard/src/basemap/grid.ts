@@ -6,7 +6,7 @@
  * images the tile spans; the drawing (`resample.ts`) is done by a worker of the map, or in the page without workers.
  */
 import { type Crs, type CrsLike, getCrs } from '../data/crs.ts';
-import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
+import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { type Job, type Placed, resampler } from './resample.ts';
 
 /** One level of a tile grid, as a `TileMatrix` of WMTS */
@@ -142,10 +142,7 @@ const sourceUrl = (
   w: number,
   h: number,
 ) => {
-  return template
-    .replaceAll('{z}', String(z))
-    .replaceAll('{x}', String(x))
-    .replaceAll('{y}', String(y))
+  return tileUrl(template, z, x, y)
     .replaceAll('{bbox}', bbox.join(','))
     .replaceAll('{width}', String(w))
     .replaceAll('{height}', String(h));

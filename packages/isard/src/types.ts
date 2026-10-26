@@ -1,7 +1,7 @@
 /** Public types of the `isard` package */
 
 import type { TileGrid } from './basemap/grid.ts';
-import type { DecoderUrls } from './engine/decoders.ts';
+import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
 import type { AttributionOptions } from './ui/controls.ts';
@@ -310,7 +310,12 @@ export interface RasterStyle {
   saturation: number;
 }
 
-export interface RasterOptions {
+/** Where a new layer goes: under `before`, or on top of the others (under the labels kept on top) */
+export interface Placement {
+  before?: Layer;
+}
+
+export interface RasterOptions extends Placement {
   /** Tile URL with {z}, {x} and {y} (256 px tiles); unused with a `loader` */
   url: string;
   /** Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that
@@ -351,7 +356,7 @@ export interface NetworkStyle {
   fade: number;
 }
 
-export interface NetworkOptions extends Partial<NetworkStyle> {
+export interface NetworkOptions extends Partial<NetworkStyle>, Placement {
   /** Node coordinates in degrees: lon0, lat0, lon1, lat1… */
   nodes: Float64Array;
   /** Edges as node index pairs: a0, b0, a1, b1… */
@@ -378,7 +383,7 @@ export interface Tiles3dStyle {
   color?: string;
 }
 
-export interface Tiles3dOptions extends Partial<Tiles3dStyle> {
+export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   /** URL of a `tileset.json` (3D Tiles 1.0 b3dm and pnts, 1.1 glb meshes and points, external tilesets) */
   url: string;
   /** Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
@@ -396,6 +401,13 @@ export interface MapPointerEvent {
 export interface MapHoverFeatureEvent extends MapPointerEvent {
   /** The feature under the pointer (see `GeoMap.pickFeature`), undefined if none */
   hit: FeatureHit | undefined;
+}
+
+/** What a pick looks at: within `radius` CSS pixels of the point (default 0), among `layers` (default every layer;
+ * the others hide nothing) */
+export interface PickOptions {
+  radius?: number;
+  layers?: readonly Layer[];
 }
 
 /** A picked feature: its layer handle, its index there and, for line, circle, fill, extrusion, point cloud and 3D

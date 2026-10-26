@@ -1,8 +1,8 @@
 /** Messages between the main thread and the decoding workers */
 
+import type { HeaderRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats } from '../wasm/isard.js';
 import type { DecoderUrls } from './decoders.ts';
-import type { HeaderRules } from './requests.ts';
 
 export type WorkerRequest =
   /** The page's request headers (`setRequestHeaders`) */

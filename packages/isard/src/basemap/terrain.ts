@@ -3,7 +3,10 @@
  * Terrain-RGB (Mapbox, MapTiler). The engine reads raw floats only; a loader gives it the altitudes of each tile,
  * decoded in a worker of the map's pool (OffscreenCanvas), or in the page when the map has no workers.
  */
-import { withHeaders } from '../engine/requests.ts';
+
+import { httpError } from '../util/fetch.ts';
+import { tileUrl } from '../util/geo.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = 'terrarium' | 'mapbox';
@@ -56,7 +59,7 @@ export const fetchHeights = async (
   const response = await fetch(url, withHeaders(url, { signal }));
 
   if (response.status === 404 || response.status === 204 || response.status === 410) return null;
-  if (!response.ok) throw new Error(`${response.url}: ${response.status}`);
+  if (!response.ok) throw httpError(url, response.status);
 
   // The colors as stored: no color management, no premultiplied alpha
   const bitmap = await createImageBitmap(await response.blob(), {
@@ -69,7 +72,7 @@ export const fetchHeights = async (
 
     const g = surface.canvas.getContext('2d', { willReadFrequently: true });
 
-    if (!g) throw new Error('no 2D context');
+    if (!g) throw new Error('isard: no 2D context');
     // Another size is resampled to the nearest pixel: an interpolated color is no altitude
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, SIZE, SIZE);
@@ -104,7 +107,7 @@ export const encodedTerrainLoader = (
   const surface: Surface = {};
 
   return (z, x, y, signal) => {
-    const tile = url.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));
+    const tile = tileUrl(url, z, x, y);
 
     return remote?.(tile, encoding, floor, [z, x, y], signal) ?? fetchHeights(tile, encoding, floor, signal, surface);
   };

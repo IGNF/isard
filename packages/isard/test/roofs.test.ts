@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { GENERATED_ROOF, metresAt, roofNumber, roofShapeOf } from '../src/util/roofs.ts';
+import { metresAt } from '../src/util/geo.ts';
+import { GENERATED_ROOF, roofNumber, roofShapeOf } from '../src/util/roofs.ts';
 import { roofOf } from '../src/workers/basemap/geometry.ts';
 
 describe('roofs', () => {

@@ -76,7 +76,7 @@ The map's methods are also grouped by theme, for a shorter completion list; each
 | `setBasemap(basemap, hillshade)` | under the other layers |
 | `setTerrain(terrain)` | `true`, `'ign'`, `false` or its options |
 | `setAtmosphere(options)` | undefined to remove it |
-| `vectorTiles({ style, workers, workerUrl, attribution })` (the map's workers, shared) | `.raster({ layers, extraLayers, size, opacity, minZoom, maxZoom, before })`, `.vectors({ layers, streets })` (the style as geometry), `.extrusions(options)`, `.trees(options)`, `.streetWind({ wind, size, cell, height })`, `.labels({ layers, maxTiles })`, `.ready`, `.destroy()` (removes its layers) |
+| `vectorTiles({ style, workers, workerUrl, attribution })` (the map's workers, shared) | `.raster({ layers, extraLayers, size, opacity, minZoom, maxZoom, before })`, `.vectors({ layers, streets })` (the style as geometry), `.extrusions(options)`, `.trees(options)`, `.streetWind({ wind, size, cell, height })`, `.labels({ layers, maxTiles })`, `.ready`, `.remove()` (removes its layers) |
 
 `OPENFREEMAP_STYLES` (`positron`, `liberty`, `bright`, `dark`, `fiord`) and `PLAN_STYLES` (`standard`, `grey`) are the URLs of the
 styles the basemaps use, for `vectorTiles({ style })`.
@@ -92,7 +92,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addExtrusions(options)` | `ExtrusionLayer` | `setData`, `setTile`, `removeTile`, `setValues`, `linkNetwork`, `setAnchors` |
 | `addNetwork(options)` | `NetworkLayer` | `setValues`, `setCosts`, `setEdgeWidths`, `setStyle`, `stats` |
 | `addGround(options)` | `GroundLayer` | `setTexture`, `updateTexture`, `setUniform`, `setBounds` |
-| `addPmtiles(url, { kind, style, opacity, size, attribution })` | `Promise<RasterLayer \| VectorTiles>` | a PMTiles archive read by range requests: raster, or vector with `style` (default `basicStyle` of its layers); `addRaster({ url: 'pmtiles://…' })` and `pmtiles://` style sources too ([PMTiles](./layers/rasters#pmtiles)) |
+| `addPmtiles({ url, kind, style, opacity, size, attribution })` | `Promise<RasterLayer \| VectorTiles>` | a PMTiles archive read by range requests: raster, or vector with `style` (default `basicStyle` of its layers); `addRaster({ url: 'pmtiles://…' })` and `pmtiles://` style sources too ([PMTiles](./layers/rasters#pmtiles)) |
 | `addRaster(options)` | `RasterLayer` | `setStyle({ opacity, saturation })`; options `url`, `grid` (`'mercator'`, `'equirectangular'`, or a `TileGrid` in another CRS: tile matrices or a WMS's `{bbox}`, reprojected by the map's workers, see [projections](./guide/projections)), `minZoom`, `maxZoom`, `size`, `loader` (the page draws each tile), `attribution` (credited while shown); `geoplateformeWmts`, `geoplateformeWms` give the options of the Géoplateforme's layers ([IGN data](./guide/geoplateforme)) |
 | `addTiles3d({ url, maxScreenSpaceError, opacity, color, geoid })` | `Tiles3dLayer` | `setStyle`, `stats`; features picked with their properties, `color` tinting the layer, `geoid` for altitudes ([3D Tiles](./layers/tiles3d)) |
 | `addPanoramas({ url, orientationsUrl, calibrationUrl, crs, geoid, backgroundDistance })`, `addPanoramas({ photos })` | `Promise<Panoramas>` | `show`, `hide`, `nearest`, `enter`, `go`, `exit`: oriented street-level images (a vehicle's calibrated cameras, or 360° photos: `panoramaxSequence`, `panoramaxPanoramas`) projected onto the scene, a walk from one to the next ([panoramas](./guide/streetview)) |

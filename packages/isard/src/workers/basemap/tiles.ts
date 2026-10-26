@@ -12,10 +12,12 @@ import {
   type RasterSource,
   type StyleLayer,
 } from '../../basemap/vectorstyle.ts';
-import { withHeaders } from '../../engine/requests.ts';
-import { latitude, longitude } from '../../util/geo.ts';
+import { httpError } from '../../util/fetch.ts';
+import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
-import type { Priority } from '../basemap.worker.ts';
+import { clamp } from '../../util/math.ts';
+import { withHeaders } from '../../util/requests.ts';
+import type { Priority } from './protocol.ts';
 
 export interface Renderer {
   tiles: string;
@@ -85,7 +87,7 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
     const response = await fetch(url, withHeaders(url, init));
 
     if (response.status === 404 || response.status === 204) return undefined;
-    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    if (!response.ok) throw httpError(url, response.status);
 
     return createImageBitmap(await response.blob());
   })();
@@ -123,7 +125,7 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
         // Every layer: renderers of other subsets share the tile
         return decode(new Uint8Array(await response.arrayBuffer()));
       }
-      if (attempt >= 2) throw new Error(`${url}: ${response.status}`);
+      if (attempt >= 2) throw httpError(url, response.status);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }
   })();
@@ -134,13 +136,9 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
   return pending;
 };
 
-/** A tile's URL from its source's template */
-export const tileUrl = (template: string, z: number, x: number, y: number): string =>
-  template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
-
 /** The vector tile to draw a raster tile from, and where the raster tile lies in it (tile units) */
 export const source = (r: Renderer, z: number, x: number, y: number) => {
-  const vz = Math.max(0, Math.min(z - 1, r.maxzoom));
+  const vz = clamp(z - 1, 0, r.maxzoom);
   const d = z - vz;
   const n = 2 ** Math.max(0, d);
   const [vx, vy] = d >= 0 ? [Math.floor(x / n), Math.floor(y / n)] : [x, y];

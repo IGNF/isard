@@ -1,3 +1,4 @@
+import { clamp } from './math.ts';
 /**
  * CSS colors to RGBA 0-1: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`, `hsl()` and `hsla()` (comma
  * or space syntax, `/` before the alpha, percentages), the CSS named colors and `transparent`. No DOM: the workers use
@@ -48,7 +49,8 @@ const namedHex = (name: string): string | undefined => {
   return named.get(name);
 };
 
-const clamp = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0);
+/** A channel in [0, 1], 0 if not a number */
+const unit = (v: number) => (Number.isFinite(v) ? clamp(v, 0, 1) : 0);
 
 const hex = (digits: string): Rgba | undefined => {
   if (!/^[0-9a-f]+$/.test(digits) || ![3, 4, 6, 8].includes(digits.length)) return undefined;
@@ -63,7 +65,7 @@ const hex = (digits: string): Rgba | undefined => {
 const alpha = (p: string | undefined): number => {
   if (p === undefined) return 1;
 
-  return clamp(p.endsWith('%') ? Number.parseFloat(p) / 100 : Number.parseFloat(p));
+  return unit(p.endsWith('%') ? Number.parseFloat(p) / 100 : Number.parseFloat(p));
 };
 
 const hsl = (h: number, s: number, l: number): [number, number, number] => {
@@ -106,7 +108,7 @@ export const parseCssColor = (value: unknown): Rgba | undefined => {
   const a = alpha(parts[3]);
 
   if (match[1].startsWith('rgb')) {
-    const channel = (p: string) => clamp(p.endsWith('%') ? Number.parseFloat(p) / 100 : Number.parseFloat(p) / 255);
+    const channel = (p: string) => unit(p.endsWith('%') ? Number.parseFloat(p) / 100 : Number.parseFloat(p) / 255);
 
     return [channel(parts[0] ?? ''), channel(parts[1] ?? ''), channel(parts[2] ?? ''), a];
   }
@@ -114,9 +116,41 @@ export const parseCssColor = (value: unknown): Rgba | undefined => {
   const h = Number.parseFloat(parts[0] ?? '') / 360;
   const [r, g, b] = hsl(
     h,
-    clamp(Number.parseFloat(parts[1] ?? '') / 100),
-    clamp(Number.parseFloat(parts[2] ?? '') / 100),
+    unit(Number.parseFloat(parts[1] ?? '') / 100),
+    unit(Number.parseFloat(parts[2] ?? '') / 100),
   );
 
   return [r, g, b, a];
+};
+
+/** Colors of values: `[[value, color], …]` in increasing values, linear in between */
+export type Ramp = [value: number, color: string][];
+
+/** A CSS color to RGBA 0-1 (see `parseCssColor`); black if unknown or missing */
+export const parseColor = (color: string): [r: number, g: number, b: number, a: number] => {
+  return parseCssColor(color) ?? [0, 0, 0, 1];
+};
+
+/** 256 RGBA texels of a ramp over its value range, and that range */
+export const rampTexels = (ramp: Ramp): { rgba: Uint8Array; min: number; max: number } => {
+  const stops = ramp.map(([v, c]) => [v, parseColor(c)] as const).sort((a, b) => a[0] - b[0]);
+  const min = stops[0]?.[0] ?? 0;
+  const max = stops.at(-1)?.[0] ?? 1;
+  const rgba = new Uint8Array(256 * 4);
+
+  for (let i = 0; i < 256; i += 1) {
+    const v = min + ((max - min) * i) / 255;
+    let k = 0;
+
+    while (k + 1 < stops.length && (stops[k + 1]?.[0] ?? 0) < v) k += 1;
+
+    const [v0, c0] = stops[k] ?? [min, [0, 0, 0, 1]];
+    const [v1, c1] = stops[k + 1] ?? [v0, c0];
+    const t = v1 > v0 ? clamp((v - v0) / (v1 - v0), 0, 1) : 0;
+
+    for (let j = 0; j < 4; j += 1)
+      rgba[i * 4 + j] = Math.round(((c0[j] ?? 0) + ((c1[j] ?? 0) - (c0[j] ?? 0)) * t) * 255);
+  }
+
+  return { rgba, min, max };
 };

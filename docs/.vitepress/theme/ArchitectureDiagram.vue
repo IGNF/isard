@@ -117,7 +117,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'What the engine calls to load 3D Tiles content and point cloud chunks: it hands them to the decoding workers by priority and gives their results back.',
-    files: ['packages/isard/src/engine/loader.ts', 'packages/isard/src/engine/protocol.ts'],
+    files: ['packages/isard/src/decoding/loader.ts', 'packages/isard/src/decoding/protocol.ts'],
   },
   {
     id: 'bworker',
@@ -232,7 +232,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 470,
     info: 'Where the data comes from: raster tiles (WMTS, XYZ), vector tiles and their styles, 3D Tiles, point clouds (COPC, by range requests). setRequestHeaders adds an access token to every request.',
-    files: ['packages/isard/src/engine/requests.ts'],
+    files: ['packages/isard/src/util/requests.ts'],
   },
 ];
 

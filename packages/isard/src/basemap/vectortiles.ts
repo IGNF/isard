@@ -14,11 +14,15 @@
 
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
 import { type LoadedSprite, loadSprites, readPixels, spriteSources } from '../layers/icons.ts';
-import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
+import type { Layer } from '../layers/layers.ts';
+import type { ModelLayer } from '../layers/models.ts';
+import type { RasterLayer } from '../layers/raster.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
-import type { BasemapWork, Sprite } from '../workers/basemap.worker.ts';
+import type { Placement } from '../types.ts';
+import { clamp } from '../util/math.ts';
+import type { BasemapWork, Sprite } from '../workers/basemap/protocol.ts';
 import type { LabelCandidate, Style, StyleLayer } from './vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
@@ -211,8 +215,7 @@ export class VectorTiles {
       opacity?: number;
       minZoom?: number;
       maxZoom?: number;
-      before?: Parameters<GeoMap['addRaster']>[0]['before'];
-    } = {},
+    } & Placement = {},
   ): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
@@ -224,7 +227,7 @@ export class VectorTiles {
     const loader = async (z: number, x: number, y: number, signal: AbortSignal) => {
       const { key, maxzoom } = await renderer;
       // The vector tile it is drawn from (see the worker)
-      const vz = Math.max(0, Math.min(z - 1, maxzoom));
+      const vz = clamp(z - 1, 0, maxzoom);
       const shift = z - vz;
       const priority = tilePriority(z, x, y, this.map.getCamera());
       const response = await this.request(
@@ -395,8 +398,8 @@ export class VectorTiles {
     layer.whenRemoved.push(run);
   }
 
-  /** Stops its workers' work and removes its raster and label layers from the map (those still there) */
-  destroy(): void {
+  /** Removes its layers from the map (those still there) and stops its workers' work */
+  remove(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.cleanup.forEach((off) => {
