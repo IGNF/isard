@@ -908,6 +908,40 @@ describe('vectors', () => {
     expect(tile?.fills.roofOutlines?.[0]).toBeLessThan(8192 / 2 ** 14);
   });
 
+  test('a raised building where 3D buildings stand left out (`covered`), kept where they do not', async () => {
+    const house: [number, number][] = [
+      [1000, 1000],
+      [1050, 1000],
+      [1050, 1040],
+      [1000, 1040],
+    ];
+
+    tiles.set('https://t/14/8192/5002.pbf', Uint8Array.from([...polygonLayer('building', [house], 9)]));
+
+    const key = await renderer([
+      {
+        id: 'building-3d',
+        type: 'fill-extrusion',
+        source: 'planet',
+        'source-layer': 'building',
+        paint: { 'fill-extrusion-height': ['get', 'hauteur'] },
+      },
+    ]);
+
+    await onmessage({ data: { type: 'tess', url: 'https://t/isard_tess_bg.wasm' } });
+
+    const cut = async (covered: number[], styles = false) =>
+      ask({ type: 'vectors', key, z: 14, x: 8192, y: 5002, covered, ...(styles ? { styles } : {}) });
+    // A box over it (its first point some 0.0054° east of the meridian), one beside it
+    const [over, beside] = [await cut([0.004, -85, 0.008, 85]), await cut([0.01, -85, 0.02, 85])];
+    const overStyles = await cut([0.004, -85, 0.008, 85], true);
+
+    expect('vectors' in over ? over.vectors.properties.length : -1).toBe(0);
+    expect('vectors' in beside ? beside.vectors.properties.length : -1).toBe(1);
+    // Its styles alone left out the same way: they number the same features
+    expect('styles' in overStyles ? overStyles.styles.length : -1).toBe(0);
+  });
+
   test('a GRIB2 file read into grids by the grid module, as ecCodes reads it; a file it cannot read, its error', async () => {
     const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
 

@@ -17,7 +17,7 @@ import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../util
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
 import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';
-import { aborted, type Renderer, tile, value } from './tiles.ts';
+import { aborted, lonLat, type Renderer, tile, value } from './tiles.ts';
 import { inRings } from './trees.ts';
 
 /**
@@ -654,7 +654,7 @@ const cut = async (
   work: WorkOf<'vectors'>,
   geometry?: ReturnType<typeof geometrySink>,
 ): Promise<ReturnType<typeof styleSink> | undefined> => {
-  const { z, x, y, id, priority, deepest = r.maxzoom, roofs: roofMode = 'data' } = work;
+  const { z, x, y, id, priority, deepest = r.maxzoom, roofs: roofMode = 'data', covered = [] } = work;
   // Past the source's deepest level: cut from its tile there
   const d = Math.max(0, z - r.maxzoom);
   const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
@@ -673,6 +673,21 @@ const cut = async (
     landmarkSets.set(features, found);
 
     return found;
+  };
+  /** Whether a raised building stands where 3D buildings take its place: its first point in a box of `covered` */
+  const replaced = (feature: TileFeature, extent: number) => {
+    if (covered.length === 0) return false;
+
+    const [px = 0, py = 0] = feature.geometry[0] ?? [];
+    const [lon, lat] = lonLat(vz, vx, vy, extent, px, py);
+
+    for (let i = 0; i + 3 < covered.length; i += 4) {
+      if (lon >= (covered[i] ?? 0) && lat >= (covered[i + 1] ?? 0) && lon <= (covered[i + 2] ?? 0)) {
+        if (lat <= (covered[i + 3] ?? 0)) return true;
+      }
+    }
+
+    return false;
   };
   const styled = styleSink(styleZooms(z, Math.max(deepest, r.maxzoom)));
   // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
@@ -703,6 +718,8 @@ const cut = async (
 
     data?.features.forEach((feature) => {
       if (!DRAWS[kind](feature.type)) return;
+
+      if (kind === 'extrusion' && replaced(feature, data.extent)) return;
 
       const ctx = context(feature, z);
       const shown = filterZooms(layer, feature, z, last);
