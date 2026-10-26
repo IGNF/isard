@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { geoplateformeWfs } from '../src/geoplateforme.ts';
+import { type BdTopoBuilding, bdtopoRoofs, geoplateformeWfs } from '../src/geoplateforme.ts';
 
 const original = globalThis.fetch;
 afterEach(() => {
@@ -51,5 +51,40 @@ describe('geoplateformeWfs', () => {
 
     expect(capped.features.length).toBe(7000);
     expect(asked).toEqual(['0+5000', '5000+2000']);
+  });
+});
+
+describe('BD TOPO roofs', () => {
+  const { height, roof, roofHeight } = bdtopoRoofs(6);
+  const of = <T>(style: unknown, p: BdTopoBuilding): T => (style as (p: BdTopoBuilding) => T)(p);
+
+  test('up to its ridge under a roof from its eaves to its ridge, where the BD TOPO gives it', () => {
+    // A house: eaves 7.8 m over its foot, its ridge 9.3 m over its eaves
+    const house = {
+      hauteur: 7.8,
+      altitude_minimale_sol: 51,
+      altitude_minimale_toit: 58.8,
+      altitude_maximale_toit: 68.1,
+    };
+
+    expect(of<number>(height, house)).toBeCloseTo(17.1);
+    expect(of<number>(roofHeight, house)).toBeCloseTo(9.3);
+    expect(of<string>(roof, house)).toBe('generated');
+  });
+
+  test('flat under half a metre; else its eaves, its roof generated within; 6 m without a height', () => {
+    const flat = { hauteur: 20, altitude_minimale_toit: 70, altitude_maximale_toit: 70.3 };
+    const paris = {
+      hauteur: 18.7,
+      altitude_minimale_sol: 51.4,
+      altitude_minimale_toit: 70.1,
+      altitude_maximale_toit: null,
+    };
+
+    expect(of<string>(roof, flat)).toBe('flat');
+    expect(of<number>(height, paris)).toBeCloseTo(18.7);
+    expect(of<number>(roofHeight, paris)).toBeNaN();
+    expect(of<string>(roof, paris)).toBe('generated');
+    expect(of<number>(height, { hauteur: null })).toBe(6);
   });
 });

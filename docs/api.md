@@ -148,7 +148,7 @@ configuration](./layers/#from-a-configuration)).
 | | |
 |---|---|
 | `geoplateformeWmts(layer, options)`, `geoplateformeWms(layers, options)` | raster options of the Géoplateforme's layers, crediting the IGN; `matrixSet: '2154_10cm_6_20'` (WMTS) or `crs: 'EPSG:2154'` (WMS) for Lambert-93 |
-| `bdtopoBuildings(box, { defaultHeight, color })`, `batiments3d(options)` | the options of the BD TOPO buildings of a box (`addExtrusions`) and of the IGN's Bâtiments 3D (`addTiles3d`, `geoid` set) |
+| `bdtopoBuildings(box, { defaultHeight, color })`, `bdtopoRoofs(defaultHeight)`, `batiments3d(options)` | the options of the BD TOPO buildings of a box (`addExtrusions`: up to their ridge under a roof of its height where the BD TOPO gives it), their height and roofs alone, and of the IGN's Bâtiments 3D (`addTiles3d`, `geoid` set) |
 | `geoplateformeWfs(typeName, [west, south, east, north], { count, signal, srsName })` | the Géoplateforme's features in a box, as GeoJSON (in `srsName` if given, reprojected by the layers) |
 | `wmtsGrid(capabilitiesUrl, layer, matrixSet)`, `parseWmtsGrid(xml, layer, matrixSet)` | the `TileGrid` of a WMTS layer, for `addRaster({ url, grid })` |
 | `getCrs(crs)`, `registerCrs(name, crs)`, `lambertConformalConic(…)`, `transverseMercator(…)` | CRSs: built in (EPSG:4326, 3857, 2154, 3942-3950, UTM), proj4's converters, or yours ([projections](./guide/projections)) |
