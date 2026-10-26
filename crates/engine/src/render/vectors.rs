@@ -1073,7 +1073,9 @@ impl Layer for VectorLayer {
                     unsafe {
                         gl.uniform_1_f32(night_u.as_ref(), night);
                     }
+                    gl::lights_on_drawn(gl);
                     self.draw_blocks_with(&self.windows, frame, s, &sublayer.style, None);
+                    gl::lights_over(gl);
                 }
                 Kind::Line if sublayer.lit => {
                     let [r, g, b] = STREET_LIGHT;

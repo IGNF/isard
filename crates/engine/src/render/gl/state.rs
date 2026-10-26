@@ -46,6 +46,27 @@ pub fn begin_lights(gl: &glow::Context) {
     }
 }
 
+/// The lights added on the very surfaces drawn before them (the blocks drawn again by their vertex shader, its
+/// position `invariant`): only where those won the depth test (`EQUAL`, no offset), not on a wall a hair behind
+/// another (the parts of a monument inside one another, whose light came and went as the view moved). Within
+/// `begin_lights`; `lights_over` sets its test back
+pub fn lights_on_drawn(gl: &glow::Context) {
+    // SAFETY: state changes on a live context
+    unsafe {
+        gl.disable(glow::POLYGON_OFFSET_FILL);
+        gl.depth_func(glow::EQUAL);
+    }
+}
+
+/// Sets back `begin_lights`' test after `lights_on_drawn`: a hair nearer than the surfaces they light, or equal
+pub fn lights_over(gl: &glow::Context) {
+    // SAFETY: state changes on a live context
+    unsafe {
+        gl.enable(glow::POLYGON_OFFSET_FILL);
+        gl.depth_func(glow::LEQUAL);
+    }
+}
+
 /// Sets back what `begin_lights` changed (`reset_state`, and no polygon offset)
 pub fn end_lights(gl: &glow::Context) {
     // SAFETY: state changes on a live context
