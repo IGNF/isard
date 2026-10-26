@@ -187,13 +187,37 @@ struct Screen {
     size: (i32, i32),
 }
 
+gl::uniform_struct! {
+    /// Uniforms of the comparing pass
+    struct CompareUniforms {
+        inverse: "u_inverse",
+        observer: "u_observer",
+        range: "u_range",
+        flat: "u_flat",
+        depth: "u_depth",
+        cube: "u_cube",
+        axes: "u_axes",
+        cone: "u_cone",
+    }
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the tinting pass
+    struct TintUniforms {
+        accumulation: "u_accumulation",
+        visible: "u_visible",
+        hidden: "u_hidden",
+        opacity: "u_opacity",
+    }
+}
+
 /// The GPU side: the cube and the screen's targets, the pass that compares them and the one that tints
 pub(super) struct Viewshed {
     settings: Settings,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 8],
+    uniforms: CompareUniforms,
     tint: glow::Program,
-    tint_uniforms: [Option<glow::UniformLocation>; 4],
+    tint_uniforms: TintUniforms,
     vao: glow::VertexArray,
     cube: glow::Texture,
     cube_target: glow::Framebuffer,
@@ -214,21 +238,8 @@ impl Viewshed {
 
         objects.keep();
 
-        let uniforms = gl::uniforms(
-            gl,
-            program,
-            [
-                "u_inverse",
-                "u_observer",
-                "u_range",
-                "u_flat",
-                "u_depth",
-                "u_cube",
-                "u_axes",
-                "u_cone",
-            ],
-        );
-        let tint_uniforms = gl::uniforms(gl, tint, ["u_accumulation", "u_visible", "u_hidden", "u_opacity"]);
+        let uniforms = CompareUniforms::locate(gl, program);
+        let tint_uniforms = TintUniforms::locate(gl, tint);
 
         // SAFETY: storage of a texture just created on the live context
         unsafe {
@@ -452,7 +463,12 @@ impl Engine {
         }
 
         let s = &viewshed.settings;
-        let [accumulation, visible, hidden, opacity] = &viewshed.tint_uniforms;
+        let TintUniforms {
+            accumulation,
+            visible,
+            hidden,
+            opacity,
+        } = &viewshed.tint_uniforms;
 
         // SAFETY: the tint over the default framebuffer, the state set back after
         unsafe {
@@ -525,7 +541,16 @@ impl Engine {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(screen.accumulation_target));
             gl.viewport(0, 0, screen.size.0, screen.size.1);
 
-            let [inverse, observer, range_u, flat, depth, cube, axes_u, cone_u] = &viewshed.uniforms;
+            let CompareUniforms {
+                inverse,
+                observer,
+                range: range_u,
+                flat,
+                depth,
+                cube,
+                axes: axes_u,
+                cone: cone_u,
+            } = &viewshed.uniforms;
 
             gl.use_program(Some(viewshed.program));
             gl.uniform_matrix_4_f32_slice(inverse.as_ref(), false, &gl::mat4(&view.inverse));

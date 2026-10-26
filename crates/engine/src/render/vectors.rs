@@ -17,10 +17,11 @@
 
 use crate::layer::{Frame, Layer};
 use crate::render::drape::Drape;
-use crate::render::extrusions::{self, BlockProgram};
-use crate::render::features::fills;
-use crate::render::features::{self as features_mod, FeatureUniforms, Features, LayerStyle, Layout};
-use crate::render::features::{circles, lines};
+use crate::render::extrusions::{self, BlockProgram, PatternUniforms};
+use crate::render::features::circles::{self, CircleUniforms};
+use crate::render::features::fills::{self, FillUniforms};
+use crate::render::features::lines::{self, LineUniforms};
+use crate::render::features::{FeatureUniforms, Features, LayerStyle, Layout, PATTERN, PATTERN_PLACE, index_texture};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes, unit};
 use crate::render::overlay::{self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, RELIEF_SEGMENTS};
 use geo::mesh::pieces::{self, Grid};
@@ -161,8 +162,8 @@ pub struct ReadyTile<'a> {
 /// The fill program and its uniforms: those of a fill layer's, then the patterns' and the translation's
 struct FillProgram {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 5],
-    patterns: [Option<glow::UniformLocation>; 9],
+    uniforms: FillUniforms,
+    patterns: FillPatternUniforms,
     projection: Projection,
     features: FeatureUniforms,
 }
@@ -170,9 +171,37 @@ struct FillProgram {
 /// The line program and its uniforms: those of a line layer's, then the joins', the translation's and the patterns'
 struct LineProgram {
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 9],
-    joins: [Option<glow::UniformLocation>; 4],
+    uniforms: LineUniforms,
+    joins: LineJoinUniforms,
     features: FeatureUniforms,
+}
+
+gl::uniform_struct! {
+    /// The fill program's patterns, translation and ground under the relief
+    struct FillPatternUniforms {
+        atlas: "u_atlas",
+        atlas_size: "u_atlas_size",
+        pattern_zoom: "u_pattern_zoom",
+        pattern_center: "u_pattern_center",
+        zoom_fraction: "u_zoom_fraction",
+        translate: "u_translate",
+        ground: "u_ground",
+        ground_depth: "u_ground_depth",
+        inverse: "u_inverse",
+        screen: "u_screen",
+        world_size: "u_world_size",
+    }
+}
+
+gl::uniform_struct! {
+    /// The line program's joins, translation and patterns
+    struct LineJoinUniforms {
+        join: "u_join",
+        miter_limit: "u_miter_limit",
+        translate: "u_translate",
+        atlas: "u_atlas",
+        atlas_size: "u_atlas_size",
+    }
 }
 
 /// Binds the icon atlas (the patterns' images) to `unit` and sets its size on the program in use (none: 0, 0, no
@@ -225,11 +254,10 @@ fn per_instance(gl: &glow::Context, (vao, buffer): (glow::VertexArray, glow::Buf
     }
 }
 
-/// The circle program and its uniforms: those of a circle layer's, then the first picking id of a tile
+/// The circle program and its uniforms
 struct CircleProgram {
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 4],
-    pick_base: Option<glow::UniformLocation>,
+    uniforms: CircleUniforms,
     features: FeatureUniforms,
 }
 
@@ -288,19 +316,8 @@ impl VectorLayer {
         let mut objects = Objects::new(gl);
         let layout = LAYOUT.glsl();
         let fill_program = objects.program(
-            &gl::vertex_shader(&[
-                gl::PROJECT,
-                &layout,
-                PATTERNS,
-                features_mod::PATTERN_PLACE,
-                fills::VERTEX,
-            ]),
-            &gl::fragment_shader(&[
-                PATTERNS,
-                features_mod::PATTERN,
-                features_mod::PATTERN_PLACE,
-                fills::FRAGMENT,
-            ]),
+            &gl::vertex_shader(&[gl::PROJECT, &layout, PATTERNS, PATTERN_PLACE, fills::VERTEX]),
+            &gl::fragment_shader(&[PATTERNS, PATTERN, PATTERN_PLACE, fills::FRAGMENT]),
         )?;
         let overlay = Overlay::new(
             &mut objects,
@@ -311,76 +328,56 @@ impl VectorLayer {
         let line_program = overlay.program;
         let circle_overlay = Overlay::new(&mut objects, gl, &[&layout, circles::VERTEX], &[circles::FRAGMENT])?;
         let circle_program = circle_overlay.program;
-        let [pick_base] = gl::uniforms(gl, circle_program, ["u_pick_base"]);
         // The blocks with their patterns (`fill-extrusion-pattern`), the windows over them
-        let patterned = format!("{PATTERNS}{layout}{}", features_mod::PATTERN_PLACE);
-        let block_fragment = format!("{PATTERNS}{}{}", features_mod::PATTERN, extrusions::FRAGMENT);
+        let patterned = format!("{PATTERNS}{layout}{PATTERN_PLACE}");
+        let block_fragment = format!("{PATTERNS}{PATTERN}{}", extrusions::FRAGMENT);
         let block = BlockProgram::new(&mut objects, gl, &patterned, &block_fragment)?;
         let windows = BlockProgram::new(&mut objects, gl, &patterned, extrusions::WINDOWS)?;
 
         objects.keep();
 
-        let line_uniforms = gl::uniforms(gl, line_program, lines::UNIFORMS);
-
-        let [line_atlas] = gl::uniforms(gl, line_program, ["u_atlas"]);
+        let line_uniforms = LineUniforms::locate(gl, line_program);
+        let joins = LineJoinUniforms::locate(gl, line_program);
 
         gl::sampler_units(
             gl,
             line_program,
             &[
-                (line_uniforms[1].as_ref(), lines::LINES_UNIT),
-                (line_atlas.as_ref(), LINE_PATTERN_UNIT),
+                (line_uniforms.lines.as_ref(), lines::LINES_UNIT),
+                (joins.atlas.as_ref(), LINE_PATTERN_UNIT),
             ],
         );
-        let [atlas, ground_depth] = gl::uniforms(gl, fill_program, ["u_atlas", "u_ground_depth"]);
+
+        let patterns = FillPatternUniforms::locate(gl, fill_program);
 
         gl::sampler_units(
             gl,
             fill_program,
             &[
-                (atlas.as_ref(), FILL_PATTERN_UNIT),
-                (ground_depth.as_ref(), GROUND_DEPTH_UNIT),
+                (patterns.atlas.as_ref(), FILL_PATTERN_UNIT),
+                (patterns.ground_depth.as_ref(), GROUND_DEPTH_UNIT),
             ],
         );
 
         Ok(Self {
             fill: FillProgram {
                 program: fill_program,
-                uniforms: gl::uniforms(gl, fill_program, fills::UNIFORMS),
-                patterns: gl::uniforms(
-                    gl,
-                    fill_program,
-                    [
-                        "u_atlas_size",
-                        "u_pattern_zoom",
-                        "u_pattern_center",
-                        "u_zoom_fraction",
-                        "u_translate",
-                        "u_ground",
-                        "u_inverse",
-                        "u_screen",
-                        "u_world_size",
-                    ],
-                ),
+                uniforms: FillUniforms::locate(gl, fill_program),
+                patterns,
                 projection: Projection::new(gl, fill_program),
                 features: FeatureUniforms::new(gl, fill_program),
             },
             line: LineProgram {
                 overlay,
                 uniforms: line_uniforms,
-                joins: gl::uniforms(
-                    gl,
-                    line_program,
-                    ["u_join", "u_miter_limit", "u_translate", "u_atlas_size"],
-                ),
+                joins,
                 features: FeatureUniforms::new(gl, line_program),
             },
             block,
             windows,
             circle: CircleProgram {
                 overlay: circle_overlay,
-                uniforms: gl::uniforms(gl, circle_program, circles::UNIFORMS),
-                pick_base,
+                uniforms: CircleUniforms::locate(gl, circle_program),
                 features: FeatureUniforms::new(gl, circle_program),
             },
             sublayers: Vec::new(),
@@ -536,7 +533,7 @@ impl VectorLayer {
         let fill_indices = objects.buffer()?;
         let line_vao = objects.vertex_array()?;
         let line_buffer = objects.buffer()?;
-        let line_table = objects.adopt_texture(features_mod::index_texture(gl, ready.line_table)?);
+        let line_table = objects.adopt_texture(index_texture(gl, ready.line_table)?);
         let block_vao = objects.vertex_array()?;
         let block_vertices = objects.buffer()?;
         let block_indices = objects.buffer()?;
@@ -727,8 +724,14 @@ impl VectorLayer {
         } = frame;
         let volume = relief.is_some();
         let fill = &self.fill;
-        let [matrix, center_hi, center_lo, heights, volume_u] = &fill.uniforms;
-        let [
+        let FillUniforms {
+            matrix,
+            center_hi,
+            center_lo,
+            heights,
+            volume: volume_u,
+        } = &fill.uniforms;
+        let FillPatternUniforms {
             atlas_size,
             pattern_zoom,
             pattern_center,
@@ -738,7 +741,8 @@ impl VectorLayer {
             inverse,
             screen,
             world_size,
-        ] = &fill.patterns;
+            ..
+        } = &fill.patterns;
         let ((xh, xl), (yh, yl)) = (overlay::split(camera.center.x), overlay::split(camera.center.y));
 
         let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
@@ -818,7 +822,17 @@ impl VectorLayer {
             ..
         } = frame;
         let line = &self.line;
-        let [segments, _, dash, layer, pick_u, slop, pick_base, cap, glow_u] = &line.uniforms;
+        let LineUniforms {
+            segments,
+            dash,
+            layer,
+            pick: pick_u,
+            slop,
+            pick_base,
+            cap,
+            glow: glow_u,
+            ..
+        } = &line.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
         let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| r.1 > r.0);
 
@@ -851,12 +865,12 @@ impl VectorLayer {
             gl.uniform_1_i32(segments.as_ref(), parts);
             gl.uniform_4_f32_slice(dash.as_ref(), &sublayer.dash);
             gl.uniform_1_i32(cap.as_ref(), i32::from(sublayer.cap.min(2)));
-            gl.uniform_1_i32(line.joins[0].as_ref(), i32::from(sublayer.join.min(2)));
-            gl.uniform_1_f32(line.joins[1].as_ref(), sublayer.miter_limit);
+            gl.uniform_1_i32(line.joins.join.as_ref(), i32::from(sublayer.join.min(2)));
+            gl.uniform_1_f32(line.joins.miter_limit.as_ref(), sublayer.miter_limit);
             let [tx, ty] = sublayer.clip_translation(frame);
 
-            gl.uniform_2_f32(line.joins[2].as_ref(), tx, ty);
-            bind_atlas(frame, LINE_PATTERN_UNIT, line.joins[3].as_ref());
+            gl.uniform_2_f32(line.joins.translate.as_ref(), tx, ty);
+            bind_atlas(frame, LINE_PATTERN_UNIT, line.joins.atlas_size.as_ref());
             gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
             gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
             let extra = if glow.is_some() {
@@ -924,7 +938,13 @@ impl VectorLayer {
             ..
         } = frame;
         let circle = &self.circle;
-        let [on_ground, layer, pick_u, slop] = &circle.uniforms;
+        let CircleUniforms {
+            on_ground,
+            layer,
+            pick: pick_u,
+            slop,
+            pick_base,
+        } = &circle.uniforms;
         let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| r.1 > r.0);
 
         if !self.tiles.values().any(|t| t.shown.1 && ranges(t).is_some()) {
@@ -951,7 +971,7 @@ impl VectorLayer {
             circle.overlay.begin_batch(frame, tile.origin, &tile.drape);
             // SAFETY: draw with objects owned by this layer and its tile
             unsafe {
-                gl.uniform_1_u32(circle.pick_base.as_ref(), first);
+                gl.uniform_1_u32(pick_base.as_ref(), first);
                 tile.features.bind_textures(gl, false);
                 gl.bind_vertex_array(Some(tile.circle_vao));
                 gl.bind_buffer(glow::ARRAY_BUFFER, Some(tile.circle_buffer));
@@ -978,24 +998,20 @@ impl VectorLayer {
             relief,
             ..
         } = frame;
-        let [pick_base, linked, _, _, linked_max, layer, pick_u] = &block.uniforms;
-        let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
+        let pick_base = &block.uniforms.pick_base;
 
-        // SAFETY: uniforms on the program in use
-        unsafe {
-            gl.use_program(Some(block.program));
-            block.anchor.set_view(gl, view, viewport, 0.0);
-            gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
-            gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
-            gl.uniform_1_i32(linked.as_ref(), 0);
-            gl.uniform_1_f32(linked_max.as_ref(), 0.0);
-            gl.uniform_1_i32(block.facades.as_ref(), i32::from(self.facades));
-            block.projection.set(gl, view);
-        }
+        block.begin(frame, pick, 0.0, self.facades);
+        // SAFETY: a uniform of the program in use (no network colors the vector tiles' blocks)
+        unsafe { gl.uniform_1_i32(block.uniforms.linked.as_ref(), 0) };
         Features::set_uniforms(gl, &block.features, camera.zoom, pixel_ratio, style, None);
         block.features.zoom_colors(gl, true);
 
-        let [atlas_size, pattern_zoom, origin_at, zoom_fraction] = &block.patterns;
+        let PatternUniforms {
+            atlas_size,
+            pattern_zoom,
+            pattern_origin: origin_at,
+            zoom_fraction,
+        } = &block.patterns;
 
         bind_atlas(frame, extrusions::BLOCK_PATTERN_UNIT, atlas_size.as_ref());
         let whole = set_pattern_zoom(frame, pattern_zoom.as_ref(), zoom_fraction.as_ref());
@@ -1116,7 +1132,7 @@ impl Layer for VectorLayer {
             }
             match sublayer.kind {
                 Kind::Extrusion => {
-                    let night_u = &self.windows.night;
+                    let night_u = &self.windows.uniforms.night;
 
                     // SAFETY: uniforms of the windows' program (in use once `draw_blocks_with` has begun)
                     unsafe { gl.use_program(Some(self.windows.program)) };

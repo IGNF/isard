@@ -1,7 +1,7 @@
 //! GLSL shared by the programs: the full-screen vertex shader, the projection onto the plane or the sphere and its
 //! uniforms, and the shaders of the layers built on `common()`
 
-use super::{RAMP_TEXELS, TABLE_WIDTH, uniforms};
+use super::{RAMP_TEXELS, TABLE_WIDTH};
 use glow::HasContext;
 
 /// The vertex shader of the passes over the whole screen: one triangle covering it, drawn with 3 vertices and no
@@ -42,22 +42,36 @@ vec3 project_up(vec2 plane, vec2 merc, float h) {
 vec3 project(vec2 plane, vec2 merc) { return project_up(plane, merc, 0.0); }
 ";
 
-/// Uniforms of `PROJECT`
-pub struct Projection([Option<glow::UniformLocation>; 7]);
+super::uniform_struct! {
+    /// Uniforms of `PROJECT`
+    pub struct Projection {
+        globe: "u_globe",
+        radius: "u_radius",
+        east: "u_east",
+        north: "u_north",
+        up: "u_up",
+        world: "u_world",
+        body: "u_body",
+    }
+}
 
 impl Projection {
     /// Looks the uniforms up in `program` (one that includes `PROJECT`)
     pub fn new(gl: &glow::Context, program: glow::Program) -> Self {
-        Self(uniforms(
-            gl,
-            program,
-            ["u_globe", "u_radius", "u_east", "u_north", "u_up", "u_world", "u_body"],
-        ))
+        Self::locate(gl, program)
     }
 
     /// Call with the program in use
     pub fn set(&self, gl: &glow::Context, view: &geo::view::camera::View) {
-        let [factor, radius, east, north, up, world, body] = &self.0;
+        let Projection {
+            globe: factor,
+            radius,
+            east,
+            north,
+            up,
+            world,
+            body,
+        } = self;
         let g = &view.globe;
 
         // SAFETY: uniform uploads on the program in use

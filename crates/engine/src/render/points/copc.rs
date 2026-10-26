@@ -176,7 +176,7 @@ impl PointCloudLayer {
     }
 
     fn fail(&self, error: &str) {
-        web_sys::console::error_1(&JsValue::from_str(&format!("Point cloud {}: {error}", self.url)));
+        js::error(&format!("Point cloud {}: {error}", self.url));
     }
 
     /// A frame of the cloud: what arrived taken in, the nodes selected, pages then nodes requested (within the rate),

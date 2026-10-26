@@ -247,6 +247,37 @@ impl Drop for Objects<'_> {
     }
 }
 
+/// A struct of a program's uniform locations, one field per uniform with its GLSL name, looked up once by `locate`:
+/// read by name where they are set (`u.width`), not by their place in a list
+macro_rules! uniform_struct {
+    ($(#[$meta:meta])* $vis:vis struct $name:ident { $($(#[$field_meta:meta])* $field:ident: $glsl:literal),* $(,)? }) => {
+        $(#[$meta])*
+        $vis struct $name {
+            $($(#[$field_meta])* pub $field: Option<glow::UniformLocation>,)*
+        }
+
+        impl $name {
+            /// The GLSL names of the uniforms, in the order of the fields
+            pub const NAMES: &[&str] = &[$($glsl),*];
+
+            /// The locations in a linked program
+            pub fn locate(gl: &glow::Context, program: glow::Program) -> Self {
+                // The fields are evaluated in their order, as the names are listed
+                let mut names = Self::NAMES.iter().copied();
+
+                // SAFETY: lookups on a linked program
+                unsafe {
+                    Self {
+                        $($field: glow::HasContext::get_uniform_location(gl, program, names.next().unwrap_or_default()),)*
+                    }
+                }
+            }
+        }
+    };
+}
+
+pub(crate) use uniform_struct;
+
 /// Uniform locations of a program, looked up once
 pub fn uniforms<const N: usize>(
     gl: &glow::Context,

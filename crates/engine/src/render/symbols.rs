@@ -34,7 +34,7 @@ use geo::collision;
 use glam::DVec2;
 use glow::HasContext;
 use placement::{Curve, PlaceKey, Room};
-use shaders::{FRAGMENT, UNIFORMS, VERTEX};
+use shaders::{FRAGMENT, SymbolUniforms, VERTEX};
 use wasm_bindgen::prelude::*;
 
 /// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
@@ -145,7 +145,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 14],
+    uniforms: SymbolUniforms,
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -247,19 +247,19 @@ impl SymbolLayer {
         }
         objects.keep();
 
-        let uniforms = gl::uniforms(gl, program, UNIFORMS);
+        let uniforms = SymbolUniforms::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[2].as_ref(), LABELS_UNIT),
-                (uniforms[3].as_ref(), VISIBLE_UNIT),
-                (uniforms[4].as_ref(), GLYPH_ATLAS_UNIT),
-                (uniforms[7].as_ref(), ICONS_UNIT),
-                (uniforms[9].as_ref(), GLYPHS_UNIT),
-                (uniforms[10].as_ref(), FADE_UNIT),
-                (uniforms[11].as_ref(), unit::SCENE_DEPTH),
+                (uniforms.labels.as_ref(), LABELS_UNIT),
+                (uniforms.visible.as_ref(), VISIBLE_UNIT),
+                (uniforms.atlas.as_ref(), GLYPH_ATLAS_UNIT),
+                (uniforms.icons.as_ref(), ICONS_UNIT),
+                (uniforms.glyphs.as_ref(), GLYPHS_UNIT),
+                (uniforms.fade.as_ref(), FADE_UNIT),
+                (uniforms.scene_depth.as_ref(), unit::SCENE_DEPTH),
             ],
         );
 
@@ -554,22 +554,16 @@ impl Layer for SymbolLayer {
             self.uploaded = true;
         }
 
-        let [
-            ratio,
-            atlas_size_u,
-            _,
-            _,
-            _,
+        let SymbolUniforms {
+            pixel_ratio: ratio,
+            atlas_size: atlas_size_u,
             opacity,
-            icon_size_u,
-            _,
+            icon_size: icon_size_u,
             night,
-            _,
-            _,
-            _,
             occluded,
             depths,
-        ] = &self.uniforms;
+            ..
+        } = &self.uniforms;
         // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
         let behind = scene_depth.filter(|_| self.style.occluded);
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);

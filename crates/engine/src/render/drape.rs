@@ -112,7 +112,11 @@ impl Drape {
     /// Binds the table and the pool, sets the uniforms of `ALTITUDE` (program in use); `relief`: the source and its
     /// exaggeration, None for flat
     pub fn bind(&self, gl: &glow::Context, uniforms: &DrapeUniforms, relief: Option<(&RasterSource, f32)>) {
-        let [_, _, rect, exaggeration] = &uniforms.0;
+        let DrapeUniforms {
+            page_rect: rect,
+            relief: exaggeration,
+            ..
+        } = uniforms;
         let relief = relief.filter(|_| self.texture.is_some());
 
         // SAFETY: uniforms and bindings on the program in use (its sampler units set once, by `DrapeUniforms::new`)
@@ -142,23 +146,30 @@ impl Drape {
     }
 }
 
-/// Uniform locations of `ALTITUDE` in a program
-pub struct DrapeUniforms([Option<glow::UniformLocation>; 4]);
+crate::render::gl::uniform_struct! {
+    /// Uniform locations of `ALTITUDE` in a program
+    pub struct DrapeUniforms {
+        page: "u_page",
+        heights: "u_heights",
+        page_rect: "u_page_rect",
+        relief: "u_relief",
+    }
+}
 
 impl DrapeUniforms {
     /// Looks the uniforms up in `program` (one that includes `ALTITUDE`) and sets its two sampler units
     pub fn new(gl: &glow::Context, program: glow::Program) -> Self {
-        let uniforms = crate::render::gl::uniforms(gl, program, ["u_page", "u_heights", "u_page_rect", "u_relief"]);
+        let uniforms = Self::locate(gl, program);
 
         crate::render::gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[0].as_ref(), unit::PAGE),
-                (uniforms[1].as_ref(), unit::HEIGHTS),
+                (uniforms.page.as_ref(), unit::PAGE),
+                (uniforms.heights.as_ref(), unit::HEIGHTS),
             ],
         );
 
-        Self(uniforms)
+        uniforms
     }
 }

@@ -1,108 +1,44 @@
 //! 3D Tiles layer: loads a tileset (b3dm / glb meshes, pnts and glTF points, external tilesets) and draws its
 //! textured meshes and its points (`render::points`).
 //!
-//! The tree and its traversal live in `tiles3d::tileset`, the decoding in `tiles3d::decode`; this module fetches, uploads and draws.
-//! Tiles are fetched and decoded asynchronously (images by the browser, off the main thread), uploaded a few per
+//! The tree and its traversal live in `tiles3d::tileset`, the decoding in `tiles3d::decode`; this module fetches,
+//! uploads and draws. Tiles are fetched and decoded asynchronously (images by the browser, off the main thread), uploaded a few per
 //! frame, kept within a GPU memory budget (least recently drawn unloaded first), and their requests aborted when they
 //! leave the view. Each mesh is drawn with a matrix computed in f64 (`View::ecef_matrix`), its vertices in f32 around
 //! the tile's center: exact at any zoom, on the plane and on the globe.
 //!
 //! - `state`: the loading state of each tile and the requests of a frame (pure)
-//! - `gpu`: the uploads; `fetch`: the downloads
+//! - `load`: the root tileset and the tiles requested, received and uploaded; `gpu`: the uploads; `fetch`: the
+//!   downloads
+//! - `draw`: the meshes, their points and their picking pass; `shaders`: their programs
 //!
 //! A root tileset that cannot be loaded is retried a few times, with a growing pause; meanwhile the layer does not
 //! count as loading (the map can go idle), and an error goes to the console.
 
 mod bindings;
+mod draw;
 pub(crate) mod fetch;
 pub(crate) mod gpu;
+mod load;
+mod shaders;
 pub(crate) mod state;
 
-use crate::js;
 use crate::layer::{Frame, Layer, Loading as Profile};
 use crate::render::gl;
-use crate::render::points::{ColorBy, Draw, Look, PointProgram};
-use fetch::{close, decode_images, fetch_bytes, get_array, js_get, load_in_worker};
+use crate::render::points::PointProgram;
+use fetch::{close, get_array, js_get};
 use geo::view::camera::View;
 use glow::HasContext;
-use gpu::{GpuMesh, delete_mesh, upload, upload_decoded};
-use state::{COOLDOWN_MS, Loading, State, States, root_retry_delay};
+use gpu::{GpuMesh, delete_mesh};
+use shaders::{FRAGMENT, MeshUniforms, PICK_FRAGMENT, PICK_VERTEX, PickUniforms, VERTEX};
+use state::{Loading, State, States};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
-use tiles3d::decode::{self, Mesh};
-use tiles3d::tileset::{self, Content, Tree};
+use tiles3d::decode::Mesh;
+use tiles3d::tileset::{self, Tree};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::JsFuture;
-
-const VERTEX: &str = r"#version 300 es
-uniform mat4 u_matrix;
-layout(location = 0) in vec3 a_position;
-layout(location = 1) in vec2 a_uv;
-out vec2 v_uv;
-out vec3 v_position;
-void main() {
-  v_uv = a_uv;
-  v_position = a_position;
-  gl_Position = u_matrix * vec4(a_position, 1.0);
-}";
-
-/// Toward the light at an ECEF point, ECEF axes: from the north-west and above, as the shading of maps
-fn light_at(anchor: glam::DVec3) -> glam::DVec3 {
-    let g = geo::body::geodesy::from_ecef(anchor);
-    let [east, north, up] = geo::body::geodesy::enu(g.x, g.y);
-
-    (-0.35 * east + 0.35 * north + 0.87 * up).normalize()
-}
-
-/// The picking pass: each feature of a tile its handle, the tile's first one (`u_base`) plus the feature
-const PICK_VERTEX: &str = r"#version 300 es
-uniform mat4 u_matrix;
-layout(location = 0) in vec3 a_position;
-layout(location = 7) in float a_feature;
-flat out float v_feature;
-void main() {
-  v_feature = a_feature;
-  gl_Position = u_matrix * vec4(a_position, 1.0);
-}";
-
-/// The handle + 1 in RGB (24 bits, little end in red) and the layer in alpha, as the other picking passes
-const PICK_FRAGMENT: &str = r"#version 300 es
-precision highp float;
-uniform float u_base;
-uniform float u_count;
-uniform float u_layer;
-flat in float v_feature;
-out vec4 color;
-void main() {
-  float id = u_base + clamp(floor(v_feature + 0.5), 0.0, u_count - 1.0) + 1.0;
-  color = vec4(mod(id, 256.0), mod(floor(id / 256.0), 256.0), floor(id / 65536.0), u_layer) / 255.0;
-}";
-
-const FRAGMENT: &str = r"#version 300 es
-precision highp float;
-uniform sampler2D u_texture;
-uniform float u_textured;
-uniform float u_opacity;
-// The layer's color (alpha 1 when it has one): it tints the textures and is the color of the untextured meshes
-uniform vec4 u_color;
-// Toward the light, ECEF axes (from the north-west and above, at the tile)
-uniform vec3 u_light;
-in vec2 v_uv;
-in vec3 v_position;
-out vec4 color;
-void main() {
-  vec4 plain = u_color.a > 0.5 ? vec4(u_color.rgb, 1.0) : vec4(0.8, 0.8, 0.8, 1.0);
-  vec4 c = u_textured > 0.5 ? texture(u_texture, v_uv) * vec4(u_color.a > 0.5 ? u_color.rgb : vec3(1.0), 1.0) : plain;
-  if (u_textured < 0.5) {
-    // Untextured (buildings without their photos): each face shaded by its slope to the light, from the screen
-    // derivatives of the position; a textured mesh has its light in its photos
-    vec3 n = normalize(cross(dFdx(v_position), dFdy(v_position)));
-    c.rgb *= 0.55 + 0.45 * abs(dot(n, u_light));
-  }
-  color = vec4(c.rgb, c.a * u_opacity);
-}";
 
 enum Arrival {
     /// Decoded on this thread (no loader)
@@ -199,10 +135,10 @@ pub struct Tiles3dLayer {
     /// Pool of decoding workers (`load(id, url, transform, yUp) → Promise`, `abort(id)`); None: decoding here
     loader: Option<JsValue>,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 6],
-    /// The picking pass and its uniforms (matrix, base, count, layer)
+    uniforms: MeshUniforms,
+    /// The picking pass and its uniforms
     pick_program: glow::Program,
-    pick_uniforms: [Option<glow::UniformLocation>; 4],
+    pick_uniforms: PickUniforms,
     /// The tiles of the last picking pass: the first handle of each and its tile
     picked: RefCell<Vec<(u32, usize)>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
@@ -240,13 +176,13 @@ impl Tiles3dLayer {
         loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Result<Self, String> {
-        let program = gl::program(gl, VERTEX, FRAGMENT)?;
-        let uniforms = gl::uniforms(
+        let program = gl::program(gl, &gl::vertex_shader(&[VERTEX]), &gl::fragment_shader(&[FRAGMENT]))?;
+        let uniforms = MeshUniforms::locate(gl, program);
+        let pick_program = match gl::program(
             gl,
-            program,
-            ["u_matrix", "u_texture", "u_textured", "u_opacity", "u_color", "u_light"],
-        );
-        let pick_program = match gl::program(gl, PICK_VERTEX, PICK_FRAGMENT) {
+            &gl::vertex_shader(&[PICK_VERTEX]),
+            &gl::fragment_shader(&[PICK_FRAGMENT]),
+        ) {
             Ok(p) => p,
             Err(e) => {
                 // SAFETY: the program just made, not used
@@ -255,7 +191,7 @@ impl Tiles3dLayer {
                 return Err(e);
             }
         };
-        let pick_uniforms = gl::uniforms(gl, pick_program, ["u_matrix", "u_base", "u_count", "u_layer"]);
+        let pick_uniforms = PickUniforms::locate(gl, pick_program);
         let layer = Self {
             url,
             tree: Tree::default(),
@@ -290,326 +226,6 @@ impl Tiles3dLayer {
         Ok(layer)
     }
 
-    /// Fetches the root tileset after `delay_ms`: it arrives as the virtual tile `ROOT`
-    fn fetch_root(&self, delay_ms: f64) {
-        let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
-
-        wasm_bindgen_futures::spawn_local(async move {
-            if delay_ms > 0.0 {
-                js::sleep(delay_ms as i32).await;
-            }
-
-            // After a failure, past the HTTP cache (it may hold the error)
-            // Nothing shows before the root tileset: urgent
-            let arrival = match fetch_bytes(&url, None, delay_ms > 0.0, "high").await {
-                Ok(bytes) => Arrival::Tileset(bytes, url),
-                Err(_) => Arrival::Failed,
-            };
-
-            inbox.borrow_mut().push((ROOT, 0, arrival));
-            redraw();
-        });
-    }
-
-    /// The root tileset failed to load (`retry`: worth another attempt)
-    fn root_failed(&mut self, error: &str, retry: bool) {
-        let Root::Loading(attempt) = self.root else {
-            return;
-        };
-        let delay = if retry { root_retry_delay(attempt + 1) } else { None };
-        let next = match delay {
-            Some(ms) => format!("retried in {} s", ms / 1000.0),
-            None => "given up".to_owned(),
-        };
-
-        web_sys::console::error_1(&JsValue::from_str(&format!("3D Tiles {}: {error}; {next}", self.url)));
-
-        match delay {
-            Some(ms) => {
-                self.root = Root::Loading(attempt + 1);
-                self.fetch_root(ms);
-            }
-            None => self.root = Root::Failed,
-        }
-    }
-
-    /// Takes in what arrived (the root tileset, tiles' contents), then uploads the meshes queued within `budget_ms`
-    /// (at least one), the rest waiting for the next frames
-    fn receive(&mut self, gl: &glow::Context, raw: &web_sys::WebGl2RenderingContext, frame: u64, budget_ms: f64) {
-        let now = js_sys::Date::now();
-        let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
-
-        for (tile, id, arrival) in arrivals {
-            if tile == ROOT {
-                self.receive_root(arrival);
-            } else {
-                self.receive_tile(tile, id, arrival, now);
-            }
-        }
-        self.upload_queued(gl, raw, frame, budget_ms);
-    }
-
-    /// The root tileset arrived: grafted, or asked again (`root_failed`)
-    fn receive_root(&mut self, arrival: Arrival) {
-        match arrival {
-            Arrival::Tileset(json, url) => {
-                if let Err(e) = self.graft(&json, &url, None) {
-                    self.root_failed(&e, false);
-                }
-            }
-            other => {
-                discard(other);
-                self.root_failed("the tileset could not be loaded", true);
-            }
-        }
-    }
-
-    /// A tile's content arrived for request `id`: an external tileset grafted, a mesh queued for its upload, a JSON
-    /// document asked again as a tileset, a failure waiting for the cooldown (`now`, ms)
-    fn receive_tile(&mut self, tile: usize, id: u32, arrival: Arrival, now: f64) {
-        // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
-        let current = self.states.is_current(tile, id);
-
-        match arrival {
-            Arrival::Tileset(json, url) if current => {
-                if let Err(e) = self.graft(&json, &url, Some(tile)) {
-                    web_sys::console::warn_1(&JsValue::from_str(&format!("3D Tiles {}: {e}", self.url)));
-                }
-            }
-            Arrival::Mesh(_, _) | Arrival::Decoded(_) if current => self.queue.push_back((tile, arrival)),
-            Arrival::NotMesh if current => {
-                self.json.insert(tile);
-                self.states.replace(tile, State::Unloaded);
-            }
-            Arrival::Failed if current => {
-                self.states.replace(tile, State::Failed(now + COOLDOWN_MS));
-            }
-            stale => discard(stale),
-        }
-    }
-
-    /// Uploads the queued meshes in arrival order for `budget_ms` at most (at least one): those of tiles no longer
-    /// loading are discarded
-    fn upload_queued(&mut self, gl: &glow::Context, raw: &web_sys::WebGl2RenderingContext, frame: u64, budget_ms: f64) {
-        let start = crate::js::now();
-        let mut uploaded = 0;
-
-        while uploaded == 0 || crate::js::now() - start < budget_ms {
-            let Some((tile, arrival)) = self.queue.pop_front() else {
-                break;
-            };
-
-            uploaded += 1;
-            if !matches!(self.states.get(tile), Some(State::Loading(_))) {
-                discard(arrival);
-                continue;
-            }
-
-            let mesh = match arrival {
-                Arrival::Mesh(mesh, images) => upload(gl, &mesh, images, frame),
-                Arrival::Decoded(tile) => upload_decoded(gl, raw, &tile, frame).map_err(|e| {
-                    // The images not uploaded are closed
-                    discard(Arrival::Decoded(tile));
-
-                    format!("{e:?}")
-                }),
-                other => {
-                    discard(other);
-                    continue;
-                }
-            };
-
-            self.install(gl, tile, mesh);
-        }
-    }
-
-    /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes ready; a failed
-    /// upload waits for the cooldown
-    fn install(&mut self, gl: &glow::Context, tile: usize, mesh: Result<GpuMesh, String>) {
-        match mesh {
-            Ok(mut gpu) => {
-                if self.geoid {
-                    // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
-                    let g = geo::body::geodesy::from_ecef(gpu.anchor);
-
-                    gpu.anchor = geo::body::geodesy::to_ecef(g.x, g.y, g.z + geo::body::geoid::height(g.x, g.y));
-                }
-                if !gpu.points.is_empty() && self.points.is_none() {
-                    match PointProgram::new(gl) {
-                        Ok(program) => self.points = Some(program),
-                        Err(e) => web_sys::console::warn_1(&JsValue::from_str(&format!("3D Tiles points: {e}"))),
-                    }
-                }
-                self.states.replace(tile, State::Ready(gpu));
-            }
-            Err(e) => {
-                web_sys::console::warn_1(&JsValue::from_str(&format!("3D Tiles upload: {e}")));
-                self.states
-                    .replace(tile, State::Failed(js_sys::Date::now() + COOLDOWN_MS));
-            }
-        }
-    }
-
-    /// Adds a tileset: the root one (`parent` None) or an external one (or implicit subtree) under `parent`
-    fn graft(&mut self, json: &[u8], url: &str, parent: Option<usize>) -> Result<(), String> {
-        let added = self.tree.add(json, url, parent);
-
-        if let Some(p) = parent {
-            self.states.replace(p, State::Empty);
-        }
-
-        let root = added?;
-
-        if parent.is_none() {
-            self.root = Root::Ready(root);
-        }
-
-        let nodes = &self.tree.nodes;
-
-        self.states.grow(nodes.len(), |i| {
-            matches!(nodes[i].content, Content::None | Content::Unsupported)
-        });
-
-        Ok(())
-    }
-
-    fn abort(&self, loading: &Loading) {
-        match &loading.controller {
-            Some(controller) => controller.abort(),
-            None => {
-                if let Some(loader) = &self.loader
-                    && let Ok(abort) = js_sys::Reflect::get(loader, &JsValue::from_str("abort"))
-                    && let Ok(abort) = abort.dyn_into::<js_sys::Function>()
-                {
-                    let _ = abort.call1(loader, &JsValue::from(loading.id));
-                }
-            }
-        }
-    }
-
-    /// Starts the download of a tile; `urgent`: with a high fetch priority (else low)
-    fn request(&mut self, tile: usize, urgent: bool) {
-        // Implicit tiling: the levels of a subtree already in memory are grafted without a download
-        if self.tree.expandable(tile) {
-            if let Err(e) = self.graft(&[], "", Some(tile)) {
-                web_sys::console::warn_1(&JsValue::from_str(&format!("3D Tiles {}: {e}", self.url)));
-            }
-
-            return;
-        }
-
-        let Some(node) = self.tree.nodes.get(tile) else {
-            return;
-        };
-        let (url, is_tileset) = match &node.content {
-            Content::Mesh(url) => (url.clone(), self.json.contains(&tile)),
-            Content::Tileset(url) => (url.clone(), true),
-            _ => return,
-        };
-        let request = TileRequest {
-            tile,
-            id: next_request(),
-            url,
-            is_tileset,
-            transform: node.transform,
-            y_up: node.y_up,
-            reload: self.states.failed_before(tile),
-            priority: if urgent { "high" } else { "low" },
-        };
-
-        // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
-        if !request.is_tileset
-            && let Some(promise) = self.loader.as_ref().and_then(|l| {
-                let r = &request;
-
-                load_in_worker(l, r.id, &r.url, &r.transform, (r.y_up, r.reload), r.priority)
-            })
-        {
-            self.wait_for_worker(&request, promise);
-
-            return;
-        }
-
-        self.fetch_here(request);
-    }
-
-    /// The tile is loading in a worker: its arrival (decoded, a JSON document, a failure) is awaited
-    fn wait_for_worker(&mut self, request: &TileRequest, promise: js_sys::Promise) {
-        let (tile, id) = (request.tile, request.id);
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
-
-        self.states
-            .replace(tile, State::Loading(Loading { id, controller: None }));
-        wasm_bindgen_futures::spawn_local(async move {
-            let arrival = match JsFuture::from(promise).await {
-                Ok(decoded) => Arrival::Decoded(decoded),
-                // A JSON document where a mesh was expected: an external tileset
-                Err(e) if format!("{e:?}").contains("JSON document") => Arrival::NotMesh,
-                // Aborted downloads land here too: no warning (the tile is no longer waited for)
-                Err(_) => Arrival::Failed,
-            };
-
-            inbox.borrow_mut().push((tile, id, arrival));
-            redraw();
-        });
-    }
-
-    /// Fetches the tile on this thread (abortable) and decodes it here: a tileset, or a mesh and its images
-    fn fetch_here(&mut self, request: TileRequest) {
-        let Ok(controller) = web_sys::AbortController::new() else {
-            return;
-        };
-        let signal = controller.signal();
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
-        let TileRequest {
-            tile,
-            id,
-            url,
-            is_tileset,
-            transform,
-            y_up,
-            reload,
-            priority,
-        } = request;
-
-        self.states.replace(
-            tile,
-            State::Loading(Loading {
-                id,
-                controller: Some(controller),
-            }),
-        );
-        wasm_bindgen_futures::spawn_local(async move {
-            let arrival = match fetch_bytes(&url, Some(&signal), reload, priority).await {
-                // The content tells what it is when the URI does not
-                Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
-                    Arrival::Tileset(bytes, url)
-                }
-                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[]) {
-                    Ok(mesh) => {
-                        let images = decode_images(&mesh).await;
-
-                        Arrival::Mesh(mesh, images)
-                    }
-                    Err(e) => {
-                        web_sys::console::warn_1(&JsValue::from_str(&format!("{url}: {e}")));
-
-                        Arrival::Failed
-                    }
-                },
-                Err(_) => Arrival::Failed,
-            };
-
-            if signal.aborted() {
-                discard(arrival);
-
-                return;
-            }
-            inbox.borrow_mut().push((tile, id, arrival));
-            redraw();
-        });
-    }
-
     /// Selects, loads and draws; returns true while tiles are loading
     fn draw_tiles(
         &mut self,
@@ -636,8 +252,8 @@ impl Tiles3dLayer {
         self.states.touch(&selection.draw, frame);
         self.states.touch(&selection.backfill, frame);
         self.evict(gl, frame);
-        self.render(gl, view, &selection.draw, &selection.backfill);
-        self.render_points(gl, view, pixel_ratio, &selection.draw, &selection.backfill);
+        self.draw_meshes(gl, view, &selection.draw, &selection.backfill);
+        self.draw_points(gl, view, pixel_ratio, &selection.draw, &selection.backfill);
 
         let (in_flight, prefetching) = self.update_stats(&selection);
 
@@ -728,115 +344,6 @@ impl Tiles3dLayer {
             }
         }
     }
-
-    /// Draws the selected tiles, then the stand-in parents where no finer tile was drawn. The stencil holds the finest
-    /// level drawn at each pixel: 255 for the selected tiles, depth + 1 for a parent, which passes only over coarser
-    /// values (its own fragments included, so its surface still sorts by depth)
-    fn render(&self, gl: &glow::Context, view: &View, tiles: &[usize], backfill: &[usize]) {
-        let [matrix, texture, textured, opacity, color, light] = &self.uniforms;
-
-        // SAFETY: draws with objects owned by this layer
-        unsafe {
-            gl.use_program(Some(self.program));
-            gl.uniform_1_i32(texture.as_ref(), 0);
-            gl.uniform_1_f32(opacity.as_ref(), self.opacity);
-
-            let [r, g, b] = self.color.unwrap_or([1.0; 3]);
-
-            gl.uniform_4_f32(color.as_ref(), r, g, b, if self.color.is_some() { 1.0 } else { 0.0 });
-            gl.active_texture(glow::TEXTURE0);
-            gl.enable(glow::DEPTH_TEST);
-            gl.depth_func(glow::LEQUAL);
-            gl.disable(glow::CULL_FACE);
-            // Layers drawn before may have left counts in the stencil
-            gl.clear_stencil(0);
-            gl.clear(glow::STENCIL_BUFFER_BIT);
-            gl.enable(glow::STENCIL_TEST);
-            gl.stencil_op(glow::KEEP, glow::KEEP, glow::REPLACE);
-            gl.stencil_func(glow::ALWAYS, 255, 0xff);
-
-            let levels = backfill
-                .iter()
-                .map(|&i| (i, Some((self.tree.nodes[i].depth + 1).min(254) as i32)));
-
-            for (i, level) in tiles.iter().map(|&i| (i, None)).chain(levels) {
-                let Some(State::Ready(mesh)) = self.states.get(i) else {
-                    continue;
-                };
-
-                if let Some(level) = level {
-                    gl.stencil_func(glow::GEQUAL, level, 0xff);
-                }
-
-                let m = view.view_proj * view.ecef_matrix(mesh.anchor);
-
-                gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-
-                let l = light_at(mesh.anchor);
-
-                gl.uniform_3_f32(light.as_ref(), l.x as f32, l.y as f32, l.z as f32);
-
-                for p in &mesh.primitives {
-                    gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });
-                    gl.bind_texture(glow::TEXTURE_2D, p.texture);
-                    gl.bind_vertex_array(Some(p.vao));
-                    gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
-                }
-            }
-            gl.bind_vertex_array(None);
-            gl.disable(glow::STENCIL_TEST);
-            gl.disable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-        }
-    }
-}
-
-impl Tiles3dLayer {
-    /// Draws the points of the tiles drawn (and of their stand-ins): their colors, lit by their normals, at
-    /// `point_size`
-    fn render_points(&self, gl: &glow::Context, view: &View, pixel_ratio: f64, tiles: &[usize], backfill: &[usize]) {
-        let Some(program) = &self.points else {
-            return;
-        };
-        let draws: Vec<Draw> = tiles
-            .iter()
-            .chain(backfill)
-            .filter_map(|&i| match self.states.get(i) {
-                Some(State::Ready(mesh)) => Some(mesh),
-                _ => None,
-            })
-            .flat_map(|mesh| {
-                let g = geo::body::geodesy::from_ecef(mesh.anchor);
-                let up = geo::body::geodesy::enu(g.x, g.y)[2];
-                let matrix = view.view_proj * view.ecef_matrix(mesh.anchor);
-
-                mesh.points.iter().map(move |points| Draw {
-                    points,
-                    matrix,
-                    up,
-                    base: g.z,
-                    spacing: 0.0,
-                })
-            })
-            .collect();
-
-        if draws.is_empty() {
-            return;
-        }
-
-        let look = Look {
-            color_by: ColorBy::Rgb,
-            size: self.point_size,
-            max_size: self.point_size,
-            adaptive: false,
-            round: true,
-            range: [0.0, 1.0],
-            classes: false,
-            lit: true,
-        };
-
-        program.draw(gl, pixel_ratio, &look, &draws, None);
-    }
 }
 
 impl Layer for Tiles3dLayer {
@@ -859,56 +366,13 @@ impl Layer for Tiles3dLayer {
     }
 
     fn draw_pick(&self, frame: &Frame, layer: u8) {
-        let gl = frame.gl;
-        let [matrix, base_u, count_u, layer_u] = &self.pick_uniforms;
-        let mut picked = self.picked.borrow_mut();
-
-        picked.clear();
-
-        let mut base = 0u32;
-
-        // SAFETY: draws with objects owned by this layer; the state set back after
-        unsafe {
-            gl.use_program(Some(self.pick_program));
-            gl.uniform_1_f32(layer_u.as_ref(), f32::from(layer));
-            gl.enable(glow::DEPTH_TEST);
-            gl.depth_func(glow::LEQUAL);
-            gl.disable(glow::CULL_FACE);
-            // Primitives without features: all of their vertices the tile's first handle
-            gl.vertex_attrib_1_f32(gpu::FEATURE_ATTRIBUTE, 0.0);
-            for &i in self.selection.draw.iter().chain(&self.selection.backfill) {
-                let Some(State::Ready(mesh)) = self.states.get(i) else {
-                    continue;
-                };
-                let count = mesh.feature_count.max(1);
-
-                // 24 bits of handles in all
-                if base.saturating_add(count) >= (1 << 24) - 1 {
-                    break;
-                }
-                picked.push((base, i));
-
-                let m = frame.view.view_proj * frame.view.ecef_matrix(mesh.anchor);
-
-                gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-                gl.uniform_1_f32(base_u.as_ref(), base as f32);
-                gl.uniform_1_f32(count_u.as_ref(), count as f32);
-                for p in &mesh.primitives {
-                    gl.bind_vertex_array(Some(p.vao));
-                    gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
-                }
-                base += count;
-            }
-            gl.bind_vertex_array(None);
-            gl.disable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-        }
+        self.draw_pick_meshes(frame, layer);
     }
 
     fn draw_depth(&self, frame: &Frame) {
         // As the frame draws them: the finest tiles, and their stand-ins where they are missing (the depth targets
         // have a stencil to sort them out)
-        self.render(frame.gl, frame.view, &self.selection.draw, &self.selection.backfill);
+        self.draw_meshes(frame.gl, frame.view, &self.selection.draw, &self.selection.backfill);
     }
 
     fn delete(&mut self, gl: &glow::Context) {

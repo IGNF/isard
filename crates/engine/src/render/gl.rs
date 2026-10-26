@@ -8,6 +8,7 @@ mod table;
 mod upload;
 
 pub use mesh::{Attribute, GRID, Grid, draw_instances};
+pub(crate) use objects::uniform_struct;
 pub use objects::{DepthTarget, Objects, program, sampler_units, uniforms};
 pub use shader::{FULL_SCREEN_VERTEX, PROJECT, Projection, fragment_shader, vertex_shader};
 pub use state::{DepthState, begin_lights, end_lights, lights_on_drawn, lights_over, reset_after_page, reset_state};

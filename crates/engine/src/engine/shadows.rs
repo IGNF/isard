@@ -160,11 +160,31 @@ pub(super) struct Sun {
     light: [[f32; 3]; 2],
 }
 
+gl::uniform_struct! {
+    /// Uniforms of the darkening pass
+    struct ShadowUniforms {
+        depth: "u_depth",
+        sun_map: "u_sun_map",
+        inverse: "u_inverse",
+        light: "u_light",
+        sun: "u_sun",
+        eye: "u_eye",
+        area: "u_area",
+        texel_opacity: "u_texel_opacity",
+        flat: "u_flat",
+        shadows: "u_shadows",
+        night: "u_night",
+        sky_radius: "u_sky_radius",
+        sun_light: "u_sun_light",
+        sky_light: "u_sky_light",
+    }
+}
+
 /// The GPU side: the sun's map, the screen's depth, the darkening pass
 pub(super) struct Shadows {
     sun: Sun,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 14],
+    uniforms: ShadowUniforms,
     vao: glow::VertexArray,
     map: glow::Texture,
     map_target: glow::Framebuffer,
@@ -183,26 +203,7 @@ impl Shadows {
 
         objects.keep();
 
-        let uniforms = gl::uniforms(
-            gl,
-            program,
-            [
-                "u_depth",
-                "u_sun_map",
-                "u_inverse",
-                "u_light",
-                "u_sun",
-                "u_eye",
-                "u_area",
-                "u_texel_opacity",
-                "u_flat",
-                "u_shadows",
-                "u_night",
-                "u_sky_radius",
-                "u_sun_light",
-                "u_sky_light",
-            ],
-        );
+        let uniforms = ShadowUniforms::locate(gl, program);
 
         // SAFETY: storage and attachment of objects just created on the live context
         unsafe {
@@ -395,22 +396,22 @@ impl Engine {
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(0, 0, size.0, size.1);
 
-            let [
-                depth_u,
-                map_u,
+            let ShadowUniforms {
+                depth: depth_u,
+                sun_map: map_u,
                 inverse,
                 light,
-                toward_u,
+                sun: toward_u,
                 eye,
                 area,
                 texel_opacity,
                 flat,
-                shadows_u,
+                shadows: shadows_u,
                 night,
                 sky_radius,
                 sun_light,
                 sky_light,
-            ] = &shadows.uniforms;
+            } = &shadows.uniforms;
             let t = toward.normalize();
             let flat_ground = self.terrain.is_none() && view.globe.factor <= 0.0;
 

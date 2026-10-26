@@ -160,16 +160,43 @@ pub fn halo(settings: Option<&[f32]>) -> [f32; 4] {
 /// triangle each
 pub struct Sky {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 9],
+    uniforms: SkyUniforms,
     vao: glow::VertexArray,
     /// The space behind the globe is drawn (off: none, and the atmosphere over the plane no longer fades out on the globe)
     pub enabled: bool,
     /// The atmosphere halo around the globe: RGB 0-1 and its strength, 0 for none (an airless body)
     pub halo: [f32; 4],
     atmosphere_program: glow::Program,
-    atmosphere_uniforms: [Option<glow::UniformLocation>; 6],
+    atmosphere_uniforms: AtmosphereUniforms,
     /// The sky over the plane, None for none (the clear color shows)
     pub atmosphere: Option<Atmosphere>,
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the space and halo behind the globe
+    struct SkyUniforms {
+        inverse: "u_inverse",
+        eye: "u_eye",
+        radius: "u_radius",
+        depth: "u_depth",
+        east: "u_east",
+        north: "u_north",
+        up: "u_up",
+        factor: "u_factor",
+        halo: "u_halo",
+    }
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the sky over the plane
+    struct AtmosphereUniforms {
+        inverse: "u_inverse",
+        sky: "u_sky",
+        horizon: "u_horizon",
+        fog: "u_fog",
+        blend: "u_blend",
+        factor: "u_factor",
+    }
 }
 
 impl Sky {
@@ -178,27 +205,9 @@ impl Sky {
         // Everything created is deleted again if a step fails
         let mut objects = gl::Objects::new(gl);
         let program = objects.program(VERTEX, FRAGMENT)?;
-        let uniforms = gl::uniforms(
-            gl,
-            program,
-            [
-                "u_inverse",
-                "u_eye",
-                "u_radius",
-                "u_depth",
-                "u_east",
-                "u_north",
-                "u_up",
-                "u_factor",
-                "u_halo",
-            ],
-        );
+        let uniforms = SkyUniforms::locate(gl, program);
         let atmosphere_program = objects.program(VERTEX, &atmosphere())?;
-        let atmosphere_uniforms = gl::uniforms(
-            gl,
-            atmosphere_program,
-            ["u_inverse", "u_sky", "u_horizon", "u_fog", "u_blend", "u_factor"],
-        );
+        let atmosphere_uniforms = AtmosphereUniforms::locate(gl, atmosphere_program);
         let vao = objects.vertex_array()?;
 
         objects.keep();
@@ -225,7 +234,17 @@ impl Sky {
             return;
         }
 
-        let [inverse, eye, radius, depth_at, east, north, up, factor, halo] = &self.uniforms;
+        let SkyUniforms {
+            inverse,
+            eye,
+            radius,
+            depth: depth_at,
+            east,
+            north,
+            up,
+            factor,
+            halo,
+        } = &self.uniforms;
 
         // SAFETY: draw with objects owned by the sky
         unsafe {
@@ -269,7 +288,14 @@ impl Sky {
             return;
         }
 
-        let [inverse, sky, horizon, fog, blend, factor_u] = &self.atmosphere_uniforms;
+        let AtmosphereUniforms {
+            inverse,
+            sky,
+            horizon,
+            fog,
+            blend,
+            factor: factor_u,
+        } = &self.atmosphere_uniforms;
 
         // SAFETY: draw with objects owned by the sky
         unsafe {

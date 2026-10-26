@@ -109,20 +109,23 @@ void main() {
   color = vec4(v_color.rgb, a);
 }";
 
-const UNIFORMS: [&str; 12] = [
-    "u_history",
-    "u_slots",
-    "u_head",
-    "u_filled",
-    "u_rows",
-    "u_drawn",
-    "u_width",
-    "u_height",
-    "u_opacity",
-    "u_stops",
-    "u_speeds",
-    "u_colors",
-];
+gl::uniform_struct! {
+    /// Uniforms of the trails' program (besides `Overlay`'s)
+    struct FlowUniforms {
+        history: "u_history",
+        slots: "u_slots",
+        head: "u_head",
+        filled: "u_filled",
+        rows: "u_rows",
+        drawn: "u_drawn",
+        width: "u_width",
+        height: "u_height",
+        opacity: "u_opacity",
+        stops: "u_stops",
+        speeds: "u_speeds",
+        colors: "u_colors",
+    }
+}
 
 /// Trails in relief are pulled towards the camera by this fraction of their distance
 const DEPTH_BIAS: f64 = 0.003;
@@ -321,7 +324,7 @@ pub struct FlowLayer {
     staging: Vec<f32>,
     origin: DVec2,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 12],
+    uniforms: FlowUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
     drape: Drape,
@@ -347,9 +350,9 @@ impl FlowLayer {
 
         objects.keep();
 
-        let uniforms = gl::uniforms(gl, overlay.program, UNIFORMS);
+        let uniforms = FlowUniforms::locate(gl, overlay.program);
 
-        gl::sampler_units(gl, overlay.program, &[(uniforms[0].as_ref(), HISTORY_UNIT)]);
+        gl::sampler_units(gl, overlay.program, &[(uniforms.history.as_ref(), HISTORY_UNIT)]);
 
         Ok(Self {
             field: Field::default(),
@@ -648,20 +651,20 @@ impl Layer for FlowLayer {
 
         // Tested against the depth drawn (the relief, and the buildings in front of the particles of a street)
         let _depth = DepthState::over_ground(gl, true);
-        let [
-            _,
+        let FlowUniforms {
             slots,
             head,
             filled,
             rows,
-            drawn_at,
+            drawn: drawn_at,
             width,
             height,
             opacity,
             stops,
             speeds,
             colors,
-        ] = &self.uniforms;
+            ..
+        } = &self.uniforms;
         let n = self.style.speeds.len();
         let mut padded = [0f32; 32];
 

@@ -166,20 +166,22 @@ void main() {
   color = vec4((text * a_fill + around * a_halo) / a, a * u_opacity);
 }";
 
-/// The uniforms of the program, in the order of `SymbolLayer::uniforms`
-pub(super) const UNIFORMS: [&str; 14] = [
-    "u_pixel_ratio",
-    "u_atlas_size",
-    "u_labels",
-    "u_visible",
-    "u_atlas",
-    "u_opacity",
-    "u_icon_size",
-    "u_icons",
-    "u_night",
-    "u_glyphs",
-    "u_fade",
-    "u_scene_depth",
-    "u_occluded",
-    "u_depths",
-];
+crate::render::gl::uniform_struct! {
+    /// The uniforms of the program
+    pub(super) struct SymbolUniforms {
+        pixel_ratio: "u_pixel_ratio",
+        atlas_size: "u_atlas_size",
+        labels: "u_labels",
+        visible: "u_visible",
+        atlas: "u_atlas",
+        opacity: "u_opacity",
+        icon_size: "u_icon_size",
+        icons: "u_icons",
+        night: "u_night",
+        glyphs: "u_glyphs",
+        fade: "u_fade",
+        scene_depth: "u_scene_depth",
+        occluded: "u_occluded",
+        depths: "u_depths",
+    }
+}

@@ -37,48 +37,48 @@ const CLOSED: f32 = 1e30;
 /// Extra width of the lines in the picking pass, CSS pixels: thin lines stay easy to hover
 const PICK_SLOP: f64 = 6.0;
 
-/// Uniforms of a pass, by name (besides `Overlay`'s)
-const UNIFORMS: [&str; 15] = [
-    "u_width",
-    "u_values",
-    "u_max",
-    "u_contour",
-    "u_opacity",
-    "u_layer",
-    "u_segments",
-    "u_with_costs",
-    "u_edges",
-    "u_costs",
-    "u_halo",
-    "u_scales",
-    "u_ramp",
-    "u_unreached",
-    "u_fade",
-];
-/// Index of `u_layer` in `UNIFORMS`
-const LAYER_UNIFORM: usize = 5;
+gl::uniform_struct! {
+    /// Uniforms of a pass (besides `Overlay`'s)
+    struct PassUniforms {
+        width: "u_width",
+        values: "u_values",
+        max: "u_max",
+        contour: "u_contour",
+        opacity: "u_opacity",
+        layer: "u_layer",
+        segments: "u_segments",
+        with_costs: "u_with_costs",
+        edges: "u_edges",
+        costs: "u_costs",
+        halo: "u_halo",
+        scales: "u_scales",
+        ramp: "u_ramp",
+        unreached: "u_unreached",
+        fade: "u_fade",
+    }
+}
 
 /// A program with its uniforms
 struct Pass {
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 15],
+    uniforms: PassUniforms,
 }
 
 impl Pass {
     fn new(objects: &mut Objects, gl: &glow::Context, defines: &str, fragment: &str) -> Result<Self, String> {
         let overlay = Overlay::new(objects, gl, &[defines, LINE, VERTEX], &[defines, VALUE, fragment])?;
         let program = overlay.program;
-        let uniforms = gl::uniforms(gl, program, UNIFORMS);
+        let uniforms = PassUniforms::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[1].as_ref(), VALUES_UNIT),
-                (uniforms[8].as_ref(), EDGES_UNIT),
-                (uniforms[9].as_ref(), COSTS_UNIT),
-                (uniforms[11].as_ref(), SCALES_UNIT),
-                (uniforms[12].as_ref(), RAMP_UNIT),
+                (uniforms.values.as_ref(), VALUES_UNIT),
+                (uniforms.edges.as_ref(), EDGES_UNIT),
+                (uniforms.costs.as_ref(), COSTS_UNIT),
+                (uniforms.scales.as_ref(), SCALES_UNIT),
+                (uniforms.ramp.as_ref(), RAMP_UNIT),
             ],
         );
 
@@ -353,23 +353,15 @@ impl NetworkLayer {
     /// Sets up a pass for this layer: its program, the view, the style but the width, the textures, the pieces
     fn bind(&self, frame: &Frame, pass: &Pass) {
         let gl = frame.gl;
-        let [
-            _,
-            _,
+        let PassUniforms {
             max,
             contour,
-            _,
-            _,
             segments,
             with_costs,
-            _,
-            _,
-            _,
-            _,
-            _,
             unreached,
             fade,
-        ] = &pass.uniforms;
+            ..
+        } = &pass.uniforms;
         let style = &self.style;
 
         pass.overlay.begin(frame, self.origin, LINE_DEPTH_BIAS, &self.drape);
@@ -403,7 +395,12 @@ impl NetworkLayer {
     /// Draws the pieces of `ranges` at a width, the pass set up by `bind` (the halo then the lines share it: only
     /// their width and opacity change)
     fn draw_ranges(&self, frame: &Frame, pass: &Pass, width: Width, ranges: &[(u32, u32)]) {
-        let [width_u, _, _, _, opacity, _, _, _, _, _, halo, ..] = &pass.uniforms;
+        let PassUniforms {
+            width: width_u,
+            opacity,
+            halo,
+            ..
+        } = &pass.uniforms;
         let (gl, pixel_ratio) = (frame.gl, frame.pixel_ratio);
         let style = &self.style;
         let parts = if frame.relief.is_some() { RELIEF_SEGMENTS } else { 1 };
@@ -500,7 +497,7 @@ impl Layer for NetworkLayer {
         // SAFETY: uniform on the picking program
         unsafe {
             gl.use_program(Some(self.pick.overlay.program));
-            gl.uniform_1_f32(self.pick.uniforms[LAYER_UNIFORM].as_ref(), f32::from(layer));
+            gl.uniform_1_f32(self.pick.uniforms.layer.as_ref(), f32::from(layer));
         }
 
         let look = overlay::look(self.origin, view, relief, 0.0);

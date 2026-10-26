@@ -94,8 +94,17 @@ void main() {
   color = vec4(c.rgb, c.a * (1.0 - outside));
 }";
 
-/// Uniforms of the pass, by name (besides `Overlay`'s)
-pub(crate) const UNIFORMS: [&str; 4] = ["u_on_ground", "u_layer", "u_pick", "u_slop"];
+gl::uniform_struct! {
+    /// Uniforms of a circle program (besides `Overlay`'s)
+    pub(crate) struct CircleUniforms {
+        on_ground: "u_on_ground",
+        layer: "u_layer",
+        pick: "u_pick",
+        slop: "u_slop",
+        /// The vector tiles': the first picking id of a tile
+        pick_base: "u_pick_base",
+    }
+}
 
 /// Circles in relief are pulled towards the camera by this fraction of their distance
 pub(crate) const DEPTH_BIAS: f64 = 0.003;
@@ -172,7 +181,7 @@ pub struct CircleLayer {
     /// Lying on the ground rather than facing the screen
     pub on_ground: bool,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 4],
+    uniforms: CircleUniforms,
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
@@ -221,7 +230,7 @@ impl CircleLayer {
             features,
             on_ground: false,
             overlay,
-            uniforms: gl::uniforms(gl, program, UNIFORMS),
+            uniforms: CircleUniforms::locate(gl, program),
             feature_uniforms: FeatureUniforms::new(gl, program),
             vao,
             buffer,
@@ -281,7 +290,13 @@ impl CircleLayer {
             pixel_ratio,
             ..
         } = frame;
-        let [on_ground, layer, pick_u, slop] = &self.uniforms;
+        let CircleUniforms {
+            on_ground,
+            layer,
+            pick: pick_u,
+            slop,
+            ..
+        } = &self.uniforms;
 
         self.overlay.begin(frame, self.origin, DEPTH_BIAS, &self.drape);
 

@@ -310,47 +310,45 @@ pub struct Features {
     pub layer: LayerStyle,
 }
 
-/// Uniform locations of `FEATURES`
-pub struct FeatureUniforms([Option<glow::UniformLocation>; 10]);
+gl::uniform_struct! {
+    /// Uniform locations of `FEATURES`
+    pub struct FeatureUniforms {
+        style: "u_style",
+        values: "u_values",
+        mask: "u_mask",
+        ramp: "u_ramp",
+        ramp_range: "u_ramp_range",
+        zoom: "u_zoom",
+        opacity_zooms: "u_opacity_zooms",
+        opacity_values: "u_opacity_values",
+        pixel_ratio: "u_pixel_ratio",
+        zoom_colors: "u_zoom_colors",
+    }
+}
 
 impl FeatureUniforms {
     /// Looks the uniforms up in `program` (one that includes `FEATURES`) and sets its sampler units
     pub fn new(gl: &glow::Context, program: glow::Program) -> Self {
-        let uniforms = crate::render::gl::uniforms(
-            gl,
-            program,
-            [
-                "u_style",
-                "u_values",
-                "u_mask",
-                "u_ramp",
-                "u_ramp_range",
-                "u_zoom",
-                "u_opacity_zooms",
-                "u_opacity_values",
-                "u_pixel_ratio",
-                "u_zoom_colors",
-            ],
-        );
+        let uniforms = Self::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[0].as_ref(), unit::STYLE),
-                (uniforms[1].as_ref(), unit::VALUES),
-                (uniforms[2].as_ref(), unit::MASK),
-                (uniforms[3].as_ref(), unit::RAMP),
+                (uniforms.style.as_ref(), unit::STYLE),
+                (uniforms.values.as_ref(), unit::VALUES),
+                (uniforms.mask.as_ref(), unit::MASK),
+                (uniforms.ramp.as_ref(), unit::RAMP),
             ],
         );
 
-        Self(uniforms)
+        uniforms
     }
 
     /// Makes the colors follow the zoom (`u_zoom_colors`, off unless set: the vector tiles' features), program in use
     pub fn zoom_colors(&self, gl: &glow::Context, on: bool) {
         // SAFETY: a uniform of the program in use
-        unsafe { gl.uniform_1_i32(self.0[9].as_ref(), i32::from(on)) };
+        unsafe { gl.uniform_1_i32(self.zoom_colors.as_ref(), i32::from(on)) };
     }
 }
 
@@ -522,7 +520,14 @@ impl Features {
         layer: &LayerStyle,
         ramp_range: Option<(f32, f32)>,
     ) {
-        let [_, _, _, _, range, zoom_u, opacity_zooms, opacity_values, ratio, _] = &uniforms.0;
+        let FeatureUniforms {
+            ramp_range: range,
+            zoom: zoom_u,
+            opacity_zooms,
+            opacity_values,
+            pixel_ratio: ratio,
+            ..
+        } = uniforms;
         let (lo, hi, on) = ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
 
         // SAFETY: uniforms on the program in use
