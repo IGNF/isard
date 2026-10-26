@@ -25,8 +25,9 @@ const map = await GeoMap.create(element('map'), {
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
-// The ground, the streets, the water; the buildings of Bâtiments 3D where it has some, the style's elsewhere
-const city = tiles.vectors({ buildings3d: batiments3d({ color: '#ddd8cc' }) });
+// The ground, the streets, the water; the buildings of Bâtiments 3D where it has some, the style's elsewhere; their
+// windows, glass by day and lit at night
+const city = tiles.vectors({ buildings3d: batiments3d({ color: '#ddd8cc' }), facades: true });
 
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.lamps();

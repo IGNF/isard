@@ -257,6 +257,8 @@ export class VectorLayer extends Layer {
   setFacades(facades: boolean): void {
     this.facades = facades;
     this.map.engine.setFacades(this.id, facades);
+    // Its 3D buildings' walls too
+    this.buildings3d?.setFacades(facades);
     this.map.requestRender();
   }
 

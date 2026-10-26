@@ -53,7 +53,7 @@ const App = () => {
         }}
       >
         <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
-          <Geometry ref={city} buildings3d={BUILDINGS_3D} />
+          <Geometry ref={city} buildings3d={BUILDINGS_3D} facades />
           <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
           <Lamps />
           <Furniture />

@@ -125,7 +125,7 @@ export interface VectorsOptions extends Placement {
    * 3D buildings in place of the style's raised ones where they have some: a 3D Tiles tileset (`batiments3d()`: the
    * IGN's Bâtiments 3D over France) drawn with the layer, removed and moved with it (its `companions`); the style's
    * buildings left out where the tileset's children cover (their boxes, read from its `tileset.json`, a child that is
-   * a tileset of its own read when a tile meets it), kept elsewhere
+   * a tileset of its own read when a tile meets it), kept elsewhere; their walls' windows with `facades`
    */
   buildings3d?: Tiles3dOptions;
 }
