@@ -107,12 +107,15 @@ export class VectorLayer extends Layer {
   /** @internal Adds or replaces a tile, cut by the workers (and made ready for the GPU there, with its mesh): uploaded
    * on a coming frame, within its share of the frame (`UPLOAD_MS`); resolves once it is (or once dropped meanwhile) */
   setTile(tile: string, vectors: TileVectors): Promise<void> {
-    return new Promise((uploaded) => {
-      // A newer cut of a tile still waiting takes its place
-      this.queue.get(tile)?.uploaded();
-      this.queue.set(tile, { vectors, uploaded });
-      this.flushSoon();
-    });
+    // The map not idle until it is uploaded
+    return this.map.track(
+      new Promise((uploaded) => {
+        // A newer cut of a tile still waiting takes its place
+        this.queue.get(tile)?.uploaded();
+        this.queue.set(tile, { vectors, uploaded });
+        this.flushSoon();
+      }),
+    );
   }
 
   /** Uploads the waiting tiles on the next frame */

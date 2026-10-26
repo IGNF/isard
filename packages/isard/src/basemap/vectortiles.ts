@@ -171,7 +171,7 @@ export class VectorTiles {
   private request(vz: number, vx: number, vy: number, work: BasemapWork, signal?: AbortSignal) {
     if (this.destroyed) return Promise.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
 
-    return this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal);
+    return this.map.track(this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal));
   }
 
   /** Sends a renderer of these layers to every worker (again under `again`, restyled), with the style's sprites if it
