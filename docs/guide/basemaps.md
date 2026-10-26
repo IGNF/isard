@@ -148,8 +148,8 @@ near the center of the view are fetched first (`fetch`'s `priority`).
 `tiles.trees()` grows 3D trees on the style's woods, forests and grass (parks, gardens) from street level (zoom 15 on), the vector map
 to walk through as Mapbox GL's Standard style shows it. The workers scatter them over the polygons of the vector tiles
 around the view, on a jittered grid (9 m apart in woods, 25 m on grass), the same trees whenever a tile comes back;
-the engine draws them in one instanced draw, on the relief, dense around the view's center and fewer and fewer away
-from it as the camera moves. They are broadleaved trees or conifers by their wood's data: OpenStreetMap's `leaf_type`,
+the engine draws them in instanced draws on the relief: every one in full near the camera, simplified farther (a few
+faces each, some 30 triangles instead of 100) and thinned more gently, the forest staying dense to the horizon. They are broadleaved trees or conifers by their wood's data: OpenStreetMap's `leaf_type`,
 PLAN IGN's `nature` (« Forêt fermée de conifères », « mixte »…); without it, OpenMapTiles' forests a third conifers
 and its other woods some, the grass of parks none. The conifers are drawn on a layer that goes with the one returned.
 
@@ -174,7 +174,7 @@ map.addTrees({ data: streetTrees, height: (p) => p.hauteurenm ?? 10 });
 | `spacing` | metres between trees, or a function of the style layer |
 | `colors`, `url`, `data` | the trunk's and crown's colors of the default tree, or your own glTF (about 10 m high, on its origin) |
 | `minZoom` | trees from this zoom on (default 15) |
-| `maxTiles`, `maxTrees`, `maxInstances` | tiles around the view (9), trees in each (30000), trees drawn (25000) |
+| `maxTiles`, `maxTrees`, `maxInstances` | tiles around the view (9), trees in each (30000), trees drawn in full (25000; three times as many simplified) |
 
 The trees are glTF models: they load the engine with 3D Tiles.
 

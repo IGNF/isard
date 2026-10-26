@@ -14,8 +14,10 @@ export const TREE_NUMBERS = 6;
 /** A point or a vector: x, y, z */
 type Vec3 = [number, number, number];
 
-/** Sides of the trunk and of the crown */
+/** Sides of the trunk and of the crown near the view; of the crown far away (a pyramid), of the trunk there */
 const SIDES = 7;
+const FAR_SIDES = 4;
+const FAR_TRUNK_SIDES = 3;
 
 /** Colors of the trunk, of the broadleaved crown and of the conifers' (linear RGBA, as glTF's `baseColorFactor`) */
 export interface TreeColors {
@@ -32,9 +34,12 @@ const DEFAULT_COLORS: TreeColors = {
 
 /** A solid of revolution around the vertical (glTF +Y up), flat-shaded: rings of (height, radius), a point at the
  * top when its radius is 0; the triangles' positions and normals, one normal per face */
-const revolve = (rings: [height: number, radius: number][]): { positions: number[]; normals: number[] } => {
+const revolve = (
+  rings: [height: number, radius: number][],
+  sides = SIDES,
+): { positions: number[]; normals: number[] } => {
   const at = (k: number, [h, r]: [number, number]): Vec3 => {
-    const a = (k / SIDES) * Math.PI * 2;
+    const a = (k / sides) * Math.PI * 2;
 
     return [Math.cos(a) * r, h, Math.sin(a) * r];
   };
@@ -57,7 +62,7 @@ const revolve = (rings: [height: number, radius: number][]): { positions: number
   rings.slice(1).forEach((ring, i) => {
     const below = rings[i] ?? ring;
 
-    Array.from({ length: SIDES }, (_, k) => k).forEach((k) => {
+    Array.from({ length: sides }, (_, k) => k).forEach((k) => {
       const [a, b] = [at(k, below), at(k + 1, below)];
       const [c, d] = [at(k, ring), at(k + 1, ring)];
 
@@ -70,7 +75,7 @@ const revolve = (rings: [height: number, radius: number][]): { positions: number
   const base = rings[0];
 
   if (base && base[1] > 0) {
-    Array.from({ length: SIDES }, (_, k) => k).forEach((k) => {
+    Array.from({ length: sides }, (_, k) => k).forEach((k) => {
       face([0, base[0], 0], at(k, base), at(k + 1, base));
     });
   }
@@ -145,10 +150,32 @@ const glb = (
 };
 
 /**
- * A broadleaved tree as a glTF binary, about 10 metres high: a trunk and a rounded crown in `colors`
+ * A broadleaved tree as a glTF binary, about 10 metres high: a trunk and a rounded crown in `colors`; `far`: the
+ * same simplified for far away, a few faces (some 30 triangles instead of 100)
  */
-export const treeModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuffer> => {
+export const treeModel = (colors: Partial<TreeColors> = {}, far = false): Uint8Array<ArrayBuffer> => {
   const { trunk, crown } = { ...DEFAULT_COLORS, ...colors };
+
+  if (far) {
+    const stem = revolve(
+      [
+        [0, 0.3],
+        [3, 0.22],
+      ],
+      FAR_TRUNK_SIDES,
+    );
+    const top = revolve(
+      [
+        [2.4, 0.8],
+        [5.6, 2.9],
+        [10.2, 0],
+      ],
+      FAR_SIDES,
+    );
+
+    return glb([stem, top], [trunk, crown]);
+  }
+
   const parts = [
     revolve([
       [0, 0.28],
@@ -175,10 +202,30 @@ const cone = (base: number, radius: number, top: number) =>
   ]);
 
 /**
- * A conifer as a glTF binary, about 11 metres high: a trunk and three cones one over the other in `colors`
+ * A conifer as a glTF binary, about 11 metres high: a trunk and three cones one over the other in `colors`; `far`: one
+ * pyramid on a trunk of three faces for far away (some 17 triangles instead of 63)
  */
-export const coniferModel = (colors: Partial<TreeColors> = {}): Uint8Array<ArrayBuffer> => {
+export const coniferModel = (colors: Partial<TreeColors> = {}, far = false): Uint8Array<ArrayBuffer> => {
   const { trunk, conifer } = { ...DEFAULT_COLORS, ...colors };
+
+  if (far) {
+    const stem = revolve(
+      [
+        [0, 0.24],
+        [2, 0.18],
+      ],
+      FAR_TRUNK_SIDES,
+    );
+    const top = revolve(
+      [
+        [1.4, 2.3],
+        [11, 0],
+      ],
+      FAR_SIDES,
+    );
+
+    return glb([stem, top], [trunk, conifer]);
+  }
   const tiers = [cone(1.4, 2.4, 5.4), cone(3.6, 1.9, 8), cone(6, 1.3, 11)];
   const crown = {
     positions: tiers.flatMap((t) => t.positions),
