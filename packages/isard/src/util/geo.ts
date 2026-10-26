@@ -1,3 +1,4 @@
+import { clamp } from './math.ts';
 /**
  * Web Mercator in [0, 1] across the world (y towards the south), for the page and the workers alike: the positions
  * sent to the engine, the tiles of a view, the flights, the label candidates of the vector tiles.
@@ -22,7 +23,7 @@ export const mercatorX = (lon: number): number => {
 
 /** Mercator y of a latitude (degrees), clamped to the edges of the map */
 export const mercatorY = (lat: number): number => {
-  const phi = Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) * RAD;
+  const phi = clamp(lat, -MAX_LAT, MAX_LAT) * RAD;
 
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / (2 * Math.PI);
 };
@@ -53,3 +54,7 @@ export const metresAt = (y: number): number => EARTH_METRES * Math.cos(Math.atan
 
 /** Metres across a tile of level `z` and row `y` at its middle */
 export const tileMetres = (z: number, y: number): number => metresAt((y + 0.5) / 2 ** z) / 2 ** z;
+
+/** A tile's URL from its source's template: every {z}, {x} and {y} replaced (`z` a level, or a WMTS matrix's id) */
+export const tileUrl = (template: string, z: number | string, x: number, y: number): string =>
+  template.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));

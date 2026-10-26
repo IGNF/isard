@@ -15,9 +15,10 @@ import type {
   RasterStyle,
   Tiles3dStyle,
 } from '../types.ts';
+import { parseColor, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY, toMercator } from '../util/geo.ts';
 import type { Camera, Engine, NetworkStats, Tiles3dStats } from '../wasm/isard.js';
-import { type Feature, parseColor, rampTexels, stops } from './features.ts';
+import { type Feature, stops } from './features.ts';
 
 export abstract class Layer {
   #id = -1;

@@ -7,7 +7,7 @@
 
 import { crsOf, reproject } from '../data/crs.ts';
 import type { LayerHost } from '../types.ts';
-import { parseCssColor } from '../util/color.ts';
+import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
@@ -48,9 +48,10 @@ export type Stops = [zoom: number, value: number][];
 /** A size: CSS pixels, or zoom stops */
 export type Size = number | Stops;
 /** A value for all features, or a function of each feature (its properties and its index in the data) */
+// Where they were, for the layers and the API
+export { parseColor, type Ramp, rampTexels };
+
 export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T);
-/** Colors of values: `[[value, color], …]` in increasing values, linear in between */
-export type Ramp = [value: number, color: string][];
 
 export interface FeatureLayerStyle<P = Properties> {
   /** Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1) */
@@ -116,37 +117,6 @@ const BASE = {
   filter: undefined,
   ramp: undefined,
 } satisfies FeatureLayerStyle;
-
-// ── Colors ──
-
-/** A CSS color to RGBA 0-1 (see `parseCssColor`); black if unknown or missing */
-export const parseColor = (color: string): [r: number, g: number, b: number, a: number] => {
-  return parseCssColor(color) ?? [0, 0, 0, 1];
-};
-
-/** 256 RGBA texels of a ramp over its value range, and that range */
-export const rampTexels = (ramp: Ramp): { rgba: Uint8Array; min: number; max: number } => {
-  const stops = ramp.map(([v, c]) => [v, parseColor(c)] as const).sort((a, b) => a[0] - b[0]);
-  const min = stops[0]?.[0] ?? 0;
-  const max = stops.at(-1)?.[0] ?? 1;
-  const rgba = new Uint8Array(256 * 4);
-
-  for (let i = 0; i < 256; i += 1) {
-    const v = min + ((max - min) * i) / 255;
-    let k = 0;
-
-    while (k + 1 < stops.length && (stops[k + 1]?.[0] ?? 0) < v) k += 1;
-
-    const [v0, c0] = stops[k] ?? [min, [0, 0, 0, 1]];
-    const [v1, c1] = stops[k + 1] ?? [v0, c0];
-    const t = v1 > v0 ? Math.max(0, Math.min(1, (v - v0) / (v1 - v0))) : 0;
-
-    for (let j = 0; j < 4; j += 1)
-      rgba[i * 4 + j] = Math.round(((c0[j] ?? 0) + ((c1[j] ?? 0) - (c0[j] ?? 0)) * t) * 255);
-  }
-
-  return { rgba, min, max };
-};
 
 /** Up to four stops as zooms then values, constant if a number */
 export const stops = (size: Size): [number, number, number, number, number, number, number, number] => {

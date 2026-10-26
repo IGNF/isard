@@ -5,9 +5,9 @@
  */
 
 import type { LayerHost } from '../types.ts';
+import { parseColor, type Ramp } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard.js';
-import { parseColor, type Ramp } from './features.ts';
 import { Layer } from './layers.ts';
 
 /**

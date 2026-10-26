@@ -94,6 +94,7 @@ import { Interaction } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
 import { RAD } from './util/geo.ts';
+import { clamp } from './util/math.ts';
 import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard.js';
 
@@ -368,8 +369,8 @@ export class GeoMap {
     const lonLat: LonLat = [view.lonLat[0], view.lonLat[1]];
     const eye = { height: 1.7, pitch: 90, fov: 75, ...view, lonLat };
 
-    eye.pitch = Math.max(1, Math.min(179, eye.pitch));
-    eye.fov = Math.max(10, Math.min(140, eye.fov));
+    eye.pitch = clamp(eye.pitch, 1, 179);
+    eye.fov = clamp(eye.fov, 10, 140);
     eye.bearing = ((eye.bearing % 360) + 360) % 360;
     this.#firstPerson = eye;
     this.engine.setFirstPerson(eye.lonLat[0], eye.lonLat[1], eye.height, eye.bearing, eye.pitch, eye.fov);

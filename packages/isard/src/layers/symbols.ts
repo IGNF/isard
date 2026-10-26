@@ -8,6 +8,7 @@
 import type { LayerHost } from '../types.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { toMercator } from '../util/geo.ts';
+import { clamp } from '../util/math.ts';
 import type { Engine } from '../wasm/isard.js';
 import {
   evaluate,
@@ -612,7 +613,7 @@ export class SymbolLayer<P = Properties> extends Layer {
             laid.box[2] + ICON_PADDING,
             laid.box[3] + ICON_PADDING,
           ],
-          iconColor: [r, g, b, a * Math.max(0, Math.min(1, evaluate(st.iconOpacity, p, i)))],
+          iconColor: [r, g, b, a * clamp(evaluate(st.iconOpacity, p, i), 0, 1)],
         };
       })();
       const flags = textFlags | iconFlags;

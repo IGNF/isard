@@ -10,6 +10,7 @@ import { withHeaders } from '../engine/requests.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
+import { clamp } from '../util/math.ts';
 import type { Engine } from '../wasm/isard.js';
 
 /** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
@@ -182,7 +183,7 @@ export class Icons {
 
   /** `maxSize`: the GPU's texture size limit if known (the atlas is at most 4096 × 4096) */
   constructor(maxSize = 4096) {
-    this.maxSize = Math.max(256, Math.min(4096, maxSize));
+    this.maxSize = clamp(maxSize, 256, 4096);
   }
 
   /** Sends the whole atlas to an engine (a new one after a context loss) */
@@ -419,10 +420,10 @@ export const stretch = (
   hi: number,
   scale: number,
 ): Pieces => {
-  const clamp = (v: number) => Math.max(0, Math.min(length, Number(v) || 0));
+  const within = (v: number) => clamp(Number(v) || 0, 0, length);
   const whole: [number, number][] = [[0, length]];
   const spans = (zones?.length ? zones : whole)
-    .map(([a, b]): [number, number] => [clamp(Math.min(a, b)), clamp(Math.max(a, b))])
+    .map(([a, b]): [number, number] => [within(Math.min(a, b)), within(Math.max(a, b))])
     .filter(([a, b]) => b > a);
   const cuts = [...new Set([0, length, ...spans.flat()])].sort((a, b) => a - b);
   const pieces = cuts.slice(1).map((b, i): [number, number, boolean] => {
@@ -430,7 +431,7 @@ export const stretch = (
 
     return [a, b, spans.some(([s, e]) => s <= a && b <= e)];
   });
-  const [c0, c1] = content ? [clamp(content[0]), clamp(content[1])] : [0, length];
+  const [c0, c1] = content ? [within(content[0]), within(content[1])] : [0, length];
   const overlap = (a: number, b: number) => Math.max(0, Math.min(b, c1) - Math.max(a, c0));
   const stretchable = pieces.reduce((n, [a, b, s]) => n + (s ? overlap(a, b) : 0), 0);
   const fixed = c1 - c0 - stretchable;

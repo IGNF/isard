@@ -17,6 +17,7 @@ import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
+import { clamp } from '../util/math.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {
@@ -367,7 +368,7 @@ export class Panoramas {
 
         const [east, north] = [(p.lonLat[0] - here.lonLat[0]) * cos, p.lonLat[1] - here.lonLat[1]];
         const d = Math.hypot(east, north);
-        const off = Math.acos(Math.max(-1, Math.min(1, (east * Math.sin(look) + north * Math.cos(look)) / (d || 1))));
+        const off = Math.acos(clamp((east * Math.sin(look) + north * Math.cos(look)) / (d || 1), -1, 1));
 
         return off < 60 * RAD && d < nearest.distance ? { best: p, distance: d } : nearest;
       },

@@ -1,10 +1,10 @@
 /** The street lamps of a tile: points along its streets, on one side then the other, the same each time the tile is cut */
 
 import { context, filter } from '../../basemap/vectorstyle.ts';
-import { tileMetres } from '../../util/geo.ts';
+import { tileMetres, tileUrl } from '../../util/geo.ts';
 import { besideLine, lineAnchors } from './labels.ts';
 import type { WorkOf } from './protocol.ts';
-import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
+import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
 import { thinned, treeHash } from './trees.ts';
 
 /** Metres from a street's middle to its lamps, by OpenMapTiles' class of road (none along the others: motorways,

@@ -12,6 +12,7 @@
 import { withHeaders } from '../engine/requests.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { httpError } from '../util/fetch.ts';
+import { clamp } from '../util/math.ts';
 import type { Engine } from '../wasm/isard.js';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
@@ -186,7 +187,7 @@ export class Glyphs {
     private readonly url = GLYPHS_URL,
     maxSize = 4096,
   ) {
-    this.maxSize = Math.max(512, Math.min(PAGE_MAX, maxSize));
+    this.maxSize = clamp(maxSize, 512, PAGE_MAX);
   }
 
   /** Sends the whole atlas to an engine (a new one after a context loss) */

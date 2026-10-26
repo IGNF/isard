@@ -16,8 +16,9 @@ import {
   text,
   zoomStops,
 } from '../../basemap/vectorstyle.ts';
+import { tileUrl } from '../../util/geo.ts';
 import type { WorkOf } from './protocol.ts';
-import { aborted, lonLat, type Renderer, shown, tile, tileUrl, value } from './tiles.ts';
+import { aborted, lonLat, type Renderer, shown, tile, value } from './tiles.ts';
 
 /** The line kept on each side of a text along it (CSS pixels): half the longest text that follows a line's bends */
 const PATH_PIXELS = 300;

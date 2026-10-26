@@ -11,6 +11,7 @@ import type { PhotoOptions } from './layers/photos.ts';
 import type { LonLat } from './types.ts';
 import { fetchOk } from './util/fetch.ts';
 import { isRecord } from './util/guards.ts';
+import { clamp } from './util/math.ts';
 
 /** The IGN's Panoramax instance */
 export const PANORAMAX_API = 'https://panoramax.ign.fr/api';
@@ -175,7 +176,7 @@ export const panoramaxSequence = async (
     next = page.next;
   }
 
-  const start = Math.max(0, Math.min(at() - Math.floor(max / 2), pictures.length - max));
+  const start = clamp(at() - Math.floor(max / 2), 0, Math.max(0, pictures.length - max));
 
   return pictures.slice(start, start + max);
 };

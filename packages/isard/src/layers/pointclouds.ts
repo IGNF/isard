@@ -7,6 +7,7 @@
  */
 import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
 import type { LayerHost } from '../types.ts';
+import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type {
   Engine,
   PointCloudCrs,
@@ -15,7 +16,7 @@ import type {
   PointCloudStats,
   Tiles3dStats,
 } from '../wasm/isard.js';
-import { type Feature, parseColor, type Ramp, rampTexels } from './features.ts';
+import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
 
 /** What the points are colored by */

@@ -3,9 +3,9 @@
 import { PLACED_NUMBERS, PLACED_RANK, turned } from '../../basemap/placed.ts';
 import { coniferShare } from '../../basemap/trees.ts';
 import { context, filter } from '../../basemap/vectorstyle.ts';
-import { tileMetres } from '../../util/geo.ts';
+import { tileMetres, tileUrl } from '../../util/geo.ts';
 import type { WorkOf } from './protocol.ts';
-import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
+import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
 
 /** Things placed (`PLACED_NUMBERS` each), past `max` thinned evenly by their rank: one in so many kept, the
  * same ones each time */

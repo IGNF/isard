@@ -5,6 +5,7 @@
  */
 import { withHeaders } from '../engine/requests.ts';
 import { httpError } from '../util/fetch.ts';
+import { tileUrl } from '../util/geo.ts';
 
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = 'terrarium' | 'mapbox';
@@ -105,7 +106,7 @@ export const encodedTerrainLoader = (
   const surface: Surface = {};
 
   return (z, x, y, signal) => {
-    const tile = url.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));
+    const tile = tileUrl(url, z, x, y);
 
     return remote?.(tile, encoding, floor, [z, x, y], signal) ?? fetchHeights(tile, encoding, floor, signal, surface);
   };

@@ -6,10 +6,10 @@
 
 import { FURNITURE } from '../../basemap/furniture.ts';
 import type { TileFeature } from '../../basemap/mvt.ts';
-import { tileMetres } from '../../util/geo.ts';
+import { tileMetres, tileUrl } from '../../util/geo.ts';
 import { besideLine, lineAnchors } from './labels.ts';
 import type { WorkOf } from './protocol.ts';
-import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
+import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
 import { inRings, thinned, treeHash } from './trees.ts';
 
 type FurnitureKind = (typeof FURNITURE)[number];

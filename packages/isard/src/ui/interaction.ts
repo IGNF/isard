@@ -6,6 +6,7 @@
 import type { GeoMap } from '../map.ts';
 import type { Point } from '../types.ts';
 import { latitude, mercatorX, mercatorY, RAD } from '../util/geo.ts';
+import { clamp } from '../util/math.ts';
 import type { Camera } from '../wasm/isard.js';
 
 /** Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level) */
@@ -72,7 +73,7 @@ export const keyCamera = (action: KeyAction, camera: Camera): Partial<Camera> =>
   const dy = (sx * Math.sin(b) + sy * Math.cos(b)) / world;
   const [lon, lat] = camera.center;
   const x = mercatorX(lon) + dx;
-  const y = Math.max(0, Math.min(1, mercatorY(lat) + dy));
+  const y = clamp(mercatorY(lat) + dy, 0, 1);
   const wrapped = ((((x * 360) % 360) + 360) % 360) - 180;
 
   return { center: [wrapped, latitude(y)] };
@@ -302,11 +303,7 @@ export class Interaction {
 
       return;
     }
-    this.zoomBy(
-      Math.max(-1, Math.min(1, -pixels * WHEEL_RATE)),
-      this.local(e),
-      e.deltaMode === 0 && Math.abs(pixels) < 40,
-    );
+    this.zoomBy(clamp(-pixels * WHEEL_RATE, -1, 1), this.local(e), e.deltaMode === 0 && Math.abs(pixels) < 40);
   }
 
   private onKey(e: KeyboardEvent): void {

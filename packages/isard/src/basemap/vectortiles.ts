@@ -18,6 +18,7 @@ import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
+import { clamp } from '../util/math.ts';
 import type { BasemapWork, Sprite } from '../workers/basemap/protocol.ts';
 import type { LabelCandidate, Style, StyleLayer } from './vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
@@ -224,7 +225,7 @@ export class VectorTiles {
     const loader = async (z: number, x: number, y: number, signal: AbortSignal) => {
       const { key, maxzoom } = await renderer;
       // The vector tile it is drawn from (see the worker)
-      const vz = Math.max(0, Math.min(z - 1, maxzoom));
+      const vz = clamp(z - 1, 0, maxzoom);
       const shift = z - vz;
       const priority = tilePriority(z, x, y, this.map.getCamera());
       const response = await this.request(

@@ -11,6 +11,7 @@ import { VectorLayer } from '../../layers/vectors.ts';
 import type { Anchor } from '../../ui/overlay.ts';
 import { isRecord } from '../../util/guards.ts';
 import { Lru } from '../../util/lru.ts';
+import { clamp } from '../../util/math.ts';
 import type { BasemapWork } from '../../workers/basemap/protocol.ts';
 import type { Json, LabelCandidate, StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -206,7 +207,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
 
     const run = ++generation;
     const camera = map.getCamera();
-    const zoom = Math.max(0, Math.min(Math.floor(camera.zoom), 24));
+    const zoom = clamp(Math.floor(camera.zoom), 0, 24);
     const ground = context.ground();
     const groundTiles = ground && map.hasLayer(ground) ? tileTriples(map.engine.wantedTiles(ground.id)) : [];
     const keys: string[] = [];

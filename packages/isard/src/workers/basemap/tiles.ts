@@ -14,8 +14,9 @@ import {
 } from '../../basemap/vectorstyle.ts';
 import { withHeaders } from '../../engine/requests.ts';
 import { httpError } from '../../util/fetch.ts';
-import { latitude, longitude } from '../../util/geo.ts';
+import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
+import { clamp } from '../../util/math.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -135,13 +136,9 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
   return pending;
 };
 
-/** A tile's URL from its source's template */
-export const tileUrl = (template: string, z: number, x: number, y: number): string =>
-  template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
-
 /** The vector tile to draw a raster tile from, and where the raster tile lies in it (tile units) */
 export const source = (r: Renderer, z: number, x: number, y: number) => {
-  const vz = Math.max(0, Math.min(z - 1, r.maxzoom));
+  const vz = clamp(z - 1, 0, r.maxzoom);
   const d = z - vz;
   const n = 2 ** Math.max(0, d);
   const [vx, vy] = d >= 0 ? [Math.floor(x / n), Math.floor(y / n)] : [x, y];
