@@ -103,10 +103,24 @@ describe('LayerOrder', () => {
 
     const b2 = fake('b2', moves);
 
-    order.place(b2, 0, b);
+    order.place(b2, 0, { old: b });
     expect(moves).toEqual(['b<a', 'b2<a']);
     order.remove(a);
     order.place(a, 0); // above b2, under c
     expect(moves.at(-1)).toBe('a<c');
+  });
+
+  test('by rank: a layer declared first but come last goes under those declared after it', () => {
+    const order = new LayerOrder();
+    const moves: string[] = [];
+    // Ranks taken as the components first render, in their declared order: the ground first, the buildings after
+    const [groundRank, buildingsRank] = [order.rank(), order.rank()];
+    const ground = fake('ground', moves);
+    const buildings = fake('buildings', moves);
+
+    // The buildings come first; the ground once its tiles are there, under them all the same
+    order.place(buildings, 0, { rank: buildingsRank });
+    order.place(ground, 0, { rank: groundRank });
+    expect(moves).toEqual(['ground<buildings']);
   });
 });

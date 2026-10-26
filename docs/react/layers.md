@@ -36,8 +36,10 @@ const color = useCallback((p: Station) => (p.open ? '#2a9d8f' : '#999'), []);
 
 ## Order
 
-The layers of the components are drawn in the order they mounted, the first one at the bottom (under the labels of a
-vector basemap). `order` places them otherwise, from the bottom up, whenever they mount:
+The layers of the components are drawn in the order they are declared, the first one at the bottom (under the labels
+of a vector basemap), even when one comes later than another (a `<Geometry>` once its tiles are there, a layer once its
+data): its place is taken when it first renders. A component mounted later (shown by a state) goes on top. `order`
+places them otherwise, from the bottom up, whenever they mount:
 
 Live: [Lambert-93 data](../examples/lambert93).
 

@@ -56,8 +56,7 @@ const App = () => {
           {/* Behind the buildings of another layer than the tiles': hidden as told */}
           <Labels occluded />
         </VectorTiles>
-        {/* Over the ground of the <Geometry> (order 0) */}
-        <Layer ref={buildings} type="tiles3d" order={1} {...tileset} />
+        <Layer ref={buildings} type="tiles3d" {...tileset} />
         {picked && (
           <Popup lonLat={picked.lonLat} maxWidth="300px" closeOnClick={false} onClose={() => setPicked(undefined)}>
             <table>

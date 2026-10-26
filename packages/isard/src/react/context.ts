@@ -1,7 +1,7 @@
 /** What the components of a map share: the map, the order of their layers, the viewsheds, the swipe and the marker
  * around; the hooks */
 
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { VectorTiles } from '../basemap/vectortiles.ts';
 import type { LayerOrder } from '../bind/layers.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
@@ -33,6 +33,15 @@ export const MarkerContext = createContext<{ marker: MarkerHandle; lonLat: LonLa
 
 /** The vector tiles of the `<VectorTiles>` around, once the map is there */
 export const VectorTilesContext = createContext<VectorTiles | undefined>(undefined);
+
+/** A component's rank among the layers of the components (`LayerOrder.rank`): taken at its first render, in the
+ * declared order, kept after */
+export const useRank = (): number | undefined => {
+  const binding = useContext(MapContext);
+  const [rank] = useState(() => binding?.order.rank());
+
+  return rank;
+};
 
 /** The map of the `<IsardMap>` around, once created (undefined before) */
 export const useMap = (): GeoMap | undefined => useContext(MapContext)?.map;
