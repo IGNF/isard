@@ -34,8 +34,9 @@ Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 
 ## Where to start
 
-- **A new layer drawn over the ground**: `engine/src/render/` (one module per layer, implementing `layer::Layer`),
-  its pure geometry in `geo` if it needs no WebGL (as `geo::mesh::shapes` for fills, `geo::mesh::pieces` for lines).
+- **A new layer drawn over the ground**: `engine/src/render/` (one module per layer, implementing `layer::Layer`; the
+  other modules there are the ground pass and what the layers share, see `render.rs`), its pure geometry in `geo` if
+  it needs no WebGL (as `geo::mesh::shapes` for fills, `geo::mesh::pieces` for lines).
 - **The camera, a projection, the tiles in view**: `geo/src/view/camera.rs`, `geo/src/view/tiles.rs`.
 - **A 3D Tiles format or extension**: `tiles3d/src/decode/` (content), `tiles3d/src/tileset/` (the tree).
 - **Something the workers should do instead of the main thread**: write it in `geo` (or `pointcloud`), call it from
@@ -47,9 +48,15 @@ Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
   fast to iterate on. `engine` keeps its WebGL and browser calls apart from its logic (`cfg(target_arch = "wasm32")`
   in `render::gl`), so that it is tested natively too.
 - In `engine`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
-  `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`). `Engine`'s own methods are
+  `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`, `render/symbols/`…), its shaders in
+  `shaders.rs`, built with `gl::vertex_shader` and `gl::fragment_shader` (the version, the precision and the shared
+  GLSL: `pick_color`, `table_texel`…), its uniforms a `gl::uniform_struct!` read by name. `Engine`'s own methods are
   grouped by concern in `engine/` (`camera`, `settings`, `frame`, `pick`, `shadows`…), `engine.rs` keeping the struct,
   its constructor, its layers and `Drop`. A module is `foo.rs` next to its `foo/` folder, never a `mod.rs`.
+- Visibility says who reads an item: `pub(super)` its parent module only (the parts of a folder), `pub(crate)` the
+  rest of the crate, `pub` what leaves it (the API exported to JavaScript, the library crates' items).
+- Errors are `Result<_, String>` inside the crates, a `JsValue` at the boundary with JavaScript (`#[wasm_bindgen]`
+  methods); a layer that cannot load says so in the console (`js::warn`, `js::error`) rather than failing the frame.
 - Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,
   never a panic (the decoders are fuzzed, see `fuzz/`).
 - f64 on the CPU, f32 relative to the camera on the GPU: centimetres at any zoom.

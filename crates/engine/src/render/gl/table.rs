@@ -54,6 +54,11 @@ impl Table {
         }
     }
 
+    /// Uploads `texels` texels of `data` into the table from its first texel (`upload_into`, the table's format)
+    pub fn upload(&self, gl: &glow::Context, data: &[u8], texels: usize) {
+        upload_into(gl, self.texture, self.format, data, texels);
+    }
+
     /// Deletes the texture; the table is not used afterwards
     pub fn delete(&self, gl: &glow::Context) {
         // SAFETY: texture owned by this table, not used afterwards
@@ -109,10 +114,33 @@ pub fn table_texture(gl: &glow::Context, format: u32, texels: usize) -> Result<g
     }
 }
 
+/// How the texels of a table's format (`table_texture`) are given: their format, their type, their size in bytes
+fn pixels_of(format: u32) -> (u32, u32, usize) {
+    match format {
+        glow::RGBA32F => (glow::RGBA, glow::FLOAT, 16),
+        glow::RG32F => (glow::RG, glow::FLOAT, 8),
+        glow::R32F => (glow::RED, glow::FLOAT, 4),
+        glow::RG32UI => (glow::RG_INTEGER, glow::UNSIGNED_INT, 8),
+        glow::RGBA8 => (glow::RGBA, glow::UNSIGNED_BYTE, 4),
+        glow::R8 => (glow::RED, glow::UNSIGNED_BYTE, 1),
+        _ => unreachable!("not a table format: {format:#x}"),
+    }
+}
+
+/// Uploads `texels` texels of `data` into `texture`, a table of `format` (`RGBA32F`, `R32F`…, as `table_texture` made
+/// it) from its first texel; the table left bound
+pub fn upload_into(gl: &glow::Context, texture: glow::Texture, format: u32, data: &[u8], texels: usize) {
+    let (pixels, kind, size) = pixels_of(format);
+
+    // SAFETY: binding a table texture, for the upload inside its storage
+    unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
+    upload_table(gl, data, texels, pixels, kind, size);
+}
+
 /// Uploads `texels` texels of `data` (`size` bytes each) into the bound table texture from its first texel: the full
 /// rows in one call, the rest of the last row in another. Rows of 1-byte texels need `UNPACK_ALIGNMENT` 1 only for
 /// the rest, which this sets and resets
-pub fn upload_table(gl: &glow::Context, data: &[u8], texels: usize, format: u32, kind: u32, size: usize) {
+fn upload_table(gl: &glow::Context, data: &[u8], texels: usize, format: u32, kind: u32, size: usize) {
     let texels = texels.min(data.len() / size.max(1));
     let (full, rest) = (texels / TABLE_WIDTH, texels % TABLE_WIDTH);
 

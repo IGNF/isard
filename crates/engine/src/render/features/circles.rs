@@ -9,7 +9,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::Drape;
+use crate::render::drape::{DRAPE_MARGIN, Drape};
 use crate::render::features::{FeatureUniforms, Features, Layout};
 use crate::render::gl::{self, DepthState, Objects, bytes};
 use crate::render::overlay::{self, Overlay};
@@ -94,8 +94,17 @@ void main() {
   color = vec4(c.rgb, c.a * (1.0 - outside));
 }";
 
-/// Uniforms of the pass, by name (besides `Overlay`'s)
-pub(crate) const UNIFORMS: [&str; 4] = ["u_on_ground", "u_layer", "u_pick", "u_slop"];
+gl::uniform_struct! {
+    /// Uniforms of a circle program (besides `Overlay`'s)
+    pub(crate) struct CircleUniforms {
+        on_ground: "u_on_ground",
+        layer: "u_layer",
+        pick: "u_pick",
+        slop: "u_slop",
+        /// The vector tiles': the first picking id of a tile
+        pick_base: "u_pick_base",
+    }
+}
 
 /// Circles in relief are pulled towards the camera by this fraction of their distance
 pub(crate) const DEPTH_BIAS: f64 = 0.003;
@@ -172,7 +181,7 @@ pub struct CircleLayer {
     /// Lying on the ground rather than facing the screen
     pub on_ground: bool,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 4],
+    uniforms: CircleUniforms,
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
@@ -221,7 +230,7 @@ impl CircleLayer {
             features,
             on_ground: false,
             overlay,
-            uniforms: gl::uniforms(gl, program, UNIFORMS),
+            uniforms: CircleUniforms::locate(gl, program),
             feature_uniforms: FeatureUniforms::new(gl, program),
             vao,
             buffer,
@@ -266,22 +275,27 @@ impl CircleLayer {
 
     fn update_drape(&mut self, frame: &Frame) {
         if let Some((source, _)) = frame.relief {
-            // A little margin around the points: the page table covers at least a cell
-            let pad = DVec2::splat(1e-6);
+            let pad = DVec2::splat(DRAPE_MARGIN);
 
             self.drape.update(frame.gl, self.min - pad, self.max + pad, source);
         }
     }
 
     /// Draws the points of `ranges`; `pick`: the picking pass, with this layer number
-    fn render(&self, frame: &Frame, ranges: &[(u32, u32)], pick: Option<u8>) {
+    fn draw_ranges(&self, frame: &Frame, ranges: &[(u32, u32)], pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
             pixel_ratio,
             ..
         } = frame;
-        let [on_ground, layer, pick_u, slop] = &self.uniforms;
+        let CircleUniforms {
+            on_ground,
+            layer,
+            pick: pick_u,
+            slop,
+            ..
+        } = &self.uniforms;
 
         self.overlay.begin(frame, self.origin, DEPTH_BIAS, &self.drape);
 
@@ -334,7 +348,7 @@ impl Layer for CircleLayer {
 
         let _depth = DepthState::occluded(frame.gl);
 
-        self.render(frame, ranges, None);
+        self.draw_ranges(frame, ranges, None);
         self.visible = visible;
 
         false
@@ -359,7 +373,7 @@ impl Layer for CircleLayer {
         // depth)
         let _depth = DepthState::occluded(frame.gl);
 
-        self.render(frame, &ranges, Some(layer));
+        self.draw_ranges(frame, &ranges, Some(layer));
     }
 
     fn delete(&mut self, gl: &glow::Context) {

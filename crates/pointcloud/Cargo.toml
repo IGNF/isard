@@ -14,10 +14,10 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 geo = { package = "isard-geo", path = "../geo" }
-glam = "0.34"
+glam.workspace = true
 # LAZ decompression (COPC chunks: LAS 1.4 layered compression), only in the point cloud module of the decoding workers
 laz = { version = "0.13", default-features = false, optional = true }
-wasm-bindgen = { version = "=0.2.129", optional = true }
+wasm-bindgen = { workspace = true, optional = true }
 
 [features]
 # The LAZ decoder

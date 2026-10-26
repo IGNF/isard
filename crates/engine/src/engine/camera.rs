@@ -3,7 +3,7 @@
 
 use super::{Engine, Slot, ground_elevation};
 use crate::js;
-use geo::view::camera::{self, Camera, View};
+use geo::view::camera::{self, Camera, MAX_LAT, View};
 use glam::DVec2;
 use wasm_bindgen::prelude::*;
 
@@ -232,7 +232,7 @@ impl Engine {
             }
         }
 
-        Box::new([lo.x.max(-180.0), lo.y.max(-85.06), hi.x.min(180.0), hi.y.min(85.06)])
+        Box::new([lo.x.max(-180.0), lo.y.max(-MAX_LAT), hi.x.min(180.0), hi.y.min(MAX_LAT)])
     }
 }
 

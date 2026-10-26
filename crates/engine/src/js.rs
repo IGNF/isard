@@ -4,6 +4,26 @@
 use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::JsValue;
 
+/// A warning in the browser's console (nothing off the browser: the tests)
+pub fn warn(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    web_sys::console::warn_1(&JsValue::from_str(message));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = message;
+}
+
+/// An error in the browser's console (nothing off the browser: the tests)
+#[cfg_attr(
+    not(feature = "tiles3d"),
+    expect(dead_code, reason = "the failures of the 3D Tiles, model and point cloud layers")
+)]
+pub fn error(message: &str) {
+    #[cfg(target_arch = "wasm32")]
+    web_sys::console::error_1(&JsValue::from_str(message));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = message;
+}
+
 /// A plain object from key-value pairs
 pub fn object(entries: &[(&str, JsValue)]) -> JsValue {
     let out = Object::new();

@@ -52,20 +52,22 @@ void main() {
   isard_color = c;
 }";
 
-/// Uniforms the layer sets itself
-const UNIFORMS: [&str; 11] = [
-    "u_matrix",
-    "u_heights",
-    "u_relief",
-    "u_eye",
-    "u_anchor_offset",
-    "u_world",
-    "u_bounds",
-    "u_zoom",
-    "u_pixel_ratio",
-    "u_fog",
-    "u_fog_range",
-];
+gl::uniform_struct! {
+    /// Uniforms the layer sets itself
+    struct GroundUniforms {
+        matrix: "u_matrix",
+        heights: "u_heights",
+        relief: "u_relief",
+        eye: "u_eye",
+        anchor_offset: "u_anchor_offset",
+        world: "u_world",
+        bounds: "u_bounds",
+        zoom: "u_zoom",
+        pixel_ratio: "u_pixel_ratio",
+        fog: "u_fog",
+        fog_range: "u_fog_range",
+    }
+}
 
 /// First texture unit of the application's textures (the tiles and heights of the vertex shader take the first ones)
 const FIRST_UNIT: u32 = STACK as u32 + 1;
@@ -242,7 +244,7 @@ fn create_texture(
 /// textures, drawn over the ground inside its Mercator bounds
 pub struct GroundLayer {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 11],
+    uniforms: GroundUniforms,
     projection: Projection,
     /// The application's uniforms: location, type and array size
     custom: HashMap<String, (glow::UniformLocation, u32, i32)>,
@@ -288,7 +290,7 @@ impl GroundLayer {
                 };
                 let name = active.name.trim_end_matches("[0]").to_owned();
 
-                if name.starts_with("u_") && (UNIFORMS.contains(&name.as_str()) || is_projection(&name)) {
+                if name.starts_with("u_") && (GroundUniforms::NAMES.contains(&name.as_str()) || is_projection(&name)) {
                     continue;
                 }
 
@@ -300,7 +302,7 @@ impl GroundLayer {
 
         Ok(Self {
             program,
-            uniforms: gl::uniforms(gl, program, UNIFORMS),
+            uniforms: GroundUniforms::locate(gl, program),
             projection: Projection::new(gl, program),
             custom,
             values: HashMap::new(),
@@ -492,19 +494,19 @@ impl Layer for GroundLayer {
             fog,
             ..
         } = frame;
-        let [
+        let GroundUniforms {
             matrix,
             heights,
-            relief_u,
+            relief: relief_u,
             eye,
             anchor_offset,
             world,
             bounds,
             zoom,
-            ratio,
-            fog_u,
+            pixel_ratio: ratio,
+            fog: fog_u,
             fog_range,
-        ] = &self.uniforms;
+        } = &self.uniforms;
         let offset = camera.center - self.anchor;
         let (lo, hi) = (self.min - self.anchor, self.max - self.anchor);
         let ([fr, fg, fb], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));

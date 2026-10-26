@@ -5,7 +5,7 @@
 use super::json::ImplicitJson;
 use super::volume::Volume;
 use super::{Base, Content, Tree, classify, resolve};
-use crate::bytes::trim_padding;
+use crate::bytes::{trim_padding, u64_at};
 use glam::{DMat4, DVec3};
 use serde_json::Value;
 use std::rc::Rc;
@@ -165,13 +165,6 @@ pub(super) struct Placeholder {
     tile: Coord,
     /// The subtree holding `tile`, None while its file is to download
     pub(super) subtree: Option<Rc<Subtree>>,
-}
-
-/// The little-endian u64 at `at`, None past the end
-fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
-    let b = bytes.get(at..at + 8)?;
-
-    Some(u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
 }
 
 /// Parses a subtree file (binary `.subtree` or JSON) rooted at `root` (3D Tiles 1.1, Implicit Tiling, Subtrees)

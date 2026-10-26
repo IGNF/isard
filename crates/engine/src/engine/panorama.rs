@@ -132,11 +132,29 @@ struct Settings {
     opacity: f32,
 }
 
+gl::uniform_struct! {
+    /// Uniforms of the panorama's pass
+    struct PanoramaUniforms {
+        depth: "u_depth",
+        images: "u_images",
+        inverse: "u_inverse",
+        center: "u_center",
+        count: "u_count",
+        cameras: "u_cameras",
+        intrinsics: "u_intrinsics",
+        sizes: "u_sizes",
+        distortions: "u_distortions",
+        limits: "u_limits",
+        opacity: "u_opacity",
+        reach: "u_reach",
+    }
+}
+
 /// A panorama set by the page and its GPU side: the pass, the images, the screen's depth
 pub(super) struct Panorama {
     settings: Settings,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 12],
+    uniforms: PanoramaUniforms,
     vao: glow::VertexArray,
     /// The cameras' images, a layer each, at the size of the first to arrive (the images of a panorama share one: a
     /// reduced set of them, smaller than their calibration, is read as well)
@@ -157,24 +175,7 @@ impl Panorama {
 
         objects.keep();
 
-        let uniforms = gl::uniforms(
-            gl,
-            program,
-            [
-                "u_depth",
-                "u_images",
-                "u_inverse",
-                "u_center",
-                "u_count",
-                "u_cameras",
-                "u_intrinsics",
-                "u_sizes",
-                "u_distortions",
-                "u_limits",
-                "u_opacity",
-                "u_reach",
-            ],
-        );
+        let uniforms = PanoramaUniforms::locate(gl, program);
         let loaded = vec![false; settings.cameras.len()];
 
         Ok(Self {
@@ -244,20 +245,20 @@ impl Engine {
             limits,
         } = camera_uniforms(panorama, &enu.inverse());
         let count = s.cameras.len().min(CAMERAS);
-        let [
-            depth_u,
-            images_u,
-            inverse_u,
-            center_u,
-            count_u,
-            cameras_u,
-            intrinsics_u,
-            sizes_u,
-            distortions_u,
-            limits_u,
-            opacity_u,
-            reach_u,
-        ] = &panorama.uniforms;
+        let PanoramaUniforms {
+            depth: depth_u,
+            images: images_u,
+            inverse: inverse_u,
+            center: center_u,
+            count: count_u,
+            cameras: cameras_u,
+            intrinsics: intrinsics_u,
+            sizes: sizes_u,
+            distortions: distortions_u,
+            limits: limits_u,
+            opacity: opacity_u,
+            reach: reach_u,
+        } = &panorama.uniforms;
         // At street level the images reach the backdrop; from above, the street around the panorama only
         let (reach, backdrop) = if self.camera.first_person.is_some() {
             (s.radius, 1.0)

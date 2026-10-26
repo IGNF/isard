@@ -66,7 +66,7 @@ pub const GLOBE_NONE: f64 = 7.0;
 /// view along the horizon (the f32 positions of the sphere are still exact to a tenth of a pixel there)
 pub const GLOBE_TILT_LEVELS: f64 = 3.0;
 /// Mercator latitude limit
-const MAX_LAT: f64 = 85.051_128_779_806_59;
+pub const MAX_LAT: f64 = 85.051_128_779_806_59;
 
 /// The map camera as the page sets it (`MapLibre` conventions): where it looks, how close and how tilted, the
 /// viewport and the projection. `view` turns it into the matrices of a frame; `clamp` keeps it in its limits.

@@ -9,6 +9,7 @@
 //! (`_BATCHID`, `EXT_mesh_features`: an IFC model's elements) by its feature's.
 
 use crate::engine::Engine;
+use crate::js;
 use crate::layer::{Frame, Layer};
 use crate::render::gl::{self, DepthState, Objects, Projection};
 use crate::render::overlay::{ANCHOR, Anchor};
@@ -305,16 +306,15 @@ pub struct ModelLayer {
     /// Altitudes above the relief (else above the ellipsoid)
     pub ground: bool,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 6],
+    uniforms: ModelUniforms,
     shared: (Anchor, Projection),
     pick_program: glow::Program,
-    /// The picking program's uniforms: the layer's ordinal, whether its features are picked (not its instances)
-    pick_uniforms: [Option<glow::UniformLocation>; 2],
+    pick_uniforms: ModelPickUniforms,
     pick_shared: (Anchor, Projection),
-    /// The glow at night: its program, its uniforms (night, color, height from), and the part of the model it lights:
-    /// metres from its foot up and its light (none: no glow, `setModelGlow`)
+    /// The glow at night: its program, its uniforms, and the part of the model it lights: metres from its foot up and
+    /// its light (none: no glow, `setModelGlow`)
     glow_program: glow::Program,
-    glow_uniforms: [Option<glow::UniformLocation>; 3],
+    glow_uniforms: ModelGlowUniforms,
     glow_shared: (Anchor, Projection),
     pub glow: Option<(f32, [f32; 3])>,
     /// The feature highlighted and its color (`setModelHighlight`)
@@ -332,6 +332,35 @@ pub struct ModelLayer {
     /// at: instances set again (trees following the camera) keep those of the positions still there
     known: RefCell<(u64, KnownAltitudes)>,
     redraw: Rc<dyn Fn()>,
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the model's program (besides the anchor's and the projection's)
+    struct ModelUniforms {
+        texture: "u_texture",
+        textured: "u_textured",
+        color: "u_color",
+        eye: "u_eye",
+        highlight: "u_highlight",
+        highlight_color: "u_highlight_color",
+    }
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the picking program: the layer's ordinal, whether its features are picked (not its instances)
+    struct ModelPickUniforms {
+        layer: "u_layer",
+        by_feature: "u_by_feature",
+    }
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the glow's program: how dark the night is, the light's color, the height it lights from
+    struct ModelGlowUniforms {
+        night: "u_night",
+        glow: "u_glow",
+        glow_from: "u_glow_from",
+    }
 }
 
 impl ModelLayer {
@@ -355,23 +384,12 @@ impl ModelLayer {
         objects.keep();
 
         let mut layer = Self {
-            uniforms: gl::uniforms(
-                gl,
-                program,
-                [
-                    "u_texture",
-                    "u_textured",
-                    "u_color",
-                    "u_eye",
-                    "u_highlight",
-                    "u_highlight_color",
-                ],
-            ),
+            uniforms: ModelUniforms::locate(gl, program),
             shared: (Anchor::new(gl, program), Projection::new(gl, program)),
-            pick_uniforms: gl::uniforms(gl, pick_program, ["u_layer", "u_by_feature"]),
+            pick_uniforms: ModelPickUniforms::locate(gl, pick_program),
             pick_shared: (Anchor::new(gl, pick_program), Projection::new(gl, pick_program)),
             glow_program,
-            glow_uniforms: gl::uniforms(gl, glow_program, ["u_night", "u_glow", "u_glow_from"]),
+            glow_uniforms: ModelGlowUniforms::locate(gl, glow_program),
             glow_shared: (Anchor::new(gl, glow_program), Projection::new(gl, glow_program)),
             glow: None,
             highlight: None,
@@ -492,7 +510,7 @@ impl ModelLayer {
                 Model::Ready(mesh)
             }
             Err(e) => {
-                web_sys::console::error_1(&JsValue::from_str(&format!("Model {}: {e}", self.url)));
+                js::error(&format!("Model {}: {e}", self.url));
 
                 Model::Failed
             }
@@ -573,7 +591,7 @@ impl ModelLayer {
 
     /// Draws the instances in a `pass`: their colors, their picking colors (the layer's ordinal) or their lights' glow;
     /// their instances uploaded (`upload_instances`)
-    fn render(&self, frame: &Frame, mesh: &GpuMesh, pass: Pass) {
+    fn draw_mesh(&self, frame: &Frame, mesh: &GpuMesh, pass: Pass) {
         let gl = frame.gl;
         let view = frame.view;
         let count = self.instances.len() as i32;
@@ -600,21 +618,34 @@ impl ModelLayer {
             projection.set(gl, view);
             match pass {
                 Pass::Pick(layer) => {
-                    let [layer_u, by_feature] = &self.pick_uniforms;
+                    let ModelPickUniforms {
+                        layer: layer_u,
+                        by_feature,
+                    } = &self.pick_uniforms;
 
                     gl.uniform_1_f32(layer_u.as_ref(), f32::from(layer));
                     // A model with features (an IFC model's elements): the feature under the point, not the instance
                     gl.uniform_1_i32(by_feature.as_ref(), i32::from(mesh.feature_count > 0));
                 }
                 Pass::Glow(night, from, [r, g, b]) => {
-                    let [night_u, glow_u, from_u] = &self.glow_uniforms;
+                    let ModelGlowUniforms {
+                        night: night_u,
+                        glow: glow_u,
+                        glow_from: from_u,
+                    } = &self.glow_uniforms;
 
                     gl.uniform_1_f32(night_u.as_ref(), night);
                     gl.uniform_3_f32(glow_u.as_ref(), r, g, b);
                     gl.uniform_1_f32(from_u.as_ref(), from);
                 }
                 Pass::Color => {
-                    let [texture, _, _, eye, highlight, highlight_color] = &self.uniforms;
+                    let ModelUniforms {
+                        texture,
+                        eye,
+                        highlight,
+                        highlight_color,
+                        ..
+                    } = &self.uniforms;
                     let (feature, [r, g, b]) = self.highlight.unwrap_or((-1.0, [0.0; 3]));
 
                     gl.uniform_1_i32(texture.as_ref(), 0);
@@ -628,7 +659,7 @@ impl ModelLayer {
                 }
             }
 
-            let [_, textured, color, ..] = &self.uniforms;
+            let ModelUniforms { textured, color, .. } = &self.uniforms;
 
             // Primitives without features: their vertices the feature 0
             gl.vertex_attrib_1_f32(FEATURE_ATTRIBUTE, 0.0);
@@ -661,7 +692,7 @@ impl Layer for ModelLayer {
         }
 
         self.upload_instances(frame, mesh.anchor);
-        self.render(frame, mesh, Pass::Color);
+        self.draw_mesh(frame, mesh, Pass::Color);
 
         false
     }
@@ -679,7 +710,7 @@ impl Layer for ModelLayer {
             && !self.instances.is_empty()
         {
             gl::begin_lights(frame.gl);
-            self.render(frame, mesh, Pass::Glow(night, from, light));
+            self.draw_mesh(frame, mesh, Pass::Glow(night, from, light));
             gl::end_lights(frame.gl);
         }
     }
@@ -687,7 +718,7 @@ impl Layer for ModelLayer {
     fn draw_pick(&self, frame: &Frame, layer: u8) {
         if let Model::Ready(mesh) = &self.model {
             self.upload_instances(frame, mesh.anchor);
-            self.render(frame, mesh, Pass::Pick(layer));
+            self.draw_mesh(frame, mesh, Pass::Pick(layer));
         }
     }
 

@@ -51,10 +51,20 @@ const STEPS: usize = 24;
 /// Floats per vertex: from, to, corner
 const STRIDE: usize = 8;
 
+gl::uniform_struct! {
+    /// Uniforms of the outline's program
+    struct OutlineUniforms {
+        matrix: "u_matrix",
+        viewport: "u_viewport",
+        width: "u_width",
+        color: "u_color",
+    }
+}
+
 /// The program and the vertices of the segments of a frame
 pub(super) struct Outline {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 4],
+    uniforms: OutlineUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
 }
@@ -69,7 +79,7 @@ impl Outline {
 
         objects.keep();
 
-        let uniforms = gl::uniforms(gl, program, ["u_matrix", "u_viewport", "u_width", "u_color"]);
+        let uniforms = OutlineUniforms::locate(gl, program);
 
         // SAFETY: layout of a vertex array just created on the live context
         unsafe {
@@ -134,7 +144,12 @@ impl Outline {
             }
         }
 
-        let [matrix, viewport, width_u, color_u] = &self.uniforms;
+        let OutlineUniforms {
+            matrix,
+            viewport,
+            width: width_u,
+            color: color_u,
+        } = &self.uniforms;
         let [r, g, b] = color;
 
         // SAFETY: draws with objects owned by the outline; the state set back after

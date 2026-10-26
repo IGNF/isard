@@ -3,7 +3,7 @@
 
 /// The ground's vertex shader, shared by the raster pass, its depth pass and the ground layers (`render::ground`):
 /// invariant, so that they all put the ground at the same depth
-pub const VERTEX: &str = r"
+pub(crate) const VERTEX: &str = r"
 invariant gl_Position;
 uniform mat4 u_matrix;
 layout(location = 0) in vec2 a_grid;
@@ -74,7 +74,7 @@ void main() {
 
 /// The ground's fragment shader: up to four raster layers (`u_count`) composited over each other (straight alpha,
 /// fading in over their stand-ins, saturation, swipe columns), then the fog; premultiplied out
-pub const FRAGMENT: &str = r"#version 300 es
+pub(super) const FRAGMENT: &str = r"#version 300 es
 precision highp float;
 uniform highp sampler2DArray u_tiles0;
 uniform highp sampler2DArray u_tiles1;
@@ -120,7 +120,7 @@ void main() {
 }";
 
 /// Depth of the ground, packed in RGB (24 bits), alpha 1 where there is ground: the picking of positions in relief
-pub const DEPTH_FRAGMENT: &str = r"#version 300 es
+pub(super) const DEPTH_FRAGMENT: &str = r"#version 300 es
 precision highp float;
 out vec4 color;
 void main() {

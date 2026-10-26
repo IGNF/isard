@@ -11,7 +11,7 @@ description = "Camera and projections (Web Mercator, globe), geodesy of the body
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-glam = { version = "0.34", features = ["bytemuck"] }
+glam = { workspace = true, features = ["bytemuck"] }
 earcut = "0.4"
 
 [lints]
@@ -19,7 +19,7 @@ workspace = true
 
 [dev-dependencies]
 # Benchmarks (benches/, criterion): `cargo bench -p isard-geo`; `cargo bench --no-run` only builds them
-criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+criterion.workspace = true
 
 [[bench]]
 name = "geo"

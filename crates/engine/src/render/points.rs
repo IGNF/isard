@@ -193,27 +193,32 @@ pub struct Draw<'a> {
 pub struct PointProgram {
     program: glow::Program,
     pick: glow::Program,
-    /// `UNIFORMS` of each program (`u_layer` for the picking only)
-    uniforms: [[Option<glow::UniformLocation>; 13]; 2],
+    /// The uniforms of each program, drawn and picked (`u_layer` for the picking only)
+    uniforms: [PointUniforms; 2],
     palette: glow::Texture,
     ramp: glow::Texture,
 }
 
-const UNIFORMS: [&str; 13] = [
-    "u_matrix",
-    "u_size",
-    "u_max_size",
-    "u_spacing",
-    "u_mode",
-    "u_classes",
-    "u_lit",
-    "u_range",
-    "u_up",
-    "u_base",
-    "u_first",
-    "u_round",
-    "u_layer",
-];
+gl::uniform_struct! {
+    /// Uniforms of the points' programs
+    struct PointUniforms {
+        matrix: "u_matrix",
+        size: "u_size",
+        max_size: "u_max_size",
+        spacing: "u_spacing",
+        mode: "u_mode",
+        classes: "u_classes",
+        lit: "u_lit",
+        range: "u_range",
+        up: "u_up",
+        base: "u_base",
+        first: "u_first",
+        round: "u_round",
+        layer: "u_layer",
+        palette: "u_palette",
+        ramp: "u_ramp",
+    }
+}
 
 /// Texture unit of the palette (the ramp has the shared one)
 const PALETTE: u32 = unit::OWN[0];
@@ -246,12 +251,10 @@ impl PointProgram {
         }
         objects.keep();
 
-        let uniforms = [gl::uniforms(gl, program, UNIFORMS), gl::uniforms(gl, pick, UNIFORMS)];
+        let uniforms = [PointUniforms::locate(gl, program), PointUniforms::locate(gl, pick)];
 
-        for p in [program, pick] {
-            let [palette, ramp] = gl::uniforms(gl, p, ["u_palette", "u_ramp"]);
-
-            gl::sampler_units(gl, p, &[(palette.as_ref(), PALETTE), (ramp.as_ref(), unit::RAMP)]);
+        for (p, u) in [program, pick].into_iter().zip(&uniforms) {
+            gl::sampler_units(gl, p, &[(u.palette.as_ref(), PALETTE), (u.ramp.as_ref(), unit::RAMP)]);
         }
 
         let made = Self {
@@ -288,8 +291,8 @@ impl PointProgram {
     /// then an id of its own) with depth: they hide one another and what is drawn after them, the relief and the
     /// buildings hide them
     pub fn draw(&self, gl: &glow::Context, pixel_ratio: f64, look: &Look, draws: &[Draw], pick: Option<(u8, &[u32])>) {
-        let [
-            m,
+        let PointUniforms {
+            matrix: m,
             size,
             max_size,
             spacing,
@@ -302,7 +305,8 @@ impl PointProgram {
             first,
             round,
             layer,
-        ] = &self.uniforms[usize::from(pick.is_some())];
+            ..
+        } = &self.uniforms[usize::from(pick.is_some())];
         let ratio = pixel_ratio as f32;
         let _depth = gl::DepthState::solid(gl);
 
@@ -526,11 +530,22 @@ pub fn tile_vertices(points: &tiles3d::decode::Points) -> Vec<u8> {
     out
 }
 
+gl::uniform_struct! {
+    /// Uniforms of the Eye-Dome Lighting's program
+    struct EdlUniforms {
+        color: "u_color",
+        depth: "u_depth",
+        near_far: "u_near_far",
+        strength: "u_strength",
+        radius: "u_radius",
+    }
+}
+
 /// The framebuffer of the Eye-Dome Lighting, at the size of the canvas: the points drawn there, then laid over the
 /// frame shaded, with their depth
 pub struct Edl {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 3],
+    uniforms: EdlUniforms,
     framebuffer: glow::Framebuffer,
     color: glow::Texture,
     depth: glow::Texture,
@@ -548,16 +563,19 @@ impl Edl {
 
         objects.keep();
 
-        let [color_unit, depth_unit] = gl::uniforms(gl, program, ["u_color", "u_depth"]);
+        let uniforms = EdlUniforms::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
-            &[(color_unit.as_ref(), unit::OWN[0]), (depth_unit.as_ref(), unit::OWN[1])],
+            &[
+                (uniforms.color.as_ref(), unit::OWN[0]),
+                (uniforms.depth.as_ref(), unit::OWN[1]),
+            ],
         );
 
         Ok(Self {
-            uniforms: gl::uniforms(gl, program, ["u_near_far", "u_strength", "u_radius"]),
+            uniforms,
             program,
             framebuffer,
             color,
@@ -624,7 +642,12 @@ impl Edl {
     /// Back to the canvas: the points laid over it, shaded by their neighbours' depth (`strength`, at `radius`
     /// device pixels), their depth tested against the frame's and written
     pub fn finish(&self, gl: &glow::Context, view: &geo::view::camera::View, strength: f64, radius: f64) {
-        let [near_far, strength_u, radius_u] = &self.uniforms;
+        let EdlUniforms {
+            near_far,
+            strength: strength_u,
+            radius: radius_u,
+            ..
+        } = &self.uniforms;
         let _depth = gl::DepthState::solid(gl);
 
         // SAFETY: draws with objects owned by this pass on the live context

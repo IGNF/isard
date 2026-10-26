@@ -4,6 +4,7 @@
 use super::PointCloudLayer;
 use crate::js;
 use crate::layer::Frame;
+use crate::render::overlay::PICK_ID_MAX;
 use crate::render::points::{ColorBy, Draw, Edl, Look};
 use crate::render::tiles3d::state::State;
 use geo::body::geodesy;
@@ -11,9 +12,6 @@ use geo::view::camera::View;
 use glam::DVec3;
 use pointcloud::points::{INTENSITY, RETURNS};
 use wasm_bindgen::prelude::*;
-
-/// Ids of the picking pass: 24 bits, 0 for none
-const MAX_PICK: u32 = (1 << 24) - 1;
 
 impl PointCloudLayer {
     /// The look of the style: its colors (by RGB when the file has colors, else by class) and the range of its ramp
@@ -88,7 +86,7 @@ impl PointCloudLayer {
     }
 
     /// Draws the nodes ready, into the EDL framebuffer then over the frame when the style asks for EDL
-    pub(super) fn render(&mut self, frame: &Frame) {
+    pub(super) fn draw_nodes(&mut self, frame: &Frame) {
         let (gl, view) = (frame.gl, frame.view);
         let look = self.look();
         let (strength, radius) = self.style.edl;
@@ -133,7 +131,7 @@ impl PointCloudLayer {
         for (&i, d) in nodes.iter().zip(&draws) {
             let count = d.points.count as u32;
 
-            if first.saturating_add(count) > MAX_PICK {
+            if first.saturating_add(count) > PICK_ID_MAX {
                 break;
             }
             picked.push((i, first - 1));
