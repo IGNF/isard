@@ -130,7 +130,8 @@ const BUDGETS = {
   // 20    texts along lines every `symbol-spacing`                                                +0.3
   // 21    buildings' roofs (`roof:shape` read)                                                    +0.1
   // 21.5  labels on the roofs of the buildings they stand in                                      +0.5
-  'basemap.worker.js': 22,
+  // 22    landmarks: the buildings holding a theatre, a museum, a church…                        +0.1
+  'basemap.worker.js': 22.5,
 } as const;
 
 const root = join(import.meta.dir, '..');

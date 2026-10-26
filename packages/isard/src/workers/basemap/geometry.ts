@@ -16,6 +16,7 @@ import { GENERATED_ROOF, metresAt, roofNumber } from '../../util/roofs.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
 import type { Priority, TileMesh, TilePolygons, TileStyles, TileVectors } from '../basemap.worker.ts';
 import { aborted, type Renderer, tile, value } from './tiles.ts';
+import { inRings } from './trees.ts';
 
 /**
  * The polygons of a tile's features in the renderer's fill layers (each feature once, whichever layers keep it), in
@@ -85,10 +86,42 @@ export const polygons = async (r: Renderer, z: number, x: number, y: number, id:
 };
 
 /** Floats of a styled feature (the engine's `FLOATS`): its color at 0, its size's zooms at 8 and values at 12, its
- * zoom range at 24 (a line's blur at 26); a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel
+ * zoom range at 24 (a line's blur at 26, a building's landmark flag there: `LANDMARK_FLOAT`); a fill's pattern at 12 (its place in the icon atlas) and 16 (its pixel
  * ratio), a line's or a building's at 4 and 27, as the page resolves them from their index at 28 or 29 (floats the
  * engine does not keep) */
 const STYLE_FLOATS = 32;
+
+/** Where a building's style says it is a landmark (1: drawn as a monument, no office windows, floodlit at night) */
+const LANDMARK_FLOAT = 26;
+
+/** OpenMapTiles' classes of points of interest whose building is a landmark */
+const LANDMARKS = new Set(['theatre', 'museum', 'place_of_worship', 'castle', 'monument', 'attraction', 'town_hall']);
+
+/** The landmarks of a tile: its points of interest of `LANDMARKS` (x, y interleaved, tile units) */
+export const landmarksOf = (layers: Map<string, { features: TileFeature[] }> | undefined): number[] =>
+  (layers?.get('poi')?.features ?? [])
+    .filter((f) => f.type === 1 && LANDMARKS.has(String(f.properties.class)))
+    .flatMap((f) => f.geometry.flat());
+
+/** Whether a building's rings (tile units) hold one of the landmarks' points */
+export const holdsLandmark = (rings: readonly (readonly number[])[], points: readonly number[]): boolean => {
+  if (points.length === 0) return false;
+
+  const outer = rings[0] ?? [];
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+
+  for (let i = 0; i + 1 < outer.length; i += 2) {
+    [x0, y0] = [Math.min(x0, outer[i] ?? 0), Math.min(y0, outer[i + 1] ?? 0)];
+    [x1, y1] = [Math.max(x1, outer[i] ?? 0), Math.max(y1, outer[i + 1] ?? 0)];
+  }
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const [px, py] = [points[i] ?? 0, points[i + 1] ?? 0];
+
+    if (px >= x0 && px <= x1 && py >= y0 && py <= y1 && inRings(rings, px, py)) return true;
+  }
+
+  return false;
+};
 
 /** The features a kind of sublayer draws, by their type (1 point, 2 line, 3 polygon): lines from lines and polygons'
  * rings, circles from points, fills and blocks from polygons */
@@ -298,6 +331,7 @@ export const vectors = async (
   if (aborted.has(id)) return undefined;
 
   const n = 2 ** z;
+  const landmarks = landmarksOf(layers);
   const zooms = styleZooms(z, Math.max(deepest, r.maxzoom));
   // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
   const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
@@ -490,6 +524,10 @@ export const vectors = async (
 
       const f = styled(s, layer, ctx, feature.properties, shown);
       const o = outlined ? styled(s, layer, ctx, feature.properties, shown, true) : -1;
+
+      // A building holding a landmark (in the source tile's units, as the points)
+      if (kind === 'extrusion' && holdsLandmark(feature.geometry, landmarks))
+        styles[f * STYLE_FLOATS + LANDMARK_FLOAT] = 1;
 
       if (stylesOnly) return;
       if (kind === 'circle') {
