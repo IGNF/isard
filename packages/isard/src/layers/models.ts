@@ -1,6 +1,6 @@
 /** glTF models drawn at many positions as a layer: their instances, their glow, their highlight */
 
-import type { LayerHost, LonLat } from '../types.ts';
+import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard.js';
 import { Layer } from './layers.ts';
@@ -20,7 +20,7 @@ export interface ModelInstance {
   scale?: number;
 }
 
-export interface ModelOptions {
+export interface ModelOptions extends Placement {
   /** URL of a glTF binary (`.glb`): meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles; or its bytes (`data`) */
   url?: string;
   data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;

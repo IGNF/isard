@@ -1,10 +1,9 @@
 /** PMTiles archives on the map (`GeoMap.addPmtiles`): their images as a raster layer, or their vector tiles drawn with
  * the style given or a plain one made from their layers' names */
 
-import type { Layer } from '../layers/layers.ts';
 import type { RasterLayer } from '../layers/raster.ts';
 import type { GeoMap } from '../map.ts';
-import type { RasterOptions } from '../types.ts';
+import type { Placement, RasterOptions } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
 import { pmtiles, pmtilesUrl } from './pmtiles.ts';
 import type { Style, StyleLayer } from './vectorstyle.ts';
@@ -56,7 +55,9 @@ export const basicStyle = (
 };
 
 /** Options of `GeoMap.addPmtiles` */
-export interface PmtilesOptions {
+export interface PmtilesOptions extends Placement {
+  /** The archive's URL (`pmtiles://` or not) */
+  url: string;
   /** What the archive holds (default from its header: raster images or vector tiles) */
   kind?: 'raster' | 'vector';
   /** A MapLibre style for vector tiles (its vector source `pmtiles://…`); default `basicStyle` of the archive's layers */
@@ -66,7 +67,6 @@ export interface PmtilesOptions {
   size?: number;
   /** Credits, HTML (default the archive's `attribution` metadata, as text) */
   attribution?: string;
-  before?: Layer;
 }
 
 /** HTML of a file reduced to its text, escaped: credits from an archive's metadata cannot run in the page */
@@ -80,11 +80,8 @@ const plainText = (html: string): string => {
 
 /** @internal `GeoMap.addPmtiles`: a raster layer of the archive's images, or vector tiles with their raster layer and
  * labels */
-export const pmtilesLayer = async (
-  map: GeoMap,
-  url: string,
-  options: PmtilesOptions,
-): Promise<RasterLayer | VectorTiles> => {
+export const pmtilesLayer = async (map: GeoMap, options: PmtilesOptions): Promise<RasterLayer | VectorTiles> => {
+  const { url } = options;
   const archiveUrl = pmtilesUrl(url.startsWith('pmtiles://') ? url : `pmtiles://${url}`) ?? url;
   const archive = pmtiles(archiveUrl);
   const [header, metadata] = await Promise.all([

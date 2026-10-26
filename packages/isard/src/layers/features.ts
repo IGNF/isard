@@ -6,7 +6,7 @@
  */
 
 import { crsOf, reproject } from '../data/crs.ts';
-import type { LayerHost } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
@@ -89,11 +89,6 @@ export interface CircleStyle<P = Properties> extends FeatureLayerStyle<P> {
 
 export interface FillStyle<P = Properties> extends FeatureLayerStyle<P> {
   color: Styled<string, P>;
-}
-
-/** Where a new layer goes: under `before`, or on top of the others */
-export interface Placement {
-  before?: Layer;
 }
 
 export interface LineOptions<P = Properties> extends Partial<LineStyle<P>>, Placement {

@@ -66,6 +66,6 @@ export class BasemapLayers {
 
   /** Stops the vector basemap's tiles (their layers removed) */
   destroy(): void {
-    this.vector?.tiles.destroy();
+    this.vector?.tiles.remove();
   }
 }

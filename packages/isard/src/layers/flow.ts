@@ -4,7 +4,7 @@
  * currents. The engine moves them (`stepFlow`), one step per animation frame while the layer plays.
  */
 
-import type { LayerHost } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard.js';
@@ -45,7 +45,7 @@ export interface TimedField {
   field: FlowField;
 }
 
-export interface FlowOptions extends Partial<FlowStyle> {
+export interface FlowOptions extends Partial<FlowStyle>, Placement {
   /** The field; or `fields`, at their times, mixed at `time` */
   field?: FlowField;
   /** Fields at their times, on one grid (a model's hours): the layer's field at `time` the mix of the two around it */
@@ -58,7 +58,6 @@ export interface FlowOptions extends Partial<FlowStyle> {
   trail?: number;
   /** Moving from the start (default true); `play`, `pause` and `step` after */
   playing?: boolean;
-  before?: Layer;
 }
 
 /** Wind speeds (m/s) from calm to storm */

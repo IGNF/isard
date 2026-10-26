@@ -5,6 +5,31 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+The API made one way of doing each thing (no aliases kept: each old call → its new one):
+
+- `map.camera.get()`, `.set(c)`, `.easeTo(c, o)`, `.flyTo(c, o)`, `.bounds()`, `.firstPerson()`, `.setFirstPerson(v)`,
+  `.project(p)`, `.unproject(p)` → `map.getCamera()`, `map.setCamera(c)`, `map.easeTo(c, o)`, `map.flyTo(c, o)`,
+  `map.getBounds()`, `map.firstPerson`, `map.setFirstPerson(v)`, `map.project(p)`, `map.unproject(p)`.
+- `map.query.feature(p, o)`, `.surface(p)`, `.surfaceAt(l)`, `.elevationAt(l)`, `.metersPerPixel(p)` →
+  `map.pickFeature(p, o)`, `map.pickSurface(p)`, `map.surfaceAt(l)`, `map.elevationAt(l)`, `map.metersPerPixel(p)`.
+- `map.effects.viewshed(o)`, `.sun(o)`, `.swipe(o)` → `map.setViewshed(o)`, `map.setSun(o)`, `map.setSwipe(o)`.
+- `map.pick(point, radius, layers)` → `map.pick(point, { radius, layers })` (`PickOptions`, as `pickFeature` takes).
+- `map.addPmtiles(url, options)` → `map.addPmtiles({ url, ...options })` (`url` in `PmtilesOptions`).
+- `vectorTiles.destroy()` → `vectorTiles.remove()`.
+- `before` on every `add…`: one `Placement` interface (`{ before?: Layer }`) that every `…Options` extends;
+  `addNetwork` and `addTiles3d` take it too (they had none).
+- `panoramas.remove()` (new): the walk ended, the panorama hidden, the set forgotten by the map (the map kept every set
+  until `map.destroy()`).
+- A request that fails says so as one: `isard: <url>: HTTP <status>` (six formats before), and every error and warning
+  of the library begins with `isard:`.
+- The rules of adding and removing (which `add…` returns a `Promise`, which a layer at once with its `ready`) in
+  [Concepts](https://ideal-adventure-zqn6y6p.pages.github.io/guide/concepts#adding-and-removing).
+- Inside, for readability: the basemap worker's messages in `workers/basemap/protocol.ts`, its jobs a table by work
+  type; `layers/layers.ts` split into a file per layer; shared helpers (`RAD`, `metresAt`, `tileUrl`, `clamp`,
+  `fetchOk`); the docs of the tree (`develop.md`, `architecture.md`) as it stands.
+
 ### Fixed
 
 - React: the layers of the components are drawn in their declared order even when one comes later than another: a

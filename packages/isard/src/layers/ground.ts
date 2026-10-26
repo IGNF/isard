@@ -1,6 +1,6 @@
 /** A ground shader as a layer: the page's fragment shader over the ground, its uniforms and textures */
 
-import type { LayerHost, LonLat } from '../types.ts';
+import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { toMercator } from '../util/geo.ts';
 import type { Engine } from '../wasm/isard.js';
 import { Layer } from './layers.ts';
@@ -20,7 +20,7 @@ export interface GroundTexture {
   data?: ArrayBufferView;
 }
 
-export interface GroundOptions {
+export interface GroundOptions extends Placement {
   /**
    * GLSL ES 3.0 defining `vec4 ground(vec2 offset)`: the color of the ground (premultiplied alpha, 0 for nothing) at
    * `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact to

@@ -223,6 +223,8 @@ export class Panoramas {
   /** The panorama shown, if any */
   current: Panorama | undefined;
   private shown = 0;
+  /** @internal What forgets it once it is removed (the map's sets of panoramas) */
+  readonly whenRemoved: (() => void)[] = [];
 
   /** @internal */
   constructor(
@@ -401,6 +403,15 @@ export class Panoramas {
     this.stopWalking = undefined;
     this.hide();
     this.host.setFirstPerson(undefined);
+  }
+
+  /** Removes the panoramas from the map: the walk ended (the eye back above the map), the panorama shown hidden */
+  remove(): void {
+    if (this.stopWalking) this.exit();
+    else this.hide();
+    this.whenRemoved.splice(0).forEach((forget) => {
+      forget();
+    });
   }
 }
 

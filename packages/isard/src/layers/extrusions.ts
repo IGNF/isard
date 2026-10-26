@@ -5,7 +5,7 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
-import type { LayerHost } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
 import { metresAt } from '../util/geo.ts';
 import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
@@ -16,7 +16,6 @@ import {
   type FeatureData,
   type FeatureLayerStyle,
   featuresOf,
-  type Placement,
   type Properties,
   parseColor,
   polygonGeometry,

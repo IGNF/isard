@@ -66,6 +66,31 @@ describe('360° photos as panoramas', () => {
     expect(round(set[0]?.[4] as Float64Array)).toEqual(round(photoCamera(90)));
     expect(images).toEqual([0]);
   });
+
+  test('removed: the panorama shown hidden, the eye back above the map if it walked in, forgotten by the map', async () => {
+    const { h } = host();
+    const cleared: string[] = [];
+    const forgotten: string[] = [];
+
+    globalThis.fetch = (async () => new Response(new Blob([new Uint8Array(4)]))) as unknown as typeof fetch;
+    globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
+
+    const panoramas = await loadPanoramas(
+      { ...h, clearPanorama: () => cleared.push('clear'), setFirstPerson: (v) => cleared.push(v ? 'eye' : 'above') },
+      { photos: [{ url: 'a.jpg', lonLat: [2.33, 48.87] }] },
+    );
+
+    panoramas.whenRemoved.push(() => forgotten.push('set'));
+    await panoramas.enter({ index: 0 });
+    panoramas.remove();
+    expect(panoramas.current).toBeUndefined();
+    expect(cleared.at(-1)).toBe('above');
+    expect(cleared).toContain('clear');
+    expect(forgotten).toEqual(['set']);
+    // Once only
+    panoramas.remove();
+    expect(forgotten).toEqual(['set']);
+  });
 });
 
 describe('Panoramax sequences', () => {

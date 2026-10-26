@@ -74,6 +74,7 @@ import type {
   LonLat,
   MapEvents,
   NetworkOptions,
+  PickOptions,
   Point,
   Projection,
   RasterOptions,
@@ -470,42 +471,6 @@ export class GeoMap {
 
   // ── Camera ──
 
-  /**
-   * The camera's methods together: `get`, `set`, `easeTo`, `flyTo`, `bounds`, `firstPerson` and `setFirstPerson`
-   * (street level), `project`, `unproject`; the same as the map's own (`getCamera`, `setCamera`…)
-   */
-  readonly camera = {
-    get: (): Camera => this.getCamera(),
-    set: (camera: Partial<Camera>): void => this.setCamera(camera),
-    easeTo: (camera: Partial<Camera>, options?: number | AnimationOptions): void => this.easeTo(camera, options),
-    flyTo: (camera: Partial<Camera>, options?: FlyToOptions): void => this.flyTo(camera, options),
-    bounds: (): [west: number, south: number, east: number, north: number] => this.getBounds(),
-    firstPerson: (): Readonly<Required<FirstPersonView>> | undefined => this.firstPerson,
-    setFirstPerson: (view: FirstPersonView | undefined): void => this.setFirstPerson(view),
-    project: (lonLat: LonLat, height?: number): Point | undefined => this.project(lonLat, height),
-    unproject: (point: Point): LonLat | undefined => this.unproject(point),
-  } as const;
-
-  /**
-   * What lies under a point or at a position, together: `feature` (`pickFeature`), `surface` (`pickSurface`),
-   * `surfaceAt`, `elevationAt`, `metersPerPixel`
-   */
-  readonly query = {
-    feature: (point: Point, options?: { radius?: number; layers?: readonly Layer[] }): FeatureHit | undefined =>
-      this.pickFeature(point, options),
-    surface: (point: Point): { lonLat: LonLat; height: number } | undefined => this.pickSurface(point),
-    surfaceAt: (lonLat: LonLat): number | undefined => this.surfaceAt(lonLat),
-    elevationAt: (lonLat: LonLat): number | undefined => this.elevationAt(lonLat),
-    metersPerPixel: (point?: Point): number | undefined => this.metersPerPixel(point),
-  } as const;
-
-  /** What is drawn over the scene, together: `viewshed` (`setViewshed`), `sun` (`setSun`), `swipe` (`setSwipe`) */
-  readonly effects = {
-    viewshed: (options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void => this.setViewshed(options),
-    sun: (options: SunOptions | undefined): void => this.setSun(options),
-    swipe: (options: SwipeOptions | undefined): void => this.setSwipe(options),
-  } as const;
-
   getCamera(): Camera {
     return this.frames.camera ?? this.engine.camera();
   }
@@ -686,7 +651,7 @@ export class GeoMap {
    * offscreen picking pass, whatever the number of features, but waits for the GPU to finish the frame (a stall): for
    * clicks and one-off queries. On hover, listen to 'hoverfeature' instead, which picks without waiting.
    */
-  pick(point: Point, radius = 0, layers?: readonly Layer[]): PickHit | undefined {
+  pick(point: Point, { radius = 0, layers }: PickOptions = {}): PickHit | undefined {
     const only = layers && Uint32Array.from(layers.map((l) => l.id));
 
     return this.engine.pick(point[0], point[1], radius, only);
@@ -697,8 +662,8 @@ export class GeoMap {
    * index there and, for line, circle and fill layers, the feature itself; undefined if none. `layers` restricts the
    * search to some layers (the others hide nothing).
    */
-  pickFeature(point: Point, options: { radius?: number; layers?: readonly Layer[] } = {}): FeatureHit | undefined {
-    const hit = this.pick(point, options.radius ?? 0, options.layers);
+  pickFeature(point: Point, options: PickOptions = {}): FeatureHit | undefined {
+    const hit = this.pick(point, options);
 
     return hit && this.featureHit(hit);
   }
@@ -742,6 +707,9 @@ export class GeoMap {
     const panoramas = await loadPanoramas(host, options);
 
     this.panoramaSets.add(panoramas);
+    panoramas.whenRemoved.push(() => {
+      this.panoramaSets.delete(panoramas);
+    });
 
     return panoramas;
   }
@@ -839,7 +807,7 @@ export class GeoMap {
 
   /** Raster tiles ({z}, {x}, {y} URL; Web Mercator, or reprojected from another `grid`: longitudes and latitudes,
    * Lambert-93, UTM…), over the layers already added */
-  addRaster(options: RasterOptions & { before?: Layer }): RasterLayer {
+  addRaster(options: RasterOptions): RasterLayer {
     const { url, opacity = 1, saturation = 1, size, before } = options;
     const { loader, minZoom, maxZoom } = rasterSource(options, this.workers.remoteReprojection);
     const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader });
@@ -856,8 +824,8 @@ export class GeoMap {
    * `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url: 'pmtiles://…' })` and
    * a style source `pmtiles://…` in `vectorTiles` read archives too
    */
-  addPmtiles(url: string, options: PmtilesOptions = {}): Promise<RasterLayer | VectorTiles> {
-    return pmtilesLayer(this, url, options);
+  addPmtiles(options: PmtilesOptions): Promise<RasterLayer | VectorTiles> {
+    return pmtilesLayer(this, options);
   }
 
   /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */
@@ -874,7 +842,7 @@ export class GeoMap {
 
     validateNetwork(nodes, edges);
 
-    return this.addLayer(new NetworkLayer(this, { nodes, edges, lines }, costs, style, edgeWidths));
+    return this.place(new NetworkLayer(this, { nodes, edges, lines }, costs, style, edgeWidths), options.before);
   }
 
   /**
@@ -947,7 +915,7 @@ export class GeoMap {
   }
 
   /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */
-  addGround(options: GroundOptions & { before?: Layer }): GroundLayer {
+  addGround(options: GroundOptions): GroundLayer {
     return this.place(new GroundLayer(this, options), options.before);
   }
 
@@ -1040,13 +1008,14 @@ export class GeoMap {
   addTiles3d(options: Tiles3dOptions): Tiles3dLayer {
     const { url, maxScreenSpaceError = 16, opacity = 1, pointSize, color, geoid = false } = options;
 
-    return this.addLayer(
+    return this.place(
       new Tiles3dLayer(this, url, geoid, {
         maxScreenSpaceError,
         opacity,
         ...(pointSize !== undefined ? { pointSize } : {}),
         ...(color !== undefined ? { color } : {}),
       }),
+      options.before,
     );
   }
 
@@ -1054,7 +1023,7 @@ export class GeoMap {
    * A point cloud (see `PointCloudOptions`): a COPC file read by range requests (IGN's LiDAR HD…), or 3D Tiles
    * points; with depth, on the engine with 3D Tiles; under `before` if given
    */
-  addPointCloud(options: PointCloudOptions & { before?: Layer }): PointCloudLayer {
+  addPointCloud(options: PointCloudOptions): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
   }
 
@@ -1075,7 +1044,7 @@ export class GeoMap {
   }
 
   /** A glTF model drawn at positions (see `ModelOptions`), with depth; on the engine with 3D Tiles, as they are */
-  addModels(options: ModelOptions & { before?: Layer }): ModelLayer {
+  addModels(options: ModelOptions): ModelLayer {
     return this.place(new ModelLayer(this, options), options.before);
   }
 
@@ -1161,7 +1130,7 @@ export class GeoMap {
     this.hoverPick.cancel();
     this.basemaps.destroy();
     [...this.vectorSets].forEach((tiles) => {
-      tiles.destroy();
+      tiles.remove();
     });
     this.vectorSets.clear();
     this.workers.terminate();

@@ -6,7 +6,7 @@
  * the 3D Tiles.
  */
 import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
-import type { LayerHost } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type {
   Engine,
@@ -62,7 +62,7 @@ export interface PointCloudStyle {
   pointBudget: number;
 }
 
-export interface PointCloudOptions extends Partial<PointCloudStyle> {
+export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   /** A COPC file (`.copc.laz`) or a 3D Tiles `tileset.json` of points */
   url: string;
   /** Default: `'3dtiles'` for a `.json` URL, else `'copc'` */

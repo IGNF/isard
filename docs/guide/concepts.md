@@ -37,6 +37,25 @@ your network, buildings and areas go between the basemap's areas and its labels.
 Consecutive raster layers are composited in one pass over the ground: the basemap, a veil, the hillshade cost one
 draw call. A layer in between splits the stack, which is how a fill can sit between the basemap and the hillshade.
 
+## Adding and removing
+
+A layer is added by an `add…` method that takes one options object, `before` among them (`Placement`: where it
+goes; `addCustomLayer` takes your object, then its placement), and removed by the handle it returns:
+
+| Added by | Returns | Removed by |
+|---|---|---|
+| `addLines`, `addFills`, `addCircles`, `addSymbols`, `addExtrusions`, `addRaster`, `addNetwork`, `addTiles3d`, `addPointCloud`, `addModels`, `addTrees`, `addGround`, `addFlow`, `addCustomLayer`, `add({ type, … })` | the layer, at once | `layer.remove()` |
+| `addPhoto`, `addPmtiles` | a `Promise` of the layer (or of the vector tiles of a vector archive) | `layer.remove()`, `tiles.remove()` |
+| `addPanoramas` | a `Promise` of the panoramas | `panoramas.remove()` |
+| `vectorTiles()` | the vector tiles, at once; their layers (`raster()`, `vectors()`, `labels()`…) each a layer | `tiles.remove()` (all of them), `layer.remove()` (one) |
+| `new Marker()`, `new Popup()`, `new Panel()` then `.addTo(map)` | the overlay itself (chained) | `overlay.remove()` |
+| `addControl(control)` | the map (chained) | `removeControl(control)` |
+
+A method returns a `Promise` when the layer cannot exist before a download: the photo's image (its size makes its
+frame), the archive's header (raster or vector), the panoramas' positions and cameras. Every other `add…` returns its
+layer at once, before anything is loaded: its `ready` resolves once the map has drawn it with what it shows in view
+(a 3D Tiles layer or a model, once the engine with 3D Tiles is there). `map.destroy()` removes everything.
+
 ## Coordinates and precision
 
 Positions are given in degrees. Everything is computed in f64 on the CPU; the GPU receives coordinates relative to the

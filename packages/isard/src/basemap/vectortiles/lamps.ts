@@ -1,8 +1,8 @@
 /** The street lamps of a vector basemap (`VectorTiles.lamps`): 3D models placed by the workers along its streets, lit at
  * night */
 
-import type { Layer } from '../../layers/layers.ts';
 import type { ModelLayer } from '../../layers/models.ts';
+import type { Placement } from '../../types.ts';
 import { LAMP_HEAD, lampModel } from '../furniture.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -14,7 +14,7 @@ import { isStreet } from './vectors.ts';
 const LAMPS_NEAR_METRES = 250;
 
 /** The options of `VectorTiles.lamps` */
-export interface LampsOptions {
+export interface LampsOptions extends Placement {
   /** The line layers of the streets lit (default: the roads, as the streets glowing at night) */
   layers?: (layer: StyleLayer) => boolean;
   /** Metres between two lamps along a street (default 30, every other one on its other side) */
@@ -28,7 +28,6 @@ export interface LampsOptions {
   maxInstances?: number;
   /** The color of their light at night (CSS; default a warm white) */
   light?: string;
-  before?: Layer;
 }
 
 export const lamps = (context: VectorTilesContext, options: LampsOptions = {}): ModelLayer => {

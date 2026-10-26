@@ -198,7 +198,7 @@ export class Layers {
   }
 
   private removeHandle(handle: Handle): void {
-    if (handle instanceof VectorTiles) handle.destroy();
+    if (handle instanceof VectorTiles) handle.remove();
     else if (this.map.hasLayer(handle)) handle.remove();
   }
 
@@ -270,7 +270,11 @@ export class Layers {
         ];
       case 'addPmtiles':
         return map
-          .addPmtiles(m.url, { ...(m.kind ? { kind: m.kind } : {}), ...(isStyle(m.style) ? { style: m.style } : {}) })
+          .addPmtiles({
+            url: m.url,
+            ...(m.kind ? { kind: m.kind } : {}),
+            ...(isStyle(m.style) ? { style: m.style } : {}),
+          })
           .then(async (handle) => {
             const header = await new PMTiles(absolute(m.url.replace(/^pmtiles:\/\//, '')))
               .header()

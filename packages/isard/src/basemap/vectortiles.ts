@@ -20,6 +20,7 @@ import type { RasterLayer } from '../layers/raster.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
+import type { Placement } from '../types.ts';
 import { clamp } from '../util/math.ts';
 import type { BasemapWork, Sprite } from '../workers/basemap/protocol.ts';
 import type { LabelCandidate, Style, StyleLayer } from './vectorstyle.ts';
@@ -214,8 +215,7 @@ export class VectorTiles {
       opacity?: number;
       minZoom?: number;
       maxZoom?: number;
-      before?: Parameters<GeoMap['addRaster']>[0]['before'];
-    } = {},
+    } & Placement = {},
   ): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
@@ -398,8 +398,8 @@ export class VectorTiles {
     layer.whenRemoved.push(run);
   }
 
-  /** Stops its workers' work and removes its raster and label layers from the map (those still there) */
-  destroy(): void {
+  /** Removes its layers from the map (those still there) and stops its workers' work */
+  remove(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.cleanup.forEach((off) => {

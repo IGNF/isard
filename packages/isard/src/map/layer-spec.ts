@@ -19,12 +19,12 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'fills' } & FillOptions<P>)
   | ({ type: 'symbols' } & SymbolOptions<P>)
   | ({ type: 'extrusions' } & ExtrusionOptions<P>)
-  | ({ type: 'raster' } & RasterOptions & { before?: Layer })
-  | ({ type: 'ground' } & GroundOptions & { before?: Layer })
+  | ({ type: 'raster' } & RasterOptions)
+  | ({ type: 'ground' } & GroundOptions)
   | ({ type: 'network' } & NetworkOptions)
   | ({ type: 'tiles3d' } & Tiles3dOptions)
-  | ({ type: 'pointcloud' } & PointCloudOptions & { before?: Layer })
-  | ({ type: 'models' } & ModelOptions & { before?: Layer })
+  | ({ type: 'pointcloud' } & PointCloudOptions)
+  | ({ type: 'models' } & ModelOptions)
   | ({ type: 'trees' } & TreeOptions<P>)
   | ({ type: 'flow' } & FlowOptions);
 

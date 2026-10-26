@@ -5,15 +5,14 @@
  */
 
 import { withHeaders } from '../engine/requests.ts';
-import type { LonLat } from '../types.ts';
+import type { LonLat, Placement } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
-import type { Layer } from './layers.ts';
 import type { ModelLayer, ModelOptions } from './models.ts';
 
 /** The options of `GeoMap.addPhoto` */
-export interface PhotoOptions {
+export interface PhotoOptions extends Placement {
   /** The image (JPEG or PNG); or its bytes (`data`) */
   url?: string;
   data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
@@ -31,7 +30,6 @@ export interface PhotoOptions {
   height?: number;
   /** Metres from its camera to the photo drawn (15 by default) */
   distance?: number;
-  before?: Layer;
 }
 
 /** A photo's surface: positions (glTF: x left, y up, z ahead, metres from its foot), image coordinates, triangles */
@@ -185,7 +183,7 @@ const imageOf = async ({ url, data }: PhotoOptions): Promise<Uint8Array> => {
 
 /** The photo's layer (`addModels`: the map's), its image read */
 export const addPhoto = async (
-  addModels: (options: ModelOptions & { before?: Layer }) => ModelLayer,
+  addModels: (options: ModelOptions) => ModelLayer,
   options: PhotoOptions,
 ): Promise<ModelLayer> => {
   const data = photoModel(await imageOf(options), options);

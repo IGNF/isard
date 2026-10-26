@@ -54,7 +54,7 @@ const VectorTilesComponent = forwardRef<VectorTilesHandle | undefined, Omit<Vect
       latest.current?.(made);
 
       return () => {
-        made.destroy();
+        made.remove();
         setTiles(undefined);
       };
     }, [binding, stable]);

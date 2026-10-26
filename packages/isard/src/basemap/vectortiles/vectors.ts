@@ -4,8 +4,8 @@
  */
 
 import type { Icons } from '../../layers/icons.ts';
-import type { Layer } from '../../layers/layers.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
+import type { Placement } from '../../types.ts';
 import type { RoofMode } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import type { BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
@@ -111,10 +111,9 @@ export const translation = (value: Json | undefined, zoom: number): [number, num
 };
 
 /** The options of `VectorTiles.vectors` */
-export interface VectorsOptions {
+export interface VectorsOptions extends Placement {
   layers?: (layer: StyleLayer) => boolean;
   streets?: (layer: StyleLayer) => boolean;
-  before?: Layer;
   /** The buildings' roofs: from their data (`roof:shape`, `roof:height`; flat without, the default), generated from
    * their outline where they have none (hipped, gabled or mansard by size and shape), or all flat */
   roofs?: RoofMode;
