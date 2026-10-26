@@ -12,6 +12,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   clicked. The Panoramax example walks a 360° photo's sequence from that photo.
 - The Panoramax 360° example (TypeScript and React): a walk in a survey car's 360° photos along the Louvre, each
   projected onto the city around.
+- The Bâtiments 3D example (TypeScript and React): the IGN's buildings of France in 3D (a beta, its server now
+  answering isard's documentation) over the 3D vector map in place of its raised buildings, picked with their BD TOPO
+  attributes, by day and by night.
 
 ## [1.7.0] - 2026-10-26
 

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bâtiments 3D · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 280px;
+      }
+      .note {
+        color: #666;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Bâtiments 3D</h1>
+      <p>The IGN's buildings of France in 3D, their roofs as they stand (BD TOPO and LiDAR HD), over the 3D vector map of
+        Paris: its streets, trees, street lamps and labels. Click a building for its BD TOPO attributes.</p>
+      <p><button id="night" type="button">Night</button></p>
+      <p class="note">Bâtiments 3D is a beta of the IGN, shown here to test implementations.</p>
+    </div>
+    <script type="module" src="../dist/batiments-3d/main.js"></script>
+  </body>
+</html>
