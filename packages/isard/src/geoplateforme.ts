@@ -181,7 +181,8 @@ export const BATIMENTS_3D_URL = 'https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.ne
 
 /**
  * The IGN's Bâtiments 3D as a 3D Tiles layer, ready for `map.addTiles3d`: their heights are altitudes (NGF-IGN69),
- * raised by the geoid onto the IGN relief; untextured, colored and shaded; picked with their BD TOPO attributes
+ * raised by the geoid onto the IGN relief (`terrain: { model: 'ign' }`: on a flat map, they stand some 40 metres over
+ * it); untextured, colored and shaded; picked with their BD TOPO attributes
  * (`cleabs`, `hauteur`, `nature`, `usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's
  * sites, isard's documentation); from another, through a proxy (`url`)
  */
