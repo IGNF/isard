@@ -48,6 +48,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 |---|---|
 | [3D Tiles](tiles3d/main.ts) | the Lille photomesh |
 | [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
+| [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
 | [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |

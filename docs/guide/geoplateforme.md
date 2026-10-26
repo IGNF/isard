@@ -25,8 +25,10 @@ The options given win over the preset's (`IGN_PRESETS` to spread or read them). 
 color })` gives the options of an extrusion layer, from the WFS: each building up to its ridge under a roof from its
 eaves to its ridge where the BD TOPO gives their altitudes (most of the towns; not Paris yet), else at its `hauteur`
 (its eaves) under a roof generated within (`bdtopoRoofs()`: the same for data of your own);
-`batiments3d(options)` those of the IGN's Bâtiments 3D (`geoid: true`: their heights are altitudes). Their server
-sends no CORS headers yet: a page of another origin loads them through a proxy (`batiments3d({ url })`).
+`batiments3d(options)` those of the IGN's Bâtiments 3D (`geoid: true`: their heights are altitudes). They are a beta:
+their server answers the pages of a few origins only (the IGN's sites, isard's documentation, see the example
+[Bâtiments 3D](../examples/batiments-3d)); a page of another origin loads them through a proxy
+(`batiments3d({ url })`).
 
 ## Basemaps
 

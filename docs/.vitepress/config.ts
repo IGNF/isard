@@ -59,6 +59,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['3D Tiles', 'tiles3d'],
       ['3D Tiles features', 'tiles3d-features'],
+      ['Bâtiments 3D', 'batiments-3d'],
       ['Point clouds', 'pointcloud'],
       ['glTF models', 'models'],
       ['3D panels', 'panels'],
