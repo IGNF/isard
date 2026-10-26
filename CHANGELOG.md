@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- 3D Tiles' facades: `addTiles3d({ facades: true })` or `tiles3dLayer.setFacades(true)` gives the walls of the
+  untextured meshes (the IGN's Bâtiments 3D) windows as the vector tiles' buildings have, glass by day and lit at night;
+  their faces lit as those buildings' are (the walls by the side they face, the roofs by their slope).
+
 ### Changed
 
 The API made one way of doing each thing (no aliases kept: each old call → its new one):

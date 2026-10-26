@@ -36,27 +36,113 @@ void main() {
   color = pick_color(id, u_layer);
 }";
 
-/// Textured or tinted, the untextured faces shaded by their slope to the light
+/// GLSL before the meshes' fragment shaders: a face's normal and light as the blocks' (`extrusions::FACADE`), a wall's
+/// windows. An untextured mesh tells nothing of its buildings (no foot, no top): its walls are its faces near vertical,
+/// their bays counted along the wall in the tile anchor's frame, their floors up from the ellipsoid
+pub(super) const FACE: &str = r"
+// The tile anchor's east, north and up (ECEF axes, unit)
+uniform vec3 u_east;
+uniform vec3 u_north;
+uniform vec3 u_up;
+// The anchor's height over the ellipsoid (metres) and a number of the tile's own (the windows' hash)
+uniform vec2 u_place;
+in vec3 v_position;
+
+float hash(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+// The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces)
+vec3 face_normal() {
+  vec3 n = normalize(cross(dFdx(v_position), dFdy(v_position)));
+  return vec3(dot(n, u_east), dot(n, u_north), dot(n, u_up));
+}
+
+// A face near vertical: a wall
+bool is_wall(vec3 n) {
+  return abs(n.z) < 0.35;
+}
+
+// The light on a face as on the blocks: a wall 0.72 to 0.92, the brightest facing the north-west; a roof 0.6 to 1
+float face_shade(vec3 n) {
+  vec2 light = vec2(-0.7071, 0.7071);
+  vec2 h = n.xy / max(length(n.xy), 1e-6);
+  if (is_wall(n)) return 0.72 + 0.2 * max(dot(h, light), 0.0);
+  return clamp(0.8 + 0.2 * abs(n.z) + 0.15 * dot(n.xy, light), 0.6, 1.0);
+}
+
+// How much of a window covers this point of a wall facing `n`, its edges smoothed over a pixel: bays of 3 m along the
+// wall, floors of 3.2 m; its bay and floor (`id`), its wall (`wall`: its plane, for the hash) and how near (`near`: 0
+// as the windows shrink to `fade.y` of a bay a pixel, from `fade.x`, where they would shimmer)
+float window_at(vec3 n, out vec2 id, out float wall, out float near, vec2 fade) {
+  vec3 p = vec3(dot(v_position, u_east), dot(v_position, u_north), dot(v_position, u_up));
+  vec2 h = n.xy / max(length(n.xy), 1e-6);
+  vec2 cell = vec2(dot(p.xy, vec2(-h.y, h.x)) / 3.0, (p.z + u_place.x) / 3.2);
+  id = floor(cell);
+  wall = floor(dot(p.xy, h) + 0.5) + u_place.y;
+  vec2 f = fract(cell);
+  float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
+  near = 1.0 - smoothstep(fade.x, fade.y, edge);
+  return smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
+    * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
+}
+";
+
+/// Textured or tinted; the untextured faces lit as the blocks are, their walls' windows by day when the layer has
+/// facades
 pub(super) const FRAGMENT: &str = r"uniform sampler2D u_texture;
 uniform float u_textured;
 uniform float u_opacity;
 // The layer's color (alpha 1 when it has one): it tints the textures and is the color of the untextured meshes
 uniform vec4 u_color;
-// Toward the light, ECEF axes (from the north-west and above, at the tile)
-uniform vec3 u_light;
+// The walls' windows drawn (`Tiles3dLayer::facades`)
+uniform bool u_facades;
 in vec2 v_uv;
-in vec3 v_position;
 out vec4 color;
 void main() {
   vec4 plain = u_color.a > 0.5 ? vec4(u_color.rgb, 1.0) : vec4(0.8, 0.8, 0.8, 1.0);
   vec4 c = u_textured > 0.5 ? texture(u_texture, v_uv) * vec4(u_color.a > 0.5 ? u_color.rgb : vec3(1.0), 1.0) : plain;
+  // Untextured (buildings without their photos): each face lit as the blocks are; a textured mesh has its light in its
+  // photos
   if (u_textured < 0.5) {
-    // Untextured (buildings without their photos): each face shaded by its slope to the light, from the screen
-    // derivatives of the position; a textured mesh has its light in its photos
-    vec3 n = normalize(cross(dFdx(v_position), dFdy(v_position)));
-    c.rgb *= 0.55 + 0.45 * abs(dot(n, u_light));
+    vec3 n = face_normal();
+    float shade = face_shade(n);
+    c.rgb *= shade;
+    if (u_facades && is_wall(n)) {
+      vec2 id;
+      float wall, near;
+      float window = window_at(n, id, wall, near, vec2(0.25, 0.5));
+      // Glass, some panes lighter (the sky in them) or darker (blinds); far away, the quarter of the wall the windows
+      // cover as an even tone
+      vec3 glass = mix(vec3(0.2, 0.25, 0.32), vec3(0.45, 0.52, 0.62), hash(vec3(id.yx + 3.0, wall)));
+      c.rgb = mix(c.rgb, glass * (0.55 + 0.45 * shade), 0.8 * mix(0.25, window, near));
+    }
   }
   color = vec4(c.rgb, c.a * u_opacity);
+}";
+
+/// The lit windows at night, added over the untextured meshes' walls once the night has darkened the frame: about one
+/// in three lit, the same ones from frame to frame, warm, some bluer (screens); far away, a faint even glow where they
+/// are (thousands of windows would add up into a glare)
+pub(super) const LIGHTS_FRAGMENT: &str = r"
+// How dark the night is (0 to 1)
+uniform float u_night;
+out vec4 color;
+void main() {
+  vec3 n = face_normal();
+  if (u_night <= 0.0 || !is_wall(n)) discard;
+  vec2 id;
+  float wall, near;
+  float window = window_at(n, id, wall, near, vec2(0.08, 0.25));
+  float lit = step(0.66, hash(vec3(id.x + 0.37 * wall, id.y, wall + 11.0)));
+  float a = window * lit * near * u_night;
+  float glow = 0.035 * (1.0 - near) * u_night;
+  if (a + glow <= 0.01) discard;
+  vec3 warm = vec3(1.0, 0.78, 0.45);
+  vec3 tint = mix(warm, vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, wall + 7.0))));
+  color = vec4((tint * a + warm * glow) * 0.85, 0.0);
 }";
 
 gl::uniform_struct! {
@@ -67,7 +153,23 @@ gl::uniform_struct! {
         textured: "u_textured",
         opacity: "u_opacity",
         color: "u_color",
-        light: "u_light",
+        facades: "u_facades",
+        east: "u_east",
+        north: "u_north",
+        up: "u_up",
+        place: "u_place",
+    }
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the lit windows' program
+    pub(super) struct LightUniforms {
+        matrix: "u_matrix",
+        night: "u_night",
+        east: "u_east",
+        north: "u_north",
+        up: "u_up",
+        place: "u_place",
     }
 }
 

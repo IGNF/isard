@@ -30,7 +30,9 @@ use fetch::{close, get_array, js_get};
 use geo::view::camera::View;
 use glow::HasContext;
 use gpu::{GpuMesh, delete_mesh};
-use shaders::{FRAGMENT, MeshUniforms, PICK_FRAGMENT, PICK_VERTEX, PickUniforms, VERTEX};
+use shaders::{
+    FACE, FRAGMENT, LIGHTS_FRAGMENT, LightUniforms, MeshUniforms, PICK_FRAGMENT, PICK_VERTEX, PickUniforms, VERTEX,
+};
 use state::{Loading, State, States};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -139,6 +141,11 @@ pub struct Tiles3dLayer {
     /// The picking pass and its uniforms
     pick_program: glow::Program,
     pick_uniforms: PickUniforms,
+    /// The lit windows at night and their uniforms
+    lights_program: glow::Program,
+    light_uniforms: LightUniforms,
+    /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
+    pub facades: bool,
     /// The tiles of the last picking pass: the first handle of each and its tile
     picked: RefCell<Vec<(u32, usize)>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
@@ -176,22 +183,25 @@ impl Tiles3dLayer {
         loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Result<Self, String> {
-        let program = gl::program(gl, &gl::vertex_shader(&[VERTEX]), &gl::fragment_shader(&[FRAGMENT]))?;
-        let uniforms = MeshUniforms::locate(gl, program);
-        let pick_program = match gl::program(
-            gl,
-            &gl::vertex_shader(&[PICK_VERTEX]),
-            &gl::fragment_shader(&[PICK_FRAGMENT]),
-        ) {
-            Ok(p) => p,
-            Err(e) => {
-                // SAFETY: the program just made, not used
-                unsafe { gl.delete_program(program) };
+        let made = [
+            (&[VERTEX][..], &[FACE, FRAGMENT][..]),
+            (&[PICK_VERTEX], &[PICK_FRAGMENT]),
+            (&[VERTEX], &[FACE, LIGHTS_FRAGMENT]),
+        ]
+        .iter()
+        .map(|(vertex, fragment)| gl::program(gl, &gl::vertex_shader(vertex), &gl::fragment_shader(fragment)))
+        .collect::<Vec<_>>();
+        let [Ok(program), Ok(pick_program), Ok(lights_program)] = made[..] else {
+            let error = made.iter().find_map(|m| m.as_ref().err().cloned()).unwrap_or_default();
 
-                return Err(e);
-            }
+            // SAFETY: the programs just made, not used
+            unsafe { made.iter().flatten().for_each(|&p| gl.delete_program(p)) };
+
+            return Err(error);
         };
+        let uniforms = MeshUniforms::locate(gl, program);
         let pick_uniforms = PickUniforms::locate(gl, pick_program);
+        let light_uniforms = LightUniforms::locate(gl, lights_program);
         let layer = Self {
             url,
             tree: Tree::default(),
@@ -205,6 +215,9 @@ impl Tiles3dLayer {
             uniforms,
             pick_program,
             pick_uniforms,
+            lights_program,
+            light_uniforms,
+            facades: false,
             picked: RefCell::default(),
             max_error,
             opacity: 1.0,
@@ -369,6 +382,12 @@ impl Layer for Tiles3dLayer {
         self.draw_pick_meshes(frame, layer);
     }
 
+    fn draw_lights(&self, frame: &Frame, night: f32) {
+        if self.facades && night > 0.0 {
+            self.draw_lit_windows(frame, night);
+        }
+    }
+
     fn draw_depth(&self, frame: &Frame) {
         // As the frame draws them: the finest tiles, and their stand-ins where they are missing (the depth targets
         // have a stencil to sort them out)
@@ -394,6 +413,7 @@ impl Layer for Tiles3dLayer {
         unsafe {
             gl.delete_program(self.program);
             gl.delete_program(self.pick_program);
+            gl.delete_program(self.lights_program);
         }
     }
 }

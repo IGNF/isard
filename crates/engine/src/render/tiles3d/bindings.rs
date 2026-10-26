@@ -66,6 +66,14 @@ impl Engine {
         }
     }
 
+    /// Whether the walls of a 3D Tiles layer's untextured meshes show their windows: glass by day, some lit at night
+    #[wasm_bindgen(js_name = setTiles3dFacades)]
+    pub fn set_tiles3d_facades(&mut self, id: u32, facades: bool) {
+        if let Some((layer, _)) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.facades = facades;
+        }
+    }
+
     /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer): `[properties, feature]`, its properties
     /// (undefined when its tile has none) and its index in its tile; undefined if the handle is not of the last picking
     /// pass
