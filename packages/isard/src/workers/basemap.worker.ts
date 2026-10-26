@@ -21,6 +21,7 @@ import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain
 import { type LabelCandidate, type RasterSource, type StyleLayer, vectorKind } from '../basemap/vectorstyle.ts';
 import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
 import { decodeGrids, type GridDescription, type StreetFlows } from '../grid-module.ts';
+import { furniture } from './basemap/furniture.ts';
 import { polygons, type RoofMode, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
 import { lamps } from './basemap/lamps.ts';
@@ -52,6 +53,17 @@ export type BasemapWork =
       y: number;
       spacing: number[];
       maxTrees: number;
+      priority?: Priority;
+    }
+  /** The street furniture of the tile (OpenMapTiles' points of interest of the street, benches along the pedestrian
+   * streets and the parks' paths), at most `maxObjects` */
+  | {
+      type: 'furniture';
+      key: string;
+      z: number;
+      x: number;
+      y: number;
+      maxObjects: number;
       priority?: Priority;
     }
   /** Street lamps along the lines of the renderer's layers, `spacing` metres apart along each street, at most
@@ -123,6 +135,7 @@ export type BasemapResponse =
   | { id: number; polygons: TilePolygons }
   | { id: number; trees: Float64Array }
   | { id: number; lamps: Float64Array }
+  | { id: number; furniture: Float64Array }
   | { id: number; vectors: TileVectors }
   | ({ id: number } & TileStyles)
   | { id: number; heights: Float32Array }
@@ -284,6 +297,11 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
       if (!out) post({ id: data.id, missing: true });
       else post({ id: data.id, trees: out }, [out.buffer]);
+    } else if (data.type === 'furniture') {
+      const out = await furniture(r, data.z, data.x, data.y, data.id, data.maxObjects, data.priority);
+
+      if (!out) post({ id: data.id, missing: true });
+      else post({ id: data.id, furniture: out }, [out.buffer]);
     } else if (data.type === 'lamps') {
       const out = await lamps(r, data.z, data.x, data.y, data.id, data.spacing, data.maxLamps, data.priority);
 

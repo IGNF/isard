@@ -135,7 +135,8 @@ const BUDGETS = {
   // 21.5  labels on the roofs of the buildings they stand in                                      +0.5
   // 22    landmarks: the buildings holding a theatre, a museum, a church…                        +0.1
   // 22.5  street lamps placed along the streets                                                  +0.3
-  'basemap.worker.js': 23,
+  // 23    street furniture from the points of interest, benches along the paths                  +0.7
+  'basemap.worker.js': 24,
 } as const;
 
 const root = join(import.meta.dir, '..');

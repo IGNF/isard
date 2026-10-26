@@ -1,12 +1,11 @@
 /** The street lamps of a tile: points along its streets, on one side then the other, the same each time the tile is cut */
 
-import { TREE_NUMBERS } from '../../basemap/trees.ts';
 import { context, filter } from '../../basemap/vectorstyle.ts';
 import { latitude } from '../../util/geo.ts';
 import type { Priority } from '../basemap.worker.ts';
 import { lineAnchors } from './labels.ts';
 import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
-import { treeHash } from './trees.ts';
+import { thinned, treeHash } from './trees.ts';
 
 /** Metres from a street's middle to its lamps, by OpenMapTiles' class of road (none along the others: motorways,
  * paths, railways) */
@@ -79,15 +78,5 @@ export const lamps = async (
     });
   });
 
-  // Too many: one in so many kept, the same ones each time
-  const count = found.length / TREE_NUMBERS;
-  const keep = count > maxLamps ? maxLamps / count : 1;
-  const out: number[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    if (keep >= 1 || (found[i * TREE_NUMBERS + 4] ?? 0) < keep)
-      out.push(...found.slice(i * TREE_NUMBERS, (i + 1) * TREE_NUMBERS));
-  }
-
-  return Float64Array.from(out);
+  return thinned(found, maxLamps);
 };

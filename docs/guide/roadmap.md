@@ -37,14 +37,15 @@ trees of a source that has them (`trees()`, `addTrees`, see
 [Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view. The sun casts their shadows
 (`setSun`, see [Sun and shadows](./basemaps#sun-and-shadows)), its light golden as it sinks and the shadows blue
 and softer far away; after it sets, the night tints the scene and lights the
-windows and the streets.
+windows and the streets. Street lamps line the streets, lit at night (`lamps()`), and the street furniture stands where
+the points of interest say (`furniture()`: bus shelters, waste baskets, post boxes, drinking fountains, bicycle racks,
+benches along the pedestrian streets and the parks' paths).
 
 **Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
 geometry from the tiles:
 
 - more kinds of trees (palms, poplars, shrubs);
-- landmarks as models of their own (today recognized and floodlit at night), more street furniture (benches,
-  bins, bus shelters);
+- landmarks as models of their own (today recognized and floodlit at night);
 
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.

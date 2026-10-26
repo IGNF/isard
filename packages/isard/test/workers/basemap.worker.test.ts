@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { TileFeature } from '../../src/basemap/mvt.ts';
 import { TREE_NUMBERS } from '../../src/basemap/trees.ts';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
+import { FURNITURE } from '../../src/workers/basemap/furniture.ts';
 import {
   clipLine,
   clipRing,
@@ -1259,5 +1260,104 @@ describe('lamps', () => {
     const few = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 20 });
 
     expect('lamps' in few ? few.lamps.length / TREE_NUMBERS : 0).toBeLessThan(40);
+  });
+});
+
+describe('street furniture', () => {
+  /** A layer of features of tile `name`: their type (1 point, 2 line), their tags, their points */
+  const layer = (
+    name: string,
+    features: { type: 1 | 2; tags: Record<string, string>; points: [number, number][] }[],
+  ) => {
+    const keys = [...new Set(features.flatMap((f) => Object.keys(f.tags)))];
+    const values = [...new Set(features.flatMap((f) => Object.values(f.tags)))];
+    const encoded = features.flatMap(({ type, tags, points }) => {
+      const [[x0, y0] = [0, 0], ...rest] = points;
+      const moves = rest.flatMap(([x, y], i) => {
+        const [px, py] = i === 0 ? [x0, y0] : (rest[i - 1] ?? [0, 0]);
+
+        return [...varint(zigzag(x - px)), ...varint(zigzag(y - py))];
+      });
+      const geometry = [
+        ...command(1, 1),
+        ...varint(zigzag(x0)),
+        ...varint(zigzag(y0)),
+        ...(rest.length > 0 ? [...command(2, rest.length), ...moves] : []),
+      ];
+      const pairs = Object.entries(tags).flatMap(([k, v]) => [keys.indexOf(k), values.indexOf(v)]);
+
+      return bytes(2, [...bytes(2, pairs), ...uint(3, type), ...bytes(4, geometry)]);
+    });
+
+    return bytes(3, [
+      ...string(1, name),
+      ...keys.flatMap((k) => string(3, k)),
+      ...values.flatMap((v) => bytes(4, string(1, v))),
+      ...encoded,
+      ...uint(5, 4096),
+    ]);
+  };
+
+  test('the points of interest of the street facing it, benches along a pedestrian street; none from a café', async () => {
+    tiles.set(
+      'https://t/14/8302/5600.pbf',
+      Uint8Array.from([
+        ...layer('transportation', [
+          {
+            type: 2,
+            tags: { class: 'minor' },
+            points: [
+              [100, 2048],
+              [4000, 2048],
+            ],
+          },
+          {
+            type: 2,
+            tags: { class: 'path', subclass: 'pedestrian' },
+            points: [
+              [100, 1000],
+              [4000, 1000],
+            ],
+          },
+          // A footway through no park: no bench
+          {
+            type: 2,
+            tags: { class: 'path', subclass: 'footway' },
+            points: [
+              [100, 3000],
+              [4000, 3000],
+            ],
+          },
+        ]),
+        ...layer('poi', [
+          // North of the street, south of it, and a café
+          { type: 1, tags: { class: 'bus', subclass: 'bus_stop' }, points: [[2000, 2000]] },
+          { type: 1, tags: { class: 'waste_basket', subclass: 'waste_basket' }, points: [[1000, 2100]] },
+          { type: 1, tags: { class: 'cafe', subclass: 'cafe' }, points: [[3000, 2000]] },
+        ]),
+      ]),
+    );
+
+    const key = await renderer([{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
+    const answer = await ask({ type: 'furniture', key, z: 14, x: 8302, y: 5600, maxObjects: 100000 });
+    const found = 'furniture' in answer ? answer.furniture : new Float64Array();
+    const of = (kind: string) =>
+      Array.from({ length: found.length / TREE_NUMBERS }, (_, i) => found.subarray(i * 6, i * 6 + 6)).filter(
+        (t) => t[5] === FURNITURE.indexOf(kind as (typeof FURNITURE)[number]),
+      );
+    const [shelter] = of('shelter');
+    const [bin] = of('bin');
+    const benches = of('bench');
+
+    // The shelter faces the street south of it, the basket the street north of it
+    expect(shelter?.[3]).toBeCloseTo(180);
+    expect(bin?.[3]).toBeCloseTo(0);
+    expect(of('shelter').length + of('bin').length).toBe(2);
+    // About 1.5 km of pedestrian street, a bench every 24 metres, every other one on its other side
+    expect(benches.length).toBeGreaterThan(50);
+    expect(benches.length).toBeLessThan(75);
+    expect(Math.sign((benches[0]?.[1] ?? 0) - (benches[1]?.[1] ?? 0))).toBe(
+      -Math.sign((benches[1]?.[1] ?? 0) - (benches[2]?.[1] ?? 0)),
+    );
   });
 });

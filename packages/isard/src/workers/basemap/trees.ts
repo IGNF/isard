@@ -6,6 +6,21 @@ import { latitude } from '../../util/geo.ts';
 import type { Priority } from '../basemap.worker.ts';
 import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
 
+/** Things as the trees' numbers (`TREE_NUMBERS`), past `max` thinned evenly by their rank: one in so many kept, the
+ * same ones each time */
+export const thinned = (found: readonly number[], max: number): Float64Array => {
+  const count = found.length / TREE_NUMBERS;
+  const keep = count > max ? max / count : 1;
+  const out: number[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    if (keep >= 1 || (found[i * TREE_NUMBERS + 4] ?? 0) < keep)
+      out.push(...found.slice(i * TREE_NUMBERS, (i + 1) * TREE_NUMBERS));
+  }
+
+  return Float64Array.from(out);
+};
+
 /** A number in [0, 1) from four integers, the same for the same ones: where a tree stands in its cell, its size */
 export const treeHash = (a: number, b: number, c: number, d: number): number => {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b ^ 0xc2b2ae35, 0x27d4eb2f);

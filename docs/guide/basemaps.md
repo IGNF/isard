@@ -193,6 +193,19 @@ tiles.lamps(); // Paris's dark green cast iron, lit at night
 tiles.lamps({ spacing: 20, light: '#fff3e0' });
 ```
 
+### Street furniture
+
+`tiles.furniture()` furnishes the streets from OpenMapTiles' points of interest (zoom 16.5 on): a bus shelter at each
+bus stop, waste baskets, post boxes, drinking fountains (Wallace's), bicycle racks, each where its point stands and
+facing the nearest street; and benches, which the tiles do not hold, along the pedestrian streets and the paths through
+the parks, gardens and lawns, facing them. The workers place them (OpenMapTiles' `poi`, `transportation` and
+`landcover` layers), one instanced draw a kind, all of them near the ground under the camera and fewer away from it, at
+most `maxInstances` drawn (12000). The layer returned holds the other kinds' (`companions`): removing it removes them.
+
+```ts
+tiles.furniture(); // Paris's: dark green cast iron, La Poste's yellow, glass shelters
+```
+
 ## Relief
 
 ```ts
