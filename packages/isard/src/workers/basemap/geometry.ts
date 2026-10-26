@@ -103,17 +103,24 @@ export const landmarksOf = (layers: Map<string, { features: TileFeature[] }> | u
     .filter((f) => f.type === 1 && LANDMARKS.has(String(f.properties.class)))
     .flatMap((f) => f.geometry.flat());
 
+/** The bounding box of a ring (x, y interleaved): west, north, east, south */
+const boxOf = (ring: readonly number[]): [number, number, number, number] => {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+
+  for (let i = 0; i + 1 < ring.length; i += 2) {
+    [x0, y0] = [Math.min(x0, ring[i] ?? 0), Math.min(y0, ring[i + 1] ?? 0)];
+    [x1, y1] = [Math.max(x1, ring[i] ?? 0), Math.max(y1, ring[i + 1] ?? 0)];
+  }
+
+  return [x0, y0, x1, y1];
+};
+
 /** Whether a building's rings (tile units) hold one of the landmarks' points */
 export const holdsLandmark = (rings: readonly (readonly number[])[], points: readonly number[]): boolean => {
   if (points.length === 0) return false;
 
-  const outer = rings[0] ?? [];
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  const [x0, y0, x1, y1] = boxOf(rings[0] ?? []);
 
-  for (let i = 0; i + 1 < outer.length; i += 2) {
-    [x0, y0] = [Math.min(x0, outer[i] ?? 0), Math.min(y0, outer[i + 1] ?? 0)];
-    [x1, y1] = [Math.max(x1, outer[i] ?? 0), Math.max(y1, outer[i + 1] ?? 0)];
-  }
   for (let i = 0; i + 1 < points.length; i += 2) {
     const [px, py] = [points[i] ?? 0, points[i + 1] ?? 0];
 
@@ -121,6 +128,45 @@ export const holdsLandmark = (rings: readonly (readonly number[])[], points: rea
   }
 
   return false;
+};
+
+/** The mean of a ring's corners (its last point left out when it is the first again) */
+const middleOf = (ring: readonly number[]): [number, number] => {
+  const closed = ring.length > 2 && ring[0] === ring[ring.length - 2] && ring[1] === ring[ring.length - 1];
+  const n = Math.max(1, ring.length / 2 - (closed ? 1 : 0));
+  let [x, y] = [0, 0];
+
+  for (let i = 0; i < n; i += 1) [x, y] = [x + (ring[i * 2] ?? 0), y + (ring[i * 2 + 1] ?? 0)];
+
+  return [x / n, y / n];
+};
+
+/**
+ * The buildings of a layer that are landmarks: those holding a landmark's point (`holdsLandmark`), and the parts of
+ * those (a building whose middle is inside one of them, or that holds one's middle: the stage tower, the dome). Their
+ * walls along each other drawn alike, not one floodlit fighting a dark one as the view moves; a neighbour against a
+ * landmark's wall, its middle outside, is none
+ */
+export const landmarkBuildings = (features: readonly TileFeature[], points: readonly number[]): Set<TileFeature> => {
+  const polygons = features.filter((f) => f.type === 3);
+  const holding = polygons.filter((f) => holdsLandmark(f.geometry, points));
+  const found = new Set(holding);
+
+  holding.forEach((l) => {
+    const [lx0, ly0, lx1, ly1] = boxOf(l.geometry[0] ?? []);
+    const lm = middleOf(l.geometry[0] ?? []);
+
+    polygons.forEach((f) => {
+      if (found.has(f)) return;
+
+      const [x0, y0, x1, y1] = boxOf(f.geometry[0] ?? []);
+
+      if (x1 < lx0 || x0 > lx1 || y1 < ly0 || y0 > ly1) return;
+      if (inRings(l.geometry, ...middleOf(f.geometry[0] ?? [])) || inRings(f.geometry, ...lm)) found.add(f);
+    });
+  });
+
+  return found;
 };
 
 /** The features a kind of sublayer draws, by their type (1 point, 2 line, 3 polygon): lines from lines and polygons'
@@ -332,6 +378,16 @@ export const vectors = async (
 
   const n = 2 ** z;
   const landmarks = landmarksOf(layers);
+  /** The landmarks' buildings by source layer, found once for the style layers drawing it */
+  const landmarkSets = new Map<readonly TileFeature[], Set<TileFeature>>();
+  const landmarksIn = (features: readonly TileFeature[]) => {
+    const found =
+      landmarkSets.get(features) ?? (landmarks.length > 0 ? landmarkBuildings(features, landmarks) : new Set());
+
+    landmarkSets.set(features, found);
+
+    return found;
+  };
   const zooms = styleZooms(z, Math.max(deepest, r.maxzoom));
   // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
   const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
@@ -525,8 +581,8 @@ export const vectors = async (
       const f = styled(s, layer, ctx, feature.properties, shown);
       const o = outlined ? styled(s, layer, ctx, feature.properties, shown, true) : -1;
 
-      // A building holding a landmark (in the source tile's units, as the points)
-      if (kind === 'extrusion' && holdsLandmark(feature.geometry, landmarks))
+      // A landmark's building or one of its parts (in the source tile's units, as the points)
+      if (kind === 'extrusion' && landmarksIn(data.features).has(feature))
         styles[f * STYLE_FLOATS + LANDMARK_FLOAT] = 1;
 
       if (stylesOnly) return;
