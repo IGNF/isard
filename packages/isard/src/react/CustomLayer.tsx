@@ -2,7 +2,7 @@
 
 import { type ReactNode, useContext, useEffect, useRef } from 'react';
 import type { CustomLayerInterface, Layer as LayerHandle } from '../layers/layers.ts';
-import { MapContext } from './context.ts';
+import { MapContext, useRank } from './context.ts';
 
 export interface CustomLayerProps {
   /** Your WebGL code: `onAdd`, `render`, `onRemove` (see `map.addCustomLayer`); another object makes it anew */
@@ -16,6 +16,7 @@ export const CustomLayer = ({ layer, order = 0 }: CustomLayerProps): ReactNode =
   const binding = useContext(MapContext);
   const initialOrder = useRef(order);
   const handle = useRef<LayerHandle>(undefined);
+  const rank = useRank();
 
   // Added once the map is there, in the declared order; removed when unmounted, made anew when the layer object changes
   useEffect(() => {
@@ -24,18 +25,18 @@ export const CustomLayer = ({ layer, order = 0 }: CustomLayerProps): ReactNode =
     const custom = binding.map.addCustomLayer(layer);
 
     handle.current = custom;
-    binding.order.place(custom, initialOrder.current);
+    binding.order.place(custom, initialOrder.current, { rank });
 
     return () => {
       handle.current = undefined;
       binding.order.remove(custom);
       if (binding.map.hasLayer(custom)) custom.remove();
     };
-  }, [binding, layer]);
+  }, [binding, layer, rank]);
 
   // A new `order`: moved to its new place among the layers of the components
   useEffect(() => {
-    if (binding && handle.current) binding.order.place(handle.current, order, handle.current);
+    if (binding && handle.current) binding.order.place(handle.current, order, { old: handle.current });
   }, [binding, order]);
 
   return null;

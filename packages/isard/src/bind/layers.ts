@@ -174,14 +174,23 @@ export const rebuildBoundLayer = (map: GeoMap, old: Layer, { values, ...spec }: 
 
 /**
  * The layers of a binding in their declared order: `order` (default 0) from the bottom up, layers of the same order by
- * the time they came. A layer added or made anew is moved under the first layer above it
+ * their `rank` (where they were declared: a component's taken when it first renders, before its layer may wait for
+ * something, its tiles or its data), else by the time they came. A layer added or made anew is moved under the first
+ * layer above it
  */
 export class LayerOrder {
   private readonly entries: { layer: Layer; order: number; seq: number }[] = [];
   private seq = 0;
 
-  /** Places a new layer, or a layer made anew in place of `old` */
-  place(layer: Layer, order: number, old?: Layer): void {
+  /** The next rank: a component's place among the others, taken as React renders them in their declared order */
+  rank(): number {
+    this.seq += 1;
+
+    return this.seq;
+  }
+
+  /** Places a new layer (at its `rank`, else after every other), or a layer made anew in place of `old` */
+  place(layer: Layer, order: number, { old, rank }: { old?: Layer | undefined; rank?: number | undefined } = {}): void {
     const index = old ? this.entries.findIndex((e) => e.layer === old) : -1;
     const entry = index >= 0 ? this.entries[index] : undefined;
 
@@ -189,7 +198,7 @@ export class LayerOrder {
       entry.layer = layer;
       entry.order = order;
     } else {
-      this.entries.push({ layer, order, seq: this.seq++ });
+      this.entries.push({ layer, order, seq: rank ?? this.rank() });
     }
     this.entries.sort((a, b) => a.order - b.order || a.seq - b.seq);
 

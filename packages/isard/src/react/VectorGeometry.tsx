@@ -14,7 +14,7 @@ import {
 import type { Style, StyleLayer } from '../basemap/vectorstyle.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
 import type { RoofMode } from '../util/roofs.ts';
-import { MapContext, SwipeContext, VectorTilesContext } from './context.ts';
+import { MapContext, SwipeContext, useRank, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';
 
 export interface GeometryProps {
@@ -68,6 +68,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
   /** The paint properties sent to the current layer */
   const sent = useRef<Paint>(undefined);
   const [layer, setLayer] = useState<VectorLayer>();
+  const rank = useRank();
 
   latest.current = { order, onLayer };
   useImperativeHandle(ref, () => layer, [layer]);
@@ -83,7 +84,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
       ...(roofs && { roofs }),
     });
 
-    binding.order.place(created, latest.current.order);
+    binding.order.place(created, latest.current.order, { rank });
     swipe?.set(created);
     sent.current = undefined;
     setLayer(created);
@@ -96,7 +97,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
       if (binding.map.hasLayer(created)) created.remove();
       setLayer(undefined);
     };
-  }, [binding, swipe, tiles, layers, streets, roofs]);
+  }, [binding, swipe, tiles, layers, streets, roofs, rank]);
 
   // The paint properties changed since the last ones sent (all of them to a layer made anew), those of a function
   // once the style is loaded; a later render or layer drops the wait
@@ -151,7 +152,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
 
   // A new `order`: moved to its new place among the layers of the components
   useEffect(() => {
-    if (binding && layer) binding.order.place(layer, order, layer);
+    if (binding && layer) binding.order.place(layer, order, { old: layer });
   }, [binding, layer, order]);
 
   return null;

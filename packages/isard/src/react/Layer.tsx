@@ -32,7 +32,7 @@ import type {
 import type { PointCloudLayer } from '../layers/pointclouds.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { LayerSpec } from '../map.ts';
-import { MapContext, SwipeContext } from './context.ts';
+import { MapContext, SwipeContext, useRank } from './context.ts';
 
 /** The handle of a layer by its type */
 export interface LayerHandles<P = Record<string, unknown>> {
@@ -57,7 +57,7 @@ export type LayerProps<P = Record<string, unknown>, T extends LayerType = LayerT
   BoundLayerSpec<P>,
   { type: T }
 > & {
-  /** Its place among the layers of the components: from the bottom up, the same order by mounting (default 0) */
+  /** Its place among the layers of the components: from the bottom up, the same order as declared (default 0) */
   order?: number;
   /** The layer, once created and each time it is made anew */
   onLayer?: (layer: LayerHandles<P>[T]) => void;
@@ -78,6 +78,7 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
   const mounted = useRef<Mounted>(undefined);
   const latest = useRef({ spec, order, onLayer });
   const [layer, setLayer] = useState<LayerHandle>();
+  const rank = useRank();
 
   latest.current = { spec, order, onLayer };
   useImperativeHandle(ref, () => layer, [layer]);
@@ -89,7 +90,7 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
     const { spec, order, onLayer } = latest.current;
     const created = addBoundLayer(binding.map, spec);
 
-    binding.order.place(created, order);
+    binding.order.place(created, order, { rank });
     mounted.current = { layer: created, spec, order };
     swipe?.set(created);
     setLayer(created);
@@ -104,7 +105,7 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
       swipe?.unset(current.layer);
       if (binding.map.hasLayer(current.layer)) current.layer.remove();
     };
-  }, [binding, swipe]);
+  }, [binding, swipe, rank]);
 
   // Each render: what changed sent, or the layer made anew in its place
   useEffect(() => {
@@ -119,7 +120,7 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
       const old = current.layer;
       const fresh = rebuildBoundLayer(binding.map, old, spec);
 
-      binding.order.place(fresh, order, old);
+      binding.order.place(fresh, order, { old });
       swipe?.unset(old);
       swipe?.set(fresh);
       current.layer = fresh;
@@ -133,7 +134,7 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
     if (change) applyLayerChange(current.layer, spec, change);
     if (current.order !== order) {
       current.order = order;
-      binding.order.place(current.layer, order, current.layer);
+      binding.order.place(current.layer, order, { old: current.layer });
     }
   });
 
