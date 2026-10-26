@@ -77,6 +77,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Zooming in a 3D vector map jerked as tiles came in: their meshes were all uploaded as they arrived, several in one
+  frame (copying their buffers to the GPU, tens of milliseconds each), and the frames after waited on the GPU.
+  `vectors()` now uploads them over several frames, 4 ms a frame (a tile out of view still drawn until its
+  replacements are uploaded): zooming in and out of the 3D vector examples, 0 to 3 frames over 25 ms instead of 5 to 27.
 - `vectors()` over the relief with no raster layer under it (`basemap: 'none'`): its fills showed nowhere, the shadow
   volumes they are drawn with finding no ground in the depth buffer. The relief's ground is now drawn (its depth
   alone) when no raster layer draws it first, over the tiles a raster layer would draw (#42).

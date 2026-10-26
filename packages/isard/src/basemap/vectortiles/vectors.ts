@@ -229,7 +229,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
           (signal) => ask({ key, maxzoom }, t, false, nearPriority(index, 'high', 'auto'), signal),
           async (r) => {
             if (!('vectors' in r)) return;
-            vector.setTile(k, { ...r.vectors, styles: placed(r.vectors.styles, r.vectors.patterns) });
+            await vector.setTile(k, { ...r.vectors, styles: placed(r.vectors.styles, r.vectors.patterns) });
             // Cut under a style changed since: its styles asked for again
             if (style !== state.style) await restyleTile(await state.renderer, k);
           },

@@ -46,6 +46,10 @@ export interface VectorSublayer {
 /** The properties of a picked feature, with the style layer that drew it */
 export type VectorFeature = Feature<Record<string, unknown>> & { layer: string; sourceLayer: string | undefined };
 
+/** The main thread's time a frame gives to uploading tiles (ms): tiles arriving together are uploaded over several
+ * frames, not all in the one (copying a tile's buffers to the GPU takes milliseconds) */
+const UPLOAD_MS = 4;
+
 interface Tile {
   /** Its number in the engine: tiles are numbered for picking in this order */
   key: number;
@@ -55,6 +59,9 @@ interface Tile {
 
 export class VectorLayer extends Layer {
   private readonly tiles = new Map<string, Tile>();
+  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile` */
+  private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void }>();
+  private flushing = false;
   private sublayers: VectorSublayer[] = [];
   private nextKey = 0;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
@@ -96,18 +103,60 @@ export class VectorLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** @internal Adds or replaces a tile, cut by the workers (and made ready for the GPU there, with its mesh) */
-  setTile(tile: string, vectors: TileVectors): void {
+  /** @internal Adds or replaces a tile, cut by the workers (and made ready for the GPU there, with its mesh): uploaded
+   * on a coming frame, within its share of the frame (`UPLOAD_MS`); resolves once it is (or once dropped meanwhile) */
+  setTile(tile: string, vectors: TileVectors): Promise<void> {
+    return new Promise((uploaded) => {
+      // A newer cut of a tile still waiting takes its place
+      this.queue.get(tile)?.uploaded();
+      this.queue.set(tile, { vectors, uploaded });
+      this.flushSoon();
+    });
+  }
+
+  /** Uploads the waiting tiles on the next frame */
+  private flushSoon(): void {
+    if (this.flushing) return;
+    this.flushing = true;
+    requestAnimationFrame(() => {
+      this.flushing = false;
+      this.flush();
+    });
+  }
+
+  /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least), the rest on the next frames */
+  private flush(): void {
+    const start = performance.now();
+
+    for (const [tile, { vectors, uploaded }] of this.queue) {
+      this.queue.delete(tile);
+      this.upload(tile, vectors);
+      uploaded();
+      if (performance.now() - start > UPLOAD_MS) break;
+    }
+    if (this.queue.size > 0) this.flushSoon();
+    this.map.requestRender();
+  }
+
+  private upload(tile: string, vectors: TileVectors): void {
     const key = this.tiles.get(tile)?.key ?? this.nextKey++;
     const { properties, sublayer } = vectors;
 
     this.tiles.set(tile, { key, vectors: { properties, sublayer } });
     this.sendTile(this.map.engine, this.id, key, vectors);
-    this.map.requestRender();
   }
 
   /** @internal New styles of a tile's features, as the workers evaluated them (the same features) */
   setTileStyles(tile: string, styles: Float32Array): void {
+    const waiting = this.queue.get(tile);
+
+    // Not uploaded yet: uploaded with them
+    if (waiting) {
+      if (styles.length === waiting.vectors.properties.length * FLOATS) waiting.vectors.styles = styles;
+
+      return;
+    }
+
     const t = this.tiles.get(tile);
 
     if (!t || styles.length !== t.vectors.properties.length * FLOATS) return;
@@ -117,6 +166,9 @@ export class VectorLayer extends Layer {
 
   /** @internal */
   removeTile(tile: string): void {
+    this.queue.get(tile)?.uploaded();
+    this.queue.delete(tile);
+
     const t = this.tiles.get(tile);
 
     if (!t) return;
@@ -257,6 +309,10 @@ export class VectorLayer extends Layer {
     // An engine made anew (after a context loss, or the one with 3D Tiles): its tiles cut again by the workers, once
     // the layer has its id there. Keeping their geometry here would double the memory they take
     this.tiles.clear();
+    this.queue.forEach(({ uploaded }) => {
+      uploaded();
+    });
+    this.queue.clear();
     queueMicrotask(() => this.recut?.());
 
     return id;
