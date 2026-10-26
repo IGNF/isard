@@ -365,10 +365,9 @@ impl SymbolLayer {
             .collect();
         self.targets = vec![[false; 2]; n];
         self.fade_uploaded = false;
-        // SAFETY: uploads into objects owned by this layer
+        self.labels_table.upload(gl, bytes(&table), rows * WIDTH);
+        // SAFETY: an upload into a buffer owned by this layer
         unsafe {
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.labels_table.texture));
-            gl::upload_table(gl, bytes(&table), rows * WIDTH, glow::RGBA, glow::FLOAT, 16);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quads));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&data), glow::STATIC_DRAW);
         }
@@ -529,27 +528,15 @@ impl Layer for SymbolLayer {
             (self.redraw)();
         }
         if !self.fade_uploaded {
-            // SAFETY: binding the opacity texture owned by this layer, for the upload inside its storage
-            unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.fade_table.texture)) };
-            gl::upload_table(gl, bytes(&self.fade), self.fade.len(), glow::RGBA, glow::FLOAT, 16);
+            self.fade_table.upload(gl, bytes(&self.fade), self.fade.len());
             self.fade_uploaded = true;
         }
         if !self.uploaded {
             // The states changed: one upload
-            // SAFETY: binding the state texture owned by this layer, for the upload inside its storage
-            unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.visible_table.texture)) };
-            gl::upload_table(gl, bytes(&self.visible), self.labels.len(), glow::RGBA, glow::FLOAT, 16);
+            self.visible_table.upload(gl, bytes(&self.visible), self.labels.len());
             if !self.glyph_state.is_empty() {
-                // SAFETY: binding the glyph texture owned by this layer, for the upload inside its storage
-                unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.glyphs_table.texture)) };
-                gl::upload_table(
-                    gl,
-                    bytes(&self.glyph_state),
-                    self.glyph_state.len() / 4,
-                    glow::RGBA,
-                    glow::FLOAT,
-                    16,
-                );
+                self.glyphs_table
+                    .upload(gl, bytes(&self.glyph_state), self.glyph_state.len() / 4);
             }
             self.uploaded = true;
         }

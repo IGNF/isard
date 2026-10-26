@@ -605,9 +605,7 @@ impl ExtrusionLayer {
             texture
         };
 
-        // SAFETY: binding the anchors texture owned by this batch, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
-        gl::upload_table(gl, bytes(&padded), n, glow::RGBA, glow::FLOAT, 16);
+        gl::upload_into(gl, texture, glow::RGBA32F, bytes(&padded), n);
 
         Ok(())
     }

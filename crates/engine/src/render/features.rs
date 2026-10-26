@@ -404,9 +404,7 @@ impl Features {
 
         let packed = self.layout.pack(&style[..n]);
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.style)) };
-        gl::upload_table(gl, gl::bytes(&packed), packed.len() / 4, glow::RGBA, glow::FLOAT, 16);
+        gl::upload_into(gl, self.style, glow::RGBA32F, gl::bytes(&packed), packed.len() / 4);
     }
 
     /// One value per feature; from `NO_VALUE` up (or NaN), the feature keeps its own color
@@ -417,18 +415,14 @@ impl Features {
             .map(|&v| if v.is_nan() { NO_VALUE } else { v.min(NO_VALUE) })
             .collect();
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.values)) };
-        gl::upload_table(gl, gl::bytes(&clean), n, glow::RED, glow::FLOAT, 4);
+        gl::upload_into(gl, self.values, glow::R32F, gl::bytes(&clean), n);
     }
 
     /// One byte per feature: 0 hides it
     pub fn set_mask(&self, gl: &glow::Context, mask: &[u8]) {
         let n = mask.len().min(self.count);
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.mask)) };
-        gl::upload_table(gl, &mask[..n], n, glow::RED, glow::UNSIGNED_BYTE, 1);
+        gl::upload_into(gl, self.mask, glow::R8, &mask[..n], n);
     }
 
     /// Colors of the values from `min` to `max`: 256 RGBA texels; None: features keep their own colors
@@ -556,7 +550,7 @@ impl Features {
 pub fn index_texture(gl: &glow::Context, entries: &[f32]) -> Result<glow::Texture, String> {
     let texture = gl::table_texture(gl, glow::RG32F, entries.len() / 2)?;
 
-    gl::upload_table(gl, gl::bytes(entries), entries.len() / 2, glow::RG, glow::FLOAT, 8);
+    gl::upload_into(gl, texture, glow::RG32F, gl::bytes(entries), entries.len() / 2);
 
     Ok(texture)
 }

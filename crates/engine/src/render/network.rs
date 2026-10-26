@@ -233,7 +233,7 @@ impl NetworkLayer {
         let values = objects.adopt_texture(gl::table_texture(gl, glow::R32F, nodes)?);
         let edge_texture = objects.adopt_texture(gl::table_texture(gl, glow::RG32UI, edge_count)?);
 
-        gl::upload_table(gl, as_bytes(edges), edge_count, glow::RG_INTEGER, glow::UNSIGNED_INT, 8);
+        gl::upload_into(gl, edge_texture, glow::RG32UI, as_bytes(edges), edge_count);
 
         let cost_texture = objects.adopt_texture(gl::table_texture(gl, glow::RG32F, edge_count)?);
         let scales = objects.adopt_texture(gl::table_texture(gl, glow::R32F, edge_count)?);
@@ -280,9 +280,7 @@ impl NetworkLayer {
     pub fn set_values(&mut self, gl: &glow::Context, values: &[f32]) {
         let n = values.len().min(self.nodes);
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.values)) };
-        gl::upload_table(gl, as_bytes(&values[..n]), n, glow::RED, glow::FLOAT, 4);
+        gl::upload_into(gl, self.values, glow::R32F, as_bytes(&values[..n]), n);
     }
 
     /// Per edge, the cost of travelling it from A to B then from B to A (Infinity: closed that way); None: values
@@ -299,9 +297,7 @@ impl NetworkLayer {
             .map(|&c| if c.is_nan() { CLOSED } else { c.min(CLOSED) })
             .collect();
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.costs)) };
-        gl::upload_table(gl, as_bytes(&clamped), clamped.len() / 2, glow::RG, glow::FLOAT, 8);
+        gl::upload_into(gl, self.costs, glow::RG32F, as_bytes(&clamped), clamped.len() / 2);
     }
 
     /// Width factor of each edge (1 for all without)
@@ -313,9 +309,7 @@ impl NetworkLayer {
 
             all[..n].copy_from_slice(&s[..n]);
         }
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.scales)) };
-        gl::upload_table(gl, as_bytes(&all), self.edge_count, glow::RED, glow::FLOAT, 4);
+        gl::upload_into(gl, self.scales, glow::R32F, as_bytes(&all), self.edge_count);
     }
 
     /// Colors of the values from 0 to the maximum: `RAMP_TEXELS` RGBA texels; None: the default ramp, green to red

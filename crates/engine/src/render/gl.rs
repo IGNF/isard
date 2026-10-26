@@ -12,7 +12,7 @@ pub(crate) use objects::uniform_struct;
 pub use objects::{DepthTarget, Objects, program, sampler_units, uniforms};
 pub use shader::{FULL_SCREEN_VERTEX, PROJECT, Projection, fragment_shader, vertex_shader};
 pub use state::{DepthState, begin_lights, end_lights, lights_on_drawn, lights_over, reset_after_page, reset_state};
-pub use table::{Table, table_rows, table_texture, upload_table};
+pub use table::{Table, table_rows, table_texture, upload_into};
 #[cfg(feature = "tiles3d")]
 pub use upload::image_bitmap_2d;
 pub use upload::{area, bytes, context, mat4, region_fits, upload_bitmap_layer};
