@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { TREE_NUMBERS } from '../../src/basemap/trees.ts';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
-import { clipLine, clipRing, filterZooms } from '../../src/workers/basemap/geometry.ts';
+import { clipLine, clipRing, filterZooms, holdsLandmark, landmarksOf } from '../../src/workers/basemap/geometry.ts';
 import { lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
@@ -1144,5 +1144,29 @@ describe("the map's other layers", () => {
     const answer = await ask({ type: 'heights', url: 'https://dem/2/1/1.png', encoding: 'terrarium' });
 
     expect('error' in answer && answer.error).toContain('500');
+  });
+});
+
+describe('landmarks', () => {
+  test('the points of interest of a monument, and the buildings holding one', () => {
+    const point = (x: number, y: number, cls: string) => ({
+      type: 1 as const,
+      properties: { class: cls },
+      geometry: [[x, y]],
+    });
+    const points = landmarksOf(
+      new Map([
+        ['poi', { features: [point(150, 150, 'theatre'), point(900, 900, 'cafe'), point(600, 600, 'museum')] }],
+      ]),
+    );
+    const square = (x0: number, y0: number, x1: number, y1: number) => [x0, y0, x1, y0, x1, y1, x0, y1];
+
+    // A café is no landmark
+    expect(points).toEqual([150, 150, 600, 600]);
+    expect(holdsLandmark([square(100, 100, 200, 200)], points)).toBe(true);
+    expect(holdsLandmark([square(300, 300, 400, 400)], points)).toBe(false);
+    // In a courtyard: not held
+    expect(holdsLandmark([square(500, 500, 700, 700), square(550, 550, 650, 650)], points)).toBe(false);
+    expect(holdsLandmark([square(0, 0, 50, 50)], [])).toBe(false);
   });
 });

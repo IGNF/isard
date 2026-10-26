@@ -241,8 +241,10 @@ around hide the sky (the streets and courtyards under the roofs, the foot of the
 the tint:
 the windows of the buildings, floor by floor (the same ones from frame to frame; those of `vectors()` and of
 `extrusions()`), and the streets of `vectors()`, glowing (the line layers whose id names a road, not its casing, a
-railway, a path or a tunnel; `streets` chooses them for another style). The labels stay over all of it, their dark
-texts on light halos turned light on dark ones.
+railway, a path or a tunnel; `streets` chooses them for another style). The landmarks of `vectors()` (a building
+holding a theatre, a museum, a church, a castle, a monument or a town hall among the tiles' points of interest) have no
+office windows: at night they are floodlit, a warm light from the foot of their walls fading up them. The labels stay
+over all of it, their dark texts on light halos turned light on dark ones.
 
 ```ts
 map.setSun({ date: new Date('2026-06-21T21:30:00Z') }); // 23:30 in Paris: the night

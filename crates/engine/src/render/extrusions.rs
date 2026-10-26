@@ -56,6 +56,9 @@ out float v_roof;
 flat out vec2 v_place;
 flat out vec2 v_heights;
 out float v_along;
+// 1 for a landmark (a vector tile's building holding a theatre, a museum, a church…: its style's zoom range's third
+// number): no office windows, floodlit at night
+flat out float v_landmark;
 
 #ifdef PATTERNS
 // The vector tiles' blocks: a feature's pattern (`fill-extrusion-pattern`) from the icon atlas, its place there in its
@@ -93,7 +96,9 @@ void main() {
   // Through the ramp by its value, else its color (following the zoom for the vector tiles' blocks)
   v_color = ramp_color(u_ramp_range.z > 0.5 ? style_texel(f, 0u) : feature_color(f, 0u), value);
   v_color.a *= layer_opacity();
+  v_landmark = 0.0;
 #ifdef PATTERNS
+  v_landmark = style_texel(f, 5u).z;
   v_pattern_ratio = u_atlas_size.x > 0.0 ? style_texel(f, 5u).w : 0.0;
   v_pattern = style_texel(f, STYLE_TEXELS - 1u);
   if (v_pattern_ratio > 0.0) v_color = vec4(1.0, 1.0, 1.0, style_texel(f, 0u).a * layer_opacity());
@@ -133,6 +138,7 @@ flat in vec2 v_place;
 flat in vec2 v_heights;
 in float v_level;
 in float v_along;
+flat in float v_landmark;
 
 float hash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -164,11 +170,21 @@ pub(crate) const WINDOWS: &str = r"
 // How dark the night is (0 to 1)
 uniform float u_night;
 in float v_roof;
+in float v_shade;
 out vec4 color;
 
 void main() {
+  if (u_night <= 0.0) discard;
+  // A landmark floodlit: warm light from the foot of its walls fading up them, each face as lit as it faces the
+  // lights (its shade), its roof in their glow
+  if (v_landmark > 0.5) {
+    float up = clamp(v_level, 0.0, 1.0);
+    float light = v_roof > 0.5 ? 0.2 : mix(1.5, 0.35, sqrt(up)) * (0.55 + (v_shade - 0.72) * 2.5);
+    color = vec4(vec3(1.0, 0.74, 0.4) * light * u_night, 0.0);
+    return;
+  }
   // The roofs and the gables have none
-  if (v_roof > 0.5 || v_level > 0.999 || u_night <= 0.0) discard;
+  if (v_roof > 0.5 || v_level > 0.999) discard;
   vec2 id;
   float metres, near;
   // Faded out far away, where thousands of windows would add up into a glare
@@ -215,7 +231,8 @@ void main() {
   // Darker towards the foot of the walls (the roofs, at level 1 all over, are not)
   float gradient = mix(0.82, 1.0, clamp(v_level, 0.0, 1.0));
   vec3 rgb = c.rgb * v_shade * gradient;
-  if (u_facades && v_roof < 0.5 && v_level < 0.999) {
+  // A landmark's walls have no office windows
+  if (u_facades && v_landmark < 0.5 && v_roof < 0.5 && v_level < 0.999) {
     vec2 id;
     float metres, near;
     float window = window_at(id, metres, near);

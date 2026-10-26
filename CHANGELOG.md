@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Landmarks: in `vectors()`, a building holding a theatre, a museum, a place of worship, a castle, a monument, an
+  attraction or a town hall (OpenMapTiles' points of interest in its tile) has no office windows, and is floodlit at
+  night (a warm light from the foot of its walls fading up them, each face as lit as it faces the lights): the Opéra
+  Garnier no longer reads as offices in Paris by night. About 0.1 KB gzipped more for the basemap worker.
 - The trees simplified far away instead of thinned: `trees()` draws every tree in full near the camera and, farther,
   a simplified model (a few faces: some 30 triangles instead of 100), thinned four times more gently, up to three times
   as many as the full ones (`treeModel` and `coniferModel` take `far`); the forest stays dense to the horizon.
