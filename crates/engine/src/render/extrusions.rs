@@ -325,15 +325,32 @@ fn upload_blocks(
 pub(crate) fn upload_block_bytes(
     gl: &glow::Context,
     vao: glow::VertexArray,
-    (vertices, indices): (glow::Buffer, glow::Buffer),
+    buffers: (glow::Buffer, glow::Buffer),
     vertex_bytes: &[u8],
+    triangles: &[u32],
+) {
+    upload_block_parts(gl, vao, buffers, (vertex_bytes, vertex_bytes.len()), triangles);
+}
+
+/// As `upload_block_bytes`, the vertex buffer made `size` bytes long and only its first bytes (`first`) uploaded: the
+/// rest by `gl.buffer_sub_data` later (a large tile's blocks over several frames)
+pub(crate) fn upload_block_parts(
+    gl: &glow::Context,
+    vao: glow::VertexArray,
+    (vertices, indices): (glow::Buffer, glow::Buffer),
+    (first, size): (&[u8], usize),
     triangles: &[u32],
 ) {
     // SAFETY: state setup and uploads of objects owned by the caller on the live context
     unsafe {
         gl.bind_vertex_array(Some(vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(vertices));
-        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertex_bytes, glow::STATIC_DRAW);
+        if first.len() == size {
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, first, glow::STATIC_DRAW);
+        } else {
+            gl.buffer_data_size(glow::ARRAY_BUFFER, size as i32, glow::STATIC_DRAW);
+            gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, first);
+        }
 
         let stride = size_of::<shapes::Block>() as i32;
 

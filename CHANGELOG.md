@@ -19,7 +19,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   where it was taken, facing its way (a glTF of the photo made by the page: flat on a frame across its field of view, a
   360° one on a band round its camera, each pixel where the camera saw it); from its place (`setFirstPerson`) it lies
   over the buildings it shows. The Panoramax example (TypeScript and React): a dot clicked, its photo in 3D, the photos
-  before and after it, the eye in its place with the photo left of the cursor and the 3D map right of it.
+  before and after it, the eye in its place with the photo left of a line dragged and the 3D map right of it.
 - `labels({ occluded: true })`: the labels hidden by buildings another `vectorTiles()` raises (a `<VectorGeometry>` of
   the same style, as in the React examples).
 - Street lamps: `tiles.lamps()` places them along the style's streets (30 m apart, every other one on the other side,
@@ -100,6 +100,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Zooming a pitched 3D city with Panoramax over it jerked: a far tile's buildings (10 MB and more) went to the GPU in
+  one upload, tens of milliseconds, and Panoramax's sequences (a point every few metres, most segments under a pixel,
+  each drawn as wide as the line) loaded the GPU until it stalled the page. A large tile's blocks now go a part at a
+  time over several frames (2 MB a part, the tile drawn once they all are there, the one it replaces until then), and
+  the lines are simplified in the workers to a quarter of a pixel at the tile's zoom (no change on screen). Zooming
+  the Panoramax example: 4 frames over 25 ms a zoom instead of 12, the long tasks' time divided by 2.5; the other 3D
+  vector maps as before (vector-3d: no frame over 25 ms). The Panoramax example's line between the photo and the 3D
+  map is dragged (it followed the cursor).
 - Lines and circles (of `vectors()`, `addLines`, `addCircles`) drawn after buildings, trees or models are hidden
   behind them on a flat map too, as Mapbox GL's buildings hide its lines and circles (in relief they already were by
   the hills); a second style over a 3D city (Panoramax's) no longer shows through its buildings.

@@ -38,8 +38,10 @@ pub(super) struct Tile {
     pub(super) block_vao: glow::VertexArray,
     pub(super) block_vertices: glow::Buffer,
     pub(super) block_indices: glow::Buffer,
-    /// Per sublayer: its blocks' triangles
+    /// Per sublayer: its blocks' triangles (none while its blocks are still uploading: `pending`)
     pub(super) block_ranges: Vec<(u32, u32)>,
+    /// The blocks of a large tile still to upload, over several frames (`VectorLayer::upload`)
+    pub(super) pending: Option<PendingBlocks>,
     /// Its points (`circles::Point`), drawn as the circle sublayers' circles; per sublayer, its points (first, end)
     pub(super) circle_vao: glow::VertexArray,
     pub(super) circle_buffer: glow::Buffer,
@@ -53,6 +55,13 @@ pub(super) struct Tile {
     pub(super) heights: (f64, f64),
     /// In view in the last frame: its fills, its lines, its blocks
     pub(super) shown: (bool, bool, bool),
+}
+
+/// A tile's blocks partly uploaded: their bytes, how many are uploaded, and the ranges drawn once they all are
+pub(super) struct PendingBlocks {
+    pub(super) bytes: Vec<u8>,
+    pub(super) done: usize,
+    pub(super) ranges: Vec<(u32, u32)>,
 }
 
 impl Tile {

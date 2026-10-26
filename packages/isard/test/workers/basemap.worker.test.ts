@@ -10,6 +10,7 @@ import {
   holdsLandmark,
   landmarkBuildings,
   landmarksOf,
+  simplifyLine,
 } from '../../src/workers/basemap/geometry.ts';
 import { lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
@@ -1188,6 +1189,18 @@ describe('landmarks', () => {
     ];
 
     expect(landmarkBuildings([hall, tower, wing, neighbour], [110, 110])).toEqual(new Set([hall, tower, wing]));
+  });
+});
+
+describe('lines simplified', () => {
+  test('the points within a quarter pixel of the line through their neighbours dropped, the corners kept', () => {
+    // A photo every unit along a street, then a turn: its ends and its corner kept
+    const street = [0, 0, 1, 0, 2, 0.5, 3, 0, 4, 0, 4, 1, 4, 2, 4, 3];
+
+    expect(simplifyLine(street, 2)).toEqual([0, 0, 4, 0, 4, 3]);
+    // A bend wider than the tolerance stays
+    expect(simplifyLine([0, 0, 5, 5, 10, 0], 2)).toEqual([0, 0, 5, 5, 10, 0]);
+    expect(simplifyLine([0, 0, 10, 0], 2)).toEqual([0, 0, 10, 0]);
   });
 });
 

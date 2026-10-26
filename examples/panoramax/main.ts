@@ -3,7 +3,7 @@
  * photos drawn from Panoramax's own style (`vectorTiles({ style: panoramaxStyle() })`) over the city of OpenFreeMap's
  * Liberty style; a photo clicked read from its STAC API (`panoramaxPicture`) and standing where it was taken, facing
  * its way (`map.addPhoto`). From there, the eye in its place (`setFirstPerson`), the photo left of the cursor and the
- * 3D map right of it (`setSwipe`); the photos before and after it in its sequence a click away.
+ * 3D map right of it (`setSwipe`, the line dragged); the photos before and after it in its sequence a click away.
  */
 import {
   GeoMap,
@@ -53,8 +53,9 @@ const shown: { picture?: PanoramaxPicture; layer?: ModelLayer; there: boolean; a
   there: false,
   asked: 0,
 };
-/** Where the photo ends and the 3D map begins, from there: the cursor's x (CSS pixels from the map's left) */
+/** Where the photo ends and the 3D map begins, from there: the line's x (CSS pixels from the map's left), dragged */
 const curtain = { x: map.getContainer().clientWidth / 2 };
+const line = element('line');
 
 /** The point `metres` ahead of where a photo was taken, the way it looks */
 const ahead = ({ lonLat: [lon, lat], heading }: PanoramaxPicture, metres: number): [number, number] => {
@@ -120,12 +121,14 @@ const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
 
     map.setFirstPerson({ lonLat: picture.lonLat, height: 2, bearing: picture.heading, fov });
     map.setSwipe({ position: curtain.x, layers: [layer] });
+    line.style.left = `${curtain.x}px`;
   } else {
     map.setFirstPerson(undefined);
     map.setSwipe(undefined);
     // Above and behind it, looking its way: the photo before the street it shows
     map.setCamera({ center: ahead(picture, 25), zoom: 18.6, pitch: 70, bearing: picture.heading });
   }
+  line.hidden = !there;
   describe(picture);
 };
 
@@ -137,10 +140,25 @@ map.on('click', ({ point }) => {
 
   if (typeof id === 'string') show(id, shown.there).catch(console.error);
 });
-// From there: the photo left of the cursor, the 3D map right of it
-map.getContainer().addEventListener('pointermove', (e) => {
-  curtain.x = e.clientX - map.getContainer().getBoundingClientRect().left;
-  if (shown.there && shown.layer) map.setSwipe({ position: curtain.x, layers: [shown.layer] });
+// From there: the photo left of the line, the 3D map right of it; the line dragged
+line.addEventListener('pointerdown', (e) => {
+  line.setPointerCapture(e.pointerId);
+
+  const move = (m: PointerEvent) => {
+    const width = map.getContainer().clientWidth;
+
+    curtain.x = Math.max(0, Math.min(width, m.clientX - map.getContainer().getBoundingClientRect().left));
+    line.style.left = `${curtain.x}px`;
+    if (shown.layer) map.setSwipe({ position: curtain.x, layers: [shown.layer] });
+  };
+  const up = () => {
+    line.removeEventListener('pointermove', move);
+    line.removeEventListener('pointerup', up);
+  };
+
+  line.addEventListener('pointermove', move);
+  line.addEventListener('pointerup', up);
+  e.preventDefault();
 });
 
 await show(FIRST, false);

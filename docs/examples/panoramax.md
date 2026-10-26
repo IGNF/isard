@@ -3,8 +3,8 @@
 The open street-level photos of the IGN and OpenStreetMap France ([Panoramax](https://panoramax.fr)) over Paris in 3D:
 their sequences in orange and a dot at each photo, drawn from Panoramax's own style over OpenFreeMap's city. A dot
 clicked reads its photo from Panoramax's API and stands it where it was taken, facing its way; **Before** and
-**After** walk along its sequence. **From there** puts the eye in its place, looking through it: the photo left of
-the cursor, the 3D map right of it. See [Panoramax](../guide/streetview#panoramax).
+**After** walk along its sequence. **From there** puts the eye in its place, looking through it: the photo left of a line you drag, the 3D map right of
+it. See [Panoramax](../guide/streetview#panoramax).
 
 <LiveExample slug="panoramax" react height="560px" />
 
