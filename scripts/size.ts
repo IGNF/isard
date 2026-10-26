@@ -42,8 +42,8 @@ const BUDGETS = {
   // 300  sun's light colored by its altitude, shadows softer far away                             +0.5
   // 301  roofs over concave outlines (cut into convex parts)                                      +2.7
   // 304  labels hidden by the buildings (the solid scene's depth on demand)                       +1.1
-  // 305  buildings' facades, labels hidden without wavering                                      +0.8
-  'isard_core_bg.wasm': 307,
+  // 305  buildings' facades, labels hidden without wavering                                      +0.6
+  'isard_core_bg.wasm': 306,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -69,8 +69,8 @@ const BUDGETS = {
   // 475  sun's light colored by its altitude, shadows softer far away                             +0.5
   // 476  roofs over concave outlines                                                              +2.7
   // 479  labels hidden by the buildings                                                           +1.1
-  // 480  buildings' facades, labels hidden without wavering                                      +0.8
-  'isard_bg.wasm': 482,
+  // 480  buildings' facades, labels hidden without wavering                                      +0.6
+  'isard_bg.wasm': 481,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
