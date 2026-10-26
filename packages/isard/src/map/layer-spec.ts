@@ -6,6 +6,7 @@ import type { FlowOptions } from '../layers/flow.ts';
 import type { GroundOptions, Layer, ModelOptions } from '../layers/layers.ts';
 import type { PointCloudOptions } from '../layers/pointclouds.ts';
 import type { SymbolOptions } from '../layers/symbols.ts';
+import type { TreeOptions } from '../layers/trees.ts';
 import type { GeoMap } from '../map.ts';
 import type { NetworkOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
 
@@ -22,6 +23,7 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'tiles3d' } & Tiles3dOptions)
   | ({ type: 'pointcloud' } & PointCloudOptions & { before?: Layer })
   | ({ type: 'models' } & ModelOptions & { before?: Layer })
+  | ({ type: 'trees' } & TreeOptions<P>)
   | ({ type: 'flow' } & FlowOptions);
 
 /** Adds the layer a description gives with the `add…` method of its type; an unknown type throws */
@@ -49,6 +51,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addPointCloud(spec);
     case 'models':
       return map.addModels(spec);
+    case 'trees':
+      return map.addTrees<P>(spec);
     case 'flow':
       return map.addFlow(spec);
     default: {

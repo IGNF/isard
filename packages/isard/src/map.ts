@@ -869,10 +869,11 @@ export class GeoMap {
   /** @internal A layer made anew from its description, in the place of `old` in the drawing order (old removed) */
   rebuildLayer<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>): Layer {
     const index = this.layers.indexOf(old);
-    const above = index >= 0 ? this.layers[index + 1] : undefined;
+    // The first layer above that goes not with it: its companions are removed with it
+    const above = index >= 0 ? this.layers.slice(index + 1).find((l) => !old.companions.includes(l)) : undefined;
     const layer = this.add(spec);
 
-    if (!('before' in spec && spec.before) && index >= 0) this.moveLayer(layer, above);
+    if (!('before' in spec && spec.before) && index >= 0) layer.moveBefore(above);
     old.remove();
 
     return layer;

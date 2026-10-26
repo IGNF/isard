@@ -77,7 +77,8 @@ useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 [Basemaps and relief](../guide/basemaps)), among the layers of the components (`order`). Another `style` or `layers`
 function makes it anew, so keep them at the module's level or in a memo; `paint` is compared by value and only what
 changed is sent (`setPaintProperty`, the tiles not cut again), by style layer id or as a function of each style layer
-drawn; `visible` shows or hides it. The ref gives its `VectorLayer`, for `map.pickFeature`:
+drawn; `roofs` makes it anew too, `facades` shows the walls' windows without cutting the tiles again; `visible`
+shows or hides it. The ref gives its `VectorLayer`, for `map.pickFeature`:
 
 ```tsx
 const WATER = (l: StyleLayer) => l['source-layer'] === 'water' || l['source-layer'] === 'waterway';
