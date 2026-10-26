@@ -1,11 +1,10 @@
 /**
  * Rising water in React: the Seine rising through Paris over the IGN's terrain model, a ground layer
  * (`<Layer type="ground">`) whose level is a state the slider and the buttons set (only its uniform sent again), the
- * BD TOPO buildings standing in the water (`extrusions` of PLAN IGN's vector tiles, in a small component once the map
- * is there). The flooded area and the depth under the cursor come from the same grid (`shared/flood.ts`).
+ * BD TOPO buildings standing in the water (`<Extrusions>` of PLAN IGN's vector tiles). The flooded area and the depth under the cursor come from the same grid (`shared/flood.ts`).
  */
 import { PLAN_STYLES } from 'isard';
-import { IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
+import { Extrusions, IsardMap, Layer, useMapEvent, VectorTiles } from 'isard/react';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -20,24 +19,8 @@ import {
 } from '../../shared/flood.ts';
 import { element } from '../../shared/page.ts';
 
-/** PLAN IGN's buildings, raised, once the map is there; their tiles freed when unmounted */
-const Buildings = () => {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-
-    const plan = map.vectorTiles({ style: PLAN_STYLES.grey });
-
-    plan.extrusions<{ hauteur?: number }>({ height: (p) => p.hauteur ?? 8, color: '#e4e1d8' });
-
-    return () => {
-      plan.destroy();
-    };
-  }, [map]);
-
-  return null;
-};
+/** PLAN IGN's buildings at their height (BD TOPO's `hauteur`), 8 metres without */
+const buildingHeight = (p: { hauteur?: number }) => p.hauteur ?? 8;
 
 /** The water at `level` (metres above sea level), and the depth under the cursor told to `onDepth` */
 const Water = ({ terrain, level, onDepth }: { terrain: Terrain; level: number; onDepth: (text: string) => void }) => {
@@ -76,7 +59,9 @@ const App = () => {
         basemap="ign-plan-grey-vector"
         terrain={{ model: 'ign' }}
       >
-        <Buildings />
+        <VectorTiles style={PLAN_STYLES.grey}>
+          <Extrusions height={buildingHeight} color="#e4e1d8" />
+        </VectorTiles>
         {terrain && <Water terrain={terrain} level={level} onDepth={setDepth} />}
       </IsardMap>
       <div className="panel">

@@ -1,34 +1,14 @@
 /**
- * Paris by night in React: the 3D vector map of OpenFreeMap's Liberty style (`<VectorGeometry>`, the trees and the
- * labels in a small component) once the sun has set (`sun` with a date of the night): lit windows, glowing streets. A
+ * Paris by night in React: the 3D vector map of OpenFreeMap's Liberty style (`<VectorTiles>`: its geometry, trees,
+ * street lamps, furniture and labels) once the sun has set (`sun` with a date of the night): lit windows, glowing streets. A
  * clock (the examples' own, `shared/Clock.tsx`) goes through the day.
  */
 import { OPENFREEMAP_STYLES } from 'isard';
-import { IsardMap, useMap, VectorGeometry } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { Furniture, Geometry, IsardMap, Labels, Lamps, Trees, VectorTiles } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Clock } from '../../shared/Clock.tsx';
 import { element } from '../../shared/page.ts';
-
-/** The trees of the style's parks and woods, and its labels, once the map is there; freed when unmounted */
-const TreesAndLabels = () => {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-
-    const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
-
-    tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
-    tiles.labels();
-
-    return () => {
-      tiles.destroy();
-    };
-  }, [map]);
-
-  return null;
-};
 
 const App = () => {
   // 23:30 by default
@@ -39,8 +19,13 @@ const App = () => {
   return (
     <>
       <IsardMap id="map" center={[2.3322, 48.8705]} zoom={16.4} pitch={70} bearing={-20} basemap="none" sun={sun}>
-        <VectorGeometry style={OPENFREEMAP_STYLES.liberty} />
-        <TreesAndLabels />
+        <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+          <Geometry />
+          <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
+          <Lamps />
+          <Furniture />
+          <Labels />
+        </VectorTiles>
       </IsardMap>
       <div className="panel">
         <h1>Paris by night</h1>

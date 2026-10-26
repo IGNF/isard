@@ -316,7 +316,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
 
   // While the camera moves, the tiles follow it (as the labels do: a long drag or flight does not leave the view of
   // its start drawn)
-  context.followView(update, requests, update);
+  context.followView(vector, update, requests, update);
 
   return vector;
 };

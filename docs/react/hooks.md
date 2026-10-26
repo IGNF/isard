@@ -10,3 +10,17 @@ function Coordinates() {
   return <output>{lonLat?.map((v) => v.toFixed(5)).join(', ')}</output>;
 }
 ```
+
+Under a `<VectorTiles>`, `useVectorTiles()` gives its tiles (undefined until the map is there), for a part of your own
+drawn from them; remove its layer on the way out, the tiles staying:
+
+```tsx
+function StreetWind() {
+  const tiles = useVectorTiles();
+  useEffect(() => {
+    const flow = tiles?.streetWind();
+    return () => flow?.remove();
+  }, [tiles]);
+  return null;
+}
+```

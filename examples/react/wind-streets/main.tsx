@@ -1,11 +1,11 @@
 /**
  * Wind in the streets in React: the wind through the streets of Paris around the Louvre, as particles at street level
- * between the buildings of OpenFreeMap's Liberty style (`vectorTiles().streetWind`, in a small component once the map
- * is there), the wind far away NOAA's GFS model's at the map's center (`windAt` over its GRIB2 file) at the clock's
+ * between the buildings of OpenFreeMap's Liberty style (`streetWind` on the tiles of the `<VectorTiles>` around:
+ * `useVectorTiles`), the wind far away NOAA's GFS model's at the map's center (`windAt` over its GRIB2 file) at the clock's
  * hour, a state the streets' wind follows (`setWind`).
  */
 import { type FlowLayer, OPENFREEMAP_STYLES, type TimedField, windAt, windFields } from 'isard';
-import { IsardMap, useMap, VectorGeometry } from 'isard/react';
+import { Geometry, IsardMap, Labels, useMap, useVectorTiles, VectorTiles } from 'isard/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Clock } from '../../shared/Clock.tsx';
@@ -16,19 +16,17 @@ const RUN = Date.UTC(2026, 9, 22);
 const HOUR = 3_600_000;
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
-/** The streets' wind and the labels, once the map is there; the model's wind at the center at `hour` */
+/** The streets' wind, once the tiles around are there; the model's wind at the center at `hour` */
 const Streets = ({ hour, onWind }: { hour: number; onWind: (text: string) => void }) => {
   const map = useMap();
+  const tiles = useVectorTiles();
   const streets = useRef<FlowLayer & { setWind(wind: [number, number]): void }>(undefined);
   const [fields, setFields] = useState<TimedField[]>();
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || !tiles) return;
 
-    const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
-
-    tiles.labels();
-    streets.current = tiles.streetWind({
+    const flow = tiles.streetWind({
       colors: [
         [0, '#1d4e89'],
         [2, '#2a9d8f'],
@@ -40,12 +38,14 @@ const Streets = ({ hour, onWind }: { hour: number; onWind: (text: string) => voi
       density: 90,
       speed: 120,
     });
+
+    streets.current = flow;
     map.readGrids('../../wind/gfs-wind-10m.grib2').then((grids) => setFields(windFields(grids)));
 
     return () => {
-      tiles.destroy();
+      if (map.hasLayer(flow)) flow.remove();
     };
-  }, [map]);
+  }, [map, tiles]);
   // The model's wind at the center at the hour, for the streets and in words
   useEffect(() => {
     if (!map || !fields) return;
@@ -68,8 +68,11 @@ const App = () => {
   return (
     <>
       <IsardMap id="map" center={[2.3376, 48.8606]} zoom={16.4} pitch={55} bearing={30} basemap="none">
-        <VectorGeometry style={OPENFREEMAP_STYLES.liberty} />
-        <Streets hour={hour} onWind={setWind} />
+        <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+          <Geometry />
+          <Labels />
+          <Streets hour={hour} onWind={setWind} />
+        </VectorTiles>
       </IsardMap>
       <div className="panel">
         <h1>Wind in the streets</h1>

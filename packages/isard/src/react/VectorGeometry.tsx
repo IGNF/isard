@@ -1,5 +1,5 @@
-/** `<VectorGeometry>`: the fills and lines of a MapLibre style drawn as geometry (`vectorTiles().vectors()`), among the
- * layers of the components */
+/** `<Geometry>`: the fills, lines and buildings of the vector tiles around drawn as geometry (`VectorTiles.vectors`),
+ * among the layers of the components; `<VectorGeometry>`, the same with tiles of its own */
 
 import {
   forwardRef,
@@ -14,11 +14,10 @@ import {
 import type { Style, StyleLayer } from '../basemap/vectorstyle.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
 import type { RoofMode } from '../util/roofs.ts';
-import { MapContext, SwipeContext } from './context.ts';
+import { MapContext, SwipeContext, VectorTilesContext } from './context.ts';
+import { VectorTiles } from './VectorTiles.tsx';
 
-export interface VectorGeometryProps {
-  /** A style URL or object (default OpenFreeMap's Positron); another one makes the layer anew */
-  style?: string | Style;
+export interface GeometryProps {
   /** The style layers drawn (default all its fills and lines); another function makes the layer anew, so keep it in a
    * memo or at the module's level */
   layers?: (layer: StyleLayer) => boolean;
@@ -42,6 +41,11 @@ export interface VectorGeometryProps {
   ref?: Ref<VectorLayer | undefined>;
 }
 
+export interface VectorGeometryProps extends GeometryProps {
+  /** A style URL or object (default OpenFreeMap's Positron); another one makes the layer anew */
+  style?: string | Style;
+}
+
 /** Paint properties by style layer id */
 type Paint = Record<string, Record<string, unknown>>;
 
@@ -53,110 +57,127 @@ const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: stri
       .map(([name, value]): [string, string, unknown] => [layer, name, value]),
   );
 
-const VectorGeometryComponent = forwardRef<VectorLayer | undefined, Omit<VectorGeometryProps, 'ref'>>(
-  function VectorGeometry(
-    { style, layers, streets, roofs, facades = false, paint, visible = true, order = 0, onLayer },
-    ref,
-  ) {
-    const binding = useContext(MapContext);
-    const swipe = useContext(SwipeContext);
-    const latest = useRef({ order, onLayer });
-    /** The paint properties sent to the current layer */
-    const sent = useRef<Paint>(undefined);
-    const [layer, setLayer] = useState<VectorLayer>();
+const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps, 'ref'>>(function Geometry(
+  { layers, streets, roofs, facades = false, paint, visible = true, order = 0, onLayer },
+  ref,
+) {
+  const binding = useContext(MapContext);
+  const tiles = useContext(VectorTilesContext);
+  const swipe = useContext(SwipeContext);
+  const latest = useRef({ order, onLayer });
+  /** The paint properties sent to the current layer */
+  const sent = useRef<Paint>(undefined);
+  const [layer, setLayer] = useState<VectorLayer>();
 
-    latest.current = { order, onLayer };
-    useImperativeHandle(ref, () => layer, [layer]);
+  latest.current = { order, onLayer };
+  useImperativeHandle(ref, () => layer, [layer]);
 
-    // The tiles and their geometry layer created once the map is there, in the declared order; made anew when the
-    // style, the layers kept, the streets or the roofs change; the tiles (and their layer) destroyed when unmounted
-    useEffect(() => {
-      if (!binding) return;
+  // The geometry layer created once the tiles are there, in the declared order; made anew when the layers kept, the
+  // streets or the roofs change; removed when unmounted
+  useEffect(() => {
+    if (!binding || !tiles) return;
 
-      const tiles = binding.map.vectorTiles(style === undefined ? {} : { style });
-      const created = tiles.vectors({
-        ...(layers && { layers }),
-        ...(streets && { streets }),
-        ...(roofs && { roofs }),
+    const created = tiles.vectors({
+      ...(layers && { layers }),
+      ...(streets && { streets }),
+      ...(roofs && { roofs }),
+    });
+
+    binding.order.place(created, latest.current.order);
+    swipe?.set(created);
+    sent.current = undefined;
+    setLayer(created);
+    latest.current.onLayer?.(created);
+
+    return () => {
+      binding.order.remove(created);
+      swipe?.unset(created);
+      // Gone already with its tiles, or with the map
+      if (binding.map.hasLayer(created)) created.remove();
+      setLayer(undefined);
+    };
+  }, [binding, swipe, tiles, layers, streets, roofs]);
+
+  // The paint properties changed since the last ones sent (all of them to a layer made anew), those of a function
+  // once the style is loaded; a later render or layer drops the wait
+  useEffect(() => {
+    if (!layer) return;
+
+    const apply = (next: Paint | undefined) => {
+      changed(sent.current, next).forEach(([id, name, value]) => {
+        layer.setPaintProperty(id, name, value);
       });
+      sent.current = next;
+    };
 
-      binding.order.place(created, latest.current.order);
-      swipe?.set(created);
-      sent.current = undefined;
-      setLayer(created);
-      latest.current.onLayer?.(created);
+    if (typeof paint !== 'function') {
+      apply(paint);
 
-      return () => {
-        binding.order.remove(created);
-        swipe?.unset(created);
-        tiles.destroy();
-        setLayer(undefined);
-      };
-    }, [binding, swipe, style, layers, streets, roofs]);
+      return;
+    }
 
-    // The paint properties changed since the last ones sent (all of them to a layer made anew), those of a function
-    // once the style is loaded; a later render or layer drops the wait
-    useEffect(() => {
-      if (!layer) return;
+    const wait = { live: true };
 
-      const apply = (next: Paint | undefined) => {
-        changed(sent.current, next).forEach(([id, name, value]) => {
-          layer.setPaintProperty(id, name, value);
-        });
-        sent.current = next;
-      };
+    layer.ready.then(
+      () => {
+        if (!wait.live) return;
+        apply(
+          Object.fromEntries(
+            layer.layers.flatMap((l) => {
+              const properties = paint(l);
 
-      if (typeof paint !== 'function') {
-        apply(paint);
+              return properties ? [[l.id, properties]] : [];
+            }),
+          ),
+        );
+      },
+      () => undefined,
+    );
 
-        return;
-      }
+    return () => {
+      wait.live = false;
+    };
+  }, [layer, paint]);
 
-      const wait = { live: true };
+  // The walls' windows shown or not
+  useEffect(() => {
+    layer?.setFacades(facades);
+  }, [layer, facades]);
 
-      layer.ready.then(
-        () => {
-          if (!wait.live) return;
-          apply(
-            Object.fromEntries(
-              layer.layers.flatMap((l) => {
-                const properties = paint(l);
+  // Shown or hidden
+  useEffect(() => {
+    layer?.setVisible(visible);
+  }, [layer, visible]);
 
-                return properties ? [[l.id, properties]] : [];
-              }),
-            ),
-          );
-        },
-        () => undefined,
-      );
+  // A new `order`: moved to its new place among the layers of the components
+  useEffect(() => {
+    if (binding && layer) binding.order.place(layer, order, layer);
+  }, [binding, layer, order]);
 
-      return () => {
-        wait.live = false;
-      };
-    }, [layer, paint]);
+  return null;
+});
 
-    // The walls' windows shown or not
-    useEffect(() => {
-      layer?.setFacades(facades);
-    }, [layer, facades]);
+/**
+ * The fills, lines and buildings of the vector tiles around (`<VectorTiles>`) drawn as geometry on the globe and the
+ * relief (`VectorTiles.vectors`): sharp at any zoom and pitch, restyled by `paint` without cutting the tiles again,
+ * picked by feature (`map.pickFeature`). The ref and `onLayer` give its handle (`VectorLayer`: `layers`, `featureAt`,
+ * `ready`)
+ */
+export const Geometry = GeometryComponent as (props: GeometryProps) => ReactNode;
 
-    // Shown or hidden
-    useEffect(() => {
-      layer?.setVisible(visible);
-    }, [layer, visible]);
-
-    // A new `order`: moved to its new place among the layers of the components
-    useEffect(() => {
-      if (binding && layer) binding.order.place(layer, order, layer);
-    }, [binding, layer, order]);
-
-    return null;
+const VectorGeometryComponent = forwardRef<VectorLayer | undefined, Omit<VectorGeometryProps, 'ref'>>(
+  function VectorGeometry({ style, ...props }, ref) {
+    return (
+      <VectorTiles {...(style === undefined ? {} : { style })}>
+        <GeometryComponent ref={ref} {...props} />
+      </VectorTiles>
+    );
   },
 );
 
 /**
- * The fills and lines of a MapLibre style drawn as geometry on the globe and the relief (`vectorTiles().vectors()`):
- * sharp at any zoom and pitch, restyled by `paint` without cutting the tiles again, picked by feature
- * (`map.pickFeature`). The ref and `onLayer` give its handle (`VectorLayer`: `layers`, `featureAt`, `ready`)
+ * The fills and lines of a MapLibre style drawn as geometry, with tiles of its own: a `<Geometry>` in a
+ * `<VectorTiles>` of its `style`. Beside its trees, labels or lamps, a `<VectorTiles>` with each of them as children
+ * shares one set of tiles
  */
 export const VectorGeometry = VectorGeometryComponent as (props: VectorGeometryProps) => ReactNode;

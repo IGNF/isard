@@ -4,6 +4,11 @@
  *
  * ```tsx
  * <IsardMap preset="ign-3d" center={[2.35, 48.85]} zoom={15} style={{ height: 400 }}>
+ *   <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+ *     <Geometry roofs="generated" />
+ *     <Trees />
+ *     <Labels />
+ *   </VectorTiles>
  *   <Layer type="lines" data={routes} color="#0057b8" width={3} />
  *   <Marker lonLat={[2.35, 48.85]}><Popup>Here</Popup></Marker>
  * </IsardMap>
@@ -24,5 +29,15 @@ export { Marker, type MarkerProps } from './Marker.tsx';
 export { Panel, type PanelProps } from './Panel.tsx';
 export { Popup, type PopupProps } from './Popup.tsx';
 export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
-export { VectorGeometry, type VectorGeometryProps } from './VectorGeometry.tsx';
+export { Geometry, type GeometryProps, VectorGeometry, type VectorGeometryProps } from './VectorGeometry.tsx';
+export {
+  Extrusions,
+  Furniture,
+  Labels,
+  Lamps,
+  Trees,
+  useVectorTiles,
+  VectorTiles,
+  type VectorTilesProps,
+} from './VectorTiles.tsx';
 export { Viewshed } from './Viewshed.tsx';

@@ -162,8 +162,8 @@ export const streetWind = (context: VectorTilesContext, options: StreetWindOptio
 
   renderer.catch(() => undefined);
   context.layers.push(layer);
-  context.followView(update, requests, () => undefined);
-  context.cleanup.push(() => {
+  context.followView(layer, update, requests, () => undefined);
+  context.stopWith(layer, () => {
     clearTimeout(state.retry);
   });
 

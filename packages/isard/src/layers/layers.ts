@@ -76,13 +76,27 @@ export abstract class Layer {
   /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
   readonly companions: Layer[] = [];
 
+  /** @internal What stops once the layer is removed (a vector tiles' layer following the view) */
+  readonly whenRemoved: (() => void)[] = [];
+
+  #removed = false;
+
+  /** Whether the layer was removed (`remove`) */
+  get removed(): boolean {
+    return this.#removed;
+  }
+
   remove(): void {
     // Not created yet: a 3D Tiles layer or a model waiting for the engine with 3D Tiles
     if (this.#id >= 0) this.map.engine.removeLayer(this.#id);
     this.#id = -1;
+    this.#removed = true;
     this.map.detach(this);
     this.companions.forEach((c) => {
       c.remove();
+    });
+    this.whenRemoved.splice(0).forEach((stop) => {
+      stop();
     });
     this.map.requestRender();
   }

@@ -46,7 +46,8 @@ lines are placed at the middle of the line for a text (kept straight), every `sy
 past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
 `vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer, or `extrusions()`), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
-`labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style (a `<VectorGeometry>`).
+`labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles
+removed (`layer.remove()`) stops following the view, the others go on.
 Lines and circles drawn after the buildings (another style's, GeoJSON's) are hidden behind them too.
 `vectorTiles()` takes OpenFreeMap's Positron by default (`OPENFREEMAP_STYLES`, `PLAN_STYLES` for the Géoplateforme's).
 
