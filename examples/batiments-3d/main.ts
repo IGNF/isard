@@ -2,8 +2,8 @@
  * Bâtiments 3D: the IGN's buildings of France in 3D (3D Tiles 1.1: their roofs from the BD TOPO and the LiDAR HD, a
  * beta) over the 3D vector map of OpenFreeMap's Liberty style, in place of its raised buildings (`vectors` without its
  * `fill-extrusion` layers, `addTiles3d(batiments3d())`); its trees, street lamps, furniture and labels, hidden behind
- * the buildings (`occluded`). A building clicked gives its BD TOPO attributes (`pickFeature`); the night lights the
- * streets and the lamps.
+ * the buildings (`occluded`); all of it on the IGN relief (the buildings' heights are altitudes). A building clicked
+ * gives its BD TOPO attributes (`pickFeature`); the night lights the streets and the lamps.
  */
 import { batiments3d, GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
 import { buildingTable } from '../shared/batiments-3d.ts';
@@ -19,6 +19,8 @@ const map = await GeoMap.create(element('map'), {
   pitch: 62,
   bearing: -20,
   basemap: 'none',
+  // The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes
+  terrain: { model: 'ign' },
   sun: { date: DAY },
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
