@@ -97,6 +97,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Paris by night flickered as the view moved: the parts of a landmark's building (the Opéra Garnier's stage tower,
+  the Louvre's wings) were not landmarks unless they held its point of interest, and their dark walls with lit windows
+  fought the floodlit walls along them; a building inside a landmark's, or holding its middle, is now one too (a
+  neighbour against its wall is not). The lit windows, bright points on dark walls, sparkled far away where they shrank
+  to a pixel: they now fade from bays of 6 pixels to 2 (the glass by day as before), a faint even glow in their place.
 - `map.rebuildLayer` (a `<Layer>` or a bound layer made anew) moves the new layer's companions with it (the
   conifers of `addTrees`), and no longer places it under the old one's companions, removed with it.
 - Zooming in a 3D vector map jerked as tiles came in: their meshes were all uploaded as they arrived, several in one

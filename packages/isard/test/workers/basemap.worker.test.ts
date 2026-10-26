@@ -1,8 +1,16 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import type { TileFeature } from '../../src/basemap/mvt.ts';
 import { TREE_NUMBERS } from '../../src/basemap/trees.ts';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
-import { clipLine, clipRing, filterZooms, holdsLandmark, landmarksOf } from '../../src/workers/basemap/geometry.ts';
+import {
+  clipLine,
+  clipRing,
+  filterZooms,
+  holdsLandmark,
+  landmarkBuildings,
+  landmarksOf,
+} from '../../src/workers/basemap/geometry.ts';
 import { lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
@@ -1168,6 +1176,18 @@ describe('landmarks', () => {
     // In a courtyard: not held
     expect(holdsLandmark([square(500, 500, 700, 700), square(550, 550, 650, 650)], points)).toBe(false);
     expect(holdsLandmark([square(0, 0, 50, 50)], [])).toBe(false);
+
+    // The parts of a landmark's building with it (its stage tower inside it, a wing holding its middle), not its
+    // neighbour against its wall
+    const building = (ring: number[]): TileFeature => ({ type: 3, properties: {}, geometry: [ring] });
+    const [hall, tower, wing, neighbour] = [
+      building(square(100, 100, 200, 200)),
+      building(square(170, 100, 200, 130)),
+      building(square(120, 120, 180, 400)),
+      building(square(200, 100, 300, 200)),
+    ];
+
+    expect(landmarkBuildings([hall, tower, wing, neighbour], [110, 110])).toEqual(new Set([hall, tower, wing]));
   });
 });
 

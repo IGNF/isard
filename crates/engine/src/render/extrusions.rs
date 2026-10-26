@@ -147,14 +147,15 @@ float hash(vec3 p) {
 }
 
 // How much of a window covers this point of a wall, its edges smoothed over a pixel; its bay and floor (`id`), how
-// far up the wall (metres) and how near (`near`: 0 as the bays shrink under two pixels, where they would shimmer)
-float window_at(out vec2 id, out float metres, out float near) {
+// far up the wall (metres) and how near (`near`: 0 as the windows shrink to `fade.y` of a bay a pixel, from `fade.x`,
+// where they would shimmer)
+float window_at(out vec2 id, out float metres, out float near, vec2 fade) {
   metres = mix(v_heights.x, v_heights.y, v_level) - v_heights.x;
   vec2 cell = vec2(v_along / 3.0, metres / 3.2);
   id = floor(cell);
   vec2 f = fract(cell);
   float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
-  near = 1.0 - smoothstep(0.25, 0.5, edge);
+  near = 1.0 - smoothstep(fade.x, fade.y, edge);
   // None past the top of the wall
   if (metres > v_heights.y - v_heights.x - 0.5) return 0.0;
   return smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
@@ -187,16 +188,20 @@ void main() {
   if (v_roof > 0.5 || v_level > 0.999) discard;
   vec2 id;
   float metres, near;
-  // Faded out far away, where thousands of windows would add up into a glare
-  float window = window_at(id, metres, near);
+  // Bright points on the dark walls: faded sooner than the glass by day (from bays of 6 pixels to 2), smaller they
+  // would sparkle as the view moves; farther, a faint even glow where they are (thousands of windows would add up
+  // into a glare)
+  float window = window_at(id, metres, near, vec2(0.08, 0.25));
   float lit = step(0.66, hash(vec3(id.x + 0.37 * v_place.y, id.y, v_place.x)));
-  // Not the ground floor's shop fronts
-  if (id.y < 1.0) lit = 0.0;
-  float a = window * lit * u_night * near;
-  if (a <= 0.01) discard;
+  // Not the ground floor's shop fronts, none past the top of the wall
+  float floors = step(3.2, metres) * step(metres, v_heights.y - v_heights.x - 0.5);
+  float a = window * lit * step(1.0, id.y) * near * u_night;
+  float glow = 0.035 * floors * (1.0 - near) * u_night;
+  if (a + glow <= 0.01) discard;
   // Warm light, some windows bluer (screens), drawn with additive blending
-  vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, v_place.x + 7.0 * v_place.y))));
-  color = vec4(warm * a * 0.85, 0.0);
+  vec3 warm = vec3(1.0, 0.78, 0.45);
+  vec3 tint = mix(warm, vec3(0.75, 0.85, 1.0), step(0.85, hash(vec3(id.yx, v_place.x + 7.0 * v_place.y))));
+  color = vec4((tint * a + warm * glow) * 0.85, 0.0);
 }";
 
 /// The fragment shader of an extrusion program
@@ -235,7 +240,7 @@ void main() {
   if (u_facades && v_landmark < 0.5 && v_roof < 0.5 && v_level < 0.999) {
     vec2 id;
     float metres, near;
-    float window = window_at(id, metres, near);
+    float window = window_at(id, metres, near, vec2(0.25, 0.5));
     // Glass, some panes lighter (the sky in them) or darker (blinds), lit by the side the wall faces; far away, the
     // quarter of the wall the windows cover as an even tone
     vec3 glass = mix(vec3(0.2, 0.25, 0.32), vec3(0.45, 0.52, 0.62), hash(vec3(id.yx + 3.0, v_place.x + v_place.y)));
