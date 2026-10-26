@@ -70,6 +70,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['Panoramas', 'panoramas'],
       ['Panoramax', 'panoramax'],
+      ['Panoramax 360°', 'panoramax-360'],
     ],
   ],
   [
