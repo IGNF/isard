@@ -4,7 +4,8 @@
 
 import type { ModelLayer } from '../../layers/models.ts';
 import type { Placement } from '../../types.ts';
-import { FURNITURE, FURNITURE_MODELS } from '../furniture.ts';
+import { FURNITURE_MODELS } from '../models/furniture.ts';
+import { FURNITURE } from '../placed.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
 

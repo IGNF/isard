@@ -6,12 +6,12 @@
 import type { RemoteReprojection } from '../basemap/grid.ts';
 import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../basemap/terrain.ts';
 import { BasemapWorkers, defaultWorkerCount } from '../basemap/workerpool.ts';
-import { withHeaders } from '../engine/requests.ts';
 import { decodeGrids } from '../grid-module.ts';
 import { type Grid, gridOf } from '../grids.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** The workers of a map, created on first use */
 export class MapWorkers {

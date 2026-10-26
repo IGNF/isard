@@ -4,11 +4,11 @@
  * its camera, each pixel where the camera saw it. Seen from where it was taken, it lies over the buildings it shows.
  */
 
-import { withHeaders } from '../engine/requests.ts';
 import type { LonLat, Placement } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
+import { withHeaders } from '../util/requests.ts';
 import type { ModelLayer, ModelOptions } from './models.ts';
 
 /** The options of `GeoMap.addPhoto` */

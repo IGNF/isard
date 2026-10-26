@@ -4,6 +4,7 @@
  * a bus shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench.
  */
 
+import type { FURNITURE } from '../placed.ts';
 import { box, type Color, glb, join, revolve } from './meshes.ts';
 
 /** Colors of a street lamp (linear RGBA, as glTF's `baseColorFactor`): Paris's dark green cast iron */
@@ -125,9 +126,6 @@ const benchModel = (): Uint8Array<ArrayBuffer> => {
 
   return glb([feet, wood], [GREEN, WOOD]);
 };
-
-/** The kinds of furniture placed by the workers, in the order of their numbers (`PLACED_KIND`) */
-export const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'] as const;
 
 /** The model of each kind of furniture */
 export const FURNITURE_MODELS: Readonly<Record<(typeof FURNITURE)[number], () => Uint8Array<ArrayBuffer>>> = {

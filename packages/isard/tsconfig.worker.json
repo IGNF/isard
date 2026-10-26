@@ -6,8 +6,8 @@
   },
   "include": [
     "src/workers/decoder.worker.ts",
-    "src/engine/protocol.ts",
-    "src/engine/decoders.ts",
+    "src/decoding/protocol.ts",
+    "src/decoding/decoders.ts",
     "src/workers/basemap.worker.ts",
     "src/basemap/resample.ts",
     "src/util/geo.ts",

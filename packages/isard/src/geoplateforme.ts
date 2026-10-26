@@ -5,12 +5,12 @@
  */
 
 import type { TileGrid, TileMatrix } from './basemap/grid.ts';
-import { withHeaders } from './engine/requests.ts';
 import type { ExtrusionOptions } from './layers/extrusions.ts';
 import type { FeatureCollection, Properties } from './layers/features.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from './types.ts';
 import { fetchOk } from './util/fetch.ts';
 import { isRecord } from './util/guards.ts';
+import { withHeaders } from './util/requests.ts';
 
 /** Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features */
 export const IGN_ATTRIBUTION =

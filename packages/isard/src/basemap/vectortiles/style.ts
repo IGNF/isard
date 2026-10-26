@@ -4,10 +4,10 @@
  * of buildings.
  */
 
-import { withHeaders } from '../../engine/requests.ts';
 import { IGN_ATTRIBUTION } from '../../geoplateforme.ts';
 import { fetchOk } from '../../util/fetch.ts';
 import { isRecord } from '../../util/guards.ts';
+import { withHeaders } from '../../util/requests.ts';
 import { OPENFREEMAP_ATTRIBUTION } from '../basemaps.ts';
 import { pmtiles, pmtilesUrl } from '../pmtiles.ts';
 import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../vectorstyle.ts';

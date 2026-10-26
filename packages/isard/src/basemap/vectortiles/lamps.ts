@@ -3,7 +3,7 @@
 
 import type { ModelLayer } from '../../layers/models.ts';
 import type { Placement } from '../../types.ts';
-import { LAMP_HEAD, lampModel } from '../furniture.ts';
+import { LAMP_HEAD, lampModel } from '../models/furniture.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';

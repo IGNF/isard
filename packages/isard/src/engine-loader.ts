@@ -4,8 +4,8 @@
  */
 
 import { defaultWorkerCount } from './basemap/workerpool.ts';
-import { DEFAULT_DECODERS } from './engine/decoders.ts';
-import { TileLoader } from './engine/loader.ts';
+import { DEFAULT_DECODERS } from './decoding/decoders.ts';
+import { TileLoader } from './decoding/loader.ts';
 import type { GeoMapOptions } from './types.ts';
 import type { Camera, Engine } from './wasm/isard.js';
 

@@ -1,10 +1,10 @@
 /** The pool of basemap workers the vector tiles share: a vector tile always goes to the same worker (its decoded copy
  * kept there), the requests of an owner cancelled together, the renderers broadcast to every worker */
 
-import { headerRules, onHeaderRules } from '../engine/requests.ts';
 import { assetUrl } from '../engine-loader.ts';
 import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
+import { headerRules, onHeaderRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard.js';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap/protocol.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';

@@ -3,7 +3,7 @@
  * revolution, boxes, parts joined.
  */
 
-import { bounds, glbOf } from '../util/gltf.ts';
+import { bounds, glbOf } from '../../util/gltf.ts';
 
 /** A point or a vector: x, y, z */
 type Vec3 = [number, number, number];

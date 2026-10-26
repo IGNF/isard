@@ -90,8 +90,8 @@ Two workers keep the heavy work off the main thread:
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
-Their messages are typed in `src/workers/basemap/protocol.ts` and `src/engine/protocol.ts`; the request headers of
-the page (`setRequestHeaders`) are sent to them so that every request carries them.
+Their messages are typed in `src/workers/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of
+the page (`setRequestHeaders`, `src/util/requests.ts`) are sent to them so that every request carries them.
 
 ## A frame
 
@@ -135,7 +135,7 @@ reads), keeping its opacity when a tile brings it again.
   (the relief's lowest and highest blocks there), and restyles it without cutting it again. Past the source's deepest
   level, the tiles are cut again from its tiles down to level 18 (overzoom), each by the worker that keeps its source
   tile; a building cut at a tile's edge rises no wall there.
-- **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/engine/loader.ts`)
+- **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/decoding/loader.ts`)
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (budgets in GPU memory and points).
 

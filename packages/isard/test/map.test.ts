@@ -34,7 +34,7 @@ afterAll(restore);
 
 const { GeoMap } = await import('../src/map.ts');
 const { defaultEasing } = await import('../src/util/animation.ts');
-const { TileLoader } = await import('../src/engine/loader.ts');
+const { TileLoader } = await import('../src/decoding/loader.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../src/geoplateforme.ts');
 const {
   BODY_TERRAINS,

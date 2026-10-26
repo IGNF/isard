@@ -10,7 +10,6 @@ import { SEA } from './basemap/basemaps.ts';
 import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
-import { onHeaderRules } from './engine/requests.ts';
 import { destroyedEngine, type EngineClass, engineUrl, gridUrl, loadEngine, tessUrl } from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import type { Grid } from './grids.ts';
@@ -91,6 +90,7 @@ import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
 import { RAD } from './util/geo.ts';
 import { clamp } from './util/math.ts';
+import { onHeaderRules } from './util/requests.ts';
 import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard.js';
 

@@ -12,12 +12,12 @@
  * ```
  */
 import { getCrs } from '../data/crs.ts';
-import { withHeaders } from '../engine/requests.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 import { clamp } from '../util/math.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {

@@ -4,8 +4,9 @@
  * draw, scaled to the tree's height when the data gives it.
  */
 
+import { coniferModel, type TreeColors, treeModel } from '../basemap/models/trees.ts';
 import { turned } from '../basemap/placed.ts';
-import { coniferModel, TREE_METRES, type TreeColors, treeModel } from '../basemap/trees.ts';
+import { TREE_METRES } from '../basemap/woods.ts';
 import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
 import { type FeatureData, featuresOf, type Geometry, type Position, type Properties } from './features.ts';

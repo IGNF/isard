@@ -4,11 +4,11 @@
  * other images with createImageBitmap, then transfers GPU-ready arrays back. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one.
  */
-import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../engine/decoders.ts';
-import type { WorkerReply, WorkerRequest } from '../engine/protocol.ts';
-import { setHeaderRules, withHeaders } from '../engine/requests.ts';
+import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../decoding/decoders.ts';
+import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
 import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
+import { setHeaderRules, withHeaders } from '../util/requests.ts';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard.js';
 import init, { decodeTile, dracoRequests } from '../wasm/isard.js';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';

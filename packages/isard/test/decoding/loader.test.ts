@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { TileLoader } from '../../src/engine/loader.ts';
-import type { WorkerReply, WorkerRequest } from '../../src/engine/protocol.ts';
+import { TileLoader } from '../../src/decoding/loader.ts';
+import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
 import type { DecodedTile } from '../../src/wasm/isard.js';
 import { setGlobals } from '../fakes.ts';
 

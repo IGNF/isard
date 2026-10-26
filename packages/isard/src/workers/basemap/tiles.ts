@@ -12,11 +12,11 @@ import {
   type RasterSource,
   type StyleLayer,
 } from '../../basemap/vectorstyle.ts';
-import { withHeaders } from '../../engine/requests.ts';
 import { httpError } from '../../util/fetch.ts';
 import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
+import { withHeaders } from '../../util/requests.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {

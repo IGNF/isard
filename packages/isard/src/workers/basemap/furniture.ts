@@ -4,8 +4,8 @@
  * benches along the pedestrian streets and the paths of the parks and gardens. The same each time the tile is cut
  */
 
-import { FURNITURE } from '../../basemap/furniture.ts';
 import type { TileFeature } from '../../basemap/mvt.ts';
+import { FURNITURE } from '../../basemap/placed.ts';
 import { tileMetres, tileUrl } from '../../util/geo.ts';
 import { besideLine, lineAnchors } from './labels.ts';
 import type { WorkOf } from './protocol.ts';

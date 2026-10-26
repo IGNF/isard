@@ -5,10 +5,10 @@
  * workers (vector tiles of a style source `pmtiles://…`, as MapLibre's protocol names them).
  */
 
-import { withHeaders } from '../engine/requests.ts';
 import { httpError } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** What a PMTiles archive's tiles are */
 export type PmtilesTileType = 'unknown' | 'mvt' | 'png' | 'jpeg' | 'webp' | 'avif';

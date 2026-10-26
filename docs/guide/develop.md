@@ -37,16 +37,18 @@ packages/isard/src/
                the canvas, credits, viewsheds, the symbols' atlases, the panoramas' host
   engine-loader.ts                                         the engines and workers loaded (assetsUrl), at the root:
                                                            their URLs are next to it in dist and in bundles
-  engine/      the decoding workers' pool and protocol, the decoders, the request headers
+  decoding/    the 3D Tiles decoding workers: their pool (the tile loader), their protocol, the decoders
   layers/      the layer handles, a file each (layers.ts their base): rasters, networks, 3D
                Tiles, ground shaders, custom layers, models, features, extrusions, labels (glyphs, icons), point
                clouds, flows, vectors, trees, photos, panoramas
-  basemap/     basemaps, vector tiles and styles, MVT, PMTiles, the relief, rasters reprojected, WMTS grids; the
-               models of the trees and street furniture (meshes.ts) and the things the workers place (placed.ts)
+  basemap/     basemaps, vector tiles and styles, MVT, PMTiles, the relief, rasters reprojected, WMTS grids; where
+               the trees grow (woods.ts) and the things the workers place (placed.ts); basemap/models/: the glTF
+               models made in the page (trees, street furniture, their meshes), which the workers never load
   data/        CRSs and formats: KML, GPX, TopoJSON, XML, COLLADA, IFC
   ui/          markers, popups, panels, controls, their CSS, the mouse, touch and keys
-  util/        geodesy (geo.ts), colors, math, requests that fail (fetch.ts), glTF binaries, guards of outside
-               data, byte reading, roofs, the sun, the style's floats, animations, an LRU
+  util/        geodesy (geo.ts), colors, math, requests (the page's headers: requests.ts; those that fail:
+               fetch.ts), glTF binaries, guards of outside data, byte reading, roofs, the sun, the style's floats,
+               animations, an LRU
   bind/        what the framework bindings share, free of any framework: a layer's changes, their order
   react/       isard/react: the components and hooks
   workers/     the two workers (bundled on their own); workers/basemap/: the basemap worker's jobs and its messages

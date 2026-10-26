@@ -13,6 +13,7 @@
  */
 export { OPENFREEMAP_ATTRIBUTION, TERRAIN_TILES_ATTRIBUTION } from './basemap/basemaps.ts';
 export type { TileGrid, TileMatrix } from './basemap/grid.ts';
+export { coniferModel, type TreeColors, treeModel } from './basemap/models/trees.ts';
 export {
   PMTiles,
   type PmtilesEntry,
@@ -22,7 +23,6 @@ export {
   zxyToTileId,
 } from './basemap/pmtiles.ts';
 export { basicStyle, type PmtilesOptions } from './basemap/pmtileslayer.ts';
-export { coniferModel, type TreeColors, treeModel } from './basemap/trees.ts';
 export type {
   CandidateIcon,
   CandidateOverlap,
@@ -66,8 +66,7 @@ export {
 } from './data/ifc.ts';
 export { parseKml } from './data/kml.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
-export type { DecoderUrls } from './engine/decoders.ts';
-export { setRequestHeaders } from './engine/requests.ts';
+export type { DecoderUrls } from './decoding/decoders.ts';
 export {
   BATIMENTS_3D_URL,
   type BdTopoBuilding,
@@ -206,6 +205,7 @@ export {
 } from './ui/overlay.ts';
 export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
 export { SearchControl, type SearchOptions } from './ui/search.ts';
+export { setRequestHeaders } from './util/requests.ts';
 export type { RoofMode } from './util/roofs.ts';
 export { sunPosition } from './util/sun.ts';
 export type {

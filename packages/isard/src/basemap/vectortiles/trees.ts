@@ -2,8 +2,9 @@
 
 import type { ModelLayer } from '../../layers/models.ts';
 import type { Placement } from '../../types.ts';
-import { coniferModel, isWoodland, type TreeColors, treeModel, treeSpacing } from '../trees.ts';
+import { coniferModel, type TreeColors, treeModel } from '../models/trees.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
+import { isWoodland, treeSpacing } from '../woods.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
 import { STREET_ZOOM } from './tiles.ts';

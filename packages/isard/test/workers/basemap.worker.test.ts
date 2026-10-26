@@ -1,8 +1,7 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
-import { FURNITURE } from '../../src/basemap/furniture.ts';
 import type { TileFeature } from '../../src/basemap/mvt.ts';
-import { PLACED_NUMBERS } from '../../src/basemap/placed.ts';
+import { FURNITURE, PLACED_NUMBERS } from '../../src/basemap/placed.ts';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
 import {
   clipLine,

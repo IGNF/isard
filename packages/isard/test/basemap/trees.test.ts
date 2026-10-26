@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { coniferModel, coniferShare, isWoodland, treeModel, treeSpacing } from '../../src/basemap/trees.ts';
+import { coniferModel, treeModel } from '../../src/basemap/models/trees.ts';
 import type { StyleLayer } from '../../src/basemap/vectorstyle.ts';
+import { coniferShare, isWoodland, treeSpacing } from '../../src/basemap/woods.ts';
 
 describe('treeModel', () => {
   test('a glTF binary: its header, a JSON chunk of one mesh of two primitives in their colors, the binary after', () => {

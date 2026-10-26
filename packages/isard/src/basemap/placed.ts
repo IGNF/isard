@@ -15,3 +15,6 @@ export const PLACED_KIND = 5;
 
 /** A heading for a number, the same each time, near numbers turned far apart (7919, a prime) */
 export const turned = (n: number): number => (n * 7919) % 360;
+
+/** The kinds of furniture placed by the workers, in the order of their numbers (`PLACED_KIND`) */
+export const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'] as const;

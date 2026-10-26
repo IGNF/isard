@@ -1,6 +1,6 @@
-/** The decoding worker's side of the protocol (src/engine/protocol.ts): what it fetches, what it answers */
+/** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import type { WorkerReply, WorkerRequest } from '../../src/engine/protocol.ts';
+import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
 import { pointsWasm, setGlobals, wasm } from '../fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };

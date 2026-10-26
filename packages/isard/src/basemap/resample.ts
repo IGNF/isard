@@ -8,9 +8,9 @@
  * premultiplied). This code knows no projection.
  */
 
-import { withHeaders } from '../engine/requests.ts';
 import { httpError } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
+import { withHeaders } from '../util/requests.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
 export const SOURCE_CACHE = 96;

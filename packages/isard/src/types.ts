@@ -1,7 +1,7 @@
 /** Public types of the `isard` package */
 
 import type { TileGrid } from './basemap/grid.ts';
-import type { DecoderUrls } from './engine/decoders.ts';
+import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
 import type { AttributionOptions } from './ui/controls.ts';

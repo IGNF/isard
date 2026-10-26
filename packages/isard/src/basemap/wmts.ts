@@ -4,9 +4,9 @@
  */
 import { epsgCode, isGeographic } from '../data/crs.ts';
 import { child, children, childText, parseXml } from '../data/xml.ts';
-import { withHeaders } from '../engine/requests.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { METRES_PER_DEGREE } from '../util/geo.ts';
+import { withHeaders } from '../util/requests.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
 /** The size of a pixel by which WMTS turns scale denominators into resolutions, metres */

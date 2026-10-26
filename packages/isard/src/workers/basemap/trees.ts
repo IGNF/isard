@@ -1,8 +1,8 @@
 /** The trees of a tile: points scattered over the woods of its polygons, the same each time the tile is cut */
 
 import { PLACED_NUMBERS, PLACED_RANK, turned } from '../../basemap/placed.ts';
-import { coniferShare } from '../../basemap/trees.ts';
 import { context, filter } from '../../basemap/vectorstyle.ts';
+import { coniferShare } from '../../basemap/woods.ts';
 import { tileMetres, tileUrl } from '../../util/geo.ts';
 import type { WorkOf } from './protocol.ts';
 import { aborted, lonLat, type Renderer, tile } from './tiles.ts';
