@@ -97,6 +97,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The floodlit landmarks flickered at night as the view moved: the lights were drawn a hair nearer than the walls
+  they light, so a wall just behind another (the parts of a monument inside one another) caught light in streaks that
+  came and went. The blocks' lights are now drawn only on the surfaces drawn (`invariant gl_Position`, depth `EQUAL`):
+  at the Opéra Garnier, a third of the pixels changing as the view moves by a quarter pixel.
 - Paris by night flickered as the view moved: the parts of a landmark's building (the Opéra Garnier's stage tower,
   the Louvre's wings) were not landmarks unless they held its point of interest, and their dark walls with lit windows
   fought the floodlit walls along them; a building inside a landmark's, or holding its middle, is now one too (a
