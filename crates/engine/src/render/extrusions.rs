@@ -29,6 +29,9 @@ use wasm_bindgen::prelude::*;
 /// The vertex shader of an extrusion program (after the projection, the drape, the anchor and the feature styles):
 /// also the vector tiles' blocks
 pub(crate) const VERTEX: &str = r"
+// The same depth in every program of the blocks: their lights at night are drawn on the very surfaces drawn
+// (`gl::lights_on_drawn`)
+invariant gl_Position;
 uniform uint u_pick_base;
 // Colored by a network's node values: two nodes and the costs to reach the block from them (RGBA32F per feature)
 uniform bool u_linked;
@@ -723,6 +726,7 @@ impl Layer for ExtrusionLayer {
         let night_u = &self.windows.night;
 
         gl::begin_lights(gl);
+        gl::lights_on_drawn(gl);
         // SAFETY: uniforms of the windows' program
         unsafe {
             gl.use_program(Some(self.windows.program));
