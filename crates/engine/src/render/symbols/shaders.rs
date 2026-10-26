@@ -15,9 +15,11 @@ uniform highp sampler2D u_glyphs;
 uniform highp sampler2D u_fade;
 // Size of the icon atlas, texels
 uniform vec2 u_icon_size;
-// The solid scene's depth seen from the camera, and whether to hide a label behind it (`occluded`)
+// The solid scene's depth seen from the camera, whether to hide a label behind it (`occluded`), and what puts its
+// depths back into distances (near and far planes, pixels per metre)
 uniform highp sampler2D u_scene_depth;
 uniform bool u_occluded;
+uniform vec3 u_depths;
 layout(location = 0) in uint a_label;
 layout(location = 1) in vec4 a_rect;
 layout(location = 2) in vec4 a_uv;
@@ -35,6 +37,29 @@ flat out vec4 v_halo;
 flat out vec2 v_edges;
 // 0: a glyph, 1: an icon, 2: a signed distance field icon
 flat out float v_kind;
+
+// The distance along the view of a depth of the scene (an OpenGL perspective)
+float distance_of(float depth) {
+  float z = depth * 2.0 - 1.0;
+  return 2.0 * u_depths.x * u_depths.y / (u_depths.y + u_depths.x - z * (u_depths.y - u_depths.x));
+}
+
+// Whether something solid stands before a label's anchor (its clip position): the scene's depth read at five pixels
+// around it, hidden where three stand nearer than the label by more than some metres, so that a label on a roof, or
+// between walls a pixel away, does not waver from frame to frame
+bool behind_scene(vec4 c) {
+  if (c.w <= 0.0) return false;
+  vec2 uv = c.xy / c.w * 0.5 + 0.5;
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return false;
+  // The anchor and two pixels around it
+  const vec2 TAPS[5] = vec2[5](vec2(0.0), vec2(2.0, 0.0), vec2(-2.0, 0.0), vec2(0.0, 2.0), vec2(0.0, -2.0));
+  float margin = max(3.0 * u_depths.z, 0.02 * c.w);
+  int nearer = 0;
+  for (int k = 0; k < 5; k++) {
+    if (distance_of(texture(u_scene_depth, uv + TAPS[k] / (2.0 * u_viewport)).r) < c.w - margin) nearer++;
+  }
+  return nearer >= 3;
+}
 
 void main() {
   // Placed this frame: what shows and turns, the angle on screen, the text's and the icon's scales (see `place`)
@@ -56,14 +81,11 @@ void main() {
   vec2 merc = u_origin + offset;
   vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
   c.z -= u_depth_bias;
-  if (u_occluded && c.w > 0.0) {
-    // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text
-    // overlaps a wall
-    vec3 ndc = c.xyz / c.w;
-    if (all(lessThan(abs(ndc.xy), vec2(1.0))) && ndc.z * 0.5 + 0.5 > texture(u_scene_depth, ndc.xy * 0.5 + 0.5).r) {
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      return;
-    }
+  // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text overlaps
+  // a wall
+  if (u_occluded && behind_scene(c)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
   }
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vec2 q = (a_rect.xy + corner * a_rect.zw) * scale;
@@ -145,7 +167,7 @@ void main() {
 }";
 
 /// The uniforms of the program, in the order of `SymbolLayer::uniforms`
-pub(super) const UNIFORMS: [&str; 13] = [
+pub(super) const UNIFORMS: [&str; 14] = [
     "u_pixel_ratio",
     "u_atlas_size",
     "u_labels",
@@ -159,4 +181,5 @@ pub(super) const UNIFORMS: [&str; 13] = [
     "u_fade",
     "u_scene_depth",
     "u_occluded",
+    "u_depths",
 ];

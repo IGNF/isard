@@ -16,6 +16,13 @@ Blocks with depth, lit by the side they face, darker towards their foot. In reli
 the roof at its height over the ground at the centroid. A translucent layer draws its depth first: each pixel shows
 its nearest face only.
 
+## Facades
+
+`facades: true` draws the windows on the walls: a grid of bays (3 m) and floors (3.2 m) along each wall and up from
+its foot, glass by day (some panes lighter, some darker), the same windows lit at night (one in three, not on the
+ground floor). Far away, where the windows would shimmer, the walls take their even tone. `vectors({ facades: true })`
+does the same for the buildings of a basemap.
+
 ## Roofs
 
 Flat by default. `roof` gives each building a shape, one of OpenStreetMap's `roof:shape` (`hipped`, `gabled`,

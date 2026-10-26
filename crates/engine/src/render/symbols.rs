@@ -144,7 +144,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 13],
+    uniforms: [Option<glow::UniformLocation>; 14],
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -567,6 +567,7 @@ impl Layer for SymbolLayer {
             _,
             _,
             occluded,
+            depths,
         ] = &self.uniforms;
         // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
         let behind = scene_depth.filter(|_| self.style.occluded);
@@ -582,6 +583,12 @@ impl Layer for SymbolLayer {
             gl.uniform_2_f32(icon_size_u.as_ref(), icon_size.0 as f32, icon_size.1 as f32);
             gl.uniform_1_f32(night.as_ref(), frame.night);
             gl.uniform_1_i32(occluded.as_ref(), i32::from(behind.is_some()));
+            gl.uniform_3_f32(
+                depths.as_ref(),
+                frame.view.near as f32,
+                frame.view.far as f32,
+                frame.view.vertical as f32,
+            );
             // The sampler units are set once, by `SymbolLayer::new`
             for (unit, target, texture) in [
                 (LABELS_UNIT, glow::TEXTURE_2D, Some(self.labels_table.texture)),

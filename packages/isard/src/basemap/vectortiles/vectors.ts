@@ -115,12 +115,16 @@ export interface VectorsOptions {
   /** The buildings' roofs: from their data (`roof:shape`, `roof:height`; flat without, the default), generated from
    * their outline where they have none (hipped, gabled or mansard by size and shape), or all flat */
   roofs?: RoofMode;
+  /** The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones) */
+  facades?: boolean;
 }
 
 export const vectors = (context: VectorTilesContext, options: VectorsOptions = {}): VectorLayer => {
   const { map } = context;
-  const { layers = () => true, streets = isStreet, before, roofs = 'data' } = options;
+  const { layers = () => true, streets = isStreet, before, roofs = 'data', facades = false } = options;
   const vector = map.addVectorLayer(before);
+
+  vector.setFacades(facades);
   const state: {
     renderer: Promise<Renderer>;
     /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */
