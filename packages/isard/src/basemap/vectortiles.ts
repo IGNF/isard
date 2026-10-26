@@ -22,6 +22,7 @@ import type { BasemapWork, Sprite } from '../workers/basemap.worker.ts';
 import type { LabelCandidate, Style, StyleLayer } from './vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
+import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
 import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labels.ts';
 import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
@@ -301,6 +302,17 @@ export class VectorTiles {
    */
   lamps(options: LampsOptions = {}): ModelLayer {
     return lamps(this.context, options);
+  }
+
+  /**
+   * The street furniture as 3D models, from OpenMapTiles' points of interest of the street: bus shelters at the bus
+   * stops, waste baskets, post boxes, drinking fountains (Wallace's in Paris), bicycle racks, each facing its street;
+   * benches along the pedestrian streets and the paths of the parks and gardens. Placed by the workers, one instanced
+   * draw a kind, all of them near the camera and fewer away from it. The layer returned holds the other kinds' (its
+   * `companions`); removed with it
+   */
+  furniture(options: FurnitureOptions = {}): ModelLayer {
+    return furniture(this.context, options);
   }
 
   /**

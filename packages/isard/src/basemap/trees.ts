@@ -117,6 +117,8 @@ export const glb = (
     ],
     materials: colors.map((color) => ({
       pbrMetallicRoughness: { baseColorFactor: color, metallicFactor: 0, roughnessFactor: 1 },
+      // Translucent (a shelter's glass): blended, seen from both sides
+      ...(color[3] < 1 && { alphaMode: 'BLEND', doubleSided: true }),
     })),
     accessors,
     bufferViews: views,

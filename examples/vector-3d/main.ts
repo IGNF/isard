@@ -34,6 +34,7 @@ city.setPaintProperty('building-3d', 'fill-extrusion-opacity', 1);
 
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.lamps();
+tiles.furniture();
 tiles.labels();
 
 // What is under a click: the feature's style layer and its name or height

@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Street furniture: `tiles.furniture()` places, from OpenMapTiles' points of interest of the street, a bus shelter at
+  each bus stop, waste baskets, post boxes, drinking fountains (Wallace's) and bicycle racks, each facing the nearest
+  street, and benches along the pedestrian streets and the paths of the parks and gardens; made here as glTF models
+  (no file to download), one instanced draw a kind, all of them near the camera and fewer away from it. The street lamps and the furniture share their placing
+  (`placed`: the workers' things around the view); a model's translucent color is blended. The 3D vector examples show
+  them. About 0.7 KB gzipped more for the basemap worker.
+
 ### Fixed
 
 - A map could be idle before its vector tiles were there: the engine knows only the tiles it holds, so once the
