@@ -647,6 +647,8 @@ export class ModelLayer extends Layer {
   private instances: Float64Array;
   /** Its glow at night (`setGlow`) */
   private glow: { from: number; color: string } | undefined;
+  /** Its feature highlighted (`setHighlight`) */
+  private highlight: { feature: number; color: string } | undefined;
   private ground: boolean;
 
   /** @internal */
@@ -694,6 +696,21 @@ export class ModelLayer extends Layer {
     this.map.requestRender();
   }
 
+  /** Highlights a feature of the model (an IFC model's element, `hit.index` of a pick) in a CSS color (amber by
+   * default); none without a feature */
+  setHighlight(feature?: number, color = '#ffb000'): void {
+    this.highlight = feature === undefined ? undefined : { feature, color };
+    if (this.id < 0) return;
+    this.sendHighlight(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  private sendHighlight(engine: Engine, id: number): void {
+    const [r = 0, g = 0, b = 0] = this.highlight ? parseColor(this.highlight.color) : [];
+
+    engine.setModelHighlight(id, this.highlight ? this.highlight.feature : Number.NaN, r, g, b);
+  }
+
   private sendGlow(engine: Engine, id: number): void {
     const [r = 0, g = 0, b = 0] = this.glow ? parseColor(this.glow.color) : [];
 
@@ -724,6 +741,7 @@ export class ModelLayer extends Layer {
     const id = engine.addModels(this.url, this.instances, this.ground);
 
     if (this.glow) this.sendGlow(engine, id);
+    if (this.highlight) this.sendHighlight(engine, id);
 
     return id;
   }

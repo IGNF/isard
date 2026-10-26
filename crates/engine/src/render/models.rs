@@ -46,6 +46,8 @@ out vec3 v_local;
 // Metres above the instance's foot (the glow's part of the model, `GLOW_FRAGMENT`)
 out float v_up;
 flat out highp uint v_id;
+// The vertex's feature (`a_feature`), for the feature highlighted
+flat out float v_feature;
 
 vec3 local_of(vec3 v) { return vec3(dot(v, u_east), -dot(v, u_north), dot(v, u_up)); }
 
@@ -70,6 +72,7 @@ void main() {
   vec3 ground = project(plane_of(a_instance.xy), merc);
   v_uv = a_uv;
   v_id = (u_by_feature ? uint(a_feature + 0.5) : uint(gl_InstanceID)) + 1u;
+  v_feature = a_feature;
   // Past the horizon of the globe: left out
   if (u_globe > 0.0 && behind_globe(ground)) {
     v_local = vec3(0.0);
@@ -88,20 +91,26 @@ const FRAGMENT: &str = "uniform sampler2D u_texture;
 uniform float u_textured;
 uniform vec4 u_color;
 uniform vec3 u_eye;
+// The feature highlighted (-1: none) and its color
+uniform float u_highlight;
+uniform vec3 u_highlight_color;
 in vec2 v_uv;
 in vec3 v_local;
 flat in highp uint v_id;
+flat in float v_feature;
 out vec4 color;
 void main() {
   if (u_textured > 0.5) {
     color = texture(u_texture, v_uv) * u_color;
-    return;
+  } else {
+    // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
+    vec3 n = normalize(cross(dFdx(v_local), dFdy(v_local)));
+    if (dot(n, u_eye - v_local) < 0.0) n = -n;
+    float light = 0.55 + 0.45 * max(dot(n, normalize(vec3(0.4, 0.5, 1.0))), 0.0);
+    color = vec4(u_color.rgb * light, u_color.a);
   }
-  // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
-  vec3 n = normalize(cross(dFdx(v_local), dFdy(v_local)));
-  if (dot(n, u_eye - v_local) < 0.0) n = -n;
-  float light = 0.55 + 0.45 * max(dot(n, normalize(vec3(0.4, 0.5, 1.0))), 0.0);
-  color = vec4(u_color.rgb * light, u_color.a);
+  // The feature highlighted: tinted, opaque
+  if (abs(v_feature - u_highlight) < 0.5) color = vec4(mix(color.rgb, u_highlight_color, 0.6), 1.0);
 }";
 
 /// The fragment shader of the glow at night (`ModelLayer::glow`): the part of the model from a height up, added in its
@@ -296,7 +305,7 @@ pub struct ModelLayer {
     /// Altitudes above the relief (else above the ellipsoid)
     pub ground: bool,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 4],
+    uniforms: [Option<glow::UniformLocation>; 6],
     shared: (Anchor, Projection),
     pick_program: glow::Program,
     /// The picking program's uniforms: the layer's ordinal, whether its features are picked (not its instances)
@@ -308,6 +317,8 @@ pub struct ModelLayer {
     glow_uniforms: [Option<glow::UniformLocation>; 3],
     glow_shared: (Anchor, Projection),
     pub glow: Option<(f32, [f32; 3])>,
+    /// The feature highlighted and its color (`setModelHighlight`)
+    pub highlight: Option<(f32, [f32; 3])>,
     /// The instances (`instance_data`), their origin, and what they were made for
     buffer: glow::Buffer,
     origin: Cell<DVec2>,
@@ -344,7 +355,18 @@ impl ModelLayer {
         objects.keep();
 
         let mut layer = Self {
-            uniforms: gl::uniforms(gl, program, ["u_texture", "u_textured", "u_color", "u_eye"]),
+            uniforms: gl::uniforms(
+                gl,
+                program,
+                [
+                    "u_texture",
+                    "u_textured",
+                    "u_color",
+                    "u_eye",
+                    "u_highlight",
+                    "u_highlight_color",
+                ],
+            ),
             shared: (Anchor::new(gl, program), Projection::new(gl, program)),
             pick_uniforms: gl::uniforms(gl, pick_program, ["u_layer", "u_by_feature"]),
             pick_shared: (Anchor::new(gl, pick_program), Projection::new(gl, pick_program)),
@@ -352,6 +374,7 @@ impl ModelLayer {
             glow_uniforms: gl::uniforms(gl, glow_program, ["u_night", "u_glow", "u_glow_from"]),
             glow_shared: (Anchor::new(gl, glow_program), Projection::new(gl, glow_program)),
             glow: None,
+            highlight: None,
             url,
             model: Model::Failed,
             inbox: Rc::default(),
@@ -590,9 +613,12 @@ impl ModelLayer {
                     gl.uniform_1_f32(from_u.as_ref(), from);
                 }
                 Pass::Color => {
-                    let [texture, _, _, eye] = &self.uniforms;
+                    let [texture, _, _, eye, highlight, highlight_color] = &self.uniforms;
+                    let (feature, [r, g, b]) = self.highlight.unwrap_or((-1.0, [0.0; 3]));
 
                     gl.uniform_1_i32(texture.as_ref(), 0);
+                    gl.uniform_1_f32(highlight.as_ref(), feature);
+                    gl.uniform_3_f32(highlight_color.as_ref(), r, g, b);
 
                     let e = view.eye.as_vec3();
 
@@ -601,7 +627,7 @@ impl ModelLayer {
                 }
             }
 
-            let [_, textured, color, _] = &self.uniforms;
+            let [_, textured, color, ..] = &self.uniforms;
 
             // Primitives without features: their vertices the feature 0
             gl.vertex_attrib_1_f32(FEATURE_ATTRIBUTE, 0.0);
@@ -753,6 +779,16 @@ impl Engine {
     pub fn set_model_glow(&mut self, id: u32, from: f32, r: f32, g: f32, b: f32) {
         if let Some((layer, _)) = self.layer_mut::<ModelLayer>(id) {
             layer.glow = (!from.is_nan()).then_some((from, [r, g, b]));
+            (self.redraw)();
+        }
+    }
+
+    /// Highlights the feature `feature` of a model layer's model (an IFC model's element) in `r, g, b`; `feature` not a
+    /// number: none
+    #[wasm_bindgen(js_name = setModelHighlight)]
+    pub fn set_model_highlight(&mut self, id: u32, feature: f32, r: f32, g: f32, b: f32) {
+        if let Some((layer, _)) = self.layer_mut::<ModelLayer>(id) {
+            layer.highlight = (!feature.is_nan()).then_some((feature, [r, g, b]));
             (self.redraw)();
         }
     }

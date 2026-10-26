@@ -115,6 +115,7 @@ and the poles beyond 85° are out of reach.
   level).
 - The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
   shadow volumes still span the body's whole relief).
-- BIM models (today IFC by web-ifc, each element picked with its properties, storey by storey, see
-  [IFC models](../examples/ifc); COLLADA): the element picked outlined, the models placed by their georeferencing
-  (`IfcMapConversion`, a projected CRS), large models streamed a storey at a time.
+- BIM models (today IFC by web-ifc: each element picked, highlighted and its properties shown, the storeys meshed one
+  at a time, the model placed by its `IfcMapConversion`, see [IFC models](../examples/ifc) and the
+  [georeferenced BIM scene](../examples/ifc-scene); COLLADA): IFC5 (`.ifcx`), a storey's elements by class (walls,
+  windows) shown or hidden, the models' sections cut by a plane.

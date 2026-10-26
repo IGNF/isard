@@ -57,6 +57,7 @@ export {
   type IfcElement,
   type IfcModel,
   type IfcOptions,
+  type IfcPlace,
   type IfcProperties,
   type IfcStorey,
   loadIfc,

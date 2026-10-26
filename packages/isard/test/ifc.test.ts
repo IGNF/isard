@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { storeyModel } from '../src/data/ifc.ts';
+import { getCrs } from '../src/data/crs.ts';
+import { placeIfc, storeyModel } from '../src/data/ifc.ts';
 
 /** The JSON chunk of a glTF binary, and the values of an accessor */
 const read = (glb: Uint8Array) => {
@@ -40,5 +41,41 @@ describe('IFC storeys', () => {
     expect(values(walls.indices)).toEqual([0, 1, 2, 3, 4, 5]);
     expect(gltf.materials[windows.material].alphaMode).toBe('BLEND');
     expect(gltf.materials[walls.material].pbrMetallicRoughness.baseColorFactor[3]).toBeCloseTo(1);
+  });
+});
+
+describe('IFC placing', () => {
+  test("by its map conversion: the origin taken to the CRS's eastings and northings, its north turned by its x axis", () => {
+    // buildingSMART's architecture: millimetres, its x axis at 60° from the grid's east, UTM zone 60 south
+    const map = [729013.3488297004, 9063992.684697364, 1.3, 0.5, 0.8660254037844387, 0.001];
+    const place = placeIfc({ shift: [0, 0, 0], unit: 0.001, map, crs: 'EPSG:32760' });
+    const [lon, lat] = getCrs('EPSG:32760').inverse([729013.3488297004, 9063992.684697364]);
+
+    expect(place?.from).toBe('map');
+    expect(place?.lonLat[0]).toBeCloseTo(lon ?? 0, 9);
+    expect(place?.lonLat[1]).toBeCloseTo(lat ?? 0, 9);
+    expect(place?.elevation).toBeCloseTo(1.3);
+    // Its y 60° counterclockwise from the grid's north, the grid's north 0.3° east of the true north there
+    expect(place?.heading).toBeCloseTo(-60.3, 1);
+
+    // web-ifc's shift undone: the origin 10 m along the file's x (east-north-east) of the conversion's point
+    const shifted = placeIfc({ shift: [-10, 0, 0], unit: 0.001, map, crs: 'EPSG:32760' });
+    const [x, y] = getCrs('EPSG:32760').forward(shifted?.lonLat ?? [0, 0]);
+
+    expect((x ?? 0) - 729013.3488297004).toBeCloseTo(5, 3);
+    expect((y ?? 0) - 9063992.684697364).toBeCloseTo(8.66, 2);
+  });
+
+  test("else by its site's latitude and longitude, turned by its true north; none without", () => {
+    // FZK-Haus: its true north 50° from its y
+    const place = placeIfc({ shift: [0, 0, 0], unit: 1, site: [8.4365, 49.1004, 110], north: [0.766, 0.6428] });
+
+    expect(place).toMatchObject({ lonLat: [8.4365, 49.1004], elevation: 110, from: 'site' });
+    expect(place?.heading).toBeCloseTo(-50, 1);
+    expect(placeIfc({ shift: [0, 0, 0], unit: 1 })).toBeUndefined();
+    // A CRS isard does not know: the site's position
+    expect(
+      placeIfc({ shift: [0, 0, 0], unit: 1, map: [0, 0, 0, 1, 0, 1], crs: 'EPSG:9999', site: [2, 48, 0] })?.from,
+    ).toBe('site');
   });
 });

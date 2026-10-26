@@ -1,11 +1,13 @@
 /**
  * IFC models (the BIM tools' own format: Revit, ArchiCAD, Tekla, Allplan, Bonsai…) read by web-ifc (ThatOpen,
- * MPL-2.0) in a worker of their own, web-ifc fetched on first use from a CDN (or a folder of yours): each storey as a
- * glTF binary for `map.addModels({ data })`, each element a feature of it (picked by the map: `hit.index` is the
- * element's), the elements' type and name, their properties on demand, and where the site lies.
+ * MPL-2.0) in a worker of their own, web-ifc fetched on first use from a CDN (or a folder of yours): the model's
+ * storeys and elements at once, each storey's geometry when asked (a glTF binary for `map.addModels({ data })`, each
+ * element a feature of it, picked by the map: `hit.index` is the element's), the elements' properties on demand, and
+ * where the model stands (its map conversion in a projected CRS, else its site's latitude and longitude).
  */
 
 import { bounds, glbOf } from '../util/gltf.ts';
+import { getCrs } from './crs.ts';
 
 /** web-ifc's build used by default: its module (`web-ifc-api.js`) and its WebAssembly (`web-ifc.wasm`) */
 export const WEB_IFC = 'https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/';
@@ -26,31 +28,48 @@ export interface IfcElement {
   /** Its IFC class (`IfcWall`, `IfcSlab`, `IfcWindow`…) */
   type: string;
   name: string;
-  /** Its storey in `IfcModel.storeys`, -1 outside any */
+  /** Its storey in `IfcModel.storeys` */
   storey: number;
 }
 
-/** A storey of the model and its elements' geometry */
+/** A storey of the model: its elements, its geometry when asked */
 export interface IfcStorey {
   id: number;
   name: string;
   /** Metres above the model's origin */
   elevation: number;
-  /** Its elements as a glTF binary (their features: `IfcModel.elements`' indices), in the model's frame: y up, its
-   * north toward +z (`heading` 0 of an instance faces it north), its origin at the model's */
-  data: Uint8Array<ArrayBuffer>;
+  /** Its elements (`IfcModel.elements`' indices) */
+  elements: number[];
+  /**
+   * Its elements' geometry as a glTF binary (their features: `IfcModel.elements`' indices) in the model's frame: y up,
+   * its north toward +z (`IfcModel.place.heading` turns it), its origin at the model's; meshed in the worker on the
+   * first call (a large model's storeys one at a time, those in view only)
+   */
+  load(): Promise<Uint8Array<ArrayBuffer>>;
 }
 
 /** An element's properties: its attributes, then its property and quantity sets, by name */
 export type IfcProperties = Record<string, Record<string, string | number | boolean | null>>;
+
+/** Where a model stands: its origin's position and height, the way its north faces */
+export interface IfcPlace {
+  lonLat: [number, number];
+  /** Metres above the sea (its map conversion's height, its site's `RefElevation`) */
+  elevation: number;
+  /** Degrees clockwise from the north of the model's north (an instance's `heading`) */
+  heading: number;
+  /** How it is known: its map conversion (exact, `crs` its projected CRS), or its site's latitude and longitude */
+  from: 'map' | 'site';
+  crs?: string;
+}
 
 export interface IfcModel {
   /** Its storeys from the lowest up, elements outside any storey (the site's) in one of their own at the start */
   storeys: IfcStorey[];
   /** Its elements, the features of the storeys' models */
   elements: IfcElement[];
-  /** Where its site lies (its `RefLatitude`, `RefLongitude`, `RefElevation`), if the file says */
-  site?: { lonLat: [number, number]; elevation: number };
+  /** Where it stands, if the file says (`IfcMapConversion` in a CRS isard knows, else `IfcSite`'s position) */
+  place?: IfcPlace;
   /** An element's properties, read from the file kept open in the worker */
   properties(element: number): Promise<IfcProperties>;
   /** Closes the file and its worker */
@@ -58,8 +77,9 @@ export interface IfcModel {
 }
 
 /**
- * The worker's code: web-ifc imported from `base`, the file opened, its meshes streamed out by element (positions
- * put in the model's frame, colors), its storeys, elements and site; then the properties asked for
+ * The worker's code: web-ifc imported from `base`, the file opened; its storeys, its elements (the spatial structure's
+ * products) and what places it (its map conversion, its site, its true north) given at once, a storey's meshes when
+ * asked (positions put in the model's frame, colors), the properties asked for
  */
 const WORKER = `
 let api, model, W;
@@ -67,7 +87,7 @@ const text = (v) => (v && typeof v.value !== 'undefined' ? v.value : null);
 const degrees = (v) => {
   const parts = text(v);
   if (!Array.isArray(parts)) return undefined;
-  const [d = 0, m = 0, s = 0, u = 0] = parts;
+  const [d = 0, m = 0, s = 0, u = 0] = parts.map((p) => text(p) ?? p);
   return d + m / 60 + s / 3600 + u / 3600e6;
 };
 const plain = (line) => Object.fromEntries(
@@ -76,6 +96,27 @@ const plain = (line) => Object.fromEntries(
     .filter(([k, v]) => v && typeof v === 'object' && 'value' in v && v.type !== 5 && typeof v.value !== 'object' && k !== 'expressID')
     .map(([k, v]) => [k, v.value]),
 );
+const ids = (type) => { const v = api.GetLineIDsWithType(model, type); return Array.from({ length: v.size() }, (_, i) => v.get(i)); };
+const line = (ref) => (ref && ref.value !== undefined ? api.GetLine(model, ref.value) : undefined);
+// The spatial structure's containers, and the products drawn by no element of their own (the site is one when it has
+// a shape: its terrain)
+const SPATIAL = new Set(['IFCPROJECT', 'IFCBUILDING', 'IFCBUILDINGSTOREY', 'IFCSPACE', 'IFCOPENINGELEMENT']);
+const PREFIXES = { EXA: 1e18, PETA: 1e15, TERA: 1e12, GIGA: 1e9, MEGA: 1e6, KILO: 1e3, HECTO: 100, DECA: 10, DECI: 0.1, CENTI: 0.01, MILLI: 0.001, MICRO: 1e-6 };
+/** Metres per length unit of the project */
+const unitScale = () => {
+  const project = ids(W.IFCPROJECT).map((id) => api.GetLine(model, id))[0];
+  const units = line(project?.UnitsInContext)?.Units ?? [];
+  for (const ref of units) {
+    const unit = line(ref);
+    if (text(unit?.UnitType) !== 'LENGTHUNIT') continue;
+    if (unit.Prefix !== undefined || text(unit.Name) === 'METRE') return PREFIXES[text(unit.Prefix)] ?? 1;
+    // A conversion-based unit (the foot): its factor, in metres when its unit is
+    const factor = line(unit.ConversionFactor);
+    const value = Number(text(factor?.ValueComponent) ?? NaN);
+    if (Number.isFinite(value)) return value * (PREFIXES[text(line(factor?.UnitComponent)?.Prefix)] ?? 1);
+  }
+  return 1;
+};
 onmessage = async ({ data }) => {
   try {
     if (data.type === 'open') {
@@ -84,26 +125,59 @@ onmessage = async ({ data }) => {
       api.SetWasmPath(data.base, true);
       await api.Init();
       model = api.OpenModel(new Uint8Array(data.bytes), { COORDINATE_TO_ORIGIN: true });
-      const ids = (type) => { const v = api.GetLineIDsWithType(model, type); return Array.from({ length: v.size() }, (_, i) => v.get(i)); };
       const storeys = ids(W.IFCBUILDINGSTOREY).map((id) => {
-        const line = api.GetLine(model, id);
-        return { id, name: text(line.Name) ?? '', elevation: Number(text(line.Elevation) ?? 0) };
+        const l = api.GetLine(model, id);
+        return { id, name: text(l.Name) ?? '', elevation: Number(text(l.Elevation) ?? 0) * unitScale() };
       });
-      // Each element's storey, from the spatial structure
-      const storeyOf = new Map();
+      // The products of the spatial structure and their storeys
+      const elements = [];
       const walk = (node, storey) => {
-        const here = String(node.type).toUpperCase() === 'IFCBUILDINGSTOREY' ? node.expressID : storey;
-        storeyOf.set(node.expressID, here);
+        const type = String(node.type);
+        const here = type.toUpperCase() === 'IFCBUILDINGSTOREY' ? node.expressID : storey;
+        const drawn = type.toUpperCase() !== 'IFCSITE' || api.GetLine(model, node.expressID)?.Representation;
+        if (!SPATIAL.has(type.toUpperCase()) && drawn) {
+          elements.push({ id: node.expressID, type, name: text(api.GetLine(model, node.expressID)?.Name) ?? '', storey: here ?? -1 });
+        }
         (node.children ?? []).forEach((c) => walk(c, here));
       };
       walk(await api.properties.getSpatialStructure(model), undefined);
-      const elements = [];
+      // What places it: the shift web-ifc made to bring it near the origin (metres, its y-up frame), the map
+      // conversion and its CRS, the site's latitude and longitude, the true north
+      const shift = api.GetCoordinationMatrix(model).slice(12, 15);
+      const conversion = ids(W.IFCMAPCONVERSION).map((id) => api.GetLine(model, id))[0];
+      const site = ids(W.IFCSITE).map((id) => api.GetLine(model, id))[0];
+      const north = ids(W.IFCGEOMETRICREPRESENTATIONCONTEXT)
+        .map((id) => line(api.GetLine(model, id).TrueNorth))
+        .find((d) => d)?.DirectionRatios?.map((r) => text(r) ?? r);
+      const [lat, lon] = [degrees(site?.RefLatitude), degrees(site?.RefLongitude)];
+      postMessage({
+        type: 'model',
+        storeys,
+        elements,
+        place: {
+          shift,
+          unit: unitScale(),
+          ...(conversion && {
+            map: ['Eastings', 'Northings', 'OrthogonalHeight', 'XAxisAbscissa', 'XAxisOrdinate', 'Scale'].map((k) => Number(text(conversion[k]) ?? (k === 'Scale' || k === 'XAxisAbscissa' ? 1 : 0))),
+            crs: text(line(conversion.TargetCRS)?.Name),
+          }),
+          ...(lat !== undefined && lon !== undefined && { site: [lon, lat, Number(text(site.RefElevation) ?? 0) * unitScale()] }),
+          ...(north && { north }),
+        },
+      });
+    } else if (data.type === 'storey') {
       const parts = [];
-      api.StreamAllMeshes(model, (mesh) => {
-        const id = mesh.expressID;
-        const line = api.GetLine(model, id);
-        const feature = elements.length;
-        elements.push({ id, type: api.GetNameFromTypeCode(api.GetLineType(model, id)), name: text(line?.Name) ?? '', storey: storeyOf.get(id) ?? -1 });
+      const feature = new Map(data.ids.map((id, i) => [id, data.features[i]]));
+      // web-ifc 0.0.78's browser build takes three arguments where its API passes four: called directly then
+      const stream = (callback) => {
+        try {
+          api.StreamMeshes(model, data.ids, callback);
+        } catch (error) {
+          if (!/arguments/.test(String(error))) throw error;
+          api.wasmModule.StreamMeshes(model, data.ids, callback);
+        }
+      };
+      stream((mesh) => {
         for (let i = 0; i < mesh.geometries.size(); i++) {
           const placed = mesh.geometries.get(i);
           const geometry = api.GetGeometry(model, placed.geometryExpressID);
@@ -119,22 +193,11 @@ onmessage = async ({ data }) => {
             positions[p + 2] = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
           }
           const c = placed.color;
-          parts.push({ feature, color: [c.x, c.y, c.z, c.w], positions, indices });
+          parts.push({ feature: feature.get(mesh.expressID) ?? 0, color: [c.x, c.y, c.z, c.w], positions, indices });
           geometry.delete();
         }
       });
-      const site = ids(W.IFCSITE).map((id) => api.GetLine(model, id))[0];
-      const [lat, lon] = [degrees(site?.RefLatitude), degrees(site?.RefLongitude)];
-      postMessage(
-        {
-          type: 'model',
-          storeys,
-          elements,
-          parts,
-          site: lat !== undefined && lon !== undefined ? { lonLat: [lon, lat], elevation: Number(text(site.RefElevation) ?? 0) } : undefined,
-        },
-        parts.flatMap((p) => [p.positions.buffer, p.indices.buffer]),
-      );
+      postMessage({ type: 'storey', request: data.request, parts }, parts.flatMap((p) => [p.positions.buffer, p.indices.buffer]));
     } else if (data.type === 'properties') {
       const properties = { Attributes: plain(api.GetLine(model, data.id)) };
       const sets = await api.properties.getPropertySets(model, data.id, true);
@@ -255,21 +318,90 @@ export const storeyModel = (parts: readonly Part[]): Uint8Array<ArrayBuffer> => 
   );
 };
 
+/** What places a model, as the worker reads it: web-ifc's shift of it (metres, its y-up frame), its project's metres
+ * per unit, its map conversion (eastings, northings, height, x axis' abscissa and ordinate, scale) and its CRS, its
+ * site's longitude, latitude and elevation, its true north (in its plan) */
+export interface IfcPlacing {
+  shift: number[];
+  unit: number;
+  map?: number[];
+  crs?: string | null;
+  site?: [number, number, number];
+  north?: number[];
+}
+
+/** Degrees clockwise from the north of the true north to (x, y) in a plan whose y would be north */
+const bearingOf = (x: number, y: number): number => (Math.atan2(x, y) * 180) / Math.PI;
+
+/**
+ * Where a model's origin (its glTF's) stands: by its map conversion when its CRS is known (the origin in the file's
+ * frame, before web-ifc's shift, taken to the map's eastings and northings, then to longitude and latitude; its north
+ * turned by the conversion's x axis and the grid's convergence there), else by its site's latitude and longitude
+ * turned by its true north
+ */
+export const placeIfc = ({ shift, unit, map, crs, site, north }: IfcPlacing): IfcPlace | undefined => {
+  // The origin in the file's frame (metres, z up): web-ifc's y-up shift undone
+  const [sx = 0, sy = 0, sz = 0] = shift;
+  const [x, y, z] = [-sx, sz, -sy];
+
+  if (map && crs) {
+    const projection = (() => {
+      try {
+        return getCrs(crs);
+      } catch {
+        return undefined;
+      }
+    })();
+    const [e = 0, n = 0, h = 0, ax = 1, ay = 0, scale = 1] = map;
+
+    if (projection) {
+      const length = Math.hypot(ax, ay) || 1;
+      const [a, b] = [ax / length, ay / length];
+      // The conversion's scale takes the project's units to the map's; the geometry is in metres already
+      const k = scale / unit;
+      const [east, northing] = [e + k * (a * x - b * y), n + k * (b * x + a * y)];
+      const [lon = 0, lat = 0] = projection.inverse([east, northing]);
+      const [lon2 = 0, lat2 = 0] = projection.inverse([east, northing + 100]);
+      // The grid's north from the true north there, and the file's north (its y) from the grid's
+      const convergence = bearingOf((lon2 - lon) * Math.cos((lat * Math.PI) / 180), lat2 - lat);
+
+      return {
+        lonLat: [lon, lat],
+        elevation: h + k * z,
+        heading: bearingOf(-b, a) + convergence,
+        from: 'map',
+        crs,
+      };
+    }
+  }
+  if (!site) return undefined;
+
+  // The true north in the plan: the plan's y turned from it the other way
+  const [nx = 0, ny = 1] = north ?? [];
+  const heading = -bearingOf(nx, ny);
+  const [lon, lat, elevation] = site;
+  // The origin's offset from the site's (metres, the plan turned to the north)
+  const turn = (heading * Math.PI) / 180;
+  const [east, northing] = [x * Math.cos(turn) + y * Math.sin(turn), -x * Math.sin(turn) + y * Math.cos(turn)];
+
+  return {
+    lonLat: [lon + east / (111320 * Math.cos((lat * Math.PI) / 180)), lat + northing / 111320],
+    elevation: elevation + z,
+    heading,
+    from: 'site',
+  };
+};
+
 /** The answer of the worker to a message */
 type Answer =
-  | {
-      type: 'model';
-      storeys: Omit<IfcStorey, 'data'>[];
-      elements: (Omit<IfcElement, 'storey'> & { storey: number })[];
-      parts: Part[];
-      site?: IfcModel['site'];
-    }
+  | { type: 'model'; storeys: Omit<IfcStorey, 'elements' | 'load'>[]; elements: IfcElement[]; place: IfcPlacing }
+  | { type: 'storey'; request: number; parts: Part[] }
   | { type: 'properties'; request: number; properties: IfcProperties }
   | { type: 'error'; request?: number; message: string };
 
 /**
- * An IFC file (its URL, or its bytes) read by web-ifc in a worker: its storeys as glTF binaries, its elements, their
- * properties on demand, its site
+ * An IFC file (its URL, or its bytes) opened by web-ifc in a worker: its storeys and elements, each storey's geometry
+ * when asked, the elements' properties on demand, where it stands
  */
 export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions = {}): Promise<IfcModel> => {
   const bytes =
@@ -282,20 +414,30 @@ export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions 
       : source;
   const script = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
   const worker = new Worker(script, { type: 'module' });
-  const pending = new Map<number, { resolve: (p: IfcProperties) => void; reject: (e: Error) => void }>();
+  /** The answers awaited, by request */
+  const pending = new Map<number, { resolve: (answer: Answer) => void; reject: (e: Error) => void }>();
   let request = 0;
+  const ask = <A extends Answer>(message: Record<string, unknown>): Promise<A> =>
+    new Promise((resolve, reject) => {
+      request += 1;
+      pending.set(request, { resolve: (answer) => resolve(answer as A), reject });
+      worker.postMessage({ ...message, request });
+    });
 
   URL.revokeObjectURL(script);
 
   const opened = await new Promise<Extract<Answer, { type: 'model' }>>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if (data.type === 'model') resolve(data);
-      if (data.type === 'error' && data.request === undefined) reject(new Error(`isard: IFC: ${data.message}`));
-      if (data.type === 'properties') pending.get(data.request)?.resolve(data.properties);
-      if (data.type === 'error' && data.request !== undefined) {
-        pending.get(data.request)?.reject(new Error(`isard: IFC: ${data.message}`));
+      else if (data.request === undefined)
+        reject(new Error(`isard: IFC: ${data.type === 'error' ? data.message : ''}`));
+      else {
+        const waiting = pending.get(data.request);
+
+        pending.delete(data.request);
+        if (data.type === 'error') waiting?.reject(new Error(`isard: IFC: ${data.message}`));
+        else waiting?.resolve(data);
       }
-      if (data.type !== 'model' && data.request !== undefined) pending.delete(data.request);
     };
     worker.onerror = (e) => reject(new Error(`isard: IFC worker: ${e.message}`));
     worker.postMessage({ type: 'open', base: options.webIfc ?? WEB_IFC, bytes }, [bytes]);
@@ -309,32 +451,40 @@ export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions 
   const used = new Set(opened.elements.map((e) => e.storey));
   const sorted = opened.storeys.filter((s) => used.has(s.id)).sort((a, b) => a.elevation - b.elevation);
   const outside = opened.elements.some((e) => !sorted.some((s) => s.id === e.storey));
-  const site = { id: -1, name: 'Site', elevation: sorted[0]?.elevation ?? 0 };
-  const list = [...(outside ? [site] : []), ...sorted];
+  const list = [...(outside ? [{ id: -1, name: 'Site', elevation: sorted[0]?.elevation ?? 0 }] : []), ...sorted];
   const storeyIndex = new Map(list.map((s, i) => [s.id, i]));
   const elements: IfcElement[] = opened.elements.map((e) => ({ ...e, storey: storeyIndex.get(e.storey) ?? 0 }));
-  const storeys = list.map((s, i) => ({
-    ...s,
-    data: storeyModel(opened.parts.filter((p) => elements[p.feature]?.storey === i)),
-  }));
+  const storeys: IfcStorey[] = list.map((s, i) => {
+    const members = elements.flatMap((e, k) => (e.storey === i ? [k] : []));
+    let loaded: Promise<Uint8Array<ArrayBuffer>> | undefined;
+
+    return {
+      ...s,
+      elements: members,
+      load: () => {
+        loaded ??= ask<Extract<Answer, { type: 'storey' }>>({
+          type: 'storey',
+          ids: members.map((k) => elements[k]?.id ?? 0),
+          features: members,
+        }).then(({ parts }) => storeyModel(parts));
+
+        return loaded;
+      },
+    };
+  });
+  const place = placeIfc(opened.place);
 
   return {
     storeys,
     elements,
-    ...(opened.site && { site: opened.site }),
-    properties: (element: number) =>
-      new Promise((resolve, reject) => {
-        const id = elements[element]?.id;
+    ...(place && { place }),
+    properties: (element: number) => {
+      const id = elements[element]?.id;
 
-        if (id === undefined) {
-          reject(new Error(`isard: IFC: no element ${element}`));
+      if (id === undefined) return Promise.reject(new Error(`isard: IFC: no element ${element}`));
 
-          return;
-        }
-        request += 1;
-        pending.set(request, { resolve, reject });
-        worker.postMessage({ type: 'properties', id, request });
-      }),
+      return ask<Extract<Answer, { type: 'properties' }>>({ type: 'properties', id }).then((a) => a.properties);
+    },
     close: () => {
       worker.terminate();
       pending.forEach(({ reject }) => {
