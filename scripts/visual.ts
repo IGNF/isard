@@ -108,6 +108,7 @@ const OPT_IN = new Set([
   'globe-ign',
   'panoramas',
   'panoramax',
+  'panoramax-360',
   'batiments-3d',
   'ifc',
   'ifc-scene',

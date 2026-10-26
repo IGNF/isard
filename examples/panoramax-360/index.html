@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panoramax 360° · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 260px;
+      }
+      .panel img {
+        display: block;
+        width: 100%;
+        margin: 8px 0 4px;
+        border-radius: 4px;
+      }
+      .credit {
+        margin: 0 0 8px;
+        color: #666;
+        font-size: 12px;
+      }
+      .buttons {
+        display: flex;
+        gap: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Panoramax 360°</h1>
+      <p>A walk along the Seine and the Louvre in the 360° photos of Panoramax, each projected onto the city around.
+        Drag to look around; the wheel, Z and S or the buttons to walk; <b>Leave</b> to see it from above.</p>
+      <img id="thumbnail" alt="" />
+      <p class="credit" id="credit"></p>
+      <div class="buttons">
+        <button id="back" type="button">◀ Back</button>
+        <button id="forward" type="button">Forward ▶</button>
+        <button id="walk" type="button">Leave</button>
+      </div>
+    </div>
+    <script type="module" src="../dist/panoramax-360/main.js"></script>
+  </body>
+</html>

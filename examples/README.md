@@ -60,6 +60,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 |---|---|
 | [Panoramas](panoramas/main.ts) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 | [Panoramax](panoramax/main.ts) | the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken |
+| [Panoramax 360°](panoramax-360/main.ts) | a walk in Panoramax's 360° photos along the Louvre, each projected onto the city around |
 
 ## BIM and indoor
 
