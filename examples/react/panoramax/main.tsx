@@ -13,7 +13,7 @@ import {
   panoramaxStyle,
   type VectorLayer,
 } from 'isard';
-import { IsardMap, useMap, useMapEvent, VectorGeometry } from 'isard/react';
+import { Geometry, IsardMap, Labels, Trees, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
@@ -35,27 +35,6 @@ const ahead = ({ lonLat: [lon, lat], heading }: PanoramaxPicture, metres: number
   const [north, east] = [metres * Math.cos((heading * Math.PI) / 180), metres * Math.sin((heading * Math.PI) / 180)];
 
   return [lon + east / (111320 * Math.cos((lat * Math.PI) / 180)), lat + north / 111320];
-};
-
-/** The trees of the style's parks and its labels, once the map is there; freed when unmounted */
-const TreesAndLabels = () => {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-
-    const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
-
-    tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
-    // Hidden by the buildings of the <VectorGeometry> (another tiles of the same style)
-    tiles.labels({ occluded: true });
-
-    return () => {
-      tiles.destroy();
-    };
-  }, [map]);
-
-  return null;
 };
 
 /**
@@ -177,8 +156,11 @@ const App = () => {
   return (
     <>
       <IsardMap id="map" center={[2.3336, 48.87]} zoom={17.6} pitch={68} bearing={40} basemap="none">
-        <VectorGeometry style={OPENFREEMAP_STYLES.liberty} roofs="generated" paint={OPAQUE} />
-        <TreesAndLabels />
+        <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+          <Geometry roofs="generated" paint={OPAQUE} />
+          <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
+          <Labels />
+        </VectorTiles>
         <VectorGeometry ref={photos} style={panoramaxStyle()} paint={SMALLER} order={1} />
         <Clicks photos={photos} onPicture={read} />
         {picture && <Photo picture={picture} there={there} x={x} />}

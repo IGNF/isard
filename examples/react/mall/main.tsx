@@ -1,12 +1,12 @@
 /**
  * Inside a shopping mall in React: Westfield Les 4 Temps at La Défense, its five floors stacked as they stand, as
  * OpenStreetMap maps them indoors: shops, walls, corridors, escalators and stairs, lifts and facilities raised as
- * geometry (`<Layer type="extrusions">`) over the city's vector map (`<VectorGeometry>`), named at their floor
+ * geometry (`<Layer type="extrusions">`) over the city's vector map (`<VectorTiles>`: its geometry, its street names), named at their floor
  * (`<Layer type="symbols" height>`). What shows (the floors, the walls, the names) is a state the layers' filters
  * follow. The features' style is the TypeScript version's (`indoor.ts`).
  */
 import { type FeatureCollection, OPENFREEMAP_STYLES, Popup, type StyleLayer } from 'isard';
-import { IsardMap, Layer, type LayerHandles, useMap, useMapEvent, VectorGeometry } from 'isard/react';
+import { Geometry, IsardMap, Labels, Layer, type LayerHandles, useMap, useMapEvent, VectorTiles } from 'isard/react';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -36,23 +36,7 @@ const nameColor = (p: Indoor) => (p.kind === 'room' ? '#2b2f38' : indoorColor(p)
 const LEGEND = [...Object.values(CATEGORIES).slice(0, 5), ...Object.values(WAYS)];
 
 /** The street names and places of the style, not its points of interest (the shops are the mall's) */
-const StreetNames = () => {
-  const map = useMap();
-
-  useEffect(() => {
-    if (!map) return;
-
-    const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.positron });
-
-    tiles.labels({ layers: (l) => !l.id.startsWith('poi') });
-
-    return () => {
-      tiles.destroy();
-    };
-  }, [map]);
-
-  return null;
-};
+const streetNames = (l: StyleLayer) => !l.id.startsWith('poi');
 
 /** A click tells what is there: a shop, a way between floors, a facility */
 const Describe = ({ layer }: { layer: LayerHandles<Indoor>['extrusions'] | undefined }) => {
@@ -111,7 +95,10 @@ const App = () => {
   return (
     <>
       <IsardMap id="map" {...CAMERA} basemap="none">
-        <VectorGeometry style={OPENFREEMAP_STYLES.positron} layers={flat} />
+        <VectorTiles style={OPENFREEMAP_STYLES.positron}>
+          <Geometry layers={flat} />
+          <Labels layers={streetNames} />
+        </VectorTiles>
         {data && (
           <Layer
             type="extrusions"
@@ -137,7 +124,6 @@ const App = () => {
             filter={namesFilter}
           />
         )}
-        <StreetNames />
         <Describe layer={layer} />
       </IsardMap>
       <div className="panel">

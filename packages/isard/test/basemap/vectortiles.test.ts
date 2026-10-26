@@ -183,6 +183,7 @@ describe('vectors', () => {
       track: <T>(work: Promise<T>) => work,
       basemapWorkers: () => ({ pool, own: true }),
       hasLayer: () => false,
+      detach: () => {},
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
       tessUrl: 'https://t/isard_tess_bg.wasm',
@@ -190,7 +191,9 @@ describe('vectors', () => {
       on: (type: string, f: () => void) => {
         state.listeners.set(type, f);
 
-        return () => {};
+        return () => {
+          if (state.listeners.get(type) === f) state.listeners.delete(type);
+        };
       },
       addVectorLayer: () => {
         const layer = new VectorLayer(map as unknown as GeoMap);
@@ -332,6 +335,24 @@ describe('vectors', () => {
     expect(worker.messages.length).toBe(sent);
     expect(vector.layers[1]?.visible).toBe(false);
     tiles.destroy();
+  });
+
+  test('the layer removed: its tiles no longer asked for as the view moves, those coming dropped', async () => {
+    const { vector, flush, asked, answer, calls, move } = harness();
+
+    await flush();
+
+    const before = asked().length;
+    const first = asked()[0];
+
+    vector.remove();
+    expect(vector.removed).toBe(true);
+    // Its tile coming after: not uploaded (nor held, the map left waiting)
+    if (first) answer(first.id, { vectors: cut(1) });
+    move(3, 1, 1);
+    await flush();
+    expect(asked().length).toBe(before);
+    expect(calls.filter(([n]) => n === 'setVectorTile')).toEqual([]);
   });
 
   test('a view left and come back to before its tiles are there: the tiles of the view come back to stay', async () => {

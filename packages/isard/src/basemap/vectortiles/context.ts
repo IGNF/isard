@@ -44,6 +44,8 @@ export interface VectorTilesContext {
   /** The style's sprites among the map's icons (under `iconPrefix`), added once: the labels' icons, the fills'
    * patterns */
   addSprites(): Promise<void>;
-  /** Makes a layer's tiles follow the view, its `requests` aborted when it is destroyed */
-  followView(update: () => Promise<unknown>, requests: TileRequests, moving: () => unknown): void;
+  /** Makes a layer's tiles follow the view, its `requests` aborted when it is destroyed or the layer removed */
+  followView(layer: Layer, update: () => Promise<unknown>, requests: TileRequests, moving: () => unknown): void;
+  /** Calls `stop` when it is destroyed or the layer removed, once */
+  stopWith(layer: Layer, stop: () => void): void;
 }

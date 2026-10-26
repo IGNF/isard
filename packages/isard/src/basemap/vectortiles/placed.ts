@@ -187,7 +187,7 @@ export const placed = (context: VectorTilesContext, options: PlacedOptions): [Mo
   };
 
   // While the camera moves, the things drawn follow it (dense near it), chosen again once it has gone far enough
-  context.followView(update, requests, followWhenMoved(map, radius, send));
+  context.followView(layers[0], update, requests, followWhenMoved(map, radius, send));
 
   return layers;
 };

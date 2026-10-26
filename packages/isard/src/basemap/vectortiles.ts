@@ -116,8 +116,11 @@ export class VectorTiles {
       renderer: (select, extra, again) => this.renderer(select, extra, { again }),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
-      followView: (update, requests, moving) => {
-        this.followView(update, requests, moving);
+      followView: (layer, update, requests, moving) => {
+        this.followView(layer, update, requests, moving);
+      },
+      stopWith: (layer, stop) => {
+        this.stopWith(layer, stop);
       },
     };
   }
@@ -349,9 +352,14 @@ export class VectorTiles {
 
   /**
    * Makes a layer's tiles follow the view: `update` now and where the camera stops (`moveend`), `moving` every
-   * `VECTOR_MOVE_REFRESH_MS` while it moves; the `requests` aborted when destroyed
+   * `VECTOR_MOVE_REFRESH_MS` while it moves; the `requests` aborted when destroyed or the layer removed
    */
-  private followView(update: () => Promise<unknown>, requests: TileRequests, moving: () => unknown): void {
+  private followView(
+    layer: Layer,
+    update: () => Promise<unknown>,
+    requests: TileRequests,
+    moving: () => unknown,
+  ): void {
     const refresh = () => {
       update().catch(() => undefined);
     };
@@ -363,12 +371,28 @@ export class VectorTiles {
         Promise.resolve(moving()).catch(() => undefined);
       }, VECTOR_MOVE_REFRESH_MS);
     };
+    const [offMove, offEnd] = [this.map.on('move', follow), this.map.on('moveend', refresh)];
 
-    this.cleanup.push(this.map.on('move', follow), this.map.on('moveend', refresh), () => {
+    this.stopWith(layer, () => {
+      offMove();
+      offEnd();
       clearTimeout(pace.timer);
       requests.abortAll();
     });
     refresh();
+  }
+
+  /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first */
+  private stopWith(layer: Layer, stop: () => void): void {
+    const once = { done: false };
+    const run = () => {
+      if (once.done) return;
+      once.done = true;
+      stop();
+    };
+
+    this.cleanup.push(run);
+    layer.whenRemoved.push(run);
   }
 
   /** Stops its workers' work and removes its raster and label layers from the map (those still there) */

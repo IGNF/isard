@@ -75,7 +75,7 @@ export const extrusions = <P = Record<string, unknown>>(
       );
     });
   };
-  context.followView(update, requests, update);
+  context.followView(layer, update, requests, update);
 
   return layer;
 };

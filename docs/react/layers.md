@@ -71,22 +71,47 @@ const network = useRef<NetworkLayer>(undefined);
 useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 ```
 
-## Vector tiles as geometry
+## Vector tiles
 
-`<VectorGeometry>` draws the fills and lines of a MapLibre style as geometry (`vectorTiles().vectors()`, see
-[Basemaps and relief](../guide/basemaps)), among the layers of the components (`order`). Another `style` or `layers`
-function makes it anew, so keep them at the module's level or in a memo; `paint` is compared by value and only what
-changed is sent (`setPaintProperty`, the tiles not cut again), by style layer id or as a function of each style layer
-drawn; `roofs` makes it anew too, `facades` shows the walls' windows without cutting the tiles again; `visible`
-shows or hides it. The ref gives its `VectorLayer`, for `map.pickFeature`:
+`<VectorTiles>` holds the vector tiles of a MapLibre style (`map.vectorTiles`, see
+[Basemaps and relief](../guide/basemaps)); its children draw from them, one set of tiles and workers for all:
+
+- `<Geometry>`: the fills, lines and buildings as geometry (`vectors()`);
+- `<Trees>`, `<Lamps>`, `<Furniture>`: the trees of its woods and parks, the street lamps, the street furniture;
+- `<Extrusions>`: its buildings as an extrusion layer, styled by feature (`extrusions()`);
+- `<Labels>`: its labels, hidden by the buildings of a `<Geometry>` beside them.
+
+```tsx
+<VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+  <Geometry roofs="generated" />
+  <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
+  <Lamps />
+  <Labels />
+</VectorTiles>
+```
+
+Each takes the options of its method as props, compared by value: an object written inline (`colors`) keeps the
+layer; functions and layers by identity, so keep them at the module's level or in a memo. Another value makes the layer
+anew, the tiles kept; another `style` makes the tiles anew. `useVectorTiles()` gives the tiles to a component of your
+own under it, for what has no component (`streetWind`, `raster`). The refs and `onLayer` give the layers, `onTiles`
+the tiles.
+
+`<Geometry>` stands among the layers of the components (`order`). `paint` is compared by value and only what changed
+is sent (`setPaintProperty`, the tiles not cut again), by style layer id or as a function of each style layer drawn;
+`facades` shows the walls' windows without cutting the tiles again; `visible` shows or hides it. The ref gives its
+`VectorLayer`, for `map.pickFeature`:
 
 ```tsx
 const WATER = (l: StyleLayer) => l['source-layer'] === 'water' || l['source-layer'] === 'waterway';
 const BLUE = (l: VectorSublayer) => ({ [l.kind === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
 
 const water = useRef<VectorLayer>(undefined);
-<VectorGeometry ref={water} layers={WATER} paint={BLUE} visible={shown} />
+<VectorTiles>
+  <Geometry ref={water} layers={WATER} paint={BLUE} visible={shown} />
+</VectorTiles>
 ```
+
+`<VectorGeometry style>` is a `<Geometry>` with tiles of its own, when it is the only part drawn from them.
 
 ## Flows
 
@@ -106,8 +131,9 @@ const Wind = ({ time }: { time: number }) => {
 };
 ```
 
-The wind through a city's streets belongs to its vector tiles: `useMap()` then `map.vectorTiles({ style }).streetWind()`
-in an effect, `tiles.destroy()` on its way out (the example [Wind in the streets](../examples/wind-streets)).
+The wind through a city's streets belongs to its vector tiles: under a `<VectorTiles>`, `useVectorTiles()` then
+`tiles.streetWind()` in an effect, `layer.remove()` on its way out (the example
+[Wind in the streets](../examples/wind-streets)).
 
 ## Custom layers
 

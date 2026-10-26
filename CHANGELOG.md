@@ -23,6 +23,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`placed`: the workers' things around the view); a model's translucent color is blended. The 3D vector examples show
   them. About 0.7 KB gzipped more for the basemap worker.
 
+- React: `<VectorTiles>` holds the vector tiles of a style, its children drawing from them with one set of tiles and
+  workers: `<Geometry>`, `<Trees>`, `<Lamps>`, `<Furniture>`, `<Extrusions>`, `<Labels>`, their options as props
+  (compared by value: an object written inline keeps the layer); `useVectorTiles()` for a part of your own. The React
+  examples drop their components of an effect and a second `vectorTiles()` of the same style (its tiles fetched and
+  cut twice); `<VectorGeometry>` stays, a `<Geometry>` with tiles of its own.
+- `Layer.removed`; a layer of a `VectorTiles` removed stops following the view (its tiles no longer asked for), the
+  others going on.
+
 ### Fixed
 
 - A map could be idle before its vector tiles were there: the engine knows only the tiles it holds, so once the

@@ -2,6 +2,7 @@
  * around; the hooks */
 
 import { createContext, useContext, useEffect, useRef } from 'react';
+import type { VectorTiles } from '../basemap/vectortiles.ts';
 import type { LayerOrder } from '../bind/layers.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
@@ -30,6 +31,9 @@ export const SwipeContext = createContext<SwipeGroup | undefined>(undefined);
 /** The marker of a `<Marker>` around and its position (a `<Popup>` in it opens on its click, at that position) */
 export const MarkerContext = createContext<{ marker: MarkerHandle; lonLat: LonLat } | undefined>(undefined);
 
+/** The vector tiles of the `<VectorTiles>` around, once the map is there */
+export const VectorTilesContext = createContext<VectorTiles | undefined>(undefined);
+
 /** The map of the `<IsardMap>` around, once created (undefined before) */
 export const useMap = (): GeoMap | undefined => useContext(MapContext)?.map;
 
@@ -48,3 +52,42 @@ export const defined = <T extends object>(object: T): { [K in keyof T]?: Exclude
   Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined)) as {
     [K in keyof T]?: Exclude<T[K], undefined>;
   };
+
+/** Numbers standing for the values compared by identity in `propsKey`, the next one */
+const identities = { of: new WeakMap<object, number>(), next: 1 };
+
+/** The number of a value compared by identity */
+const identity = (value: object): number => {
+  const known = identities.of.get(value);
+
+  if (known !== undefined) return known;
+  identities.of.set(value, identities.next);
+  identities.next += 1;
+
+  return identities.next - 1;
+};
+
+/** A value compared by identity: a function, a class's instance (a layer), binary data */
+const byIdentity = (value: unknown): value is object =>
+  typeof value === 'function' ||
+  (typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) !== Object.prototype &&
+    Object.getPrototypeOf(value) !== null);
+
+/** A key of options that changes when they do: plain data compared by value (an object written inline in the JSX
+ * keeps its key), functions, layers and binary data by identity */
+export const propsKey = (options: object): string =>
+  JSON.stringify(options, (_, value: unknown) => (byIdentity(value) ? `#${identity(value)}` : value));
+
+/** The same options while their `propsKey` stays: an object written inline in the JSX, the same from render to render
+ * until a value in it changes */
+export const useStableOptions = <T extends object>(options: T): T => {
+  const kept = useRef({ key: propsKey(options), options });
+  const key = propsKey(options);
+
+  if (kept.current.key !== key) kept.current = { key, options };
+
+  return kept.current.options;
+};

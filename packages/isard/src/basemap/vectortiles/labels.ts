@@ -307,7 +307,11 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     }, LABELS_MOVE_REFRESH_MS);
   };
 
-  context.cleanup.push(map.on('move', schedule), map.on('moveend', refresh), () => {
+  const [offMove, offEnd] = [map.on('move', schedule), map.on('moveend', refresh)];
+
+  context.stopWith(symbol, () => {
+    offMove();
+    offEnd();
     clearTimeout(timer);
     clearTimeout(retry);
   });

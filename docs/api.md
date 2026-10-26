@@ -9,7 +9,7 @@ declarations.
 | Import | |
 |---|---|
 | `isard` | `GeoMap`, the layers' handles, markers, popups, panels, controls, and everything below |
-| `isard/react` | `IsardMap`, `Layer`, `CustomLayer`, `Marker`, `Popup`, `Panel`, `Control`, `Viewshed`, `Swipe`, `useMap`, `useMapEvent` ([React](./react/)) |
+| `isard/react` | `IsardMap`, `Layer`, `VectorTiles` (`Geometry`, `Trees`, `Lamps`, `Furniture`, `Extrusions`, `Labels`), `VectorGeometry`, `CustomLayer`, `Marker`, `Popup`, `Panel`, `Control`, `Viewshed`, `Swipe`, `useMap`, `useMapEvent`, `useVectorTiles` ([React](./react/)) |
 | `isard/vite` | the Vite plugin serving the engines and workers ([with a bundler](./guide/getting-started#with-a-bundler)) |
 | `isard/formats` | `parseKml`, `parseGpx`, `parseTopoJson`, `loadCollada`, `parseCollada`, `colladaImages`, `loadIfc` |
 | `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, the `Crs` and `TileGrid` types |
