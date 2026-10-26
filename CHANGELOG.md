@@ -3,6 +3,15 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Fixed
+
+- React: the layers of the components are drawn in their declared order even when one comes later than another: a
+  `<Geometry>` waits for its tiles, so a `<Layer type="tiles3d">` declared after it came first and the ground of the
+  geometry was drawn over the buildings. Each component takes its place when it first renders (`LayerOrder.rank`);
+  the Bâtiments 3D example drops its `order={1}`.
+
 ## [1.8.0] - 2026-10-26
 
 ### Added
