@@ -3,6 +3,16 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Added
+
+- 3D buildings in the vector map: `vectors({ buildings3d: batiments3d() })` draws a 3D Tiles tileset (the IGN's
+  Bâtiments 3D) with the layer, in place of the style's raised buildings where the tileset covers, the style's kept
+  elsewhere (a town it has none of yet, abroad). The coverage is read from the tileset's children (`tilesetCoverage`,
+  a child tileset read when a tile meets it: Brussels out of the Nord's first box); `layer.buildings3d` for picking;
+  `<Geometry buildings3d>` in React. The Bâtiments 3D example uses it.
+
 ## [1.9.0] - 2026-10-26
 
 ### Changed
