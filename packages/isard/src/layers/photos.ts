@@ -71,7 +71,7 @@ export const photoMesh = (options: Omit<PhotoOptions, 'lonLat'>, aspect: number)
     );
 
     return {
-      positions: points.flatMap(([x, y, z]) => [x, y, z]),
+      positions: points.flatMap((p) => p.slice(0, 3)),
       uvs: points.flatMap(([, , , u, v]) => [u, v]),
       indices,
     };

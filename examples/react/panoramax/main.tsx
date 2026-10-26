@@ -2,7 +2,7 @@
  * Panoramax in React: the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D. The city and
  * Panoramax's sequences and photos as `<VectorGeometry>` (Panoramax's own style, its dots thinner by `paint`); a photo
  * clicked read from its STAC API (`panoramaxPicture`) and standing where it was taken (`map.addPhoto`, in an effect
- * that removes it); from there, the eye in its place, the photo left of the cursor and the 3D map right of it.
+ * that removes it); from there, the eye in its place, the photo left of the line and the 3D map right of it (drag the line).
  */
 import {
   type ModelLayer,
@@ -60,29 +60,27 @@ const TreesAndLabels = () => {
 
 /**
  * The photo standing where it was taken: seen from above and behind it, 15 metres ahead of its camera; or `there`,
- * the eye in its place looking through it, the photo 3 metres ahead (nothing between), left of the cursor
+ * the eye in its place looking through it, the photo 3 metres ahead (nothing between), left of the line at `x`
  */
-const Photo = ({ picture, there }: { picture: PanoramaxPicture; there: boolean }) => {
+const Photo = ({ picture, there, x }: { picture: PanoramaxPicture; there: boolean; x: number }) => {
   const map = useMap();
+  const [layer, setLayer] = useState<ModelLayer>();
 
   useEffect(() => {
     if (!map) return;
 
     const state: { layer?: ModelLayer; gone: boolean } = { gone: false };
-    const container = map.getContainer();
-    const curtain = (x: number) => state.layer && map.setSwipe({ position: x, layers: [state.layer] });
-    const move = (e: PointerEvent) => curtain(e.clientX - container.getBoundingClientRect().left);
 
     map
       .addPhoto({ ...panoramaxPhoto(picture), distance: there ? 3 : 15 })
-      .then((layer) => {
+      .then((added) => {
         if (state.gone) {
-          layer.remove();
+          added.remove();
 
           return;
         }
-        state.layer = layer;
-        if (there) curtain(container.clientWidth / 2);
+        state.layer = added;
+        setLayer(added);
       })
       .catch(console.error);
     if (there) {
@@ -93,7 +91,6 @@ const Photo = ({ picture, there }: { picture: PanoramaxPicture; there: boolean }
           : 75;
 
       map.setFirstPerson({ lonLat: picture.lonLat, height: 2, bearing: picture.heading, fov });
-      container.addEventListener('pointermove', move);
     } else {
       map.setFirstPerson(undefined);
       map.setCamera({ center: ahead(picture, 25), zoom: 18.6, pitch: 70, bearing: picture.heading });
@@ -102,13 +99,42 @@ const Photo = ({ picture, there }: { picture: PanoramaxPicture; there: boolean }
     return () => {
       state.gone = true;
       state.layer?.remove();
-      map.setSwipe(undefined);
-      container.removeEventListener('pointermove', move);
+      setLayer(undefined);
     };
   }, [map, picture, there]);
 
+  // From there: the photo left of the line, the 3D map right of it
+  useEffect(() => {
+    if (!map || !layer || !there) return;
+    map.setSwipe({ position: x, layers: [layer] });
+
+    return () => {
+      map.setSwipe(undefined);
+    };
+  }, [map, layer, there, x]);
+
   return null;
 };
+
+/** The line between the photo and the 3D map, dragged (`onMove`: its x, CSS pixels from the map's left) */
+const Line = ({ x, onMove }: { x: number; onMove: (x: number) => void }) => (
+  <div
+    id="line"
+    style={{ left: `${x}px` }}
+    onPointerDown={(e) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    }}
+    onPointerMove={(e) => {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+
+      const map = document.getElementById('map');
+      const left = map?.getBoundingClientRect().left ?? 0;
+
+      onMove(Math.max(0, Math.min(map?.clientWidth ?? 0, e.clientX - left)));
+    }}
+  />
+);
 
 /** A photo's dot clicked: its photo read (`onPicture`) */
 const Clicks = ({
@@ -141,6 +167,7 @@ const App = () => {
   const photos = useRef<VectorLayer>(undefined);
   const [picture, setPicture] = useState<PanoramaxPicture>();
   const [there, setThere] = useState(false);
+  const [x, setX] = useState(() => window.innerWidth / 2);
   const read = (id: string | undefined) => id && readPicture(id, setPicture);
 
   useEffect(() => {
@@ -154,14 +181,15 @@ const App = () => {
         <TreesAndLabels />
         <VectorGeometry ref={photos} style={panoramaxStyle()} paint={SMALLER} order={1} />
         <Clicks photos={photos} onPicture={read} />
-        {picture && <Photo picture={picture} there={there} />}
+        {picture && <Photo picture={picture} there={there} x={x} />}
       </IsardMap>
+      {there && <Line x={x} onMove={setX} />}
       <div className="panel">
         <h1>Panoramax</h1>
         <p>
           The open street-level photos of the IGN and OpenStreetMap France over Paris in 3D: their routes in orange, a
           photo at each dot (zoom in). Click one: it stands where it was taken, facing its way. <b>From there</b> puts
-          you in its place, the photo left of the cursor and the 3D map right of it.
+          you in its place, the photo left of the line and the 3D map right of it (drag the line).
         </p>
         {picture && (
           <>

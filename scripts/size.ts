@@ -43,7 +43,8 @@ const BUDGETS = {
   // 301  roofs over concave outlines (cut into convex parts)                                      +2.7
   // 304  labels hidden by the buildings (the solid scene's depth on demand)                       +1.1
   // 305  buildings' facades, labels hidden without wavering                                      +0.6
-  'isard_core_bg.wasm': 306,
+  // 306  a large tile's blocks uploaded a part at a time over several frames                      +1
+  'isard_core_bg.wasm': 307,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -71,7 +72,8 @@ const BUDGETS = {
   // 479  labels hidden by the buildings                                                           +1.1
   // 480  buildings' facades, labels hidden without wavering                                      +0.6
   // 481  models' instances placed by the GPU (their frames in the vertex shader)                  +0.1
-  'isard_bg.wasm': 482,
+  // 482  a large tile's blocks uploaded a part at a time over several frames                      +1
+  'isard_bg.wasm': 483,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -109,7 +111,8 @@ const BUDGETS = {
   // 53.5  flows' weights, their next hour promoted                                                +0.5
   // 55    vector tiles' roofs                                                                     +0.2
   // 55.5  extrusion layers' roofs                                                                 +0.1
-  bindings: 56,
+  // 56    a large tile's blocks uploaded a part at a time                                         +0.1
+  bindings: 56.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the engine's bindings it bundles */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

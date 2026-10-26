@@ -262,6 +262,49 @@ export const clipRing = (ring: readonly number[], extent: number): number[] => {
   return points;
 };
 
+/** Tile units of a quarter pixel (a tile is drawn 512 pixels across at its zoom): what lines are simplified to */
+const SIMPLIFY_EXTENT_SHARE = 1 / 2048;
+
+/**
+ * A line with the points dropped that lie within `tolerance` of the line through their neighbours kept (Douglas–
+ * Peucker): a sequence of photos every few metres (Panoramax's) drawn as many pieces under a pixel, each as wide as the
+ * line, covered a pixel ten times over
+ */
+export const simplifyLine = (line: readonly number[], tolerance: number): number[] => {
+  const count = line.length / 2;
+
+  if (count <= 2) return [...line];
+
+  const keep = new Uint8Array(count);
+  const stack: [number, number][] = [[0, count - 1]];
+  const square = tolerance * tolerance;
+
+  keep[0] = 1;
+  keep[count - 1] = 1;
+  while (stack.length > 0) {
+    const [a, b] = stack.pop() ?? [0, 0];
+    const [ax, ay, bx, by] = [line[a * 2] ?? 0, line[a * 2 + 1] ?? 0, line[b * 2] ?? 0, line[b * 2 + 1] ?? 0];
+    const [dx, dy] = [bx - ax, by - ay];
+    const length = dx * dx + dy * dy;
+    let [far, farthest] = [-1, square];
+
+    for (let i = a + 1; i < b; i += 1) {
+      const [px, py] = [(line[i * 2] ?? 0) - ax, (line[i * 2 + 1] ?? 0) - ay];
+      // Squared distance to the segment a–b (to a when it is a point)
+      const t = length > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / length)) : 0;
+      const d = (px - t * dx) ** 2 + (py - t * dy) ** 2;
+
+      if (d > farthest) [far, farthest] = [i, d];
+    }
+    if (far >= 0) {
+      keep[far] = 1;
+      stack.push([a, far], [far, b]);
+    }
+  }
+
+  return line.filter((_, i) => keep[i >> 1] === 1);
+};
+
 /** A line cut to the square [0, `extent`] (Liang–Barsky per segment): its runs inside, each two points at least */
 export const clipLine = (line: readonly number[], extent: number): number[][] => {
   const runs: number[][] = [];
@@ -525,7 +568,9 @@ export const vectors = async (
     geometry.forEach((part) => {
       const line = closed && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
 
-      clipLine(line, extent).forEach((run) => {
+      clipLine(line, extent).forEach((clipped) => {
+        const run = simplifyLine(clipped, extent * SIMPLIFY_EXTENT_SHARE);
+
         lines.start.push(lines.points.length / 2);
         lines.feature.push(f);
         for (let i = 0; i + 1 < run.length; i += 2)

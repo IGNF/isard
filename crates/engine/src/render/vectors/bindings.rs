@@ -292,6 +292,14 @@ impl Engine {
         Ok(())
     }
 
+    /// Uploads a part more of the blocks of tile `key` of a vector tile layer (a large tile's, a part at a time over
+    /// several frames); whether some are left. Its blocks are drawn once they are all there
+    #[wasm_bindgen(js_name = uploadVectorTile)]
+    pub fn upload_vector_tile(&mut self, id: u32, key: u32) -> bool {
+        self.layer_mut::<VectorLayer>(id)
+            .is_some_and(|(layer, gl)| layer.upload(gl, key))
+    }
+
     /// Removes tile `key` of a vector tile layer (nothing if there is none)
     #[wasm_bindgen(js_name = removeVectorTile)]
     pub fn remove_vector_tile(&mut self, id: u32, key: u32) {

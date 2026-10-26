@@ -59,8 +59,9 @@ interface Tile {
 
 export class VectorLayer extends Layer {
   private readonly tiles = new Map<string, Tile>();
-  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile` */
-  private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void }>();
+  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile`; `sent`: in the
+   * engine already, its blocks still uploading */
+  private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void; sent?: number }>();
   private flushing = false;
   private sublayers: VectorSublayer[] = [];
   private nextKey = 0;
@@ -124,26 +125,37 @@ export class VectorLayer extends Layer {
     });
   }
 
-  /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least), the rest on the next frames */
+  /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least, or a part of its blocks), the rest on the next
+   * frames; a tile's `setTile` resolves once its blocks are all there */
   private flush(): void {
     const start = performance.now();
+    const within = () => performance.now() - start <= UPLOAD_MS;
 
-    for (const [tile, { vectors, uploaded }] of this.queue) {
+    for (const [tile, waiting] of this.queue) {
+      waiting.sent ??= this.upload(tile, waiting.vectors);
+
+      // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more), a part at a time
+      let left = this.map.engine.uploadVectorTile(this.id, waiting.sent);
+
+      while (left && within()) left = this.map.engine.uploadVectorTile(this.id, waiting.sent);
+      if (left) break;
       this.queue.delete(tile);
-      this.upload(tile, vectors);
-      uploaded();
-      if (performance.now() - start > UPLOAD_MS) break;
+      waiting.uploaded();
+      if (!within()) break;
     }
     if (this.queue.size > 0) this.flushSoon();
     this.map.requestRender();
   }
 
-  private upload(tile: string, vectors: TileVectors): void {
+  /** Sends a tile to the engine (its blocks' first part); its key */
+  private upload(tile: string, vectors: TileVectors): number {
     const key = this.tiles.get(tile)?.key ?? this.nextKey++;
     const { properties, sublayer } = vectors;
 
     this.tiles.set(tile, { key, vectors: { properties, sublayer } });
     this.sendTile(this.map.engine, this.id, key, vectors);
+
+    return key;
   }
 
   /** @internal New styles of a tile's features, as the workers evaluated them (the same features) */
@@ -151,7 +163,7 @@ export class VectorLayer extends Layer {
     const waiting = this.queue.get(tile);
 
     // Not uploaded yet: uploaded with them
-    if (waiting) {
+    if (waiting && waiting.sent === undefined) {
       if (styles.length === waiting.vectors.properties.length * FLOATS) waiting.vectors.styles = styles;
 
       return;

@@ -169,12 +169,14 @@ describe('vectors', () => {
             calls.push([name, args]);
             if (name === 'vectorTilesInView') return state.view;
             if (name === 'addVectorTiles') return 7;
+            // A large tile's blocks: so many parts left to upload
+            if (name === 'uploadVectorTile') return state.parts-- > 0;
 
             return undefined;
           },
       },
     );
-    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>() };
+    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>(), parts: 0 };
     const map = {
       engine,
       requestRender: () => {},
@@ -237,7 +239,7 @@ describe('vectors', () => {
       state.listeners.get('move')?.();
     };
 
-    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine };
+    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine, state };
   };
 
   test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
@@ -523,6 +525,22 @@ describe('vectors', () => {
       [2, 1, 1],
       [2, 2, 1],
     ]);
+    tiles.destroy();
+  });
+
+  test("a large tile's blocks uploaded a part at a time: its tile there once they all are", async () => {
+    const { tiles, vector, flush, calls, state } = harness();
+    let there = false;
+
+    state.parts = 3;
+    vector.setTile('2/1/1', cut(1)).then(() => {
+      there = true;
+    });
+    await flush();
+    // Sent once, then a part at a time until none is left
+    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(1);
+    expect(calls.filter(([n]) => n === 'uploadVectorTile').length).toBe(4);
+    expect(there).toBe(true);
     tiles.destroy();
   });
 

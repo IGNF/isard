@@ -34,7 +34,11 @@ use std::collections::BTreeMap;
 mod bindings;
 mod tile;
 
-use tile::{Tile, prism_heights, ranges};
+use tile::{PendingBlocks, Tile, prism_heights, ranges};
+
+/// The bytes of a large tile's blocks uploaded at a time, a part at install then as many a frame as the page's share of
+/// it lets (`VectorLayer::upload`)
+const BLOCK_PART: usize = 1 << 21;
 
 /// What a sublayer draws
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -526,13 +530,8 @@ impl VectorLayer {
         per_instance(gl, (line_vao, line_buffer), ready.pieces, TILE_PIECE_ATTRIBUTES.len());
         // Its points come after (`set_points`)
         per_instance(gl, (circle_vao, circle_buffer), &[], circles::ATTRIBUTES.len());
-        extrusions::upload_block_bytes(
-            gl,
-            block_vao,
-            (block_vertices, block_indices),
-            ready.blocks,
-            ready.block_indices,
-        );
+        let (block_ranges, pending) =
+            upload_first_blocks(gl, block_vao, (block_vertices, block_indices), ready, block_ranges);
 
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let size = (max - min).max_element();
@@ -565,6 +564,7 @@ impl VectorLayer {
             block_vertices,
             block_indices,
             block_ranges,
+            pending,
             raised: self.raised(),
             drape: Drape::new(),
             ground: None,
@@ -578,6 +578,38 @@ impl VectorLayer {
         }
 
         Ok(())
+    }
+
+    /// Uploads `BLOCK_PART` more bytes of tile `key`'s blocks; its blocks drawn once they are all there. Whether some
+    /// are left
+    pub fn upload(&mut self, gl: &glow::Context, key: u32) -> bool {
+        let Some(tile) = self.tiles.get_mut(&key) else {
+            return false;
+        };
+        let Some(pending) = tile.pending.as_mut() else {
+            return false;
+        };
+        let end = (pending.done + BLOCK_PART).min(pending.bytes.len());
+
+        // SAFETY: an upload into a buffer owned by the tile, made as long as its bytes
+        unsafe {
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(tile.block_vertices));
+            gl.buffer_sub_data_u8_slice(
+                glow::ARRAY_BUFFER,
+                pending.done as i32,
+                &pending.bytes[pending.done..end],
+            );
+            gl.bind_buffer(glow::ARRAY_BUFFER, None);
+        }
+        pending.done = end;
+        if end < pending.bytes.len() {
+            return true;
+        }
+        if let Some(done) = tile.pending.take() {
+            tile.block_ranges = done.ranges;
+        }
+
+        false
     }
 
     /// Removes the tile `key` and deletes its GL objects (nothing if there is none)
@@ -1175,6 +1207,38 @@ impl Layer for VectorLayer {
             gl.delete_program(self.windows.program);
         }
     }
+}
+
+/// Uploads a tile's triangles and its blocks, a large tile's first part only (a pitched view's far tiles of a city:
+/// 10 MB and more): uploaded at once, they held the page for tens of milliseconds and the GPU after. The ranges drawn
+/// now (none until all the blocks are there), and what is left to upload (`VectorLayer::upload`)
+fn upload_first_blocks(
+    gl: &glow::Context,
+    vao: glow::VertexArray,
+    buffers: (glow::Buffer, glow::Buffer),
+    ready: &ReadyTile,
+    ranges: Vec<(u32, u32)>,
+) -> (Vec<(u32, u32)>, Option<PendingBlocks>) {
+    let first = ready.blocks.len().min(BLOCK_PART);
+
+    extrusions::upload_block_parts(
+        gl,
+        vao,
+        buffers,
+        (&ready.blocks[..first], ready.blocks.len()),
+        ready.block_indices,
+    );
+    if first == ready.blocks.len() {
+        return (ranges, None);
+    }
+
+    let pending = PendingBlocks {
+        bytes: ready.blocks.to_vec(),
+        done: first,
+        ranges,
+    };
+
+    (Vec::new(), Some(pending))
 }
 
 #[cfg(test)]
