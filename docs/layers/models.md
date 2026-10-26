@@ -64,4 +64,37 @@ converted once to `.glb` ahead.
 
 <LiveExample slug="bim" height="480px" />
 
+## IFC models
+
+IFC, the BIM tools' own format (Revit, ArchiCAD, Tekla, Allplan, Bonsai…), is read by
+[web-ifc](https://github.com/ThatOpen/engine_web-ifc) (ThatOpen, MPL-2.0) in a worker of its own: each storey becomes
+a glTF binary for `addModels`, each element a feature of it, picked as such.
+
+```ts
+import { loadIfc } from 'isard/formats';
+
+const model = await loadIfc('house.ifc'); // a URL or the file's bytes
+const lonLat = model.site?.lonLat ?? [8.4365, 49.1004]; // its IfcSite, when the file places it
+const storeys = model.storeys.map((s) => map.addModels({ data: s.data, instances: [{ lonLat }] }));
+
+map.on('click', async ({ point }) => {
+  const hit = map.pickFeature(point, { layers: storeys }); // hit.index: the element under the point
+  if (!hit) return;
+  const element = model.elements[hit.index]; // { id, type: 'IfcWall', name, storey }
+  const properties = await model.properties(hit.index); // its attributes, property and quantity sets
+});
+```
+
+The storeys come from the lowest up, those outside any storey (the site's terrain) in one of their own first; a storey
+hidden is a layer without instances (`setInstances([])`). Each model is in its file's frame turned to glTF's: its north
+faces the instance's `heading` 0. web-ifc (some 6 MB of script and 1.6 MB of WebAssembly) is fetched on the first
+`loadIfc` from jsDelivr; `loadIfc(url, { webIfc: '/libs/web-ifc/' })` takes it from a folder of yours (its
+`web-ifc-api.js` and `web-ifc.wasm`), the worker importing it from a `blob:` URL (`worker-src blob:` under a Content
+Security Policy). The file is opened once, kept in the worker for the properties until `model.close()`.
+
+A model with features, as an IFC model's storeys are (`_BATCHID` or `EXT_mesh_features`), is picked by feature: the
+hit's `index` is the feature under the point, not the instance.
+
+<LiveExample slug="ifc" height="520px" />
+
 For a scene of your own (three.js, animated objects, your shaders), see [custom layers](./custom).

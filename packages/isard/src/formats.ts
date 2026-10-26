@@ -1,6 +1,7 @@
 /**
  * `isard/formats`: KML, GPX and TopoJSON read into GeoJSON feature collections, for the feature layers; COLLADA models
- * (BIM and CAD exports) into glTF binaries, for the model layers.
+ * (BIM and CAD exports) into glTF binaries, and IFC models (BIM) into a glTF binary per storey with their elements, for
+ * the model layers.
  *
  * ```ts
  * import { loadCollada, parseGpx } from 'isard/formats';
@@ -11,5 +12,14 @@
 
 export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './data/collada.ts';
 export { parseGpx } from './data/gpx.ts';
+export {
+  type IfcElement,
+  type IfcModel,
+  type IfcOptions,
+  type IfcProperties,
+  type IfcStorey,
+  loadIfc,
+  WEB_IFC,
+} from './data/ifc.ts';
 export { parseKml } from './data/kml.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';

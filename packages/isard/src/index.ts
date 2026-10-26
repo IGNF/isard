@@ -42,6 +42,7 @@ export type { VectorsOptions } from './basemap/vectortiles/vectors.ts';
 export type { VectorTilesOptions } from './basemap/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './basemap/vectortiles.ts';
 export { parseWmtsGrid, wmtsGrid } from './basemap/wmts.ts';
+export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './data/collada.ts';
 export {
   type Crs,
   type CrsLike,
@@ -52,6 +53,15 @@ export {
   transverseMercator,
 } from './data/crs.ts';
 export { parseGpx } from './data/gpx.ts';
+export {
+  type IfcElement,
+  type IfcModel,
+  type IfcOptions,
+  type IfcProperties,
+  type IfcStorey,
+  loadIfc,
+  WEB_IFC,
+} from './data/ifc.ts';
 export { parseKml } from './data/kml.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export type { DecoderUrls } from './engine/decoders.ts';

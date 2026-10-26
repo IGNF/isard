@@ -21,11 +21,11 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | Example | Shows |
 |---|---|
 | [GeoJSON layers](geojson/main.ts) | fills by value, outlines, labels, picking |
+| [Lambert-93 data](lambert93/main.ts) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
 | [Travel times on hover](network/main.ts) | a network recolored at every move |
 | [Buildings](buildings/main.ts) | raised to their height, colored by it |
-| [Lambert-93 data](lambert93/main.ts) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
 
-## Basemaps and relief
+## Basemaps and terrain
 
 | Example | Shows |
 |---|---|
@@ -34,33 +34,39 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | [The Moon](moon/main.ts) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](mars/main.ts) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
 
-## 3D
-
-| Example | Shows |
-|---|---|
-| [3D Tiles](tiles3d/main.ts) | the Lille photomesh |
-| [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
-| [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
-| [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
-| [Panoramas](panoramas/main.ts) | street-level images of Paris projected onto the buildings, a walk from one to the next |
-| [Panoramax](panoramax/main.ts) | the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken |
-| [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
-| [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
-
-## BIM
-
-| Example | Shows |
-|---|---|
-| [A BIM building](bim/main.ts) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
-| [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
-
-## 3D vector map
+## 3D city
 
 | Example | Shows |
 |---|---|
 | [A 3D vector map](vector-3d/main.ts) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
 | [Paris by night](vector-night/main.ts) | the 3D vector map once the sun has set: lit windows, glowing streets |
 | [Trees](trees/main.ts) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
+
+## 3D data
+
+| Example | Shows |
+|---|---|
+| [3D Tiles](tiles3d/main.ts) | the Lille photomesh |
+| [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
+| [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
+| [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
+| [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
+| [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
+
+## Street level
+
+| Example | Shows |
+|---|---|
+| [Panoramas](panoramas/main.ts) | street-level images of Paris projected onto the buildings, a walk from one to the next |
+| [Panoramax](panoramax/main.ts) | the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken |
+
+## BIM and indoor
+
+| Example | Shows |
+|---|---|
+| [IFC models](ifc/main.ts) | two BIM models read from their IFC files (web-ifc): storey by storey, each element's IFC properties on a click |
+| [A BIM building](bim/main.ts) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
+| [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 
 ## Flows
 
