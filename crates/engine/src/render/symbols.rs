@@ -19,14 +19,14 @@
 //! - `atlas`: the glyph and icon atlases shared by the symbol layers.
 
 pub(crate) mod atlas;
+mod bindings;
 mod build;
 mod placement;
 mod shaders;
 
-use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::Drape;
-use crate::render::features::{stops, stops_of};
+use crate::render::drape::{DRAPE_MARGIN, Drape};
+use crate::render::features::stops;
 use crate::render::gl::{self, DepthState, Objects, TABLE_WIDTH as WIDTH, Table, bytes, unit};
 use crate::render::overlay::Overlay;
 use build::{Built, build};
@@ -34,8 +34,7 @@ use geo::collision;
 use glam::DVec2;
 use glow::HasContext;
 use placement::{Curve, PlaceKey, Room};
-use shaders::{FRAGMENT, UNIFORMS, VERTEX};
-use wasm_bindgen::prelude::*;
+use shaders::{FRAGMENT, SymbolUniforms, VERTEX};
 
 /// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
 /// (u0, v0, u1, v1, texels; for a glyph, v counts the rows of the pages before the glyph's), font scale (shaped size /
@@ -145,7 +144,7 @@ pub struct SymbolLayer {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 14],
+    uniforms: SymbolUniforms,
     vao: glow::VertexArray,
     quads: glow::Buffer,
     quad_count: i32,
@@ -247,19 +246,19 @@ impl SymbolLayer {
         }
         objects.keep();
 
-        let uniforms = gl::uniforms(gl, program, UNIFORMS);
+        let uniforms = SymbolUniforms::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[2].as_ref(), LABELS_UNIT),
-                (uniforms[3].as_ref(), VISIBLE_UNIT),
-                (uniforms[4].as_ref(), GLYPH_ATLAS_UNIT),
-                (uniforms[7].as_ref(), ICONS_UNIT),
-                (uniforms[9].as_ref(), GLYPHS_UNIT),
-                (uniforms[10].as_ref(), FADE_UNIT),
-                (uniforms[11].as_ref(), unit::SCENE_DEPTH),
+                (uniforms.labels.as_ref(), LABELS_UNIT),
+                (uniforms.visible.as_ref(), VISIBLE_UNIT),
+                (uniforms.atlas.as_ref(), GLYPH_ATLAS_UNIT),
+                (uniforms.icons.as_ref(), ICONS_UNIT),
+                (uniforms.glyphs.as_ref(), GLYPHS_UNIT),
+                (uniforms.fade.as_ref(), FADE_UNIT),
+                (uniforms.scene_depth.as_ref(), unit::SCENE_DEPTH),
             ],
         );
 
@@ -365,10 +364,9 @@ impl SymbolLayer {
             .collect();
         self.targets = vec![[false; 2]; n];
         self.fade_uploaded = false;
-        // SAFETY: uploads into objects owned by this layer
+        self.labels_table.upload(gl, bytes(&table), rows * WIDTH);
+        // SAFETY: an upload into a buffer owned by this layer
         unsafe {
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.labels_table.texture));
-            gl::upload_table(gl, bytes(&table), rows * WIDTH, glow::RGBA, glow::FLOAT, 16);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quads));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&data), glow::STATIC_DRAW);
         }
@@ -521,7 +519,7 @@ impl Layer for SymbolLayer {
             return false;
         }
         if let Some((source, _)) = relief {
-            let pad = DVec2::splat(1e-6);
+            let pad = DVec2::splat(DRAPE_MARGIN);
 
             self.drape.update(gl, self.min - pad, self.max + pad, source);
         }
@@ -529,47 +527,29 @@ impl Layer for SymbolLayer {
             (self.redraw)();
         }
         if !self.fade_uploaded {
-            // SAFETY: binding the opacity texture owned by this layer, for the upload inside its storage
-            unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.fade_table.texture)) };
-            gl::upload_table(gl, bytes(&self.fade), self.fade.len(), glow::RGBA, glow::FLOAT, 16);
+            self.fade_table.upload(gl, bytes(&self.fade), self.fade.len());
             self.fade_uploaded = true;
         }
         if !self.uploaded {
             // The states changed: one upload
-            // SAFETY: binding the state texture owned by this layer, for the upload inside its storage
-            unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.visible_table.texture)) };
-            gl::upload_table(gl, bytes(&self.visible), self.labels.len(), glow::RGBA, glow::FLOAT, 16);
+            self.visible_table.upload(gl, bytes(&self.visible), self.labels.len());
             if !self.glyph_state.is_empty() {
-                // SAFETY: binding the glyph texture owned by this layer, for the upload inside its storage
-                unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.glyphs_table.texture)) };
-                gl::upload_table(
-                    gl,
-                    bytes(&self.glyph_state),
-                    self.glyph_state.len() / 4,
-                    glow::RGBA,
-                    glow::FLOAT,
-                    16,
-                );
+                self.glyphs_table
+                    .upload(gl, bytes(&self.glyph_state), self.glyph_state.len() / 4);
             }
             self.uploaded = true;
         }
 
-        let [
-            ratio,
-            atlas_size_u,
-            _,
-            _,
-            _,
+        let SymbolUniforms {
+            pixel_ratio: ratio,
+            atlas_size: atlas_size_u,
             opacity,
-            icon_size_u,
-            _,
+            icon_size: icon_size_u,
             night,
-            _,
-            _,
-            _,
             occluded,
             depths,
-        ] = &self.uniforms;
+            ..
+        } = &self.uniforms;
         // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
         let behind = scene_depth.filter(|_| self.style.occluded);
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);
@@ -622,78 +602,5 @@ impl Layer for SymbolLayer {
         self.glyphs_table.delete(gl);
         self.fade_table.delete(gl);
         self.drape.delete(gl);
-    }
-}
-
-#[wasm_bindgen]
-impl Engine {
-    /// An empty symbol layer
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when a WebGL object cannot be created or a shader fails to compile (the error carries its
-    /// info log)
-    #[wasm_bindgen(js_name = addSymbols)]
-    pub fn add_symbols(&mut self) -> Result<u32, JsValue> {
-        let layer = SymbolLayer::new(&self.gl, &self.redraw)?;
-
-        Ok(self.add_layer(Box::new(layer)))
-    }
-
-    /// Labels of a symbol layer, shaped by the page: anchors (Mercator, interleaved), their texts' boxes (min x, min y,
-    /// max x, max y, CSS pixels from the anchor), styles (37 floats each, see `LABEL_FLOATS`), glyph and icon quads
-    /// (11 floats each, see `QUAD_FLOATS`) and the lines their curved texts follow (`paths`: for each label, its number
-    /// of points, the index of its anchor among them, then the points, Mercator; 0, 0 and none for the others)
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when the labels need a table texture past the GPU's `MAX_TEXTURE_SIZE`, or
-    /// when it cannot be created; the layer then keeps its labels
-    #[wasm_bindgen(js_name = setSymbols)]
-    pub fn set_symbols(
-        &mut self,
-        id: u32,
-        anchors: &[f64],
-        boxes: &[f32],
-        styles: &[f32],
-        quads: &[f32],
-        paths: &[f64],
-    ) -> Result<(), JsValue> {
-        if let Some((layer, gl)) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(gl, anchors, boxes, styles, quads, paths)?;
-        }
-
-        Ok(())
-    }
-
-    /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
-    /// zoom range, visibility, hidden by the buildings
-    #[wasm_bindgen(js_name = setSymbolLayer)]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
-    )]
-    pub fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        size: &[f32],
-        opacity: &[f32],
-        min_zoom: f64,
-        max_zoom: f64,
-        visible: bool,
-        occluded: bool,
-    ) {
-        if let Some((layer, _)) = self.layer_mut::<SymbolLayer>(id) {
-            if let Some(size) = stops_of(size) {
-                layer.style.size = size;
-            }
-            if let Some(opacity) = stops_of(opacity) {
-                layer.style.opacity = opacity;
-            }
-            layer.style.min_zoom = min_zoom;
-            layer.style.max_zoom = max_zoom;
-            layer.style.visible = visible;
-            layer.style.occluded = occluded;
-        }
     }
 }

@@ -44,10 +44,23 @@ pub fn depth(view: &View, exaggeration: Option<f32>) -> f64 {
     })
 }
 
+gl::uniform_struct! {
+    /// Uniforms of the globe base's program
+    struct GlobeUniforms {
+        matrix: "u_matrix",
+        radius: "u_radius",
+        depth: "u_depth",
+        east: "u_east",
+        north: "u_north",
+        up: "u_up",
+        color: "u_color",
+    }
+}
+
 /// The globe base: `LON × LAT` patches of the shared `Grid` mesh, drawn instanced as one sphere of a plain color
 pub struct GlobeBase {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 7],
+    uniforms: GlobeUniforms,
     vao: glow::VertexArray,
     patches: glow::Buffer,
     /// Its color, RGB 0-1 (the alpha follows the globe factor, fading with it)
@@ -60,13 +73,7 @@ impl GlobeBase {
         // Everything created is deleted again if a step fails
         let mut objects = gl::Objects::new(gl);
         let program = objects.program(VERTEX, FRAGMENT)?;
-        let uniforms = gl::uniforms(
-            gl,
-            program,
-            [
-                "u_matrix", "u_radius", "u_depth", "u_east", "u_north", "u_up", "u_color",
-            ],
-        );
+        let uniforms = GlobeUniforms::locate(gl, program);
         let pi = std::f32::consts::PI;
         let mut patches = Vec::with_capacity(LON * LAT * 4);
 
@@ -123,7 +130,15 @@ impl GlobeBase {
             return;
         }
 
-        let [matrix, radius, depth_at, east, north, up, color] = &self.uniforms;
+        let GlobeUniforms {
+            matrix,
+            radius,
+            depth: depth_at,
+            east,
+            north,
+            up,
+            color,
+        } = &self.uniforms;
 
         // SAFETY: draw with objects owned by this base
         unsafe {

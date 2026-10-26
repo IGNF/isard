@@ -2,7 +2,7 @@
 //! binary. Every length is checked against the bytes before it is read.
 
 use super::gltf::index;
-use crate::bytes::trim_padding;
+use crate::bytes::{slice, trim_padding, u32_at};
 use glam::DVec3;
 use serde_json::Value;
 
@@ -19,18 +19,6 @@ pub(super) fn split(bytes: &[u8]) -> Result<(&[u8], DVec3, Option<BatchTable>), 
         }
         _ => Err("unsupported tile content (b3dm, pnts and glb only)".into()),
     }
-}
-
-/// The little-endian u32 at `offset`, as a usize; an error past the end
-pub(super) fn u32_at(bytes: &[u8], offset: usize) -> Result<usize, String> {
-    let b = slice(bytes, offset, 4).ok_or("truncated tile")?;
-
-    Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize)
-}
-
-/// `length` bytes from `start`, None if out of `bytes` (overflow included)
-pub(super) fn slice(bytes: &[u8], start: usize, length: usize) -> Option<&[u8]> {
-    bytes.get(start..start.checked_add(length)?)
 }
 
 /// The glTF binary inside a b3dm, after its 28-byte header, feature table and batch table; with the feature table's

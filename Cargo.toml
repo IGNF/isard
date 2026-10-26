@@ -13,6 +13,14 @@ license = "MIT"
 authors = ["Kevin Graff"]
 repository = "https://github.com/IGNF/isard"
 
+# The versions the crates share: one place to move them together (wasm-bindgen pinned: its CLI, which builds the
+# bindings, must be the same version)
+[workspace.dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+glam = "0.34"
+js-sys = "0.3.106"
+wasm-bindgen = "=0.2.129"
+
 [workspace.lints.rust]
 # Every public item says what it is, for whoever reads the code next
 missing_docs = "warn"

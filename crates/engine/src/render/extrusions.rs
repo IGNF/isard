@@ -14,7 +14,7 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use crate::render::drape::{self, Drape, DrapeUniforms};
+use crate::render::drape::{self, DRAPE_MARGIN, Drape, DrapeUniforms};
 use crate::render::features::{FeatureUniforms, Features, LayerStyle, Layout, fills};
 use crate::render::gl::{self, DepthState, Objects, Projection, bytes, unit};
 use crate::render::network::NetworkLayer;
@@ -250,16 +250,34 @@ void main() {
   color = vec4(rgb, c.a);
 }";
 
-/// Uniforms of an extrusion program, by name (besides the anchor, the projection, the drape and the feature styles)
-pub(crate) const UNIFORMS: [&str; 7] = [
-    "u_pick_base",
-    "u_linked",
-    "u_anchors",
-    "u_network",
-    "u_linked_max",
-    "u_layer",
-    "u_pick",
-];
+gl::uniform_struct! {
+    /// Uniforms of a block program (besides the anchor, the projection, the drape and the feature styles)
+    pub(crate) struct BlockUniforms {
+        pick_base: "u_pick_base",
+        linked: "u_linked",
+        anchors: "u_anchors",
+        network: "u_network",
+        linked_max: "u_linked_max",
+        layer: "u_layer",
+        pick: "u_pick",
+        /// The windows': how dark the night is
+        night: "u_night",
+        atlas: "u_atlas",
+        /// The blocks': whether their walls show their windows (`FACADE`)
+        facades: "u_facades",
+    }
+}
+
+gl::uniform_struct! {
+    /// The vector tiles' patterns (`PATTERNS`; none in the other programs): the atlas's size, the whole zoom, the batch's
+    /// origin, the fraction of the zoom
+    pub(crate) struct PatternUniforms {
+        atlas_size: "u_atlas_size",
+        pattern_zoom: "u_pattern_zoom",
+        pattern_origin: "u_pattern_origin",
+        zoom_fraction: "u_zoom_fraction",
+    }
+}
 
 /// Highest block above its ground, metres, to bound the batches in view (the tallest towers are lower)
 pub(crate) const MAX_HEIGHT: f64 = 1000.0;
@@ -369,14 +387,8 @@ pub(crate) fn upload_block_parts(
 /// The block program (an extrusion layer's, or its lit windows') and its uniforms
 pub(crate) struct BlockProgram {
     pub(crate) program: glow::Program,
-    pub(crate) uniforms: [Option<glow::UniformLocation>; 7],
-    /// The windows': how dark the night is
-    pub(crate) night: Option<glow::UniformLocation>,
-    /// The blocks': whether their walls show their windows (`FACADE`)
-    pub(crate) facades: Option<glow::UniformLocation>,
-    /// The vector tiles' patterns (`PATTERNS`): the atlas's size, the whole zoom, the batch's origin, the fraction of
-    /// the zoom (none in the other programs)
-    pub(crate) patterns: [Option<glow::UniformLocation>; 4],
+    pub(crate) uniforms: BlockUniforms,
+    pub(crate) patterns: PatternUniforms,
     pub(crate) anchor: Anchor,
     pub(crate) projection: Projection,
     pub(crate) drape: DrapeUniforms,
@@ -390,36 +402,52 @@ impl BlockProgram {
             &gl::vertex_shader(&[gl::PROJECT, drape::ALTITUDE, ANCHOR, layout, VERTEX]),
             &gl::fragment_shader(&[FACADE, fragment]),
         )?;
-        let uniforms = gl::uniforms(gl, program, UNIFORMS);
+        let uniforms = BlockUniforms::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[2].as_ref(), ANCHORS_UNIT),
-                (uniforms[3].as_ref(), NETWORK_UNIT),
+                (uniforms.anchors.as_ref(), ANCHORS_UNIT),
+                (uniforms.network.as_ref(), NETWORK_UNIT),
+                (uniforms.atlas.as_ref(), BLOCK_PATTERN_UNIT),
             ],
         );
-
-        let [night, atlas, facades] = gl::uniforms(gl, program, ["u_night", "u_atlas", "u_facades"]);
-
-        gl::sampler_units(gl, program, &[(atlas.as_ref(), BLOCK_PATTERN_UNIT)]);
 
         Ok(Self {
             program,
             uniforms,
-            night,
-            facades,
-            patterns: gl::uniforms(
-                gl,
-                program,
-                ["u_atlas_size", "u_pattern_zoom", "u_pattern_origin", "u_zoom_fraction"],
-            ),
+            patterns: PatternUniforms::locate(gl, program),
             anchor: Anchor::new(gl, program),
             projection: Projection::new(gl, program),
             drape: DrapeUniforms::new(gl, program),
             features: FeatureUniforms::new(gl, program),
         })
+    }
+
+    /// Puts the program in use for a frame: the view, the picking pass (`pick`: this layer number), the linked
+    /// network's highest value, the walls' windows (`facades`)
+    pub(crate) fn begin(&self, frame: &Frame, pick: Option<u8>, linked_max: f32, facades: bool) {
+        let &Frame {
+            gl,
+            camera,
+            view,
+            pixel_ratio,
+            ..
+        } = frame;
+        let u = &self.uniforms;
+
+        // SAFETY: uniforms on the program put in use
+        unsafe {
+            gl.use_program(Some(self.program));
+            self.anchor
+                .set_view(gl, view, (camera.width * pixel_ratio, camera.height * pixel_ratio), 0.0);
+            gl.uniform_1_f32(u.layer.as_ref(), f32::from(pick.unwrap_or(0)));
+            gl.uniform_1_i32(u.pick.as_ref(), i32::from(pick.is_some()));
+            gl.uniform_1_f32(u.linked_max.as_ref(), linked_max);
+            gl.uniform_1_i32(u.facades.as_ref(), i32::from(facades));
+            self.projection.set(gl, view);
+        }
     }
 }
 
@@ -577,9 +605,7 @@ impl ExtrusionLayer {
             texture
         };
 
-        // SAFETY: binding the anchors texture owned by this batch, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
-        gl::upload_table(gl, bytes(&padded), n, glow::RGBA, glow::FLOAT, 16);
+        gl::upload_into(gl, texture, glow::RGBA32F, bytes(&padded), n);
 
         Ok(())
     }
@@ -598,12 +624,12 @@ impl ExtrusionLayer {
     }
 
     /// Draws the squares in view of each batch (worked out by `draw`; anew for the picking pass if the view changed)
-    fn render(&self, frame: &Frame, pick: Option<u8>) {
-        self.render_with(&self.block, frame, pick);
+    fn draw_blocks(&self, frame: &Frame, pick: Option<u8>) {
+        self.draw_blocks_with(&self.block, frame, pick);
     }
 
-    /// Draws the batches as `render` with `program` (the blocks', or their windows')
-    fn render_with(&self, program: &BlockProgram, frame: &Frame, pick: Option<u8>) {
+    /// Draws the batches as `draw_blocks` with `program` (the blocks', or their windows')
+    fn draw_blocks_with(&self, program: &BlockProgram, frame: &Frame, pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
@@ -612,22 +638,13 @@ impl ExtrusionLayer {
             relief,
             ..
         } = frame;
-        let [pick_base, linked, _, _, linked_max, layer, pick_u] = &program.uniforms;
+        let BlockUniforms { pick_base, linked, .. } = &program.uniforms;
 
+        program.begin(frame, pick, self.link.map_or(0.0, |(_, _, max)| max), self.facades);
         // SAFETY: draws with objects owned by this layer (and the linked network's values texture)
         unsafe {
-            gl.use_program(Some(program.program));
-
-            let viewport = (camera.width * pixel_ratio, camera.height * pixel_ratio);
-
-            program.anchor.set_view(gl, view, viewport, 0.0);
-            gl.uniform_1_f32(layer.as_ref(), f32::from(pick.unwrap_or(0)));
-            gl.uniform_1_i32(pick_u.as_ref(), i32::from(pick.is_some()));
-            gl.uniform_1_f32(linked_max.as_ref(), self.link.map_or(0.0, |(_, _, max)| max));
-            gl.uniform_1_i32(program.facades.as_ref(), i32::from(self.facades));
             gl.active_texture(glow::TEXTURE0 + NETWORK_UNIT);
             gl.bind_texture(glow::TEXTURE_2D, self.link.map(|(_, t, _)| t));
-            program.projection.set(gl, view);
 
             let mut base = 0u32;
 
@@ -694,7 +711,7 @@ impl Layer for ExtrusionLayer {
         for batch in self.batches.values_mut() {
             batch.features.layer = self.layer;
             if let Some((source, _)) = frame.relief {
-                let pad = DVec2::splat(1e-6);
+                let pad = DVec2::splat(DRAPE_MARGIN);
 
                 batch.drape.update(frame.gl, batch.min - pad, batch.max + pad, source);
             }
@@ -713,16 +730,17 @@ impl Layer for ExtrusionLayer {
             // Depth first: then each pixel is colored by its nearest face only
             // SAFETY: state changes on the live context, set back below and by the guard
             unsafe { gl.color_mask(false, false, false, false) };
-            self.render(frame, None);
+            self.draw_blocks(frame, None);
 
-            // SAFETY: as above
+            // SAFETY: state changes on the live context (the colors written again, only where the depth just drawn is),
+            // set back by the guard
             unsafe {
                 gl.color_mask(true, true, true, true);
                 gl.depth_func(glow::EQUAL);
                 gl.depth_mask(false);
             }
         }
-        self.render(frame, None);
+        self.draw_blocks(frame, None);
         drop(depth);
 
         false
@@ -738,7 +756,7 @@ impl Layer for ExtrusionLayer {
         }
 
         let gl = frame.gl;
-        let night_u = &self.windows.night;
+        let night_u = &self.windows.uniforms.night;
 
         gl::begin_lights(gl);
         gl::lights_on_drawn(gl);
@@ -747,7 +765,7 @@ impl Layer for ExtrusionLayer {
             gl.use_program(Some(self.windows.program));
             gl.uniform_1_f32(night_u.as_ref(), night);
         }
-        self.render_with(&self.windows, frame, None);
+        self.draw_blocks_with(&self.windows, frame, None);
         gl::end_lights(gl);
     }
 
@@ -764,7 +782,7 @@ impl Layer for ExtrusionLayer {
         // The blocks hide one another and what is drawn after them, and are hidden by the hills, as on screen
         let _depth = DepthState::solid(frame.gl);
 
-        self.render(frame, Some(layer));
+        self.draw_blocks(frame, Some(layer));
     }
 
     fn forget(&mut self, id: u32) {

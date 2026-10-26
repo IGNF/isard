@@ -71,11 +71,11 @@ pub struct Frame<'a> {
         expect(dead_code, reason = "read by the 3D Tiles layers only")
     )]
     pub number: u64,
+    /// How tiles load and show (`setImmediateLoading`)
     #[cfg_attr(
         not(feature = "tiles3d"),
         expect(dead_code, reason = "read by the 3D Tiles layers only")
     )]
-    /// How tiles load and show (`setImmediateLoading`)
     pub loading: Loading,
     /// The relief, if any: its elevation source and vertical exaggeration
     pub relief: Option<(&'a RasterSource, f32)>,
@@ -99,6 +99,10 @@ pub struct Frame<'a> {
 
 /// A layer drawn over the ground. The frame starts with blending on, back faces culled, no depth test: a layer that
 /// changes this state sets it back.
+///
+/// The names follow one convention: `draw` (this trait's) loads what the view needs and draws it; its loading half,
+/// when it is a step of its own, is a `prepare`; the GPU half, shared by the color, picking, depth and light passes,
+/// a `draw_*` (`draw_meshes`, `draw_blocks`, `draw_ranges`…); `render` is the engine's frame only.
 pub trait Layer: Any {
     /// Loads what the view needs and draws it; true while content is still loading (a new frame will be asked
     /// through `redraw`)
@@ -113,9 +117,9 @@ pub trait Layer: Any {
     /// (24 bits, little end in red) and `layer` in alpha
     fn draw_pick(&self, _frame: &Frame, _layer: u8) {}
 
-    /// Its solid surfaces (blocks, meshes) into the bound depth target (with a stencil), color writes off and depth test
-    /// on: what may hide the ground or other surfaces from a point (the viewshed's depth passes). `frame.view` may be another
-    /// viewpoint than the frame's; what is drawn is what the frame selected
+    /// Its solid surfaces (blocks, meshes) into the bound depth target (with a stencil), color writes off and depth
+    /// test on: what may hide the ground or other surfaces from a point (the viewshed's depth passes). `frame.view` may
+    /// be another viewpoint than the frame's; what is drawn is what the frame selected
     fn draw_depth(&self, _frame: &Frame) {}
 
     /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such

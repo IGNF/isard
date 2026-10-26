@@ -79,11 +79,11 @@ const GROUND_MAX_Z: u8 = 20;
 /// the others have on its area
 pub struct RasterPass {
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 14],
+    uniforms: PassUniforms,
     projection: Projection,
     /// The ground's depth, for picking positions in relief
     depth: glow::Program,
-    depth_uniforms: [Option<glow::UniformLocation>; 3],
+    depth_uniforms: DepthUniforms,
     depth_projection: Projection,
     /// The first stack of the frame (the ground, drawn again by the ground layers and the picking), then the others
     stacks: [Stack; 2],
@@ -100,6 +100,35 @@ struct Clock {
     now: f64,
     /// Fade-in duration (ms); 0: at once
     fade_ms: f64,
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the ground's program (besides the projection's)
+    struct PassUniforms {
+        matrix: "u_matrix",
+        count: "u_count",
+        opacity: "u_opacity",
+        saturation: "u_saturation",
+        tiles0: "u_tiles0",
+        tiles1: "u_tiles1",
+        tiles2: "u_tiles2",
+        tiles3: "u_tiles3",
+        heights: "u_heights",
+        relief: "u_relief",
+        eye: "u_eye",
+        fog: "u_fog",
+        fog_range: "u_fog_range",
+        clip: "u_clip",
+    }
+}
+
+gl::uniform_struct! {
+    /// Uniforms of the ground's depth program (besides the projection's)
+    struct DepthUniforms {
+        matrix: "u_matrix",
+        heights: "u_heights",
+        relief: "u_relief",
+    }
 }
 
 /// The opacity, saturation and columns of the canvas of the first `n` sources of a pass, for its uniforms
@@ -131,29 +160,10 @@ impl RasterPass {
 
         Ok(Self {
             program,
-            uniforms: gl::uniforms(
-                gl,
-                program,
-                [
-                    "u_matrix",
-                    "u_count",
-                    "u_opacity",
-                    "u_saturation",
-                    "u_tiles0",
-                    "u_tiles1",
-                    "u_tiles2",
-                    "u_tiles3",
-                    "u_heights",
-                    "u_relief",
-                    "u_eye",
-                    "u_fog",
-                    "u_fog_range",
-                    "u_clip",
-                ],
-            ),
+            uniforms: PassUniforms::locate(gl, program),
             projection: Projection::new(gl, program),
             depth,
-            depth_uniforms: gl::uniforms(gl, depth, ["u_matrix", "u_heights", "u_relief"]),
+            depth_uniforms: DepthUniforms::locate(gl, depth),
             depth_projection: Projection::new(gl, depth),
             stacks,
             drawn: 0,
@@ -233,7 +243,11 @@ impl RasterPass {
         let Some((count, relief)) = ground.last else {
             return;
         };
-        let [matrix, heights, relief_u] = &self.depth_uniforms;
+        let DepthUniforms {
+            matrix,
+            heights,
+            relief: relief_u,
+        } = &self.depth_uniforms;
 
         // SAFETY: draw with objects owned by this pass and the terrain's pool
         unsafe {
@@ -356,7 +370,14 @@ impl RasterPass {
 
     /// The uniforms of the view (program in use): its matrix, eye and projection, the fog, the exaggeration
     fn set_view_uniforms(&self, gl: &glow::Context, view: &View, relief: f32, fog: Option<([f32; 3], [f32; 2])>) {
-        let [matrix, .., relief_u, eye, fog_u, fog_range, _] = &self.uniforms;
+        let PassUniforms {
+            matrix,
+            relief: relief_u,
+            eye,
+            fog: fog_u,
+            fog_range,
+            ..
+        } = &self.uniforms;
         let ([r, g, b], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));
 
         // SAFETY: uniform uploads on the program in use
@@ -379,19 +400,18 @@ impl RasterPass {
         n: usize,
         terrain: Option<glow::Texture>,
     ) {
-        let [
-            _,
-            count_u,
-            opacity_u,
-            saturation_u,
-            t0,
-            t1,
-            t2,
-            t3,
-            heights_u,
-            ..,
-            clip_u,
-        ] = &self.uniforms;
+        let PassUniforms {
+            count: count_u,
+            opacity: opacity_u,
+            saturation: saturation_u,
+            tiles0: t0,
+            tiles1: t1,
+            tiles2: t2,
+            tiles3: t3,
+            heights: heights_u,
+            clip: clip_u,
+            ..
+        } = &self.uniforms;
         let (opacity, saturation, clip) = source_uniforms(sources, n);
 
         // SAFETY: uniforms and bindings on the program in use, the pools owned by the sources

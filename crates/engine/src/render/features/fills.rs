@@ -136,8 +136,16 @@ void main() {
 #endif
 }";
 
-/// Uniforms of a fill program, by name (besides the projection and the feature styles)
-pub(crate) const UNIFORMS: [&str; 5] = ["u_matrix", "u_center_hi", "u_center_lo", "u_heights", "u_volume"];
+gl::uniform_struct! {
+    /// Uniforms of a fill program (besides the projection's and the feature styles')
+    pub(crate) struct FillUniforms {
+        matrix: "u_matrix",
+        center_hi: "u_center_hi",
+        center_lo: "u_center_lo",
+        heights: "u_heights",
+        volume: "u_volume",
+    }
+}
 
 /// Prisms from this far below the body's lowest ground (metres): the chords of the globe sagging under the sphere
 /// (-3250 m on the Earth)
@@ -220,7 +228,7 @@ pub struct FillLayer {
     /// Per-feature style (color, values) and visibility
     pub features: Features,
     program: glow::Program,
-    uniforms: [Option<glow::UniformLocation>; 5],
+    uniforms: FillUniforms,
     projection: Projection,
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
@@ -278,7 +286,7 @@ impl FillLayer {
         let mut layer = Self {
             features,
             program,
-            uniforms: gl::uniforms(gl, program, UNIFORMS),
+            uniforms: FillUniforms::locate(gl, program),
             projection: Projection::new(gl, program),
             feature_uniforms: FeatureUniforms::new(gl, program),
             vao,
@@ -346,7 +354,13 @@ impl FillLayer {
             relief,
             ..
         } = frame;
-        let [matrix, center_hi, center_lo, heights, volume_u] = &self.uniforms;
+        let FillUniforms {
+            matrix,
+            center_hi,
+            center_lo,
+            heights,
+            volume: volume_u,
+        } = &self.uniforms;
         let ((xh, xl), (yh, yl)) = (overlay::split(camera.center.x), overlay::split(camera.center.y));
         let exaggeration = relief.map_or(1.0, |(_, e)| e);
         let (bottom, top) = prism_range(&view.body);
@@ -404,7 +418,7 @@ pub(crate) fn draw_volume(gl: &glow::Context, mut draw: impl FnMut()) {
         gl.depth_mask(false);
     }
     draw();
-    // SAFETY: as above
+    // SAFETY: state changes on the live context, set back at the end
     unsafe {
         // Color the counted ground, once per pixel
         gl.color_mask(true, true, true, true);
@@ -413,7 +427,7 @@ pub(crate) fn draw_volume(gl: &glow::Context, mut draw: impl FnMut()) {
         gl.stencil_op(glow::ZERO, glow::ZERO, glow::ZERO);
     }
     draw();
-    // SAFETY: as above
+    // SAFETY: the stencil test and the depth writes set back on the live context
     unsafe {
         gl.disable(glow::STENCIL_TEST);
         gl.depth_mask(true);
@@ -471,7 +485,7 @@ impl Layer for FillLayer {
         } else {
             draw_ranges(gl, &[top]);
         }
-        // SAFETY: as above
+        // SAFETY: the state set back on the live context
         unsafe {
             gl.bind_vertex_array(None);
             gl.enable(glow::CULL_FACE);

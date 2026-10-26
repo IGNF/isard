@@ -1,4 +1,12 @@
-//! WebGL2 layers and their helpers
+//! What is drawn, and what the drawing shares.
+//!
+//! - The ground: `raster` (the raster pool and the ground pass, the relief: a pass of the frame, not a `Layer`),
+//!   `backdrop` (the sky, the globe's base).
+//! - The layers drawn over it (`layer::Layer`), one module each: `features` (lines, circles, fills: the base of the
+//!   feature layers), `vectors`, `extrusions`, `network`, `symbols`, `flow`, `ground` (the application's GLSL over the
+//!   ground), `custom`; with the `tiles3d` feature, `tiles3d`, `models`, `points`.
+//! - What they share: `gl` (WebGL helpers: programs, uniforms, tables, depth state), `overlay` (positions relative to
+//!   the camera, picking ids), `drape` (the relief under a draped layer).
 
 pub(crate) mod backdrop;
 pub(crate) mod custom;

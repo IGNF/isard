@@ -1,0 +1,342 @@
+//! The loading half of a 3D Tiles layer: the root tileset fetched (and retried), the tiles requested (in the decoding
+//! workers, or here), their arrivals received and uploaded a few per frame, external tilesets grafted
+
+use super::fetch::{decode_images, fetch_bytes, load_in_worker};
+use super::gpu::{GpuMesh, upload, upload_decoded};
+use super::state::{COOLDOWN_MS, Loading, State, root_retry_delay};
+use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_request};
+use crate::js;
+use crate::render::points::PointProgram;
+use tiles3d::decode;
+use tiles3d::tileset::{self, Content};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+
+impl Tiles3dLayer {
+    /// Fetches the root tileset after `delay_ms`: it arrives as the virtual tile `ROOT`
+    pub(super) fn fetch_root(&self, delay_ms: f64) {
+        let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
+
+        wasm_bindgen_futures::spawn_local(async move {
+            if delay_ms > 0.0 {
+                js::sleep(delay_ms as i32).await;
+            }
+
+            // After a failure, past the HTTP cache (it may hold the error)
+            // Nothing shows before the root tileset: urgent
+            let arrival = match fetch_bytes(&url, None, delay_ms > 0.0, "high").await {
+                Ok(bytes) => Arrival::Tileset(bytes, url),
+                Err(_) => Arrival::Failed,
+            };
+
+            inbox.borrow_mut().push((ROOT, 0, arrival));
+            redraw();
+        });
+    }
+
+    /// The root tileset failed to load (`retry`: worth another attempt)
+    fn root_failed(&mut self, error: &str, retry: bool) {
+        let Root::Loading(attempt) = self.root else {
+            return;
+        };
+        let delay = if retry { root_retry_delay(attempt + 1) } else { None };
+        let next = match delay {
+            Some(ms) => format!("retried in {} s", ms / 1000.0),
+            None => "given up".to_owned(),
+        };
+
+        js::error(&format!("3D Tiles {}: {error}; {next}", self.url));
+
+        match delay {
+            Some(ms) => {
+                self.root = Root::Loading(attempt + 1);
+                self.fetch_root(ms);
+            }
+            None => self.root = Root::Failed,
+        }
+    }
+
+    /// Takes in what arrived (the root tileset, tiles' contents), then uploads the meshes queued within `budget_ms`
+    /// (at least one), the rest waiting for the next frames
+    pub(super) fn receive(
+        &mut self,
+        gl: &glow::Context,
+        raw: &web_sys::WebGl2RenderingContext,
+        frame: u64,
+        budget_ms: f64,
+    ) {
+        let now = js_sys::Date::now();
+        let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
+
+        for (tile, id, arrival) in arrivals {
+            if tile == ROOT {
+                self.receive_root(arrival);
+            } else {
+                self.receive_tile(tile, id, arrival, now);
+            }
+        }
+        self.upload_queued(gl, raw, frame, budget_ms);
+    }
+
+    /// The root tileset arrived: grafted, or asked again (`root_failed`)
+    fn receive_root(&mut self, arrival: Arrival) {
+        match arrival {
+            Arrival::Tileset(json, url) => {
+                if let Err(e) = self.graft(&json, &url, None) {
+                    self.root_failed(&e, false);
+                }
+            }
+            other => {
+                discard(other);
+                self.root_failed("the tileset could not be loaded", true);
+            }
+        }
+    }
+
+    /// A tile's content arrived for request `id`: an external tileset grafted, a mesh queued for its upload, a JSON
+    /// document asked again as a tileset, a failure waiting for the cooldown (`now`, ms)
+    fn receive_tile(&mut self, tile: usize, id: u32, arrival: Arrival, now: f64) {
+        // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
+        let current = self.states.is_current(tile, id);
+
+        match arrival {
+            Arrival::Tileset(json, url) if current => {
+                if let Err(e) = self.graft(&json, &url, Some(tile)) {
+                    js::warn(&format!("3D Tiles {}: {e}", self.url));
+                }
+            }
+            Arrival::Mesh(_, _) | Arrival::Decoded(_) if current => self.queue.push_back((tile, arrival)),
+            Arrival::NotMesh if current => {
+                self.json.insert(tile);
+                self.states.replace(tile, State::Unloaded);
+            }
+            Arrival::Failed if current => {
+                self.states.replace(tile, State::Failed(now + COOLDOWN_MS));
+            }
+            stale => discard(stale),
+        }
+    }
+
+    /// Uploads the queued meshes in arrival order for `budget_ms` at most (at least one): those of tiles no longer
+    /// loading are discarded
+    fn upload_queued(&mut self, gl: &glow::Context, raw: &web_sys::WebGl2RenderingContext, frame: u64, budget_ms: f64) {
+        let start = crate::js::now();
+        let mut uploaded = 0;
+
+        while uploaded == 0 || crate::js::now() - start < budget_ms {
+            let Some((tile, arrival)) = self.queue.pop_front() else {
+                break;
+            };
+
+            uploaded += 1;
+            if !matches!(self.states.get(tile), Some(State::Loading(_))) {
+                discard(arrival);
+                continue;
+            }
+
+            let mesh = match arrival {
+                Arrival::Mesh(mesh, images) => upload(gl, &mesh, images, frame),
+                Arrival::Decoded(tile) => upload_decoded(gl, raw, &tile, frame).map_err(|e| {
+                    // The images not uploaded are closed
+                    discard(Arrival::Decoded(tile));
+
+                    format!("{e:?}")
+                }),
+                other => {
+                    discard(other);
+                    continue;
+                }
+            };
+
+            self.install(gl, tile, mesh);
+        }
+    }
+
+    /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes ready; a failed
+    /// upload waits for the cooldown
+    fn install(&mut self, gl: &glow::Context, tile: usize, mesh: Result<GpuMesh, String>) {
+        match mesh {
+            Ok(mut gpu) => {
+                if self.geoid {
+                    // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
+                    let g = geo::body::geodesy::from_ecef(gpu.anchor);
+
+                    gpu.anchor = geo::body::geodesy::to_ecef(g.x, g.y, g.z + geo::body::geoid::height(g.x, g.y));
+                }
+                if !gpu.points.is_empty() && self.points.is_none() {
+                    match PointProgram::new(gl) {
+                        Ok(program) => self.points = Some(program),
+                        Err(e) => js::warn(&format!("3D Tiles points: {e}")),
+                    }
+                }
+                self.states.replace(tile, State::Ready(gpu));
+            }
+            Err(e) => {
+                js::warn(&format!("3D Tiles upload: {e}"));
+                self.states
+                    .replace(tile, State::Failed(js_sys::Date::now() + COOLDOWN_MS));
+            }
+        }
+    }
+
+    /// Adds a tileset: the root one (`parent` None) or an external one (or implicit subtree) under `parent`
+    fn graft(&mut self, json: &[u8], url: &str, parent: Option<usize>) -> Result<(), String> {
+        let added = self.tree.add(json, url, parent);
+
+        if let Some(p) = parent {
+            self.states.replace(p, State::Empty);
+        }
+
+        let root = added?;
+
+        if parent.is_none() {
+            self.root = Root::Ready(root);
+        }
+
+        let nodes = &self.tree.nodes;
+
+        self.states.grow(nodes.len(), |i| {
+            matches!(nodes[i].content, Content::None | Content::Unsupported)
+        });
+
+        Ok(())
+    }
+
+    pub(super) fn abort(&self, loading: &Loading) {
+        match &loading.controller {
+            Some(controller) => controller.abort(),
+            None => {
+                if let Some(loader) = &self.loader
+                    && let Ok(abort) = js_sys::Reflect::get(loader, &JsValue::from_str("abort"))
+                    && let Ok(abort) = abort.dyn_into::<js_sys::Function>()
+                {
+                    let _ = abort.call1(loader, &JsValue::from(loading.id));
+                }
+            }
+        }
+    }
+
+    /// Starts the download of a tile; `urgent`: with a high fetch priority (else low)
+    pub(super) fn request(&mut self, tile: usize, urgent: bool) {
+        // Implicit tiling: the levels of a subtree already in memory are grafted without a download
+        if self.tree.expandable(tile) {
+            if let Err(e) = self.graft(&[], "", Some(tile)) {
+                js::warn(&format!("3D Tiles {}: {e}", self.url));
+            }
+
+            return;
+        }
+
+        let Some(node) = self.tree.nodes.get(tile) else {
+            return;
+        };
+        let (url, is_tileset) = match &node.content {
+            Content::Mesh(url) => (url.clone(), self.json.contains(&tile)),
+            Content::Tileset(url) => (url.clone(), true),
+            _ => return,
+        };
+        let request = TileRequest {
+            tile,
+            id: next_request(),
+            url,
+            is_tileset,
+            transform: node.transform,
+            y_up: node.y_up,
+            reload: self.states.failed_before(tile),
+            priority: if urgent { "high" } else { "low" },
+        };
+
+        // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
+        if !request.is_tileset
+            && let Some(promise) = self.loader.as_ref().and_then(|l| {
+                let r = &request;
+
+                load_in_worker(l, r.id, &r.url, &r.transform, (r.y_up, r.reload), r.priority)
+            })
+        {
+            self.wait_for_worker(&request, promise);
+
+            return;
+        }
+
+        self.fetch_here(request);
+    }
+
+    /// The tile is loading in a worker: its arrival (decoded, a JSON document, a failure) is awaited
+    fn wait_for_worker(&mut self, request: &TileRequest, promise: js_sys::Promise) {
+        let (tile, id) = (request.tile, request.id);
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+
+        self.states
+            .replace(tile, State::Loading(Loading { id, controller: None }));
+        wasm_bindgen_futures::spawn_local(async move {
+            let arrival = match JsFuture::from(promise).await {
+                Ok(decoded) => Arrival::Decoded(decoded),
+                // A JSON document where a mesh was expected: an external tileset
+                Err(e) if format!("{e:?}").contains("JSON document") => Arrival::NotMesh,
+                // Aborted downloads land here too: no warning (the tile is no longer waited for)
+                Err(_) => Arrival::Failed,
+            };
+
+            inbox.borrow_mut().push((tile, id, arrival));
+            redraw();
+        });
+    }
+
+    /// Fetches the tile on this thread (abortable) and decodes it here: a tileset, or a mesh and its images
+    fn fetch_here(&mut self, request: TileRequest) {
+        let Ok(controller) = web_sys::AbortController::new() else {
+            return;
+        };
+        let signal = controller.signal();
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+        let TileRequest {
+            tile,
+            id,
+            url,
+            is_tileset,
+            transform,
+            y_up,
+            reload,
+            priority,
+        } = request;
+
+        self.states.replace(
+            tile,
+            State::Loading(Loading {
+                id,
+                controller: Some(controller),
+            }),
+        );
+        wasm_bindgen_futures::spawn_local(async move {
+            let arrival = match fetch_bytes(&url, Some(&signal), reload, priority).await {
+                // The content tells what it is when the URI does not
+                Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
+                    Arrival::Tileset(bytes, url)
+                }
+                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[]) {
+                    Ok(mesh) => {
+                        let images = decode_images(&mesh).await;
+
+                        Arrival::Mesh(mesh, images)
+                    }
+                    Err(e) => {
+                        js::warn(&format!("{url}: {e}"));
+
+                        Arrival::Failed
+                    }
+                },
+                Err(_) => Arrival::Failed,
+            };
+
+            if signal.aborted() {
+                discard(arrival);
+
+                return;
+            }
+            inbox.borrow_mut().push((tile, id, arrival));
+            redraw();
+        });
+    }
+}

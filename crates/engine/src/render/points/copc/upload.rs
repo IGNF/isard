@@ -132,7 +132,7 @@ impl PointCloudLayer {
                 );
             }
             Err(e) => {
-                web_sys::console::warn_1(&JsValue::from_str(&format!("Point cloud upload: {e:?}")));
+                js::warn(&format!("Point cloud upload: {e:?}"));
                 self.states.replace(node, State::Failed(now + COOLDOWN_MS));
             }
         }

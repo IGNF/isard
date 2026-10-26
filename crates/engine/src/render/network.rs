@@ -12,10 +12,9 @@
 //! first, so that the streets add up into a heat map. In relief, the pieces stand on the ground (`drape`) and the
 //! hills hide the lines behind them.
 
+mod bindings;
 mod shaders;
 
-use crate::engine::Engine;
-use crate::js;
 use crate::layer::{Frame, Layer};
 use crate::render::drape::Drape;
 use crate::render::features::{self, stops, stops_of};
@@ -37,48 +36,48 @@ const CLOSED: f32 = 1e30;
 /// Extra width of the lines in the picking pass, CSS pixels: thin lines stay easy to hover
 const PICK_SLOP: f64 = 6.0;
 
-/// Uniforms of a pass, by name (besides `Overlay`'s)
-const UNIFORMS: [&str; 15] = [
-    "u_width",
-    "u_values",
-    "u_max",
-    "u_contour",
-    "u_opacity",
-    "u_layer",
-    "u_segments",
-    "u_with_costs",
-    "u_edges",
-    "u_costs",
-    "u_halo",
-    "u_scales",
-    "u_ramp",
-    "u_unreached",
-    "u_fade",
-];
-/// Index of `u_layer` in `UNIFORMS`
-const LAYER_UNIFORM: usize = 5;
+gl::uniform_struct! {
+    /// Uniforms of a pass (besides `Overlay`'s)
+    struct PassUniforms {
+        width: "u_width",
+        values: "u_values",
+        max: "u_max",
+        contour: "u_contour",
+        opacity: "u_opacity",
+        layer: "u_layer",
+        segments: "u_segments",
+        with_costs: "u_with_costs",
+        edges: "u_edges",
+        costs: "u_costs",
+        halo: "u_halo",
+        scales: "u_scales",
+        ramp: "u_ramp",
+        unreached: "u_unreached",
+        fade: "u_fade",
+    }
+}
 
 /// A program with its uniforms
 struct Pass {
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 15],
+    uniforms: PassUniforms,
 }
 
 impl Pass {
     fn new(objects: &mut Objects, gl: &glow::Context, defines: &str, fragment: &str) -> Result<Self, String> {
         let overlay = Overlay::new(objects, gl, &[defines, LINE, VERTEX], &[defines, VALUE, fragment])?;
         let program = overlay.program;
-        let uniforms = gl::uniforms(gl, program, UNIFORMS);
+        let uniforms = PassUniforms::locate(gl, program);
 
         gl::sampler_units(
             gl,
             program,
             &[
-                (uniforms[1].as_ref(), VALUES_UNIT),
-                (uniforms[8].as_ref(), EDGES_UNIT),
-                (uniforms[9].as_ref(), COSTS_UNIT),
-                (uniforms[11].as_ref(), SCALES_UNIT),
-                (uniforms[12].as_ref(), RAMP_UNIT),
+                (uniforms.values.as_ref(), VALUES_UNIT),
+                (uniforms.edges.as_ref(), EDGES_UNIT),
+                (uniforms.costs.as_ref(), COSTS_UNIT),
+                (uniforms.scales.as_ref(), SCALES_UNIT),
+                (uniforms.ramp.as_ref(), RAMP_UNIT),
             ],
         );
 
@@ -233,7 +232,7 @@ impl NetworkLayer {
         let values = objects.adopt_texture(gl::table_texture(gl, glow::R32F, nodes)?);
         let edge_texture = objects.adopt_texture(gl::table_texture(gl, glow::RG32UI, edge_count)?);
 
-        gl::upload_table(gl, as_bytes(edges), edge_count, glow::RG_INTEGER, glow::UNSIGNED_INT, 8);
+        gl::upload_into(gl, edge_texture, glow::RG32UI, as_bytes(edges), edge_count);
 
         let cost_texture = objects.adopt_texture(gl::table_texture(gl, glow::RG32F, edge_count)?);
         let scales = objects.adopt_texture(gl::table_texture(gl, glow::R32F, edge_count)?);
@@ -280,9 +279,7 @@ impl NetworkLayer {
     pub fn set_values(&mut self, gl: &glow::Context, values: &[f32]) {
         let n = values.len().min(self.nodes);
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.values)) };
-        gl::upload_table(gl, as_bytes(&values[..n]), n, glow::RED, glow::FLOAT, 4);
+        gl::upload_into(gl, self.values, glow::R32F, as_bytes(&values[..n]), n);
     }
 
     /// Per edge, the cost of travelling it from A to B then from B to A (Infinity: closed that way); None: values
@@ -299,9 +296,7 @@ impl NetworkLayer {
             .map(|&c| if c.is_nan() { CLOSED } else { c.min(CLOSED) })
             .collect();
 
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.costs)) };
-        gl::upload_table(gl, as_bytes(&clamped), clamped.len() / 2, glow::RG, glow::FLOAT, 8);
+        gl::upload_into(gl, self.costs, glow::RG32F, as_bytes(&clamped), clamped.len() / 2);
     }
 
     /// Width factor of each edge (1 for all without)
@@ -313,9 +308,7 @@ impl NetworkLayer {
 
             all[..n].copy_from_slice(&s[..n]);
         }
-        // SAFETY: binding a texture owned by this layer, for the upload inside its storage
-        unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(self.scales)) };
-        gl::upload_table(gl, as_bytes(&all), self.edge_count, glow::RED, glow::FLOAT, 4);
+        gl::upload_into(gl, self.scales, glow::R32F, as_bytes(&all), self.edge_count);
     }
 
     /// Colors of the values from 0 to the maximum: `RAMP_TEXELS` RGBA texels; None: the default ramp, green to red
@@ -353,23 +346,15 @@ impl NetworkLayer {
     /// Sets up a pass for this layer: its program, the view, the style but the width, the textures, the pieces
     fn bind(&self, frame: &Frame, pass: &Pass) {
         let gl = frame.gl;
-        let [
-            _,
-            _,
+        let PassUniforms {
             max,
             contour,
-            _,
-            _,
             segments,
             with_costs,
-            _,
-            _,
-            _,
-            _,
-            _,
             unreached,
             fade,
-        ] = &pass.uniforms;
+            ..
+        } = &pass.uniforms;
         let style = &self.style;
 
         pass.overlay.begin(frame, self.origin, LINE_DEPTH_BIAS, &self.drape);
@@ -403,7 +388,12 @@ impl NetworkLayer {
     /// Draws the pieces of `ranges` at a width, the pass set up by `bind` (the halo then the lines share it: only
     /// their width and opacity change)
     fn draw_ranges(&self, frame: &Frame, pass: &Pass, width: Width, ranges: &[(u32, u32)]) {
-        let [width_u, _, _, _, opacity, _, _, _, _, _, halo, ..] = &pass.uniforms;
+        let PassUniforms {
+            width: width_u,
+            opacity,
+            halo,
+            ..
+        } = &pass.uniforms;
         let (gl, pixel_ratio) = (frame.gl, frame.pixel_ratio);
         let style = &self.style;
         let parts = if frame.relief.is_some() { RELIEF_SEGMENTS } else { 1 };
@@ -500,7 +490,7 @@ impl Layer for NetworkLayer {
         // SAFETY: uniform on the picking program
         unsafe {
             gl.use_program(Some(self.pick.overlay.program));
-            gl.uniform_1_f32(self.pick.uniforms[LAYER_UNIFORM].as_ref(), f32::from(layer));
+            gl.uniform_1_f32(self.pick.uniforms.layer.as_ref(), f32::from(layer));
         }
 
         let look = overlay::look(self.origin, view, relief, 0.0);
@@ -587,108 +577,6 @@ export interface NetworkStats {
   drawn: number;
 }
 ";
-
-#[wasm_bindgen]
-impl Engine {
-    /// Network of `mercator.length / 2` nodes (Mercator [0, 1], y towards the south, interleaved: converted by the
-    /// JavaScript side, where `Math.tan` and `Math.log` are much faster than in WebAssembly) and `edges.length / 2`
-    /// edges (node index pairs, interleaved). `line_start` and `line_points`: the line of each edge from A to B, points
-    /// `line_start[e] .. line_start[e + 1]` of `line_points` (Mercator, interleaved; straight if fewer than two). `costs`: per edge, the
-    /// cost of travelling it from A to B then from B to A; without, values are interpolated along the edges.
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when `style` is not 25 numbers, `edges` is not node pairs or names a node past
-    /// those of `mercator`, the nodes or edges need a table texture past the GPU's `MAX_TEXTURE_SIZE`, or when
-    /// a WebGL object cannot be created or a shader fails to compile (the error carries its info log)
-    #[wasm_bindgen(js_name = addNetwork)]
-    // Optional arrays only cross the boundary owned
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a wasm-bindgen export: JavaScript hands its values over"
-    )]
-    pub fn add_network(
-        &mut self,
-        mercator: &[f64],
-        edges: &[u32],
-        line_start: Option<Box<[u32]>>,
-        line_points: Option<Box<[f64]>>,
-        costs: Option<Box<[f32]>>,
-        style: &[f32],
-    ) -> Result<u32, JsValue> {
-        let style = NetworkStyle::from_floats(style).ok_or("a network style is 25 numbers")?;
-        let lines = line_start.as_deref().zip(line_points.as_deref());
-        let layer = NetworkLayer::new(&self.gl, mercator, edges, lines, costs.as_deref(), style)?;
-
-        Ok(self.add_layer(Box::new(layer)))
-    }
-
-    /// One value per node; negative = unreached
-    #[wasm_bindgen(js_name = setNetworkValues)]
-    pub fn set_network_values(&mut self, id: u32, values: &[f32]) {
-        if let Some((layer, gl)) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_values(gl, values);
-        }
-    }
-
-    /// Costs of a network's edges (see `addNetwork`), when the way it is travelled changes; null: interpolated values
-    #[wasm_bindgen(js_name = setNetworkCosts)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a wasm-bindgen export: JavaScript hands its values over"
-    )]
-    pub fn set_network_costs(&mut self, id: u32, costs: Option<Box<[f32]>>) {
-        if let Some((layer, gl)) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_costs(gl, costs.as_deref());
-        }
-    }
-
-    /// Style of a network: width (CSS pixels) and halo width as zoom stops (8 numbers each: four zooms, four values),
-    /// then the maximum, the contour interval, the opacity, the halo opacity, the color of the unreached parts (RGBA
-    /// 0-1) and the share of the maximum over which the colors fade out: 25 numbers
-    #[wasm_bindgen(js_name = setNetworkStyle)]
-    pub fn set_network_style(&mut self, id: u32, style: &[f32]) {
-        if let (Some((layer, _)), Some(style)) = (self.layer_mut::<NetworkLayer>(id), NetworkStyle::from_floats(style))
-        {
-            layer.style = style;
-        }
-    }
-
-    /// Width factor of each edge (1 without): rail lines wider than streets
-    #[wasm_bindgen(js_name = setNetworkScales)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a wasm-bindgen export: JavaScript hands its values over"
-    )]
-    pub fn set_network_scales(&mut self, id: u32, scales: Option<Box<[f32]>>) {
-        if let Some((layer, gl)) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_scales(gl, scales.as_deref());
-        }
-    }
-
-    /// Colors of the values from 0 to the maximum, 256 RGBA texels (1024 bytes); undefined: green to red
-    #[wasm_bindgen(js_name = setNetworkRamp)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a wasm-bindgen export: JavaScript hands its values over"
-    )]
-    pub fn set_network_ramp(&mut self, id: u32, rgba: Option<Box<[u8]>>) {
-        if let Some((layer, gl)) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_ramp(gl, rgba.as_deref());
-        }
-    }
-
-    /// Pieces of a network in all and drawn in the last frame (only the squares in view are)
-    #[wasm_bindgen(js_name = networkStats, unchecked_return_type = "NetworkStats | undefined")]
-    #[must_use]
-    pub fn network_stats(&self, id: u32) -> JsValue {
-        self.layer::<NetworkLayer>(id).map_or(JsValue::UNDEFINED, |layer| {
-            let (pieces, drawn) = layer.counts();
-
-            js::object(&[("pieces", (pieces as f64).into()), ("drawn", drawn.into())])
-        })
-    }
-}
 
 #[cfg(test)]
 mod tests {

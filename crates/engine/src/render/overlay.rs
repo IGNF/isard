@@ -249,32 +249,36 @@ pub fn split(x: f64) -> (f32, f32) {
     (hi, (x - f64::from(hi)) as f32)
 }
 
-/// Uniforms of `ANCHOR`
-pub struct Anchor([Option<glow::UniformLocation>; 7]);
+gl::uniform_struct! {
+    /// Uniforms of `ANCHOR`
+    pub struct Anchor {
+        matrix: "u_matrix",
+        origin: "u_origin",
+        camera_hi: "u_camera_hi",
+        camera_lo: "u_camera_lo",
+        viewport: "u_viewport",
+        depth_bias: "u_depth_bias",
+        horizon: "u_horizon",
+    }
+}
 
 impl Anchor {
     /// Looks the uniforms up in `program` (one that includes `ANCHOR`)
     pub fn new(gl: &glow::Context, program: glow::Program) -> Self {
-        Self(gl::uniforms(
-            gl,
-            program,
-            [
-                "u_matrix",
-                "u_origin",
-                "u_camera_hi",
-                "u_camera_lo",
-                "u_viewport",
-                "u_depth_bias",
-                "u_horizon",
-            ],
-        ))
+        Self::locate(gl, program)
     }
 
     /// The view: its matrix, half the viewport (device pixels), the horizon of the globe and the depth bias (a
     /// fraction of the distance: 2 × near × fraction in clip space; it counts where a layer is tested against the
     /// depth: in relief, or hidden by the buildings). Program in use
     pub fn set_view(&self, gl: &glow::Context, view: &View, viewport: (f64, f64), depth_bias: f64) {
-        let [matrix, _, _, _, viewport_u, bias_u, horizon_u] = &self.0;
+        let Anchor {
+            matrix,
+            viewport: viewport_u,
+            depth_bias: bias_u,
+            horizon: horizon_u,
+            ..
+        } = self;
         let bias = 2.0 * view.near * depth_bias;
         let horizon = horizon(view);
 
@@ -293,7 +297,12 @@ impl Anchor {
 
     /// The origin of the offsets drawn next, and the camera relative to it. Program in use
     pub fn set_origin(&self, gl: &glow::Context, view: &View, origin: DVec2) {
-        let [_, origin_u, hi_u, lo_u, _, _, _] = &self.0;
+        let Anchor {
+            origin: origin_u,
+            camera_hi: hi_u,
+            camera_lo: lo_u,
+            ..
+        } = self;
         let camera = camera_offset(view, origin);
         let ((xh, xl), (yh, yl)) = (split(camera.x), split(camera.y));
 
@@ -326,20 +335,18 @@ pub fn camera_offset(view: &View, origin: DVec2) -> DVec2 {
     view.center - DVec2::new(origin.x + shift(origin, view), origin.y)
 }
 
-/// Picking ids: a feature's number + 1 in 24 bits of RGB. Whether `count` features fit (a warning in the console when
-/// they do not: beyond, ids would overlap)
+/// The highest picking id: a feature's number + 1 in 24 bits of RGB (`pick_color`), 0 for none
+pub const PICK_ID_MAX: u32 = (1 << 24) - 1;
+
+/// Whether `count` features fit in the picking ids (`PICK_ID_MAX`; a warning in the console when they do not: beyond,
+/// ids would overlap)
 pub fn pick_ids_fit(count: usize, what: &str) -> bool {
-    const MAX: usize = (1 << 24) - 1;
-    if count <= MAX {
+    if count <= PICK_ID_MAX as usize {
         return true;
     }
-    #[cfg(target_arch = "wasm32")]
-    web_sys::console::warn_1(&wasm_bindgen::JsValue::from_str(&format!(
-        "{what}: {count} features, picking tells apart only the first {MAX}"
-    )));
-
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = what;
+    crate::js::warn(&format!(
+        "{what}: {count} features, picking tells apart only the first {PICK_ID_MAX}"
+    ));
 
     false
 }

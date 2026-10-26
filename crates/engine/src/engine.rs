@@ -1,7 +1,8 @@
 //! The engine exported to JavaScript: the camera and its interactions, the ground (raster layers over the relief)
-//! and the frame loop. The layers drawn over the ground (`Layer`) export their own methods, next to them; the picking
-//! is in `pick`. Its methods are grouped by concern: the camera in `camera`, the settings in `settings`, the frame
-//! loop in `frame`; here the engine itself, its layers and what it reads of the view.
+//! and the frame loop. The layers drawn over the ground (`Layer`) export their own methods, next to them. Its methods
+//! are grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop in `frame`, the picking
+//! in `pick`, the surface under a point in `surface`, the sun's shadows and the night in `shadows`, the viewsheds in
+//! `viewshed`, the panoramas in `panorama`; here the engine itself, its layers and what it reads of the view.
 
 mod camera;
 mod frame;

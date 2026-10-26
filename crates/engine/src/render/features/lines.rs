@@ -270,18 +270,20 @@ void main() {
 #endif
 }";
 
-/// Uniforms of the pass, by name (besides `Overlay`'s)
-pub(crate) const UNIFORMS: [&str; 9] = [
-    "u_segments",
-    "u_lines",
-    "u_dash",
-    "u_layer",
-    "u_pick",
-    "u_slop",
-    "u_pick_base",
-    "u_cap",
-    "u_glow",
-];
+gl::uniform_struct! {
+    /// Uniforms of a line program (besides `Overlay`'s)
+    pub(crate) struct LineUniforms {
+        segments: "u_segments",
+        lines: "u_lines",
+        dash: "u_dash",
+        layer: "u_layer",
+        pick: "u_pick",
+        slop: "u_slop",
+        pick_base: "u_pick_base",
+        cap: "u_cap",
+        glow: "u_glow",
+    }
+}
 
 /// Caps of a line's ends (`u_cap`)
 pub(crate) const CAP_ROUND: i32 = 1;
@@ -313,7 +315,7 @@ pub struct LineLayer {
     /// Dash and gap lengths, in line widths, then a second pair (0, 0 without); 0: solid
     pub dash: [f32; 4],
     overlay: Overlay,
-    uniforms: [Option<glow::UniformLocation>; 9],
+    uniforms: LineUniforms,
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
@@ -355,9 +357,9 @@ impl LineLayer {
 
         objects.keep();
 
-        let uniforms = gl::uniforms(gl, program, UNIFORMS);
+        let uniforms = LineUniforms::locate(gl, program);
 
-        gl::sampler_units(gl, program, &[(uniforms[1].as_ref(), LINES_UNIT)]);
+        gl::sampler_units(gl, program, &[(uniforms.lines.as_ref(), LINES_UNIT)]);
 
         let mut layer = Self {
             features,
@@ -416,7 +418,7 @@ impl LineLayer {
     }
 
     /// Draws the pieces of `ranges`; `pick`: the picking pass, with this layer number
-    fn render(&self, frame: &Frame, ranges: &[(u32, u32)], pick: Option<u8>) {
+    fn draw_ranges(&self, frame: &Frame, ranges: &[(u32, u32)], pick: Option<u8>) {
         let &Frame {
             gl,
             camera,
@@ -424,7 +426,16 @@ impl LineLayer {
             relief,
             ..
         } = frame;
-        let [segments, _, dash, layer, pick_u, slop, pick_base, cap, _] = &self.uniforms;
+        let LineUniforms {
+            segments,
+            dash,
+            layer,
+            pick: pick_u,
+            slop,
+            pick_base,
+            cap,
+            ..
+        } = &self.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
 
         self.overlay.begin(frame, self.origin, LINE_DEPTH_BIAS, &self.drape);
@@ -491,7 +502,7 @@ impl Layer for LineLayer {
                 gl.stencil_op(glow::KEEP, glow::KEEP, glow::INCR);
             }
         }
-        self.render(frame, ranges, None);
+        self.draw_ranges(frame, ranges, None);
         self.visible = visible;
         // SAFETY: state change on the live context
         unsafe { gl.disable(glow::STENCIL_TEST) };
@@ -514,7 +525,7 @@ impl Layer for LineLayer {
         // Hidden by the hills as on screen (the picking pass drew the ground's depth)
         let _depth = DepthState::occluded(frame.gl);
 
-        self.render(frame, &ranges, Some(layer));
+        self.draw_ranges(frame, &ranges, Some(layer));
     }
 
     fn delete(&mut self, gl: &glow::Context) {
