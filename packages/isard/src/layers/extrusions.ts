@@ -6,7 +6,8 @@
  */
 
 import type { LayerHost } from '../types.ts';
-import { metresAt, roofNumber } from '../util/roofs.ts';
+import { metresAt } from '../util/geo.ts';
+import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
 import {

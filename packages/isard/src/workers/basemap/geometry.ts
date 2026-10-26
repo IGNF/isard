@@ -12,7 +12,8 @@ import {
   usesZoom,
   vectorKind,
 } from '../../basemap/vectorstyle.ts';
-import { metresAt, type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../util/roofs.ts';
+import { metresAt } from '../../util/geo.ts';
+import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
 import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';

@@ -22,7 +22,7 @@ export const mercatorX = (lon: number): number => {
 
 /** Mercator y of a latitude (degrees), clamped to the edges of the map */
 export const mercatorY = (lat: number): number => {
-  const phi = (Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) * Math.PI) / 180;
+  const phi = Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) * RAD;
 
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / (2 * Math.PI);
 };
@@ -47,6 +47,9 @@ export const fromMercator = ([x, y]: readonly [number, number]): [lon: number, l
   return [longitude(x), latitude(y)];
 };
 
+/** Metres per Mercator unit at a Mercator y (towards the south, [0, 1]): the circumference at its latitude (a roof's
+ * slopes, a tile's cells run in metres) */
+export const metresAt = (y: number): number => EARTH_METRES * Math.cos(Math.atan(Math.sinh(Math.PI * (1 - 2 * y))));
+
 /** Metres across a tile of level `z` and row `y` at its middle */
-export const tileMetres = (z: number, y: number): number =>
-  (EARTH_METRES * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z;
+export const tileMetres = (z: number, y: number): number => metresAt((y + 0.5) / 2 ** z) / 2 ** z;

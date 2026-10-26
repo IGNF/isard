@@ -2,7 +2,7 @@
 
 import type { StreetFlows } from '../../grid-module.ts';
 import type { FlowField, FlowLayer, FlowOptions } from '../../layers/flow.ts';
-import { EARTH_METRES, latitude, longitude, mercatorX, mercatorY } from '../../util/geo.ts';
+import { EARTH_METRES, latitude, longitude, mercatorX, mercatorY, RAD } from '../../util/geo.ts';
 import type { BasemapWork } from '../../workers/basemap/protocol.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
@@ -78,7 +78,7 @@ export const streetWind = (context: VectorTilesContext, options: StreetWindOptio
     const camera = map.getCamera();
     const [x, y] = [mercatorX(camera.center[0]), mercatorY(camera.center[1])];
     // Half the square in Mercator, at its latitude
-    const half = size / 2 / (EARTH_METRES * Math.cos((camera.center[1] * Math.PI) / 180));
+    const half = size / 2 / (EARTH_METRES * Math.cos(camera.center[1] * RAD));
     const square = state.square;
 
     // Off street level: no square (its particles gone, asked for again back at street level)

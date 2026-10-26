@@ -5,6 +5,7 @@
  * skins are left out; normals too (the models are shaded by their faces).
  */
 
+import { RAD } from '../util/geo.ts';
 import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { child, children, childText, parseXml, type XmlElement } from './xml.ts';
 
@@ -54,7 +55,7 @@ const transformOf = (node: XmlElement): Matrix =>
     if (t.name === 'rotate') {
       const length = Math.hypot(x, y, z) || 1;
       const [ax, ay, az] = [x / length, y / length, z / length];
-      const [c, s] = [Math.cos((w * Math.PI) / 180), Math.sin((w * Math.PI) / 180)];
+      const [c, s] = [Math.cos(w * RAD), Math.sin(w * RAD)];
       const k = 1 - c;
 
       return multiply(m, [

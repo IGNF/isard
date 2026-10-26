@@ -3,6 +3,7 @@
  * applications write their own; the navigation buttons and the attribution are built in.
  */
 import type { GeoMap } from '../map.ts';
+import { RAD } from '../util/geo.ts';
 
 export type ControlPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
@@ -83,7 +84,7 @@ export class NavigationControl implements Control {
 
         // Seen from above when tilted: the needle lies back with the ground, squashed by cos(pitch)
         needle.style.transform = this.options.visualizePitch
-          ? `scale(${1 / Math.cos((pitch * Math.PI) / 180) ** 0.5}) rotateX(${pitch}deg) rotateZ(${-bearing}deg)`
+          ? `scale(${1 / Math.cos(pitch * RAD) ** 0.5}) rotateX(${pitch}deg) rotateZ(${-bearing}deg)`
           : `rotate(${-bearing}deg)`;
       };
 

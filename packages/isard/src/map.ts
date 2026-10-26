@@ -93,6 +93,7 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { Interaction } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
+import { RAD } from './util/geo.ts';
 import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard.js';
 
@@ -754,9 +755,8 @@ export class GeoMap {
     if (!a || !b) return undefined;
 
     // Haversine, on the mean radius of the body
-    const rad = Math.PI / 180;
-    const [dLat, dLon] = [(b[1] - a[1]) * rad, (b[0] - a[0]) * rad];
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
+    const [dLat, dLon] = [(b[1] - a[1]) * RAD, (b[0] - a[0]) * RAD];
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2;
 
     return 2 * this.settings.body.radius * Math.asin(Math.min(1, Math.sqrt(h)));
   }

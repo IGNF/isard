@@ -6,7 +6,7 @@
  * where the model stands (its map conversion in a projected CRS, else its site's latitude and longitude).
  */
 
-import { METRES_PER_DEGREE } from '../util/geo.ts';
+import { METRES_PER_DEGREE, RAD } from '../util/geo.ts';
 import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { getCrs } from './crs.ts';
 
@@ -350,7 +350,7 @@ export const placeIfc = ({ shift, unit, map, crs, site, north }: IfcPlacing): If
       const [lon = 0, lat = 0] = projection.inverse([east, northing]);
       const [lon2 = 0, lat2 = 0] = projection.inverse([east, northing + 100]);
       // The grid's north from the true north there, and the file's north (its y) from the grid's
-      const convergence = bearingOf((lon2 - lon) * Math.cos((lat * Math.PI) / 180), lat2 - lat);
+      const convergence = bearingOf((lon2 - lon) * Math.cos(lat * RAD), lat2 - lat);
 
       return {
         lonLat: [lon, lat],
@@ -368,11 +368,11 @@ export const placeIfc = ({ shift, unit, map, crs, site, north }: IfcPlacing): If
   const heading = -bearingOf(nx, ny);
   const [lon, lat, elevation] = site;
   // The origin's offset from the site's (metres, the plan turned to the north)
-  const turn = (heading * Math.PI) / 180;
+  const turn = heading * RAD;
   const [east, northing] = [x * Math.cos(turn) + y * Math.sin(turn), -x * Math.sin(turn) + y * Math.cos(turn)];
 
   return {
-    lonLat: [lon + east / (METRES_PER_DEGREE * Math.cos((lat * Math.PI) / 180)), lat + northing / METRES_PER_DEGREE],
+    lonLat: [lon + east / (METRES_PER_DEGREE * Math.cos(lat * RAD)), lat + northing / METRES_PER_DEGREE],
     elevation: elevation + z,
     heading,
     from: 'site',

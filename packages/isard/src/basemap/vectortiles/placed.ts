@@ -6,7 +6,7 @@
 
 import type { Layer, ModelLayer, ModelOptions } from '../../layers/layers.ts';
 import type { GeoMap } from '../../map.ts';
-import { METRES_PER_DEGREE } from '../../util/geo.ts';
+import { METRES_PER_DEGREE, RAD } from '../../util/geo.ts';
 import type { BasemapResponse, BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
 import { PLACED_KIND, PLACED_NUMBERS, PLACED_RANK } from '../placed.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
@@ -49,11 +49,9 @@ interface PlacedOptions {
 const groundUnderCamera = (map: GeoMap): [east: number, north: number, distance: number] => {
   const { pitch, bearing } = map.getCamera();
   const back =
-    ((0.5 * map.getCanvas().clientHeight) / Math.tan(FOV / 2)) *
-    Math.sin((pitch * Math.PI) / 180) *
-    (map.metersPerPixel() ?? 0);
+    ((0.5 * map.getCanvas().clientHeight) / Math.tan(FOV / 2)) * Math.sin(pitch * RAD) * (map.metersPerPixel() ?? 0);
 
-  return [-back * Math.sin((bearing * Math.PI) / 180), -back * Math.cos((bearing * Math.PI) / 180), back];
+  return [-back * Math.sin(bearing * RAD), -back * Math.cos(bearing * RAD), back];
 };
 
 /** What follows the camera as it moves: `send` called again once it has gone `RESEND_SHARE` of `radius` metres (or
@@ -64,10 +62,7 @@ const followWhenMoved = (map: GeoMap, radius: (zoom: number) => number, send: ()
 
   return () => {
     const { center, zoom, bearing, pitch } = map.getCamera();
-    const [x, y] = [
-      center[0] * METRES_PER_DEGREE * Math.cos((center[1] * Math.PI) / 180),
-      center[1] * METRES_PER_DEGREE,
-    ];
+    const [x, y] = [center[0] * METRES_PER_DEGREE * Math.cos(center[1] * RAD), center[1] * METRES_PER_DEGREE];
 
     if (
       sent &&
@@ -105,7 +100,7 @@ export const placed = (context: VectorTilesContext, options: PlacedOptions): [Mo
    * lowered in proportion: no sort) */
   const send = () => {
     const { center, zoom } = map.getCamera();
-    const cos = Math.cos((center[1] * Math.PI) / 180);
+    const cos = Math.cos(center[1] * RAD);
     const [ex, ey, back] = groundUnderCamera(map);
     const near = radius(zoom) + back;
     const density = far?.density ?? 1;

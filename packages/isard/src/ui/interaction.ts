@@ -5,7 +5,7 @@
 
 import type { GeoMap } from '../map.ts';
 import type { Point } from '../types.ts';
-import { latitude, mercatorX, mercatorY } from '../util/geo.ts';
+import { latitude, mercatorX, mercatorY, RAD } from '../util/geo.ts';
 import type { Camera } from '../wasm/isard.js';
 
 /** Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level) */
@@ -64,8 +64,8 @@ export const keyCamera = (action: KeyAction, camera: Camera): Partial<Camera> =>
   if ('pitch' in action) return { pitch: Math.max(0, camera.pitch + action.pitch) };
   if ('reset' in action) return { bearing: 0, pitch: 0 };
 
-  const b = (camera.bearing * Math.PI) / 180;
-  const [sx, sy] = [action.pan[0], action.pan[1] / Math.max(0.25, Math.cos((camera.pitch * Math.PI) / 180))];
+  const b = camera.bearing * RAD;
+  const [sx, sy] = [action.pan[0], action.pan[1] / Math.max(0.25, Math.cos(camera.pitch * RAD))];
   // Web Mercator units (0 to 1 across the world, y down); the world is 512 CSS pixels at zoom 0
   const world = 512 * 2 ** camera.zoom;
   const dx = (sx * Math.cos(b) - sy * Math.sin(b)) / world;

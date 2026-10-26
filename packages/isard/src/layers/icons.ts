@@ -8,6 +8,7 @@
 
 import { withHeaders } from '../engine/requests.ts';
 import type { Anchor } from '../ui/overlay.ts';
+import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard.js';
 
@@ -484,7 +485,7 @@ export const layoutIcon = (icon: Icon, options: IconLayoutOptions): IconLayout =
 
     return [[[0, w, left, left + dw]], [[0, h, top, top + dh]]];
   })();
-  const angle = ((Number(rotate) || 0) * Math.PI) / 180;
+  const angle = (Number(rotate) || 0) * RAD;
   const kind = icon.sdf ? -2 : -1;
   const quads: number[][] = [];
   const [cs, sn] = [Math.cos(angle), Math.sin(angle)];
