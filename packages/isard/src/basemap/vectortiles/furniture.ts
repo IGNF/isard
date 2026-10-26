@@ -3,7 +3,7 @@
  * facing its street, and benches along the pedestrian streets and the parks' paths */
 
 import type { Layer, ModelLayer } from '../../layers/layers.ts';
-import { benchModel, binModel, fountainModel, postboxModel, rackModel, shelterModel } from '../furniture.ts';
+import { FURNITURE, FURNITURE_MODELS } from '../furniture.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
 
@@ -27,13 +27,15 @@ export interface FurnitureOptions {
  * benches): the first holds the others (`Layer.companions`) */
 export const furniture = (context: VectorTilesContext, options: FurnitureOptions = {}): ModelLayer => {
   const { minZoom = 16.5, maxTiles = 9, maxObjects = 20000, maxInstances = 12000 } = options;
+  const model = (kind: (typeof FURNITURE)[number]) => ({ data: FURNITURE_MODELS[kind]() });
   const [layer] = placed(context, {
-    models: [shelterModel(), binModel(), postboxModel(), fountainModel(), rackModel(), benchModel()],
+    // A model per kind, in the workers' order
+    models: [model(FURNITURE[0]), ...FURNITURE.slice(1).map(model)],
     // The source of the style's buildings and streets: OpenMapTiles' layers read from its tiles
     layers: (l) => l.type === 'line' || l.type === 'fill',
     work: (key, z, x, y, priority) => ({ type: 'furniture', key, z, x, y, maxObjects, priority }),
     read: (r) => ('furniture' in r ? r.furniture : undefined),
-    near: FURNITURE_NEAR_METRES,
+    near: [FURNITURE_NEAR_METRES, 17],
     minZoom,
     maxTiles,
     maxInstances,

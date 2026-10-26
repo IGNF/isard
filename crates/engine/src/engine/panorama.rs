@@ -1,9 +1,9 @@
-//! Panoramas: the oriented images of a street-level panorama (a vehicle's cameras around one position, or a 360°
-//! photo: one equirectangular camera) projected onto the scene. The solid scene is drawn from the camera into a depth texture (as for the viewshed); a pass over the
-//! screen puts each pixel back in the local frame, takes it into each camera of the panorama (its rotation and
-//! position in the panorama, its intrinsics and its radial distortion), and samples the camera's image there,
-//! weighted down toward the image's borders. Beyond `radius` metres, and where nothing was drawn (the sky), the pixel
-//! is taken on a sphere of that radius around the panorama: the images as a backdrop.
+//! Panoramas: the oriented images of a street-level panorama (a vehicle's cameras around one position, or a 360° photo:
+//! one equirectangular camera) projected onto the scene. The solid scene is drawn from the camera into a depth texture
+//! (as for the viewshed); a pass over the screen puts each pixel back in the local frame, takes it into each camera of
+//! the panorama (its rotation and position in the panorama, its intrinsics and its radial distortion), and samples the
+//! camera's image there, weighted down toward the image's borders. Beyond `radius` metres, and where nothing was drawn
+//! (the sky), the pixel is taken on a sphere of that radius around the panorama: the images as a backdrop.
 
 use super::Engine;
 use super::viewshed::UNPROJECT;

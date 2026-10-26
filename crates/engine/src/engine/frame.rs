@@ -6,14 +6,15 @@ use crate::layer::{Frame, Layer};
 use crate::render::backdrop::globe;
 use crate::render::gl;
 use crate::render::raster::{DrawContext, RasterSource, STACK};
+use crate::render::symbols;
 use geo::view::camera::View;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
 
 /// The labels' collisions are worked out again at most this often while the camera moves (ms): `MapLibre`'s placement,
-/// as long as a label's fade; in between the labels shown follow the map, their boxes as they were. A camera that
-/// stops is placed at once
-const PLACE_MS: f64 = 300.0;
+/// as long as a label's fade (`symbols::FADE_MS`); in between the labels shown follow the map, their boxes as they
+/// were. A camera that stops is placed at once
+const PLACE_MS: f64 = symbols::FADE_MS;
 
 #[wasm_bindgen]
 impl Engine {

@@ -5,8 +5,7 @@
  */
 
 import type { LonLat } from '../types.ts';
-
-const RAD = Math.PI / 180;
+import { RAD } from './geo.ts';
 
 /** The sun's azimuth (degrees clockwise from north) and altitude (degrees above the horizon) at `lonLat` at `date` */
 export const sunPosition = (date: Date, [lon, lat]: LonLat): { azimuth: number; altitude: number } => {

@@ -6,6 +6,7 @@
 
 import { withHeaders } from '../engine/requests.ts';
 import type { LonLat } from '../types.ts';
+import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
 import type { Layer, ModelLayer, ModelOptions } from './layers.ts';
 
@@ -43,9 +44,6 @@ const STEP = 5;
 /** Degrees of a 360° photo shown above and below the horizon */
 const TILT = 40;
 
-/** Degrees to radians */
-const rad = (degrees: number): number => (degrees * Math.PI) / 180;
-
 /**
  * The surface a photo is drawn on, `aspect` its width over its height: a flat photo on a frame `distance` ahead
  * spanning its field of view; a 360° photo on a band `distance` round its camera, its columns at their bearings and its
@@ -78,7 +76,7 @@ export const photoMesh = (options: Omit<PhotoOptions, 'lonLat'>, aspect: number)
   };
 
   if (projection === 'flat') {
-    const half = distance * Math.tan(rad(Math.min(fov, 170) / 2));
+    const half = distance * Math.tan((Math.min(fov, 170) / 2) * RAD);
 
     // Its left (u 0) at +x, glTF's left; its top (v 0) up
     return grid([0, 1], [0, 1], (u, v) => [half * (1 - 2 * u), height + (half / aspect) * (1 - 2 * v), distance, u, v]);
@@ -90,9 +88,9 @@ export const photoMesh = (options: Omit<PhotoOptions, 'lonLat'>, aspect: number)
 
   // Bearing `theta` right of the heading, `phi` above the horizon: in the image at u 0.5 + theta / 360, v 0.5 - phi / 180
   return grid(range(-half, half), range(-TILT, TILT).reverse(), (theta, phi) => [
-    -distance * Math.sin(rad(theta)),
-    height + distance * Math.tan(rad(phi)),
-    distance * Math.cos(rad(theta)),
+    -distance * Math.sin(theta * RAD),
+    height + distance * Math.tan(phi * RAD),
+    distance * Math.cos(theta * RAD),
     0.5 + theta / 360,
     0.5 - phi / 180,
   ]);

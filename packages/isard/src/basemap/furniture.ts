@@ -4,14 +4,11 @@
  * a bus shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench.
  */
 
-import { glb, revolve } from './trees.ts';
-
-type Vec3 = [number, number, number];
-type Color = [number, number, number, number];
+import { box, type Color, glb, join, revolve } from './meshes.ts';
 
 /** Colors of a street lamp (linear RGBA, as glTF's `baseColorFactor`): Paris's dark green cast iron */
-const POLE: [number, number, number, number] = [0.04, 0.07, 0.05, 1];
-const HEAD: [number, number, number, number] = [0.55, 0.52, 0.42, 1];
+const POLE: Color = [0.04, 0.07, 0.05, 1];
+const HEAD: Color = [0.55, 0.52, 0.42, 1];
 
 /** Metres from a lamp's foot to its head: the part lit at night */
 export const LAMP_HEAD = 4.6;
@@ -38,84 +35,6 @@ export const lampModel = (): Uint8Array<ArrayBuffer> => {
 
   return glb([pole, head], [POLE, HEAD]);
 };
-
-/** A box from (x0, y0, z0) to (x1, y1, z1) (glTF axes: y up, z the model's front, x its left), its faces outward */
-const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  // Each face: its normal and its four corners, counter-clockwise seen from outside
-  const faces: [Vec3, Vec3[]][] = [
-    [
-      [1, 0, 0],
-      [
-        [x1, y0, z0],
-        [x1, y1, z0],
-        [x1, y1, z1],
-        [x1, y0, z1],
-      ],
-    ],
-    [
-      [-1, 0, 0],
-      [
-        [x0, y0, z1],
-        [x0, y1, z1],
-        [x0, y1, z0],
-        [x0, y0, z0],
-      ],
-    ],
-    [
-      [0, 1, 0],
-      [
-        [x0, y1, z0],
-        [x0, y1, z1],
-        [x1, y1, z1],
-        [x1, y1, z0],
-      ],
-    ],
-    [
-      [0, -1, 0],
-      [
-        [x0, y0, z0],
-        [x1, y0, z0],
-        [x1, y0, z1],
-        [x0, y0, z1],
-      ],
-    ],
-    [
-      [0, 0, 1],
-      [
-        [x0, y0, z1],
-        [x1, y0, z1],
-        [x1, y1, z1],
-        [x0, y1, z1],
-      ],
-    ],
-    [
-      [0, 0, -1],
-      [
-        [x1, y0, z0],
-        [x0, y0, z0],
-        [x0, y1, z0],
-        [x1, y1, z0],
-      ],
-    ],
-  ];
-
-  faces.forEach(([n, [a, b, c, d]]) => {
-    [a, b, c, a, c, d].forEach((p) => {
-      positions.push(...(p ?? [0, 0, 0]));
-      normals.push(...n);
-    });
-  });
-
-  return { positions, normals };
-};
-
-/** Parts of one color joined into one */
-const join = (...parts: { positions: number[]; normals: number[] }[]) => ({
-  positions: parts.flatMap((p) => p.positions),
-  normals: parts.flatMap((p) => p.normals),
-});
 
 /** Colors of the street furniture (linear RGBA): Paris's dark green cast iron, steel, wood, glass, La Poste's yellow */
 const GREEN: Color = [0.03, 0.08, 0.05, 1];
@@ -205,4 +124,17 @@ export const benchModel = (): Uint8Array<ArrayBuffer> => {
   const wood = join(box(-0.9, 0.42, -0.25, 0.9, 0.48, 0.22), box(-0.9, 0.5, -0.3, 0.9, 0.85, -0.25));
 
   return glb([feet, wood], [GREEN, WOOD]);
+};
+
+/** The kinds of furniture placed by the workers, in the order of their numbers (`PLACED_KIND`) */
+export const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'] as const;
+
+/** The model of each kind of furniture */
+export const FURNITURE_MODELS: Readonly<Record<(typeof FURNITURE)[number], () => Uint8Array<ArrayBuffer>>> = {
+  shelter: shelterModel,
+  bin: binModel,
+  postbox: postboxModel,
+  fountain: fountainModel,
+  rack: rackModel,
+  bench: benchModel,
 };

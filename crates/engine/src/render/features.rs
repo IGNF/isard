@@ -32,8 +32,10 @@ use lines::LineLayer;
 use wasm_bindgen::prelude::*;
 
 /// Texels per feature in the style given to `Features::set_style`: color, second color, size 0 (zooms, values), size
-/// 1 (zooms, values), the zoom range it shows over (a vector tile's feature: from x included to y excluded; none if y
-/// is not over x), one unused
+/// 1 (zooms, values), then a vector tile's feature's: the zoom range it shows over (x included to y excluded; none if
+/// y is not over x), its line's blur (CSS pixels) or 1 for a landmark block in z, its line's or block's pattern's image
+/// pixels per CSS pixel in w (0: none); one unused. A vector tile's fill has its pattern's place in the atlas and its
+/// pixels per CSS pixel in its sizes' texels (`fills::VERTEX`)
 pub const TEXELS: usize = 8;
 /// Floats per feature in the style given to `Features::set_style`
 pub const FLOATS: usize = TEXELS * 4;
@@ -122,6 +124,21 @@ vec4 pattern_at(vec2 at) {
 vec4 pattern_faded(vec4 at) {
   vec4 c = mix(pattern_at(at.xy), pattern_at(at.zw), u_zoom_fraction);
   return vec4(c.rgb / max(c.a, 1e-4), c.a);
+}
+";
+
+/// GLSL of a place for the patterns (the vector tiles' fills and blocks, vertex and fragment shaders): an offset `d`
+/// (Mercator) from where `origin` is, in CSS pixels of the world at the whole zoom under the camera's (`xy`) and at the
+/// next (`zw`), as `PATTERN` reads them
+pub(crate) const PATTERN_PLACE: &str = r"
+uniform float u_pattern_zoom;
+
+// CSS pixels of the world per Mercator unit at the whole zoom under the camera's
+float pattern_world() { return 512.0 * exp2(u_pattern_zoom); }
+
+vec4 pattern_place(vec2 d, vec4 origin) {
+  float world = pattern_world();
+  return vec4(d * world, d * world * 2.0) + origin;
 }
 ";
 

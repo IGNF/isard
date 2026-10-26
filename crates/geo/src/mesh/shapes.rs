@@ -26,7 +26,7 @@ mod tests;
 mod triangulation;
 
 pub use extrusion::{Block, BlockChunks, Blocks, GENERATED_ROOF, Roofs, chunk_blocks, extrude, extrude_in};
-pub use roofs::{Roof, RoofFace, RoofShape, generated as generated_roof, roof};
+pub use roofs::RoofShape;
 pub use triangulation::{Chunks, Mesh, Vertex, chunk, square_for, triangulate, triangulate_in, triangulate_with};
 
 use glam::DVec2;

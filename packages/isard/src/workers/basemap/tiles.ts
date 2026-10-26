@@ -134,13 +134,17 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
   return pending;
 };
 
+/** A tile's URL from its source's template */
+export const tileUrl = (template: string, z: number, x: number, y: number): string =>
+  template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+
 /** The vector tile to draw a raster tile from, and where the raster tile lies in it (tile units) */
 export const source = (r: Renderer, z: number, x: number, y: number) => {
   const vz = Math.max(0, Math.min(z - 1, r.maxzoom));
   const d = z - vz;
   const n = 2 ** Math.max(0, d);
   const [vx, vy] = d >= 0 ? [Math.floor(x / n), Math.floor(y / n)] : [x, y];
-  const url = r.tiles.replace('{z}', String(vz)).replace('{x}', String(vx)).replace('{y}', String(vy));
+  const url = tileUrl(r.tiles, vz, vx, vy);
   // Fraction of the vector tile covered, and the offset in it
   const part = 1 / n;
 

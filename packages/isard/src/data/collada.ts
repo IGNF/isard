@@ -5,7 +5,7 @@
  * skins are left out; normals too (the models are shaded by their faces).
  */
 
-import { bounds, glbOf } from '../util/gltf.ts';
+import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { child, children, childText, parseXml, type XmlElement } from './xml.ts';
 
 /** A 4×4 matrix, column-major (as glTF's) */
@@ -297,17 +297,7 @@ const determinant = (m: Matrix): number => {
  * then the images, in its buffer */
 const gltfOf = (primitives: Primitive[], materials: Material[], images: ColladaImages): Uint8Array<ArrayBuffer> => {
   const used = [...new Set(materials.flatMap((m) => (m.image ? [m.image] : [])))];
-  const parts: Uint8Array[] = [];
-  const views: { buffer: 0; byteOffset: number; byteLength: number; target?: number }[] = [];
-  let offset = 0;
-  /** A part appended to the buffer, 4-byte aligned; its view's index */
-  const append = (bytes: Uint8Array, target?: number): number => {
-    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, ...(target && { target }) });
-    parts.push(bytes);
-    offset += Math.ceil(bytes.byteLength / 4) * 4;
-
-    return views.length - 1;
-  };
+  const { views, append, bin: buffer } = bufferBuilder();
   const accessors: Record<string, unknown>[] = [];
   const meshes = primitives.map((p) => {
     const count = p.positions.length / 3;
@@ -348,13 +338,7 @@ const gltfOf = (primitives: Primitive[], materials: Material[], images: ColladaI
     };
   });
   const imageViews = used.map((path) => append(images[path] ?? new Uint8Array()));
-  const bin = new Uint8Array(offset);
-  let at = 0;
-
-  parts.forEach((p) => {
-    bin.set(p, at);
-    at += Math.ceil(p.byteLength / 4) * 4;
-  });
+  const bin = buffer();
 
   const gltf = {
     asset: { version: '2.0', generator: 'isard (COLLADA)' },

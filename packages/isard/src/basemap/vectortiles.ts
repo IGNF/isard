@@ -113,7 +113,7 @@ export class VectorTiles {
         this.pool.broadcast(message);
       },
       request: (vz, vx, vy, work, signal) => this.request(vz, vx, vy, work, signal),
-      renderer: (select, extra, again) => this.renderer(select, extra, again),
+      renderer: (select, extra, again) => this.renderer(select, extra, { again }),
       loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
       followView: (update, requests, moving) => {
@@ -175,14 +175,12 @@ export class VectorTiles {
     return this.map.track(this.pool.request(this.pool.worker(vz, vx, vy), work, this, signal));
   }
 
-  /** Sends a renderer of these layers to every worker (again under `again`, restyled), with the style's sprites if it
-   * `draws` the tiles into images with patterns (the raster path: the others take their images in the page); returns
-   * its key */
+  /** Sends a renderer of these layers to every worker (`again`: under that key, restyled), with the style's sprites if
+   * it `draws` the tiles into images with patterns (the raster path: the others take their images in the page) */
   private async renderer(
     select: (layer: StyleLayer) => boolean,
     extra: StyleLayer[],
-    again?: string,
-    draws = false,
+    { again, draws = false }: { again?: string | undefined; draws?: boolean } = {},
   ): Promise<Renderer> {
     const { style, tiles, maxzoom, rasters } = await this.ready;
     const key = again ?? rendererKey(this.namespace, this.keys++);
@@ -215,7 +213,7 @@ export class VectorTiles {
   ): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
-    const renderer = this.renderer(drawn, extraLayers, undefined, true);
+    const renderer = this.renderer(drawn, extraLayers, { draws: true });
 
     // Its failure is reported by `ready` and each tile
     renderer.catch(() => undefined);

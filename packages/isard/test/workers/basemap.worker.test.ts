@@ -1,9 +1,9 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { FURNITURE } from '../../src/basemap/furniture.ts';
 import type { TileFeature } from '../../src/basemap/mvt.ts';
-import { TREE_NUMBERS } from '../../src/basemap/trees.ts';
+import { PLACED_NUMBERS } from '../../src/basemap/placed.ts';
 import type { Json, StyleLayer } from '../../src/basemap/vectorstyle.ts';
-import { FURNITURE } from '../../src/workers/basemap/furniture.ts';
 import {
   clipLine,
   clipRing,
@@ -13,7 +13,7 @@ import {
   landmarksOf,
   simplifyLine,
 } from '../../src/workers/basemap/geometry.ts';
-import { lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
+import { besideLine, lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap.worker.ts';
@@ -421,8 +421,11 @@ describe('labels', () => {
       [100, 25],
       [100, 75],
     ]);
-    // Its segment, the segment's index and how far along the line it is
-    expect(anchors[2]?.slice(2)).toEqual([100, 0, 100, 100, 1, 125]);
+    // Its segment and how far along the line it is
+    expect(anchors[2]?.slice(2)).toEqual([100, 0, 100, 100, 125]);
+    // Beside it: the first south of the line going east, facing north toward it; the next north, facing south
+    expect(besideLine(anchors[0] ?? [], 0, 3).map((v) => Math.round(v) + 0)).toEqual([25, 3, 0]);
+    expect(besideLine(anchors[1] ?? [], 1, 3).map((v) => Math.round(v) + 0)).toEqual([75, -3, -180]);
     expect(lineAnchors([0, 0, 10, 0], 50).map(([x]) => x)).toEqual([5]);
     expect(lineAnchors([0, 0], 50)).toEqual([]);
   });
@@ -1063,8 +1066,8 @@ describe('trees', () => {
     const few = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 });
 
     // A quarter of a tile of level 14 at 49° north (some 800 m across): about 40² trees 20 m apart
-    expect(all.length / TREE_NUMBERS).toBeGreaterThan(1400);
-    expect(all.length / TREE_NUMBERS).toBeLessThan(1800);
+    expect(all.length / PLACED_NUMBERS).toBeGreaterThan(1400);
+    expect(all.length / PLACED_NUMBERS).toBeLessThan(1800);
     // Longitude, latitude in the tile; scale 0.75 to 1.25; heading; rank; kind (a wood of no data: broadleaved)
     const lon = (x: number) => (x / 2 ** 14) * 360 - 180;
 
@@ -1076,7 +1079,7 @@ describe('trees', () => {
     expect(all[4]).toBeLessThan(1);
     expect(all[5]).toBe(0);
     // Thinned evenly to about the maximum
-    const count = 'trees' in few ? few.trees.length / TREE_NUMBERS : 0;
+    const count = 'trees' in few ? few.trees.length / PLACED_NUMBERS : 0;
 
     expect(count).toBeGreaterThan(350);
     expect(count).toBeLessThan(650);
@@ -1248,9 +1251,9 @@ describe('lamps', () => {
     ]);
     const answer = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 });
     const lamps = 'lamps' in answer ? answer.lamps : new Float64Array();
-    const lat = (i: number) => lamps[i * TREE_NUMBERS + 1] ?? 0;
+    const lat = (i: number) => lamps[i * PLACED_NUMBERS + 1] ?? 0;
     // A street across most of a tile of level 14 at 49° north (some 1.5 km): about 50 lamps 30 m apart
-    const count = lamps.length / TREE_NUMBERS;
+    const count = lamps.length / PLACED_NUMBERS;
 
     expect(count).toBeGreaterThan(45);
     expect(count).toBeLessThan(60);
@@ -1259,7 +1262,7 @@ describe('lamps', () => {
 
     const few = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 20 });
 
-    expect('lamps' in few ? few.lamps.length / TREE_NUMBERS : 0).toBeLessThan(40);
+    expect('lamps' in few ? few.lamps.length / PLACED_NUMBERS : 0).toBeLessThan(40);
   });
 });
 
@@ -1342,7 +1345,7 @@ describe('street furniture', () => {
     const answer = await ask({ type: 'furniture', key, z: 14, x: 8302, y: 5600, maxObjects: 100000 });
     const found = 'furniture' in answer ? answer.furniture : new Float64Array();
     const of = (kind: string) =>
-      Array.from({ length: found.length / TREE_NUMBERS }, (_, i) => found.subarray(i * 6, i * 6 + 6)).filter(
+      Array.from({ length: found.length / PLACED_NUMBERS }, (_, i) => found.subarray(i * 6, i * 6 + 6)).filter(
         (t) => t[5] === FURNITURE.indexOf(kind as (typeof FURNITURE)[number]),
       );
     const [shelter] = of('shelter');

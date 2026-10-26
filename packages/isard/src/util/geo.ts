@@ -3,6 +3,15 @@
  * sent to the engine, the tiles of a view, the flights, the label candidates of the vector tiles.
  */
 
+/** Radians in a degree */
+export const RAD = Math.PI / 180;
+
+/** The Earth's circumference at the equator, metres (Web Mercator's sphere: WGS 84's major axis) */
+export const EARTH_METRES = 40_075_016.686;
+
+/** Metres in a degree of latitude (and of longitude at the equator), on that sphere */
+export const METRES_PER_DEGREE = EARTH_METRES / 360;
+
 /** The latitude where Web Mercator is square: the edges of the map */
 const MAX_LAT = 85.051128779806589;
 
@@ -37,3 +46,7 @@ export const toMercator = ([lon, lat]: readonly [number, number, ...unknown[]]):
 export const fromMercator = ([x, y]: readonly [number, number]): [lon: number, lat: number] => {
   return [longitude(x), latitude(y)];
 };
+
+/** Metres across a tile of level `z` and row `y` at its middle */
+export const tileMetres = (z: number, y: number): number =>
+  (EARTH_METRES * Math.cos((latitude((y + 0.5) / 2 ** z) * Math.PI) / 180)) / 2 ** z;

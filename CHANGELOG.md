@@ -30,6 +30,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (nothing on the network meanwhile), 'idle' came with no city drawn (`whenIdle`, the visual tests: Paris by night
   blank now and then on the CI). The map now waits on the work of its vector tiles (the workers' cuts, the uploads
   over frames).
+- An IFC model's worker failing once the model is open rejects the answers awaited (a storey's meshes, an element's
+  properties), which hung.
+- A vector layer removed no longer uploads the tiles still waiting (it reached a freed engine after `map.destroy()`).
+- The labels' workers read the buildings' heights only when the labels hide behind them (`occluded`).
+- A `roof:shape` the engine does not know is generated with `roofs: 'generated'` on `extrusions()` too, as on
+  `vectors()`; an explicitly flat roof no longer sends its building's whole outline.
+
+### Changed
+
+- The trees run on the street lamps' and furniture's placing (`placed`, the simplified trees far away an option of
+  it); the code of the vector tiles' workers and of the engine tidied (helpers shared, the style's floats and the
+  engine's texture units named). The engine and the basemap worker 0.1 KB gzipped more each.
 
 ## [1.6.0] - 2026-10-26
 

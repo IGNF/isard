@@ -47,9 +47,8 @@ flat out vec4 v_color;
 // none)
 uniform highp sampler2D u_atlas;
 uniform vec2 u_atlas_size;
-// The whole zoom under the camera's, and the camera center in CSS pixels of the world at it and at the next (modulo
-// 65536: the patterns anchored to the world, exact around the view)
-uniform float u_pattern_zoom;
+// The camera center in CSS pixels of the world at the whole zoom under the camera's and at the next (modulo 65536: the
+// patterns anchored to the world, exact around the view; `PATTERN_PLACE`)
 uniform vec4 u_pattern_center;
 // How far the fill moves on screen (`fill-translate`: clip units, times w)
 uniform vec2 u_translate;
@@ -82,8 +81,7 @@ void main() {
 #ifdef PATTERNS
   v_pattern = style_texel(f, 2u);
   v_pattern_ratio = u_atlas_size.x > 0.0 ? style_texel(f, 3u).x : 0.0;
-  float world = 512.0 * exp2(u_pattern_zoom);
-  v_pattern_at = vec4(d * world, d * world * 2.0) + u_pattern_center;
+  v_pattern_at = pattern_place(d, u_pattern_center);
   v_average = v_pattern_ratio > 0.0 && u_volume ? pattern_average(v_pattern) : vec4(0.0);
 #endif
   vec2 merc = a_hi + a_lo;
@@ -104,7 +102,6 @@ flat in vec4 v_color;
 out vec4 color;
 #ifdef PATTERNS
 uniform bool u_volume;
-uniform float u_pattern_zoom;
 uniform vec4 u_pattern_center;
 // Over the relief on a flat view: the ground's depth (a depth texture of the screen), what turns a pixel back into the
 // local frame, the screen's size (device pixels) and the world's (pixels of the local frame)
@@ -131,8 +128,7 @@ void main() {
       vec2 uv = gl_FragCoord.xy / u_screen;
       vec4 p = u_inverse * vec4(uv * 2.0 - 1.0, texture(u_ground_depth, uv).r * 2.0 - 1.0, 1.0);
       vec2 d = p.xy / p.w / u_world_size;
-      float world = 512.0 * exp2(u_pattern_zoom);
-      at = vec4(d * world, d * world * 2.0) + u_pattern_center;
+      at = pattern_place(d, u_pattern_center);
     }
     vec4 c = pattern_faded(at);
     color = vec4(c.rgb, c.a * v_color.a);

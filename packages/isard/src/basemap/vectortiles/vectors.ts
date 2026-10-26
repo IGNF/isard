@@ -3,11 +3,11 @@
  * into geometry the engine draws, the tiles following the view, and how its style layers are read for the engine.
  */
 
-import { FLOATS } from '../../layers/features.ts';
 import type { Icons } from '../../layers/icons.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
-import type { RoofMode } from '../../workers/basemap/geometry.ts';
+import type { RoofMode } from '../../util/roofs.ts';
+import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import type { BasemapWork, Priority } from '../../workers/basemap.worker.ts';
 import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './context.ts';
@@ -22,12 +22,16 @@ const OVERZOOM_LEVEL = 18;
 /** The deepest level of the tiles of `vectors()` over a source whose deepest is `maxzoom` */
 const deepestLevel = (maxzoom: number): number => Math.max(maxzoom, OVERZOOM_LEVEL);
 
+/** A layout or paint value at a zoom, whatever the feature (an expression evaluated) */
+const atZoom = (value: Json | undefined, zoom: number): unknown =>
+  isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+
 /**
  * A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the
  * canvas's `setLineDash`; past four, the first four), zeros for a solid line
  */
 export const dashes = (value: Json | undefined, zoom: number): [number, number, number, number] => {
-  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const v = atZoom(value, zoom);
   const list = Array.isArray(v) ? v.map(Number).filter((d) => Number.isFinite(d) && d >= 0) : [];
   const even = list.length % 2 === 1 ? [...list, ...list] : list;
   const [a = 0, b = 0, c = 0, d = 0] = even.length >= 2 && even.some((x) => x > 0) ? even : [];
@@ -43,29 +47,28 @@ export const isStreet = (layer: StyleLayer): boolean =>
 
 /** A `line-cap` as the engine draws it, at the camera's zoom (MapLibre's default: butt) */
 const lineCap = (value: Json | undefined, zoom: number): 'butt' | 'round' | 'square' => {
-  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const v = atZoom(value, zoom);
 
   return v === 'round' || v === 'square' ? v : 'butt';
 };
 
 /** A `line-join` as the engine draws it, at the camera's zoom (MapLibre's default: miter) */
 const lineJoin = (value: Json | undefined, zoom: number): 'miter' | 'bevel' | 'round' => {
-  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const v = atZoom(value, zoom);
 
   return v === 'round' || v === 'bevel' ? v : 'miter';
 };
 
 /** A `line-miter-limit` at the camera's zoom (MapLibre's default: 2) */
 const miterLimit = (value: Json | undefined, zoom: number): number => {
-  const v = Number(isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : (value ?? 2));
+  const v = Number(atZoom(value, zoom) ?? 2);
 
   return Number.isFinite(v) ? v : 2;
 };
 
-/** A tile's styles with their patterns placed: each feature's pattern, as its index past one into `names` (float 28
- * for a fill, 29 for a line or a building: floats the engine does not keep), replaced by its image's place in the icon
- * atlas (texels) and pixel ratio, at 12 and 16 for a fill, 4 and 27 for a line or a building; none if the atlas has no
- * such image; the atlas uploaded */
+/** A tile's styles with their patterns placed: each feature's pattern, as its index past one into `names`
+ * (`STYLE.fillPattern`, `STYLE.linePattern`), replaced by its image's place in the icon atlas (texels) and pixel
+ * ratio; none if the atlas has no such image; the atlas uploaded */
 export const placePatterns = (
   styles: Float32Array,
   names: readonly string[] | undefined,
@@ -75,8 +78,8 @@ export const placePatterns = (
   if (!names?.length) return styles;
   // Thousands of features a tile: a loop
   for (let f = 0; f + FLOATS <= styles.length; f += FLOATS) {
-    const fill = styles[f + 28] ?? 0;
-    const line = styles[f + 29] ?? 0;
+    const fill = styles[f + STYLE.fillPattern] ?? 0;
+    const line = styles[f + STYLE.linePattern] ?? 0;
     const index = fill > 0 ? fill : line;
 
     if (index <= 0) continue;
@@ -85,10 +88,10 @@ export const placePatterns = (
     const place = icon ? [icon.x, icon.y, icon.width, icon.height] : [0, 0, 0, 0];
     const ratio = icon?.pixelRatio ?? 0;
 
-    if (fill > 0) styles.set([...place, ratio], f + 12);
+    if (fill > 0) styles.set([...place, ratio], f + STYLE.size + 4);
     else {
-      styles.set(place, f + 4);
-      styles[f + 27] = ratio;
+      styles.set(place, f + STYLE.second);
+      styles[f + STYLE.patternRatio] = ratio;
     }
   }
   icons.flush();
@@ -101,7 +104,7 @@ const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-ex
 
 /** A `fill-translate` or `line-translate` at the camera's zoom (CSS pixels; none if it is not two numbers) */
 export const translation = (value: Json | undefined, zoom: number): [number, number] => {
-  const v = isExpression(value) ? evaluate(value, { zoom, properties: {}, type: 'Unknown' }) : value;
+  const v = atZoom(value, zoom);
   const [x, y] = Array.isArray(v) ? v.map(Number) : [];
 
   return Number.isFinite(x) && Number.isFinite(y) ? [x ?? 0, y ?? 0] : [0, 0];

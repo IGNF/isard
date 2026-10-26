@@ -73,7 +73,8 @@ const BUDGETS = {
   // 480  buildings' facades, labels hidden without wavering                                      +0.6
   // 481  models' instances placed by the GPU (their frames in the vertex shader)                  +0.1
   // 482  a large tile's blocks uploaded a part at a time over several frames                      +1
-  'isard_bg.wasm': 483,
+  // 483  shaders' pattern placement shared (one GLSL helper, prefixed to more programs)           +0.1
+  'isard_bg.wasm': 484,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -136,7 +137,8 @@ const BUDGETS = {
   // 22    landmarks: the buildings holding a theatre, a museum, a church…                        +0.1
   // 22.5  street lamps placed along the streets                                                  +0.3
   // 23    street furniture from the points of interest, benches along the paths                  +0.7
-  'basemap.worker.js': 24,
+  // 24    helpers shared (tile URLs, roofs read, things beside a line): less compressible        +0.1
+  'basemap.worker.js': 24.5,
 } as const;
 
 const root = join(import.meta.dir, '..');

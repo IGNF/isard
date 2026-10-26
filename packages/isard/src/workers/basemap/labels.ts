@@ -17,7 +17,7 @@ import {
   zoomStops,
 } from '../../basemap/vectorstyle.ts';
 import type { Priority } from '../basemap.worker.ts';
-import { aborted, lonLat, type Renderer, shown, tile, value } from './tiles.ts';
+import { aborted, lonLat, type Renderer, shown, tile, tileUrl, value } from './tiles.ts';
 
 /** The line kept on each side of a text along it (CSS pixels): half the longest text that follows a line's bends */
 const PATH_PIXELS = 300;
@@ -56,7 +56,7 @@ const cased = (t: string, transform: unknown): string => {
 
 /** Points every `spacing` along a line (tile units, x and y interleaved), the first half a spacing in (the middle of a
  * shorter line): each point, the segment it lies on and how far along the line it is (x, y, x0, y0, x1, y1, the
- * segment's index, the distance) */
+ * distance) */
 export const lineAnchors = (line: readonly number[], spacing: number): number[][] => {
   let length = 0;
 
@@ -78,13 +78,28 @@ export const lineAnchors = (line: readonly number[], spacing: number): number[][
     while (d > 0 && next <= walked + d) {
       const t = (next - walked) / d;
 
-      out.push([ax + (bx - ax) * t, ay + (by - ay) * t, ax, ay, bx, by, i / 2 - 1, next]);
+      out.push([ax + (bx - ax) * t, ay + (by - ay) * t, ax, ay, bx, by, next]);
       next += spacing;
     }
     walked += d;
   }
 
   return out;
+};
+
+/** The point `offset` (tile units) beside a line's anchor (`lineAnchors`), the `k`th anchor's on one side of the line,
+ * the next one's on the other: x, y and its heading facing the line (degrees; y towards the south in the tile) */
+export const besideLine = (
+  anchor: readonly number[],
+  k: number,
+  offset: number,
+): [x: number, y: number, heading: number] => {
+  const [px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0] = anchor;
+  const length = Math.hypot(bx - ax, by - ay) || 1;
+  const sign = k % 2 === 0 ? 1 : -1;
+  const [nx, ny] = [(-(by - ay) / length) * sign, ((bx - ax) / length) * sign];
+
+  return [px + nx * offset, py + ny * offset, (Math.atan2(-nx, ny) * 180) / Math.PI];
 };
 
 /** The part of a line (tile units, interleaved) from `from` to `to` along it (distances from its start) */
@@ -230,14 +245,16 @@ export const labels = async (
   id: number,
   priority?: Priority,
   zoom = z,
+  roofs = false,
 ): Promise<LabelCandidate[]> => {
-  const url = r.tiles.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
+  const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 
   if (!layers || aborted.has(id)) return [];
 
   const out: LabelCandidate[] = [];
-  const roofAt = roofsOf(r, layers, zoom);
+  // Only when the page hides the labels behind the buildings: the buildings of the tile in a grid
+  const roofAt = roofs ? roofsOf(r, layers, zoom) : () => undefined;
   // The text size of a layer when it depends on the zoom only: legacy stops as they are, an expression as stops
   const sizes = new Map<StyleLayer, Json>();
   const sizeOf = (layer: StyleLayer): Json => {
@@ -361,7 +378,7 @@ export const labels = async (
           }
           if (length < data.extent / 32) continue;
 
-          for (const [px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0, , s = 0] of lineAnchors(
+          for (const [px = 0, py = 0, ax = 0, ay = 0, bx = 0, by = 0, s = 0] of lineAnchors(
             line,
             Math.max(spacing, 1),
           )) {

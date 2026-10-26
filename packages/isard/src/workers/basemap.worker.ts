@@ -21,8 +21,9 @@ import { fetchHeights, type PngEncoding, type Surface } from '../basemap/terrain
 import { type LabelCandidate, type RasterSource, type StyleLayer, vectorKind } from '../basemap/vectorstyle.ts';
 import { type HeaderRules, setHeaderRules, withHeaders } from '../engine/requests.ts';
 import { decodeGrids, type GridDescription, type StreetFlows } from '../grid-module.ts';
+import type { RoofMode } from '../util/roofs.ts';
 import { furniture } from './basemap/furniture.ts';
-import { polygons, type RoofMode, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
+import { polygons, tess, tessellate, tessellator, vectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
 import { lamps } from './basemap/lamps.ts';
 import { render } from './basemap/raster.ts';
@@ -40,7 +41,17 @@ export type Priority = 'high' | 'low' | 'auto';
 export type BasemapWork =
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; priority?: Priority }
   /** `zoom`: the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
-  | { type: 'labels'; key: string; z: number; x: number; y: number; zoom?: number; priority?: Priority }
+  | {
+      type: 'labels';
+      key: string;
+      z: number;
+      x: number;
+      y: number;
+      zoom?: number;
+      /** The labels in a building given its height (they stand on its roof) */
+      roofs?: boolean;
+      priority?: Priority;
+    }
   /** The polygons of the renderer's layers (buildings), for extrusions */
   | { type: 'polygons'; key: string; z: number; x: number; y: number; priority?: Priority }
   /** Trees scattered over the polygons of the renderer's layers, `spacing[s]` metres apart in layer `s` (0: none), at
@@ -367,7 +378,10 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
         ]);
       }
     } else {
-      post({ id: data.id, labels: await labels(r, data.z, data.x, data.y, data.id, data.priority, data.zoom) });
+      post({
+        id: data.id,
+        labels: await labels(r, data.z, data.x, data.y, data.id, data.priority, data.zoom, data.roofs),
+      });
     }
   } catch (error) {
     post({ id: data.id, error: String(error) });

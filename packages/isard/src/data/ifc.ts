@@ -6,7 +6,8 @@
  * where the model stands (its map conversion in a projected CRS, else its site's latitude and longitude).
  */
 
-import { bounds, glbOf } from '../util/gltf.ts';
+import { METRES_PER_DEGREE } from '../util/geo.ts';
+import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { getCrs } from './crs.ts';
 
 /** web-ifc's build used by default: its module (`web-ifc-api.js`) and its WebAssembly (`web-ifc.wasm`) */
@@ -125,9 +126,10 @@ onmessage = async ({ data }) => {
       api.SetWasmPath(data.base, true);
       await api.Init();
       model = api.OpenModel(new Uint8Array(data.bytes), { COORDINATE_TO_ORIGIN: true });
+      const unit = unitScale();
       const storeys = ids(W.IFCBUILDINGSTOREY).map((id) => {
         const l = api.GetLine(model, id);
-        return { id, name: text(l.Name) ?? '', elevation: Number(text(l.Elevation) ?? 0) * unitScale() };
+        return { id, name: text(l.Name) ?? '', elevation: Number(text(l.Elevation) ?? 0) * unit };
       });
       // The products of the spatial structure and their storeys
       const elements = [];
@@ -156,12 +158,12 @@ onmessage = async ({ data }) => {
         elements,
         place: {
           shift,
-          unit: unitScale(),
+          unit,
           ...(conversion && {
             map: ['Eastings', 'Northings', 'OrthogonalHeight', 'XAxisAbscissa', 'XAxisOrdinate', 'Scale'].map((k) => Number(text(conversion[k]) ?? (k === 'Scale' || k === 'XAxisAbscissa' ? 1 : 0))),
             crs: text(line(conversion.TargetCRS)?.Name),
           }),
-          ...(lat !== undefined && lon !== undefined && { site: [lon, lat, Number(text(site.RefElevation) ?? 0) * unitScale()] }),
+          ...(lat !== undefined && lon !== undefined && { site: [lon, lat, Number(text(site.RefElevation) ?? 0) * unit] }),
           ...(north && { north }),
         },
       });
@@ -237,17 +239,8 @@ export const storeyModel = (parts: readonly Part[]): Uint8Array<ArrayBuffer> => 
     byColor.set(key, [...(byColor.get(key) ?? []), p]);
   });
 
-  const chunks: Uint8Array[] = [];
-  const views: { buffer: 0; byteOffset: number; byteLength: number; target: number }[] = [];
+  const { views, append, bin: buffer } = bufferBuilder();
   const accessors: Record<string, unknown>[] = [];
-  let offset = 0;
-  const append = (bytes: Uint8Array, target: number) => {
-    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, target });
-    chunks.push(bytes);
-    offset += Math.ceil(bytes.byteLength / 4) * 4;
-
-    return views.length - 1;
-  };
   const groups = [...byColor.values()];
   const primitives = groups.map((group, material) => {
     const count = group.reduce((n, p) => n + p.positions.length / 3, 0);
@@ -286,13 +279,7 @@ export const storeyModel = (parts: readonly Part[]): Uint8Array<ArrayBuffer> => 
 
     return { attributes: { POSITION: at, _BATCHID: at + 1 }, indices: at + 2, material };
   });
-  const bin = new Uint8Array(offset);
-  let at = 0;
-
-  chunks.forEach((c) => {
-    bin.set(c, at);
-    at += Math.ceil(c.byteLength / 4) * 4;
-  });
+  const bin = buffer();
 
   return glbOf(
     {
@@ -385,7 +372,7 @@ export const placeIfc = ({ shift, unit, map, crs, site, north }: IfcPlacing): If
   const [east, northing] = [x * Math.cos(turn) + y * Math.sin(turn), -x * Math.sin(turn) + y * Math.cos(turn)];
 
   return {
-    lonLat: [lon + east / (111320 * Math.cos((lat * Math.PI) / 180)), lat + northing / 111320],
+    lonLat: [lon + east / (METRES_PER_DEGREE * Math.cos((lat * Math.PI) / 180)), lat + northing / METRES_PER_DEGREE],
     elevation: elevation + z,
     heading,
     from: 'site',
@@ -427,10 +414,18 @@ export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions 
   URL.revokeObjectURL(script);
 
   const opened = await new Promise<Extract<Answer, { type: 'model' }>>((resolve, reject) => {
+    // The worker failing: the model not opened, or (once it is) every answer awaited
+    const fail = (error: Error) => {
+      reject(error);
+      pending.forEach((waiting) => {
+        waiting.reject(error);
+      });
+      pending.clear();
+    };
+
     worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if (data.type === 'model') resolve(data);
-      else if (data.request === undefined)
-        reject(new Error(`isard: IFC: ${data.type === 'error' ? data.message : ''}`));
+      else if (data.request === undefined) fail(new Error(`isard: IFC: ${data.type === 'error' ? data.message : ''}`));
       else {
         const waiting = pending.get(data.request);
 
@@ -439,7 +434,9 @@ export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions 
         else waiting?.resolve(data);
       }
     };
-    worker.onerror = (e) => reject(new Error(`isard: IFC worker: ${e.message}`));
+    worker.onerror = (e) => {
+      fail(new Error(`isard: IFC worker: ${e.message}`));
+    };
     worker.postMessage({ type: 'open', base: options.webIfc ?? WEB_IFC, bytes }, [bytes]);
   }).catch((error: unknown) => {
     worker.terminate();

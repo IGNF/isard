@@ -7,13 +7,13 @@
 
 import type { LayerHost } from '../types.ts';
 import { metresAt, roofNumber } from '../util/roofs.ts';
+import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard.js';
 import {
   evaluate,
   type Feature,
   type FeatureData,
   type FeatureLayerStyle,
-  FLOATS,
   featuresOf,
   type Placement,
   type Properties,
@@ -329,9 +329,9 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     tile.properties.forEach((p, i) => {
       const o = i * FLOATS;
 
-      out.set(fixed ?? parseColor(evaluate(color, p, i)), o);
-      out.set(stops(evaluate(height, p, i)), o + 8);
-      out.set(stops(evaluate(base, p, i)), o + 16);
+      out.set(fixed ?? parseColor(evaluate(color, p, i)), o + STYLE.color);
+      out.set(stops(evaluate(height, p, i)), o + STYLE.size);
+      out.set(stops(evaluate(base, p, i)), o + STYLE.size2);
     });
     engine.setFeatureStyle(id, out, tile.batch);
     engine.setFeatureMask(id, this.mask(tile), tile.batch);
