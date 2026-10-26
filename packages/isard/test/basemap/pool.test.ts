@@ -6,7 +6,7 @@ import {
   tilePriority,
   workerIndex,
 } from '../../src/basemap/workerpool.ts';
-import type { BasemapRequest, BasemapResponse } from '../../src/workers/basemap.worker.ts';
+import type { BasemapRequest, BasemapResponse } from '../../src/workers/basemap/protocol.ts';
 
 /** A worker stand-in that keeps the messages it gets */
 class FakeWorker {

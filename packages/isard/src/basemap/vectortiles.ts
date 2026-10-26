@@ -18,7 +18,7 @@ import type { Layer, ModelLayer, RasterLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { VectorLayer } from '../layers/vectors.ts';
 import type { GeoMap } from '../map.ts';
-import type { BasemapWork, Sprite } from '../workers/basemap.worker.ts';
+import type { BasemapWork, Sprite } from '../workers/basemap/protocol.ts';
 import type { LabelCandidate, Style, StyleLayer } from './vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';

@@ -73,14 +73,15 @@ Two workers keep the heavy work off the main thread:
   scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
   the relief's PNG tiles, draws the rasters reprojected from other grids (Lambert-93) and reads a model's GRIB2 and
   NetCDF files into grids with the grid module (`map.readGrids`), and computes the wind through a city's streets round
-  the buildings of its tiles (`streetWind`). Its entry answers the page's messages; its jobs are in
-  `src/workers/basemap/` (the state they share, the images, the labels, the geometry, the trees, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers among the vector tiles: a vector tile always
-  goes to the same worker, which keeps it decoded.
+  the buildings of its tiles (`streetWind`). Its entry answers the page's messages, each work run by its job (a
+  table by type); the jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
+  the trees, lamps and furniture, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers
+  among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
   shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
-Their messages are typed in `src/engine/protocol.ts`; the request headers of the page (`setRequestHeaders`) are sent
+Their messages are typed in `src/workers/basemap/protocol.ts` and `src/engine/protocol.ts`; the request headers of the page (`setRequestHeaders`) are sent
 to them so that every request carries them.
 
 ## A frame

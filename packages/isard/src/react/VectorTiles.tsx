@@ -21,7 +21,7 @@ import type { VectorTiles as VectorTilesHandle, VectorTilesOptions } from '../ba
 import type { ExtrusionLayer } from '../layers/extrusions.ts';
 import type { Layer as LayerHandle, ModelLayer } from '../layers/layers.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
-import type { LabelCandidate } from '../workers/basemap.worker.ts';
+import type { LabelCandidate } from '../workers/basemap/protocol.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
 export interface VectorTilesProps extends VectorTilesOptions {

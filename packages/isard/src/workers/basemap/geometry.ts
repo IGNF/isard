@@ -15,7 +15,7 @@ import {
 import { metresAt, type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import initTess, { tessellateVectorTile } from '../../wasm/isard_tess.js';
-import type { Priority, TileMesh, TilePolygons, TileStyles, TileVectors } from '../basemap.worker.ts';
+import type { TileAt, TileMesh, TilePolygons, TileStyles, TileVectors, WorkOf } from './protocol.ts';
 import { aborted, type Renderer, tile, tileUrl, value } from './tiles.ts';
 import { inRings } from './trees.ts';
 
@@ -24,7 +24,9 @@ import { inRings } from './trees.ts';
  * Mercator [0, 1]: a ring turning clockwise in tile units (y down) starts a polygon, the others are its holes (the
  * vector tile specification)
  */
-export const polygons = async (r: Renderer, z: number, x: number, y: number, id: number, priority?: Priority) => {
+export const polygons = async (r: Renderer, work: TileAt) => {
+  const { z, x, y, id, priority } = work;
+
   const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
   const out = {
@@ -375,80 +377,17 @@ export const overzoomed = (
   return geometry.map((part) => part.map((v, i) => v * scale - (i % 2 === 0 ? x0 : y0)));
 };
 
-/**
- * The fills and lines of a tile's features in the renderer's layers, cut to the tile, in Mercator [0, 1], each with
- * its style (color, its opacity folded in; a line's width, its gap folded in as the casing drawn by `draw`, at four
- * zooms over the range the tile is drawn at); with `stylesOnly`, the styles alone. Patterns, outlines and circles are
- * left to the raster path
- */
-export const vectors = async (
-  r: Renderer,
-  {
-    z,
-    x,
-    y,
-    deepest = r.maxzoom,
-    roofs: roofMode = 'data',
-  }: { z: number; x: number; y: number; deepest?: number; roofs?: RoofMode },
-  id: number,
-  stylesOnly: boolean,
-  priority?: Priority,
-): Promise<TileVectors | TileStyles | undefined> => {
-  // Past the source's deepest level: cut from its tile there
-  const d = Math.max(0, z - r.maxzoom);
-  const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
-  const [ox, oy] = [x - vx * 2 ** d, y - vy * 2 ** d];
-  const url = tileUrl(r.tiles, vz, vx, vy);
-  const layers = await tile(url, priority);
-
-  if (aborted.has(id)) return undefined;
-
-  const n = 2 ** z;
-  const landmarks = landmarksOf(layers);
-  /** The landmarks' buildings by source layer, found once for the style layers drawing it */
-  const landmarkSets = new Map<readonly TileFeature[], Set<TileFeature>>();
-  const landmarksIn = (features: readonly TileFeature[]) => {
-    const found =
-      landmarkSets.get(features) ?? (landmarks.length > 0 ? landmarkBuildings(features, landmarks) : new Set());
-
-    landmarkSets.set(features, found);
-
-    return found;
-  };
-  const zooms = styleZooms(z, Math.max(deepest, r.maxzoom));
-  // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
-  const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
-  const fills: Record<
-    'points' | 'ringStart' | 'polygonStart' | 'feature' | 'roofs' | 'roofHeights' | 'roofOutlines' | 'roofOutlineStart',
-    number[]
-  > = {
-    points: [],
-    ringStart: [],
-    polygonStart: [],
-    feature: [],
-    // Per polygon, its block's roof (`roofOf`; flat for a fill), and the whole outline of a building the tile cuts
-    // (its roof built over it: its ridges go on in the next tile)
-    roofs: [],
-    roofHeights: [],
-    roofOutlines: [],
-    roofOutlineStart: [],
-  };
-  const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
-  const fillStart: number[] = [];
-  const lineStart: number[] = [];
-  /** The points of the circle sublayers (Mercator), each with its styled feature, and the first of each sublayer */
-  const circles: Record<'points' | 'feature', number[]> = { points: [], feature: [] };
-  const circleStart: number[] = [];
+/** The styles of a tile's styled features, as `TileStyles` gives them, with their properties and sublayers */
+const styleSink = (zooms: [number, number, number, number]) => {
   const styles: number[] = [];
   /** The names of the fills' patterns (`fill-pattern`), a styled feature giving its own as its index past one */
   const patterns: string[] = [];
   const properties: Record<string, Value>[] = [];
   const sublayer: number[] = [];
-  const empty: Record<string, Value> = {};
 
   /** A styled feature: its style, properties and sublayer (`outline`: a fill's outline, a line of 1 pixel in its
    * `fill-outline-color`); its number */
-  const styled = (
+  const add = (
     s: number,
     layer: StyleLayer,
     ctx: Context,
@@ -541,32 +480,205 @@ export const vectors = async (
 
     return properties.length - 1;
   };
+
+  /** A styled feature's building marked a landmark (1: drawn as a monument, no office windows, floodlit at night) */
+  const landmark = (f: number) => {
+    styles[f * FLOATS + STYLE.landmark] = 1;
+  };
+
+  return { add, landmark, styles, patterns, properties, sublayer };
+};
+
+/** The fills, lines and circles of the tile (`x`, `y` of `n` across) cut for the engine, sublayer after sublayer */
+const geometrySink = (x: number, y: number, n: number) => {
+  const fills: Record<
+    'points' | 'ringStart' | 'polygonStart' | 'feature' | 'roofs' | 'roofHeights' | 'roofOutlines' | 'roofOutlineStart',
+    number[]
+  > = {
+    points: [],
+    ringStart: [],
+    polygonStart: [],
+    feature: [],
+    // Per polygon, its block's roof (`roofOf`; flat for a fill), and the whole outline of a building the tile cuts
+    // (its roof built over it: its ridges go on in the next tile)
+    roofs: [],
+    roofHeights: [],
+    roofOutlines: [],
+    roofOutlineStart: [],
+  };
+  const lines: Record<'points' | 'start' | 'feature', number[]> = { points: [], start: [], feature: [] };
+  /** The points of the circle sublayers (Mercator), each with its styled feature */
+  const circles: Record<'points' | 'feature', number[]> = { points: [], feature: [] };
+  /** The first polygon, line and circle of each sublayer */
+  const starts: Record<'fill' | 'line' | 'circle', number[]> = { fill: [], line: [], circle: [] };
+
   /** A point of the tile in Mercator */
   const mercator = (px: number, py: number, extent: number): [number, number] => [
     (x + px / extent) / n,
     (y + py / extent) / n,
   ];
 
-  /** The parts of a feature as lines of `f` cut to the tile (`closed`: a polygon's rings, each closed: its outline) */
-  const pushLines = (geometry: number[][], closed: boolean, f: number, extent: number) => {
-    geometry.forEach((part) => {
-      const line = closed && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
-
-      clipLine(line, extent).forEach((clipped) => {
-        const run = simplifyLine(clipped, extent * SIMPLIFY_EXTENT_SHARE);
-
-        lines.start.push(lines.points.length / 2);
-        lines.feature.push(f);
-        for (let i = 0; i + 1 < run.length; i += 2)
-          lines.points.push(...mercator(run[i] ?? 0, run[i + 1] ?? 0, extent));
-      });
-    });
+  /** A polygon of styled feature `f` starts, with its roof */
+  const polygon = (f: number, roof: number, roofHeight: number) => {
+    fills.polygonStart.push(fills.ringStart.length);
+    fills.feature.push(f);
+    fills.roofs.push(roof);
+    fills.roofHeights.push(roofHeight);
+    fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
   };
 
+  /** Where each sublayer's polygons, lines and circles end so far (the next one's start) */
+  const mark = () => {
+    starts.fill.push(fills.polygonStart.length);
+    starts.line.push(lines.start.length);
+    starts.circle.push(circles.feature.length);
+  };
+
+  return {
+    /** The next sublayer starts */
+    sublayer: mark,
+    /** A background: the whole tile filled */
+    background: (f: number) => {
+      polygon(f, 0, Number.NaN);
+      fills.ringStart.push(fills.points.length / 2);
+      fills.points.push(x / n, y / n, (x + 1) / n, y / n, (x + 1) / n, (y + 1) / n, x / n, (y + 1) / n);
+    },
+    /** Each point inside the tile (one on its edge is the next tile's too: drawn once) */
+    circles: (geometry: number[][], f: number, extent: number) => {
+      geometry.forEach((part) => {
+        for (let i = 0; i + 1 < part.length; i += 2) {
+          const [px = 0, py = 0] = [part[i], part[i + 1]];
+
+          if (px < 0 || py < 0 || px >= extent || py >= extent) continue;
+          circles.points.push(...mercator(px, py, extent));
+          circles.feature.push(f);
+        }
+      });
+    },
+    /** The parts of a feature as lines of `f` cut to the tile (`closed`: a polygon's rings, each closed: its outline) */
+    lines: (geometry: number[][], closed: boolean, f: number, extent: number) => {
+      geometry.forEach((part) => {
+        const line = closed && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
+
+        clipLine(line, extent).forEach((clipped) => {
+          const run = simplifyLine(clipped, extent * SIMPLIFY_EXTENT_SHARE);
+
+          lines.start.push(lines.points.length / 2);
+          lines.feature.push(f);
+          for (let i = 0; i + 1 < run.length; i += 2)
+            lines.points.push(...mercator(run[i] ?? 0, run[i + 1] ?? 0, extent));
+        });
+      });
+    },
+    /** A feature's polygons cut to the tile, with their roof (a building's: the whole outline of one the tile cuts) */
+    polygons: (geometry: number[][], f: number, [roof, roofHeight]: [number, number], extent: number) => {
+      let outline = false;
+
+      geometry.forEach((ring) => {
+        // Twice the signed area: positive for a ring turning clockwise on screen, an outline (as `polygons`)
+        let area = 0;
+
+        for (let i = 0; i + 1 < ring.length; i += 2) {
+          const j = (i + 2) % ring.length;
+
+          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
+        }
+        if (area === 0) return;
+        // A hole of an outline cut away: dropped
+        if (area < 0 && !outline) return;
+
+        const clipped = clipRing(ring, extent);
+
+        if (area > 0) outline = clipped.length >= 6;
+        if (clipped.length < 6) return;
+        if (area > 0) {
+          polygon(f, roof, roofHeight);
+          // A building with a sloped roof the tile cuts: its whole outline (a flat one's as the tile cuts it)
+          if (roof > 1 && ring.some((v) => v < 0 || v > extent)) {
+            for (let i = 0; i + 1 < ring.length; i += 2)
+              fills.roofOutlines.push(...mercator(ring[i] ?? 0, ring[i + 1] ?? 0, extent));
+          }
+        }
+        fills.ringStart.push(fills.points.length / 2);
+        for (let i = 0; i + 1 < clipped.length; i += 2)
+          fills.points.push(...mercator(clipped[i] ?? 0, clipped[i + 1] ?? 0, extent));
+      });
+    },
+    /** The geometry once every sublayer is in, as `TileVectors` takes it (the ends of the last ones closed) */
+    done: (): Pick<TileVectors, 'fills' | 'lines' | 'circles' | 'tile'> => {
+      mark();
+      fills.ringStart.push(fills.points.length / 2);
+      fills.polygonStart.push(fills.ringStart.length - 1);
+      fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
+      lines.start.push(lines.points.length / 2);
+
+      return {
+        fills: {
+          points: Float64Array.from(fills.points),
+          ringStart: Uint32Array.from(fills.ringStart),
+          polygonStart: Uint32Array.from(fills.polygonStart),
+          feature: Uint32Array.from(fills.feature),
+          fillStart: Uint32Array.from(starts.fill),
+          roofs: Uint8Array.from(fills.roofs),
+          roofHeights: Float32Array.from(fills.roofHeights),
+          roofOutlines: Float64Array.from(fills.roofOutlines),
+          roofOutlineStart: Uint32Array.from(fills.roofOutlineStart),
+          // Metres per Mercator unit at the tile's middle (its latitude's)
+          roofMetres: metresAt((y + 0.5) / n),
+        },
+        lines: {
+          points: Float64Array.from(lines.points),
+          start: Uint32Array.from(lines.start),
+          feature: Uint32Array.from(lines.feature),
+          lineStart: Uint32Array.from(starts.line),
+        },
+        circles: {
+          points: Float64Array.from(circles.points),
+          feature: Uint32Array.from(circles.feature),
+          circleStart: Uint32Array.from(starts.circle),
+        },
+        tile: Float64Array.of(x / n, y / n, (x + 1) / n, (y + 1) / n),
+      };
+    },
+  };
+};
+
+/**
+ * Goes through a tile's features in the renderer's layers as `vectors()` draws them: each one styled, and cut to the
+ * tile into `geometry` when given. A tile past the source's deepest level is cut from its tile there (overzoom);
+ * undefined if the request was aborted
+ */
+const cut = async (
+  r: Renderer,
+  work: WorkOf<'vectors'>,
+  geometry?: ReturnType<typeof geometrySink>,
+): Promise<ReturnType<typeof styleSink> | undefined> => {
+  const { z, x, y, id, priority, deepest = r.maxzoom, roofs: roofMode = 'data' } = work;
+  // Past the source's deepest level: cut from its tile there
+  const d = Math.max(0, z - r.maxzoom);
+  const [vz, vx, vy] = [z - d, Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
+  const [ox, oy] = [x - vx * 2 ** d, y - vy * 2 ** d];
+  const layers = await tile(tileUrl(r.tiles, vz, vx, vy), priority);
+
+  if (aborted.has(id)) return undefined;
+
+  const landmarks = landmarksOf(layers);
+  /** The landmarks' buildings by source layer, found once for the style layers drawing it */
+  const landmarkSets = new Map<readonly TileFeature[], Set<TileFeature>>();
+  const landmarksIn = (features: readonly TileFeature[]) => {
+    const found =
+      landmarkSets.get(features) ?? (landmarks.length > 0 ? landmarkBuildings(features, landmarks) : new Set());
+
+    landmarkSets.set(features, found);
+
+    return found;
+  };
+  const styled = styleSink(styleZooms(z, Math.max(deepest, r.maxzoom)));
+  // The last whole zoom the tile is drawn at: its own, or every one past the deepest level, where it is stretched
+  const last = z >= Math.max(deepest, r.maxzoom) ? LAST_ZOOM : z;
+
   r.layers.forEach((layer, s) => {
-    fillStart.push(fills.polygonStart.length);
-    lineStart.push(lines.start.length);
-    circleStart.push(circles.feature.length);
+    geometry?.sublayer();
 
     const kind = vectorKind(layer);
     // A fill's outline, drawn over it as lines of its sublayer (the rings as they come, past the tile's edge cut away:
@@ -578,16 +690,10 @@ export const vectors = async (
 
     if (!kind) return;
     if (layer.type === 'background') {
-      const f = styled(s, layer, { zoom: z, properties: {}, type: 'Unknown' }, empty, [0, 0]);
+      // Styled even without geometry: the restyled styles number the same features
+      const f = styled.add(s, layer, { zoom: z, properties: {}, type: 'Unknown' }, {}, [0, 0]);
 
-      if (stylesOnly) return;
-      fills.polygonStart.push(fills.ringStart.length);
-      fills.feature.push(f);
-      fills.roofs.push(0);
-      fills.roofHeights.push(Number.NaN);
-      fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
-      fills.ringStart.push(fills.points.length / 2);
-      fills.points.push(x / n, y / n, (x + 1) / n, y / n, (x + 1) / n, (y + 1) / n, x / n, (y + 1) / n);
+      geometry?.background(f);
 
       return;
     }
@@ -603,116 +709,63 @@ export const vectors = async (
       if (!shown) return;
 
       // In the units of the tile asked for (the same as the source's but past its deepest level)
-      const geometry = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
+      const parts = d > 0 ? overzoomed(feature.geometry, data.extent, d, ox, oy) : feature.geometry;
 
-      if (!geometry) return;
+      if (!parts) return;
 
-      const f = styled(s, layer, ctx, feature.properties, shown);
-      const o = outlined ? styled(s, layer, ctx, feature.properties, shown, true) : -1;
+      const f = styled.add(s, layer, ctx, feature.properties, shown);
+      const o = outlined ? styled.add(s, layer, ctx, feature.properties, shown, true) : -1;
 
       // A landmark's building or one of its parts (in the source tile's units, as the points)
-      if (kind === 'extrusion' && landmarksIn(data.features).has(feature)) styles[f * FLOATS + STYLE.landmark] = 1;
-
-      if (stylesOnly) return;
+      if (kind === 'extrusion' && landmarksIn(data.features).has(feature)) styled.landmark(f);
+      if (!geometry) return;
       if (kind === 'circle') {
-        // Each point inside the tile (one on its edge is the next tile's too: drawn once)
-        geometry.forEach((part) => {
-          for (let i = 0; i + 1 < part.length; i += 2) {
-            const [px = 0, py = 0] = [part[i], part[i + 1]];
-
-            if (px < 0 || py < 0 || px >= data.extent || py >= data.extent) continue;
-            circles.points.push(...mercator(px, py, data.extent));
-            circles.feature.push(f);
-          }
-        });
+        geometry.circles(parts, f, data.extent);
 
         return;
       }
       if (kind === 'line') {
         // A polygon's rings, closed: its outline
-        pushLines(geometry, feature.type === 3, f, data.extent);
+        geometry.lines(parts, feature.type === 3, f, data.extent);
 
         return;
       }
-      if (o >= 0) pushLines(geometry, true, o, data.extent);
-      let outline = false;
-      const [roof, roofHeight] = kind === 'extrusion' ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
+      if (o >= 0) geometry.lines(parts, true, o, data.extent);
 
-      geometry.forEach((ring) => {
-        // Twice the signed area: positive for a ring turning clockwise on screen, an outline (as `polygons`)
-        let area = 0;
+      const roof: [number, number] = kind === 'extrusion' ? roofOf(feature.properties, roofMode) : [0, Number.NaN];
 
-        for (let i = 0; i + 1 < ring.length; i += 2) {
-          const j = (i + 2) % ring.length;
-
-          area += (ring[i] ?? 0) * (ring[j + 1] ?? 0) - (ring[j] ?? 0) * (ring[i + 1] ?? 0);
-        }
-        if (area === 0) return;
-        // A hole of an outline cut away: dropped
-        if (area < 0 && !outline) return;
-
-        const clipped = clipRing(ring, data.extent);
-
-        if (area > 0) outline = clipped.length >= 6;
-        if (clipped.length < 6) return;
-        if (area > 0) {
-          fills.polygonStart.push(fills.ringStart.length);
-          fills.feature.push(f);
-          fills.roofs.push(roof);
-          fills.roofHeights.push(roofHeight);
-          fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
-          // A building with a sloped roof the tile cuts: its whole outline (a flat one's as the tile cuts it)
-          if (roof > 1 && ring.some((v) => v < 0 || v > data.extent)) {
-            for (let i = 0; i + 1 < ring.length; i += 2)
-              fills.roofOutlines.push(...mercator(ring[i] ?? 0, ring[i + 1] ?? 0, data.extent));
-          }
-        }
-        fills.ringStart.push(fills.points.length / 2);
-        for (let i = 0; i + 1 < clipped.length; i += 2)
-          fills.points.push(...mercator(clipped[i] ?? 0, clipped[i + 1] ?? 0, data.extent));
-      });
+      geometry.polygons(parts, f, roof, data.extent);
     });
   });
-  fillStart.push(fills.polygonStart.length);
-  lineStart.push(lines.start.length);
-  circleStart.push(circles.feature.length);
-  fills.ringStart.push(fills.points.length / 2);
-  fills.polygonStart.push(fills.ringStart.length - 1);
-  fills.roofOutlineStart.push(fills.roofOutlines.length / 2);
-  lines.start.push(lines.points.length / 2);
 
-  if (stylesOnly) return { styles: Float32Array.from(styles), patterns };
+  return styled;
+};
+
+/** The styles alone of a tile's features in the renderer's layers, as `tileVectors` gives them (its paint changed:
+ * the same features, in the same order) */
+export const tileStyles = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileStyles | undefined> => {
+  const styled = await cut(r, work);
+
+  return styled && { styles: Float32Array.from(styled.styles), patterns: styled.patterns };
+};
+
+/**
+ * The fills, lines, circles and buildings of a tile's features in the renderer's layers, cut to the tile, in Mercator
+ * [0, 1], each with its style (color, its opacity folded in; a line's width, its gap folded in as the casing drawn by
+ * `draw`; at four zooms over the range the tile is drawn at)
+ */
+export const tileVectors = async (r: Renderer, work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
+  const geometry = geometrySink(work.x, work.y, 2 ** work.z);
+  const styled = await cut(r, work, geometry);
+
+  if (!styled) return undefined;
 
   return {
-    fills: {
-      points: Float64Array.from(fills.points),
-      ringStart: Uint32Array.from(fills.ringStart),
-      polygonStart: Uint32Array.from(fills.polygonStart),
-      feature: Uint32Array.from(fills.feature),
-      fillStart: Uint32Array.from(fillStart),
-      roofs: Uint8Array.from(fills.roofs),
-      roofHeights: Float32Array.from(fills.roofHeights),
-      roofOutlines: Float64Array.from(fills.roofOutlines),
-      roofOutlineStart: Uint32Array.from(fills.roofOutlineStart),
-      // Metres per Mercator unit at the tile's middle (its latitude's)
-      roofMetres: metresAt((y + 0.5) / n),
-    },
-    lines: {
-      points: Float64Array.from(lines.points),
-      start: Uint32Array.from(lines.start),
-      feature: Uint32Array.from(lines.feature),
-      lineStart: Uint32Array.from(lineStart),
-    },
-    circles: {
-      points: Float64Array.from(circles.points),
-      feature: Uint32Array.from(circles.feature),
-      circleStart: Uint32Array.from(circleStart),
-    },
-    styles: Float32Array.from(styles),
-    patterns,
-    tile: Float64Array.of(x / n, y / n, (x + 1) / n, (y + 1) / n),
-    properties,
-    sublayer: Uint16Array.from(sublayer),
+    ...geometry.done(),
+    styles: Float32Array.from(styled.styles),
+    patterns: styled.patterns,
+    properties: styled.properties,
+    sublayer: Uint16Array.from(styled.sublayer),
   } satisfies TileVectors;
 };
 

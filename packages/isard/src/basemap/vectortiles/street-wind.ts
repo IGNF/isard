@@ -3,7 +3,7 @@
 import type { StreetFlows } from '../../grid-module.ts';
 import type { FlowField, FlowLayer, FlowOptions } from '../../layers/flow.ts';
 import { EARTH_METRES, latitude, longitude, mercatorX, mercatorY } from '../../util/geo.ts';
-import type { BasemapWork } from '../../workers/basemap.worker.ts';
+import type { BasemapWork } from '../../workers/basemap/protocol.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';

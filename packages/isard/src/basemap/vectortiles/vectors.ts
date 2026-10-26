@@ -8,7 +8,7 @@ import type { Layer } from '../../layers/layers.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
 import type { RoofMode } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
-import type { BasemapWork, Priority } from '../../workers/basemap.worker.ts';
+import type { BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
 import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';

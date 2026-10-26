@@ -7,7 +7,7 @@
 import type { Layer, ModelLayer, ModelOptions } from '../../layers/layers.ts';
 import type { GeoMap } from '../../map.ts';
 import { METRES_PER_DEGREE } from '../../util/geo.ts';
-import type { BasemapResponse, BasemapWork, Priority } from '../../workers/basemap.worker.ts';
+import type { BasemapResponse, BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
 import { PLACED_KIND, PLACED_NUMBERS, PLACED_RANK } from '../placed.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';

@@ -6,7 +6,7 @@
 import type { GeoMap } from '../../map.ts';
 import { mercatorX, mercatorY } from '../../util/geo.ts';
 import type { Camera } from '../../wasm/isard.js';
-import type { Priority } from '../../workers/basemap.worker.ts';
+import type { Priority } from '../../workers/basemap/protocol.ts';
 
 /** A tile: its level and its column and row at that level */
 export type TileTriple = [z: number, x: number, y: number];

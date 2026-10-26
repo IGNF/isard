@@ -7,8 +7,8 @@
 import { FURNITURE } from '../../basemap/furniture.ts';
 import type { TileFeature } from '../../basemap/mvt.ts';
 import { tileMetres } from '../../util/geo.ts';
-import type { Priority } from '../basemap.worker.ts';
 import { besideLine, lineAnchors } from './labels.ts';
+import type { WorkOf } from './protocol.ts';
 import { aborted, lonLat, type Renderer, tile, tileUrl } from './tiles.ts';
 import { inRings, thinned, treeHash } from './trees.ts';
 
@@ -41,15 +41,9 @@ const pointsOf = (features: readonly TileFeature[]) => features.filter((f) => f.
  * [0, 1): the page keeps the lowest far from the view) and kind (`FURNITURE`' index) of each, as things placed
  * (`PLACED_NUMBERS`); past `maxObjects`, thinned evenly
  */
-export const furniture = async (
-  r: Renderer,
-  z: number,
-  x: number,
-  y: number,
-  id: number,
-  maxObjects: number,
-  priority?: Priority,
-) => {
+export const furniture = async (r: Renderer, work: WorkOf<'furniture'>) => {
+  const { z, x, y, id, maxObjects, priority } = work;
+
   const url = tileUrl(r.tiles, z, x, y);
   const layers = await tile(url, priority);
 

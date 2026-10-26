@@ -2,8 +2,8 @@
  * the flow round them for a wind towards the east and one towards the north (the grid module) */
 
 import { type StreetFlows, streetFlows } from '../../grid-module.ts';
-import type { Priority } from '../basemap.worker.ts';
 import { polygons } from './geometry.ts';
+import type { Priority } from './protocol.ts';
 import { aborted, type Renderer } from './tiles.ts';
 
 /** What a street flow is asked with: its square (Mercator: west, north, east, south) and grid, the tiles of level `z`
@@ -20,8 +20,8 @@ export interface StreetWork {
 }
 
 /** The streets' flows of a square: the buildings of its tiles in cells (those away from it left out), then solved */
-export const streetFlowOf = async (r: Renderer, work: StreetWork, id: number): Promise<StreetFlows> => {
-  const { z, tiles, bounds, width, height, iterations, module, priority } = work;
+export const streetFlowOf = async (r: Renderer, work: StreetWork & { id: number }): Promise<StreetFlows> => {
+  const { z, tiles, bounds, width, height, iterations, module, priority, id } = work;
   const [x0, y0, x1, y1] = bounds;
   const points: number[] = [];
   const ringStart: number[] = [];
@@ -34,7 +34,7 @@ export const streetFlowOf = async (r: Renderer, work: StreetWork, id: number): P
     const column = tiles[t] ?? 0;
     const wrapped = ((column % n) + n) % n;
     const turn = (column - wrapped) / n;
-    const tile = await polygons(r, z, wrapped, tiles[t + 1] ?? 0, id, priority);
+    const tile = await polygons(r, { z, x: wrapped, y: tiles[t + 1] ?? 0, id, priority });
 
     // A square no longer wanted (the view went on): not solved, its worker free for the tiles
     if (aborted.has(id)) throw new Error('aborted');

@@ -11,7 +11,7 @@ import { VectorLayer } from '../../layers/vectors.ts';
 import type { Anchor } from '../../ui/overlay.ts';
 import { isRecord } from '../../util/guards.ts';
 import { Lru } from '../../util/lru.ts';
-import type { BasemapWork } from '../../workers/basemap.worker.ts';
+import type { BasemapWork } from '../../workers/basemap/protocol.ts';
 import type { Json, LabelCandidate, StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
 import { styleFonts } from './style.ts';

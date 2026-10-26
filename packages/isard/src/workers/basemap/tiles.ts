@@ -15,7 +15,7 @@ import {
 import { withHeaders } from '../../engine/requests.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
-import type { Priority } from '../basemap.worker.ts';
+import type { Priority } from './protocol.ts';
 
 export interface Renderer {
   tiles: string;

@@ -2,7 +2,7 @@
 
 import type { TileFeature, TileLayer } from '../../basemap/mvt.ts';
 import { type Context, color, context, filter, isFeatureDependent } from '../../basemap/vectorstyle.ts';
-import type { Priority } from '../basemap.worker.ts';
+import type { Priority, WorkOf } from './protocol.ts';
 import { aborted, image, paint, type Renderer, shown, source, spriteIcon, tile, tileUrl, value } from './tiles.ts';
 
 const LINE_CAPS: ReadonlySet<unknown> = new Set<CanvasLineCap>(['butt', 'round', 'square']);
@@ -83,15 +83,9 @@ export const tileImage = (
   return createImageBitmap(g.getImageData(0, 0, canvas.width, canvas.height), { premultiplyAlpha: 'none' });
 };
 
-export const render = async (
-  r: Renderer,
-  z: number,
-  x: number,
-  y: number,
-  size: number,
-  id: number,
-  priority?: Priority,
-) => {
+export const render = async (r: Renderer, work: WorkOf<'render'>) => {
+  const { z, x, y, size, id, priority } = work;
+
   const s = source(r, z, x, y);
   const layers = await tile(s.url, priority);
 

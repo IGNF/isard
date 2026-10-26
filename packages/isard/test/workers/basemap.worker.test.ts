@@ -14,9 +14,9 @@ import {
   simplifyLine,
 } from '../../src/workers/basemap/geometry.ts';
 import { besideLine, lineAnchors, lineBetween, roofsOf } from '../../src/workers/basemap/labels.ts';
+import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap/protocol.ts';
 import { cacheShare } from '../../src/workers/basemap/tiles.ts';
 import { scatter } from '../../src/workers/basemap/trees.ts';
-import type { BasemapRequest, BasemapResponse, BasemapWork } from '../../src/workers/basemap.worker.ts';
 import { setGlobals } from '../fakes.ts';
 
 // ── A vector tile writer (protobuf) ──

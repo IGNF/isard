@@ -7,7 +7,7 @@ import { BasemapWorkers, type PoolWorker } from '../../src/basemap/workerpool.ts
 import { Icons } from '../../src/layers/icons.ts';
 import { VectorLayer } from '../../src/layers/vectors.ts';
 import type { GeoMap } from '../../src/map.ts';
-import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap.worker.ts';
+import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/workers/basemap/protocol.ts';
 import { setGlobals } from '../fakes.ts';
 
 class FakeWorker {

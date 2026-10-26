@@ -2,7 +2,7 @@
 
 import type { ExtrusionLayer, ExtrusionOptions } from '../../layers/extrusions.ts';
 import { type RoofMode, roofHeightOf, roofShapeOf } from '../../util/roofs.ts';
-import type { BasemapWork, TilePolygons } from '../../workers/basemap.worker.ts';
+import type { BasemapWork, TilePolygons } from '../../workers/basemap/protocol.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
 import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
