@@ -1,52 +1,58 @@
 /**
  * IFC models: two BIM models read from their IFC files in the page (`loadIfc` of `isard/formats`: web-ifc in a worker,
- * each storey a glTF binary, each element a feature): the KIT's FZK-Haus at the site its file gives (Karlsruhe), and
- * buildingSMART's Duplex beside it (its file puts it in Chicago). Storeys shown up to one; an element clicked
- * (`pickFeature`: the element under the point) gives its IFC attributes and property sets.
+ * each storey meshed when asked, a glTF binary whose features are its elements): the KIT's FZK-Haus where its file
+ * places it (its site in Karlsruhe, turned by its true north), and buildingSMART's Duplex beside it. Storeys meshed one
+ * after the other and shown up to one; an element clicked (`pickFeature`: the element under the point) highlighted
+ * (`setHighlight`), its IFC attributes and property sets shown.
  */
-import { GeoMap, type IfcModel, loadIfc, type ModelLayer } from 'isard';
+import { GeoMap, type IfcModel, loadIfc, type ModelInstance, type ModelLayer } from 'isard';
 import { element } from '../shared/page.ts';
 
 const FILES = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/';
 
 const map = await GeoMap.create(element('map'), {
-  center: [8.43664, 49.10036],
+  center: [8.43678, 49.10038],
   zoom: 19.1,
   pitch: 58,
   bearing: -20,
   basemap: 'osm-liberty',
 });
 
-/** A model and the layers of its storeys */
+/** A model, where it stands and the layers of its storeys (each made once its storey is meshed) */
 interface Shown {
   name: string;
   model: IfcModel;
+  instance: ModelInstance;
   layers: ModelLayer[];
-  lonLat: [number, number];
 }
 
 const [haus, duplex] = await Promise.all([loadIfc(`${FILES}AC20-FZK-Haus.ifc`), loadIfc(`${FILES}duplex.ifc`)]);
-const site = haus.site?.lonLat ?? [8.43685, 49.10045];
+// FZK-Haus where its file places it (its site, turned by its true north); the Duplex 40 metres east of it (its file
+// puts it in Chicago)
+const place = haus.place ?? { lonLat: [8.43685, 49.10045] as [number, number], heading: 0 };
+const east = 40 / (111320 * Math.cos((place.lonLat[1] * Math.PI) / 180));
 const shown: Shown[] = [
-  { name: 'FZK-Haus', model: haus, layers: [], lonLat: site },
-  // Beside it, 40 metres east
-  {
-    name: 'Duplex',
-    model: duplex,
-    layers: [],
-    lonLat: [site[0] + 40 / (111320 * Math.cos((site[1] * Math.PI) / 180)), site[1]],
-  },
+  { name: 'FZK-Haus', model: haus, instance: { lonLat: place.lonLat, heading: place.heading }, layers: [] },
+  { name: 'Duplex', model: duplex, instance: { lonLat: [place.lonLat[0] + east, place.lonLat[1]] }, layers: [] },
 ];
+/** The storey shown up to (all: `Infinity`) */
+const shownUpTo = { level: Number.POSITIVE_INFINITY };
 
-shown.forEach((s) => {
-  s.layers = s.model.storeys.map((storey) => map.addModels({ data: storey.data, instances: [{ lonLat: s.lonLat }] }));
+// Each model's storeys meshed one after the other from the lowest, each shown as it comes
+shown.forEach(async (s) => {
+  for (const [i, storey] of s.model.storeys.entries()) {
+    const data = await storey.load();
+
+    s.layers[i] = map.addModels({ data, instances: i <= shownUpTo.level ? [s.instance] : [] });
+  }
 });
 
 /** The storeys shown: up to the `level`-th from the lowest (each model's), all with `Infinity` */
 const showUpTo = (level: number) => {
+  shownUpTo.level = level;
   shown.forEach((s) => {
     s.layers.forEach((layer, i) => {
-      layer.setInstances(i <= level ? [{ lonLat: s.lonLat }] : []);
+      layer.setInstances(i <= level ? [s.instance] : []);
     });
   });
   element('storeys')
@@ -106,9 +112,19 @@ const describe = async (s: Shown, index: number) => {
   target.replaceChildren(title, table);
 };
 
+/** The layer whose element is highlighted */
+const highlighted: { layer: ModelLayer | undefined } = { layer: undefined };
+
+// An element clicked: highlighted, its properties shown
 map.on('click', ({ point }) => {
   const hit = map.pickFeature(point, { layers: shown.flatMap((s) => s.layers) });
-  const s = hit && shown.find((m) => m.layers.includes(hit.layer as ModelLayer));
+  const layer = hit?.layer as ModelLayer | undefined;
+  const s = layer && shown.find((m) => m.layers.includes(layer));
 
-  if (hit && s) describe(s, hit.index).catch(console.error);
+  highlighted.layer?.setHighlight(undefined);
+  highlighted.layer = layer;
+  if (hit && layer && s) {
+    layer.setHighlight(hit.index);
+    describe(s, hit.index).catch(console.error);
+  }
 });

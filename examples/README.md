@@ -64,7 +64,8 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 
 | Example | Shows |
 |---|---|
-| [IFC models](ifc/main.ts) | two BIM models read from their IFC files (web-ifc): storey by storey, each element's IFC properties on a click |
+| [IFC models](ifc/main.ts) | two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click |
+| [A georeferenced BIM scene](ifc-scene/main.ts) | buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together |
 | [A BIM building](bim/main.ts) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
 | [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 

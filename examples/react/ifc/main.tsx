@@ -1,10 +1,10 @@
 /**
  * IFC models in React: two BIM models read from their IFC files in the page (`loadIfc` of `isard/formats`: web-ifc in
- * a worker, each storey a glTF binary, each element a feature), each storey a models `<Layer>` (its instances none
- * when above the storey chosen); an element clicked (`pickFeature`: the element under the point) gives its IFC
- * attributes and property sets.
+ * a worker, each storey meshed when asked), each storey a models `<Layer>` as it comes (its instances none when above
+ * the storey chosen); an element clicked (`pickFeature`: the element under the point) highlighted, its IFC attributes
+ * and property sets shown.
  */
-import { type IfcModel, type IfcProperties, loadIfc, type ModelLayer } from 'isard';
+import { type IfcModel, type IfcProperties, loadIfc, type ModelInstance, type ModelLayer } from 'isard';
 import { IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -16,7 +16,7 @@ const FILES = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/te
 interface Placed {
   name: string;
   model: IfcModel;
-  lonLat: [number, number];
+  instance: ModelInstance;
 }
 
 /** The element picked: its model, its index and its properties */
@@ -26,28 +26,74 @@ interface Picked {
   properties: IfcProperties;
 }
 
-/** The models read once, FZK-Haus at its site and the Duplex 40 metres east of it */
+/** The models opened once: FZK-Haus where its file places it, the Duplex 40 metres east of it */
 const read = async (): Promise<Placed[]> => {
   const [haus, duplex] = await Promise.all([loadIfc(`${FILES}AC20-FZK-Haus.ifc`), loadIfc(`${FILES}duplex.ifc`)]);
-  const site = haus.site?.lonLat ?? [8.43685, 49.10045];
-  const east = 40 / (111320 * Math.cos((site[1] * Math.PI) / 180));
+  const place = haus.place ?? { lonLat: [8.43685, 49.10045] as [number, number], heading: 0 };
+  const east = 40 / (111320 * Math.cos((place.lonLat[1] * Math.PI) / 180));
 
   return [
-    { name: 'FZK-Haus', model: haus, lonLat: site },
-    { name: 'Duplex', model: duplex, lonLat: [site[0] + east, site[1]] },
+    { name: 'FZK-Haus', model: haus, instance: { lonLat: place.lonLat, heading: place.heading } },
+    { name: 'Duplex', model: duplex, instance: { lonLat: [place.lonLat[0] + east, place.lonLat[1]] } },
   ];
 };
 
-/** The storeys of the models as layers, those above `level` without instances; a click picks an element */
+/** A model's storeys meshed one after the other from the lowest, each a layer as it comes (`onLayer`); those above
+ * `level` without instances */
+const Storeys = ({
+  placed,
+  level,
+  onLayer,
+}: {
+  placed: Placed;
+  level: number;
+  onLayer: (layer: ModelLayer, placed: Placed) => void;
+}) => {
+  const [meshed, setMeshed] = useState<Uint8Array<ArrayBuffer>[]>([]);
+
+  useEffect(() => {
+    const state = { gone: false };
+
+    (async () => {
+      for (const storey of placed.model.storeys) {
+        const data = await storey.load();
+
+        if (state.gone) return;
+        setMeshed((list) => [...list, data]);
+      }
+    })().catch(console.error);
+
+    return () => {
+      state.gone = true;
+    };
+  }, [placed]);
+
+  return meshed.map((data, i) => (
+    <Layer
+      key={placed.model.storeys[i]?.id}
+      type="models"
+      data={data}
+      instances={i <= level ? [placed.instance] : []}
+      onLayer={(layer) => onLayer(layer, placed)}
+    />
+  ));
+};
+
+/** The models' storeys; a click picks an element, highlighted */
 const Models = ({ placed, level, onPick }: { placed: Placed[]; level: number; onPick: (p: Picked) => void }) => {
   const map = useMap();
   const layers = useRef(new Map<ModelLayer, Placed>());
+  const highlighted = useRef<ModelLayer>(undefined);
 
   useMapEvent('click', ({ point }) => {
     const hit = map?.pickFeature(point, { layers: [...layers.current.keys()] });
-    const owner = hit && layers.current.get(hit.layer as ModelLayer);
+    const layer = hit?.layer as ModelLayer | undefined;
+    const owner = layer && layers.current.get(layer);
 
-    if (hit && owner) {
+    highlighted.current?.setHighlight(undefined);
+    highlighted.current = layer;
+    if (hit && layer && owner) {
+      layer.setHighlight(hit.index);
       owner.model
         .properties(hit.index)
         .then((properties) => onPick({ placed: owner, index: hit.index, properties }))
@@ -55,17 +101,9 @@ const Models = ({ placed, level, onPick }: { placed: Placed[]; level: number; on
     }
   });
 
-  return placed.flatMap((p) =>
-    p.model.storeys.map((storey, i) => (
-      <Layer
-        key={`${p.name}-${storey.id}`}
-        type="models"
-        data={storey.data}
-        instances={i <= level ? [{ lonLat: p.lonLat }] : []}
-        onLayer={(layer) => layers.current.set(layer, p)}
-      />
-    )),
-  );
+  return placed.map((p) => (
+    <Storeys key={p.name} placed={p} level={level} onLayer={(layer, owner) => layers.current.set(layer, owner)} />
+  ));
 };
 
 const App = () => {
@@ -94,7 +132,7 @@ const App = () => {
 
   return (
     <>
-      <IsardMap id="map" center={[8.43664, 49.10036]} zoom={19.1} pitch={58} bearing={-20} basemap="osm-liberty">
+      <IsardMap id="map" center={[8.43678, 49.10038]} zoom={19.1} pitch={58} bearing={-20} basemap="osm-liberty">
         <Models placed={placed} level={level} onPick={setPicked} />
       </IsardMap>
       <div className="panel">

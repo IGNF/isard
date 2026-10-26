@@ -99,7 +99,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addPointCloud({ url, format, colorBy, pointSize, pointBudget, edl, classifications, crs })` | `PointCloudLayer` | `setStyle`, `stats`, `info`; a COPC file (range requests) or 3D Tiles points, points picked with their attributes ([point clouds](./layers/pointclouds)) |
 | `addFlow({ field \| fields, time, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setFields`, `setTime`, `setStyle`; particles carried by a wind or a current, animated, a model's hours mixed at a time ([flows](./layers/flows), and below) |
 | `addPhoto({ url \| data, lonLat, heading, projection, fov, span, height, distance })` | `Promise<ModelLayer>` | a photo standing where it was taken, facing its way: flat on a frame across its field of view, a 360° one (`'equirectangular'`) on a band round its camera; `panoramaxPicture(id)`, `panoramaxPhoto` give Panoramax's ([Panoramax](./guide/streetview#panoramax)) |
-| `addModels({ url \| data, instances, altitudeReference })` | `ModelLayer` | `setInstances`; instances `{ lonLat, altitude, heading, pitch, roll, scale }`, picked by index ([models](./layers/models)) |
+| `addModels({ url \| data, instances, altitudeReference })` | `ModelLayer` | `setInstances`, `setGlow`, `setHighlight` (a feature tinted: an IFC element); instances `{ lonLat, altitude, heading, pitch, roll, scale }`, picked by index ([models](./layers/models)) |
 | `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGL drawing in every frame, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
 
 Every handle: `setVisible(b)` (feature layers), `moveBefore(layer)`, `remove()`, `ready` (resolves once drawn).
@@ -155,7 +155,7 @@ configuration](./layers/#from-a-configuration)).
 | `reproject(data, crs)` | GeoJSON in a CRS (default the one its `crs` member names) to longitudes and latitudes |
 | `parseKml(text)`, `parseGpx(text)`, `parseTopoJson(topology, name)` | other formats as GeoJSON ([formats](./layers/features#other-crss-and-formats)) |
 | `loadCollada(url)`, `parseCollada(text, images)` | a COLLADA model (BIM and CAD exports) as a glTF binary for `addModels({ data })` ([COLLADA](./layers/models#collada-and-bim-models)) |
-| `loadIfc(url \| bytes, { webIfc })` | an IFC model (BIM) read by web-ifc in a worker: `storeys` (a glTF binary each), `elements`, `properties(element)`, `site` ([IFC](./layers/models#ifc-models)) |
+| `loadIfc(url \| bytes, { webIfc })` | an IFC model (BIM) read by web-ifc in a worker: `storeys` (each meshed by `load()` into a glTF binary), `elements`, `properties(element)`, `place` (its map conversion, else its site) ([IFC](./layers/models#ifc-models)) |
 | `IGN_ATTRIBUTION`, `OPENFREEMAP_ATTRIBUTION`, `TERRAIN_TILES_ATTRIBUTION` | credits of the sources, for `customAttribution` or `attribution` |
 | `setRequestHeaders(prefix, headers)` | headers added to every request isard makes to URLs starting with `prefix`, from the page, its workers and its engine: an access token for private sources ([private sources](./guide/geoplateforme#private-sources)) |
 | `GLYPHS_URL`, `DEFAULT_FONT` | the default glyphs (OpenFreeMap's fonts) and font of labels |

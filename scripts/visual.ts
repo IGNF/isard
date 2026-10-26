@@ -109,6 +109,7 @@ const OPT_IN = new Set([
   'panoramas',
   'panoramax',
   'ifc',
+  'ifc-scene',
   'swipe',
   'tiles3d-features',
   'panels',

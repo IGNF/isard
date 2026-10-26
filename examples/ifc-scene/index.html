@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A georeferenced BIM scene · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 280px;
+        max-height: calc(100% - 40px);
+        overflow: auto;
+      }
+      .panel table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11px;
+      }
+      .panel th {
+        text-align: left;
+        padding-top: 6px;
+      }
+      .panel td {
+        padding: 1px 4px 1px 0;
+        vertical-align: top;
+        word-break: break-word;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>A georeferenced BIM scene</h1>
+      <p>buildingSMART's sample scene, one IFC file per discipline (architecture, structure, HVAC, landscaping, a bridge, a road, a railway, plumbing, electrical), each placed on the map by its own georeferencing (<code>IfcMapConversion</code> in UTM 60S): they fit together. Show or hide each; click an element for its IFC properties.</p>
+      <div class="buttons" id="files"></div>
+      <div id="element"><p class="credit">Loading the models…</p></div>
+      <p class="credit">buildingSMART International, Certification datasets, CC BY 4.0. Read by web-ifc (ThatOpen, MPL-2.0).</p>
+    </div>
+    <script type="module" src="../dist/ifc-scene/main.js"></script>
+  </body>
+</html>

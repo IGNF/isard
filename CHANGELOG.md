@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- IFC models, further: each storey meshed when asked (`storey.load()`, `storey.elements`): a large model's storeys
+  one at a time, those in view only; `model.place`, where the model stands, from its `IfcMapConversion` in a projected
+  CRS isard knows (the conversion's rotation and scale, the project's unit, the grid's convergence) or else its site's
+  latitude and longitude turned by its true north; `ModelLayer.setHighlight(feature, color)` tints a feature (an IFC
+  element picked). The IFC models example meshes its storeys one after the other, places FZK-Haus by its true north and
+  highlights the element clicked; the georeferenced BIM scene example (TypeScript and React): buildingSMART's scene, one
+  IFC file per discipline, each placed by its own map conversion, fitting together.
 - IFC models (BIM): `loadIfc(url | bytes)` of `isard/formats` reads an IFC file with web-ifc (ThatOpen, MPL-2.0;
   fetched on first use from jsDelivr, or `webIfc`: a folder of yours) in a worker of its own: each storey a glTF binary
   for `addModels`, each element a feature of it (its IFC class, name, storey), its properties on demand
