@@ -54,18 +54,18 @@ and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.
 **Today.** `addPanoramas` projects a vehicle's oriented images onto the scene around the panorama shown (the map's
 buildings, 3D Tiles, the relief, a backdrop sphere beyond), and `enter` walks from one panorama to the next at street
 level (see [Panoramas and the street-level view](./streetview)); its images come from calibrated cameras
-(Stereopolis' format, as iTowns reads them).
+(Stereopolis' format, as iTowns reads them). Panoramax's sequences and photos are drawn from its own style
+(`vectorTiles({ style: panoramaxStyle() })`), a photo read from its STAC API (`panoramaxPicture`) stands where it was
+taken, facing its way (`addPhoto`: flat on a frame across its field of view, a 360° one on a band round its camera),
+and the eye in its place compares it with the 3D map (`setFirstPerson`, `setSwipe`; the [Panoramax](../examples/panoramax)
+example).
 
 **Next.** [Panoramax](https://panoramax.ign.fr), the IGN's and OpenStreetMap France's open street-level imagery, on the
 map and at street level:
 
-- its sequences and photos from its vector tiles (the lines of the sequences, the photos' points with their heading
-  and date), as any vector tiles: where there are photos, filtered by date or kind (360° or flat);
-- a photo clicked shown where it was taken, its field of view facing its heading over the 3D map;
+- its photos filtered by date or kind (360° or flat);
 - its 360° photos (equirectangular) and its flat photos in `addPanoramas`, their positions and headings from its STAC
   API: the photo projected onto the buildings and the relief, the street-level view walking along a sequence;
-- the photo and the 3D map compared (`setSwipe`): the buildings' heights and roofs checked against what the street
-  shows.
 
 **Standards.** [STAC](https://stacspec.org) (Panoramax's API), the
 [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec), XMP's GPano (the 360° photos).

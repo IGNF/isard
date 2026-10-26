@@ -43,6 +43,7 @@ import {
   Tiles3dLayer,
 } from './layers/layers.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
+import { addPhoto, type PhotoOptions } from './layers/photos.ts';
 import { PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
 import { addTrees, type TreeOptions } from './layers/trees.ts';
@@ -1045,6 +1046,12 @@ export class GeoMap {
    * scaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned */
   addTrees<P = Record<string, unknown>>(options: TreeOptions<P>): ModelLayer {
     return addTrees((o) => this.addModels(o), options);
+  }
+
+  /** A photo standing where it was taken, facing its way (see `PhotoOptions`): flat on a frame across its field of
+   * view, a 360° one on a band round its camera; resolves once its image is read */
+  addPhoto(options: PhotoOptions): Promise<ModelLayer> {
+    return addPhoto((o) => this.addModels(o), options);
   }
 
   /**

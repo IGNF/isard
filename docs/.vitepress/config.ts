@@ -54,6 +54,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['glTF models', 'models'],
       ['Point clouds', 'pointcloud'],
       ['Panoramas', 'panoramas'],
+      ['Panoramax', 'panoramax'],
       ['3D panels', 'panels'],
       ['three.js in the map', 'threejs'],
     ],

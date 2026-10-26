@@ -1,0 +1,146 @@
+/**
+ * Panoramax: the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D. Their sequences and
+ * photos drawn from Panoramax's own style (`vectorTiles({ style: panoramaxStyle() })`) over the city of OpenFreeMap's
+ * Liberty style; a photo clicked read from its STAC API (`panoramaxPicture`) and standing where it was taken, facing
+ * its way (`map.addPhoto`). From there, the eye in its place (`setFirstPerson`), the photo left of the cursor and the
+ * 3D map right of it (`setSwipe`); the photos before and after it in its sequence a click away.
+ */
+import {
+  GeoMap,
+  type ModelLayer,
+  OPENFREEMAP_STYLES,
+  type PanoramaxPicture,
+  panoramaxPhoto,
+  panoramaxPicture,
+  panoramaxStyle,
+} from 'isard';
+import { element } from '../shared/page.ts';
+
+/** A flat photo taken from a survey car by the Place de l'Opéra, facing east */
+const FIRST = 'c65dc14c-bb7f-40e2-9c2e-6a7dacbf40c6';
+
+/** Panoramax's dots and lines thinner: its photos follow each other every few metres */
+const SMALLER = {
+  geovisio_pictures: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 2, 18, 4, 21, 7] },
+  geovisio_sequences: { 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 16, 3, 20, 4] },
+};
+
+const map = await GeoMap.create(element('map'), {
+  center: [2.3336, 48.87],
+  zoom: 17.6,
+  pitch: 68,
+  bearing: 40,
+  basemap: 'none',
+});
+const city = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
+
+city.vectors({ roofs: 'generated' }).setPaintProperty('building-3d', 'fill-extrusion-opacity', 1);
+city.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
+city.labels();
+
+const photos = map.vectorTiles({ style: panoramaxStyle() }).vectors();
+
+Object.entries(SMALLER).forEach(([id, paint]) => {
+  Object.entries(paint).forEach(([name, value]) => {
+    photos.setPaintProperty(id, name, value);
+  });
+});
+
+const panel = element('photo');
+/** The photo shown, its layer, whether the eye stands in its place, and the last one asked for (a click while one
+ * loads wins) */
+const shown: { picture?: PanoramaxPicture; layer?: ModelLayer; there: boolean; asked: number } = {
+  there: false,
+  asked: 0,
+};
+/** Where the photo ends and the 3D map begins, from there: the cursor's x (CSS pixels from the map's left) */
+const curtain = { x: map.getContainer().clientWidth / 2 };
+
+/** The point `metres` ahead of where a photo was taken, the way it looks */
+const ahead = ({ lonLat: [lon, lat], heading }: PanoramaxPicture, metres: number): [number, number] => {
+  const [north, east] = [metres * Math.cos((heading * Math.PI) / 180), metres * Math.sin((heading * Math.PI) / 180)];
+
+  return [lon + east / (111320 * Math.cos((lat * Math.PI) / 180)), lat + north / 111320];
+};
+
+/** A button of the panel */
+const button = (label: string, onClick: () => void, on = false): HTMLButtonElement => {
+  const b = document.createElement('button');
+
+  b.textContent = label;
+  b.className = on ? 'on' : '';
+  b.addEventListener('click', onClick);
+
+  return b;
+};
+
+/** The panel: the photo, when and by whom, its licence; its neighbours, the eye in its place */
+const describe = (picture: PanoramaxPicture) => {
+  const image = document.createElement('img');
+  const credit = document.createElement('p');
+  const buttons = document.createElement('div');
+  const go = (id: string | undefined) => id && show(id, shown.there).catch(console.error);
+
+  image.src = picture.images.thumbnail;
+  image.alt = `Panoramax ${picture.id}`;
+  credit.className = 'credit';
+  credit.textContent = `${new Date(picture.date).toLocaleDateString('en-GB', { dateStyle: 'long' })} · ${picture.producer} · ${picture.license}`;
+  buttons.className = 'buttons';
+  buttons.append(
+    button('◀ Before', () => go(picture.previous)),
+    button('After ▶', () => go(picture.next)),
+    button('From there', () => show(picture.id, !shown.there, picture).catch(console.error), shown.there),
+  );
+  panel.replaceChildren(image, credit, buttons);
+};
+
+/**
+ * A photo by its id standing where it was taken, in place of the one before: seen from above and behind it, 15
+ * metres ahead of its camera; or `there`, the eye in its place looking through it, the photo 3 metres ahead (nothing
+ * between)
+ */
+const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
+  const asked = ++shown.asked;
+  const picture = known ?? (await panoramaxPicture(id));
+  const layer = await map.addPhoto({ ...panoramaxPhoto(picture), distance: there ? 3 : 15 });
+
+  if (asked !== shown.asked) {
+    layer.remove();
+
+    return;
+  }
+  shown.layer?.remove();
+  Object.assign(shown, { picture, layer, there });
+  if (there) {
+    // Its field of view up and down: a flat photo's from its width's, a 360° photo's band of 80°
+    const fov =
+      picture.projection === 'flat'
+        ? (2 * Math.atan(Math.tan((picture.fov * Math.PI) / 360) / picture.aspect) * 180) / Math.PI
+        : 75;
+
+    map.setFirstPerson({ lonLat: picture.lonLat, height: 2, bearing: picture.heading, fov });
+    map.setSwipe({ position: curtain.x, layers: [layer] });
+  } else {
+    map.setFirstPerson(undefined);
+    map.setSwipe(undefined);
+    // Above and behind it, looking its way: the photo before the street it shows
+    map.setCamera({ center: ahead(picture, 25), zoom: 18.6, pitch: 70, bearing: picture.heading });
+  }
+  describe(picture);
+};
+
+// A photo's dot clicked: that photo
+map.on('click', ({ point }) => {
+  const feature = map.pickFeature(point, { layers: [photos], radius: 4 })?.feature;
+  const id =
+    feature && 'layer' in feature && feature.layer === 'geovisio_pictures' ? feature.properties?.id : undefined;
+
+  if (typeof id === 'string') show(id, shown.there).catch(console.error);
+});
+// From there: the photo left of the cursor, the 3D map right of it
+map.getContainer().addEventListener('pointermove', (e) => {
+  curtain.x = e.clientX - map.getContainer().getBoundingClientRect().left;
+  if (shown.there && shown.layer) map.setSwipe({ position: curtain.x, layers: [shown.layer] });
+});
+
+await show(FIRST, false);

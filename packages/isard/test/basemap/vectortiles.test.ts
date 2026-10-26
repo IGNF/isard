@@ -501,6 +501,31 @@ describe('vectors', () => {
     tiles.destroy();
   });
 
+  test('a paint change as the style loads: the tiles cut under the former style restyled once there', async () => {
+    const { tiles, vector, flush, asked, answer } = harness();
+
+    // Before the style is there (the map's first frames): the tiles are asked for under the former style, the paint
+    // change done before they come
+    vector.setPaintProperty('water', 'fill-color', '#123456');
+    await flush();
+    await flush();
+    await flush();
+    asked().forEach((m) => {
+      answer(m.id, { vectors: cut(1) });
+    });
+    await flush();
+    await flush();
+    expect(
+      asked()
+        .filter((m) => m.styles)
+        .map((m) => [m.z, m.x, m.y]),
+    ).toEqual([
+      [2, 1, 1],
+      [2, 2, 1],
+    ]);
+    tiles.destroy();
+  });
+
   test('line-dasharray as the engine takes it', () => {
     expect(dashes([2, 1], 10)).toEqual([2, 1, 0, 0]);
     expect(dashes([3], 10)).toEqual([3, 3, 0, 0]);

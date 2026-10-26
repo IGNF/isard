@@ -4,6 +4,7 @@
  * default, and the share of conifers in a wood from its data.
  */
 
+import { bounds, glbOf } from '../util/gltf.ts';
 import type { Value } from './mvt.ts';
 import type { StyleLayer } from './vectorstyle.ts';
 
@@ -83,13 +84,6 @@ export const revolve = (
   return { positions, normals };
 };
 
-/** Lowest and highest of interleaved x, y, z (glTF needs them on positions) */
-const bounds = (xyz: number[]): { min: number[]; max: number[] } => {
-  const axes = [0, 1, 2].map((a) => xyz.filter((_, i) => i % 3 === a));
-
-  return { min: axes.map((v) => Math.min(...v)), max: axes.map((v) => Math.max(...v)) };
-};
-
 /** Parts flat-shaded in their colors as a glTF binary: one mesh of a primitive each, its front +Z
  * (`ModelInstance.heading` turns it), standing on its origin */
 export const glb = (
@@ -128,25 +122,7 @@ export const glb = (
     bufferViews: views,
     buffers: [{ byteLength: bin.byteLength }],
   };
-  // The chunks padded to 4 bytes: the JSON with spaces, the binary with zeros
-  const json = new TextEncoder().encode(JSON.stringify(gltf));
-  const jsonLength = Math.ceil(json.length / 4) * 4;
-  const binLength = Math.ceil(bin.byteLength / 4) * 4;
-  const out = new Uint8Array(12 + 8 + jsonLength + 8 + binLength);
-  const view = new DataView(out.buffer);
-
-  view.setUint32(0, 0x46546c67, true);
-  view.setUint32(4, 2, true);
-  view.setUint32(8, out.length, true);
-  view.setUint32(12, jsonLength, true);
-  view.setUint32(16, 0x4e4f534a, true);
-  out.fill(0x20, 20, 20 + jsonLength);
-  out.set(json, 20);
-  view.setUint32(20 + jsonLength, binLength, true);
-  view.setUint32(24 + jsonLength, 0x004e4942, true);
-  out.set(new Uint8Array(bin.buffer), 28 + jsonLength);
-
-  return out;
+  return glbOf(gltf, new Uint8Array(bin.buffer));
 };
 
 /**

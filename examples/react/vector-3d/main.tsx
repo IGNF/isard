@@ -27,7 +27,8 @@ const TreesAndLabels = () => {
     const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
     tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
-    tiles.labels();
+    // Hidden by the buildings of the <VectorGeometry> (another tiles of the same style)
+    tiles.labels({ occluded: true });
 
     return () => {
       tiles.destroy();

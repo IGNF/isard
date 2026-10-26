@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panoramax · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 260px;
+      }
+      .panel img {
+        display: block;
+        width: 100%;
+        margin: 8px 0 4px;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Panoramax</h1>
+      <p>The open street-level photos of the IGN and OpenStreetMap France over Paris in 3D: their routes in orange, a photo at each dot (zoom in). Click one: it stands where it was taken, facing its way. <b>From there</b> puts you in its place, the photo left of the cursor and the 3D map right of it.</p>
+      <div id="photo"></div>
+    </div>
+    <script type="module" src="../dist/panoramax/main.js"></script>
+  </body>
+</html>

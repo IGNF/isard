@@ -118,6 +118,7 @@ export {
   Tiles3dLayer,
 } from './layers/layers.ts';
 export { type Panorama, type PanoramaOptions, Panoramas } from './layers/panoramas.ts';
+export { type PhotoOptions, photoModel } from './layers/photos.ts';
 export type { ClassStyle, PointCloudOptions, PointCloudStyle, PointColor } from './layers/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer } from './layers/pointclouds.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './layers/symbols.ts';
@@ -126,6 +127,13 @@ export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
+export {
+  PANORAMAX_API,
+  type PanoramaxPicture,
+  panoramaxPhoto,
+  panoramaxPicture,
+  panoramaxStyle,
+} from './panoramax.ts';
 export type {
   AnimationOptions,
   AtmosphereOptions,
