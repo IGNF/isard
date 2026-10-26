@@ -43,4 +43,25 @@ once it is there. A file that cannot be loaded is reported in the console and th
 
 <LiveExample slug="models" height="480px" />
 
+## COLLADA and BIM models
+
+COLLADA (`.dae`), the format BIM and CAD tools export (SketchUp, Revit and ArchiCAD through their exporters,
+Blender), is read into a glTF binary in the page by `isard/formats`, then drawn as any model:
+
+```ts
+import { loadCollada } from 'isard/formats';
+
+const data = await loadCollada('building.dae'); // the file and its textures next to it
+map.addModels({ data, instances: [{ lonLat: [4.2165, 44.844], heading: 36 }] });
+```
+
+Its meshes (triangles, polylists, polygons) where its scene's nodes put them (matrices, translations, rotations,
+scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z_UP` for most BIM exports) to glTF's;
+its materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left out.
+`parseCollada(text, images)` reads a document already fetched (`colladaImages(text)` lists the textures it needs). The
+reading is quick (iTowns' sample building, 120 KB, in 6 ms) but on the page's thread: a large export is better
+converted once to `.glb` ahead.
+
+<LiveExample slug="bim" height="480px" />
+
 For a scene of your own (three.js, animated objects, your shaders), see [custom layers](./custom).
