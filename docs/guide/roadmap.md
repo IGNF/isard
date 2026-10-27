@@ -1,7 +1,23 @@
 # Roadmap
 
-What isard may do next. Nothing here is started, unless its **Today** says so; the order is not a commitment, but
-the first section comes first.
+What isard may do next. Nothing here is started, unless its **Today** says so.
+
+## Priorities
+
+| | Priority | What | In the engine, or in an application |
+|---|---|---|---|
+| <Badge type="danger" text="P1" /> | next | [3D Tiles colored by their attributes](#first-what-digital-twin-applications-need) | engine |
+| <Badge type="danger" text="P1" /> | next | [Lines in space](#first-what-digital-twin-applications-need), then areas and heights in the measure | engine, then the Measure example |
+| <Badge type="warning" text="P2" /> | then | [Rasters draped on the buildings](#first-what-digital-twin-applications-need) (the roofs) | engine |
+| <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
+| <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
+| <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
+| <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) | engine, an example |
+| <Badge type="tip" text="P3" /> | later | [Video in the scene](#first-what-digital-twin-applications-need) | engine |
+| <Badge type="info" text="P4" /> | when time allows | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors), [a 3D vector map to walk through](#a-3d-vector-map-to-walk-through), [Panoramax](#panoramax-s-street-level-photos), [fluids](#fluids-on-the-globe), [projections](#several-projections-on-the-globe), [smaller items](#smaller-items) | engine |
+
+**P1**: the next work. **P2**: once P1 is done, in this order. **P3**: later. **P4**: when the others leave time. A
+priority changes as needs do; within a priority, the order of the table.
 
 ## First: what digital twin applications need
 
@@ -16,33 +32,34 @@ placed from points, scaled and turned by their attributes (`addTrees`, `addModel
 loading it again (`setInstances`); an element of the page stands in 3D (`Panel`: a video, over the scene); the layers
 count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines.
 
-**Next**, the engine's part first, then the applications' (each as an example):
+**Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
+example):
 
-- **3D Tiles colored by their attributes**: each feature its color from its properties (a function, or values and a
+- <Badge type="danger" text="P1" /> **3D Tiles colored by their attributes**: each feature its color from its properties (a function, or values and a
   ramp as the extrusions take them), on the GPU, the same on every GPU (no flickering), as a thematic map of the
   buildings; picking already gives the properties.
-- **Lines in space**: polylines with their altitudes, drawn in the scene's depth (hidden by the buildings in front of
+- <Badge type="danger" text="P1" /> **Lines in space**: polylines with their altitudes, drawn in the scene's depth (hidden by the buildings in front of
   them), so a measure, a flight path or a cable is drawn where it is; then the measure of areas and heights in the
   [Measure](../examples/measure) example.
-- **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
+- <Badge type="warning" text="P2" /> **Rasters draped on other layers than the relief**: an image projected onto 3D Tiles, extrusions or models (all of
+  them, or the roofs only: the faces looking up), as Cesium's classification does: the solar potential on the roofs.
+- <Badge type="warning" text="P2" /> **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
   and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
   `addGround` or a tile `loader`).
-- **Rasters draped on other layers than the relief**: an image projected onto 3D Tiles, extrusions or models (all of
-  them, or the roofs only: the faces looking up), as Cesium's classification does: the solar potential on the roofs.
-- **A clipping volume**: a box (or planes) outside which every layer is cut, turned on and off, to look inside a BIM
+- <Badge type="warning" text="P2" /> **A clipping volume**: a box (or planes) outside which every layer is cut, turned on and off, to look inside a BIM
   model or into the ground (geological models), its section faces filled; the box moved and resized by the
   application.
-- **Objects moving along paths**: glTF animations (skins, morph targets) played, and a model carried along a line at a
-  speed, turned along it (a vehicle, a drone, a person), a frame interpolated in the engine rather than instances set
-  again at every frame.
-- **Video in the scene**: a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
-  camera's position and orientation, as the panoramas are (a street camera on the buildings it sees).
-- **A performance report**: where a slow map spends its time, for its users and its developers: each layer's GPU time
+- <Badge type="warning" text="P2" /> **A performance report**: where a slow map spends its time, for its users and its developers: each layer's GPU time
   (timer queries), the main thread's long tasks, the tiles waiting for their server and for how long, the 3D Tiles'
   levels of detail (tiles drawn, screen-space error, a dataset without coarse levels), the instances drawn; read by an
   application (`map.report()`) and shown by an example panel, with what to do about each cause.
+- <Badge type="tip" text="P3" /> **Objects moving along paths**: glTF animations (skins, morph targets) played, and a model carried along a line at a
+  speed, turned along it (a vehicle, a drone, a person), a frame interpolated in the engine rather than instances set
+  again at every frame.
+- <Badge type="tip" text="P3" /> **Video in the scene**: a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
+  camera's position and orientation, as the panoramas are (a street camera on the buildings it sees).
 
-## The whole MapLibre style drawn as vectors
+## The whole MapLibre style drawn as vectors <Badge type="info" text="P4" />
 
 **Today.** `vectorTiles().vectors()` draws the fills, lines and circles of the tiles as geometry on the globe and the relief
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
@@ -67,7 +84,7 @@ The raster path stays, as a fallback for heavy styles and small devices.
 [MapLibre style specification](https://maplibre.org/maplibre-style-spec/),
 [OGC API - Tiles](https://ogcapi.ogc.org/tiles/).
 
-## A 3D vector map to walk through
+## A 3D vector map to walk through <Badge type="info" text="P4" />
 
 **Today.** The vector tiles' fills and lines stay vectors on the globe and the relief (`vectors()`), their buildings
 rise to their height (in `vectors()` from the style's `fill-extrusion` layers, or on a layer of their own with
@@ -90,7 +107,7 @@ geometry from the tiles:
 **Standards.** The [MapLibre style specification](https://maplibre.org/maplibre-style-spec/) (its `fill-extrusion`
 and model layers), glTF 2.0 and `EXT_mesh_gpu_instancing`.
 
-## Panoramax's street-level photos
+## Panoramax's street-level photos <Badge type="info" text="P4" />
 
 **Today.** `addPanoramas` projects a vehicle's oriented images onto the scene around the panorama shown (the map's
 buildings, 3D Tiles, the relief, a backdrop sphere beyond), and `enter` walks from one panorama to the next at street
@@ -111,7 +128,7 @@ map and at street level:
 **Standards.** [STAC](https://stacspec.org) (Panoramax's API), the
 [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec), XMP's GPano (the 360° photos).
 
-## Fluids on the globe
+## Fluids on the globe <Badge type="info" text="P4" />
 
 **Today.** `addFlow` draws particles carried by a field of velocities (a wind, a current: its east and north
 components on a grid of longitudes and latitudes), their trails animated on the globe and the relief and colored by
@@ -135,7 +152,7 @@ its particles at street level).
 **Standards.** GRIB2 and NetCDF (CF conventions) for the fields of weather and ocean models (Météo-France's AROME,
 ECMWF), [OGC API - Environmental Data Retrieval](https://ogcapi.ogc.org/edr/), Zarr for the large grids.
 
-## Several projections on the globe
+## Several projections on the globe <Badge type="info" text="P4" />
 
 **Today.** The map is Web Mercator, or the globe built on Web Mercator tiles. Data in another projection (Lambert-93
 WMTS, GeoJSON in EPSG:2154) is reprojected into it by the workers or the layer (see [Projections](./projections)),
@@ -150,7 +167,7 @@ and the poles beyond 85° are out of reach.
 **Standards.** [OGC Two Dimensional Tile Matrix Set](https://docs.ogc.org/is/17-083r4/17-083r4.html) (17-083r4),
 [OGC API - Tiles](https://ogcapi.ogc.org/tiles/), WMTS 1.0.
 
-## Smaller items
+## Smaller items <Badge type="info" text="P4" />
 
 - Flood maps from a flood model's levels by river section (the example [Rising water](../examples/flood) has one flat
   level).
