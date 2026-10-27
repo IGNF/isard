@@ -3,6 +3,7 @@ import { h } from 'vue';
 import ArchitectureDiagram from './ArchitectureDiagram.vue';
 import HomeGlobe from './HomeGlobe.vue';
 import LiveExample from './LiveExample.vue';
+import PhoneExample from './PhoneExample.vue';
 import './style.css';
 
 export default {
@@ -12,5 +13,6 @@ export default {
   enhanceApp({ app }) {
     app.component('ArchitectureDiagram', ArchitectureDiagram);
     app.component('LiveExample', LiveExample);
+    app.component('PhoneExample', PhoneExample);
   },
 };
