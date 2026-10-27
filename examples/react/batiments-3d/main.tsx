@@ -18,8 +18,8 @@ const NIGHT = { date: new Date('2026-06-21T21:30:00Z') };
 /** The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes */
 const IGN_RELIEF = { model: 'ign' } as const;
 
-/** The buildings of Bâtiments 3D where it has some, the style's elsewhere */
-const BUILDINGS_3D = batiments3d({ color: '#ddd8cc' });
+/** The buildings of Bâtiments 3D where it has some, a neutral grey, the style's elsewhere */
+const BUILDINGS_3D = batiments3d({ color: '#d0d0d0' });
 
 /** The building clicked: where, its attributes */
 interface Picked {
@@ -41,6 +41,7 @@ const App = () => {
         center={[2.3322, 48.8705]}
         zoom={16.8}
         pitch={62}
+        maxPitch={85}
         bearing={-20}
         basemap="none"
         terrain={IGN_RELIEF}
@@ -53,7 +54,7 @@ const App = () => {
         }}
       >
         <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
-          <Geometry ref={city} buildings3d={BUILDINGS_3D} facades />
+          <Geometry ref={city} buildings3d={BUILDINGS_3D} />
           <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
           <Lamps />
           <Furniture />

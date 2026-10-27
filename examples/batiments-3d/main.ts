@@ -3,7 +3,8 @@
  * beta) in the 3D vector map of OpenFreeMap's Liberty style, in place of its raised buildings where they have some
  * (`vectors({ buildings3d: batiments3d() })`: the style's buildings kept elsewhere); its trees, street lamps,
  * furniture and labels, hidden behind the buildings; all of it on the IGN relief (the buildings' heights are altitudes). A building clicked
- * gives its BD TOPO attributes (`pickFeature`); the night lights the streets and the lamps.
+ * gives its BD TOPO attributes (`pickFeature`); the night lights the streets and the lamps. The camera tilts up to the
+ * horizon (`maxPitch: 85`).
  */
 import { batiments3d, GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
 import { buildingTable } from '../shared/batiments-3d.ts';
@@ -17,6 +18,8 @@ const map = await GeoMap.create(element('map'), {
   center: [2.3322, 48.8705],
   zoom: 16.8,
   pitch: 62,
+  // Tilted up to the horizon, the sky over the city
+  maxPitch: 85,
   bearing: -20,
   basemap: 'none',
   // The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes
@@ -25,9 +28,9 @@ const map = await GeoMap.create(element('map'), {
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
-// The ground, the streets, the water; the buildings of Bâtiments 3D where it has some, the style's elsewhere; their
-// windows, glass by day and lit at night
-const city = tiles.vectors({ buildings3d: batiments3d({ color: '#ddd8cc' }), facades: true });
+// The ground, the streets, the water; the buildings of Bâtiments 3D where it has some, a neutral grey, the style's
+// elsewhere
+const city = tiles.vectors({ buildings3d: batiments3d({ color: '#d0d0d0' }) });
 
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.lamps();
