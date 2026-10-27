@@ -1,5 +1,6 @@
 /** The map without WebGL: a recording engine, a minimal DOM and frames run by hand */
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import type { Feature } from '../src/layers/features.ts';
 import type { GeoMapOptions } from '../src/types.ts';
 import type { PickResult } from '../src/wasm/isard.js';
 import {
@@ -1166,6 +1167,34 @@ describe('context loss', () => {
     expect(map.getCamera()).toMatchObject({ center: [7, 8], zoom: 9 });
     expect(fresh.args('addLines').length + fresh.args('addCircles').length).toBe(1);
     expect(line.id).toBeGreaterThan(0);
+  });
+
+  test('the engine freed as soon as the context is lost: updates meanwhile reach no engine, the next one has them', async () => {
+    const { map, engine } = await create();
+    const point = (lon: number): Feature => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [lon, 0] },
+      properties: {},
+    });
+    const circles = map.addCircles({ data: point(0) });
+
+    canvasOf(map).dispatch('webglcontextlost');
+    // Its GPU objects deleted on the lost context (silent there), not on the context restored
+    expect(engine.freed).toBe(true);
+
+    const calls = engine.calls.length;
+
+    // On the lost context, an upload would fail: none is tried
+    expect(() => circles.setData(point(1))).not.toThrow();
+    map.setCamera({ center: [5, 6], zoom: 7 });
+    expect(engine.calls.length).toBe(calls);
+    canvasOf(map).dispatch('webglcontextrestored');
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(fresh).not.toBe(engine);
+    expect(fresh.args('addCircles').length).toBe(1);
+    expect(map.getCamera()).toMatchObject({ center: [5, 6], zoom: 7 });
   });
 });
 

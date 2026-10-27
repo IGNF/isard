@@ -230,14 +230,21 @@ export const startTileLoader = (
   );
 };
 
-/** The engine of a destroyed map: every method a no-op returning undefined, but the camera (the last one) and the
- * bounds, which late callers read */
+/** The engine of a map that has none, destroyed or while its context is lost: every method a no-op returning
+ * undefined, but the camera (the last one set: the next engine takes it) and the bounds, which late callers read */
 export const destroyedEngine = (camera: Camera): Engine => {
+  const state = { camera };
+
   return new Proxy(
     {},
     {
       get: (_, name) => {
-        if (name === 'camera') return () => camera;
+        if (name === 'camera') return () => state.camera;
+        if (name === 'setCamera') {
+          return (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
+            state.camera = { ...state.camera, center: [lon, lat], zoom, pitch, bearing };
+          };
+        }
         if (name === 'bounds') return () => Float64Array.of(-180, -85, 180, 85);
 
         return () => undefined;

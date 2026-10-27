@@ -34,6 +34,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   - the vector tiles' requests in the basemap workers are given up after 30 s too;
   - a vector tile that failed (`vectors()`, extrusions, trees, lamps, furniture) is asked again after a pause (1 s,
     doubled up to 30 s), not only at the next move.
+- A lost WebGL context: the map's engine is freed at once and its calls go to one that does nothing until the context
+  is restored, the next engine taking the camera set meanwhile. A vector tile uploaded meanwhile threw "more than this
+  GPU takes (0 at most)" (the limits of a lost context read 0), and freeing the old engine on the context restored
+  raised a warning for each of its GPU objects (#87).
 
 ## [1.9.0] - 2026-10-26
 
