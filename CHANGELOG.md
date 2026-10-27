@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `isard-react-native` (packages/react-native): the map in a React Native app, `<IsardMapView>` holding isard's page
+  in a WebView, driven by its props (the map's options, its layers as `map.add` takes them) and its ref (`flyTo`,
+  `easeTo`, `getCamera`, `pickSurface`…), the taps and the camera's stops told back. On the web, the same view holds
+  the page in an iframe with the same messages: the Places example runs on React Native for Web, its page in the
+  documentation (React, React Native).
 - 3D buildings in the vector map: `vectors({ buildings3d: batiments3d() })` draws a 3D Tiles tileset (the IGN's
   Bâtiments 3D) with the layer, in place of the style's raised buildings where the tileset covers, the style's kept
   elsewhere (a town it has none of yet, abroad). The coverage is read from the tileset's children (`tilesetCoverage`,

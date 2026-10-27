@@ -114,6 +114,38 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
   copyFileSync(join(root, gridWasm), join(root, outdir, 'isard_grid_bg.wasm'));
 };
 
+/**
+ * React Native's examples on the web (examples/react-native): `react-native` taken as React Native for Web, the
+ * package `isard-react-native` as its web entry (the map's page in an iframe, isard loaded by that page). Built once
+ * the examples' folder is made (that build empties it)
+ */
+const buildNativeExamples = async (): Promise<void> => {
+  const web = Bun.resolveSync('react-native-web', join(root, 'examples'));
+  const plugin: Bun.BunPlugin = {
+    name: 'react-native-web',
+    setup: (build) => {
+      build.onResolve({ filter: /^react-native$/ }, () => ({ path: web }));
+      build.onResolve({ filter: /^isard-react-native$/ }, () => ({
+        path: join(root, 'packages/react-native/src/index.web.ts'),
+      }));
+    },
+  };
+  const result = await Bun.build({
+    target: 'browser',
+    format: 'esm',
+    minify: true,
+    sourcemap: 'linked',
+    entrypoints: [...new Bun.Glob('examples/react-native/*/main.tsx').scanSync(root)].map((entry) => join(root, entry)),
+    outdir: join(root, 'examples/dist/react-native'),
+    root: join(root, 'examples/react-native'),
+    naming: '[dir]/[name].[ext]',
+    define: { 'process.env.NODE_ENV': '"production"' },
+    plugins: [plugin],
+  });
+
+  if (!result.success) throw new AggregateError(result.logs, "bundling React Native's examples failed");
+};
+
 /** The package: its modules as they are (an application's bundler keeps what it uses), the engine's bindings, the
  * workers bundled (loaded by URL, they must stand alone) and the engine next to them */
 const buildPackage = async (): Promise<void> => {
@@ -159,7 +191,7 @@ const bundles: Promise<void>[] = [
     ['examples/*/main.ts', 'examples/react/*/main.tsx'].flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(root)]),
     'examples/dist',
     { split: true },
-  ),
+  ).then(buildNativeExamples),
 ];
 if (process.argv.includes('--bench')) {
   const pages = ['runner', 'itowns', 'isard', 'tiles-renderer'].map((page) => `apps/bench/src/${page}.ts`);

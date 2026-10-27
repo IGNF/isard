@@ -1,0 +1,36 @@
+{
+  "name": "isard-react-native",
+  "version": "0.1.0",
+  "description": "isard maps in React Native apps: the map in a WebView, driven from the app's components",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.ts",
+  "react-native": "./src/index.ts",
+  "browser": "./src/index.web.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "build": "bun scripts/build-page.ts",
+    "check": "bun scripts/build-page.ts --check"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-native": "0.88.0",
+    "react-native-webview": ""
+  },
+  "peerDependenciesMeta": {
+    "react-native-webview": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "isard": "workspace:*",
+    "react": "^19.3.1",
+    "react-native": "0.88.0",
+    "react-native-web": "^0.21.4",
+    "react-native-webview": "^14.0.1"
+  }
+}
