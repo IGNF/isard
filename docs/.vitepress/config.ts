@@ -141,9 +141,9 @@ export default defineConfig({
           { text: 'Reference', link: '/reference/' },
         ],
       },
-      { text: 'Changelog', link: '/changelog' },
       {
         text: `v${version}`,
+        activeMatch: '/changelog',
         items: [
           { text: 'Changelog', link: '/changelog' },
           { text: 'npm', link: `https://www.npmjs.com/package/isard/v/${version}` },
