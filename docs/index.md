@@ -64,4 +64,14 @@ map.on('hover', ({ lonLat }) => lonLat && network.setValues(travelTimes(lonLat))
 The map fills its container, follows its size, handles mouse and touch, loads the basemap. The values computed in a
 `hover` listener are drawn by the very frame of the move. The globe at the top: click anywhere to fly there, or take the arrows to the Moon and Mars.
 
+## What's next
+
+| Priority | What |
+|---|---|
+| <Badge type="danger" text="P1 next" /> | 3D Tiles colored by their attributes; lines in space (then areas and heights in the measure) |
+| <Badge type="warning" text="P2 then" /> | Rasters draped on the buildings; rasters draped within an area; a clipping volume; a performance report |
+| <Badge type="tip" text="P3 later" /> | Objects moving along paths; video in the scene |
+
+The whole list, and what each item is: [Roadmap](/guide/roadmap#priorities).
+
 </div>

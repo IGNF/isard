@@ -132,6 +132,7 @@ export default defineConfig({
       { text: 'React', link: '/react/', activeMatch: '/react/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
       { text: 'Architecture', link: '/architecture' },
+      { text: 'Roadmap', link: '/guide/roadmap' },
       {
         text: 'API',
         activeMatch: '/(api|reference/)',
