@@ -11,3 +11,11 @@ export function element(id: string, type: abstract new () => HTMLElement = HTMLE
 
   return found;
 }
+
+// On a phone the panel's title folds and unfolds it (page.css), the map left free under the fingers; the panels the
+// React examples render too, found when tapped
+document.addEventListener('click', (event) => {
+  const title = event.target instanceof Element ? event.target.closest('.panel > h1') : null;
+
+  title?.parentElement?.classList.toggle('folded');
+});

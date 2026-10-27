@@ -1,7 +1,7 @@
 /** The map without WebGL: a recording engine, a minimal DOM and frames run by hand */
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Feature } from '../src/layers/features.ts';
-import type { GeoMapOptions } from '../src/types.ts';
+import type { GeoMapOptions, Point } from '../src/types.ts';
 import type { PickResult } from '../src/wasm/isard.js';
 import {
   domGlobals,
@@ -570,6 +570,67 @@ describe('options', () => {
     expect(engine.last('setZoomRange')).toEqual([4, 18]);
     map.setMaxZoom(10);
     expect(engine.last('setZoomRange')).toEqual([4, 10]);
+  });
+});
+
+describe('touch', () => {
+  /** Two fingers put down at `a` and `b`, then moved by their steps in turn, as a touch screen sends them */
+  const twoFingers = (map: Map, a: Point, b: Point, steps: [Point, Point][]) => {
+    const canvas = canvasOf(map);
+    const at = [a, b];
+    const send = (type: string, id: number) => {
+      const [clientX, clientY] = at[id] ?? [0, 0];
+
+      canvas.dispatch(type, { pointerId: id, pointerType: 'touch', button: 0, clientX, clientY, timeStamp: 0 });
+    };
+
+    send('pointerdown', 0);
+    send('pointerdown', 1);
+    steps.forEach((step) => {
+      step.forEach(([dx, dy], id) => {
+        const [x, y] = at[id] ?? [0, 0];
+
+        at[id] = [x + dx, y + dy];
+        send('pointermove', id);
+      });
+    });
+    send('pointerup', 1);
+    send('pointerup', 0);
+  };
+  const pitched = (engine: FakeEngine) => engine.args('rotate').reduce((sum, [, pitch]) => sum + Number(pitch ?? 0), 0);
+
+  test('two fingers side by side moving up together tilt the map, as MapLibre takes them', async () => {
+    const { map, engine } = await create();
+
+    twoFingers(
+      map,
+      [300, 400],
+      [500, 400],
+      Array.from({ length: 10 }, (): [Point, Point] => [
+        [0, -8],
+        [1, -8],
+      ]),
+    );
+    // 80 pixels up, at half a degree per pixel of the fingers' midpoint: about 40°, the first pixels telling the gesture
+    expect(pitched(engine)).toBeGreaterThan(30);
+    expect(engine.args('zoomAt').length).toBe(0);
+    expect(engine.args('pan').length).toBe(0);
+  });
+
+  test('two fingers spreading apart zoom, without a tilt', async () => {
+    const { map, engine } = await create();
+
+    twoFingers(
+      map,
+      [300, 400],
+      [500, 400],
+      Array.from({ length: 10 }, (): [Point, Point] => [
+        [-8, 0],
+        [8, 0],
+      ]),
+    );
+    expect(engine.args('zoomAt').length).toBeGreaterThan(0);
+    expect(pitched(engine)).toBe(0);
   });
 });
 

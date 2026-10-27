@@ -15,6 +15,10 @@ const WHEEL_RATE = 1 / 300;
 const WHEEL_EASE = 0.3;
 /** Degrees per pixel when rotating or tilting with the mouse */
 const ROTATE_RATE = 0.4;
+/** Degrees of tilt per CSS pixel two fingers move up or down together (MapLibre's rate) */
+const TOUCH_PITCH_RATE = 0.5;
+/** CSS pixels a finger moves before a two-finger gesture is told: a tilt or a pinch */
+const GESTURE_THRESHOLD = 6;
 /** A press that moves less than this (CSS pixels) is a click */
 const CLICK_TOLERANCE = 4;
 /** Pan speed kept on release, decaying with this time constant (ms) */
@@ -91,12 +95,36 @@ interface Pointer {
   start: Point;
   button: number;
   rotate: boolean;
+  /** How far it moved since the two-finger gesture began (CSS pixels) */
+  moved: Point;
 }
+
+/**
+ * What two fingers do, once both moved (or one far, alone): a tilt if they lie side by side and both move up or down
+ * together (as MapLibre and Google Earth take it), else a pinch (zoom, turn, pan); undefined before. A touch screen
+ * sends the fingers' moves one after the other: the first one alone tells nothing yet
+ */
+const twoFingerGesture = (a: Pointer, b: Pointer): 'tilt' | 'pinch' | undefined => {
+  const [ma, mb] = [Math.hypot(...a.moved), Math.hypot(...b.moved)];
+  const [most, least] = [Math.max(ma, mb), Math.min(ma, mb)];
+
+  if (most < GESTURE_THRESHOLD) return undefined;
+  if (least < GESTURE_THRESHOLD / 2 && most < 2 * GESTURE_THRESHOLD) return undefined;
+
+  const sideBySide = Math.abs(a.point[1] - b.point[1]) < Math.abs(a.point[0] - b.point[0]);
+  const vertical = (q: Pointer) => Math.abs(q.moved[1]) > 2 * Math.abs(q.moved[0]);
+  const together = Math.sign(a.moved[1]) === Math.sign(b.moved[1]);
+  const both = Math.min(Math.abs(a.moved[1]), Math.abs(b.moved[1])) >= GESTURE_THRESHOLD / 2;
+
+  return sideBySide && vertical(a) && vertical(b) && together && both ? 'tilt' : 'pinch';
+};
 
 export class Interaction {
   private readonly pointers = new Map<number, Pointer>();
   private readonly cleanup: (() => void)[] = [];
   private wheel: { pending: number; at: Point } = { pending: 0, at: [0, 0] };
+  /** What the two fingers on the map do, once told (`twoFingerGesture`) */
+  private gesture: 'tilt' | 'pinch' | undefined;
   /** Recent pan moves, for the release speed: [time, dx, dy] */
   private trail: [number, number, number][] = [];
   private moved = false;
@@ -187,7 +215,12 @@ export class Interaction {
     const point = this.local(e);
     const rotate = e.button === 2 || e.ctrlKey || e.shiftKey;
 
-    this.pointers.set(e.pointerId, { point, start: point, button: e.button, rotate });
+    this.pointers.set(e.pointerId, { point, start: point, button: e.button, rotate, moved: [0, 0] });
+    // A new gesture: told again from here
+    this.gesture = undefined;
+    this.pointers.forEach((q) => {
+      q.moved = [0, 0];
+    });
     // A turn goes around what the pointer grabbed (a roof, a mesh, the relief); a pinch around the center
     if (rotate && this.rotateAroundPointer && this.pointers.size === 1 && !this.map.firstPerson) {
       this.map.engine.setPivot(...point);
@@ -230,7 +263,12 @@ export class Interaction {
     const engine = this.map.engine;
     const other = [...this.pointers.values()].find((q) => q !== p);
 
-    if (this.pointers.size === 2 && other) {
+    p.moved = [p.moved[0] + dx, p.moved[1] + dy];
+    if (this.pointers.size === 2 && other) this.gesture ??= twoFingerGesture(p, other);
+    if (this.pointers.size === 2 && this.gesture === 'tilt') {
+      // Both fingers up or down: the midpoint moves by half of this one's move
+      engine.rotate(0, (-dy / 2) * TOUCH_PITCH_RATE);
+    } else if (this.pointers.size === 2 && other && this.gesture === 'pinch') {
       // Pinch: zoom by the change of spread, turn by the change of angle, pan by the midpoint
       const before = Math.hypot(p.point[0] - other.point[0], p.point[1] - other.point[1]);
       const after = Math.hypot(point[0] - other.point[0], point[1] - other.point[1]);
@@ -240,6 +278,8 @@ export class Interaction {
       engine.pan(...mid(p.point), ...mid(point));
       if (before > 0 && after > 0) engine.zoomAt(Math.log2(after / before), ...mid(point));
       engine.rotate((-(angle(point) - angle(p.point)) * 180) / Math.PI, 0);
+    } else if (this.pointers.size === 2) {
+      // Two fingers whose gesture is not told yet: a few pixels left out
     } else if (p.rotate) {
       engine.rotate(-dx * ROTATE_RATE, -dy * ROTATE_RATE);
     } else {
@@ -255,6 +295,7 @@ export class Interaction {
 
     if (!p) return;
     this.pointers.delete(e.pointerId);
+    this.gesture = undefined;
     if (p.rotate) this.map.engine.clearPivot();
     // The next frame sends 'moveend' if the camera stays
     this.map.requestRender();

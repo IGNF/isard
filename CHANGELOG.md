@@ -21,6 +21,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   center; `map.setRotateAroundPointer(false)` turns around the center again.
 - The Measure example: lengths in space between points clicked on the roofs and the ground (`map.pickSurface`), each
   segment's rise, the line drawn over the map; an application's tool built on the map's API.
+- Touch: two fingers side by side moving up or down together tilt the map (as MapLibre and Google Earth take them);
+  any other move of two fingers is still a pinch (zoom, turn, pan). The examples on a phone: their panel along the
+  bottom, scrolled within a part of the screen, folded by its title.
 
 ### Fixed
 
