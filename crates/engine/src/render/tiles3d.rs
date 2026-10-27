@@ -75,6 +75,9 @@ struct TileRequest {
 const ROOT: usize = usize::MAX;
 /// Requests of a frame fetched with a high priority (the first ones: the largest errors in view)
 const URGENT_REQUESTS: usize = 4;
+/// Tiles whose features' colors are asked for and uploaded in a frame (`color_features`): a city's colors changed at
+/// once spread over a few frames
+const COLORS_PER_FRAME: usize = 24;
 
 /// (tile, request number, arrival)
 type Inbox = Rc<RefCell<Vec<(usize, u32, Arrival)>>>;
@@ -154,6 +157,11 @@ pub struct Tiles3dLayer {
     pub opacity: f32,
     /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
     pub color: Option<[f32; 3]>,
+    /// The page's colors of a tile's features (`setTiles3dFeatureColors`): `(properties, count) → Uint8Array`, RGBA
+    /// for each feature (alpha 0: the layer's color); none: the layer's color for all
+    pub feature_colors: Option<js_sys::Function>,
+    /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
+    pub colors_version: u32,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the RAF20 geoid onto the relief
     pub geoid: bool,
     /// Size of the points (CSS pixels)
@@ -222,6 +230,8 @@ impl Tiles3dLayer {
             max_error,
             opacity: 1.0,
             color: None,
+            feature_colors: None,
+            colors_version: 0,
             geoid: false,
             point_size: 2.0,
             points: None,
@@ -265,17 +275,69 @@ impl Tiles3dLayer {
         self.states.touch(&selection.draw, frame);
         self.states.touch(&selection.backfill, frame);
         self.evict(gl, frame);
+
+        let colors_left = self.color_features(gl, &selection.draw) || self.color_features(gl, &selection.backfill);
+
         self.draw_meshes(gl, view, &selection.draw, &selection.backfill);
         self.draw_points(gl, view, pixel_ratio, &selection.draw, &selection.backfill);
 
         let (in_flight, prefetching) = self.update_stats(&selection);
 
         self.selection = selection;
-        if !self.queue.is_empty() {
+        if !self.queue.is_empty() || colors_left {
             (self.redraw)();
         }
 
         in_flight > prefetching || !self.queue.is_empty()
+    }
+
+    /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
+    /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. At most
+    /// `COLORS_PER_FRAME` tiles a frame (a city's colors changed at once): whether some are left for the next frames
+    fn color_features(&mut self, gl: &glow::Context, tiles: &[usize]) -> bool {
+        let Some(colors) = &self.feature_colors else {
+            return false;
+        };
+        let mut done = 0;
+
+        for &tile in tiles {
+            let Some(State::Ready(mesh)) = self.states.get_mut(tile) else {
+                continue;
+            };
+
+            if mesh.colors_version == self.colors_version {
+                continue;
+            }
+            if done == COLORS_PER_FRAME {
+                return true;
+            }
+            done += 1;
+            mesh.colors_version = self.colors_version;
+
+            let count = mesh.feature_count as usize;
+            let properties = mesh.properties.clone().unwrap_or(JsValue::UNDEFINED);
+            // A function that throws or answers something else leaves the tile in the layer's color
+            let Some(rgba) = colors
+                .call2(&JsValue::NULL, &properties, &JsValue::from(mesh.feature_count))
+                .ok()
+                .and_then(|answer| answer.dyn_into::<js_sys::Uint8Array>().ok())
+                .map(|bytes| bytes.to_vec())
+                .filter(|rgba| count > 0 && rgba.len() >= count * 4)
+            else {
+                continue;
+            };
+            let table = match mesh.colors {
+                Some(table) => table,
+                None => match gl::table_texture(gl, glow::RGBA8, count) {
+                    Ok(table) => *mesh.colors.insert(table),
+                    Err(_) => continue,
+                },
+            };
+
+            gl::upload_into(gl, table, glow::RGBA8, &rgba, count);
+        }
+
+        false
     }
 
     /// Selects the tiles of `view` from `root` (`tileset::select_into`, into the selection of the last frame, taken

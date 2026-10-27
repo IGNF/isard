@@ -6,7 +6,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [3D Tiles colored by their attributes](#first-what-digital-twin-applications-need) | engine |
 | <Badge type="danger" text="P1" /> | next | [Lines in space](#first-what-digital-twin-applications-need), then areas and heights in the measure | engine, then the Measure example |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped on the buildings](#first-what-digital-twin-applications-need) (the roofs) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
@@ -30,14 +29,12 @@ application's, shown by an example; the engine adds what an application cannot d
 [Measure](../examples/measure) example uses for lengths in space between roofs and the ground. Trees and models are
 placed from points, scaled and turned by their attributes (`addTrees`, `addModels`); a model's instances move without
 loading it again (`setInstances`); an element of the page stands in 3D (`Panel`: a video, over the scene); the layers
-count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines.
+count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines. 3D Tiles are colored by
+their features' properties (`featureColor`: a thematic map of the buildings, read by the feature's number on the GPU).
 
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="danger" text="P1" /> **3D Tiles colored by their attributes**: each feature its color from its properties (a function, or values and a
-  ramp as the extrusions take them), on the GPU, the same on every GPU (no flickering), as a thematic map of the
-  buildings; picking already gives the properties.
 - <Badge type="danger" text="P1" /> **Lines in space**: polylines with their altitudes, drawn in the scene's depth (hidden by the buildings in front of
   them), so a measure, a flight path or a cable is drawn where it is; then the measure of areas and heights in the
   [Measure](../examples/measure) example.

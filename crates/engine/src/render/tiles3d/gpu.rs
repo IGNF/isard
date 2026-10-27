@@ -41,6 +41,11 @@ pub struct GpuMesh {
     pub properties: Option<JsValue>,
     /// Features of the tile: those of its properties, at least one past the highest feature of its vertices
     pub feature_count: u32,
+    /// Its features' colors (`Tiles3dLayer::feature_colors`): a table of `feature_count` RGBA8 texels, made with the
+    /// first ones
+    pub colors: Option<glow::Texture>,
+    /// The version of the layer's colors the table holds (`Tiles3dLayer::colors_version`), 0 for none
+    pub colors_version: u32,
     /// Its textures, each once however many primitives share it
     textures: Vec<glow::Texture>,
     bytes: usize,
@@ -155,6 +160,8 @@ pub fn upload(
         points: Vec::new(),
         properties: None,
         feature_count: 0,
+        colors: None,
+        colors_version: 0,
         textures: Vec::new(),
         bytes: 0,
         used: frame,
@@ -293,6 +300,8 @@ pub fn upload_decoded(
         points: Vec::new(),
         properties: None,
         feature_count: 0,
+        colors: None,
+        colors_version: 0,
         textures: Vec::new(),
         bytes: 0,
         used: frame,
@@ -631,7 +640,7 @@ pub fn delete_mesh(gl: &glow::Context, mesh: &GpuMesh) {
         p.delete(gl);
     }
 
-    for &t in &mesh.textures {
+    for &t in mesh.textures.iter().chain(&mesh.colors) {
         // SAFETY: textures owned by the mesh, not used afterwards
         unsafe { gl.delete_texture(t) };
     }

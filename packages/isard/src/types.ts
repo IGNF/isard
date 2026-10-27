@@ -381,7 +381,14 @@ export interface Tiles3dStyle {
   /** A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
    * textures are light grey without it); none by default */
   color?: string;
+  /** Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a
+   * CSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and
+   * again for every tile when it changes (in React, keep the same function from one render to the next) */
+  featureColor?: FeatureColor | undefined;
 }
+
+/** A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`) */
+export type FeatureColor = (properties: Record<string, unknown>, feature: number) => string | undefined;
 
 export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   /** URL of a `tileset.json` (3D Tiles 1.0 b3dm and pnts, 1.1 glb meshes and points, external tilesets) */

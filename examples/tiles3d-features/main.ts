@@ -1,10 +1,12 @@
 /**
  * 3D Tiles features: a city of blocks from the 3D Tiles samples (Cesium's, b3dm with batch tables) picked one by
  * one, each with its properties (`pickFeature` on a 3D Tiles layer: the batch table of 3D Tiles 1.0, the property
- * table of `EXT_structural_metadata` in 1.1); the layer tinted by a color (`setStyle({ color })`).
+ * table of `EXT_structural_metadata` in 1.1); the layer tinted by a color (`setStyle({ color })`), or each building
+ * colored by its height (`setStyle({ featureColor })`: a thematic map, the color of each feature from its properties).
  */
 import { GeoMap, Popup } from 'isard';
 import { element } from '../shared/page.ts';
+import { heightColor, heightLegend } from '../shared/tiles3d.ts';
 
 const map = await GeoMap.create(element('map'), {
   center: [-75.6123, 40.0425],
@@ -21,6 +23,24 @@ const city = map.addTiles3d({
   color: color.value,
 });
 color.addEventListener('input', () => city.setStyle({ color: color.value }));
+
+const byHeight = element('by-height', HTMLInputElement);
+const legend = element('legend');
+
+byHeight.addEventListener('change', () => {
+  city.setStyle({ featureColor: byHeight.checked ? heightColor : undefined });
+  legend.replaceChildren(
+    ...(byHeight.checked ? heightLegend() : []).map(([label, swatch]) => {
+      const item = document.createElement('span');
+      const mark = document.createElement('i');
+
+      mark.style.background = swatch;
+      item.append(mark, label);
+
+      return item;
+    }),
+  );
+});
 
 const popup = new Popup({ maxWidth: '260px' });
 map.on('click', ({ point, lonLat }) => {

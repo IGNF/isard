@@ -2,15 +2,19 @@
 
 use crate::render::gl;
 
-/// The meshes: positions around the tile's anchor, in f32, the matrix worked out in f64
+/// The meshes: positions around the tile's anchor, in f32, the matrix worked out in f64; each vertex's feature, the
+/// same over a face (`flat`: never a blend of two features' numbers)
 pub(super) const VERTEX: &str = r"uniform mat4 u_matrix;
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec2 a_uv;
+layout(location = 7) in float a_feature;
 out vec2 v_uv;
 out vec3 v_position;
+flat out float v_feature;
 void main() {
   v_uv = a_uv;
   v_position = a_position;
+  v_feature = a_feature;
   gl_Position = u_matrix * vec4(a_position, 1.0);
 }";
 
@@ -90,20 +94,33 @@ float window_at(vec3 n, out vec2 id, out float wall, out float near, vec2 fade) 
 }
 ";
 
-/// Textured or tinted; the untextured faces lit as the blocks are, their walls' windows by day when the layer has
-/// facades
+/// Textured or tinted, by the layer or by its feature; the untextured faces lit as the blocks are, their walls' windows
+/// by day when the layer has facades
 pub(super) const FRAGMENT: &str = r"uniform sampler2D u_texture;
 uniform float u_textured;
 uniform float u_opacity;
 // The layer's color (alpha 1 when it has one): it tints the textures and is the color of the untextured meshes
 uniform vec4 u_color;
+// The tile's features' colors (`Tiles3dLayer::feature_colors`), RGBA8 by feature, read when `u_by_feature`: a feature
+// with a color (alpha above 0) takes it in place of the layer's, exactly its own (an integer read, not a filtered one)
+uniform highp sampler2D u_feature_colors;
+uniform bool u_by_feature;
 // The walls' windows drawn (`Tiles3dLayer::facades`)
 uniform bool u_facades;
 in vec2 v_uv;
+flat in float v_feature;
 out vec4 color;
 void main() {
+  vec3 tint = u_color.a > 0.5 ? u_color.rgb : vec3(1.0);
   vec4 plain = u_color.a > 0.5 ? vec4(u_color.rgb, 1.0) : vec4(0.8, 0.8, 0.8, 1.0);
-  vec4 c = u_textured > 0.5 ? texture(u_texture, v_uv) * vec4(u_color.a > 0.5 ? u_color.rgb : vec3(1.0), 1.0) : plain;
+  if (u_by_feature) {
+    vec4 own = texelFetch(u_feature_colors, table_texel(uint(max(v_feature, 0.0) + 0.5)), 0);
+    if (own.a > 0.0) {
+      tint = own.rgb;
+      plain = vec4(own.rgb, 1.0);
+    }
+  }
+  vec4 c = u_textured > 0.5 ? texture(u_texture, v_uv) * vec4(tint, 1.0) : plain;
   // Untextured (buildings without their photos): each face lit as the blocks are; a textured mesh has its light in its
   // photos
   if (u_textured < 0.5) {
@@ -153,6 +170,8 @@ gl::uniform_struct! {
         textured: "u_textured",
         opacity: "u_opacity",
         color: "u_color",
+        feature_colors: "u_feature_colors",
+        by_feature: "u_by_feature",
         facades: "u_facades",
         east: "u_east",
         north: "u_north",

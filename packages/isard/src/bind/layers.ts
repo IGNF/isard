@@ -20,7 +20,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   extrusions: 'all',
   raster: new Set(['opacity', 'saturation']),
   network: new Set(['width', 'max', 'contour', 'opacity', 'halo', 'haloOpacity', 'ramp', 'unreachedColor', 'fade']),
-  tiles3d: new Set(['maxScreenSpaceError', 'opacity', 'pointSize', 'color']),
+  tiles3d: new Set(['maxScreenSpaceError', 'opacity', 'pointSize', 'color', 'featureColor']),
   pointcloud: new Set([
     'colorBy',
     'pointSize',

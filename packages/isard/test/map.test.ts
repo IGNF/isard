@@ -1230,6 +1230,33 @@ describe('context loss', () => {
     expect(line.id).toBeGreaterThan(0);
   });
 
+  test('a layer added on a context lost before its event: kept, made on the next engine, nothing thrown', async () => {
+    const { map, engine } = await create();
+
+    canvasOf(map).gl.lost = true;
+    engine.failing.add('addCircles');
+
+    const circles = map.addCircles({
+      data: { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: {} },
+    });
+
+    expect(circles.id).toBe(-1);
+    canvasOf(map).dispatch('webglcontextlost');
+    canvasOf(map).gl.lost = false;
+    canvasOf(map).dispatch('webglcontextrestored');
+    expect((map.engine as unknown as FakeEngine).args('addCircles').length).toBe(1);
+    expect(circles.id).toBeGreaterThan(0);
+  });
+
+  test("a layer that fails on a context still there: the error is the caller's", async () => {
+    const { map, engine } = await create();
+
+    engine.failing.add('addCircles');
+    expect(() =>
+      map.addCircles({ data: { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: {} } }),
+    ).toThrow('addCircles failed');
+  });
+
   test('the engine freed as soon as the context is lost: updates meanwhile reach no engine, the next one has them', async () => {
     const { map, engine } = await create();
     const point = (lon: number): Feature => ({
