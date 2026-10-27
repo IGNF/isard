@@ -12,9 +12,13 @@
     <svg id="overlay"><title>Measured line</title></svg>
     <div class="panel">
       <h1>Measure</h1>
-      <p>Click points on the roofs, the walls or the ground: each segment gives its length in space, and how much it
-        climbs. Click the foot of the Tour Montparnasse, then its top, for its height. A right drag turns around the
-        point grabbed, a roof as the ground.</p>
+      <p class="modes">
+        <button id="distance" type="button" class="on">Distance</button>
+        <button id="area" type="button">Area</button>
+        <button id="height" type="button">Height</button>
+      </p>
+      <p id="help">Click points on the roofs, the walls or the ground: each segment gives its length in space, and how
+        much it climbs. A right drag turns around the point grabbed, a roof as the ground.</p>
       <p><output id="figures">No point yet</output></p>
       <p class="buttons"><button id="undo" type="button">Undo</button> <button id="clear" type="button">Clear</button></p>
     </div>

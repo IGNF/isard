@@ -3,6 +3,14 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Added
+
+- Areas and heights in the Measure example (TypeScript and React): its points make a line (each segment's length in
+  space and rise), a polygon (its area on the ground and in space, a sloping roof's own surface, its perimeter) or each
+  one a height (its line down to the ground), drawn in space and labelled.
+
 ## [1.11.0] - 2026-10-27
 
 ### Added
