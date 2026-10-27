@@ -44,13 +44,18 @@ void main() {
 /// windows. An untextured mesh tells nothing of its buildings (no foot, no top): its walls are its faces near vertical,
 /// their bays counted along the wall in the tile anchor's frame, their floors up from the ellipsoid
 pub(super) const FACE: &str = r"
-// The tile anchor's east, north and up (ECEF axes, unit)
-uniform vec3 u_east;
-uniform vec3 u_north;
-uniform vec3 u_up;
-// The anchor's height over the ellipsoid (metres) and a number of the tile's own (the windows' hash)
-uniform vec2 u_place;
+// The tile anchor's frame, set in one call a tile: its up (ECEF axes, unit) and its height over the ellipsoid (metres);
+// a number of the tile's own (the windows' hash)
+uniform vec4 u_frame[2];
 in vec3 v_position;
+
+// The anchor's east, north and up (ECEF axes): east and north follow from up, east level (`geodesy::enu`)
+mat3 anchor_axes() {
+  vec3 up = u_frame[0].xyz;
+  vec3 level = vec3(-up.y, up.x, 0.0);
+  vec3 east = length(level) > 1e-6 ? normalize(level) : vec3(1.0, 0.0, 0.0);
+  return mat3(east, cross(up, east), up);
+}
 
 float hash(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -61,7 +66,7 @@ float hash(vec3 p) {
 // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces)
 vec3 face_normal() {
   vec3 n = normalize(cross(dFdx(v_position), dFdy(v_position)));
-  return vec3(dot(n, u_east), dot(n, u_north), dot(n, u_up));
+  return n * anchor_axes();
 }
 
 // A face near vertical: a wall
@@ -81,11 +86,11 @@ float face_shade(vec3 n) {
 // wall, floors of 3.2 m; its bay and floor (`id`), its wall (`wall`: its plane, for the hash) and how near (`near`: 0
 // as the windows shrink to `fade.y` of a bay a pixel, from `fade.x`, where they would shimmer)
 float window_at(vec3 n, out vec2 id, out float wall, out float near, vec2 fade) {
-  vec3 p = vec3(dot(v_position, u_east), dot(v_position, u_north), dot(v_position, u_up));
+  vec3 p = v_position * anchor_axes();
   vec2 h = n.xy / max(length(n.xy), 1e-6);
-  vec2 cell = vec2(dot(p.xy, vec2(-h.y, h.x)) / 3.0, (p.z + u_place.x) / 3.2);
+  vec2 cell = vec2(dot(p.xy, vec2(-h.y, h.x)) / 3.0, (p.z + u_frame[0].w) / 3.2);
   id = floor(cell);
-  wall = floor(dot(p.xy, h) + 0.5) + u_place.y;
+  wall = floor(dot(p.xy, h) + 0.5) + u_frame[1].x;
   vec2 f = fract(cell);
   float edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
   near = 1.0 - smoothstep(fade.x, fade.y, edge);
@@ -162,6 +167,19 @@ void main() {
   color = vec4((tint * a + warm * glow) * 0.85, 0.0);
 }";
 
+/// The depth passes (the sun's map, the camera's depth for the shadows): the meshes' depth alone, no light, no window
+pub(super) const DEPTH_FRAGMENT: &str = r"out vec4 color;
+void main() {
+  color = vec4(1.0);
+}";
+
+gl::uniform_struct! {
+    /// Uniforms of the depth program: the matrix alone
+    pub(super) struct DepthUniforms {
+        matrix: "u_matrix",
+    }
+}
+
 gl::uniform_struct! {
     /// Uniforms of the meshes' program
     pub(super) struct MeshUniforms {
@@ -173,10 +191,7 @@ gl::uniform_struct! {
         feature_colors: "u_feature_colors",
         by_feature: "u_by_feature",
         facades: "u_facades",
-        east: "u_east",
-        north: "u_north",
-        up: "u_up",
-        place: "u_place",
+        frame: "u_frame",
     }
 }
 
@@ -185,10 +200,7 @@ gl::uniform_struct! {
     pub(super) struct LightUniforms {
         matrix: "u_matrix",
         night: "u_night",
-        east: "u_east",
-        north: "u_north",
-        up: "u_up",
-        place: "u_place",
+        frame: "u_frame",
     }
 }
 

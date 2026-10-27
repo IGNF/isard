@@ -27,11 +27,14 @@ use crate::layer::{Frame, Layer, Loading as Profile};
 use crate::render::gl;
 use crate::render::points::PointProgram;
 use fetch::{close, get_array, js_get};
+use geo::body::geodesy;
 use geo::view::camera::View;
+use geo::view::tiles::frustum_planes;
 use glow::HasContext;
 use gpu::{GpuMesh, delete_mesh};
 use shaders::{
-    FACE, FRAGMENT, LIGHTS_FRAGMENT, LightUniforms, MeshUniforms, PICK_FRAGMENT, PICK_VERTEX, PickUniforms, VERTEX,
+    DEPTH_FRAGMENT, DepthUniforms, FACE, FRAGMENT, LIGHTS_FRAGMENT, LightUniforms, MeshUniforms, PICK_FRAGMENT,
+    PICK_VERTEX, PickUniforms, VERTEX,
 };
 use state::{Loading, State, States};
 use std::cell::RefCell;
@@ -147,6 +150,9 @@ pub struct Tiles3dLayer {
     /// The lit windows at night and their uniforms
     lights_program: glow::Program,
     light_uniforms: LightUniforms,
+    /// The depth passes' program and its uniform (`shaders::DEPTH_FRAGMENT`)
+    depth_program: glow::Program,
+    depth_uniforms: DepthUniforms,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
     /// The tiles of the last picking pass: the first handle of each and its tile
@@ -195,11 +201,12 @@ impl Tiles3dLayer {
             (&[VERTEX][..], &[FACE, FRAGMENT][..]),
             (&[PICK_VERTEX], &[PICK_FRAGMENT]),
             (&[VERTEX], &[FACE, LIGHTS_FRAGMENT]),
+            (&[VERTEX], &[DEPTH_FRAGMENT]),
         ]
         .iter()
         .map(|(vertex, fragment)| gl::program(gl, &gl::vertex_shader(vertex), &gl::fragment_shader(fragment)))
         .collect::<Vec<_>>();
-        let [Ok(program), Ok(pick_program), Ok(lights_program)] = made[..] else {
+        let [Ok(program), Ok(pick_program), Ok(lights_program), Ok(depth_program)] = made[..] else {
             let error = made.iter().find_map(|m| m.as_ref().err().cloned()).unwrap_or_default();
 
             // SAFETY: the programs just made, not used
@@ -210,6 +217,7 @@ impl Tiles3dLayer {
         let uniforms = MeshUniforms::locate(gl, program);
         let pick_uniforms = PickUniforms::locate(gl, pick_program);
         let light_uniforms = LightUniforms::locate(gl, lights_program);
+        let depth_uniforms = DepthUniforms::locate(gl, depth_program);
         let layer = Self {
             url,
             tree: Tree::default(),
@@ -225,6 +233,8 @@ impl Tiles3dLayer {
             pick_uniforms,
             lights_program,
             light_uniforms,
+            depth_program,
+            depth_uniforms,
             facades: false,
             picked: RefCell::default(),
             max_error,
@@ -452,8 +462,20 @@ impl Layer for Tiles3dLayer {
 
     fn draw_depth(&self, frame: &Frame) {
         // As the frame draws them: the finest tiles, and their stand-ins where they are missing (the depth targets
-        // have a stencil to sort them out)
-        self.draw_meshes(frame.gl, frame.view, &self.selection.draw, &self.selection.backfill);
+        // have a stencil to sort them out); of those, the ones in this view (the sun's map covers the ground around
+        // the view's center only), their depth alone
+        let planes = frustum_planes(frame.view);
+        let seen = |i: &&usize| {
+            let node = &self.tree.nodes[**i];
+            let center = frame.view.ecef(node.center);
+            let radius = node.radius * frame.view.pixels_per_metre(geodesy::from_ecef(node.center).y);
+
+            !planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
+        };
+        let draw: Vec<usize> = self.selection.draw.iter().filter(seen).copied().collect();
+        let backfill: Vec<usize> = self.selection.backfill.iter().filter(seen).copied().collect();
+
+        self.draw_depth_meshes(frame.gl, frame.view, &draw, &backfill);
     }
 
     fn delete(&mut self, gl: &glow::Context) {
@@ -476,6 +498,7 @@ impl Layer for Tiles3dLayer {
             gl.delete_program(self.program);
             gl.delete_program(self.pick_program);
             gl.delete_program(self.lights_program);
+            gl.delete_program(self.depth_program);
         }
     }
 }

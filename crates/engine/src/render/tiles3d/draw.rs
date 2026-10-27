@@ -1,7 +1,7 @@
 //! The drawing half of a 3D Tiles layer: its meshes (the finest tiles, their stand-in parents sorted by the
 //! stencil), their points, their picking pass
 
-use super::shaders::{LightUniforms, MeshUniforms, PickUniforms};
+use super::shaders::{DepthUniforms, LightUniforms, MeshUniforms, PickUniforms};
 use super::state::State;
 use super::{Tiles3dLayer, gpu};
 use crate::layer::Frame;
@@ -11,24 +11,41 @@ use crate::render::points::{ColorBy, Draw, Look};
 use geo::view::camera::View;
 use glow::HasContext;
 
-/// The tile's frame to the program in use (`shaders::FACE`): its anchor's east, north and up, its height over the
-/// ellipsoid, and a number of the tile's own (`tile`: its index in the tree, the same from frame to frame)
-fn set_anchor(
-    gl: &glow::Context,
-    [east, north, up, place]: [&Option<glow::UniformLocation>; 4],
-    anchor: glam::DVec3,
-    tile: usize,
-) {
+/// The tile's frame to the program in use (`shaders::FACE`), in one call: its anchor's up and height over the
+/// ellipsoid, and a number of the tile's own (`tile`: its index in the tree, the same from frame to frame). A tile
+/// is drawn by a few calls (hundreds a frame over a city): each uniform set costs as much as a draw
+fn set_anchor(gl: &glow::Context, frame: Option<&glow::UniformLocation>, anchor: glam::DVec3, tile: usize) {
     let g = geo::body::geodesy::from_ecef(anchor);
-    let axes = geo::body::geodesy::enu(g.x, g.y);
+    let [_, _, up] = geo::body::geodesy::enu(g.x, g.y);
+    let values = [
+        up.x as f32,
+        up.y as f32,
+        up.z as f32,
+        g.z as f32,
+        (tile % 4096) as f32,
+        0.0,
+        0.0,
+        0.0,
+    ];
 
-    // SAFETY: uniforms of the program in use
-    unsafe {
-        for (u, v) in [east, north, up].into_iter().zip(axes) {
-            gl.uniform_3_f32(u.as_ref(), v.x as f32, v.y as f32, v.z as f32);
-        }
-        gl.uniform_2_f32(place.as_ref(), g.z as f32, (tile % 4096) as f32);
-    }
+    // SAFETY: a uniform of the program in use
+    unsafe { gl.uniform_4_f32_slice(frame, &values) };
+}
+
+/// The state the last tile set in `draw_meshes`: whether it read its features' colors, its last primitive's texture
+/// (`Unset` before the first)
+#[derive(Default)]
+struct Last {
+    by_feature: Option<bool>,
+    texture: Bound,
+}
+
+/// A texture bound by the last primitive drawn: none yet, or this one (a primitive's may be none)
+#[derive(Default, PartialEq)]
+enum Bound {
+    #[default]
+    Unset,
+    Texture(Option<glow::Texture>),
 }
 
 impl Tiles3dLayer {
@@ -45,10 +62,7 @@ impl Tiles3dLayer {
             feature_colors,
             by_feature,
             facades,
-            east,
-            north,
-            up,
-            place,
+            frame,
         } = &self.uniforms;
         let _depth = gl::DepthState::solid(gl);
 
@@ -71,6 +85,8 @@ impl Tiles3dLayer {
             gl.stencil_op(glow::KEEP, glow::KEEP, glow::REPLACE);
             gl.stencil_func(glow::ALWAYS, 255, 0xff);
 
+            // What the last tile set, not sent again while it stays the same
+            let mut last = Last::default();
             let levels = backfill
                 .iter()
                 .map(|&i| (i, Some((self.tree.nodes[i].depth + 1).min(254) as i32)));
@@ -87,23 +103,71 @@ impl Tiles3dLayer {
                 let m = view.view_proj * view.ecef_matrix(mesh.anchor);
 
                 gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-                set_anchor(gl, [east, north, up, place], mesh.anchor, i);
+                set_anchor(gl, frame.as_ref(), mesh.anchor, i);
 
                 // The tile's features' colors, once it has them (until then, the layer's color)
                 let colors = mesh
                     .colors
                     .filter(|_| self.feature_colors.is_some() && mesh.colors_version > 0);
 
-                gl.uniform_1_i32(by_feature.as_ref(), i32::from(colors.is_some()));
+                if last.by_feature != Some(colors.is_some()) {
+                    gl.uniform_1_i32(by_feature.as_ref(), i32::from(colors.is_some()));
+                    last.by_feature = Some(colors.is_some());
+                }
                 if colors.is_some() {
                     gl.active_texture(glow::TEXTURE1);
                     gl.bind_texture(glow::TEXTURE_2D, colors);
                     gl.active_texture(glow::TEXTURE0);
                 }
 
+                // A primitive's texture and flag sent only when they change (none at all over untextured meshes)
                 for p in &mesh.primitives {
-                    gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });
-                    gl.bind_texture(glow::TEXTURE_2D, p.texture);
+                    if last.texture != Bound::Texture(p.texture) {
+                        gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });
+                        gl.bind_texture(glow::TEXTURE_2D, p.texture);
+                        last.texture = Bound::Texture(p.texture);
+                    }
+                    gl.bind_vertex_array(Some(p.vao));
+                    gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
+                }
+            }
+            gl.bind_vertex_array(None);
+            gl.disable(glow::STENCIL_TEST);
+        }
+    }
+
+    /// The depth of the tiles as `draw_meshes` draws them (the stand-in parents sorted by the stencil the same way),
+    /// for the depth passes: no light, no texture, the matrix alone a tile
+    pub(super) fn draw_depth_meshes(&self, gl: &glow::Context, view: &View, tiles: &[usize], backfill: &[usize]) {
+        let DepthUniforms { matrix } = &self.depth_uniforms;
+        let _depth = gl::DepthState::solid(gl);
+
+        // SAFETY: draws with objects owned by this layer
+        unsafe {
+            gl.use_program(Some(self.depth_program));
+            gl.clear_stencil(0);
+            gl.clear(glow::STENCIL_BUFFER_BIT);
+            gl.enable(glow::STENCIL_TEST);
+            gl.stencil_op(glow::KEEP, glow::KEEP, glow::REPLACE);
+            gl.stencil_func(glow::ALWAYS, 255, 0xff);
+
+            let levels = backfill
+                .iter()
+                .map(|&i| (i, Some((self.tree.nodes[i].depth + 1).min(254) as i32)));
+
+            for (i, level) in tiles.iter().map(|&i| (i, None)).chain(levels) {
+                let Some(State::Ready(mesh)) = self.states.get(i) else {
+                    continue;
+                };
+
+                if let Some(level) = level {
+                    gl.stencil_func(glow::GEQUAL, level, 0xff);
+                }
+
+                let m = view.view_proj * view.ecef_matrix(mesh.anchor);
+
+                gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
+                for p in &mesh.primitives {
                     gl.bind_vertex_array(Some(p.vao));
                     gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
                 }
@@ -120,10 +184,7 @@ impl Tiles3dLayer {
         let LightUniforms {
             matrix,
             night: night_u,
-            east,
-            north,
-            up,
-            place,
+            frame: frame_u,
         } = &self.light_uniforms;
 
         gl::begin_lights(gl);
@@ -139,7 +200,7 @@ impl Tiles3dLayer {
                 let m = frame.view.view_proj * frame.view.ecef_matrix(mesh.anchor);
 
                 gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-                set_anchor(gl, [east, north, up, place], mesh.anchor, i);
+                set_anchor(gl, frame_u.as_ref(), mesh.anchor, i);
                 for p in mesh.primitives.iter().filter(|p| p.texture.is_none()) {
                     gl.bind_vertex_array(Some(p.vao));
                     gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
