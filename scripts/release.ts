@@ -111,11 +111,16 @@ if (process.argv.includes('--first')) {
   const kept = readFileSync(native.path, 'utf8');
 
   await prepareNative();
-  try {
-    await $`npx --yes npm@11 publish --access public`.cwd(native.dir);
-  } finally {
-    writeFileSync(native.path, kept);
-  }
+
+  // In the terminal: npm asks there for the one-time password, or waits while it is given in the browser
+  const { exitCode } = Bun.spawnSync(['npx', '--yes', 'npm@11', 'publish', '--access', 'public'], {
+    cwd: native.dir,
+    stdio: ['inherit', 'inherit', 'inherit'],
+  });
+
+  // Its manifest as the repository has it, published or not
+  writeFileSync(native.path, kept);
+  if (exitCode !== 0) fail(`npm publish failed (${exitCode})`);
   console.log(
     `${native.manifest.name}@${native.manifest.version} published: add the Release workflow as its trusted publisher`,
   );
