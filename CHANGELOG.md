@@ -3,7 +3,7 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
-## [Unreleased]
+## [1.11.0] - 2026-10-27
 
 ### Added
 
