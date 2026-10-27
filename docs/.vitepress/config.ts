@@ -84,21 +84,26 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
-    'Flows',
+    'Simulations',
     [
+      ['Rising water', 'flood'],
       ['Wind', 'wind'],
       ['Wind over France', 'wind-france'],
       ['Wind in the streets', 'wind-streets'],
     ],
   ],
   [
-    'Analysis and comparison',
+    'Measures and analyses',
     [
-      ['Rising water', 'flood'],
-      ['Elevation profile', 'profile'],
       ['Measure', 'measure'],
+      ['Elevation profile', 'profile'],
       ['Viewshed', 'viewshed'],
       ['Viewshed on a mesh', 'viewshed-mesh'],
+    ],
+  ],
+  [
+    'Comparing two states',
+    [
       ['Swipe', 'swipe'],
       ['Swipe on a mesh', 'swipe-mesh'],
     ],

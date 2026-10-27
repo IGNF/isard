@@ -71,25 +71,36 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | [A BIM building](bim/main.ts) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
 | [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 
-## Flows
-
-| Example | Shows |
-|---|---|
-| [Wind](wind/main.ts) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
-| [Wind over France](wind-france/main.ts) | Météo-France's AROME every 2.5 km (its GRIB2 file, CCSDS-packed), a clock through its hours |
-| [Wind in the streets](wind-streets/main.ts) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
-
-## Analysis and comparison
+## Simulations
 
 | Example | Shows |
 |---|---|
 | [Rising water](flood/main.ts) | the Seine rising through Paris over the IGN's terrain model, the floods of 2016 and 1910, the area under water |
-| [Elevation profile](profile/main.ts) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
+| [Wind](wind/main.ts) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
+| [Wind over France](wind-france/main.ts) | Météo-France's AROME every 2.5 km (its GRIB2 file, CCSDS-packed), a clock through its hours |
+| [Wind in the streets](wind-streets/main.ts) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
+
+## Measures and analyses
+
+| Example | Shows |
+|---|---|
 | [Measure](measure/main.ts) | lengths in space between points clicked on the roofs of Bâtiments 3D and the relief, around the Tour Montparnasse |
+| [Elevation profile](profile/main.ts) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
 | [Viewshed](viewshed/main.ts) | what can be seen from a point over the relief and the buildings (prototype) |
 | [Viewshed on a mesh](viewshed-mesh/main.ts) | the same over the textured mesh of Strasbourg (3D Tiles) |
+
+## Comparing two states
+
+| Example | Shows |
+|---|---|
 | [Swipe](swipe/main.ts) | the orthophotos of 1950-1965 against today's, either side of a line |
 | [Swipe on a mesh](swipe-mesh/main.ts) | the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line |
+
+## Mobile apps
+
+| Example | Shows |
+|---|---|
+| [Places (React Native)](react-native/places/main.tsx) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
 
 `bun run dev` at the root builds them and serves them on http://127.0.0.1:5180/examples/. They are also live in the
 documentation, next to their code.
