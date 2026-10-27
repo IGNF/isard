@@ -30,6 +30,35 @@ body {
   margin: 0 0 4px;
   font-size: 15px;
 }
+
+/* A phone: the panel along the bottom, scrolled within a part of the screen; its title folds it (shared/page.ts) */
+@media (max-width: 600px) {
+  .panel {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    max-width: none;
+    max-height: 42vh;
+    overflow-y: auto;
+  }
+  .panel h1 {
+    cursor: pointer;
+  }
+  .panel h1::after {
+    content: " ▾";
+    color: #7a8090;
+  }
+  .panel.folded h1 {
+    margin: 0;
+  }
+  .panel.folded h1::after {
+    content: " ▸";
+  }
+  .panel.folded > :not(h1) {
+    display: none;
+  }
+}
 .panel p {
   margin: 4px 0;
   color: #4a5263;
