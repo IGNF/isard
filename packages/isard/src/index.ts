@@ -171,6 +171,7 @@ export type {
   Placement,
   Point,
   Projection,
+  Quality,
   RasterGrid,
   RasterOptions,
   RasterStyle,

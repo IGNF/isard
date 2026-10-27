@@ -158,6 +158,26 @@ describe('options', () => {
     expect([canvasOf(map).width, canvasOf(map).height]).toEqual([1600, 1200]);
   });
 
+  test('quality: fewer pixels, no sun shadows at low, its event; back to high', async () => {
+    const { engine, map } = await create({ sun: { azimuth: 200, altitude: 40 } });
+    const seen: string[] = [];
+
+    map.on('quality', ({ quality }) => seen.push(quality));
+    expect(engine.last('setSun')?.[2]).toBeCloseTo(0.35);
+    map.setQuality('medium');
+    // At most 1.5 device pixels a CSS pixel
+    expect(engine.last('resize')).toEqual([800, 600, 1.5]);
+    map.setQuality('low');
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    // The sun's light stays, its shadows go
+    expect(engine.last('setSun')?.slice(0, 3)).toEqual([200, 40, 0]);
+    expect(map.getQuality()).toBe('low');
+    map.setQuality('high');
+    expect(engine.last('resize')).toEqual([800, 600, 2]);
+    expect(engine.last('setSun')?.[2]).toBeCloseTo(0.35);
+    expect(seen).toEqual(['medium', 'low', 'high']);
+  });
+
   test('given options are normalized', async () => {
     const { engine, map } = await create({
       minZoom: 3,

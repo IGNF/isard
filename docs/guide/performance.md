@@ -41,6 +41,28 @@ Isard is built for maps where everything changes at every mouse move. What makes
   requests aborted, transient errors retried, arrivals uploaded within a budget per frame, foveated loading and skipped
   levels during flights.
 
+## Quality
+
+A weaker device (an integrated GPU, a phone) may not keep up with a 3D city. `quality` says what the map draws less
+of (`GeoMapOptions.quality`, `map.setQuality`, `<IsardMap quality>`):
+
+| Level | Pixels | Sun's shadows | 3D Tiles far away |
+|---|---|---|---|
+| `'high'` (default) | the device's pixel ratio | yes | as their `maxScreenSpaceError` says |
+| `'medium'` | at most 1.5 a CSS pixel | yes | 1.5 times coarser |
+| `'low'` | one a CSS pixel | none (the sun's light and the night stay) | 2.5 times coarser |
+
+`'auto'` starts high and steps a level down each time the frames of a move stay slower than some 40 a second for a
+couple of seconds (a slow load does not count: the map was still), telling it by the `'quality'` event; it never steps
+up by itself (at the display's rate, a fast frame tells nothing of what a finer level would cost). A high-density
+screen draws four times the pixels of its CSS size; the sun's shadows draw the solid scene twice more (the sun's map,
+the camera's depth): those two are where a weak GPU gains the most.
+
+```ts
+const map = await GeoMap.create(element, { quality: 'auto' });
+map.on('quality', ({ quality }) => console.log('drawing less:', quality));
+```
+
 ## Measured
 
 geo-reach, an accessibility map of the French regions with their transit networks, on MapLibre and on Isard (a

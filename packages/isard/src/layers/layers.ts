@@ -47,6 +47,9 @@ export abstract class Layer {
   /** @internal Sends what refers to other layers, once every layer of a new engine has its id */
   relink(_engine: Engine): void {}
 
+  /** @internal The map's quality changed (`GeoMap.setQuality`): what it draws by it sent again */
+  qualityChanged(): void {}
+
   /** @internal Drawn by the engine with 3D Tiles only (3D Tiles, models): on the core engine, it waits for that one */
   get needsFullEngine(): boolean {
     return false;

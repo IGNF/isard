@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The map's quality, for weaker devices: `quality` (`GeoMapOptions`, `map.setQuality`, `<IsardMap quality>`) draws
+  fewer pixels (`'medium'`: at most 1.5 a CSS pixel; `'low'`: one, and no sun's shadows) and coarser 3D Tiles far away;
+  `'auto'` starts high and steps down while the frames of a move stay slow (the `'quality'` event, `getQuality`). The
+  Bâtiments 3D example takes `'auto'`.
+
 - The light way under 3D buildings on the relief, some three times as fast a frame: the ground as images
   (`tiles.raster`), the buildings and the streets alone as geometry (`isStreet`, now exported; `<Raster>` in React's
   `<VectorTiles>`). The Bâtiments 3D example takes it, its streets still glowing at night. `VectorRasterOptions` names

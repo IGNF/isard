@@ -98,7 +98,7 @@ export class Tiles3dLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    const id = engine.addTiles3d(this.url, this.style.maxScreenSpaceError, this.geoid);
+    const id = engine.addTiles3d(this.url, this.style.maxScreenSpaceError * this.map.quality.errorScale, this.geoid);
 
     this.applyStyle(engine, id);
     this.applyFeatureColor(engine, id);
@@ -107,10 +107,17 @@ export class Tiles3dLayer extends Layer {
     return id;
   }
 
+  /** @internal */
+  override qualityChanged(): void {
+    if (this.id >= 0) this.applyStyle(this.map.engine, this.id);
+  }
+
   private applyStyle(engine: Engine, id: number): void {
     const { maxScreenSpaceError, opacity, pointSize, color } = this.style;
+    // Coarser far away at a lower quality
+    const error = maxScreenSpaceError * this.map.quality.errorScale;
 
-    engine.setTiles3dStyle(id, maxScreenSpaceError, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
+    engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
   }
 
   private applyFeatureColor(engine: Engine, id: number): void {
