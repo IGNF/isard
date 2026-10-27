@@ -16,6 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   untextured meshes (the IGN's Bâtiments 3D) windows as the vector tiles' buildings have, glass by day and lit at night;
   their faces lit as those buildings' are (the walls by the side they face, the roofs by their slope).
 
+### Fixed
+
+- Fills and extrusions: ring offsets running backwards no longer read the same points again and again. A ring starting
+  before the end of its polygon's previous rings starts at that end, so a polygon never costs more than its points (the
+  fuzzer's input piled one ring as 98 identical holes, earcut taking over 150 ms where it now takes under 1 ms).
+
 ## [1.9.0] - 2026-10-26
 
 ### Changed

@@ -391,6 +391,42 @@ fn malformed_polygons_do_not_panic_or_hang() {
 }
 
 #[test]
+fn offsets_running_backwards_read_each_point_once() {
+    // One square, its ring claimed again and again as holes (as the fuzzer's slow input: thousands of points for
+    // earcut out of a hundred): read once, the square alone
+    let points = [
+        DVec2::new(0.5, 0.33),
+        DVec2::new(0.5001, 0.33),
+        DVec2::new(0.5001, 0.3301),
+        DVec2::new(0.5, 0.3301),
+    ];
+    let ring_start = [0, 4, 0, 4, 1, 4, 0, 4];
+    let polygon_start = [0, 7];
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &ring_start,
+        polygon_start: &polygon_start,
+    };
+    let rings: Vec<&[DVec2]> = polygons.rings(0..7).collect();
+
+    assert_eq!(rings.iter().map(|r| r.len()).sum::<usize>(), 4, "{rings:?}");
+    assert_eq!(triangulate_with(&polygons, SQUARE, false).indices.len(), 6);
+    assert_eq!(
+        extrude(&polygons, points[0]).indices.len(),
+        extrude(
+            &Polygons {
+                points: &points,
+                ring_start: &[0, 4],
+                polygon_start: &[0, 1],
+            },
+            points[0]
+        )
+        .indices
+        .len()
+    );
+}
+
+#[test]
 fn positions_keep_the_f64_precision() {
     let p = DVec2::new(0.512_345_678_901_234, 0.354_321_098_765_432);
     let v = Vertex::new(p, 0, 1.0);

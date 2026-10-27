@@ -2,7 +2,7 @@
 //! edge, then the blocks sorted by square of their centroids (`chunk_blocks`).
 
 use super::roofs::{self, RoofFace, RoofShape};
-use super::{Polygons, area, polygon_rings, ring};
+use super::{Polygons, area, polygon_rings};
 use crate::mesh::pieces::{Grid, sort_by_square};
 use glam::DVec2;
 
@@ -103,7 +103,7 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, 
     let f32s = |p: DVec2| [p.x as f32, p.y as f32];
 
     for (p, rings) in polygon_rings(polygons).enumerate() {
-        let rings: Vec<&[DVec2]> = rings.map(|r| ring(polygons, r)).filter(|r| r.len() >= 3).collect();
+        let rings: Vec<&[DVec2]> = polygons.rings(rings).filter(|r| r.len() >= 3).collect();
         let Some(outer) = rings.first() else {
             continue;
         };
