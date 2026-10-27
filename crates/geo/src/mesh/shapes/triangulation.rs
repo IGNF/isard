@@ -1,7 +1,7 @@
 //! The fill meshes: each polygon triangulated by earcut, its triangles clipped to the grid squares, the prism's bottom
 //! cap and walls added, then the triangles sorted by square (`chunk`).
 
-use super::{Polygons, SQUARE, area, polygon_rings, ring};
+use super::{Polygons, SQUARE, area, polygon_rings};
 use crate::mesh::pieces::{Grid, sort_by_square};
 use glam::DVec2;
 
@@ -252,9 +252,7 @@ pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
 
         let base = mesh.vertices.len() as u32;
 
-        for r in rings {
-            let points = ring(polygons, r);
-
+        for (r, points) in rings.clone().zip(polygons.rings(rings)) {
             if points.len() < 3 {
                 continue;
             }

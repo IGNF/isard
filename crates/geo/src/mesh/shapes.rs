@@ -81,9 +81,13 @@ impl OwnedPolygons {
 
 impl Polygons<'_> {
     /// The rings `first..last` (`polygon_rings`) as `triangulate` takes them: without their closing point, empty if
-    /// their bounds are off or a point is not a number
+    /// their bounds are off or a point is not a number. A ring starting before the end of the previous ones starts at
+    /// that end: offsets running backwards (the same ring read again and again) cost no more than the points there
+    /// are, never rings × points (earcut over a pile of identical holes is quadratic)
     pub fn rings(&self, rings: std::ops::Range<usize>) -> impl Iterator<Item = &[DVec2]> {
-        rings.map(|r| ring(self, r))
+        let mut end = 0;
+
+        rings.map(move |r| ring(self, r, &mut end))
     }
 }
 
@@ -105,13 +109,16 @@ pub fn polygon_rings(polygons: &Polygons) -> impl Iterator<Item = std::ops::Rang
     })
 }
 
-/// Points of a ring without its closing point; empty if its bounds are off or a point is not finite
-fn ring<'a>(polygons: &Polygons<'a>, r: usize) -> &'a [DVec2] {
+/// Points of a ring without its closing point, from `end` on (the end of the previous rings, moved to this one's);
+/// empty if its bounds are off or a point is not finite
+fn ring<'a>(polygons: &Polygons<'a>, r: usize, end: &mut usize) -> &'a [DVec2] {
     let (Some(&s), Some(&e)) = (polygons.ring_start.get(r), polygons.ring_start.get(r + 1)) else {
         return &[];
     };
     let e = (e as usize).min(polygons.points.len());
-    let points = &polygons.points[(s as usize).min(e)..e];
+    let points = &polygons.points[(s as usize).max(*end).min(e)..e];
+
+    *end = (*end).max(e);
 
     if !points.iter().all(|p| p.is_finite()) {
         return &[];
