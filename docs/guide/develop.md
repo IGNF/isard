@@ -17,9 +17,11 @@ crates/engine/     the WebAssembly core: the engine, the ground, the layers (ren
 crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
 crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
+packages/react-native/  the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)
 apps/demo/         the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
                    viewer of local files and its bridge (bun scripts/viewer.ts serves it)
-examples/          one page per example, as an application would write it; examples/react/: the same in React
+examples/          one page per example, as an application would write it; examples/react/: the same in React;
+                   examples/react-native/: React Native apps, run on React Native for Web
 docs/              this site (VitePress)
 scripts/           build (and its size budget), dev server, release
 ```
@@ -100,6 +102,18 @@ Once the checks pass on that push, the Release workflow sees a version that is n
 publishes it through npm's trusted publishing (no token on any machine; with provenance from a public repository, npm
 refusing it from a private one), then tags the commit
 `v<version>` with a GitHub release of its changelog section. The pushes that leave the version alone publish nothing.
-`release:dry` stops if the changelog does not describe the version, a crate has another version, or the version is on
-npm already. Trusted publishing is set up once on npmjs.com, in the package's settings (publisher: GitHub Actions, this
-repository, workflow `release.yml`, no environment, `npm publish` allowed).
+`release:dry` stops if the changelog does not describe the version, a crate has another version, or no package has a
+version npm does not have. Trusted publishing is set up once on npmjs.com, in each package's settings (publisher:
+GitHub Actions, this repository, workflow `release.yml`, no environment, `npm publish` allowed).
+
+`isard-react-native` has a version of its own (`packages/react-native/package.json`): raised and pushed, the same
+workflow publishes it, after isard when both are new (its page loads isard, by default the version of
+`packages/isard/package.json` when its page's script was made: `bun run build` in the package, checked by the tests).
+Its manifest is published without its scripts and its `workspace:` development dependencies. npm has no settings for a
+package before its first version: that one is published from a machine logged in to npm, then the workflow is added
+as its trusted publisher; until then the workflow leaves it out.
+
+```sh
+npm login
+bun scripts/release.ts --first   # isard-react-native's first version, published as the workflow publishes the next ones
+```
