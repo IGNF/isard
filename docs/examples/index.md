@@ -57,22 +57,33 @@ as geometry, trees, the sun's shadows, the night.
 | [Inside a shopping mall](./mall) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 | [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
 
-## Flows
-
-| | |
-|---|---|
-| [Wind](./wind) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
-| [Wind over France](./wind-france) | Météo-France's AROME every 2.5 km (its GRIB2 file, CCSDS-packed), a clock through its hours |
-| [Wind in the streets](./wind-streets) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
-
-## Analysis and comparison
+## Simulations
 
 | | |
 |---|---|
 | [Rising water](./flood) | the Seine rising through Paris over the IGN's terrain model, the floods of 2016 and 1910, the area under water |
-| [Elevation profile](./profile) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
+| [Wind](./wind) | the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour |
+| [Wind over France](./wind-france) | Météo-France's AROME every 2.5 km (its GRIB2 file, CCSDS-packed), a clock through its hours |
+| [Wind in the streets](./wind-streets) | the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock |
+
+## Measures and analyses
+
+| | |
+|---|---|
 | [Measure](./measure) | lengths in space between points clicked on the roofs of Bâtiments 3D and the relief, around the Tour Montparnasse |
+| [Elevation profile](./profile) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
 | [Viewshed](./viewshed) | what can be seen from a point over the relief and the buildings (prototype) |
 | [Viewshed on a mesh](./viewshed-mesh) | the same over the textured mesh of Strasbourg (3D Tiles) |
+
+## Comparing two states
+
+| | |
+|---|---|
 | [Swipe](./swipe) | the orthophotos of 1950-1965 against today's, either side of a line |
 | [Swipe on a mesh](./swipe-mesh) | the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line |
+
+## Mobile apps
+
+| | |
+|---|---|
+| [Places (React Native)](../react/native) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
