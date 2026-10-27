@@ -22,6 +22,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Hitches while the camera moves over the relief: `unproject` (and `metersPerPixel`, which the trees, the street
+  lamps and the furniture ask as they follow the view) read the relief's altitude back from the GPU, a read that waits
+  for the frame; it now reads the copy of the relief kept on the CPU, the GPU only where none is loaded. Over the
+  Bâtiments 3D example, the longest frame of a turn from 51 ms to 10.
+
 - A layer added while the WebGL context was lost but before the browser said so threw (an empty error from the
   engine, React's tree unmounted): it is kept and made with the others on the next engine.
 - 3D Tiles whose upper tiles are empty groupings over tiles of the finest level only (the IGN's Bâtiments 3D) were
