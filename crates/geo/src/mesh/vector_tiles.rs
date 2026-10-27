@@ -193,6 +193,53 @@ fn lines_of(
     }
 }
 
+/// The heights of each piece's ends (`build_lines`'s pieces of `geometry`), metres: the height of its line at the
+/// fraction of its length there, between the heights of the points around it (`heights`, one per point of
+/// `geometry.points`, 0 where missing). Lines in space: a measure from a roof to the street, a flight path
+#[must_use]
+pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], heights: &[f64]) -> Vec<[f32; 2]> {
+    let count = geometry.start.len().saturating_sub(1).min(geometry.feature.len());
+    // Each line's points and its points' distances from its first, by line (edge)
+    let lines: Vec<(usize, Vec<f64>)> = (0..count)
+        .map(|l| {
+            let (s, e) = (
+                geometry.start[l] as usize,
+                (geometry.start[l + 1] as usize).min(points.len()),
+            );
+            let line = &points[s.min(e)..e];
+            let along = std::iter::once(0.0)
+                .chain(line.windows(2).scan(0.0, |d, w| {
+                    *d += w[0].distance(w[1]);
+
+                    Some(*d)
+                }))
+                .collect();
+
+            (s.min(e), along)
+        })
+        .collect();
+    let height_at = |edge: u32, fraction: f32| -> f32 {
+        let Some((first, along)) = lines.get(edge as usize) else {
+            return 0.0;
+        };
+        let h = |i: usize| heights.get(first + i).copied().unwrap_or(0.0);
+        let total = along.last().copied().unwrap_or(0.0);
+        let d = f64::from(fraction.clamp(0.0, 1.0)) * total;
+        // The segment holding `d`: its last point not past it
+        let i = along.partition_point(|&a| a <= d).saturating_sub(1);
+
+        match (along.get(i), along.get(i + 1)) {
+            (Some(&a), Some(&b)) if b > a => (h(i) + (h(i + 1) - h(i)) * (d - a) / (b - a)) as f32,
+            _ => h(i) as f32,
+        }
+    };
+
+    built
+        .iter()
+        .map(|p| [height_at(p.edge, p.fractions[0]), height_at(p.edge, p.fractions[1])])
+        .collect()
+}
+
 /// The pieces of the lines of every sublayer around `origin`, one sublayer after the other: the pieces with their
 /// bends, the line table (feature and length of each line) and the pieces of each sublayer
 #[must_use]
@@ -400,6 +447,43 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pieces_take_the_heights_of_their_lines_along_them() {
+        // A line from a roof at 60 m down to the street at 0, then along it at 0, cut by the grid into pieces: each
+        // piece's ends at the height of the line where they lie
+        let points = [0.5, 0.33, 0.5001, 0.33, 0.5002, 0.33];
+        let geometry = Polylines {
+            points: &points,
+            start: &[0, 3],
+            feature: &[0],
+        };
+        let mercator = super::points(&points);
+        let (built, _) = build_lines(&geometry, &mercator, DVec2::new(0.5001, 0.33));
+        let heights = piece_heights(&geometry, &mercator, &built.pieces, &[60.0, 0.0, 0.0]);
+
+        assert_eq!(heights.len(), built.pieces.len());
+        for (p, [h0, h1]) in built.pieces.iter().zip(&heights) {
+            let expected = |f: f32| if f < 0.5 { 60.0 * (1.0 - 2.0 * f) } else { 0.0 };
+
+            assert!(
+                (h0 - expected(p.fractions[0])).abs() < 1e-3,
+                "{h0} at {}",
+                p.fractions[0]
+            );
+            assert!(
+                (h1 - expected(p.fractions[1])).abs() < 1e-3,
+                "{h1} at {}",
+                p.fractions[1]
+            );
+        }
+        // Heights missing: 0
+        assert!(
+            piece_heights(&geometry, &mercator, &built.pieces, &[])
+                .iter()
+                .all(|h| *h == [0.0, 0.0])
+        );
+    }
 
     #[test]
     fn parts_are_clamped_and_never_run_backwards() {

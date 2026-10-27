@@ -45,11 +45,23 @@ uniform int u_segments;
 layout(location = 0) in vec4 a_piece;
 layout(location = 1) in vec2 a_fractions;
 
-// Clip position of the point at `t` along the piece, standing on the ground in relief
+#ifdef LIFTED
+// Lines in space: the heights of the piece's ends (metres), above the ground, or above the sea when `u_sea` (scaled
+// as the relief is, so that they keep to its exaggerated ground)
+layout(location = 4) in vec2 a_heights;
+uniform bool u_sea;
+#endif
+
+// Clip position of the point at `t` along the piece, standing on the ground in relief (lifted to its heights in space)
 vec4 piece_clip(float t) {
   vec2 offset = mix(a_piece.xy, a_piece.zw, t);
   vec2 merc = u_origin + offset;
-  vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, altitude(merc)), 1.0);
+  float h = altitude(merc);
+#ifdef LIFTED
+  float lift = mix(a_heights.x, a_heights.y, t);
+  h = u_sea ? lift * (u_relief > 0.0 ? u_relief : 1.0) : h + lift;
+#endif
+  vec4 c = u_matrix * vec4(project_up(plane_of(offset), merc, h), 1.0);
   c.z -= u_depth_bias;
   return c;
 }

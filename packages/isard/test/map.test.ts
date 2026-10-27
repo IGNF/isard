@@ -1,6 +1,6 @@
 /** The map without WebGL: a recording engine, a minimal DOM and frames run by hand */
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
-import type { Feature } from '../src/layers/features.ts';
+import type { Feature, Position } from '../src/layers/features.ts';
 import type { GeoMapOptions, Point } from '../src/types.ts';
 import type { PickResult } from '../src/wasm/isard.js';
 import {
@@ -570,6 +570,39 @@ describe('options', () => {
     expect(engine.last('setZoomRange')).toEqual([4, 18]);
     map.setMaxZoom(10);
     expect(engine.last('setZoomRange')).toEqual([4, 10]);
+  });
+});
+
+describe('lines in space', () => {
+  const path = (coordinates: Position[]): Feature => ({
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates },
+    properties: {},
+  });
+
+  test("each point's third coordinate sent as its height, above the ground or the sea; none on the ground", async () => {
+    const { map, engine } = await create();
+    const measure = map.addLines({
+      data: path([
+        [2.32, 48.84, 210],
+        [2.321, 48.841],
+      ]),
+      altitudeReference: 'ground',
+    });
+
+    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(210, 0), false]);
+    map.addLines({ data: path([[2.3, 48.8, 35]]), altitudeReference: 'sea' });
+    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(35), true]);
+    map.addLines({ data: path([[2.3, 48.8, 35]]) });
+    expect(engine.last('addLines')?.slice(4)).toEqual([undefined, false]);
+    // New points keep the layer in space
+    measure.setData(
+      path([
+        [2.32, 48.84, 100],
+        [2.321, 48.841, 50],
+      ]),
+    );
+    expect(engine.last('setLines')?.slice(4)).toEqual([Float64Array.of(100, 50), false]);
   });
 });
 

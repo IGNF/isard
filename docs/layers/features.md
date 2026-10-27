@@ -16,6 +16,24 @@ Round caps and joins. Pieces are sorted by square, only the squares in view are 
 ground and hills hide them. A translucent layer is drawn through the stencil, so that its joins are not blended twice.
 A casing is a wider line under another.
 
+### Lines in space
+
+```ts
+map.addLines({
+  data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]] } },
+  altitudeReference: 'ground', // or 'sea': the third coordinates as altitudes
+  color: '#ffcc33',
+  width: 4,
+});
+```
+
+With `altitudeReference`, each point stands at its third coordinate: metres above the ground (`'ground'`), or above the
+sea (`'sea'`, scaled with the relief's exaggeration); a point without one at 0. The line goes straight from point to
+point in space, drawn in the scene's depth: the buildings, 3D Tiles and hills in front of it hide it, as they hide
+what stands on the ground (add it after them). A measure from a roof to the street, a flight path, a cable. Without
+`altitudeReference`, the lines lie on the ground and their third coordinates are left out. See
+[Measure](../examples/measure).
+
 ## Circles
 
 ```ts

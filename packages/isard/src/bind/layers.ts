@@ -41,6 +41,11 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
 };
 
+/** Keys a layer takes at its creation only, by layer type: a change makes it anew (whatever its style keys say) */
+const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
+  lines: new Set(['altitudeReference']),
+};
+
 /** Keys a layer takes by a method of its own, by layer type */
 const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   lines: new Set(['data', 'filter', 'values']),
@@ -86,7 +91,9 @@ export const layerChange = (prev: BoundLayerSpec, next: BoundLayerSpec): LayerCh
 
   if (keys.length === 0) return undefined;
 
-  const isStyle = (key: string) => key !== 'before' && (styleKeys === 'all' || styleKeys.has(key));
+  const creation = CREATION_KEYS[next.type];
+  const isStyle = (key: string) =>
+    key !== 'before' && !creation?.has(key) && (styleKeys === 'all' || styleKeys.has(key));
 
   // A style or setting taken away: the layer goes back to its defaults, as made anew
   if (keys.some((key) => !after.has(key) || !(own?.has(key) || isStyle(key)))) return { rebuild: true };

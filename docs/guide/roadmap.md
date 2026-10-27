@@ -6,7 +6,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [Lines in space](#first-what-digital-twin-applications-need), then areas and heights in the measure | engine, then the Measure example |
+| <Badge type="danger" text="P1" /> | next | [Areas and heights in the measure](#first-what-digital-twin-applications-need) | the Measure example |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped on the buildings](#first-what-digital-twin-applications-need) (the roofs) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
 | <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
@@ -30,14 +30,16 @@ application's, shown by an example; the engine adds what an application cannot d
 placed from points, scaled and turned by their attributes (`addTrees`, `addModels`); a model's instances move without
 loading it again (`setInstances`); an element of the page stands in 3D (`Panel`: a video, over the scene); the layers
 count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines. 3D Tiles are colored by
-their features' properties (`featureColor`: a thematic map of the buildings, read by the feature's number on the GPU).
+their features' properties (`featureColor`: a thematic map of the buildings, read by the feature's number on the GPU). Lines
+stand in space (`addLines` with `altitudeReference`: each point at its height, hidden by what stands in front of it),
+as the Measure example draws its line.
 
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="danger" text="P1" /> **Lines in space**: polylines with their altitudes, drawn in the scene's depth (hidden by the buildings in front of
-  them), so a measure, a flight path or a cable is drawn where it is; then the measure of areas and heights in the
-  [Measure](../examples/measure) example.
+- <Badge type="danger" text="P1" /> **Areas and heights in the measure**: the [Measure](../examples/measure) example
+  measuring an area (a roof, a square, its outline in space) and a height (from a point straight down to the ground or
+  the relief), as other engines' measure tools do; on the map's API, lines in space included.
 - <Badge type="warning" text="P2" /> **Rasters draped on other layers than the relief**: an image projected onto 3D Tiles, extrusions or models (all of
   them, or the roofs only: the faces looking up), as Cesium's classification does: the solar potential on the roofs.
 - <Badge type="warning" text="P2" /> **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea

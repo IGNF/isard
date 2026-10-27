@@ -68,7 +68,7 @@ The map fills its container, follows its size, handles mouse and touch, loads th
 
 | Priority | What |
 |---|---|
-| <Badge type="danger" text="P1 next" /> | Lines in space (then areas and heights in the measure) |
+| <Badge type="danger" text="P1 next" /> | Areas and heights in the measure |
 | <Badge type="warning" text="P2 then" /> | Rasters draped on the buildings; rasters draped within an area; a clipping volume; a performance report |
 | <Badge type="tip" text="P3 later" /> | Objects moving along paths; video in the scene |
 

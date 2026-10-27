@@ -86,7 +86,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 
 | Method | Returns | Main methods of the handle |
 |---|---|---|
-| `addLines(options)` | `LineLayer` | `setData`, `setStyle`, `setValues`, `setFilter` |
+| `addLines(options)` | `LineLayer` | `setData`, `setStyle`, `setValues`, `setFilter`; `altitudeReference` (`'ground'`, `'sea'`): lines in space, each point at its third coordinate ([lines in space](./layers/features#lines-in-space)) |
 | `addCircles(options)` | `CircleLayer` | the same |
 | `addFills(options)` | `FillLayer` | the same |
 | `addSymbols(options)` | `SymbolLayer` | `setData`, `setStyle`, `setFilter` |

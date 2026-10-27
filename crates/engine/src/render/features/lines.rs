@@ -282,8 +282,14 @@ gl::uniform_struct! {
         pick_base: "u_pick_base",
         cap: "u_cap",
         glow: "u_glow",
+        sea: "u_sea",
     }
 }
+
+/// The line layers' programs read the heights of their pieces (`overlay::LINE`): lines in space when they have some
+const LIFTED: &str = "#define LIFTED\n";
+/// Location of the heights of a piece's ends (`a_heights`)
+const HEIGHTS_ATTRIBUTE: u32 = 4;
 
 /// Caps of a line's ends (`u_cap`)
 pub(crate) const CAP_ROUND: i32 = 1;
@@ -296,15 +302,18 @@ pub(crate) const LINES_UNIT: u32 = unit::OWN[0];
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use geo::mesh::vector_tiles::Polylines;
 
-/// The pieces of polylines (`geo::mesh::pieces`), the table of their lines (feature and length of each) and their origin.
-/// Each line is an edge from its first point to its last, along its points; `start` and `feature` as they come from
-/// the page, whatever their lengths and values
-fn build(geometry: &Polylines) -> (pieces::Pieces, Vec<f32>, DVec2) {
+/// The pieces of polylines (`geo::mesh::pieces`), the table of their lines (feature and length of each), their origin,
+/// and the heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each
+/// line is an edge from its first point to its last, along its points; `start` and `feature` as they come from the
+/// page, whatever their lengths and values
+fn build(geometry: &Polylines, heights: &[f64]) -> (pieces::Pieces, Vec<f32>, DVec2, Option<Vec<[f32; 2]>>) {
     let points = overlay::points(geometry.points);
     let origin = overlay::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
     let (built, table) = geo::mesh::vector_tiles::build_lines(geometry, &points, origin);
+    let lifted = (!heights.is_empty())
+        .then(|| geo::mesh::vector_tiles::piece_heights(geometry, &points, &built.pieces, heights));
 
-    (built, table, origin)
+    (built, table, origin, lifted)
 }
 
 /// A line layer: its polylines cut into pieces sorted by grid square, one instanced quad each, and the table of their
@@ -319,6 +328,12 @@ pub struct LineLayer {
     feature_uniforms: FeatureUniforms,
     vao: glow::VertexArray,
     buffer: glow::Buffer,
+    /// The heights of the pieces' ends (`a_heights`), when the lines are in space
+    heights: glow::Buffer,
+    /// The lines are in space (`heights` holds their pieces')
+    lifted: bool,
+    /// Their heights are above the sea, else above the ground
+    pub sea: bool,
     lines: glow::Texture,
     origin: DVec2,
     grid: Grid,
@@ -330,16 +345,28 @@ pub struct LineLayer {
 }
 
 impl LineLayer {
-    /// Cuts the polylines (Mercator 0-1) into pieces and uploads them with the line table; `feature_count` features
-    pub fn new(gl: &glow::Context, geometry: &Polylines, feature_count: usize) -> Result<Self, String> {
+    /// Cuts the polylines (Mercator 0-1) into pieces and uploads them with the line table; `feature_count` features.
+    /// `heights` (metres, one per point; empty: on the ground) put them in space, above the sea if `sea`
+    pub fn new(
+        gl: &glow::Context,
+        geometry: &Polylines,
+        (heights, sea): (&[f64], bool),
+        feature_count: usize,
+    ) -> Result<Self, String> {
         overlay::pick_ids_fit(feature_count, "line layer");
 
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let overlay = Overlay::new(&mut objects, gl, &[LINE, &Layout::LINE.glsl(), VERTEX], &[FRAGMENT])?;
+        let overlay = Overlay::new(
+            &mut objects,
+            gl,
+            &[LIFTED, LINE, &Layout::LINE.glsl(), VERTEX],
+            &[FRAGMENT],
+        )?;
         let program = overlay.program;
         let vao = objects.vertex_array()?;
         let buffer = objects.buffer()?;
+        let heights_buffer = objects.buffer()?;
         let lines = objects.texture()?;
 
         // SAFETY: state setup of objects just created on a live context
@@ -350,6 +377,8 @@ impl LineLayer {
                 gl.enable_vertex_attrib_array(location);
                 gl.vertex_attrib_divisor(location, 1);
             }
+            // Enabled when the lines are in space (`set_geometry`); disabled, the heights read 0: on the ground
+            gl.vertex_attrib_divisor(HEIGHTS_ATTRIBUTE, 1);
             gl.bind_vertex_array(None);
         }
 
@@ -369,6 +398,9 @@ impl LineLayer {
             feature_uniforms: FeatureUniforms::new(gl, program),
             vao,
             buffer,
+            heights: heights_buffer,
+            lifted: false,
+            sea,
             lines,
             origin: DVec2::ZERO,
             grid: Grid {
@@ -383,7 +415,7 @@ impl LineLayer {
             pieces: 0,
         };
 
-        if let Err(e) = layer.set_geometry(gl, geometry) {
+        if let Err(e) = layer.set_geometry(gl, geometry, heights) {
             layer.delete(gl);
 
             return Err(e);
@@ -392,9 +424,9 @@ impl LineLayer {
         Ok(layer)
     }
 
-    /// Replaces the lines (the styles stay, by feature)
-    pub fn set_geometry(&mut self, gl: &glow::Context, geometry: &Polylines) -> Result<(), String> {
-        let (built, table, origin) = build(geometry);
+    /// Replaces the lines (the styles stay, by feature); `heights` as `new` takes them
+    pub fn set_geometry(&mut self, gl: &glow::Context, geometry: &Polylines, heights: &[f64]) -> Result<(), String> {
+        let (built, table, origin, lifted) = build(geometry, heights);
         // The new table first: if it cannot be made, the layer keeps its lines
         let lines = features::index_texture(gl, &table)?;
 
@@ -402,8 +434,22 @@ impl LineLayer {
         unsafe {
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&built.pieces), glow::STATIC_DRAW);
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.heights));
+            gl.buffer_data_u8_slice(
+                glow::ARRAY_BUFFER,
+                bytes(lifted.as_deref().unwrap_or_default()),
+                glow::STATIC_DRAW,
+            );
+            gl.bind_vertex_array(Some(self.vao));
+            if lifted.is_some() {
+                gl.enable_vertex_attrib_array(HEIGHTS_ATTRIBUTE);
+            } else {
+                gl.disable_vertex_attrib_array(HEIGHTS_ATTRIBUTE);
+            }
+            gl.bind_vertex_array(None);
             gl.delete_texture(self.lines);
         }
+        self.lifted = lifted.is_some();
         self.lines = lines;
         self.origin = origin;
         self.grid = built.grid;
@@ -434,6 +480,7 @@ impl LineLayer {
             slop,
             pick_base,
             cap,
+            sea,
             ..
         } = &self.uniforms;
         let parts = if relief.is_some() { RELIEF_SEGMENTS } else { 1 };
@@ -453,9 +500,20 @@ impl LineLayer {
             gl.active_texture(glow::TEXTURE0 + LINES_UNIT);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.lines));
             gl.active_texture(glow::TEXTURE0);
+            gl.uniform_1_i32(sea.as_ref(), i32::from(self.sea));
             gl.bind_vertex_array(Some(self.vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
-            gl::draw_instances(gl, &PIECE_ATTRIBUTES, STRIDE, 2 * (parts + 1), ranges);
+            if self.lifted {
+                // The heights pointed at the first piece of each range, as `draw_instances` points the pieces
+                for &range in ranges {
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.heights));
+                    gl.vertex_attrib_pointer_f32(HEIGHTS_ATTRIBUTE, 2, glow::FLOAT, false, 8, range.0 as i32 * 8);
+                    gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
+                    gl::draw_instances(gl, &PIECE_ATTRIBUTES, STRIDE, 2 * (parts + 1), &[range]);
+                }
+            } else {
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
+                gl::draw_instances(gl, &PIECE_ATTRIBUTES, STRIDE, 2 * (parts + 1), ranges);
+            }
             gl.bind_vertex_array(None);
         }
     }
@@ -530,8 +588,11 @@ impl Layer for LineLayer {
 
     fn delete(&mut self, gl: &glow::Context) {
         self.overlay.delete(gl, self.vao, self.buffer);
-        // SAFETY: a texture owned by this layer, not used afterwards
-        unsafe { gl.delete_texture(self.lines) };
+        // SAFETY: objects owned by this layer, not used afterwards
+        unsafe {
+            gl.delete_texture(self.lines);
+            gl.delete_buffer(self.heights);
+        }
         self.features.delete(gl);
         self.drape.delete(gl);
     }
@@ -546,6 +607,7 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when a WebGL object cannot be created or a shader fails to compile (the error carries its
     /// info log), or when the features or the lines need a table texture past the GPU's `MAX_TEXTURE_SIZE`
+    // `heights`: metres, one per point, the lines in space (above the ground, or the sea if `sea`); none: draped
     #[wasm_bindgen(js_name = addLines)]
     pub fn add_lines(
         &mut self,
@@ -553,9 +615,12 @@ impl Engine {
         start: &[u32],
         feature: &[u32],
         feature_count: usize,
+        heights: Option<Vec<f64>>,
+        sea: Option<bool>,
     ) -> Result<u32, JsValue> {
         let geometry = Polylines { points, start, feature };
-        let layer = LineLayer::new(&self.gl, &geometry, feature_count)?;
+        let heights = heights.unwrap_or_default();
+        let layer = LineLayer::new(&self.gl, &geometry, (&heights, sea.unwrap_or(false)), feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -567,9 +632,18 @@ impl Engine {
     /// Throws (to JavaScript) when the lines need a table texture past the GPU's `MAX_TEXTURE_SIZE`, or
     /// when it cannot be created; the layer then keeps its lines
     #[wasm_bindgen(js_name = setLines)]
-    pub fn set_lines(&mut self, id: u32, points: &[f64], start: &[u32], feature: &[u32]) -> Result<(), JsValue> {
+    pub fn set_lines(
+        &mut self,
+        id: u32,
+        points: &[f64],
+        start: &[u32],
+        feature: &[u32],
+        heights: Option<Vec<f64>>,
+        sea: Option<bool>,
+    ) -> Result<(), JsValue> {
         if let Some((layer, gl)) = self.layer_mut::<LineLayer>(id) {
-            layer.set_geometry(gl, &Polylines { points, start, feature })?;
+            layer.sea = sea.unwrap_or(false);
+            layer.set_geometry(gl, &Polylines { points, start, feature }, &heights.unwrap_or_default())?;
         }
 
         Ok(())
@@ -601,11 +675,17 @@ mod tests {
             (&[u32::MAX, 0, 3], &[0, 1]),
             (&[3, 1, 4], &[0, 1]),
         ] {
-            let (built, table, origin) = build(&Polylines {
-                points: &points,
-                start,
-                feature,
-            });
+            // With heights too: malformed starts read none past the points
+            let (built, table, origin, heights) = build(
+                &Polylines {
+                    points: &points,
+                    start,
+                    feature,
+                },
+                &[1.0, 2.0, 3.0],
+            );
+
+            assert_eq!(heights.map(|h| h.len()), Some(built.pieces.len()), "{start:?}");
             let lines = start.len().saturating_sub(1).min(feature.len());
 
             assert_eq!(table.len(), lines * 2, "{start:?}");
@@ -620,11 +700,17 @@ mod tests {
         }
 
         // A good line: its pieces, its feature and length
-        let (built, table, _) = build(&Polylines {
-            points: &points,
-            start: &[0, 3],
-            feature: &[7],
-        });
+        let (built, table, _, heights) = build(
+            &Polylines {
+                points: &points,
+                start: &[0, 3],
+                feature: &[7],
+            },
+            &[],
+        );
+
+        // No heights: on the ground
+        assert!(heights.is_none());
 
         assert_ne!(built.pieces.len(), 0);
         assert_eq!(table[0], 7.0);
