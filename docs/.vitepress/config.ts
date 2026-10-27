@@ -128,16 +128,16 @@ export default defineConfig({
     logo: '/logo.svg',
     nav: [
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/guide/' },
-      { text: 'Layers', link: '/layers/', activeMatch: '/layers/' },
       { text: 'React', link: '/react/', activeMatch: '/react/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
       { text: 'Architecture', link: '/architecture' },
       { text: 'Roadmap', link: '/guide/roadmap' },
       {
         text: 'API',
-        activeMatch: '/(api|reference/)',
+        activeMatch: '/(api|layers/|reference/)',
         items: [
           { text: 'Overview', link: '/api' },
+          { text: 'Layers', link: '/layers/' },
           { text: 'Reference', link: '/reference/' },
         ],
       },
