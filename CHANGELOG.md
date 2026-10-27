@@ -19,6 +19,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A layer added while the WebGL context was lost but before the browser said so threw (an empty error from the
   engine, React's tree unmounted): it is kept and made with the others on the next engine.
+- 3D Tiles whose upper tiles are empty groupings over tiles of the finest level only (the IGN's Bâtiments 3D) were
+  drawn whole up to the horizon in a tilted view, their screen-space error never weighed: an empty grouping tile now
+  keeps its own error (as in Cesium), only a grafted external tileset is always gone through. Bâtiments 3D at a pitch
+  of 80°: a third less GPU time per frame, and the tiles drawn no longer pile up as the view moves around.
 
 ## [1.10.0] - 2026-10-27
 

@@ -244,9 +244,10 @@ impl<'a> Traversal<'a> {
 
         let node = &self.tree.nodes[i];
         let state = self.state(i);
-        // An empty tile with children (a grafted external tileset, a pure grouping node) cannot stand for its area:
-        // always go down
-        let hollow = state == Readiness::Empty && !node.children.is_empty();
+        // A grafted external tileset stands for nothing itself, its root carries the error: always go down (as Cesium
+        // does). An empty grouping tile keeps its own error: refined only when it is too coarse, so a tileset whose
+        // tiles are all of the finest level (Bâtiments 3D) is not drawn whole up to the horizon
+        let hollow = state == Readiness::Empty && matches!(node.content, Content::Tileset(_));
         let refine = (error > self.max_error || hollow) && !node.children.is_empty();
 
         if !refine {
@@ -485,6 +486,26 @@ mod tests {
         });
 
         assert!(s.draw.contains(&grafted), "{s:?}");
+    }
+
+    #[test]
+    fn empty_grouping_tiles_keep_their_error() {
+        // A grouping tile without content over a tile of the finest level (as Bâtiments 3D's): far away, its error is
+        // small enough, and nothing is drawn rather than every tile up to the horizon
+        let child = sphere_tile(3.06, 50.63, 800.0, 2.0, r#","content":{"uri":"a.glb"}"#);
+        let tree = tileset(&sphere_tile(
+            3.06,
+            50.63,
+            3000.0,
+            2.0,
+            &format!(r#","children":[{child}]"#),
+        ));
+        let ready = |i: usize| if i == 0 { Readiness::Empty } else { Readiness::Ready };
+        let far = select(&tree, 0, &view(9.0), 16.0, &ready);
+        let close = select(&tree, 0, &view(16.0), 16.0, &ready);
+
+        assert!(far.draw.is_empty() && far.request.is_empty(), "{far:?}");
+        assert_eq!(close.draw, vec![1]);
     }
 
     #[test]
