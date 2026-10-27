@@ -21,6 +21,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Fills and extrusions: ring offsets running backwards no longer read the same points again and again. A ring starting
   before the end of its polygon's previous rings starts at that end, so a polygon never costs more than its points (the
   fuzzer's input piled one ring as 98 identical holes, earcut taking over 150 ms where it now takes under 1 ms).
+- Tiles that never came on a still map:
+  - a raster or relief tile that failed was asked again only at the next move: it now is once its cooldown is over;
+  - a raster request that hangs (no answer, a proxy holding the connection) is given up after 30 s and counted a
+    failure, where it held one of the requests allowed for good;
+  - the vector tiles' requests in the basemap workers are given up after 30 s too;
+  - a vector tile that failed (`vectors()`, extrusions, trees, lamps, furniture) is asked again after a pause (1 s,
+    doubled up to 30 s), not only at the next move.
 
 ## [1.9.0] - 2026-10-26
 

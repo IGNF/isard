@@ -265,8 +265,9 @@ impl Cache {
         }
     }
 
-    /// A transient error after the retries: asked again after a delay doubled at each new failure
-    pub fn failed(&mut self, tile: TileId, now: f64) {
+    /// A transient error after the retries: asked again after a delay doubled at each new failure; returns that delay
+    /// (ms)
+    pub fn failed(&mut self, tile: TileId, now: f64) -> f64 {
         if self.failed.len() >= MAX_COOLING {
             // The tiles whose cooldown is over go first: they may be asked again anyway
             self.failed.retain(|_, (until, _)| *until > now);
@@ -276,6 +277,8 @@ impl Cache {
         let delay = (COOLDOWN_MS * f64::from(1u32 << (strikes - 1).min(8))).min(COOLDOWN_MAX_MS);
 
         self.failed.insert(tile, (now + delay, strikes));
+
+        delay
     }
 
     /// Whether the tile failed before (its next request bypasses the HTTP cache)

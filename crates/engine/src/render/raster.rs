@@ -39,7 +39,7 @@ use fetch::{Fetch, Pixels};
 use geo::view::camera::View;
 use geo::view::tiles::{self, Selected, TileId};
 use glow::HasContext;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -64,6 +64,11 @@ const RETRY_PAUSES_MS: [i32; 3] = [400, 800, 0];
 const REST_MS: i32 = 120;
 /// Age under which a request no longer needed is let finish rather than aborted (ms)
 const STALE_GRACE_MS: f64 = 300.0;
+/// Age past which a request is given up as hung (ms): aborted and counted a failure, its tile asked again once cooled
+/// down, rather than waiting on a connection that never answers while it holds one of the requests allowed
+const REQUEST_TIMEOUT_MS: f64 = 30_000.0;
+/// A frame asked for when a cooldown ends or a request may have hung comes this much later (ms): never before it
+const WAKE_MARGIN_MS: i32 = 500;
 /// Tiles of a flight destination loaded in advance, per layer
 const PRELOAD_TILES: usize = 48;
 /// When nothing covers a tile yet, a tile this many levels coarser is loaded first: it arrives fast and covers the
@@ -205,6 +210,8 @@ pub struct RasterSource {
     fading: bool,
     /// A redraw is scheduled for the deferred tiles
     wake: Rc<std::cell::Cell<bool>>,
+    /// Cooldowns begun since the last frame (ms): a frame is asked for at their end, a still map drawing none
+    cooldowns: Vec<f64>,
     /// Flight destination: generation and its tiles
     preload: (u64, Vec<TileId>),
     /// Changes whenever a tile enters the pool (unique across sources): what reads the pool knows when to look again
@@ -269,6 +276,7 @@ impl RasterSource {
             keep: HashSet::new(),
             fading: false,
             wake: Rc::default(),
+            cooldowns: Vec::new(),
             preload: (0, Vec::new()),
             generation: next_generation(),
             stats: RasterStats::default(),
@@ -298,7 +306,7 @@ impl RasterSource {
                     }
                 }
                 Err(Fetch::Missing) => self.cache.missing(tile),
-                Err(Fetch::Transient) => self.cache.failed(tile, now),
+                Err(Fetch::Transient) => self.cooldowns.push(self.cache.failed(tile, now)),
             }
         }
     }
@@ -448,7 +456,10 @@ impl RasterSource {
 
         let inbox = self.inbox.clone();
         let redraw = redraw.clone();
+        // A frame once the request may have hung, for `abort_stale` to give it up: a still map draws no other
+        let answered = Rc::new(Cell::new(false));
 
+        redraw_in(REQUEST_TIMEOUT_MS, &redraw, Some(answered.clone()));
         wasm_bindgen_futures::spawn_local(async move {
             // Transient errors (network, rate limit, server) are retried; "no tile here" is final
             let mut pixels = Err(Fetch::Transient);
@@ -491,6 +502,7 @@ impl RasterSource {
                 }
             }
 
+            answered.set(true);
             // An aborted tile was already forgotten (or its source dropped); it is not a failure
             if !signal.aborted() {
                 inbox.borrow_mut().push((tile, pixels));
@@ -504,7 +516,8 @@ impl RasterSource {
     /// Aborts the requests of tiles no longer needed: neither wanted nor an ancestor of a wanted tile (ancestors
     /// stand in while zooming in). A request younger than `STALE_GRACE_MS` is let finish: while the camera moves, the
     /// tiles of a frame are often gone by the next one, and aborting them at once fired hundreds of requests a second
-    /// that never completed (a burden for the server, and Firefox queued the next ones behind them)
+    /// that never completed (a burden for the server, and Firefox queued the next ones behind them). A request older
+    /// than `REQUEST_TIMEOUT_MS` is aborted even for a wanted tile, and that tile counted a failure
     fn abort_stale(&mut self, now: f64) {
         self.keep.clear();
         for &tile in &self.wanted_set {
@@ -519,16 +532,25 @@ impl RasterSource {
         }
 
         let keep = &self.keep;
+        let mut hung = Vec::new();
 
         self.in_flight.retain(|tile, (controller, started)| {
-            let kept = keep.contains(tile) || now - *started < STALE_GRACE_MS;
+            let age = now - *started;
+            let kept = (keep.contains(tile) || age < STALE_GRACE_MS) && age < REQUEST_TIMEOUT_MS;
 
             if !kept {
                 controller.abort();
             }
+            if age >= REQUEST_TIMEOUT_MS {
+                hung.push(*tile);
+            }
 
             kept
         });
+        // Cooling down, then asked again past the HTTP cache
+        for tile in hung {
+            self.cooldowns.push(self.cache.failed(tile, now));
+        }
     }
 
     /// Loads what the view needs and lists the tiles to draw (`plan.tiles`); returns true while tiles are loading
@@ -575,6 +597,10 @@ impl RasterSource {
 
         self.request_all(&missing, &urgent, redraw, ctx.loading.raster_requests, now);
         (self.plan.missing, self.plan.urgent) = (missing, urgent);
+        // The tiles that failed asked again once cooled down, the camera still or not
+        for ms in self.cooldowns.drain(..) {
+            redraw_in(ms, redraw, None);
+        }
 
         let (cooling, missing) = self.cache.failure_counts(now);
 
@@ -661,6 +687,18 @@ impl Drop for RasterSource {
             }
         }
     }
+}
+
+/// Asks for a frame in `ms` (and `WAKE_MARGIN_MS`), unless `done` is set by then: a still map draws none of its own
+fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
+    let redraw = redraw.clone();
+
+    wasm_bindgen_futures::spawn_local(async move {
+        crate::js::sleep(ms as i32 + WAKE_MARGIN_MS).await;
+        if !done.is_some_and(|d| d.get()) {
+            redraw();
+        }
+    });
 }
 
 #[cfg(test)]
