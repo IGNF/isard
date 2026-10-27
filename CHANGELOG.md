@@ -3,7 +3,7 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
-## [Unreleased]
+## [1.10.0] - 2026-10-27
 
 ### Added
 
@@ -20,7 +20,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - 3D Tiles' facades: `addTiles3d({ facades: true })` or `tiles3dLayer.setFacades(true)` gives the walls of the
   untextured meshes (the IGN's Bâtiments 3D) windows as the vector tiles' buildings have, glass by day and lit at night;
   their faces lit as those buildings' are (the walls by the side they face, the roofs by their slope).
-
 - A drag that turns and tilts the map (right button, Ctrl or Shift) goes around what it grabbed, a roof or a mesh as
   the relief, which stays under the pointer (as in Google Earth), rather than around the street under the screen's
   center; `map.setRotateAroundPointer(false)` turns around the center again.
@@ -29,6 +28,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Touch: two fingers side by side moving up or down together tilt the map (as MapLibre and Google Earth take them);
   any other move of two fingers is still a pinch (zoom, turn, pan). The examples on a phone: their panel along the
   bottom, scrolled within a part of the screen, folded by its title.
+
+### Changed
+
+- The Bâtiments 3D example: its buildings a neutral grey, without the windows of the facades, the camera tilting up to
+  the horizon (`maxPitch: 85`).
+- The documentation: the roadmap by priority (a table at its top, P1 to P4, and what's next on the home page), a
+  React Native page, Layers in the API menu.
 
 ### Fixed
 
