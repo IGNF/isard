@@ -4,6 +4,7 @@ import type { TileGrid } from './basemap/grid.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
+import type { QualitySettings } from './map/quality.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type { Camera, Engine } from './wasm/isard.js';
 
@@ -81,6 +82,9 @@ export interface BodyOptions {
  */
 export type CelestialBody = 'earth' | 'moon' | 'mars' | BodyOptions;
 
+/** A level of the map's quality (`GeoMapOptions.quality`) */
+export type Quality = 'high' | 'medium' | 'low';
+
 export interface GeoMapOptions extends Partial<Camera> {
   /** The body the map is drawn on (default 'earth'); set at creation */
   body?: CelestialBody;
@@ -98,6 +102,11 @@ export interface GeoMapOptions extends Partial<Camera> {
   sky?: boolean;
   /** The sun casting the shadows of buildings, trees, models and the relief (`setSun`); none by default */
   sun?: SunOptions;
+  /** What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
+   * `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
+   * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
+   * while the map moves (`'quality'` event) */
+  quality?: Quality | 'auto';
   /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles; NASA's on
    * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
    * (default false; on another body, its `url` is required). Network layers are draped on it */
@@ -445,6 +454,8 @@ export interface MapEvents {
   click: MapPointerEvent;
   /** A frame was drawn; duration of the engine call in milliseconds */
   render: { ms: number };
+  /** The map's quality changed, by `setQuality` or stepped down by `'auto'` */
+  quality: { quality: Quality };
   /** Everything in view is loaded and drawn, nothing moves: the end of a load, once after each change (as MapLibre's
    * `idle`). Tiles requested by the first frame count, so it never fires before they arrive. */
   idle: Record<string, never>;
@@ -466,4 +477,6 @@ export interface LayerHost {
   whenIdle(): Promise<void>;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
+  /** What its quality draws (`GeoMap.setQuality`) */
+  readonly quality: QualitySettings;
 }

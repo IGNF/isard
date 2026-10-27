@@ -1,0 +1,80 @@
+/**
+ * The map's quality: what it draws less of on a device that cannot keep up. Each level a ceiling on the pixels drawn
+ * (the device's pixel ratio capped: a high-density screen draws four times the pixels of its CSS size), the sun's
+ * shadows (the solid scene drawn twice more for them: the sun's map, the camera's depth) and how far the 3D Tiles are
+ * refined (their screen-space error multiplied: fewer, coarser tiles far away). 'auto' starts high and steps down
+ * when the frames stay slow while the map moves.
+ */
+
+import type { Quality } from '../types.ts';
+
+/** What a level draws */
+export interface QualitySettings {
+  /** The highest pixel ratio drawn */
+  pixelRatio: number;
+  /** The sun casts its shadows (its light and the night stay without) */
+  shadows: boolean;
+  /** Multiplies the 3D Tiles' screen-space error */
+  errorScale: number;
+}
+
+export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
+  high: { pixelRatio: Number.POSITIVE_INFINITY, shadows: true, errorScale: 1 },
+  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5 },
+  low: { pixelRatio: 1, shadows: false, errorScale: 2.5 },
+};
+
+/** The level under each, for 'auto' */
+const LOWER: Readonly<Record<Quality, Quality | undefined>> = { high: 'medium', medium: 'low', low: undefined };
+
+/** A move measured before it is judged: `WINDOW` frames, or `WINDOW_MS` of them on a slow device (at least
+ * `MIN_FRAMES`); a gap past `GAP_MS` between two frames is no move (the map was still) */
+const WINDOW = 60;
+const WINDOW_MS = 2000;
+const MIN_FRAMES = 10;
+const GAP_MS = 500;
+
+/** The median interval between the frames of a move past which the map steps down (some 40 frames a second) */
+const SLOW_MS = 25;
+
+/** After a step down, the time the new level is given before it is judged */
+const SETTLE_MS = 3000;
+
+/**
+ * 'auto': the intervals between the frames drawn while the map moves; once a window of them (`WINDOW`) has a median
+ * past `SLOW_MS`, `step` is called with the level under the current one. It never steps up: at the display's rate a fast
+ * frame tells nothing of what a finer level would cost
+ */
+export class QualityWatch {
+  private readonly intervals: number[] = [];
+  private last = 0;
+  private settled = 0;
+
+  constructor(
+    private level: Quality,
+    private readonly step: (level: Quality) => void,
+  ) {}
+
+  /** A frame drawn at `now` (ms), the map moving or not */
+  frame(now: number, moving: boolean): void {
+    const gap = now - this.last;
+
+    this.last = now;
+    if (!moving || gap > GAP_MS || now < this.settled) return;
+    this.intervals.push(gap);
+
+    const spent = this.intervals.reduce((sum, i) => sum + i, 0);
+
+    if (this.intervals.length < WINDOW && (spent < WINDOW_MS || this.intervals.length < MIN_FRAMES)) return;
+
+    const sorted = [...this.intervals].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    const lower = LOWER[this.level];
+
+    this.intervals.length = 0;
+    if (median <= SLOW_MS || !lower) return;
+    this.level = lower;
+    this.settled = now + SETTLE_MS;
+    this.step(lower);
+  }
+}

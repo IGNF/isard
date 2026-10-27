@@ -25,6 +25,7 @@ export interface MapEventProps {
   onHoverFeature?: (event: MapEvents['hoverfeature']) => void;
   onClick?: (event: MapEvents['click']) => void;
   onRender?: (event: MapEvents['render']) => void;
+  onQuality?: (event: MapEvents['quality']) => void;
   onIdle?: () => void;
   onLeave?: () => void;
 }
@@ -38,6 +39,7 @@ const EVENT_PROPS = {
   onHoverFeature: 'hoverfeature',
   onClick: 'click',
   onRender: 'render',
+  onQuality: 'quality',
   onIdle: 'idle',
   onLeave: 'leave',
 } as const satisfies Record<keyof MapEventProps, keyof MapEvents>;
@@ -70,6 +72,7 @@ const isEventProp = (key: string): key is keyof typeof EVENT_PROPS => key in EVE
 
 /** Options the map takes again after its creation, and how */
 const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, props: IsardMapProps) => void } = {
+  quality: (map, p) => map.setQuality(p.quality ?? 'high'),
   basemap: (map, p) => {
     if (p.basemap) map.setBasemap(p.basemap, p.hillshade);
   },

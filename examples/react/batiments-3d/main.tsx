@@ -58,6 +58,7 @@ const App = () => {
         bearing={-20}
         basemap="none"
         terrain={IGN_RELIEF}
+        quality="auto"
         sun={night ? NIGHT : DAY}
         onClick={({ point, lonLat }) => {
           const buildings = city.current?.buildings3d;

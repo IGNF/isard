@@ -111,6 +111,7 @@ configuration](./layers/#from-a-configuration)).
 |---|---|
 | `setSwipe({ position, layers, side })` | `layers` shown on one side of a vertical line only, the layers beneath on the other ([swipe](./layers/#comparing-two-layers-swipe)) |
 | `setViewshed(options \| options[])` | what can be seen from observers, tinted ([viewshed](./examples/viewshed)) |
+| `setQuality('high' \| 'medium' \| 'low' \| 'auto')`, `getQuality()` | what the map draws less of on a weaker device: its pixels, the sun's shadows, the 3D Tiles far away; `'auto'` steps down while the frames stay slow, the `'quality'` event ([performance](./guide/performance#quality)) |
 | `setSun({ date } \| { azimuth, altitude }, opacity, night)` | the sun's shadows of buildings, trees, models and relief, the night after it sets: lit windows and streets ([sun and shadows](./guide/basemaps#sun-and-shadows)); `sunPosition(date, lonLat)` |
 
 ### Flows and the models' files

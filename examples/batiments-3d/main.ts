@@ -25,6 +25,8 @@ const map = await GeoMap.create(element('map'), {
   basemap: 'none',
   // The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes
   terrain: { model: 'ign' },
+  // Less drawn on a device that cannot keep up: fewer pixels, then no shadows, coarser buildings far away
+  quality: 'auto',
   sun: { date: DAY },
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });

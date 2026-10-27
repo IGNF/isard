@@ -55,6 +55,7 @@ import { addSpec, type LayerSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
+import { QUALITY, type QualitySettings, QualityWatch } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
 import { applyViewshed } from './map/viewshed.ts';
@@ -76,6 +77,7 @@ import type {
   PickOptions,
   Point,
   Projection,
+  Quality,
   RasterOptions,
   SunOptions,
   SwipeOptions,
@@ -227,6 +229,7 @@ export class GeoMap {
         upgrading: () => this.engines.upgrading !== undefined,
         working: () => this.#working > 0,
         drawn: (hovered) => {
+          this.qualityWatch?.frame(performance.now(), this.movingNow);
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
           // Overlays follow the frame just drawn
@@ -256,6 +259,17 @@ export class GeoMap {
     if (options.sun) this.setSun(options.sun);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
+    this.#quality = options.quality === 'auto' || options.quality === undefined ? 'high' : options.quality;
+    if (options.quality === 'auto') {
+      this.qualityWatch = new QualityWatch('high', (level) => this.applyQuality(level));
+      // The frames measured are those of a move
+      this.on('movestart', () => {
+        this.movingNow = true;
+      });
+      this.on('moveend', () => {
+        this.movingNow = false;
+      });
+    }
     this.unwatchRatio = watchPixelRatio(() => this.resize());
     this.resize();
 
@@ -502,6 +516,41 @@ export class GeoMap {
 
   // ── Camera ──
 
+  #quality: Quality = 'high';
+  /** 'auto': the frames watched, the map stepped down while they stay slow */
+  private qualityWatch: QualityWatch | undefined;
+  private movingNow = false;
+
+  /** The map's quality: `'high'`, `'medium'` or `'low'` (as `GeoMapOptions.quality` says; `'auto'` the level it
+   * stepped down to) */
+  getQuality(): Quality {
+    return this.#quality;
+  }
+
+  /** @internal What its quality draws */
+  get quality(): QualitySettings {
+    return QUALITY[this.#quality];
+  }
+
+  /** Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'` */
+  setQuality(quality: Quality | 'auto'): void {
+    this.qualityWatch = quality === 'auto' ? new QualityWatch('high', (level) => this.applyQuality(level)) : undefined;
+    this.applyQuality(quality === 'auto' ? 'high' : quality);
+  }
+
+  private applyQuality(quality: Quality): void {
+    if (quality === this.#quality) return;
+    this.#quality = quality;
+    // The canvas at its pixel ratio, the sun's shadows, the layers' detail
+    this.resize();
+    if (this.sun) this.setSun(this.sun);
+    this.layers.forEach((layer) => {
+      layer.qualityChanged();
+    });
+    this.emit('quality', { quality });
+    this.requestRender();
+  }
+
   getCamera(): Camera {
     return this.frames.camera ?? this.engine.camera();
   }
@@ -621,8 +670,8 @@ export class GeoMap {
     // The twilight: from 6° above the horizon to 6° under it, smoothly
     const dusk = Math.min(1, Math.max(0, (6 - altitude) / 12));
     const night = Math.min(1, Math.max(0, options.night ?? dusk * dusk * (3 - 2 * dusk)));
-    // The shadows fade with the sun's light
-    const opacity = Math.min(1, Math.max(0, options.opacity ?? 0.35)) * (1 - night);
+    // The shadows fade with the sun's light; none at a low quality (its light and the night stay)
+    const opacity = this.quality.shadows ? Math.min(1, Math.max(0, options.opacity ?? 0.35)) * (1 - night) : 0;
 
     this.engine.setSun(azimuth, altitude, opacity, night);
     this.requestRender();
@@ -1153,7 +1202,7 @@ export class GeoMap {
     if (this.lost) return;
 
     const { clientWidth: width, clientHeight: height } = this.canvas;
-    const ratio = window.devicePixelRatio || 1;
+    const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);

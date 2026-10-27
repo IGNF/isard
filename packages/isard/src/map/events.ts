@@ -16,6 +16,7 @@ export class MapListeners {
     hoverfeature: new Set(),
     click: new Set(),
     render: new Set(),
+    quality: new Set(),
     idle: new Set(),
     leave: new Set(),
   };
