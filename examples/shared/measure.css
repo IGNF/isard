@@ -2,6 +2,10 @@
 .panel {
   max-width: 300px;
 }
+.modes button.on {
+  background: #1d2433;
+  color: #fff;
+}
 #overlay {
   position: absolute;
   inset: 0;
