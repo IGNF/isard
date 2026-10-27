@@ -42,6 +42,8 @@ impl Tiles3dLayer {
             textured,
             opacity,
             color,
+            feature_colors,
+            by_feature,
             facades,
             east,
             north,
@@ -54,6 +56,7 @@ impl Tiles3dLayer {
         unsafe {
             gl.use_program(Some(self.program));
             gl.uniform_1_i32(texture.as_ref(), 0);
+            gl.uniform_1_i32(feature_colors.as_ref(), 1);
             gl.uniform_1_f32(opacity.as_ref(), self.opacity);
             gl.uniform_1_i32(facades.as_ref(), i32::from(self.facades));
 
@@ -85,6 +88,18 @@ impl Tiles3dLayer {
 
                 gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
                 set_anchor(gl, [east, north, up, place], mesh.anchor, i);
+
+                // The tile's features' colors, once it has them (until then, the layer's color)
+                let colors = mesh
+                    .colors
+                    .filter(|_| self.feature_colors.is_some() && mesh.colors_version > 0);
+
+                gl.uniform_1_i32(by_feature.as_ref(), i32::from(colors.is_some()));
+                if colors.is_some() {
+                    gl.active_texture(glow::TEXTURE1);
+                    gl.bind_texture(glow::TEXTURE_2D, colors);
+                    gl.active_texture(glow::TEXTURE0);
+                }
 
                 for p in &mesh.primitives {
                     gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });

@@ -1,10 +1,41 @@
 /** A 3D Tiles tileset as a layer: its style, its features picked */
 
 import { rgb } from '../settings.ts';
-import type { LayerHost, Tiles3dStyle } from '../types.ts';
+import type { FeatureColor, LayerHost, Tiles3dStyle } from '../types.ts';
+import { parseColor } from '../util/color.ts';
 import type { Engine, Tiles3dStats } from '../wasm/isard.js';
 import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
+
+/**
+ * The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color),
+ * the CSS colors parsed once each
+ */
+const featureColors = (color: FeatureColor) => {
+  const parsed = new Map<string, number[]>();
+  const bytesOf = (css: string) => {
+    const known = parsed.get(css);
+
+    if (known) return known;
+
+    const [r, g, b] = parseColor(css);
+    const made = [r, g, b].map((c) => Math.round(c * 255)).concat(255);
+
+    parsed.set(css, made);
+
+    return made;
+  };
+
+  return (properties: Record<string, unknown>[] | undefined, count: number): Uint8Array => {
+    const rgba = new Uint8Array(count * 4);
+
+    Array.from({ length: count }, (_, i) => color(properties?.[i] ?? {}, i)).forEach((css, i) => {
+      if (css) rgba.set(bytesOf(css), i * 4);
+    });
+
+    return rgba;
+  };
+};
 
 /** Textured meshes in 3D Tiles */
 export class Tiles3dLayer extends Layer {
@@ -35,6 +66,8 @@ export class Tiles3dLayer extends Layer {
     // Kept for its creation while the engine with 3D Tiles loads
     if (this.id < 0) return;
     this.applyStyle(this.map.engine, this.id);
+    // The features colored again only when their function changed: every tile asks for its colors then
+    if ('featureColor' in style) this.applyFeatureColor(this.map.engine, this.id);
     this.map.requestRender();
   }
 
@@ -68,6 +101,7 @@ export class Tiles3dLayer extends Layer {
     const id = engine.addTiles3d(this.url, this.style.maxScreenSpaceError, this.geoid);
 
     this.applyStyle(engine, id);
+    this.applyFeatureColor(engine, id);
     engine.setTiles3dFacades(id, this.facades);
 
     return id;
@@ -77,5 +111,11 @@ export class Tiles3dLayer extends Layer {
     const { maxScreenSpaceError, opacity, pointSize, color } = this.style;
 
     engine.setTiles3dStyle(id, maxScreenSpaceError, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
+  }
+
+  private applyFeatureColor(engine: Engine, id: number): void {
+    const { featureColor } = this.style;
+
+    engine.setTiles3dFeatureColors(id, featureColor ? featureColors(featureColor) : null);
   }
 }

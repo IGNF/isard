@@ -85,6 +85,11 @@ impl<M: Resident> States<M> {
         self.tiles.get(tile)
     }
 
+    /// The state of a tile to change in place (not its kind: `replace` keeps the counts), None past the tiles known
+    pub fn get_mut(&mut self, tile: usize) -> Option<&mut State<M>> {
+        self.tiles.get_mut(tile)
+    }
+
     /// Tiles loading, tiles on the GPU, their memory (bytes)
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.loading.len(), self.ready.len(), self.gpu_bytes)

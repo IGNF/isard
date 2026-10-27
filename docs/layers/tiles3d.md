@@ -44,6 +44,29 @@ the ellipsoid; the ground floor's shop fronts have windows too.
 map.addTiles3d(batiments3d({ facades: true }));
 ```
 
+### Colored by their properties
+
+`featureColor` (in `addTiles3d` and `setStyle`) gives each feature its color from its properties: a thematic map of
+the buildings by their height, their use, their age. It answers a CSS color, or undefined for the layer's `color`:
+
+```ts
+const byHeight = (p: Record<string, unknown>) => {
+  const h = Number(p.hauteur);
+
+  return h > 30 ? '#3b528b' : h > 15 ? '#21918c' : h > 0 ? '#5ec962' : undefined;
+};
+
+const buildings = map.addTiles3d(batiments3d({ featureColor: byHeight }));
+buildings.setStyle({ featureColor: undefined }); // the layer's color again
+```
+
+Each tile asks for its features' colors once, when it is first drawn (one call of the function per feature, the colors
+kept in a small table on the GPU), and every tile asks again when `featureColor` changes: in React, keep the same
+function from one render to the next (`<Layer type="tiles3d" featureColor={byHeight}>`). The shader reads a feature's
+color by its integer number, exactly, whatever the GPU: no feature takes its neighbour's color. The properties are
+those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property table). See
+[3D Tiles features](../examples/tiles3d-features), its buildings by height.
+
 3D Tiles are specified in heights above the ellipsoid, as the photomeshes are (over France, `terrain: 'ign'` raises
 the IGN relief by the RAF20 geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's
 Bâtiments 3D, takes `geoid: true`: each tile raised by the geoid onto the relief (44 m under it in Paris without).

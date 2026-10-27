@@ -451,12 +451,25 @@ export class GeoMap {
     // On the core engine, a 3D Tiles layer or a model waits for the engine with 3D Tiles: it is created with the
     // others on it
     if (layer.needsFullEngine && !this.engines.tiles3d) this.upgrade();
-    else layer.attach(this.engine);
+    else {
+      try {
+        layer.attach(this.engine);
+      } catch (error) {
+        // A context lost before the browser says so (its event comes later): nothing could be made on it, the layer is
+        // made with the others on the next engine (`restore`). Any other failure is the caller's
+        if (!this.contextLost()) throw error;
+      }
+    }
     // Under the layers kept on top (the basemap's labels)
     this.stack.add(layer);
     this.requestRender();
 
     return layer;
+  }
+
+  /** Whether the canvas's WebGL context is lost, its event come or not */
+  private contextLost(): boolean {
+    return this.lost || this.canvas.getContext('webgl2')?.isContextLost() === true;
   }
 
   /** @internal Keeps a layer above the layers added after it (they go under it), as the labels of a basemap */

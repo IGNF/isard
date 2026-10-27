@@ -24,8 +24,11 @@
     <div id="map"></div>
     <div class="panel">
       <h1>3D Tiles features</h1>
-      <p>Click a building: its properties, from the tile's batch table. The color tints the whole layer.</p>
+      <p>Click a building: its properties, from the tile's batch table. The color tints the whole layer; by height, each
+        building has the color of its height.</p>
       <p><label>Color <input id="color" type="color" value="#9ec5fe" /></label></p>
+      <p><label><input id="by-height" type="checkbox" /> By height</label></p>
+      <p id="legend" class="legend"></p>
     </div>
     <script type="module" src="../dist/tiles3d-features/main.js"></script>
   </body>

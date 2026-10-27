@@ -155,6 +155,7 @@ export type {
   BasemapName,
   BodyOptions,
   CelestialBody,
+  FeatureColor,
   FeatureHit,
   FirstPersonView,
   FlyToOptions,

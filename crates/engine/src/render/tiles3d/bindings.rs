@@ -5,6 +5,7 @@ use super::Tiles3dLayer;
 use super::state::State;
 use crate::engine::Engine;
 use crate::js;
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -63,6 +64,25 @@ impl Engine {
                 .filter(|s| s.is_finite() && *s > 0.0)
                 .unwrap_or(2.0)
                 .min(64.0);
+        }
+    }
+
+    /// Each feature of a 3D Tiles layer its color (null: the layer's)
+    // `colors(properties, count) → Uint8Array`: called once a tile with its properties (one object per feature,
+    // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color); called
+    // again for every tile when set again. (A `//` comment: the `///` ones are copied into the JavaScript bindings)
+    #[wasm_bindgen(js_name = setTiles3dFeatureColors)]
+    pub fn set_tiles3d_feature_colors(
+        &mut self,
+        id: u32,
+        #[wasm_bindgen(
+            unchecked_param_type = "((properties: Record<string, unknown>[] | undefined, count: number) => Uint8Array) | null"
+        )]
+        colors: JsValue,
+    ) {
+        if let Some((layer, _)) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.feature_colors = colors.dyn_into::<js_sys::Function>().ok();
+            layer.colors_version = layer.colors_version.wrapping_add(1).max(1);
         }
     }
 

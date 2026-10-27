@@ -3,6 +3,20 @@
 Every notable change of `isard`. The format follows [Keep a Changelog](https://keepachangelog.com), the
 versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor version may change an API).
 
+## [Unreleased]
+
+### Added
+
+- 3D Tiles colored by their features' properties: `featureColor` (in `addTiles3d`, `setStyle`, and the React layer's
+  props) gives each feature a CSS color from its properties (a thematic map of the buildings: their height, their use),
+  or the layer's color. Each tile asks once when first drawn and again when it changes, its colors a table on the GPU
+  read by the feature's number. The 3D Tiles features example colors its buildings by height.
+
+### Fixed
+
+- A layer added while the WebGL context was lost but before the browser said so threw (an empty error from the
+  engine, React's tree unmounted): it is kept and made with the others on the next engine.
+
 ## [1.10.0] - 2026-10-27
 
 ### Added

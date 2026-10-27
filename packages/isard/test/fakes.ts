@@ -250,10 +250,10 @@ export class FakeElement {
     return [];
   }
 
-  /** The canvas's WebGL2 context, made by the engine (faked: nothing read from it) */
-  readonly gl = { getParameter: () => undefined };
+  /** The canvas's WebGL2 context, made by the engine (faked: nothing read from it); `lost` as the GPU took it away */
+  readonly gl = { getParameter: () => undefined, lost: false, isContextLost: () => this.gl.lost };
 
-  getContext(kind?: string): { getParameter: () => undefined } | null {
+  getContext(kind?: string): { getParameter: () => undefined; isContextLost: () => boolean } | null {
     return kind === 'webgl2' ? this.gl : null;
   }
 
