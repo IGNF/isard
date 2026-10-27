@@ -15,11 +15,13 @@ ground, which stays under the pointer (`map.setRotateAroundPointer`).
 The tool is the application's, built on the map's API: picking, lines in space, projection and the relief's altitudes are
 all it needs.
 
-<LiveExample slug="measure" height="560px" />
+<LiveExample slug="measure" react height="560px" />
 
 ::: code-group
 
 <<< @/../examples/measure/main.ts [TypeScript]
+
+<<< @/../examples/react/measure/main.tsx [React]
 
 <<< @/../examples/shared/measure.ts [shared/measure.ts]
 

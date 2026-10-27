@@ -60,6 +60,21 @@ interface Building { hauteur: number | null }
 // layer: ExtrusionLayer<Building>
 ```
 
+## Lines in space
+
+`altitudeReference` (`'ground'` or `'sea'`) stands the lines' points at their third coordinate, the line drawn in the
+scene's depth: declared after the buildings or 3D Tiles, it is hidden by those in front of it. The option is the
+layer's at its creation: changed, the layer is made again.
+
+```tsx
+<VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+  <Geometry buildings3d={batiments3d()} />
+</VectorTiles>
+<Layer type="lines" data={measured} color="#ffcc33" width={4} altitudeReference="ground" />
+```
+
+See [Measure](../examples/measure), its React version.
+
 ## The handle
 
 The ref, or `onLayer`, gives the layer's handle, typed by its `type`, for what is not a prop (`setValues` of a network, `featureAt` of 3D
