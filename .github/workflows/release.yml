@@ -1,8 +1,9 @@
-# Publishes the package on npm once the checks pass on a push to main, when its version is not on npm yet: raising the
-# version (packages/isard/package.json, the crates, a changelog section) and pushing it to main is the release. The
-# commit is then tagged v<version> with a GitHub release of its changelog section. With provenance: npm's trusted
-# publishing authenticates this workflow (configured once on npmjs.com, in the settings of the package isard: publisher
-# GitHub Actions, the repository that publishes, workflow release.yml), no token is stored anywhere
+# Publishes the packages on npm once the checks pass on a push to main, each one whose version is not on npm yet:
+# isard (raising packages/isard/package.json, the crates and a changelog section is its release; its commit is then
+# tagged v<version> with a GitHub release of that section) and isard-react-native (packages/react-native, a version of
+# its own). With provenance: npm's trusted publishing authenticates this workflow (configured once on npmjs.com, in
+# the settings of each package: publisher GitHub Actions, the repository that publishes, workflow release.yml), no
+# token is stored anywhere. A package's first version is published by hand: npm has no settings for it before
 name: Release
 
 on:
@@ -33,12 +34,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-          sparse-checkout: packages/isard/package.json
+          sparse-checkout: |
+            packages/isard/package.json
+            packages/react-native/package.json
       - id: npm
         run: |
-          version=$(jq -r .version packages/isard/package.json)
-          if npm view "isard@$version" version > /dev/null 2>&1; then new=false; else new=true; fi
-          echo "isard $version, new: $new"
+          new=false
+          for manifest in packages/isard/package.json packages/react-native/package.json; do
+            name=$(jq -r .name "$manifest")
+            version=$(jq -r .version "$manifest")
+            if ! npm view "$name" name > /dev/null 2>&1; then
+              # Not on npm at all: its first version is published by hand (trusted publishing is set up after it)
+              echo "::notice::$name is not on npm yet: publish its first version by hand, then add this workflow as its trusted publisher"
+            elif npm view "$name@$version" version > /dev/null 2>&1; then
+              echo "$name $version: on npm"
+            else
+              echo "$name $version: new"
+              new=true
+            fi
+          done
           echo "new=$new" >> "$GITHUB_OUTPUT"
 
   publish:
