@@ -67,6 +67,26 @@ impl Probe {
 }
 
 impl Engine {
+    /// What is drawn under a screen point (CSS pixels): its Mercator position, its altitude and the relief's there
+    /// (metres, exaggeration included); None where nothing was drawn
+    pub(super) fn surface_point(&mut self, x: f64, y: f64) -> Option<(glam::DVec2, f64, f64)> {
+        let size = self.canvas_size();
+        let (cursor, view) = (self.device_point(x, y, size)?, self.drawn.clone()?);
+        let depth = self.surface_depth(&view, cursor, size)?;
+        let ndc = glam::DVec4::new(
+            2.0 * x / self.camera.width - 1.0,
+            1.0 - 2.0 * y / self.camera.height,
+            2.0 * depth - 1.0,
+            1.0,
+        );
+        let p = view.inverse * ndc;
+        let altitude = Camera::altitude_of(&view, p.truncate() / p.w);
+        let m = self.camera.ground_at(&view, x, y, altitude)?;
+        let ground = super::ground_elevation(self.terrain.as_ref(), m).unwrap_or(0.0);
+
+        Some((m, altitude, ground))
+    }
+
     /// Depth (0-1) of the solid scene of the last frame seen with `view` at a device pixel of a `viewport` (from the
     /// corner), None where nothing was drawn
     fn surface_depth(&mut self, view: &View, cursor: (i32, i32), viewport: (i32, i32)) -> Option<f64> {
@@ -155,25 +175,9 @@ impl Engine {
     /// read back (a stall): for clicks and drags
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
     pub fn surface(&mut self, x: f64, y: f64) -> JsValue {
-        let size = self.canvas_size();
-        let (Some(cursor), Some(view)) = (self.device_point(x, y, size), self.drawn.clone()) else {
+        let Some((m, altitude, ground)) = self.surface_point(x, y) else {
             return JsValue::UNDEFINED;
         };
-        let Some(depth) = self.surface_depth(&view, cursor, size) else {
-            return JsValue::UNDEFINED;
-        };
-        let ndc = glam::DVec4::new(
-            2.0 * x / self.camera.width - 1.0,
-            1.0 - 2.0 * y / self.camera.height,
-            2.0 * depth - 1.0,
-            1.0,
-        );
-        let p = view.inverse * ndc;
-        let altitude = Camera::altitude_of(&view, p.truncate() / p.w);
-        let Some(m) = self.camera.ground_at(&view, x, y, altitude) else {
-            return JsValue::UNDEFINED;
-        };
-        let ground = super::ground_elevation(self.terrain.as_ref(), m).unwrap_or(0.0);
         let at = camera::lon_lat(m);
 
         js::triple(at.x, at.y, altitude - ground)

@@ -105,6 +105,8 @@ export class Interaction {
   private rect: DOMRect | undefined;
   /** A double click zooms in (Shift: out); off while the page takes double clicks (ending a drawing) */
   doubleClickZoom = true;
+  /** A drag that turns and tilts goes around what is under the pointer where it starts (else around the center) */
+  rotateAroundPointer = true;
 
   constructor(
     private readonly map: GeoMap,
@@ -186,6 +188,12 @@ export class Interaction {
     const rotate = e.button === 2 || e.ctrlKey || e.shiftKey;
 
     this.pointers.set(e.pointerId, { point, start: point, button: e.button, rotate });
+    // A turn goes around what the pointer grabbed (a roof, a mesh, the relief); a pinch around the center
+    if (rotate && this.rotateAroundPointer && this.pointers.size === 1 && !this.map.firstPerson) {
+      this.map.engine.setPivot(...point);
+    } else {
+      this.map.engine.clearPivot();
+    }
     this.trail = [];
     this.moved = false;
     // Grabbing the map stops any running animation (inertia, wheel zoom, easeTo)
@@ -247,6 +255,7 @@ export class Interaction {
 
     if (!p) return;
     this.pointers.delete(e.pointerId);
+    if (p.rotate) this.map.engine.clearPivot();
     // The next frame sends 'moveend' if the camera stays
     this.map.requestRender();
     if (!this.moved && e.type === 'pointerup' && p.button === 0 && this.pointers.size === 0) {

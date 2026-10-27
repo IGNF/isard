@@ -57,6 +57,41 @@ impl Camera {
         }
     }
 
+    /// Turns by `bearing` and tilts by `pitch` degrees around a point (Mercator, at `altitude` metres, exaggeration
+    /// included) rather than the center: the eye and the center move round it together, so the point stays where it
+    /// is on screen (a roof clicked, not the street under the center). A tilt takes the center off the ground, along
+    /// its view axis: `settle_elevation` brings it back without moving the eye. On the globe's sphere (low zooms) the
+    /// camera turns around its center
+    pub fn rotate_around(&mut self, pivot: DVec2, altitude: f64, bearing: f64, pitch: f64) {
+        let view = self.view();
+        let before = (self.bearing, self.pitch);
+
+        self.bearing += bearing;
+        self.pitch += pitch;
+        self.clamp();
+        if view.globe.factor > 0.0 {
+            return;
+        }
+
+        // The center from the pivot, in Mercator units: east, north (Mercator y runs south), up
+        let per_metre = view.vertical / view.world_size;
+        let d = self.center - pivot;
+        let (east, north, up) = (d.x, -d.y, (self.elevation - altitude) * per_metre);
+        // The tilt, in the vertical plane of the heading: along it and up, the part across it kept
+        let (sin, cos) = before.0.to_radians().sin_cos();
+        let (along, across) = (east * sin + north * cos, east * cos - north * sin);
+        let (tilt_sin, tilt_cos) = (self.pitch - before.1).to_radians().sin_cos();
+        let (along, up) = (along * tilt_cos - up * tilt_sin, along * tilt_sin + up * tilt_cos);
+        let (east, north) = (along * sin + across * cos, along * cos - across * sin);
+        // The turn, clockwise seen from above as the bearing grows
+        let (turn_sin, turn_cos) = (self.bearing - before.0).to_radians().sin_cos();
+        let (east, north) = (east * turn_cos + north * turn_sin, north * turn_cos - east * turn_sin);
+
+        self.center = pivot + DVec2::new(east, -north);
+        self.elevation = altitude + up / per_metre;
+        self.clamp();
+    }
+
     /// Sets the altitude of the ground under the center without moving the eye: when finer relief arrives under a
     /// still camera, the point it orbits slides along the view axis to the new ground and the zoom follows the new
     /// distance, so nothing moves on screen. The slide is the plane's: on the globe it holds for the small rises of

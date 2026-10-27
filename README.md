@@ -179,9 +179,11 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 ## Roadmap
 
-The whole MapLibre style drawn as vectors, a 3D vector map to walk through, Panoramax's street-level photos on the map
-and at street level, fluids on the globe (wakes behind the buildings, more of the models' files), several projections
-on the globe, and smaller items: see
+First, what digital twin applications need: 3D Tiles colored by their attributes, lines in space (measures), rasters
+draped within an area or on the buildings, a clipping volume, objects moving along paths, video in the scene and a
+performance report. Then the whole MapLibre style drawn as vectors, a 3D vector map to walk through, Panoramax's
+street-level photos on the map and at street level, fluids on the globe (wakes behind the buildings, more of the models'
+files), several projections on the globe, and smaller items: see
 [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).
 
 ## Licence
