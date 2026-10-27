@@ -122,6 +122,9 @@ pub struct Engine {
     /// Last drag or zoom point (CSS pixels) and the altitude of the ground grabbed there (metres, exaggeration
     /// included): the next move from that point keeps the same ground point under the cursor
     grab: Option<(DVec2, f64)>,
+    /// The point a drag turns the camera around (`setPivot`): Mercator, and its altitude (metres, exaggeration
+    /// included); the center without one
+    pivot: Option<(DVec2, f64)>,
     /// Glyphs of the symbol layers
     pub(crate) glyphs: Option<crate::render::symbols::atlas::GlyphAtlas>,
     /// Icons of the symbol layers (RGBA, premultiplied)
@@ -243,6 +246,7 @@ impl Engine {
             loading: Loading::IMMEDIATE,
             drawn: None,
             grab: None,
+            pivot: None,
             glyphs: None,
             icons: None,
             handled: false,

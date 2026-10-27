@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Measure · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 300px;
+      }
+      #overlay {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #overlay polyline {
+        fill: none;
+        stroke: #ffcc33;
+        stroke-width: 3;
+        stroke-linejoin: round;
+      }
+      #overlay circle {
+        fill: #ffcc33;
+        stroke: #1d2433;
+        stroke-width: 2;
+      }
+      #overlay text {
+        fill: #1d2433;
+        font: 600 12px system-ui, sans-serif;
+        paint-order: stroke;
+        stroke: #fff;
+        stroke-width: 4px;
+        text-anchor: middle;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <svg id="overlay"><title>Measured line</title></svg>
+    <div class="panel">
+      <h1>Measure</h1>
+      <p>Click points on the roofs, the walls or the ground: each segment gives its length in space, and how much it
+        climbs. Click the foot of the Tour Montparnasse, then its top, for its height. A right drag turns around the
+        point grabbed, a roof as the ground.</p>
+      <p><output id="figures">No point yet</output></p>
+      <p class="buttons"><button id="undo" type="button">Undo</button> <button id="clear" type="button">Clear</button></p>
+    </div>
+    <script type="module" src="../dist/measure/main.js"></script>
+  </body>
+</html>

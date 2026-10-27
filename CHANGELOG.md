@@ -16,6 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   untextured meshes (the IGN's Bâtiments 3D) windows as the vector tiles' buildings have, glass by day and lit at night;
   their faces lit as those buildings' are (the walls by the side they face, the roofs by their slope).
 
+- A drag that turns and tilts the map (right button, Ctrl or Shift) goes around what it grabbed, a roof or a mesh as
+  the relief, which stays under the pointer (as in Google Earth), rather than around the street under the screen's
+  center; `map.setRotateAroundPointer(false)` turns around the center again.
+- The Measure example: lengths in space between points clicked on the roofs and the ground (`map.pickSurface`), each
+  segment's rise, the line drawn over the map; an application's tool built on the map's API.
+
 ### Fixed
 
 - Fills and extrusions: ring offsets running backwards no longer read the same points again and again. A ring starting

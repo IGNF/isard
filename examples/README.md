@@ -85,6 +85,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 |---|---|
 | [Rising water](flood/main.ts) | the Seine rising through Paris over the IGN's terrain model, the floods of 2016 and 1910, the area under water |
 | [Elevation profile](profile/main.ts) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
+| [Measure](measure/main.ts) | lengths in space between points clicked on the roofs of Bâtiments 3D and the relief, around the Tour Montparnasse |
 | [Viewshed](viewshed/main.ts) | what can be seen from a point over the relief and the buildings (prototype) |
 | [Viewshed on a mesh](viewshed-mesh/main.ts) | the same over the textured mesh of Strasbourg (3D Tiles) |
 | [Swipe](swipe/main.ts) | the orthophotos of 1950-1965 against today's, either side of a line |

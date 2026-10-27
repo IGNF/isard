@@ -96,6 +96,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['Rising water', 'flood'],
       ['Elevation profile', 'profile'],
+      ['Measure', 'measure'],
       ['Viewshed', 'viewshed'],
       ['Viewshed on a mesh', 'viewshed-mesh'],
       ['Swipe', 'swipe'],

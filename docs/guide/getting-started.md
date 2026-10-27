@@ -60,7 +60,9 @@ const map = await GeoMap.create(container, { tiles3d: true });
 ```
 
 Nothing more is needed: the map follows the container's size, and drag,
-wheel, double click, right drag (turn and tilt) and two-finger gestures move the camera.
+wheel, double click, right drag (turn and tilt) and two-finger gestures move the camera. A right drag turns around what
+it grabbed, a roof or a mesh as the relief, which stays under the pointer (`map.setRotateAroundPointer(false)`: around
+the screen center).
 
 ## With a bundler
 

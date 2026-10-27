@@ -751,3 +751,40 @@ fn a_view_not_a_number_keeps_the_camera() {
     assert_eq!((c.zoom, c.pitch, c.bearing), (5.0, 30.0, 90.0));
     assert!(c.view().view_proj.is_finite());
 }
+
+#[test]
+fn turning_around_a_point_keeps_it_on_screen() {
+    // A roof 60 m up, off the center of a tilted camera over ground at 35 m: turned and tilted around, it stays put
+    // (to a hundredth of a pixel: the metres per Mercator unit follow the latitude of the center as it moves)
+    let screen = |c: &Camera, m: DVec2, altitude: f64| {
+        let view = c.view();
+        let p = view.position(m, 0.0) + DVec3::Z * altitude * view.vertical;
+        let clip = view.view_proj * p.extend(1.0);
+
+        DVec2::new(
+            f64::midpoint(clip.x / clip.w, 1.0) * c.width,
+            (1.0 - clip.y / clip.w) / 2.0 * c.height,
+        )
+    };
+    let mut c = camera();
+
+    c.zoom = 17.0;
+    c.pitch = 50.0;
+    c.bearing = 20.0;
+    c.elevation = 35.0;
+
+    let roof = c.ground_at(&c.view(), 820.0, 300.0, 95.0).expect("on the ground");
+    let before = screen(&c, roof, 95.0);
+
+    for (bearing, pitch) in [(15.0, 0.0), (0.0, 10.0), (-40.0, -25.0), (7.0, 4.0)] {
+        c.rotate_around(roof, 95.0, bearing, pitch);
+        assert!((screen(&c, roof, 95.0) - before).length() < 0.01, "{bearing} {pitch}");
+    }
+    assert!((c.bearing - 2.0).abs() < 1e-9 && (c.pitch - 39.0).abs() < 1e-9);
+    // The center brought back to the ground (the eye staying): the roof still where it was
+    for _ in 0..20 {
+        c.settle_elevation(35.0);
+    }
+    assert!((c.elevation - 35.0).abs() < 1e-9);
+    assert!((screen(&c, roof, 95.0) - before).length() < 0.01);
+}

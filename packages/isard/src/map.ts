@@ -744,6 +744,12 @@ export class GeoMap {
     if (this.interaction) this.interaction.doubleClickZoom = enabled;
   }
 
+  /** Whether a drag that turns and tilts the map (right button, Ctrl or Shift) goes around what is under the pointer
+   * where it starts, a roof or a mesh as the relief (on by default), or around the screen center */
+  setRotateAroundPointer(enabled: boolean): void {
+    if (this.interaction) this.interaction.rotateAroundPointer = enabled;
+  }
+
   /** What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh): its
    * position and its height above the relief, in metres; undefined where nothing was drawn. The last frame's scene is
    * drawn again and read back, waiting for the GPU (a stall): for clicks and drags */

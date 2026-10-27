@@ -67,6 +67,7 @@ The map's methods are also grouped by theme, for a shorter completion list; each
 | `setFirstPerson({ lonLat, height, bearing, pitch, fov })`, `firstPerson` | an eye at street level, the drag turning it; undefined to turn around a point again ([street level](./guide/streetview#the-street-level-view)) |
 | `metersPerPixel(point)`, `elevationAt(lonLat)` | metres per CSS pixel at a screen point (a scale bar); the relief's altitude at a position |
 | `setDoubleClickZoom(enabled)` | a double click zooms or not (off while a drawing takes double clicks) |
+| `setRotateAroundPointer(enabled)` | a drag that turns and tilts goes around what is under the pointer (a roof, a mesh, the relief: on by default) or around the center |
 | `setProjection(p)`, `setLoading(mode)`, `setBackground(color)`, `setSky(b)` | |
 
 ## Basemap and relief

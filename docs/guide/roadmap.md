@@ -1,6 +1,46 @@
 # Roadmap
 
-What isard may do next. Nothing here is started, unless its **Today** says so; the order is not a commitment.
+What isard may do next. Nothing here is started, unless its **Today** says so; the order is not a commitment, but
+the first section comes first.
+
+## First: what digital twin applications need
+
+Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,
+three.js's, MapLibre's). Not all of them belong in the engine: where the map's API is enough, the tool is an
+application's, shown by an example; the engine adds what an application cannot do from outside.
+
+**Today.** A drag that turns and tilts goes around what it grabbed, a roof or a mesh as the relief
+(`map.setRotateAroundPointer`); `map.pickSurface` gives the point under the pointer on any layer, which the
+[Measure](../examples/measure) example uses for lengths in space between roofs and the ground. Trees and models are
+placed from points, scaled and turned by their attributes (`addTrees`, `addModels`); a model's instances move without
+loading it again (`setInstances`); an element of the page stands in 3D (`Panel`: a video, over the scene); the layers
+count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines.
+
+**Next**, the engine's part first, then the applications' (each as an example):
+
+- **3D Tiles colored by their attributes**: each feature its color from its properties (a function, or values and a
+  ramp as the extrusions take them), on the GPU, the same on every GPU (no flickering), as a thematic map of the
+  buildings; picking already gives the properties.
+- **Lines in space**: polylines with their altitudes, drawn in the scene's depth (hidden by the buildings in front of
+  them), so a measure, a flight path or a cable is drawn where it is; then the measure of areas and heights in the
+  [Measure](../examples/measure) example.
+- **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
+  and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
+  `addGround` or a tile `loader`).
+- **Rasters draped on other layers than the relief**: an image projected onto 3D Tiles, extrusions or models (all of
+  them, or the roofs only: the faces looking up), as Cesium's classification does: the solar potential on the roofs.
+- **A clipping volume**: a box (or planes) outside which every layer is cut, turned on and off, to look inside a BIM
+  model or into the ground (geological models), its section faces filled; the box moved and resized by the
+  application.
+- **Objects moving along paths**: glTF animations (skins, morph targets) played, and a model carried along a line at a
+  speed, turned along it (a vehicle, a drone, a person), a frame interpolated in the engine rather than instances set
+  again at every frame.
+- **Video in the scene**: a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
+  camera's position and orientation, as the panoramas are (a street camera on the buildings it sees).
+- **A performance report**: where a slow map spends its time, for its users and its developers: each layer's GPU time
+  (timer queries), the main thread's long tasks, the tiles waiting for their server and for how long, the 3D Tiles'
+  levels of detail (tiles drawn, screen-space error, a dataset without coarse levels), the instances drawn; read by an
+  application (`map.report()`) and shown by an example panel, with what to do about each cause.
 
 ## The whole MapLibre style drawn as vectors
 

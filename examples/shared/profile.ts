@@ -20,7 +20,7 @@ const RADIUS = 6371008.8;
 const radians = (d: number) => (d * Math.PI) / 180;
 
 /** Metres between two points on the ground (haversine) */
-const metres = ([lon1, lat1]: LonLat, [lon2, lat2]: LonLat): number => {
+export const metres = ([lon1, lat1]: LonLat, [lon2, lat2]: LonLat): number => {
   const a =
     Math.sin(radians(lat2 - lat1) / 2) ** 2 +
     Math.cos(radians(lat1)) * Math.cos(radians(lat2)) * Math.sin(radians(lon2 - lon1) / 2) ** 2;

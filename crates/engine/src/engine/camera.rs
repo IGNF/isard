@@ -124,16 +124,36 @@ impl Engine {
         self.settle_base = None;
     }
 
-    /// Turns and tilts around the screen center, in degrees
+    /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
     pub fn rotate(&mut self, bearing: f64, pitch: f64) {
         if !bearing.is_finite() || !pitch.is_finite() {
             return;
         }
-        self.camera.bearing += bearing;
-        self.camera.pitch += pitch;
-        self.camera.clamp();
+        if let (Some((pivot, altitude)), None) = (self.pivot, &self.camera.first_person) {
+            self.camera.rotate_around(pivot, altitude, bearing, pitch);
+        } else {
+            self.camera.bearing += bearing;
+            self.camera.pitch += pitch;
+            self.camera.clamp();
+        }
         self.handled = true;
         self.settle_base = None;
+    }
+
+    /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
+    /// pixels), a roof or a mesh as the relief. Read back from the last frame (a stall): once, where a drag starts.
+    /// Returns whether something was drawn there; over nothing, the turns go around the center
+    #[wasm_bindgen(js_name = setPivot)]
+    pub fn set_pivot(&mut self, x: f64, y: f64) -> bool {
+        self.pivot = self.surface_point(x, y).map(|(m, altitude, _)| (m, altitude));
+
+        self.pivot.is_some()
+    }
+
+    /// The turns go around the screen center again
+    #[wasm_bindgen(js_name = clearPivot)]
+    pub fn clear_pivot(&mut self) {
+        self.pivot = None;
     }
 
     /// Position under a screen point (CSS pixels), undefined above the horizon; on the relief itself
