@@ -47,6 +47,19 @@ import { type BasemapWorkers, rendererKey, tilePriority } from './workerpool.ts'
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { dashes, OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
 
+/** The options of `VectorTiles.raster` */
+export interface VectorRasterOptions extends Placement {
+  /** The style layers drawn (default all but the symbols) */
+  layers?: (layer: StyleLayer) => boolean;
+  /** Style layers of the same source drawn after them */
+  extraLayers?: StyleLayer[];
+  /** Texture size of its tiles (512 by default: sharp lines) */
+  size?: number;
+  opacity?: number;
+  minZoom?: number;
+  maxZoom?: number;
+}
+
 export interface VectorTilesOptions {
   /** A style URL or object (default OpenFreeMap's Positron) */
   style?: string | Style;
@@ -207,16 +220,7 @@ export class VectorTiles {
    * A raster layer drawing the style's fills, lines and circles (or those `layers` keeps, then `extraLayers`, of the
    * same source); `size`: texture size of its tiles (512 by default: sharp lines)
    */
-  raster(
-    options: {
-      layers?: (layer: StyleLayer) => boolean;
-      extraLayers?: StyleLayer[];
-      size?: number;
-      opacity?: number;
-      minZoom?: number;
-      maxZoom?: number;
-    } & Placement = {},
-  ): RasterLayer {
+  raster(options: VectorRasterOptions = {}): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
     const renderer = this.renderer(drawn, extraLayers, { draws: true });

@@ -109,6 +109,15 @@ attributes:
 const city = tiles.vectors({ buildings3d: batiments3d() });
 map.on('click', ({ point }) => console.log(map.pickFeature(point, { layers: [city.buildings3d] })?.feature));
 ```
+
+Over the relief, the style's fills as geometry are its dearest part: each drawn twice to lie on the ground under every
+pixel, some three times the cost of the 3D buildings over them. The light way keeps the ground as images draped over
+the relief (`raster`), and as geometry only the buildings and the streets (which glow at night):
+
+```ts
+tiles.raster({ layers: (l) => l.type !== 'fill-extrusion' });
+const city = tiles.vectors({ layers: (l) => l.type === 'fill-extrusion' || isStreet(l), buildings3d: batiments3d() });
+```
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
