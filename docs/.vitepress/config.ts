@@ -210,6 +210,10 @@ export default defineConfig({
             { text: 'Viewsheds and swipe', link: '/react/effects' },
           ],
         },
+        {
+          text: 'Apps',
+          items: [{ text: 'React Native', link: '/react/native' }],
+        },
       ],
       '/reference/': [{ text: 'Reference', link: '/reference/', items: reference }],
       '/examples/': [

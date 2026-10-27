@@ -4,8 +4,10 @@
   "type": "module",
   "dependencies": {
     "isard": "workspace:*",
+    "isard-react-native": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-native-web": "^0.21.4",
     "three": "^0.186.1"
   },
   "devDependencies": {
