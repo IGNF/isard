@@ -5,7 +5,8 @@ LiDAR HD, in the 3D vector map of OpenFreeMap's Liberty style, in place of its r
 (`vectors({ buildings3d: batiments3d() })`: the style's buildings kept elsewhere), with its trees, street lamps,
 furniture and labels hidden behind them, all of it on the IGN relief: the buildings' heights are altitudes. A building
 clicked gives its BD TOPO attributes (`pickFeature` on `layer.buildings3d`): its use, height, storeys, dwellings, its
-id in the national building register (RNB). **Night** lights the streets and the lamps. The camera tilts up to the
+id in the national building register (RNB). At noon by day; **Night** lights the streets and the lamps. The labels
+leave out the shops (the style's points of interest, `labels({ layers })`). The camera tilts up to the
 horizon (`maxPitch: 85`).
 
 The data is a beta of the IGN, shown here to test implementations: its server answers isard's documentation and the

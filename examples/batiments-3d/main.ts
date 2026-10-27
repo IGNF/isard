@@ -7,11 +7,11 @@
  * horizon (`maxPitch: 85`).
  */
 import { batiments3d, GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
-import { buildingTable } from '../shared/batiments-3d.ts';
+import { buildingTable, publicLabels } from '../shared/batiments-3d.ts';
 import { element } from '../shared/page.ts';
 
-/** A summer evening at the Opéra, and the night after it */
-const DAY = new Date('2026-06-21T17:15:00Z');
+/** A summer noon at the Opéra (a blue sky, a white light), and the night */
+const DAY = new Date('2026-06-21T10:30:00Z');
 const NIGHT = new Date('2026-06-21T21:30:00Z');
 
 const map = await GeoMap.create(element('map'), {
@@ -35,7 +35,8 @@ const city = tiles.vectors({ buildings3d: batiments3d({ color: '#d0d0d0' }) });
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.lamps();
 tiles.furniture();
-tiles.labels();
+// The streets, places and stations named, not the shops
+tiles.labels({ layers: publicLabels });
 
 const popup = new Popup({ maxWidth: '300px' });
 
