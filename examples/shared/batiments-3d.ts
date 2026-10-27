@@ -1,4 +1,11 @@
-/** Bâtiments 3D's examples (TypeScript and React): a building's BD TOPO attributes, as rows and as a table */
+/** Bâtiments 3D's examples (TypeScript and React): a building's BD TOPO attributes, as rows and as a table; the
+ * labels shown */
+
+import type { StyleLayer } from 'isard';
+
+/** The style's labels but its points of interest (shops, restaurants, services: OpenFreeMap Liberty's `poi_r1`,
+ * `poi_r7`, `poi_r20`): the streets, places, water and the stations kept */
+export const publicLabels = (layer: StyleLayer): boolean => !/^poi_r\d+$/.test(layer.id);
 
 /** The attributes shown, by their BD TOPO name: what a building is used for, its height, storeys, dwellings, age */
 const SHOWN: [name: string, label: string][] = [

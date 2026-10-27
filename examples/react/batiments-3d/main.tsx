@@ -8,11 +8,11 @@ import { batiments3d, type GeoMap, type LonLat, OPENFREEMAP_STYLES, type VectorL
 import { Furniture, Geometry, IsardMap, Labels, Lamps, Popup, Trees, VectorTiles } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { buildingRows } from '../../shared/batiments-3d.ts';
+import { buildingRows, publicLabels } from '../../shared/batiments-3d.ts';
 import { element } from '../../shared/page.ts';
 
-/** A summer evening at the Opéra, and the night after it */
-const DAY = { date: new Date('2026-06-21T17:15:00Z') };
+/** A summer noon at the Opéra (a blue sky, a white light), and the night */
+const DAY = { date: new Date('2026-06-21T10:30:00Z') };
 const NIGHT = { date: new Date('2026-06-21T21:30:00Z') };
 
 /** The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes */
@@ -58,7 +58,8 @@ const App = () => {
           <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
           <Lamps />
           <Furniture />
-          <Labels />
+          {/* The streets, places and stations named, not the shops */}
+          <Labels layers={publicLabels} />
         </VectorTiles>
         {picked && (
           <Popup lonLat={picked.lonLat} maxWidth="300px" closeOnClick={false} onClose={() => setPicked(undefined)}>
