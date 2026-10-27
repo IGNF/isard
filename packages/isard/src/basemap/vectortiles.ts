@@ -355,7 +355,8 @@ export class VectorTiles {
 
   /**
    * Makes a layer's tiles follow the view: `update` now and where the camera stops (`moveend`), `moving` every
-   * `VECTOR_MOVE_REFRESH_MS` while it moves; the `requests` aborted when destroyed or the layer removed
+   * `VECTOR_MOVE_REFRESH_MS` while it moves, and again after a pause when tiles failed; the `requests` aborted when
+   * destroyed or the layer removed
    */
   private followView(
     layer: Layer,
@@ -375,6 +376,8 @@ export class VectorTiles {
       }, VECTOR_MOVE_REFRESH_MS);
     };
     const [offMove, offEnd] = [this.map.on('move', follow), this.map.on('moveend', refresh)];
+
+    requests.retryWith(refresh);
 
     this.stopWith(layer, () => {
       offMove();

@@ -3,10 +3,27 @@
  * tiles held or asked for, by key, each with the controller that aborts its request.
  */
 
+/** Pause before the tiles that failed are asked for again when no move brings an update (ms), doubled at each failure
+ * in a row up to `RETRY_MAX_MS` */
+const RETRY_FIRST_MS = 1000;
+const RETRY_MAX_MS = 30_000;
+
 export class TileRequests {
   private readonly held = new Map<string, AbortController>();
   /** The requests not answered yet, by key */
   private readonly pending = new Map<string, Promise<void>>();
+  /** What asks again for the tiles that failed (the layer's update), and when it is due */
+  private readonly retry: {
+    update?: () => void;
+    timer: ReturnType<typeof setTimeout> | undefined;
+    wait: number;
+  } = { timer: undefined, wait: RETRY_FIRST_MS };
+
+  /** Asks again for the tiles that failed with `update` (the layer's), after a pause: a still map brings no update of
+   * its own, a tile failed would wait for the next move */
+  retryWith(update: () => void): void {
+    this.retry.update = update;
+  }
 
   /** Whether the tile is held or asked for */
   has(key: string): boolean {
@@ -30,9 +47,11 @@ export class TileRequests {
    */
   ask<T>(key: string, request: (signal: AbortSignal) => Promise<T>, use: (answer: T) => unknown): Promise<void> {
     const controller = this.open(key);
-    // A later request under the same key is not forgotten by this one's failure
+    // A later request under the same key is not forgotten by this one's failure (nor one dropped: it is not wanted)
     const forget = () => {
-      if (this.held.get(key) === controller) this.held.delete(key);
+      if (this.held.get(key) !== controller) return;
+      this.held.delete(key);
+      this.failed();
     };
 
     const answered = request(controller.signal)
@@ -41,6 +60,7 @@ export class TileRequests {
 
         try {
           await use(answer);
+          this.retry.wait = RETRY_FIRST_MS;
         } catch (error) {
           console.warn('isard: a vector tile not drawn', error);
           forget();
@@ -66,12 +86,27 @@ export class TileRequests {
     this.held.delete(key);
   }
 
-  /** Aborts every request and forgets every tile */
+  /** Aborts every request and forgets every tile, a retry due with them */
   abortAll(): void {
     this.held.forEach((controller) => {
       controller.abort();
     });
     this.held.clear();
+    clearTimeout(this.retry.timer);
+    this.retry.timer = undefined;
+    this.retry.wait = RETRY_FIRST_MS;
+  }
+
+  /** A tile failed: the update asked for after the pause, once for every tile failed meanwhile */
+  private failed(): void {
+    const { update, timer, wait } = this.retry;
+
+    if (!update || timer !== undefined) return;
+    this.retry.timer = setTimeout(() => {
+      this.retry.timer = undefined;
+      update();
+    }, wait);
+    this.retry.wait = Math.min(wait * 2, RETRY_MAX_MS);
   }
 
   private open(key: string): AbortController {

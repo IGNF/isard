@@ -43,4 +43,42 @@ describe('tile requests', () => {
     await requests.answered(['15/1/1']);
     expect(requests.has('15/1/1')).toBe(false);
   });
+
+  test('tiles that failed are asked for again after a pause, once for all of them, without a move', async () => {
+    const requests = new TileRequests();
+    const updates: number[] = [];
+
+    requests.retryWith(() => updates.push(Date.now()));
+    await Promise.all(
+      ['15/1/1', '15/1/2'].map((k) =>
+        requests.ask(
+          k,
+          () => Promise.reject(new Error('network')),
+          () => undefined,
+        ),
+      ),
+    );
+    expect(requests.has('15/1/1')).toBe(false);
+    expect(updates).toHaveLength(0);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(updates).toHaveLength(1);
+  });
+
+  test('a tile dropped is not asked for again', async () => {
+    const requests = new TileRequests();
+    const updates: number[] = [];
+
+    requests.retryWith(() => updates.push(Date.now()));
+
+    const asked = requests.ask(
+      '15/1/1',
+      (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+      () => undefined,
+    );
+
+    requests.drop('15/1/1');
+    await asked;
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(updates).toHaveLength(0);
+  });
 });

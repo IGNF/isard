@@ -54,6 +54,10 @@ export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>
 export const cacheShare = (workers: number): number => {
   return Math.max(16, Math.ceil(CACHE / Math.max(1, workers)));
 };
+/** Longest a tile's request may take, its body included (ms): past it the request fails and the tile is asked again,
+ * rather than every view of it waiting on a connection that hangs */
+const TILE_TIMEOUT_MS = 30_000;
+
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();
 export const aborted = new Set<number>();
@@ -83,7 +87,7 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
       return bytes && createImageBitmap(new Blob([bytes]));
     }
 
-    const init: PriorityInit = { priority };
+    const init: PriorityInit = { priority, signal: AbortSignal.timeout(TILE_TIMEOUT_MS) };
     const response = await fetch(url, withHeaders(url, init));
 
     if (response.status === 404 || response.status === 204) return undefined;
@@ -117,7 +121,7 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
       return bytes && decode(bytes);
     }
     for (let attempt = 0; ; attempt += 1) {
-      const init: PriorityInit = { priority };
+      const init: PriorityInit = { priority, signal: AbortSignal.timeout(TILE_TIMEOUT_MS) };
       const response = await fetch(url, withHeaders(url, init));
 
       if (response.status === 404 || response.status === 204) return undefined;

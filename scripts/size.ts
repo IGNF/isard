@@ -74,7 +74,8 @@ const BUDGETS = {
   // 481  models' instances placed by the GPU (their frames in the vertex shader)                  +0.1
   // 482  a large tile's blocks uploaded a part at a time over several frames                      +1
   // 483  shaders' pattern placement shared (one GLSL helper, prefixed to more programs)           +0.1
-  'isard_bg.wasm': 484,
+  // 484  raster requests that hang given up, failed tiles asked again on a still map              +0.8
+  'isard_bg.wasm': 485,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
