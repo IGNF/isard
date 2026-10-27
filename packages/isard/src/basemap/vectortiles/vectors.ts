@@ -3,9 +3,11 @@
  * into geometry the engine draws, the tiles following the view, and how its style layers are read for the engine.
  */
 
+import { tilesetCoverage } from '../../data/tileset.ts';
 import type { Icons } from '../../layers/icons.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
-import type { Placement } from '../../types.ts';
+import type { Placement, Tiles3dOptions } from '../../types.ts';
+import { latitude, longitude } from '../../util/geo.ts';
 import type { RoofMode } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
 import type { BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
@@ -119,13 +121,25 @@ export interface VectorsOptions extends Placement {
   roofs?: RoofMode;
   /** The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones) */
   facades?: boolean;
+  /**
+   * 3D buildings in place of the style's raised ones where they have some: a 3D Tiles tileset (`batiments3d()`: the
+   * IGN's Bâtiments 3D over France) drawn with the layer, removed and moved with it (its `companions`); the style's
+   * buildings left out where the tileset's children cover (their boxes, read from its `tileset.json`, a child that is
+   * a tileset of its own read when a tile meets it), kept elsewhere; their walls' windows with `facades`
+   */
+  buildings3d?: Tiles3dOptions;
 }
 
 export const vectors = (context: VectorTilesContext, options: VectorsOptions = {}): VectorLayer => {
   const { map } = context;
   const { layers = () => true, streets = isStreet, before, roofs = 'data', facades = false } = options;
   const vector = map.addVectorLayer(before);
+  // The 3D buildings over the layer's ground, and where they stand
+  const buildings = options.buildings3d && map.addTiles3d({ ...options.buildings3d, ...(before && { before }) });
+  const coverage = options.buildings3d && tilesetCoverage(options.buildings3d.url);
 
+  if (buildings) vector.companions.push(buildings);
+  vector.buildings3d = buildings;
   vector.setFacades(facades);
   const state: {
     renderer: Promise<Renderer>;
@@ -177,7 +191,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const requests = new TileRequests();
   /** A tile's geometry, or its styles alone, asked of the worker of its tile of the source's level (which keeps the
    * decoded tile its deeper tiles are cut from) */
-  const ask = (
+  const ask = async (
     { key, maxzoom }: { key: string; maxzoom: number },
     [z, x, y]: TileTriple,
     styles: boolean,
@@ -185,7 +199,23 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     signal?: AbortSignal,
   ) => {
     const d = Math.max(0, z - maxzoom);
-    const work: BasemapWork = { type: 'vectors', key, z, x, y, deepest: deepestLevel(maxzoom), roofs, priority };
+    // Where the 3D buildings stand over the source's tile the worker cuts (none known: the style's buildings kept)
+    const n = 2 ** (z - d);
+    const [tx, ty] = [Math.floor(x / 2 ** d), Math.floor(y / 2 ** d)];
+    const covered = await coverage
+      ?.within([longitude(tx / n), latitude((ty + 1) / n), longitude((tx + 1) / n), latitude(ty / n)])
+      .catch(() => undefined);
+    const work: BasemapWork = {
+      type: 'vectors',
+      key,
+      z,
+      x,
+      y,
+      deepest: deepestLevel(maxzoom),
+      roofs,
+      ...(covered?.length ? { covered } : {}),
+      priority,
+    };
 
     // The geometry made ready for the GPU in the workers, with the prisms the relief needs
     return context.request(

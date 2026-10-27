@@ -1,12 +1,12 @@
 /**
- * Bâtiments 3D in React: the IGN's buildings of France in 3D (a beta, `<Layer type="tiles3d">` of `batiments3d()`)
- * over the 3D vector map of OpenFreeMap's Liberty style without its raised buildings (`<VectorTiles>`: `<Geometry>`
- * of its other layers, its trees, street lamps, furniture and labels hidden behind the buildings). A building clicked
+ * Bâtiments 3D in React: the IGN's buildings of France in 3D (a beta) in the 3D vector map of OpenFreeMap's Liberty
+ * style, in place of its raised buildings where they have some (`<Geometry buildings3d={batiments3d()}>` in a
+ * `<VectorTiles>`, its trees, street lamps, furniture and labels hidden behind the buildings). A building clicked
  * gives its BD TOPO attributes in a `<Popup>`; the night, a state, lights the streets and the lamps.
  */
-import { batiments3d, type GeoMap, type LonLat, OPENFREEMAP_STYLES, type StyleLayer, type Tiles3dLayer } from 'isard';
-import { Furniture, Geometry, IsardMap, Labels, Lamps, Layer, Popup, Trees, VectorTiles } from 'isard/react';
-import { useMemo, useRef, useState } from 'react';
+import { batiments3d, type GeoMap, type LonLat, OPENFREEMAP_STYLES, type VectorLayer } from 'isard';
+import { Furniture, Geometry, IsardMap, Labels, Lamps, Popup, Trees, VectorTiles } from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { buildingRows } from '../../shared/batiments-3d.ts';
 import { element } from '../../shared/page.ts';
@@ -18,8 +18,8 @@ const NIGHT = { date: new Date('2026-06-21T21:30:00Z') };
 /** The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes */
 const IGN_RELIEF = { model: 'ign' } as const;
 
-/** The ground, the streets, the water: the style's layers but its buildings */
-const notBuildings = (l: StyleLayer) => l.type !== 'fill-extrusion';
+/** The buildings of Bâtiments 3D where it has some, the style's elsewhere */
+const BUILDINGS_3D = batiments3d({ color: '#ddd8cc' });
 
 /** The building clicked: where, its attributes */
 interface Picked {
@@ -29,10 +29,9 @@ interface Picked {
 
 const App = () => {
   const map = useRef<GeoMap>(undefined);
-  const buildings = useRef<Tiles3dLayer>(undefined);
+  const city = useRef<VectorLayer>(undefined);
   const [night, setNight] = useState(false);
   const [picked, setPicked] = useState<Picked>();
-  const tileset = useMemo(() => batiments3d({ color: '#ddd8cc' }), []);
 
   return (
     <>
@@ -47,20 +46,19 @@ const App = () => {
         terrain={IGN_RELIEF}
         sun={night ? NIGHT : DAY}
         onClick={({ point, lonLat }) => {
-          const hit = buildings.current && map.current?.pickFeature(point, { layers: [buildings.current] });
+          const buildings = city.current?.buildings3d;
+          const hit = buildings && map.current?.pickFeature(point, { layers: [buildings] });
 
           setPicked(hit?.feature && lonLat ? { lonLat, properties: hit.feature.properties ?? {} } : undefined);
         }}
       >
         <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
-          <Geometry layers={notBuildings} />
+          <Geometry ref={city} buildings3d={BUILDINGS_3D} facades />
           <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
           <Lamps />
           <Furniture />
-          {/* Behind the buildings of another layer than the tiles': hidden as told */}
-          <Labels occluded />
+          <Labels />
         </VectorTiles>
-        <Layer ref={buildings} type="tiles3d" {...tileset} />
         {picked && (
           <Popup lonLat={picked.lonLat} maxWidth="300px" closeOnClick={false} onClose={() => setPicked(undefined)}>
             <table>

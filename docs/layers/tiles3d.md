@@ -32,8 +32,17 @@ properties. See [3D Tiles features](../examples/tiles3d-features).
 ## Color and heights
 
 `color` (in `addTiles3d` and `setStyle`) tints the textures of the meshes and colors the untextured ones (light grey
-without it); untextured meshes are shaded by the slope of their faces to a light from the north-west, textured ones
-keep the light of their photos.
+without it); untextured meshes are lit as the vector tiles' buildings are (their walls by the side they face, from
+the north-west, their roofs by their slope), textured ones keep the light of their photos.
+
+`facades: true` (in `addTiles3d`, or `setFacades`) gives the walls of the untextured meshes windows, as the vector
+tiles' buildings have: glass by day, about one in three lit at night (`setSun`). A mesh tells no building's foot nor
+top: its walls are its faces near vertical, the bays 3 metres apart along them, the floors 3.2 metres apart up from
+the ellipsoid; the ground floor's shop fronts have windows too.
+
+```ts
+map.addTiles3d(batiments3d({ facades: true }));
+```
 
 3D Tiles are specified in heights above the ellipsoid, as the photomeshes are (over France, `terrain: 'ign'` raises
 the IGN relief by the RAF20 geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's

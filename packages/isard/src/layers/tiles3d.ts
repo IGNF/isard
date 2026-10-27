@@ -14,8 +14,20 @@ export class Tiles3dLayer extends Layer {
     private readonly url: string,
     private readonly geoid: boolean,
     private style: Tiles3dStyle,
+    private facades = false,
   ) {
     super(map);
+  }
+
+  /** Whether the walls of its untextured meshes (buildings without their photos, as the IGN's Bâtiments 3D) show
+   * windows, as the vector tiles' buildings do: glass by day, some lit at night. Their faces near vertical are walls,
+   * bays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top) */
+  setFacades(facades: boolean): void {
+    this.facades = facades;
+    // Kept for its creation while the engine with 3D Tiles loads
+    if (this.id < 0) return;
+    this.map.engine.setTiles3dFacades(this.id, facades);
+    this.map.requestRender();
   }
 
   setStyle(style: Partial<Tiles3dStyle>): void {
@@ -56,6 +68,7 @@ export class Tiles3dLayer extends Layer {
     const id = engine.addTiles3d(this.url, this.style.maxScreenSpaceError, this.geoid);
 
     this.applyStyle(engine, id);
+    engine.setTiles3dFacades(id, this.facades);
 
     return id;
   }

@@ -13,8 +13,9 @@ import {
 } from 'react';
 import type { Style, StyleLayer } from '../basemap/vectorstyle.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
+import type { Tiles3dOptions } from '../types.ts';
 import type { RoofMode } from '../util/roofs.ts';
-import { MapContext, SwipeContext, useRank, VectorTilesContext } from './context.ts';
+import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';
 
 export interface GeometryProps {
@@ -26,6 +27,9 @@ export interface GeometryProps {
   streets?: (layer: StyleLayer) => boolean;
   /** The buildings' roofs (as `vectors({ roofs })`: `'data'` by default); another one makes the layer anew */
   roofs?: RoofMode;
+  /** 3D buildings in place of the style's raised ones where they have some (as `vectors({ buildings3d })`:
+   * `batiments3d()`); compared by value, another one makes the layer anew */
+  buildings3d?: Tiles3dOptions;
   /** The buildings' walls show their windows (default false: `setFacades`, the tiles not cut again) */
   facades?: boolean;
   /** Paint properties over the style's (`setPaintProperty`), by style layer id, or by style layer drawn once the style
@@ -58,7 +62,7 @@ const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: stri
   );
 
 const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps, 'ref'>>(function Geometry(
-  { layers, streets, roofs, facades = false, paint, visible = true, order = 0, onLayer },
+  { layers, streets, roofs, buildings3d, facades = false, paint, visible = true, order = 0, onLayer },
   ref,
 ) {
   const binding = useContext(MapContext);
@@ -69,6 +73,8 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
   const sent = useRef<Paint>(undefined);
   const [layer, setLayer] = useState<VectorLayer>();
   const rank = useRank();
+  // The tileset by value: an object written inline keeps the layer
+  const tileset = useStableOptions({ buildings3d });
 
   latest.current = { order, onLayer };
   useImperativeHandle(ref, () => layer, [layer]);
@@ -82,6 +88,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
       ...(layers && { layers }),
       ...(streets && { streets }),
       ...(roofs && { roofs }),
+      ...(tileset.buildings3d && { buildings3d: tileset.buildings3d }),
     });
 
     binding.order.place(created, latest.current.order, { rank });
@@ -97,7 +104,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
       if (binding.map.hasLayer(created)) created.remove();
       setLayer(undefined);
     };
-  }, [binding, swipe, tiles, layers, streets, roofs, rank]);
+  }, [binding, swipe, tiles, layers, streets, roofs, tileset, rank]);
 
   // The paint properties changed since the last ones sent (all of them to a layer made anew), those of a function
   // once the style is loaded; a later render or layer drops the wait

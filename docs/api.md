@@ -76,7 +76,7 @@ The map's methods are also grouped by theme, for a shorter completion list; each
 | `setBasemap(basemap, hillshade)` | under the other layers |
 | `setTerrain(terrain)` | `true`, `'ign'`, `false` or its options |
 | `setAtmosphere(options)` | undefined to remove it |
-| `vectorTiles({ style, workers, workerUrl, attribution })` (the map's workers, shared) | `.raster({ layers, extraLayers, size, opacity, minZoom, maxZoom, before })`, `.vectors({ layers, streets })` (the style as geometry), `.extrusions(options)`, `.trees(options)`, `.streetWind({ wind, size, cell, height })`, `.labels({ layers, maxTiles })`, `.ready`, `.remove()` (removes its layers) |
+| `vectorTiles({ style, workers, workerUrl, attribution })` (the map's workers, shared) | `.raster({ layers, extraLayers, size, opacity, minZoom, maxZoom, before })`, `.vectors({ layers, streets, roofs, facades, buildings3d })` (the style as geometry; 3D Tiles buildings in place of its own where they cover), `.extrusions(options)`, `.trees(options)`, `.streetWind({ wind, size, cell, height })`, `.labels({ layers, maxTiles })`, `.ready`, `.remove()` (removes its layers) |
 
 `OPENFREEMAP_STYLES` (`positron`, `liberty`, `bright`, `dark`, `fiord`) and `PLAN_STYLES` (`standard`, `grey`) are the URLs of the
 styles the basemaps use, for `vectorTiles({ style })`.

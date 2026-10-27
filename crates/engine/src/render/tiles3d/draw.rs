@@ -1,7 +1,7 @@
 //! The drawing half of a 3D Tiles layer: its meshes (the finest tiles, their stand-in parents sorted by the
 //! stencil), their points, their picking pass
 
-use super::shaders::{MeshUniforms, PickUniforms};
+use super::shaders::{LightUniforms, MeshUniforms, PickUniforms};
 use super::state::State;
 use super::{Tiles3dLayer, gpu};
 use crate::layer::Frame;
@@ -11,12 +11,24 @@ use crate::render::points::{ColorBy, Draw, Look};
 use geo::view::camera::View;
 use glow::HasContext;
 
-/// Toward the light at an ECEF point, ECEF axes: from the north-west and above, as the shading of maps
-fn light_at(anchor: glam::DVec3) -> glam::DVec3 {
+/// The tile's frame to the program in use (`shaders::FACE`): its anchor's east, north and up, its height over the
+/// ellipsoid, and a number of the tile's own (`tile`: its index in the tree, the same from frame to frame)
+fn set_anchor(
+    gl: &glow::Context,
+    [east, north, up, place]: [&Option<glow::UniformLocation>; 4],
+    anchor: glam::DVec3,
+    tile: usize,
+) {
     let g = geo::body::geodesy::from_ecef(anchor);
-    let [east, north, up] = geo::body::geodesy::enu(g.x, g.y);
+    let axes = geo::body::geodesy::enu(g.x, g.y);
 
-    (-0.35 * east + 0.35 * north + 0.87 * up).normalize()
+    // SAFETY: uniforms of the program in use
+    unsafe {
+        for (u, v) in [east, north, up].into_iter().zip(axes) {
+            gl.uniform_3_f32(u.as_ref(), v.x as f32, v.y as f32, v.z as f32);
+        }
+        gl.uniform_2_f32(place.as_ref(), g.z as f32, (tile % 4096) as f32);
+    }
 }
 
 impl Tiles3dLayer {
@@ -30,7 +42,11 @@ impl Tiles3dLayer {
             textured,
             opacity,
             color,
-            light,
+            facades,
+            east,
+            north,
+            up,
+            place,
         } = &self.uniforms;
         let _depth = gl::DepthState::solid(gl);
 
@@ -39,6 +55,7 @@ impl Tiles3dLayer {
             gl.use_program(Some(self.program));
             gl.uniform_1_i32(texture.as_ref(), 0);
             gl.uniform_1_f32(opacity.as_ref(), self.opacity);
+            gl.uniform_1_i32(facades.as_ref(), i32::from(self.facades));
 
             let [r, g, b] = self.color.unwrap_or([1.0; 3]);
 
@@ -67,10 +84,7 @@ impl Tiles3dLayer {
                 let m = view.view_proj * view.ecef_matrix(mesh.anchor);
 
                 gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-
-                let l = light_at(mesh.anchor);
-
-                gl.uniform_3_f32(light.as_ref(), l.x as f32, l.y as f32, l.z as f32);
+                set_anchor(gl, [east, north, up, place], mesh.anchor, i);
 
                 for p in &mesh.primitives {
                     gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });
@@ -82,6 +96,43 @@ impl Tiles3dLayer {
             gl.bind_vertex_array(None);
             gl.disable(glow::STENCIL_TEST);
         }
+    }
+
+    /// The lit windows of the untextured meshes' walls at night (`night`: how dark, 0 to 1), added on the very faces the
+    /// frame drew (the tiles selected and their stand-ins: the same matrices, the same depths)
+    pub(super) fn draw_lit_windows(&self, frame: &Frame, night: f32) {
+        let gl = frame.gl;
+        let LightUniforms {
+            matrix,
+            night: night_u,
+            east,
+            north,
+            up,
+            place,
+        } = &self.light_uniforms;
+
+        gl::begin_lights(gl);
+        gl::lights_on_drawn(gl);
+        // SAFETY: draws with objects owned by this layer; the state set back by `end_lights`
+        unsafe {
+            gl.use_program(Some(self.lights_program));
+            gl.uniform_1_f32(night_u.as_ref(), night);
+            for &i in self.selection.draw.iter().chain(&self.selection.backfill) {
+                let Some(State::Ready(mesh)) = self.states.get(i) else {
+                    continue;
+                };
+                let m = frame.view.view_proj * frame.view.ecef_matrix(mesh.anchor);
+
+                gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
+                set_anchor(gl, [east, north, up, place], mesh.anchor, i);
+                for p in mesh.primitives.iter().filter(|p| p.texture.is_none()) {
+                    gl.bind_vertex_array(Some(p.vao));
+                    gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
+                }
+            }
+            gl.bind_vertex_array(None);
+        }
+        gl::end_lights(gl);
     }
 
     /// Draws the points of the tiles drawn (and of their stand-ins): their colors, lit by their normals, at

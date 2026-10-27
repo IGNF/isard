@@ -97,6 +97,18 @@ A concave outline (an L, a T) is roofed in wings, cut where they meet, their eav
 a gable against the next; one too ragged (more than six wings) stays flat. The roof is fitted into the building's
 height (at most half of it) and built over its whole outline across the tiles. With `facades: true`, their walls
 show their windows (see [Buildings](../layers/buildings#facades)).
+
+`buildings3d` puts 3D buildings in place of the style's where it has some: a 3D Tiles tileset drawn with the layer
+(`batiments3d()`, the IGN's Bâtiments 3D over France, their roofs as they stand; a beta, on the IGN relief: their
+heights are altitudes), the style's buildings left out where the tileset's children cover and kept elsewhere (a town
+it has none of yet, abroad). Its coverage is read from its `tileset.json`, finer where a child is a tileset of its own
+(a département), when a tile meets it. The labels hide behind them; `layer.buildings3d` picks them with their
+attributes:
+
+```ts
+const city = tiles.vectors({ buildings3d: batiments3d() });
+map.on('click', ({ point }) => console.log(map.pickFeature(point, { layers: [city.buildings3d] })?.feature));
+```
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles

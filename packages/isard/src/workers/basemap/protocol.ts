@@ -84,6 +84,9 @@ export type BasemapWork =
       deepest?: number;
       /** How the buildings' roofs are made (`RoofMode`) */
       roofs?: RoofMode;
+      /** Where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting the tile,
+       * west, south, east and north (degrees) one after the other; a raised building standing in one is left out */
+      covered?: number[];
       styles?: boolean;
       /** With the prisms of the fills (a relief under them) */
       prism?: boolean;

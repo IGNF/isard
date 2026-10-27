@@ -389,6 +389,8 @@ export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   /** Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
    * ellipsoid (3D Tiles as specified): each tile raised by the RAF20 geoid, onto the IGN relief (default false) */
   geoid?: boolean;
+  /** The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false) */
+  facades?: boolean;
 }
 
 export interface MapPointerEvent {

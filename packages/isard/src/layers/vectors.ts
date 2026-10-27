@@ -11,6 +11,7 @@ import type { Engine } from '../wasm/isard.js';
 import type { TileVectors } from '../workers/basemap/protocol.ts';
 import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
+import type { Tiles3dLayer } from './tiles3d.ts';
 
 /** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
  * widths; zeros: solid) */
@@ -76,6 +77,8 @@ export class VectorLayer extends Layer {
   restyle: ((layer: string, group: 'paint' | 'layout', name: string, value: unknown) => void) | undefined;
   /** @internal Asks the workers for the tiles in view again (set by its `VectorTiles`): an engine made anew has none */
   recut: (() => void) | undefined;
+  /** The 3D buildings drawn in place of its raised ones (`vectors({ buildings3d })`), for `map.pickFeature` */
+  buildings3d: Tiles3dLayer | undefined;
 
   /** @internal */
   constructor(map: LayerHost) {
@@ -254,6 +257,8 @@ export class VectorLayer extends Layer {
   setFacades(facades: boolean): void {
     this.facades = facades;
     this.map.engine.setFacades(this.id, facades);
+    // Its 3D buildings' walls too
+    this.buildings3d?.setFacades(facades);
     this.map.requestRender();
   }
 

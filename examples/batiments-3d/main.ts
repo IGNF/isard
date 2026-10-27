@@ -1,8 +1,8 @@
 /**
  * Bâtiments 3D: the IGN's buildings of France in 3D (3D Tiles 1.1: their roofs from the BD TOPO and the LiDAR HD, a
- * beta) over the 3D vector map of OpenFreeMap's Liberty style, in place of its raised buildings (`vectors` without its
- * `fill-extrusion` layers, `addTiles3d(batiments3d())`); its trees, street lamps, furniture and labels, hidden behind
- * the buildings (`occluded`); all of it on the IGN relief (the buildings' heights are altitudes). A building clicked
+ * beta) in the 3D vector map of OpenFreeMap's Liberty style, in place of its raised buildings where they have some
+ * (`vectors({ buildings3d: batiments3d() })`: the style's buildings kept elsewhere); its trees, street lamps,
+ * furniture and labels, hidden behind the buildings; all of it on the IGN relief (the buildings' heights are altitudes). A building clicked
  * gives its BD TOPO attributes (`pickFeature`); the night lights the streets and the lamps.
  */
 import { batiments3d, GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
@@ -25,21 +25,20 @@ const map = await GeoMap.create(element('map'), {
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
-// The ground, the streets, the water: the style's layers but its buildings
-tiles.vectors({ layers: (l) => l.type !== 'fill-extrusion' });
-
-const buildings = map.addTiles3d(batiments3d({ color: '#ddd8cc' }));
+// The ground, the streets, the water; the buildings of Bâtiments 3D where it has some, the style's elsewhere; their
+// windows, glass by day and lit at night
+const city = tiles.vectors({ buildings3d: batiments3d({ color: '#ddd8cc' }), facades: true });
 
 tiles.trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
 tiles.lamps();
 tiles.furniture();
-// Behind the buildings of another layer than the tiles': hidden as told
-tiles.labels({ occluded: true });
+tiles.labels();
 
 const popup = new Popup({ maxWidth: '300px' });
 
 map.on('click', ({ point, lonLat }) => {
-  const properties = map.pickFeature(point, { layers: [buildings] })?.feature?.properties;
+  const buildings = city.buildings3d;
+  const properties = buildings && map.pickFeature(point, { layers: [buildings] })?.feature?.properties;
 
   if (!properties || !lonLat) {
     popup.remove();
