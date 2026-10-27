@@ -79,7 +79,8 @@ const BUDGETS = {
   // 484  raster requests that hang given up, failed tiles asked again on a still map              +0.8
   // 485  turns and tilts around the point grabbed (a roof, a mesh)                                +0.6
   // 486  lines in space: the heights of their pieces                                              +1.5
-  'isard_bg.wasm': 488,
+  // 488  3D Tiles' depth passes: their own program, the tiles out of the view left out             +0.3
+  'isard_bg.wasm': 488.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
