@@ -244,6 +244,7 @@ export class GeoMap {
       () => {
         this.lost = true;
         this.frames.cancel();
+        this.dropLostEngine();
       },
       () => this.restore(),
     );
@@ -325,6 +326,23 @@ export class GeoMap {
         this.engines.preload();
       });
     }
+  }
+
+  /**
+   * The context is lost: its engine freed at once, the map's calls going to one that does nothing until `restore`
+   * builds the next. The old engine's GPU objects went with the context: deleted now, it is silent (on the context
+   * restored, each one warns); its 3D Tiles downloads stop. Its layers' updates meanwhile (a tile uploaded, labels)
+   * would fail on the lost context, whose limits read 0
+   */
+  private dropLostEngine(): void {
+    this.hoverPick.cancel();
+
+    const camera = this.getCamera();
+
+    this.#engine.free();
+    this.#engine = destroyedEngine(camera);
+    // Glyph ranges and icons arriving meanwhile upload to it, not to the freed engine
+    this.atlases.attach(this.#engine);
   }
 
   /** After a context loss: a new engine with the same camera, settings and layers (same handles, same order) */
