@@ -156,10 +156,15 @@ impl Engine {
         self.pivot = None;
     }
 
-    /// Position under a screen point (CSS pixels), undefined above the horizon; on the relief itself
+    /// Position under a screen point (CSS pixels), undefined above the horizon; on the relief itself: from the copy of
+    /// its tiles kept on the CPU, the drawn ground read back from the GPU only where none is there (a read back waits
+    /// for the frame: called during a move, it stalls it)
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number] | undefined")]
     pub fn ground(&mut self, x: f64, y: f64) -> JsValue {
-        let altitude = self.pick_altitude(x, y).unwrap_or(self.camera.elevation);
+        let altitude = self
+            .cpu_altitude(x, y)
+            .or_else(|| self.pick_altitude(x, y))
+            .unwrap_or(self.camera.elevation);
 
         self.camera
             .ground_at(&self.camera.view(), x, y, altitude)

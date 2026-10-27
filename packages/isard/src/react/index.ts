@@ -35,6 +35,7 @@ export {
   Furniture,
   Labels,
   Lamps,
+  Raster,
   Trees,
   useVectorTiles,
   VectorTiles,

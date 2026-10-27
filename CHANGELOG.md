@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The light way under 3D buildings on the relief, some three times as fast a frame: the ground as images
+  (`tiles.raster`), the buildings and the streets alone as geometry (`isStreet`, now exported; `<Raster>` in React's
+  `<VectorTiles>`). The Bâtiments 3D example takes it, its streets still glowing at night. `VectorRasterOptions` names
+  `raster`'s options.
+
 - 3D Tiles colored by their features' properties: `featureColor` (in `addTiles3d`, `setStyle`, and the React layer's
   props) gives each feature a CSS color from its properties (a thematic map of the buildings: their height, their use),
   or the layer's color. Each tile asks once when first drawn and again when it changes, its colors a table on the GPU
@@ -16,6 +21,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   in front of it); without it, the lines lie on the ground as before. The Measure example draws its line so.
 
 ### Fixed
+
+- Hitches while the camera moves over the relief: `unproject` (and `metersPerPixel`, which the trees, the street
+  lamps and the furniture ask as they follow the view) read the relief's altitude back from the GPU, a read that waits
+  for the frame; it now reads the copy of the relief kept on the CPU, the GPU only where none is loaded. Over the
+  Bâtiments 3D example, the longest frame of a turn from 51 ms to 10.
 
 - A layer added while the WebGL context was lost but before the browser said so threw (an empty error from the
   engine, React's tree unmounted): it is kept and made with the others on the next engine.
