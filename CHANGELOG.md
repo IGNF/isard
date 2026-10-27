@@ -11,6 +11,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   props) gives each feature a CSS color from its properties (a thematic map of the buildings: their height, their use),
   or the layer's color. Each tile asks once when first drawn and again when it changes, its colors a table on the GPU
   read by the feature's number. The 3D Tiles features example colors its buildings by height.
+- Lines in space: `addLines({ altitudeReference: 'ground' | 'sea' })` stands each point at its third coordinate,
+  metres above the ground or the sea, the line drawn in the scene's depth (hidden by the buildings, 3D Tiles and hills
+  in front of it); without it, the lines lie on the ground as before. The Measure example draws its line so.
 
 ### Fixed
 

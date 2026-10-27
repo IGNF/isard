@@ -938,7 +938,10 @@ export class GeoMap {
 
   /** Lines from GeoJSON (line strings, and polygon outlines), styled per feature */
   addLines<P = Record<string, unknown>>(options: LineOptions<P>): LineLayer<P> {
-    return this.place(new LineLayer<P>(this, options.data, lineStyle(options)), options.before);
+    return this.place(
+      new LineLayer<P>(this, options.data, lineStyle(options), options.altitudeReference),
+      options.before,
+    );
   }
 
   /** Discs from GeoJSON points, styled per feature */

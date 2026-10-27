@@ -94,6 +94,10 @@ export interface FillStyle<P = Properties> extends FeatureLayerStyle<P> {
 export interface LineOptions<P = Properties> extends Partial<LineStyle<P>>, Placement {
   /** LineString and MultiLineString features; the rings of Polygon and MultiPolygon features are drawn as lines */
   data: FeatureData<P>;
+  /** Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea
+   * (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a
+   * flight path, a cable). Without it, the lines lie on the ground (their third coordinates left out) */
+  altitudeReference?: 'ground' | 'sea';
 }
 export interface CircleOptions<P = Properties> extends Partial<CircleStyle<P>>, Placement {
   /** Point and MultiPoint features */
@@ -210,15 +214,20 @@ class Grow<T extends Float64Array | Uint32Array> {
   }
 }
 
-/** Lines of the features: points (Mercator), first point of each line, feature of each line */
+/** Lines of the features: points (Mercator), first point of each line, feature of each line, and the height of each
+ * point (its third coordinate, 0 without) */
 const lineGeometry = (features: Feature<unknown>[]) => {
   const points = new Grow(new Float64Array(1024));
+  const heights = new Grow(new Float64Array(512));
   const start = new Grow(new Uint32Array(64));
   const feature = new Grow(new Uint32Array(64));
   const line = (coords: Position[], f: number) => {
     start.push(points.length / 2);
     feature.push(f);
-    for (const [lon, lat] of coords) points.push(mercatorX(lon), mercatorY(lat));
+    for (const [lon, lat, z] of coords) {
+      points.push(mercatorX(lon), mercatorY(lat));
+      heights.push(typeof z === 'number' && Number.isFinite(z) ? z : 0);
+    }
   };
 
   features.forEach((f, i) => {
@@ -231,7 +240,7 @@ const lineGeometry = (features: Feature<unknown>[]) => {
   });
   start.push(points.length / 2);
 
-  return { points: points.done(), start: start.done(), feature: feature.done() };
+  return { points: points.done(), heights: heights.done(), start: start.done(), feature: feature.done() };
 };
 
 const pointGeometry = (features: Feature<unknown>[]) => {
@@ -418,18 +427,35 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
 }
 
 export class LineLayer<P = Properties> extends FeatureLayer<P, LineStyle<P>> {
+  /** @internal `altitudeReference`: lines in space (`LineOptions`) */
+  constructor(
+    map: LayerHost,
+    data: FeatureData<P>,
+    style: LineStyle<P>,
+    private readonly altitudeReference?: 'ground' | 'sea',
+  ) {
+    super(map, data, style);
+  }
+
   /** @internal */
   protected add(engine: Engine): number {
     const g = lineGeometry(this.list);
+    const [heights, sea] = this.inSpace(g.heights);
 
-    return engine.addLines(g.points, g.start, g.feature, this.list.length);
+    return engine.addLines(g.points, g.start, g.feature, this.list.length, heights, sea);
   }
 
   /** @internal */
   protected upload(engine: Engine, id: number): void {
     const g = lineGeometry(this.list);
+    const [heights, sea] = this.inSpace(g.heights);
 
-    engine.setLines(id, g.points, g.start, g.feature);
+    engine.setLines(id, g.points, g.start, g.feature, heights, sea);
+  }
+
+  /** The points' heights for the engine and whether they are above the sea; none for lines on the ground */
+  private inSpace(heights: Float64Array): [Float64Array | undefined, boolean] {
+    return this.altitudeReference ? [heights, this.altitudeReference === 'sea'] : [undefined, false];
   }
 
   protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
