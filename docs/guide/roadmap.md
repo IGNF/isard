@@ -6,8 +6,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [Areas and heights in the measure](#first-what-digital-twin-applications-need) | the Measure example |
-| <Badge type="warning" text="P2" /> | then | [Rasters draped on the buildings](#first-what-digital-twin-applications-need) (the roofs) | engine |
+| <Badge type="danger" text="P1" /> | next | [Rasters draped on the buildings](#first-what-digital-twin-applications-need) (the roofs) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
 | <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
 | <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
@@ -26,7 +25,8 @@ application's, shown by an example; the engine adds what an application cannot d
 
 **Today.** A drag that turns and tilts goes around what it grabbed, a roof or a mesh as the relief
 (`map.setRotateAroundPointer`); `map.pickSurface` gives the point under the pointer on any layer, which the
-[Measure](../examples/measure) example uses for lengths in space between roofs and the ground. Trees and models are
+[Measure](../examples/measure) example uses for lengths, areas (on the ground and in space: a sloping roof's
+own) and heights between roofs and the ground. Trees and models are
 placed from points, scaled and turned by their attributes (`addTrees`, `addModels`); a model's instances move without
 loading it again (`setInstances`); an element of the page stands in 3D (`Panel`: a video, over the scene); the layers
 count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines. 3D Tiles are colored by
@@ -37,10 +37,8 @@ as the Measure example draws its line.
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="danger" text="P1" /> **Areas and heights in the measure**: the [Measure](../examples/measure) example
-  measuring an area (a roof, a square, its outline in space) and a height (from a point straight down to the ground or
-  the relief), as other engines' measure tools do; on the map's API, lines in space included.
-- <Badge type="warning" text="P2" /> **Rasters draped on other layers than the relief**: an image projected onto 3D Tiles, extrusions or models (all of
+
+- <Badge type="danger" text="P1" /> **Rasters draped on other layers than the relief**: an image projected onto 3D Tiles, extrusions or models (all of
   them, or the roofs only: the faces looking up), as Cesium's classification does: the solar potential on the roofs.
 - <Badge type="warning" text="P2" /> **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
   and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
