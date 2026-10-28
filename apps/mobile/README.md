@@ -29,11 +29,13 @@ Once (an Expo account, free): `bunx eas-cli login`, then `bunx eas-cli init` (th
 `app.json`). Then each time:
 
 ```sh
-bun run examples && bunx eas-cli update --branch preview --message "isard 1.11"
+bun run examples && bunx eas-cli update --branch preview --environment preview --message "isard 1.11"
 ```
 
-Colleagues install Expo Go (App Store, Google Play) and open the update's link or QR code from the project's page on
-expo.dev.
+Colleagues follow the documentation's [On a phone](../../docs/guide/mobile.md): an Expo account, invited to the project
+(an organization's member, Expo Go opening the projects of its account only), Expo Go, the QR code of the `preview`
+channel. That code names the runtime version (`app.json`'s `version`): when it changes, make the code again
+(`docs/public/mobile-qr.svg`, `bunx qrcode -t svg -o docs/public/mobile-qr.svg "<the link>"`).
 
 Services that answer some origins only do not answer the app's pages: the IGN's Bâtiments 3D (beta) is left out, the
 style's raised buildings drawn in its place.

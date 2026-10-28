@@ -171,6 +171,7 @@ export default defineConfig({
             { text: 'Panoramas, street level', link: '/guide/streetview' },
             { text: 'Performance', link: '/guide/performance' },
             { text: 'The viewer', link: '/guide/viewer' },
+            { text: 'On a phone', link: '/guide/mobile' },
             { text: 'QGIS plugin', link: '/guide/qgis' },
             { text: 'Develop and release', link: '/guide/develop' },
             { text: 'Roadmap', link: '/guide/roadmap' },
