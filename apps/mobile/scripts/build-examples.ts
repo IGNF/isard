@@ -23,6 +23,7 @@ const DATA: Record<string, string> = {
   'arome-wind-10m.grib2': 'wind-france/arome-wind-10m.grib2',
   'les-4-temps.geojson': 'mall/les-4-temps.geojson',
   'wind-turbine.glb': 'models/wind-turbine.glb',
+  'discovery.glb': 'smithsonian/discovery.glb',
 };
 
 /** The documentation's groups of examples and their titles, as its navigation lists them */
