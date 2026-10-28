@@ -92,7 +92,7 @@
     },
     "packages/isard": {
       "name": "isard",
-      "version": "1.12.1",
+      "version": "1.13.0",
       "devDependencies": {
         "@types/react": "^19.1.0",
         "@types/react-dom": "^19.1.0",
@@ -110,7 +110,7 @@
     },
     "packages/react-native": {
       "name": "isard-react-native",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "devDependencies": {
         "@types/react": "^19.1.0",
         "isard": "workspace:*",
