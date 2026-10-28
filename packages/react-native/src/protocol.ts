@@ -176,12 +176,16 @@ const isPropertyRef = (value: unknown): value is { property: string; default?: u
   Object.keys(value).every((key) => key === 'property' || key === 'default');
 
 /** A layer's options as `map.add` takes them: an option `{ property, default }` made the function of each feature's
- * properties the TypeScript API takes (a height, a color, a radius from a column) */
+ * properties the TypeScript API takes (a height, a color, a radius from a column), one `{ $js }` the value of its
+ * expression (`evaluate`, in the page) */
 export const withProperties = (
   spec: Record<string, unknown> & { type: string },
+  evaluate?: (code: string) => unknown,
 ): Record<string, unknown> & { type: string } => ({
   ...Object.fromEntries(
     Object.entries(spec).map(([key, value]) => {
+      // An option of the app's own code (`{ $js }`: a function of the properties beyond one of them)
+      if (evaluate && isRecord(value) && typeof value.$js === 'string') return [key, evaluate(value.$js)];
       if (key === 'data' || key === 'values' || !isPropertyRef(value)) return [key, value];
 
       const { property, default: fallback } = value;

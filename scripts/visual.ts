@@ -10,6 +10,13 @@
  *   bun run test:visual --record        fetch the real URLs once and store them as fixtures (rewrites the set)
  *   bun run test:visual --update        rewrite the baselines
  *
+ * Each example's Python and React Native versions are drawn too (`<name>.python`, `<name>.react-native`) and compared
+ * with the TypeScript version's baseline: the four versions of an example draw the same map, one that drifts fails. The
+ * Python version is its script's state (`snapshot.py --out`, its WFS answered from the fixtures; uv needed: without it
+ * they are left out) replayed by the
+ * notebook widget's script, the React Native one its app on React Native for Web; isard comes from the local build
+ * where they load it from jsDelivr.
+ *
  * Chrome: CHROME_PATH, else the macOS default. Requests are intercepted with the Fetch domain of the BROWSER target:
  * it sees the requests of the page's workers too (tiles, glyphs, sprites are fetched in workers), which puppeteer's
  * page.setRequestInterception does not.
@@ -134,13 +141,60 @@ if (existsSync(join(root, 'apps/viewer/dist/main.js'))) built.push(VIEWER);
 const views = Object.entries(VIEWS)
   .filter(([, [example]]) => built.includes(example))
   .map(([name]) => name);
-const examples = [...built, ...views]
-  .filter((name) => {
-    if (only.length === 0) return !OPT_IN.has(name);
+/** An example's other versions, compared with its baseline: `<name>.python`, `<name>.react-native` */
+const VARIANTS = ['python', 'react-native'] as const;
+type Variant = (typeof VARIANTS)[number];
+const pythonStates = join(dir, 'python');
+const variantOf = (name: string): [example: string, variant: Variant | undefined] => {
+  const variant = VARIANTS.find((v) => name.endsWith(`.${v}`));
 
-    return only.includes(name) || (only.includes(VIEWS[name]?.[0] ?? '') && !OPT_IN.has(name));
+  return variant ? [name.slice(0, -variant.length - 1), variant] : [name, undefined];
+};
+/** Examples whose other versions are not compared: animated, they are drawn at a fixed time only in TypeScript
+ * (`?still`), which their Python and React Native versions cannot be asked for */
+const NO_VARIANTS = STILL;
+const variants = built
+  .filter((name) => !NO_VARIANTS.has(name))
+  .flatMap((name) => [
+    ...(existsSync(join(root, 'examples/python', `${name}.py`)) ? [`${name}.python`] : []),
+    ...(existsSync(join(root, 'examples/dist/react-native', name, 'main.js')) ? [`${name}.react-native`] : []),
+  ]);
+const examples = [...built, ...views, ...variants]
+  .filter((name) => {
+    const [example] = variantOf(name);
+
+    if (only.length === 0) return !OPT_IN.has(example);
+
+    return (
+      only.includes(name) || only.includes(example) || (only.includes(VIEWS[name]?.[0] ?? '') && !OPT_IN.has(name))
+    );
   })
   .sort();
+
+// The Python versions' states, made by their scripts (uv: the package's environment); none without uv
+const pythonNames = examples.filter((name) => variantOf(name)[1] === 'python').map((name) => variantOf(name)[0]);
+
+if (pythonNames.length) {
+  const made = Bun.spawnSync(
+    [
+      'uv',
+      '--directory',
+      'packages/python',
+      'run',
+      'python',
+      'scripts/snapshot.py',
+      // Their WFS answered from the fixtures, as the TypeScript versions' requests are
+      '--fixtures',
+      fixtures,
+      '--out',
+      pythonStates,
+      ...pythonNames,
+    ],
+    { cwd: root, stdout: 'inherit', stderr: 'inherit' },
+  );
+
+  if (!made.success) console.warn('the Python versions left out: their states not made (uv?)');
+}
 if (examples.length === 0) {
   console.error('no built example: bun run build');
   process.exit(1);
@@ -159,6 +213,11 @@ const manifest: Record<string, Fixture> = existsSync(manifestPath)
 const used = new Set<string>();
 const key = (url: string) => createHash('sha256').update(url).digest('hex').slice(0, 20);
 
+/** The page replaying a Python version's state, as the documentation's (examples/python/live/<slug>/index.html) */
+const pythonPage =
+  '<!doctype html><html><head><meta charset="utf-8"><style>html, body { margin: 0; height: 100%; }</style></head>' +
+  '<body><div id="map"></div><script type="module" src="../replay.js"></script></body></html>';
+
 // The examples folder, as scripts/serve.ts serves it (its own port)
 const server = Bun.serve({
   hostname: '127.0.0.1',
@@ -166,6 +225,18 @@ const server = Bun.serve({
   async fetch(request) {
     const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
     // The examples, the viewer's build and the data it is given
+    // The Python versions: the replaying page for each, its state, the widget's script
+    const python = /^\/python-live\/([a-z0-9-]+)\/(index\.html)?$/.exec(path);
+
+    if (python) return new Response(pythonPage, { headers: { 'Content-Type': 'text/html' } });
+    if (path === '/python-live/replay.js') return new Response(Bun.file(join(root, 'examples/python/live/replay.js')));
+    if (path === '/python-live/widget.js') {
+      return new Response(Bun.file(join(root, 'packages/python/src/isard_map/static/widget.js')));
+    }
+    const state = /^\/python-live\/([a-z0-9-]+)\/state\.json$/.exec(path);
+
+    if (state) return new Response(Bun.file(join(pythonStates, `${state[1]}.json`)));
+
     const mounts: [string, string][] = [
       ['/examples/', 'examples/'],
       ['/viewer/', 'apps/viewer/dist/'],
@@ -210,6 +281,27 @@ const served = { requests: 0, bytes: 0 };
 session.on('Fetch.requestPaused', (event: Protocol.Fetch.RequestPausedEvent) => {
   const { requestId, request } = event;
 
+  // isard where a version loads it from jsDelivr (the Python and React Native pages): the local build
+  const isard = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/(.+)$/.exec(request.url)?.[1];
+
+  if (isard) {
+    const file = join(root, 'packages/isard/dist', isard.split('?')[0] ?? '');
+    const type = file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript';
+
+    session
+      .send('Fetch.fulfillRequest', {
+        requestId,
+        responseCode: existsSync(file) ? 200 : 404,
+        responseHeaders: [
+          { name: 'Access-Control-Allow-Origin', value: '*' },
+          { name: 'Content-Type', value: type },
+        ],
+        body: existsSync(file) ? readFileSync(file).toString('base64') : '',
+      })
+      .catch(() => {});
+
+    return;
+  }
   if (request.url.startsWith(origin) || request.url.startsWith('data:') || request.url.startsWith('blob:')) {
     session.send('Fetch.continueRequest', { requestId }).catch(() => {});
 
@@ -334,7 +426,8 @@ const instrument = (frozen: boolean) => `(() => {
   // Only the map canvas is compared: HTML panels, controls and markers use the system fonts
   document.addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style');
-    style.textContent = 'body * { visibility: hidden !important; } #map canvas { visibility: visible !important; }';
+    style.textContent =
+      'body * { visibility: hidden !important; } #map canvas, iframe { visibility: visible !important; }';
     document.head.append(style);
   });
 })();`;
@@ -348,13 +441,21 @@ mkdirSync(out, { recursive: true });
 
 let failed = 0;
 for (const name of examples) {
-  const frozen = FROZEN.has(name);
+  // A version of an example: drawn as the example, compared with its baseline
+  const [base, variant] = variantOf(name);
+
+  if (variant === 'python' && !existsSync(join(pythonStates, `${base}.json`))) {
+    console.log(`${name}: left out (no state)`);
+    continue;
+  }
+
+  const frozen = FROZEN.has(base);
   const page = await browser.newPage();
   const errors: string[] = [];
 
   page.on('pageerror', (e) => errors.push(String(e)));
 
-  const [width, height] = VIEWPORTS[name] ?? [WIDTH, HEIGHT];
+  const [width, height] = VIEWPORTS[base] ?? [WIDTH, HEIGHT];
 
   await page.setViewport({ width, height, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(instrument(frozen));
@@ -365,10 +466,23 @@ for (const name of examples) {
   const start = Date.now();
   const [example, view] = VIEWS[name] ?? [name, ''];
   const query = STILL.has(example) ? '?still' : (QUERIES[example] ?? '');
-  const url = example === VIEWER ? VIEWER_URL : `/examples/${example}/${query}${view ? `#${view}` : ''}`;
+  const urls: Record<Variant, string> = {
+    python: `/python-live/${base}/`,
+    'react-native': `/examples/react-native/${base}/`,
+  };
+  const own = example === VIEWER ? VIEWER_URL : `/examples/${example}/${query}${view ? `#${view}` : ''}`;
+  const url = variant ? urls[variant] : own;
 
   await page.goto(`${origin}${url}`, { waitUntil: 'load' });
-  await page.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
+
+  // The map's document: the page's, or the React Native view's iframe
+  const frame =
+    variant === 'react-native'
+      ? await (await page.waitForSelector('iframe', { timeout: TIMEOUT_MS }))?.contentFrame()
+      : page.mainFrame();
+
+  if (!frame) throw new Error(`${name}: no frame`);
+  await frame.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
 
   // Done: no request for QUIET_MS, no worker job unanswered and, unless frozen, no frame asked for during the last
   // second. A poll held up by the page's main thread (a long task: thousands of buildings extruded), or a tile still in
@@ -381,8 +495,8 @@ for (const name of examples) {
     await sleep(250);
 
     const asked = Date.now();
-    const now: unknown = await page.evaluate('window.__frames');
-    const jobs: unknown = await page.evaluate('window.__jobs()');
+    const now: unknown = await frame.evaluate('window.__frames');
+    const jobs: unknown = await frame.evaluate('window.__jobs()');
     const busy = Date.now() - asked > BUSY_MS || (typeof jobs === 'number' && jobs > 0);
 
     if (busy) lastActivity = Date.now();
@@ -392,9 +506,9 @@ for (const name of examples) {
   }
   if (frozen) await sleep(1000);
   // Two more frames, the last one composited
-  await page.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await frame.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
-  const canvas = await page.$('#map canvas');
+  const canvas = await frame.$('#map canvas');
   const shot = Buffer.from((await canvas?.screenshot({ type: 'png' })) ?? []);
 
   await page.close();
@@ -403,11 +517,16 @@ for (const name of examples) {
   const notes = [
     `${served.requests} requests, ${(served.bytes / 1e6).toFixed(1)} MB`,
     timedOut ? 'not idle in time' : '',
-    missing.size ? `${missing.size} requests without fixture (${[...missing][0]})` : '',
+    missing.size ? `${missing.size} requests without fixture (${[...missing][0]?.slice(0, 120)})` : '',
     errors.length ? `page errors: ${errors[0]}` : '',
   ].filter(Boolean);
-  const baseline = join(baselines, `${name}.png`);
+  const baseline = join(baselines, `${base}.png`);
 
+  // The versions match their example's baseline, never write it
+  if (update && variant) {
+    console.log(`${name}: drawn ${notes.join('; ')}`);
+    continue;
+  }
   if (update) {
     writeFileSync(baseline, shot);
     console.log(`${name}: baseline written ${notes.join('; ')}`);

@@ -41,10 +41,11 @@ const App = () => {
     // Its opacity: the handle's `.setStyle({ opacity: 0.9 })`
     api.addRaster(plan);
 
-    // The arrondissements (a frame in any CRS: the map takes it in longitudes and latitudes)
+    // The arrondissements in Lambert-93 (EPSG:2154), as the Géoplateforme gives them: the map reprojects them
     const arrondissements = geoplateforme.geoplateformeWfs(
       'ADMINEXPRESS-COG.LATEST:arrondissement_municipal',
       [2.25, 48.83, 2.4, 48.89],
+      { srsName: 'EPSG:2154' },
     );
 
     api.addLines({ data: arrondissements, color: '#7a2e8e', width: 2.5, dash: [2, 1.5] });

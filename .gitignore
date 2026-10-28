@@ -21,3 +21,4 @@ integrations/qgis/dist/
 __pycache__/
 # Scratch scripts and screenshots, never committed
 .tmp/
+tests/visual/python/

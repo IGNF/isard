@@ -3,7 +3,7 @@
  * by isard's API from the app: the view's `module`), raised to their height and colored by it through a ramp
  * (`<IsardMapView>`'s `layers`: plain data, as the WebView takes them).
  */
-import { IsardMapView, type IsardMapViewHandle, type MapLayer, prop } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle, js, type MapLayer } from 'isard-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
@@ -31,8 +31,10 @@ const layersOf = (buildings: Features): MapLayer[] => [
     id: 'buildings',
     type: 'extrusions',
     data: buildings,
-    // Their height where the BD TOPO gives it, else 6 m
-    height: prop('hauteur', 6),
+    // Up to their ridge under a roof of its height where the BD TOPO gives it, else to their eaves (isard's bdtopoRoofs)
+    height: js('isard.bdtopoRoofs().height'),
+    roof: js('isard.bdtopoRoofs().roof'),
+    roofHeight: js('isard.bdtopoRoofs().roofHeight'),
     color: '#d9d6cc',
     ramp: [
       [0, '#fde0c5'],

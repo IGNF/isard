@@ -5,7 +5,7 @@
  * (`page-script.ts`, made by `bun run build` in this package); `isard` is loaded by the page's import map.
  */
 import { type FeatureData, GeoMap, type Layer, type LayerSpec } from 'isard';
-import { Invoker } from './invoke.ts';
+import { evaluate, Invoker } from './invoke.ts';
 import {
   type CallName,
   layerSpec,
@@ -114,7 +114,9 @@ class Layers {
     [...plan.add, ...plan.rebuild].forEach((wanted) => {
       const { values, ...spec } = layerSpec(wanted);
       // The app's options, as `map.add` checks them (a layer it cannot make throws, told to the app)
-      const layer = this.map.add(withProperties({ ...spec, type: wanted.type }) as LayerSpec);
+      const layer = this.map.add(
+        withProperties({ ...spec, type: wanted.type }, (code) => evaluate(code, this.map)) as LayerSpec,
+      );
 
       setValues(layer, values);
       this.held.set(wanted.id, { layer, json: JSON.stringify(layerSpec(wanted)) });

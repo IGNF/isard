@@ -23,7 +23,11 @@ raster = m.add_raster(plan)
 # Its opacity: raster.set_style(opacity=0.9)
 
 # The arrondissements (a frame in any CRS: the map takes it in longitudes and latitudes)
-arrondissements = geoplateforme_wfs("ADMINEXPRESS-COG.LATEST:arrondissement_municipal", (2.25, 48.83, 2.4, 48.89))
+# The arrondissements in Lambert-93 (EPSG:2154), as the Géoplateforme gives them: the map takes them in longitudes and
+# latitudes
+arrondissements = geoplateforme_wfs(
+    "ADMINEXPRESS-COG.LATEST:arrondissement_municipal", (2.25, 48.83, 2.4, 48.89), srs_name="EPSG:2154"
+)
 m.js.add_lines(data=arrondissements, color="#7a2e8e", width=2.5, dash=[2, 1.5])
 
 # A GPX file: the track as a line, the waypoints (the bridges) as discs and labels

@@ -7,10 +7,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The examples' versions kept in step: the visual tests draw each example's Python version (its script's state replayed
+  by the notebook widget, its WFS answered from the recorded fixtures) and its React Native version (on React Native for
+  Web) and compare them with the TypeScript version's picture; a version that drifts fails. Python's
+  `geoplateforme_wfs` asks for its pages as isard does (`srs_name` too); a data layer's options take `{ $js }`.
+
 - isard's whole API from React Native: the view's `api` (the map of the page) gives handles whose methods run in the
   page, typed by isard's method names; `make`, `module`, `valueOf`, `get`, `set`; `ref`, `js`, `prop`; the app's
   functions as callbacks, dates and bytes passed. Every example in React Native beside its TypeScript, React and
   Python (36, run on React Native for Web), and the documentation's page of the whole API.
+
+### Fixed
+
+- The travel times of the network example (TypeScript and React): the run kept its times in a `Float32Array` and turned
+  away the nodes whose time rounded below the one pushed; 18 nodes of 1931 were reached. In double precision now, as
+  the comparison of the example's versions showed.
 
 ## [1.13.0] - 2026-10-28
 
