@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-10-28
+
+With `isard-react-native` 0.2.0 and `isard-map` 0.2.0 (Python).
+
 ### Added
 
 - isard's whole API from Python: a method of the map in snake_case (`m.vector_tiles(…)`, `m.set_sun(…)`) runs in the
