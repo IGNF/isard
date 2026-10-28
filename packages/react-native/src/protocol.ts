@@ -61,8 +61,9 @@ export type ToPage =
       args: unknown[];
       handle?: string;
       construct?: boolean;
-      /** A property of `target` read (`'get'`) or set to the first argument (`'set'`) rather than a method called */
-      access?: 'get' | 'set';
+      /** A property of `target` read (`'get'`) or set to the first argument (`'set'`), or `target` itself answered
+       * (`'value'`), rather than a method called */
+      access?: 'get' | 'set' | 'value';
       /** What the call gives back answered as plain data (else null: grids, models stay in the page) */
       answer?: boolean;
     };
@@ -134,7 +135,7 @@ export const isToPage = (m: unknown): m is ToPage => {
         typeof m.method === 'string' &&
         Array.isArray(m.args) &&
         (m.handle === undefined || typeof m.handle === 'string') &&
-        (m.access === undefined || m.access === 'get' || m.access === 'set')
+        (m.access === undefined || m.access === 'get' || m.access === 'set' || m.access === 'value')
       );
     default:
       return false;

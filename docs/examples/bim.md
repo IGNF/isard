@@ -15,4 +15,6 @@ models](../layers/models#collada-and-bim-models).
 
 <<< @/../examples/python/bim.py [Python]
 
+<<< @/../examples/react-native/bim/main.tsx [React Native]
+
 :::

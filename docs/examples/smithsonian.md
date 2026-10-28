@@ -16,4 +16,6 @@ instance is pitched up a quarter turn. The shuttle under the cursor is picked. S
 
 <<< @/../examples/python/smithsonian.py [Python]
 
+<<< @/../examples/react-native/smithsonian/main.tsx [React Native]
+
 :::

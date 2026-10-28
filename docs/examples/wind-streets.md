@@ -18,4 +18,6 @@ wind turns, the streets' flow turns with it at once (`setWind`, nothing computed
 
 <<< @/../examples/python/wind-streets.py [Python]
 
+<<< @/../examples/react-native/wind-streets/main.tsx [React Native]
+
 :::

@@ -13,6 +13,7 @@
       "!**/wasm",
       "!target",
       "!packages/react-native/src/page-script.ts",
+      "!packages/react-native/src/methods.ts",
       "!packages/python/src/isard_map/static",
       "!packages/python/.venv",
       "!examples/python/live/*/state.json"

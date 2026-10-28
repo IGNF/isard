@@ -18,4 +18,6 @@ In React, the 2022 mesh is in a `<SwipeOther>`.
 
 <<< @/../examples/python/swipe-mesh.py [Python]
 
+<<< @/../examples/react-native/swipe-mesh/main.tsx [React Native]
+
 :::

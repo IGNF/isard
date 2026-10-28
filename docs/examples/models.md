@@ -14,4 +14,6 @@ from GitHub, three times its size. The instance under the cursor is picked. See 
 
 <<< @/../examples/python/models.py [Python]
 
+<<< @/../examples/react-native/models/main.tsx [React Native]
+
 :::

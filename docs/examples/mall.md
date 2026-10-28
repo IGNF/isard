@@ -22,6 +22,8 @@ band along its outline, each escalator and staircase cut into steps between its 
 
 <<< @/../examples/python/mall.py [Python]
 
+<<< @/../examples/react-native/mall/main.tsx [React Native]
+
 <<< @/../examples/mall/indoor.ts [indoor.ts]
 
 :::
