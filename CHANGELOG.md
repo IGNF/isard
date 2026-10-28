@@ -5,7 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-10-28
+
 ### Added
+
+- isard on a phone (`apps/mobile`): an Expo app of the examples, each one full screen and laid out for a phone, opened
+  in Expo Go (the documentation's new Mobile tab: asking for access, the QR code; React Native moved there). Its pages
+  make their maps at the medium quality unless an example says otherwise. `isard-react-native` exports `WORKER_SHIM`
+  and `inScript`.
 
 - Areas and heights in the Measure example (TypeScript and React): its points make a line (each segment's length in
   space and rise), a polygon (its area on the ground and in space, a sloping roof's own surface, its perimeter) or each
