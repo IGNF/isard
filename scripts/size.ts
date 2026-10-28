@@ -120,7 +120,8 @@ const BUDGETS = {
   // 55.5  extrusion layers' roofs                                                                 +0.1
   // 56    a large tile's blocks uploaded a part at a time                                         +0.1
   // 56.5  3D Tiles' features colored by the page (setTiles3dFeatureColors)                        +0.2
-  bindings: 57,
+  // 57    vector tiles' reach toward the horizon (the map's quality)                              +0.05
+  bindings: 57.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the engine's bindings it bundles */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

@@ -46,17 +46,20 @@ Isard is built for maps where everything changes at every mouse move. What makes
 A weaker device (an integrated GPU, a phone) may not keep up with a 3D city. `quality` says what the map draws less
 of (`GeoMapOptions.quality`, `map.setQuality`, `<IsardMap quality>`):
 
-| Level | Pixels | Sun's shadows | 3D Tiles far away |
-|---|---|---|---|
-| `'high'` (default) | the device's pixel ratio | yes | as their `maxScreenSpaceError` says |
-| `'medium'` | at most 1.5 a CSS pixel | yes | 1.5 times coarser |
-| `'low'` | one a CSS pixel | none (the sun's light and the night stay) | 2.5 times coarser |
+| Level | Pixels | Sun's shadows | 3D Tiles far away | Vector tiles toward the horizon |
+|---|---|---|---|---|
+| `'high'` (default) | the device's pixel ratio | yes | as their `maxScreenSpaceError` says | to the horizon |
+| `'medium'` | at most 1.5 a CSS pixel | yes | 1.5 times coarser | up to 3 times the screen center's distance |
+| `'low'` | one a CSS pixel | none (the sun's light and the night stay) | 2.5 times coarser | up to 3 times the screen center's distance |
 
 `'auto'` starts high and steps a level down each time the frames of a move stay slower than some 40 a second for a
 couple of seconds (a slow load does not count: the map was still), telling it by the `'quality'` event; it never steps
 up by itself (at the display's rate, a fast frame tells nothing of what a finer level would cost). A high-density
 screen draws four times the pixels of its CSS size; the sun's shadows draw the solid scene twice more (the sun's map,
-the camera's depth): those two are where a weak GPU gains the most.
+the camera's depth): those two are where a weak GPU gains the most. A tilted view of a city holds its vector tiles out to
+the horizon, each one its whole detail over square kilometres and mostly above the screen's top edge: stopping them at
+three times the screen center's distance leaves the view as it was and saves a phone's memory (Paris tilted 65°: a
+page of 940 MB against 720, where iOS closes a page past about a gigabyte).
 
 ```ts
 const map = await GeoMap.create(element, { quality: 'auto' });

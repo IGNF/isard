@@ -93,6 +93,14 @@ pub struct Selected {
 /// (CSS pixels).
 #[must_use]
 pub fn select(view: &View, min_z: u8, max_z: u8, tile_px: f64) -> Vec<Selected> {
+    select_within(view, min_z, max_z, tile_px, f64::INFINITY)
+}
+
+/// `select`, toward the horizon no farther than `reach` times the screen center's distance: what a weaker device
+/// leaves out (a city's tiles there are its whole detail, a tilted view's far ones covering square kilometres, mostly
+/// above the screen's top edge or in the fog)
+#[must_use]
+pub fn select_within(view: &View, min_z: u8, max_z: u8, tile_px: f64, reach: f64) -> Vec<Selected> {
     // Tile coordinates are u32: levels past 30 do not exist
     let (min_z, max_z) = (min_z.min(MAX_Z), max_z.min(MAX_Z));
     let globe = view.globe.factor > 0.0;
@@ -103,7 +111,13 @@ pub fn select(view: &View, min_z: u8, max_z: u8, tile_px: f64) -> Vec<Selected> 
         let Some((apparent, distance, angle)) = measure(view, tile) else {
             continue;
         };
-        let fine_enough = apparent <= tile_px * (distance / view.center_distance).clamp(1.0, FAR_COARSENING);
+        let far = distance / view.center_distance;
+
+        if far > reach {
+            continue;
+        }
+
+        let fine_enough = apparent <= tile_px * far.clamp(1.0, FAR_COARSENING);
         let refine = if tile.z < min_z {
             // Below the layer's first level: go down only if that level would be about the right size, as this tile
             // measures it, or at the view center, where a tile of that level has its size on the plane (large tiles of
@@ -449,6 +463,27 @@ mod tests {
         let (min, max) = tiles[0].bounds();
 
         assert!((min.x..max.x).contains(&c.center.x) && (min.y..max.y).contains(&c.center.y));
+    }
+
+    #[test]
+    fn a_reach_leaves_out_the_horizon() {
+        let c = camera(16.0, 65.0);
+        let view = c.view();
+        let all = super::select(&view, 0, 18, 1024.0);
+        let near = super::select_within(&view, 0, 18, 1024.0, 3.0);
+
+        // The far tiles left out, those near the camera kept
+        assert!(near.len() < all.len(), "{} of {}", near.len(), all.len());
+        assert!(near.iter().all(|s| all.iter().any(|a| a.tile == s.tile)));
+        assert_eq!(near[0].tile, all[0].tile);
+
+        // Seen from above, every tile is about as far as the center: nothing left out
+        let above = camera(16.0, 0.0).view();
+
+        assert_eq!(
+            super::select_within(&above, 0, 18, 1024.0, 3.0).len(),
+            super::select(&above, 0, 18, 1024.0).len()
+        );
     }
 
     #[test]

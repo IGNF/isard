@@ -77,12 +77,19 @@ export class VectorLayer extends Layer {
   restyle: ((layer: string, group: 'paint' | 'layout', name: string, value: unknown) => void) | undefined;
   /** @internal Asks the workers for the tiles in view again (set by its `VectorTiles`): an engine made anew has none */
   recut: (() => void) | undefined;
+  /** @internal Asks for the tiles in view (set by its `VectorTiles`): those of a new quality */
+  refresh: (() => void) | undefined;
   /** The 3D buildings drawn in place of its raised ones (`vectors({ buildings3d })`), for `map.pickFeature` */
   buildings3d: Tiles3dLayer | undefined;
 
   /** @internal */
   constructor(map: LayerHost) {
     super(map);
+  }
+
+  /** @internal Its tiles as far as the map's quality reaches */
+  override qualityChanged(): void {
+    this.refresh?.();
   }
 
   /** Resolves once the style is loaded, its layers drawn known (`layers`), and the map has drawn the layer; rejected

@@ -1,9 +1,11 @@
 /**
  * The map's quality: what it draws less of on a device that cannot keep up. Each level a ceiling on the pixels drawn
  * (the device's pixel ratio capped: a high-density screen draws four times the pixels of its CSS size), the sun's
- * shadows (the solid scene drawn twice more for them: the sun's map, the camera's depth) and how far the 3D Tiles are
- * refined (their screen-space error multiplied: fewer, coarser tiles far away). 'auto' starts high and steps down
- * when the frames stay slow while the map moves.
+ * shadows (the solid scene drawn twice more for them: the sun's map, the camera's depth), how far the 3D Tiles are
+ * refined (their screen-space error multiplied: fewer, coarser tiles far away) and how far toward the horizon the
+ * vector tiles go (a city's tiles there carry its whole detail over square kilometres, mostly above the screen's top
+ * edge: Paris tilted 65° on a phone, 940 MB of a page against 720 without them, the view the same). 'auto' starts high
+ * and steps down when the frames stay slow while the map moves.
  */
 
 import type { Quality } from '../types.ts';
@@ -16,12 +18,14 @@ export interface QualitySettings {
   shadows: boolean;
   /** Multiplies the 3D Tiles' screen-space error */
   errorScale: number;
+  /** How far toward the horizon the vector tiles go, in distances of the screen center */
+  reach: number;
 }
 
 export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
-  high: { pixelRatio: Number.POSITIVE_INFINITY, shadows: true, errorScale: 1 },
-  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5 },
-  low: { pixelRatio: 1, shadows: false, errorScale: 2.5 },
+  high: { pixelRatio: Number.POSITIVE_INFINITY, shadows: true, errorScale: 1, reach: Number.POSITIVE_INFINITY },
+  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5, reach: 3 },
+  low: { pixelRatio: 1, shadows: false, errorScale: 2.5, reach: 3 },
 };
 
 /** The level under each, for 'auto' */
