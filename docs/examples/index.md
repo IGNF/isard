@@ -86,4 +86,4 @@ as geometry, trees, the sun's shadows, the night.
 
 | | |
 |---|---|
-| [Places (React Native)](../react/native) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
+| [Places (React Native)](../mobile/react-native) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |

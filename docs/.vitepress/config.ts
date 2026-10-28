@@ -134,6 +134,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/guide/' },
       { text: 'React', link: '/react/', activeMatch: '/react/' },
+      { text: 'Mobile', link: '/mobile/', activeMatch: '/mobile/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
       { text: 'Architecture', link: '/architecture' },
       { text: 'Roadmap', link: '/guide/roadmap' },
@@ -171,7 +172,6 @@ export default defineConfig({
             { text: 'Panoramas, street level', link: '/guide/streetview' },
             { text: 'Performance', link: '/guide/performance' },
             { text: 'The viewer', link: '/guide/viewer' },
-            { text: 'On a phone', link: '/guide/mobile' },
             { text: 'QGIS plugin', link: '/guide/qgis' },
             { text: 'Develop and release', link: '/guide/develop' },
             { text: 'Roadmap', link: '/guide/roadmap' },
@@ -218,7 +218,16 @@ export default defineConfig({
         },
         {
           text: 'Apps',
-          items: [{ text: 'React Native', link: '/react/native' }],
+          items: [{ text: 'React Native', link: '/mobile/react-native' }],
+        },
+      ],
+      '/mobile/': [
+        {
+          text: 'Mobile',
+          items: [
+            { text: 'The examples on a phone', link: '/mobile/' },
+            { text: 'React Native', link: '/mobile/react-native' },
+          ],
         },
       ],
       '/reference/': [{ text: 'Reference', link: '/reference/', items: reference }],
