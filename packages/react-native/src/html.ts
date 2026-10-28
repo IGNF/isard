@@ -9,7 +9,7 @@ export const DEFAULT_ISARD_URL = `https://cdn.jsdelivr.net/npm/isard@${ISARD_VER
  * imports it instead (allowed: the CDN answers with CORS). Its files are then found next to it, on the CDN. Run
  * before isard is imported
  */
-const WORKER_SHIM = `(() => {
+export const WORKER_SHIM = `(() => {
   const Native = window.Worker;
   window.Worker = class extends Native {
     constructor(url, options) {
@@ -27,7 +27,7 @@ const WORKER_SHIM = `(() => {
 })();`;
 
 /** A script's text kept inside its element: no `</script` closes it early */
-const inScript = (code: string) => code.replace(/<\/script/gi, '<\\/script');
+export const inScript = (code: string) => code.replace(/<\/script/gi, '<\\/script');
 
 /** The page's HTML, isard loaded from `isardUrl` (its `dist/index.js`, the engines and workers next to it) */
 export const mapHtml = (isardUrl: string = DEFAULT_ISARD_URL): string => `<!doctype html>

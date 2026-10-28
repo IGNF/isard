@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "isard",
+    "slug": "isard-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "fr.ign.isard.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "fr.ign.isard.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["expo-asset"],
+    "backgroundColor": "#070a12",
+    "scheme": "isard",
+    "extra": {
+      "eas": {
+        "projectId": "03b20be1-5137-494a-928e-7257992c50de"
+      }
+    },
+    "owner": "kevin_graff",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/03b20be1-5137-494a-928e-7257992c50de"
+    }
+  }
+}
