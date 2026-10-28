@@ -6,6 +6,7 @@
 import { defaultWorkerCount } from './basemap/workerpool.ts';
 import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
+import { QUALITY, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
 import type { Camera, Engine } from './wasm/isard.js';
 
@@ -209,14 +210,14 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
 };
 
 /** The decoding workers of 3D Tiles and point clouds, running the full engine's module, unless turned off (`workers:
- * false` or 0, or no workers in this environment) */
+ * false` or 0, or no workers in this environment); without a count, as many as the map's starting quality allows */
 export const startTileLoader = (
   module: WebAssembly.Module,
-  options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl'>,
+  options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality'>,
   engine: Engine,
 ): TileLoader | undefined => {
   const { workers: count, workerUrl, decoders } = options;
-  const workers = count ?? defaultWorkerCount();
+  const workers = count ?? defaultWorkerCount(QUALITY[startLevel(options.quality)].workers);
 
   if (workers === false || workers <= 0 || typeof Worker === 'undefined') return undefined;
 

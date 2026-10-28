@@ -166,7 +166,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     return;
   }
   if (data.type === 'init') {
-    if (data.workers !== undefined) cache.capacity = cacheShare(data.workers);
+    if (data.workers !== undefined) cache.capacity = cacheShare(data.workers, data.cached);
     renderers.set(data.key, {
       tiles: data.tiles,
       maxzoom: data.maxzoom,

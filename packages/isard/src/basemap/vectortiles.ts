@@ -210,7 +210,16 @@ export class VectorTiles {
     const sprites: Sprite[] = patterns && style.sprite ? await this.loadSprites(style.sprite) : [];
 
     if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
-    this.pool.broadcast({ type: 'init', key, tiles, maxzoom, layers, rasters, ...(sprites.length ? { sprites } : {}) });
+    this.pool.broadcast({
+      type: 'init',
+      key,
+      tiles,
+      maxzoom,
+      layers,
+      rasters,
+      cached: this.map.quality.cachedTiles,
+      ...(sprites.length ? { sprites } : {}),
+    });
     if (!again) this.renderers.push(key);
 
     return { key, maxzoom, layers };
