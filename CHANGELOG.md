@@ -7,7 +7,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [1.14.0] - 2026-10-28
 
-With `isard-react-native` 0.3.0 and `isard-map` 0.3.0 (Python: its `geoplateforme_wfs` asks page by page as isard does, `srs_name`; isard 1.14.0 in its widget).
+With `isard-react-native` 0.3.0 and `isard-map` 0.3.0 (Python: its `geoplateforme_wfs` asks page by page as isard
+does, `srs_name`; isard 1.14.0 in its widget).
 
 ### Added
 
