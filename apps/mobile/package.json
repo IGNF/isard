@@ -1,0 +1,29 @@
+{
+  "name": "@isard/mobile",
+  "version": "1.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "expo": "~58.0.20",
+    "expo-asset": "~58.0.18",
+    "expo-file-system": "~58.0.12",
+    "expo-linear-gradient": "~58.0.3",
+    "expo-status-bar": "~58.0.4",
+    "isard-react-native": "workspace:*",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-safe-area-context": "~5.10.1",
+    "react-native-webview": "14.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "bun run examples && expo start",
+    "android": "bun run examples && expo start --android",
+    "ios": "bun run examples && expo start --ios",
+    "examples": "bun scripts/build-examples.ts",
+    "thumbnails": "bun scripts/thumbnails.ts"
+  },
+  "private": true
+}
