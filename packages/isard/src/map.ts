@@ -55,7 +55,7 @@ import { addSpec, type LayerSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
-import { QUALITY, type QualitySettings, QualityWatch } from './map/quality.ts';
+import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
 import { applyViewshed } from './map/viewshed.ts';
@@ -210,7 +210,13 @@ export class GeoMap {
     this.tessUrl = tessUrl(options);
     this.gridUrl = gridUrl(options);
 
-    this.workers = new MapWorkers(workerUrl, options.workers, () => this.gone, this);
+    this.workers = new MapWorkers(
+      workerUrl,
+      options.workers,
+      () => this.gone,
+      this,
+      () => this.quality.workers,
+    );
     this.basemaps = new BasemapLayers(this, this.stack, workerUrl, options.basemapTileSize);
     this.container = container;
     this.canvas = createCanvas();
@@ -259,7 +265,7 @@ export class GeoMap {
     if (options.sun) this.setSun(options.sun);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
-    this.#quality = options.quality === 'auto' || options.quality === undefined ? 'high' : options.quality;
+    this.#quality = startLevel(options.quality);
     if (options.quality === 'auto') {
       this.qualityWatch = new QualityWatch('high', (level) => this.applyQuality(level));
       // The frames measured are those of a move

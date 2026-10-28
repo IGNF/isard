@@ -20,13 +20,29 @@ export interface QualitySettings {
   errorScale: number;
   /** How far toward the horizon the vector tiles go, in distances of the screen center */
   reach: number;
+  /** The most workers cutting the vector tiles, and decoding the 3D Tiles: each one its own heap, its decoded tiles,
+   * its modules (a phone's page grows with them as the map moves) */
+  workers: number;
+  /** The decoded vector tiles the workers keep, all of them together (some 2 MB each, a city's more) */
+  cachedTiles: number;
 }
 
 export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
-  high: { pixelRatio: Number.POSITIVE_INFINITY, shadows: true, errorScale: 1, reach: Number.POSITIVE_INFINITY },
-  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5, reach: 3 },
-  low: { pixelRatio: 1, shadows: false, errorScale: 2.5, reach: 3 },
+  high: {
+    pixelRatio: Number.POSITIVE_INFINITY,
+    shadows: true,
+    errorScale: 1,
+    reach: Number.POSITIVE_INFINITY,
+    workers: 4,
+    cachedTiles: 96,
+  },
+  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5, reach: 3, workers: 2, cachedTiles: 32 },
+  low: { pixelRatio: 1, shadows: false, errorScale: 2.5, reach: 3, workers: 1, cachedTiles: 16 },
 };
+
+/** The level a map starts at: its option's ('auto' starts high) */
+export const startLevel = (quality: Quality | 'auto' | undefined): Quality =>
+  quality === 'auto' || quality === undefined ? 'high' : quality;
 
 /** The level under each, for 'auto' */
 const LOWER: Readonly<Record<Quality, Quality | undefined>> = { high: 'medium', medium: 'low', low: undefined };

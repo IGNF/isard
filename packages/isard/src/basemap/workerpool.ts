@@ -10,9 +10,9 @@ import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../
 import { type Job, SOURCE_CACHE } from './resample.ts';
 import type { PngEncoding } from './terrain.ts';
 
-/** Default size of a basemap worker pool: cores - 1, 1 to 4 */
-export const defaultWorkerCount = (): number => {
-  return Math.min(4, Math.max(1, (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2) - 1));
+/** Default size of a basemap worker pool: cores - 1, 1 to `most` (4 by default, fewer at a lower quality) */
+export const defaultWorkerCount = (most = 4): number => {
+  return Math.min(most, Math.max(1, (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2) - 1));
 };
 
 /** Default URL of the basemap worker: in the page's assets folder (`isard/vite`), else next to the module */

@@ -19,7 +19,7 @@ import { applySettings } from './engine-settings.ts';
 /** What loading the engine with 3D Tiles and its workers needs */
 export type Tiles3dEngineOptions = Pick<
   GeoMapOptions,
-  'wasmUrl' | 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl'
+  'wasmUrl' | 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality'
 >;
 
 /** The engine class of a map, and the engine with 3D Tiles loaded when needed */

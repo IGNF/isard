@@ -28,12 +28,22 @@ export class MapWorkers {
    * tiles when only the exaggeration changes) */
   private readonly terrainLoaders = new Map<string, TerrainLoader>();
 
-  /** `workers`: the map's option (false or 0, no worker); `owner`: the map */
-  constructor(url: string | URL, workers: GeoMapOptions['workers'], gone: () => boolean, owner: object) {
+  /** The most workers of the shared pool, at the map's quality when it starts */
+  private readonly most: () => number;
+
+  /** `workers`: the map's option (false or 0, no worker); `owner`: the map; `most`: the most workers of its quality */
+  constructor(
+    url: string | URL,
+    workers: GeoMapOptions['workers'],
+    gone: () => boolean,
+    owner: object,
+    most: () => number = () => 4,
+  ) {
     this.url = url;
     this.workers = workers;
     this.gone = gone;
     this.owner = owner;
+    this.most = most;
   }
 
   /**
@@ -44,7 +54,7 @@ export class MapWorkers {
     // Workers started after the map went would never be stopped
     if (this.gone()) throw new Error('isard: the map was destroyed');
 
-    const shared = defaultWorkerCount();
+    const shared = defaultWorkerCount(this.most());
     const workers = Math.max(1, count ?? shared);
     const workerUrl = url ?? this.url;
 

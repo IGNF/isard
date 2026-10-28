@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- A lower quality also runs fewer workers, keeping fewer decoded tiles: `'medium'` two of them (32 tiles), `'low'` one
+  (16), `'high'` up to four (96) as before. A phone's page grew with them as the map moved, each worker its own heap,
+  its decoded tiles and its modules: Paris tilted on a phone, twelve moves, 640 MB instead of over a gigabyte.
+- The examples' buildings without their glass windows by day (`facades` left off in the 3D vector map and Paris by
+  night, whose lit windows stay); the option stays.
+
 ## [1.12.0] - 2026-10-28
 
 ### Added

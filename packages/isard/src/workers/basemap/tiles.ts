@@ -45,14 +45,14 @@ export const spriteIcon = (r: Renderer, name: string) => {
 
 export const renderers = new Map<string, Renderer>();
 /** Decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same worker): some
- * 2 MB each */
+ * 2 MB each; fewer at a lower quality (`QualitySettings.cachedTiles`) */
 const CACHE = 96;
 /** Decoded tiles by URL; this worker's share of them, set by the renderers */
 export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE);
 
-/** The decoded tiles one worker of `workers` keeps */
-export const cacheShare = (workers: number): number => {
-  return Math.max(16, Math.ceil(CACHE / Math.max(1, workers)));
+/** The decoded tiles one worker of `workers` keeps, of the pool's `cached` */
+export const cacheShare = (workers: number, cached = CACHE): number => {
+  return Math.max(16, Math.ceil(cached / Math.max(1, workers)));
 };
 /** Longest a tile's request may take, its body included (ms): past it the request fails and the tile is asked again,
  * rather than every view of it waiting on a connection that hangs */

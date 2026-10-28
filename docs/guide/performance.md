@@ -59,7 +59,10 @@ screen draws four times the pixels of its CSS size; the sun's shadows draw the s
 the camera's depth): those two are where a weak GPU gains the most. A tilted view of a city holds its vector tiles out to
 the horizon, each one its whole detail over square kilometres and mostly above the screen's top edge: stopping them at
 three times the screen center's distance leaves the view as it was and saves a phone's memory (Paris tilted 65°: a
-page of 940 MB against 720, where iOS closes a page past about a gigabyte).
+page of 940 MB against 720, where iOS closes a page past about a gigabyte). As the map moves, a page also grows with
+its workers, each one its own heap, its decoded tiles and its modules: `'medium'` runs two of them (keeping 32 decoded
+tiles), `'low'` one (16), against up to four (96) at `'high'` (Paris tilted on a phone, twelve moves: 640 MB instead of
+over a gigabyte).
 
 ```ts
 const map = await GeoMap.create(element, { quality: 'auto' });
