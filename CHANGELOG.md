@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The My location example (React Native, in the documentation's Mobile tab): the phone's position from `expo-location`,
+  a dot within the circle of its accuracy, a button following it.
+
 ## [1.12.1] - 2026-10-28
 
 ### Changed

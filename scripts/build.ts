@@ -128,6 +128,10 @@ const buildNativeExamples = async (): Promise<void> => {
       build.onResolve({ filter: /^isard-react-native$/ }, () => ({
         path: join(root, 'packages/react-native/src/index.web.ts'),
       }));
+      // The device's location: the browser's, as Expo's web module gives it
+      build.onResolve({ filter: /^expo-location$/ }, () => ({
+        path: join(root, 'examples/react-native/expo-location.web.ts'),
+      }));
     },
   };
   const result = await Bun.build({
