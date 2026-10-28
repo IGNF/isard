@@ -25,6 +25,18 @@
     },
     "plugins": ["expo-asset"],
     "backgroundColor": "#070a12",
-    "scheme": "isard"
+    "scheme": "isard",
+    "extra": {
+      "eas": {
+        "projectId": "03b20be1-5137-494a-928e-7257992c50de"
+      }
+    },
+    "owner": "kevin_graff",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/03b20be1-5137-494a-928e-7257992c50de"
+    }
   }
 }
