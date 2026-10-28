@@ -105,6 +105,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Bâtiments 3D', 'batiments-3d'],
       ['Point clouds', 'pointcloud'],
       ['glTF models', 'models'],
+      ['Space Shuttle Discovery', 'smithsonian'],
       ['3D panels', 'panels'],
       ['three.js in the map', 'threejs'],
     ],

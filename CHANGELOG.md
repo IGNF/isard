@@ -15,6 +15,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the Python of six examples beside their TypeScript and React.
 - `isard-react-native`: an option read from each feature's properties as plain data (`{ property, default }`), a
   ramp's `values` set in place as the data are; `start` takes a container and returns what destroys the map.
+- The Space Shuttle Discovery example (TypeScript and React): the Smithsonian's scan (CC0, a Draco GLB of 150,000
+  triangles, 2048 px textures, kept next to the page) at full size beside the Udvar-Hazy Center's hangar that keeps it,
+  among OpenFreeMap's buildings as geometry, in the sun; also in the mobile app.
 - The My location example (React Native, in the documentation's Mobile tab): the phone's position from `expo-location`,
   a dot within the circle of its accuracy, a button following it.
 
