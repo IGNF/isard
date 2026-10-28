@@ -1,0 +1,16 @@
+name: Access to the mobile app
+description: Be invited to the app of the examples in Expo Go (docs › On a phone)
+title: 'Mobile app access'
+labels: [mobile-access]
+body:
+  - type: markdown
+    attributes:
+      value: The invitation is sent at once to the email below, from Expo (expo.dev); the email is then removed from this issue.
+  - type: input
+    id: email
+    attributes:
+      label: Your email
+      description: Your Expo account's, or the one to create it with
+      placeholder: prenom.nom@ign.fr
+    validations:
+      required: true
