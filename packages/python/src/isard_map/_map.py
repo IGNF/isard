@@ -10,6 +10,7 @@ import anywidget
 import traitlets
 
 from ._data import camel, options, to_geojson
+from ._js import JsObject, to_js
 
 Camera = dict[str, Any]
 """Where the map looks: `center` ([longitude, latitude]), `zoom`, `pitch` and `bearing` (degrees)"""
@@ -48,19 +49,27 @@ class Map(anywidget.AnyWidget):
         """`basemap`: a name of isard's (`'ign-plan'`, `'ign-ortho'`, `'osm-liberty'`…); `more`: other options of
         `GeoMap.create` (`terrain`, `projection`, `sun`, `quality`…), in snake_case or camelCase"""
         settings = {"center": list(center), "zoom": zoom, "pitch": pitch, "bearing": bearing, "basemap": basemap}
-        super().__init__(options=options({**settings, **more}), height=height)
+        super().__init__(height=height)
         self._clicks: list[Callable[[dict[str, Any]], None]] = []
         self._ids = 0
         # The calls made before the map is shown, sent once it is there
         self._ready = False
         self._pending: list[dict[str, Any]] = []
+        # The functions given to the page (`{ $callback }`), and what waits for a call's answer, by number
+        self._callbacks: dict[int, Callable[..., Any]] = {}
+        self._answers: dict[int, Callable[[Any], Any]] = {}
+        # Dates, isard's exports and the like as the page reads them (`sun={"date": datetime(...)}`)
+        self.options = to_js(self, options({**settings, **more}))
         self.on_msg(self._message)
 
     # Layers
 
-    def add(self, type: str, data: Any = None, id: str | None = None, **settings: Any) -> str:
+    def add(self, type: str, data: Any = None, id: str | None = None, **settings: Any) -> str | JsObject:
         """Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
         `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced."""
+        if isinstance(data, JsObject):
+            # Data the page holds (a handle: bytes read there, BD TOPO's buildings…): the layer made there
+            return self._invoke("map", "add", ({"type": type, "data": data, **settings},), {})
         self._ids += 1
         key = id or f"{type}-{self._ids}"
         spec = {"id": key, "type": type, **options(settings)}
@@ -111,6 +120,29 @@ class Map(anywidget.AnyWidget):
         """Moves the camera at once"""
         self._call("setCamera", self._camera(center, camera))
 
+    # isard's API
+
+    def __getattr__(self, name: str) -> Callable[..., JsObject]:
+        """A method of isard's map (`GeoMap`), in snake_case: `m.vector_tiles(style=...)`, `m.set_sun(date=...)`,
+        `m.add_flow(...)`; it answers the handle of what the method gives"""
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return lambda *args, **kwargs: self._invoke("map", camel(name), args, kwargs)
+
+    @property
+    def js(self) -> JsObject:
+        """The map of the page itself, for its methods that the widget's own shadow (`m.js.add_extrusions(...)`) and
+        its properties: `m.js.set("hover_picking", {"layers": [layer], "radius": 4})`"""
+        return JsObject(self, "map")
+
+    def new(self, cls: str, *args: Any, **kwargs: Any) -> JsObject:
+        """One of isard's classes made in the page: `m.new("Marker", draggable=True).set_lon_lat(...).add_to(m)`"""
+        return self._invoke("module:isard", cls, args, kwargs, construct=True)
+
+    def module(self, name: str) -> JsObject:
+        """An entry point of isard, its functions called in the page: `m.module("isard/geoplateforme").batiments3d()`"""
+        return JsObject(self, f"module:{name}")
+
     # Events
 
     def on_click(self, callback: Callable[[dict[str, Any]], None]) -> None:
@@ -124,13 +156,47 @@ class Map(anywidget.AnyWidget):
     def _camera(center: Sequence[float] | None, camera: dict[str, Any]) -> Camera:
         return {camel(k): v for k, v in {**camera, "center": list(center) if center else None}.items() if v is not None}
 
-    def _call(self, method: str, *args: Any) -> None:
+    def _invoke(
+        self,
+        target: str,
+        method: str,
+        args: Sequence[Any],
+        kwargs: dict[str, Any],
+        construct: bool = False,
+        access: str | None = None,
+    ) -> JsObject:
+        then = kwargs.pop("then", None)
+        values = [to_js(self, a) for a in args]
+        if kwargs:
+            values.append(to_js(self, kwargs))
         self._ids += 1
-        message = {"kind": "call", "id": self._ids, "method": method, "args": [a for a in args if a is not None]}
+        handle = f"h{self._ids}"
+        message = {"kind": "invoke", "id": self._ids, "target": target, "method": method, "args": values}
+        message["handle"] = handle
+        if construct:
+            message["construct"] = True
+        if access:
+            message["access"] = access
+        if then is not None:
+            self._answers[self._ids] = then
+            message["answer"] = True
+        self._post(message)
+        return JsObject(self, handle)
+
+    def _callback(self, function: Callable[..., Any]) -> int:
+        self._ids += 1
+        self._callbacks[self._ids] = function
+        return self._ids
+
+    def _post(self, message: dict[str, Any]) -> None:
         if self._ready:
             self.send(message)
         else:
             self._pending.append(message)
+
+    def _call(self, method: str, *args: Any) -> None:
+        self._ids += 1
+        self._post({"kind": "call", "id": self._ids, "method": method, "args": [a for a in args if a is not None]})
 
     def _message(self, _widget: Any, content: dict[str, Any], _buffers: Any) -> None:
         if content.get("kind") == "ready":
@@ -138,6 +204,12 @@ class Map(anywidget.AnyWidget):
             for message in self._pending:
                 self.send(message)
             self._pending.clear()
+        if content.get("kind") == "event" and content.get("callback") in self._callbacks:
+            self._callbacks[content["callback"]](*content.get("args", []))
+        if content.get("kind") == "result" and content.get("id") in self._answers:
+            self._answers.pop(content["id"])(content.get("value"))
+        if content.get("kind") == "failed":
+            print(f"isard: {content.get('message')}")
         if content.get("kind") == "click":
             click = content["click"]
             event = {"point": click.get("point"), "lon_lat": click.get("lonLat"), "feature": click.get("feature")}

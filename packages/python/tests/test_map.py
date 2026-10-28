@@ -112,3 +112,48 @@ def test_values_of_a_column_as_numbers_or_none():
     m.add_extrusions(frame, ramp=[[0, "#fde0c5"], [45, "#6c2167"]], values=frame.hauteur)
 
     assert m.layers[0]["values"] == [12.0, None]
+
+
+def test_isard_api_invoked_on_handles_with_references():
+    import datetime
+
+    from isard_map import js, ref
+
+    m = Map()
+    sent = []
+    m.send = sent.append
+    m._message(m, {"kind": "ready"}, [])
+
+    tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
+    tiles.vectors(roofs="generated", layers=js("(l) => l.type === 'fill-extrusion'"))
+    m.set_sun(date=datetime.datetime(2026, 6, 21, 17, 15))
+    seen = []
+    m.on("hoverfeature", seen.append)
+    marker = m.new("Marker", draggable=True)
+    marker.set_lon_lat([2.4, 48.8]).add_to(m)
+
+    first, second, sun, on, new, lon_lat, add_to = sent
+    assert first["target"] == "map" and first["method"] == "vectorTiles"
+    assert first["args"] == [{"style": {"$isard": "OPENFREEMAP_STYLES.liberty"}}]
+    assert second["target"] == first["handle"] and second["method"] == "vectors"
+    assert second["args"] == [{"roofs": "generated", "layers": {"$js": "(l) => l.type === 'fill-extrusion'"}}]
+    assert sun["args"] == [{"date": {"$date": "2026-06-21T17:15:00+00:00"}}]
+    callback = on["args"][1]["$callback"]
+    assert new["target"] == "module:isard" and new["construct"] and new["args"] == [{"draggable": True}]
+    assert lon_lat["target"] == new["handle"] and add_to["args"] == [{"$handle": "map"}]
+
+    # The page calls the function back
+    m._message(m, {"kind": "event", "callback": callback, "args": [{"hit": None}]}, [])
+    assert seen == [{"hit": None}]
+
+
+def test_an_answer_given_to_then():
+    m = Map()
+    m.send = lambda message: None
+    m._message(m, {"kind": "ready"}, [])
+    answers = []
+
+    m.elevation_at([6.86, 45.83], then=answers.append)
+    m._message(m, {"kind": "result", "id": m._ids, "value": 4806.3}, [])
+
+    assert answers == [4806.3]

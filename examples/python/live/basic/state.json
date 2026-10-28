@@ -1,0 +1,37 @@
+{
+ "options": {
+  "center": [
+   2.4358,
+   48.8427
+  ],
+  "zoom": 15,
+  "pitch": 0,
+  "bearing": 0,
+  "projection": "mercator"
+ },
+ "layers": [
+  {
+   "id": "circles-1",
+   "type": "circles",
+   "color": "#e8590c",
+   "radius": 8,
+   "strokeColor": "#fff",
+   "strokeWidth": 2,
+   "data": {
+    "type": "Feature",
+    "properties": {
+     "name": "Château de Vincennes"
+    },
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      2.4358,
+      48.8427
+     ]
+    }
+   }
+  }
+ ],
+ "height": "100vh",
+ "messages": []
+}

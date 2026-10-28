@@ -5,6 +5,7 @@
  * (`page-script.ts`, made by `bun run build` in this package); `isard` is loaded by the page's import map.
  */
 import { type FeatureData, GeoMap, type Layer, type LayerSpec } from 'isard';
+import { Invoker } from './invoke.ts';
 import {
   type CallName,
   layerSpec,
@@ -136,6 +137,9 @@ class Layers {
   }
 }
 
+const isRecordOf = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 const isFeatureData = (value: unknown): value is FeatureData =>
   typeof value === 'object' && value !== null && 'type' in value;
 
@@ -161,11 +165,13 @@ const run = (handlers: ReturnType<typeof calls>, method: CallName, args: unknown
 /** Makes the map in `container` (the page's #map by default) once the app sends its options, then follows the app;
  * what it returns destroys the map (a notebook's widget taken away) */
 export const start = (link: Transport = transport(), container?: HTMLElement): (() => void) => {
-  const state: { map?: GeoMap; layers?: Layers; waiting: ToPage[]; gone?: boolean } = { waiting: [] };
+  const state: { map?: GeoMap; layers?: Layers; invoker?: Invoker; waiting: ToPage[]; gone?: boolean } = {
+    waiting: [],
+  };
   const fail = (error: unknown) => link.send({ kind: 'error', message: String(error) });
 
   const handle = (message: ToPage) => {
-    const { map, layers } = state;
+    const { map, layers, invoker } = state;
 
     if (message.kind === 'init') {
       if (state.map) return;
@@ -174,7 +180,7 @@ export const start = (link: Transport = transport(), container?: HTMLElement): (
       return;
     }
     // Before the map: kept for it
-    if (!map || !layers) {
+    if (!map || !layers || !invoker) {
       state.waiting.push(message);
 
       return;
@@ -185,6 +191,16 @@ export const start = (link: Transport = transport(), container?: HTMLElement): (
       } catch (error) {
         fail(error);
       }
+
+      return;
+    }
+    if (message.kind === 'invoke') {
+      const { id } = message;
+
+      invoker.run(message).then(
+        (value) => link.send({ kind: 'result', id, value: message.answer ? (value ?? null) : null }),
+        (error: unknown) => link.send({ kind: 'failed', id, message: String(error) }),
+      );
 
       return;
     }
@@ -200,7 +216,9 @@ export const start = (link: Transport = transport(), container?: HTMLElement): (
 
     if (!element) throw new Error('the page has no #map');
 
-    const map = await GeoMap.create(element, options);
+    // The options' references (a date, an export of isard) made their values first
+    const resolved = await new Invoker({}, () => undefined).resolve(options);
+    const map = await GeoMap.create(element, isRecordOf(resolved) ? resolved : options);
 
     // Taken away while it was being made
     if (state.gone) {
@@ -213,6 +231,7 @@ export const start = (link: Transport = transport(), container?: HTMLElement): (
 
     state.map = map;
     state.layers = layers;
+    state.invoker = new Invoker(map, (callback, args) => link.send({ kind: 'event', callback, args }));
     layers.set(initial);
     map.on('click', ({ point, lonLat }) => {
       const hit = map.pickFeature(point, { layers: layers.all });

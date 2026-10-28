@@ -29,6 +29,16 @@ export const WORKER_SHIM = `(() => {
 /** A script's text kept inside its element: no `</script` closes it early */
 export const inScript = (code: string) => code.replace(/<\/script/gi, '<\\/script');
 
+/** isard and its entry points next to it (`isard/geoplateforme`…), for the page's import map */
+const importsOf = (isardUrl: string): Record<string, string> => {
+  const dist = isardUrl.slice(0, isardUrl.lastIndexOf('/') + 1);
+
+  return Object.fromEntries([
+    ['isard', isardUrl],
+    ...['geoplateforme', 'formats', 'projections'].map((entry) => [`isard/${entry}`, `${dist}${entry}.js`]),
+  ]);
+};
+
 /** The page's HTML, isard loaded from `isardUrl` (its `dist/index.js`, the engines and workers next to it) */
 export const mapHtml = (isardUrl: string = DEFAULT_ISARD_URL): string => `<!doctype html>
 <html>
@@ -36,7 +46,7 @@ export const mapHtml = (isardUrl: string = DEFAULT_ISARD_URL): string => `<!doct
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>html, body, #map { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #f2f0eb; }</style>
-<script type="importmap">${inScript(JSON.stringify({ imports: { isard: isardUrl } }))}</script>
+<script type="importmap">${inScript(JSON.stringify({ imports: importsOf(isardUrl) }))}</script>
 <script>${inScript(WORKER_SHIM)}</script>
 </head>
 <body>

@@ -12,6 +12,15 @@
   --vp-c-brand-2: #5a8fe6;
 }
 
+/* The home page's titles in Archivo set wide, as the names on a map; the hypsometric ramp of the name kept */
+.VPHome .VPHero .name,
+.VPHome .VPHero .text {
+  font-family: "Archivo", var(--vp-font-family-base);
+  font-stretch: 122%;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+}
+
 /* The home page's hero kept short, so that the live globe under it shows at once */
 .VPHome .VPHero.VPHomeHero {
   padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + 24px);
@@ -26,8 +35,8 @@
   }
   .VPHome .VPHero .name,
   .VPHome .VPHero .text {
-    font-size: 44px;
-    line-height: 1.15;
+    font-size: 52px;
+    line-height: 1.08;
     max-width: none;
   }
   .VPHome .VPHero .tagline {
@@ -121,4 +130,9 @@
 }
 .VPHome .VPFeature .link-text-value {
   color: var(--feature-accent-text, var(--feature-accent));
+}
+
+/* The home page's atlas runs wall to wall (100vw): no sideways scroll for the width of a scrollbar */
+.VPHome {
+  overflow-x: clip;
 }

@@ -32,5 +32,7 @@ def test_an_example_makes_its_map(path, monkeypatch):
 
     assert isinstance(m, Map)
     assert m.options["center"]
-    assert m.layers, "no layer"
+    # Its layers, or the calls of isard's API it makes once shown
+    assert m.layers or m._pending, "nothing on the map"
     assert all("id" in layer and "type" in layer for layer in m.layers)
+    assert all(message["kind"] in ("call", "invoke") for message in m._pending)

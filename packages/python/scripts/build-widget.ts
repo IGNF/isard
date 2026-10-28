@@ -25,8 +25,9 @@ const built = await Bun.build({
     {
       name: 'isard-from-jsdelivr',
       setup: (build) => {
-        build.onResolve({ filter: /^isard$/ }, () => ({
-          path: `https://cdn.jsdelivr.net/npm/isard@${version}/dist/index.js`,
+        // isard and its entry points (isard/geoplateforme…), from the same folder
+        build.onResolve({ filter: /^isard(\/[a-z]+)?$/ }, ({ path }) => ({
+          path: `https://cdn.jsdelivr.net/npm/isard@${version}/dist/${path === 'isard' ? 'index' : path.slice('isard/'.length)}.js`,
           external: true,
         }));
       },

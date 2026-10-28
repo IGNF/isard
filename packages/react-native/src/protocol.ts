@@ -50,7 +50,22 @@ export type CallName = keyof MapCalls;
 export type ToPage =
   | { kind: 'init'; options: MapOptions; layers: MapLayer[] }
   | { kind: 'layers'; layers: MapLayer[] }
-  | { kind: 'call'; id: number; method: CallName; args: unknown[] };
+  | { kind: 'call'; id: number; method: CallName; args: unknown[] }
+  /** Any of isard's API: a method of `target` (`'map'`, an object kept, `module:isard/…`), or a class made
+   * (`construct`), what it gives back kept as `handle` (see `invoke.ts`) */
+  | {
+      kind: 'invoke';
+      id: number;
+      target: string;
+      method: string;
+      args: unknown[];
+      handle?: string;
+      construct?: boolean;
+      /** A property of `target` read (`'get'`) or set to the first argument (`'set'`) rather than a method called */
+      access?: 'get' | 'set';
+      /** What the call gives back answered as plain data (else null: grids, models stay in the page) */
+      answer?: boolean;
+    };
 
 /** From the page to the app */
 export type ToApp =
@@ -60,6 +75,8 @@ export type ToApp =
   | { kind: 'failed'; id: number; message: string }
   | { kind: 'click'; click: MapClick }
   | { kind: 'moveend'; camera: MapCamera }
+  /** A function the app gave (`{ $callback }`) called, its arguments as plain data */
+  | { kind: 'event'; callback: number; args: unknown[] }
   | { kind: 'error'; message: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -90,6 +107,8 @@ export const isToApp = (m: unknown): m is ToApp => {
       return isRecord(m.click) && Array.isArray(m.click.point);
     case 'moveend':
       return isRecord(m.camera) && Array.isArray(m.camera.center);
+    case 'event':
+      return typeof m.callback === 'number' && Array.isArray(m.args);
     case 'error':
       return typeof m.message === 'string';
     default:
@@ -108,6 +127,15 @@ export const isToPage = (m: unknown): m is ToPage => {
       return isLayers(m.layers);
     case 'call':
       return typeof m.id === 'number' && isCallName(m.method) && Array.isArray(m.args);
+    case 'invoke':
+      return (
+        typeof m.id === 'number' &&
+        typeof m.target === 'string' &&
+        typeof m.method === 'string' &&
+        Array.isArray(m.args) &&
+        (m.handle === undefined || typeof m.handle === 'string') &&
+        (m.access === undefined || m.access === 'get' || m.access === 'set')
+      );
     default:
       return false;
   }

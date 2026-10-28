@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- isard's whole API from Python: a method of the map in snake_case (`m.vector_tiles(…)`, `m.set_sun(…)`) runs in the
+  page and answers a handle whose methods are called the same way; `m.new(class, …)`, `m.module(entry)`, `ref()` for
+  isard's exports, `js()` for an expression run in the page, Python functions as callbacks, `then=` for an answer,
+  dates and bytes passed. The Python of every example the widget can draw, beside its TypeScript and React; the
+  documentation's Python introduction shows the basic example's map as its Python made it. In the page of
+  `isard-react-native`, the `invoke` message the widget sends.
 - isard in Jupyter: the Python package `isard-map` (`packages/python`, PyPI), a notebook widget (anywidget) running
   the page of `isard-react-native`; `Map(center, zoom, …)` with GeoMap's options, `add_circles`, `add_lines`,
   `add_fills`, `add_extrusions`, `add_tiles3d` or `add(type, data, …)`, GeoDataFrames as data (brought to WGS 84),
@@ -20,6 +26,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   among OpenFreeMap's buildings as geometry, in the sun; also in the mobile app.
 - The My location example (React Native, in the documentation's Mobile tab): the phone's position from `expo-location`,
   a dot within the circle of its accuracy, a button following it.
+
+### Changed
+
+- The documentation's home page: a wall of the examples' pictures, each opening its example, and the same map in
+  TypeScript, React, Python, React Native and QGIS, a tab each.
+- The licence's copyright: © 2026 IGN and contributors (the code stays MIT); the README lists the data files kept in
+  the repository under their own licences (an OpenStreetMap extract, ODbL; a Smithsonian model, CC0).
 
 ## [1.12.1] - 2026-10-28
 

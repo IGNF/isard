@@ -21,11 +21,18 @@ m.add_circles(gpd.read_file("places.geojson"), color="#e8590c", radius=6, stroke
 m
 ```
 
-The last line shows the map under the cell. `Map(center, zoom, pitch, bearing, basemap, height="500px", **options)`:
+The last line shows the map under the cell, as below: the map of the [basic example](../examples/basic)'s Python,
+its options, layers and calls replayed by the widget's own script.
+
+<LiveExample slug="python/live/basic" height="420px" />
+
+<<< @/../examples/python/basic.py [Python]
+ `Map(center, zoom, pitch, bearing, basemap, height="500px", **options)`:
 the options are those of [`GeoMap.create`](../api), in snake_case or camelCase (`terrain={"model": "ign"}`,
 `projection="globe"`, `quality="medium"`…).
 
 The examples show their Python beside their TypeScript and React when the widget can draw them: see
 [the examples](../examples/).
 
-Next: [layers and data](./layers), [camera and clicks](./camera), [how it works](./how-it-works).
+Next: [layers and data](./layers), [camera and clicks](./camera), [the whole API](./api) (vector tiles, the sun,
+markers, any method of the map), [how it works](./how-it-works).
