@@ -9,6 +9,7 @@
  *   bun run test:visual basic globe     only these (an example and its views: mars, mars-olympus-mons)
  *   bun run test:visual --record        fetch the real URLs once and store them as fixtures (rewrites the set)
  *   bun run test:visual --update        rewrite the baselines
+ *   bun run test:visual --shard=2/3     the second third of them (the CI draws them on three runners at once)
  *
  * Each example's Python and React Native versions are drawn too (`<name>.python`, `<name>.react-native`) and compared
  * with the TypeScript version's baseline: the four versions of an example draw the same map, one that drifts fails. The
@@ -39,6 +40,10 @@ const args = process.argv.slice(2);
 const record = args.includes('--record');
 const update = args.includes('--update') || record;
 const only = args.filter((a) => !a.startsWith('--'));
+/** `--shard=i/n`: the i-th of n parts of the examples (every n-th one, from the i-th) */
+const [shard, shards] = (/^--shard=(\d+)\/(\d+)$/.exec(args.find((a) => a.startsWith('--shard=')) ?? '') ?? [])
+  .slice(1)
+  .map(Number);
 
 const WIDTH = 640;
 const HEIGHT = 400;
@@ -169,7 +174,8 @@ const examples = [...built, ...views, ...variants]
       only.includes(name) || only.includes(example) || (only.includes(VIEWS[name]?.[0] ?? '') && !OPT_IN.has(name))
     );
   })
-  .sort();
+  .sort()
+  .filter((_, i) => !shard || !shards || i % shards === shard - 1);
 
 // The Python versions' states, made by their scripts (uv: the package's environment); none without uv
 const pythonNames = examples.filter((name) => variantOf(name)[1] === 'python').map((name) => variantOf(name)[0]);
