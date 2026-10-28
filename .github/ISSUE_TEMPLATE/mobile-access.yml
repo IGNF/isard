@@ -1,17 +1,16 @@
 name: Access to the mobile app
 description: Be invited to the app of the examples in Expo Go (docs › On a phone)
-title: 'Mobile app access: '
-assignees: [graffkevin]
+title: 'Mobile app access'
+labels: [mobile-access]
 body:
-  - type: input
-    id: expo
+  - type: markdown
     attributes:
-      label: Your Expo account's username
-      description: Created on expo.dev; the invitation is sent to it
+      value: The invitation is sent at once to the email below, from Expo (expo.dev); the email is then removed from this issue.
+  - type: input
+    id: email
+    attributes:
+      label: Your email
+      description: Your Expo account's, or the one to create it with
+      placeholder: prenom.nom@ign.fr
     validations:
       required: true
-  - type: textarea
-    id: note
-    attributes:
-      label: A word (optional)
-      description: Your team, what you would like to try

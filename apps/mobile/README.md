@@ -32,8 +32,10 @@ Once (an Expo account, free): `bunx eas-cli login`, then `bunx eas-cli init` (th
 bun run examples && bunx eas-cli update --branch preview --environment preview --message "isard 1.11"
 ```
 
-Colleagues follow the documentation's [On a phone](../../docs/guide/mobile.md): an Expo account, invited to the project
-(an organization's member, Expo Go opening the projects of its account only), Expo Go, the QR code of the `preview`
+Colleagues follow the documentation's [On a phone](../../docs/guide/mobile.md): Expo Go opens a project's updates for
+the members of its organization only (`app.json`'s `owner`), and they ask to be invited with the issue form *Access to
+the mobile app*: the *Mobile access* workflow invites the email given (`scripts/mobile-invite.ts`, the repository's
+`EXPO_TOKEN` secret an access token of an admin of the organization). Then Expo Go, the QR code of the `preview`
 channel. That code names the runtime version (`app.json`'s `version`): when it changes, make the code again
 (`docs/public/mobile-qr.svg`, `bunx qrcode -t svg -o docs/public/mobile-qr.svg "<the link>"`).
 

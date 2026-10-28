@@ -6,12 +6,9 @@ its sources are in [`apps/mobile`](https://github.com/IGNF/isard/tree/main/apps/
 
 ## Ask for access
 
-Expo Go opens the app only for the accounts invited to its project. Once:
-
-1. Create a free account on [expo.dev](https://expo.dev/signup).
-2. [Ask for access](https://github.com/IGNF/isard/issues/new?template=mobile-access.yml) with your Expo account's
-   username: you are invited, an email tells you.
-3. Accept the invitation.
+Expo Go opens the app only for the members of its organization on Expo. To be invited,
+[ask for access](https://github.com/IGNF/isard/issues/new?template=mobile-access.yml) with your email: the invitation
+is sent at once, from Expo. Accept it (creating your free Expo account then, if you have none).
 
 ## Open the app
 
