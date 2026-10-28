@@ -8,7 +8,7 @@ its sources are in [`apps/mobile`](https://github.com/IGNF/isard/tree/main/apps/
 
 Expo Go opens the app only for the members of its organization on Expo. To be invited,
 [ask for access](https://github.com/IGNF/isard/issues/new?template=mobile-access.yml) with your email: the invitation
-is sent at once, from Expo. Accept it (creating your free Expo account then, if you have none).
+comes from Expo once the maintainer has sent it. Accept it (creating your free Expo account then, if you have none).
 
 ## Open the app
 

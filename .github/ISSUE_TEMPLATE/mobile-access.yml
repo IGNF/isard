@@ -2,10 +2,11 @@ name: Access to the mobile app
 description: Be invited to the app of the examples in Expo Go (docs › On a phone)
 title: 'Mobile app access'
 labels: [mobile-access]
+assignees: [graffkevin]
 body:
   - type: markdown
     attributes:
-      value: The invitation is sent at once to the email below, from Expo (expo.dev); the email is then removed from this issue.
+      value: The maintainer invites the email below to the app's organization on Expo (expo.dev), which sends the invitation.
   - type: input
     id: email
     attributes:

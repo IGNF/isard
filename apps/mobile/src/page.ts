@@ -17,6 +17,12 @@ const IMPORTS = {
   'isard/geoplateforme': `${ISARD_DIST}/geoplateforme.js`,
 };
 
+/** A phone's map options (`GeoMapOptions`): iOS closes a page past some gigabyte, and a city's vector tiles to the
+ * horizon of a view tilted 65° take twice what they take at 45° (Paris: 940 MB against 460). Its quality when an
+ * example sets none (a phone's three pixels per point drawn as one and a half); its tilt at most 55° (590 MB), an
+ * example's pitch brought down to it */
+const PHONE_OPTIONS = { quality: 'medium', maxPitch: 55 } as const;
+
 /** The page's origin: isard's files beside its own, the examples' services answering it */
 export const PAGE_BASE = 'https://cdn.jsdelivr.net/';
 
@@ -83,9 +89,13 @@ export const exampleHtml = (slug: string): string => {
 
   if (!page) return '<!doctype html><p>Unknown example</p>';
 
-  // Its data files first, then its code as a module (a blob: isard from the import map)
+  // Its data files first, its maps made with a phone's options unless it says otherwise, then its code as a module
+  // (a blob: isard from the import map)
   const start = `
 await Promise.all(${JSON.stringify(page.files)}.map((name) => window.__isardAsk(name)));
+const { GeoMap } = await import('isard');
+const create = GeoMap.create;
+GeoMap.create = (container, options = {}) => create.call(GeoMap, container, { ...${JSON.stringify(PHONE_OPTIONS)}, ...options, maxPitch: Math.min(options.maxPitch ?? 90, ${PHONE_OPTIONS.maxPitch}) });
 await import(URL.createObjectURL(new Blob([${JSON.stringify(page.script)}], { type: 'text/javascript' })));`;
 
   return `<!doctype html>
