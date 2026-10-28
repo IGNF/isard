@@ -1,0 +1,44 @@
+[project]
+name = "isard-map"
+version = "0.1.0"
+description = "isard maps in Jupyter: the IGN's WebGL2 map engine (globe, relief, 3D Tiles, vector tiles) as a notebook widget"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "IGN" }]
+keywords = ["map", "gis", "jupyter", "widget", "3d", "webgl", "ign"]
+classifiers = [
+  "Framework :: Jupyter",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = ["anywidget>=0.9", "traitlets>=5"]
+
+[project.optional-dependencies]
+geo = ["geopandas>=0.14"]
+
+[project.urls]
+Homepage = "https://github.com/IGNF/isard"
+Documentation = "https://github.com/IGNF/isard/tree/main/packages/python"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "geopandas>=0.14",
+    "jupyterlab>=4.6.4",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/isard_map"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

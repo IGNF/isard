@@ -13,4 +13,6 @@ under the cursor is picked. See [point clouds](../layers/pointclouds).
 
 <<< @/../examples/react/pointcloud/main.tsx [React]
 
+<<< @/../examples/python/pointcloud.py [Python]
+
 :::

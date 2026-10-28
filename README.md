@@ -136,7 +136,10 @@ Local files on a map: `bun scripts/viewer.ts data.geojson lidar.copc.laz tiles.p
 ([The viewer](https://ideal-adventure-zqn6y6p.pages.github.io/guide/viewer)).
 
 In QGIS (3.28 and 4): the **isard 3D view** plugin shows the map canvas and its layers in 3D, in a panel or the
-browser, the camera, layers and clicks in sync ([QGIS plugin](https://ideal-adventure-zqn6y6p.pages.github.io/guide/qgis)).
+browser, the camera, layers and clicks in sync ([QGIS plugin](https://ideal-adventure-zqn6y6p.pages.github.io/guide/qgis)). In Jupyter:
+`pip install isard-map`, a notebook widget whose layers are your GeoDataFrames ([Python](https://ideal-adventure-zqn6y6p.pages.github.io/python/)). On a
+phone: `isard-react-native` puts the map in a React Native app, and an Expo app shows the examples
+([Mobile](https://ideal-adventure-zqn6y6p.pages.github.io/mobile/)).
 
 ## Fast by design
 
@@ -168,8 +171,10 @@ crates/engine/     the WebAssembly core: the engine, the ground, the layers, pic
 crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
 crates/grid/       the grid module: GRIB2 and NetCDF files read into grids, the wind through the streets  tested natively
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers
-apps/              the demo, the viewer (local files, a bridge for other apps) and the benchmark
-examples/          one page per example
+packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView
+packages/python/   the Python package isard-map: the map as a Jupyter widget (anywidget)
+apps/              the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/)
+examples/          one page per example; in React (react/), React Native (react-native/), Python (python/)
 docs/              the documentation site (VitePress)
 scripts/           build, dev server, docs, release
 integrations/qgis/ the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge
@@ -181,8 +186,8 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 By priority:
 
-- **P1**, next: areas and heights in the measure.
-- **P2**, then: rasters draped on the buildings; rasters draped within an area; a clipping volume; a performance report.
+- **P1**, next: rasters draped on the buildings.
+- **P2**, then: rasters draped within an area; a clipping volume; a performance report.
 - **P3**, later: objects moving along paths; video in the scene.
 - **P4**, when time allows: the whole MapLibre style drawn as vectors, a 3D vector map to walk through, Panoramax's
   street-level photos, fluids on the globe, several projections on the globe, smaller items.

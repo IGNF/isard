@@ -10,4 +10,6 @@ The photomesh of the Métropole Européenne de Lille (2020, 5 cm, open data) str
 
 <<< @/../examples/react/tiles3d/main.tsx [React]
 
+<<< @/../examples/python/tiles3d.py [Python]
+
 :::

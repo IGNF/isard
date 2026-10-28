@@ -1,0 +1,48 @@
+"""The layers' data and options as the map takes them: GeoJSON in longitudes and latitudes, options in camelCase."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from typing import Any
+
+
+def to_geojson(data: Any) -> dict[str, Any]:
+    """A layer's data as GeoJSON: a dict as it is, a JSON string read, anything with `__geo_interface__` (a
+    GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84."""
+    if isinstance(data, dict):
+        return data
+    if isinstance(data, str):
+        return json.loads(data)
+    if getattr(data, "crs", None) is not None and hasattr(data, "to_crs"):
+        data = data.to_crs(4326)
+    interface = getattr(data, "__geo_interface__", None)
+    if interface is None:
+        raise TypeError(f"isard: no GeoJSON in a {type(data).__name__} (a dict, a JSON string or __geo_interface__)")
+    # Through JSON: plain values only (numpy numbers, timestamps written as the frame's to_json writes them)
+    return json.loads(json.dumps(interface, default=str))
+
+
+def prop(name: str, default: Any = None) -> dict[str, Any]:
+    """An option read from each feature's properties: `height=prop("hauteur", 6)`, `default` where a feature has none"""
+    return {"property": name} if default is None else {"property": name, "default": default}
+
+
+def camel(name: str) -> str:
+    """`stroke_color` as the map names it: `strokeColor`"""
+    return re.sub(r"_([a-z0-9])", lambda m: m.group(1).upper(), name)
+
+
+def plain(value: Any) -> Any:
+    """A value as JSON takes it: a column or an array a list (`tolist`), a missing number (NaN) None"""
+    if hasattr(value, "tolist"):
+        value = value.tolist()
+    if isinstance(value, list):
+        return [None if isinstance(v, float) and math.isnan(v) else v for v in value]
+    return value
+
+
+def options(values: dict[str, Any]) -> dict[str, Any]:
+    """A layer's or the map's options in camelCase, those left as None out, columns and arrays as lists"""
+    return {camel(k): plain(v) for k, v in values.items() if v is not None}

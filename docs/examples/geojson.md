@@ -10,4 +10,6 @@ The communes around Paris (ADMIN EXPRESS) as fills colored by their population t
 
 <<< @/../examples/react/geojson/main.tsx [React]
 
+<<< @/../examples/python/geojson.py [Python]
+
 :::

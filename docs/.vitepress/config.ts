@@ -178,6 +178,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/(guide/|architecture)' },
       { text: 'React', link: '/react/', activeMatch: '/react/' },
+      { text: 'Python', link: '/python/', activeMatch: '/python/' },
       { text: 'Mobile', link: '/mobile/', activeMatch: '/mobile/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
       {
@@ -242,15 +243,33 @@ export default defineConfig({
         },
         {
           text: 'Apps',
-          items: [{ text: 'React Native', link: '/mobile/react-native' }],
+          items: [{ text: 'React Native', link: '/mobile/react-native/' }],
         },
       ],
       '/mobile/': [
         {
           text: 'Mobile',
+          items: [{ text: 'The examples on a phone', link: '/mobile/' }],
+        },
+        {
+          text: 'React Native',
           items: [
-            { text: 'The examples on a phone', link: '/mobile/' },
-            { text: 'React Native', link: '/mobile/react-native' },
+            { text: 'Introduction', link: '/mobile/react-native/' },
+            { text: 'Installation', link: '/mobile/react-native/installation' },
+            { text: 'The view', link: '/mobile/react-native/view' },
+            { text: "The phone's location", link: '/mobile/react-native/location' },
+            { text: 'What crosses the bridge', link: '/mobile/react-native/bridge' },
+          ],
+        },
+      ],
+      '/python/': [
+        {
+          text: 'Python',
+          items: [
+            { text: 'Introduction', link: '/python/' },
+            { text: 'Layers and data', link: '/python/layers' },
+            { text: 'Camera and clicks', link: '/python/camera' },
+            { text: 'How it works', link: '/python/how-it-works' },
           ],
         },
       ],

@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/dist", "!**/wasm", "!target", "!packages/react-native/src/page-script.ts"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/wasm",
+      "!target",
+      "!packages/react-native/src/page-script.ts",
+      "!packages/python/src/isard_map/static",
+      "!packages/python/.venv"
+    ]
   },
   "formatter": {
     "enabled": true,

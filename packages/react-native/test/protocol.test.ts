@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { layerSpec, planLayers, readToApp, readToPage } from '../src/protocol.ts';
+import { layerSpec, planLayers, readToApp, readToPage, withProperties } from '../src/protocol.ts';
 
 const points = { type: 'FeatureCollection', features: [] };
 
@@ -28,6 +28,40 @@ describe('layers', () => {
     const plan = planLayers(new Map([['a', JSON.stringify(layerSpec(layer))]]), [layer]);
 
     expect(plan).toEqual({ add: [], data: [], rebuild: [], remove: [] });
+  });
+});
+
+describe('values', () => {
+  test('a change of the values alone, as of the data: set again, the layer kept', () => {
+    const before = { id: 'a', type: 'fills', data: { type: 'FeatureCollection', features: [] }, values: [1, 2] };
+    const current = new Map([['a', JSON.stringify(layerSpec(before))]]);
+    const plan = planLayers(current, [{ ...before, values: [3, null] }]);
+
+    expect(plan.data.map(({ id }) => id)).toEqual(['a']);
+    expect(plan.rebuild).toEqual([]);
+  });
+});
+
+describe('options read from the properties', () => {
+  test('`{ property, default }` made a function of the properties, the data and the rest left', () => {
+    const data = { type: 'FeatureCollection', features: [] };
+    const spec = withProperties({
+      type: 'extrusions',
+      data,
+      height: { property: 'hauteur', default: 6 },
+      color: '#d0d0d0',
+      ramp: { property: 'year', stops: [] },
+    });
+    const height = spec.height;
+
+    expect(typeof height).toBe('function');
+    if (typeof height !== 'function') return;
+    expect(height({ hauteur: 21 })).toBe(21);
+    expect(height({})).toBe(6);
+    expect(spec.color).toBe('#d0d0d0');
+    expect(spec.data).toBe(data);
+    // Other keys than `property` and `default`: an option of its own (a ramp), left as it is
+    expect(spec.ramp).toEqual({ property: 'year', stops: [] });
   });
 });
 

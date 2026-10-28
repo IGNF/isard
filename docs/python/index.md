@@ -1,0 +1,31 @@
+# Python
+
+`isard-map` puts isard in Jupyter: a notebook widget (JupyterLab, Notebook, VS Code, Colab) showing the globe or a flat
+map, the relief, vector tiles, 3D Tiles and the data of your frames, its layers set from Python. For the geomaticians
+and data scientists who work in notebooks, beside the [QGIS plugin](../guide/qgis).
+
+## Installation
+
+```sh
+pip install isard-map            # with geopandas: pip install "isard-map[geo]"
+```
+
+## A first map
+
+```python
+import geopandas as gpd
+from isard_map import Map
+
+m = Map(center=(2.35, 48.85), zoom=15, pitch=60, basemap="ign-plan")
+m.add_circles(gpd.read_file("places.geojson"), color="#e8590c", radius=6, stroke_color="#fff", stroke_width=2)
+m
+```
+
+The last line shows the map under the cell. `Map(center, zoom, pitch, bearing, basemap, height="500px", **options)`:
+the options are those of [`GeoMap.create`](../api), in snake_case or camelCase (`terrain={"model": "ign"}`,
+`projection="globe"`, `quality="medium"`…).
+
+The examples show their Python beside their TypeScript and React when the widget can draw them: see
+[the examples](../examples/).
+
+Next: [layers and data](./layers), [camera and clicks](./camera), [how it works](./how-it-works).

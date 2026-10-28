@@ -86,3 +86,36 @@ jobs:
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
           # npm attests the build (provenance) for public repositories only
           PROVENANCE: ${{ github.event.repository.private && 'false' || 'true' }}
+
+  # The Python package (packages/python, isard-map on PyPI): its version not on PyPI yet, built and published through
+  # PyPI's trusted publishing (a pending publisher set up on pypi.org before its first version: this repository,
+  # workflow release.yml)
+  pypi:
+    if: vars.RELEASE == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          sparse-checkout: packages/python
+      - id: pypi
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' packages/python/pyproject.toml | head -1)
+          if curl -sf "https://pypi.org/pypi/isard-map/$version/json" > /dev/null; then
+            echo "isard-map $version: on PyPI"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "isard-map $version: new"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.pypi.outputs.new == 'true'
+        uses: astral-sh/setup-uv@v6
+      - if: steps.pypi.outputs.new == 'true'
+        run: uv build --directory packages/python
+      - if: steps.pypi.outputs.new == 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: packages/python/dist/
+          # Attestations need a public repository
+          attestations: ${{ !github.event.repository.private }}

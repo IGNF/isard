@@ -18,10 +18,14 @@ crates/tess/       the tessellation module: vector tiles made ready for the GPU 
 crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
 packages/react-native/  the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)
+packages/python/   the Python package isard-map (PyPI): the map as a Jupyter widget, the page of isard-react-native
+                   in it (js/widget.ts, bundled into src/isard_map/static/widget.js)
 apps/demo/         the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
-                   viewer of local files and its bridge (bun scripts/viewer.ts serves it)
+                   viewer of local files and its bridge (bun scripts/viewer.ts serves it); apps/mobile/: the Expo app
+                   of the examples on a phone
 examples/          one page per example, as an application would write it; examples/react/: the same in React;
-                   examples/react-native/: React Native apps, run on React Native for Web
+                   examples/react-native/: React Native apps, run on React Native for Web; examples/python/: the
+                   examples the notebook widget can draw, in Python
 docs/              this site (VitePress)
 scripts/           build (and its size budget), dev server, release
 ```
@@ -116,4 +120,15 @@ as its trusted publisher; until then the workflow leaves it out.
 ```sh
 npm login
 bun scripts/release.ts --first   # isard-react-native's first version, published as the workflow publishes the next ones
+```
+
+`isard-map`, the Python package, has a version of its own too (`packages/python/pyproject.toml`): raised and pushed,
+the Release workflow builds it (`uv build`) and publishes it on PyPI through PyPI's trusted publishing (a pending
+publisher before its first version: this repository, workflow `release.yml`). Its widget loads isard at the version
+of `packages/isard/package.json` when its script was made: a release of isard makes it again
+(`bun packages/python/scripts/build-widget.ts`, checked by `bun run test:python`), and a version of `isard-map` takes
+the new isard to PyPI.
+
+```sh
+bun run test:python   # the widget's script as its sources make it, ruff, pytest (the examples' Python run too)
 ```
