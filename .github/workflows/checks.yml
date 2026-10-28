@@ -38,6 +38,9 @@ jobs:
       - run: bun run test:qgis
       # The Python package (packages/python): its widget's script as its sources make it, lint, tests
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/python/uv.lock
       - run: bun run test:python
       - run: bun run docs:check
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
@@ -45,9 +48,15 @@ jobs:
 
   # Visual regression tests: the examples rendered by headless Chrome (SwiftShader), the network answered from
   # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome of puppeteer-core's revision, pinned.
-  visual:
+  visual-shard:
+    name: visual (${{ matrix.shard }}/3)
     # The system pinned as Chrome is: the baselines depend on its rendering libraries
     runs-on: ubuntu-24.04
+    # The examples and their Python and React Native versions drawn on three runners at once
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -70,9 +79,21 @@ jobs:
           echo "CHROME_PATH=$(echo "$out" | tail -1 | cut -d' ' -f2-)" >> "$GITHUB_ENV"
       # The Python versions of the examples, drawn and compared too: their states made with uv
       - uses: astral-sh/setup-uv@v6
-      - run: bun run test:visual
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/python/uv.lock
+      - run: bun run test:visual --shard=${{ matrix.shard }}/3
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: visual-diffs
+          name: visual-diffs-${{ matrix.shard }}
           path: tests/visual/out
+
+  # The check the branch's rules ask for: the three parts of the visual tests passed
+  visual:
+    needs: visual-shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "${{ needs.visual-shard.result }}" = success
