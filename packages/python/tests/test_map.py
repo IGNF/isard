@@ -1,0 +1,114 @@
+"""The widget's state as the map gets it: options, layers, data, calls and clicks."""
+
+import geopandas as gpd
+import pytest
+from shapely.geometry import Point
+
+from isard_map import Map, prop, to_geojson
+
+
+def test_options_in_camel_case_without_the_unset():
+    m = Map(center=(2.35, 48.85), zoom=15, pitch=60, basemap="ign-plan", max_pitch=80)
+
+    assert m.options == {
+        "center": [2.35, 48.85],
+        "zoom": 15,
+        "pitch": 60,
+        "bearing": 0,
+        "basemap": "ign-plan",
+        "maxPitch": 80,
+    }
+
+
+def test_layers_added_replaced_and_removed_in_order():
+    m = Map()
+    a = m.add_circles({"type": "FeatureCollection", "features": []}, color="#e8590c", stroke_width=2)
+    b = m.add("tiles3d", url="https://example.org/tileset.json", id="mesh")
+
+    assert [layer["id"] for layer in m.layers] == [a, "mesh"]
+    assert m.layers[0] == {
+        "id": a,
+        "type": "circles",
+        "color": "#e8590c",
+        "strokeWidth": 2,
+        "data": {"type": "FeatureCollection", "features": []},
+    }
+
+    # The same id: replaced, now on top
+    m.add_lines({"type": "FeatureCollection", "features": []}, id=a)
+    assert [layer["id"] for layer in m.layers] == [b, a]
+    assert m.layers[1]["type"] == "lines"
+
+    m.remove(b)
+    assert [layer["id"] for layer in m.layers] == [a]
+
+
+def test_a_layer_data_set_again_keeps_its_options():
+    m = Map()
+    key = m.add_circles({"type": "FeatureCollection", "features": []}, radius=6)
+    point = {"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [2, 48]}}
+
+    m.set_data(key, point)
+
+    assert m.layers[0]["data"] == point
+    assert m.layers[0]["radius"] == 6
+
+
+def test_a_geodataframe_in_longitudes_and_latitudes():
+    frame = gpd.GeoDataFrame({"name": ["IGN"]}, geometry=[Point(652000, 6860000)], crs=2154)
+    data = to_geojson(frame)
+    [feature] = data["features"]
+
+    assert feature["properties"]["name"] == "IGN"
+    lon, lat = feature["geometry"]["coordinates"]
+    assert 2.3 < lon < 2.5 and 48.8 < lat < 48.9
+
+
+def test_no_geojson_in_a_list():
+    with pytest.raises(TypeError):
+        to_geojson([1, 2])
+
+
+def test_camera_calls_sent_as_the_page_reads_them_once_the_map_is_there():
+    m = Map()
+    sent = []
+    m.send = sent.append
+
+    m.fly_to(center=(2.35, 48.85), zoom=16, pitch=60, duration=3000)
+    assert sent == []
+    m._message(m, {"kind": "ready"}, [])
+    m.set_camera(bearing=45)
+
+    assert sent[0]["kind"] == "call" and sent[0]["method"] == "flyTo"
+    assert sent[0]["args"] == [{"zoom": 16, "pitch": 60, "center": [2.35, 48.85]}, 3000]
+    assert sent[1]["method"] == "setCamera" and sent[1]["args"] == [{"bearing": 45}]
+
+
+def test_clicks_told_to_the_callbacks():
+    m = Map()
+    clicks = []
+    m.on_click(clicks.append)
+
+    feature = {"layer": "circles-1", "properties": {"name": "IGN"}}
+    m._message(m, {"kind": "click", "click": {"point": [10, 20], "lonLat": [2.4, 48.8], "feature": feature}}, [])
+    m._message(m, {"kind": "moveend"}, [])
+
+    assert clicks == [{"point": [10, 20], "lon_lat": [2.4, 48.8], "feature": feature}]
+
+
+def test_an_option_read_from_the_properties():
+    m = Map()
+    m.add_extrusions({"type": "FeatureCollection", "features": []}, height=prop("hauteur", 6), color="#d0d0d0")
+
+    assert m.layers[0]["height"] == {"property": "hauteur", "default": 6}
+    assert prop("name") == {"property": "name"}
+
+
+def test_values_of_a_column_as_numbers_or_none():
+    frame = gpd.GeoDataFrame(
+        {"hauteur": [12.0, float("nan")]}, geometry=[Point(2.4, 48.8), Point(2.41, 48.8)], crs=4326
+    )
+    m = Map()
+    m.add_extrusions(frame, ramp=[[0, "#fde0c5"], [45, "#6c2167"]], values=frame.hauteur)
+
+    assert m.layers[0]["values"] == [12.0, None]

@@ -14,4 +14,6 @@ Copernicus, 4 to 5 km deep (`#tycho`, `#copernicus` in the URL open them). A cli
 
 <<< @/../examples/react/moon/main.tsx [React]
 
+<<< @/../examples/python/moon.py [Python]
+
 :::

@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- isard in Jupyter: the Python package `isard-map` (`packages/python`, PyPI), a notebook widget (anywidget) running
+  the page of `isard-react-native`; `Map(center, zoom, …)` with GeoMap's options, `add_circles`, `add_lines`,
+  `add_fills`, `add_extrusions`, `add_tiles3d` or `add(type, data, …)`, GeoDataFrames as data (brought to WGS 84),
+  `prop(name, default)` for an option read from the properties, a ramp's `values` from a column, `fly_to`, `ease_to`,
+  `set_camera`, `m.camera`, `on_click`; `geoplateforme_wfs` for the Géoplateforme's WFS. The documentation's Python tab;
+  the Python of six examples beside their TypeScript and React.
+- `isard-react-native`: an option read from each feature's properties as plain data (`{ property, default }`), a
+  ramp's `values` set in place as the data are; `start` takes a container and returns what destroys the map.
 - The My location example (React Native, in the documentation's Mobile tab): the phone's position from `expo-location`,
   a dot within the circle of its accuracy, a button following it.
 

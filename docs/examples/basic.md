@@ -10,4 +10,6 @@ The default basemap (OpenFreeMap's Positron, OpenStreetMap data), the navigation
 
 <<< @/../examples/react/basic/main.tsx [React]
 
+<<< @/../examples/python/basic.py [Python]
+
 :::

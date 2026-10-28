@@ -36,6 +36,9 @@ jobs:
       - run: bun run test
       # The QGIS plugin's server and conversions (the runner's python3, no QGIS)
       - run: bun run test:qgis
+      # The Python package (packages/python): its widget's script as its sources make it, lint, tests
+      - uses: astral-sh/setup-uv@v6
+      - run: bun run test:python
       - run: bun run docs:check
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2

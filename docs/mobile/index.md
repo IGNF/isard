@@ -4,7 +4,7 @@ The examples run on a phone in an app: a home screen, then each example full scr
 folded along the bottom, a back button over the map). The app opens in **Expo Go**, a free app (App Store, Google Play)
 that runs apps under development: no build of ours to install from a store, and the examples kept up to date. Its
 sources are in [`apps/mobile`](https://github.com/IGNF/isard/tree/main/apps/mobile). To put a map in your own app, see
-[React Native](./react-native).
+[React Native](./react-native/).
 
 ## Ask for access
 

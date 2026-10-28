@@ -10,4 +10,6 @@ BD TOPO buildings raised to their height and colored by it through a ramp, with 
 
 <<< @/../examples/react/buildings/main.tsx [React]
 
+<<< @/../examples/python/buildings.py [Python]
+
 :::

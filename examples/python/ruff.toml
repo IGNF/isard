@@ -1,0 +1,5 @@
+# The package's settings; the examples are notebook cells: each ends with the map, shown (B018), its URLs whole (E501)
+extend = "../../packages/python/pyproject.toml"
+
+[lint]
+extend-ignore = ["B018", "E501"]

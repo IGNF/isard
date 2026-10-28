@@ -5,7 +5,9 @@ basemap is OpenFreeMap's (OpenStreetMap data); the French examples take the IGN'
 BD TOPO and ADMIN EXPRESS, PLAN.IGN, orthophotos, WMS of the relief), the Moon's and Mars's come from NASA's Trek, no key
 needed.
 
-Each is also written in React, with components, in [`react/`](react/) (the same folder names).
+Each is also written in React, with components, in [`react/`](react/) (the same folder names); those the notebook
+widget can draw (its layers, no overlays of the page) in Python, in [`python/`](python/) (`isard-map`, run by the
+package's tests).
 
 ## Getting started
 

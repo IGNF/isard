@@ -139,11 +139,35 @@ const parse = (text: unknown): unknown => {
 /** A layer's options without its id: what `map.add` takes, and what tells whether it changed */
 export const layerSpec = ({ id: _id, ...spec }: MapLayer): Record<string, unknown> & { type: string } => spec;
 
+/** An option read from each feature's properties, as plain data: `{ property: 'height' }`, `default` where a feature has
+ * none */
+const isPropertyRef = (value: unknown): value is { property: string; default?: unknown } =>
+  isRecord(value) &&
+  typeof value.property === 'string' &&
+  Object.keys(value).every((key) => key === 'property' || key === 'default');
+
+/** A layer's options as `map.add` takes them: an option `{ property, default }` made the function of each feature's
+ * properties the TypeScript API takes (a height, a color, a radius from a column) */
+export const withProperties = (
+  spec: Record<string, unknown> & { type: string },
+): Record<string, unknown> & { type: string } => ({
+  ...Object.fromEntries(
+    Object.entries(spec).map(([key, value]) => {
+      if (key === 'data' || key === 'values' || !isPropertyRef(value)) return [key, value];
+
+      const { property, default: fallback } = value;
+
+      return [key, (properties: Record<string, unknown> | undefined) => properties?.[property] ?? fallback];
+    }),
+  ),
+  type: spec.type,
+});
+
 /** What changed between the layers the map has (their options as JSON, by id) and the app's new ones */
 export interface LayerPlan {
   /** Not on the map yet */
   add: MapLayer[];
-  /** On the map, their data changed only (set again without rebuilding the layer) */
+  /** On the map, their data or their values changed only (set again without rebuilding the layer) */
   data: MapLayer[];
   /** On the map, another option changed: built again */
   rebuild: MapLayer[];
@@ -167,8 +191,8 @@ export const planLayers = (current: ReadonlyMap<string, string>, next: readonly 
     if (before === JSON.stringify(layerSpec(layer))) return;
 
     const parsed = parse(before);
-    const { data: _old, ...was } = isRecord(parsed) ? parsed : {};
-    const { data: _new, ...now } = layerSpec(layer);
+    const { data: _old, values: _oldValues, ...was } = isRecord(parsed) ? parsed : {};
+    const { data: _new, values: _newValues, ...now } = layerSpec(layer);
 
     (JSON.stringify(was) === JSON.stringify(now) ? plan.data : plan.rebuild).push(layer);
   });

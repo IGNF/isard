@@ -16,10 +16,12 @@ import {
   readToPage,
   type ToApp,
   type ToPage,
+  withProperties,
 } from './protocol.ts';
 
-/** How the page talks to the app: a React Native WebView's bridge, or the window of the page holding the iframe */
-interface Transport {
+/** How the page talks to the app: a React Native WebView's bridge, the window of the page holding the iframe, or a
+ * notebook's widget (the Python package) */
+export interface Transport {
   send(message: ToApp): void;
   listen(on: (message: ToPage) => void): void;
 }
@@ -69,6 +71,15 @@ const withData = (layer: Layer): ((data: FeatureData) => void) | undefined => {
   return typeof set === 'function' ? (data) => Reflect.apply(set, layer, [data]) : undefined;
 };
 
+/** A value per feature colored by the layer's `ramp` (`values`, numbers, null for none), set on a layer that takes
+ * them (`setValues`) */
+const setValues = (layer: Layer, values: unknown): void => {
+  const set: unknown = Reflect.get(layer, 'setValues');
+
+  if (typeof set !== 'function' || !Array.isArray(values)) return;
+  Reflect.apply(set, layer, [Float32Array.from(values, (v) => (typeof v === 'number' ? v : Number.NaN))]);
+};
+
 /** The map's layers, as the app's: by id, each with its options as JSON */
 class Layers {
   private readonly held = new Map<string, { layer: Layer; json: string }>();
@@ -89,6 +100,7 @@ class Layers {
 
       if (held && setData && isFeatureData(wanted.data)) {
         setData(wanted.data);
+        setValues(held.layer, wanted.values);
         held.json = JSON.stringify(layerSpec(wanted));
       } else {
         plan.rebuild.push(wanted);
@@ -99,11 +111,12 @@ class Layers {
       this.held.delete(wanted.id);
     });
     [...plan.add, ...plan.rebuild].forEach((wanted) => {
-      this.held.set(wanted.id, {
-        // The app's options, as `map.add` checks them (a layer it cannot make throws, told to the app)
-        layer: this.map.add(layerSpec(wanted) as LayerSpec),
-        json: JSON.stringify(layerSpec(wanted)),
-      });
+      const { values, ...spec } = layerSpec(wanted);
+      // The app's options, as `map.add` checks them (a layer it cannot make throws, told to the app)
+      const layer = this.map.add(withProperties({ ...spec, type: wanted.type }) as LayerSpec);
+
+      setValues(layer, values);
+      this.held.set(wanted.id, { layer, json: JSON.stringify(layerSpec(wanted)) });
     });
     // The app's order, the last on top: each layer under the next one
     const ordered = layers.flatMap(({ id }) => this.held.get(id)?.layer ?? []);
@@ -145,9 +158,10 @@ const calls = (map: GeoMap): { [K in CallName]: (...args: MapCalls[K]) => unknow
 const run = (handlers: ReturnType<typeof calls>, method: CallName, args: unknown[]): unknown =>
   Reflect.apply(handlers[method], undefined, args);
 
-/** Makes the map once the app sends its options, then follows the app */
-export const start = (link: Transport = transport()): void => {
-  const state: { map?: GeoMap; layers?: Layers; waiting: ToPage[] } = { waiting: [] };
+/** Makes the map in `container` (the page's #map by default) once the app sends its options, then follows the app;
+ * what it returns destroys the map (a notebook's widget taken away) */
+export const start = (link: Transport = transport(), container?: HTMLElement): (() => void) => {
+  const state: { map?: GeoMap; layers?: Layers; waiting: ToPage[]; gone?: boolean } = { waiting: [] };
   const fail = (error: unknown) => link.send({ kind: 'error', message: String(error) });
 
   const handle = (message: ToPage) => {
@@ -182,11 +196,19 @@ export const start = (link: Transport = transport()): void => {
   };
 
   const create = async (options: Record<string, unknown>, initial: MapLayer[]) => {
-    const container = document.getElementById('map');
+    const element = container ?? document.getElementById('map');
 
-    if (!container) throw new Error('the page has no #map');
+    if (!element) throw new Error('the page has no #map');
 
-    const map = await GeoMap.create(container, options);
+    const map = await GeoMap.create(element, options);
+
+    // Taken away while it was being made
+    if (state.gone) {
+      map.destroy();
+
+      return;
+    }
+
     const layers = new Layers(map);
 
     state.map = map;
@@ -210,4 +232,9 @@ export const start = (link: Transport = transport()): void => {
 
   link.listen(handle);
   link.send({ kind: 'loaded' });
+
+  return () => {
+    state.gone = true;
+    state.map?.destroy();
+  };
 };
