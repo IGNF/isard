@@ -5,6 +5,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-10-28
+
 ### Changed
 
 - A lower quality also runs fewer workers, keeping fewer decoded tiles: `'medium'` two of them (32 tiles), `'low'` one
