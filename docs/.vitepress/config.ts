@@ -286,6 +286,7 @@ export default defineConfig({
             { text: 'Layers and data', link: '/python/layers' },
             { text: 'Camera and clicks', link: '/python/camera' },
             { text: 'The whole API', link: '/python/api' },
+            { text: 'Reference', link: '/python/reference' },
             { text: 'How it works', link: '/python/how-it-works' },
           ],
         },

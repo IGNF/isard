@@ -54,3 +54,23 @@ calls the functions of an entry point (`isard`, `isard/geoplateforme`, `isard/fo
 
 `js` is for what has to run in the page at each frame or feature (a filter of style layers, a color of each
 feature): your own code, as a notebook runs it.
+
+## Reading the TypeScript reference
+
+The [API reference](../reference/) and the [layers](../layers/) pages are written for TypeScript; they read for
+Python with a few rules:
+
+| TypeScript | Python |
+|---|---|
+| `map.vectorTiles({ style })` | `m.vector_tiles(style=...)`: the name in snake_case, the options object as keyword arguments |
+| `{ strokeWidth: 2, maxScreenSpaceError: 8 }` | `stroke_width=2, max_screen_space_error=8` (camelCase works too) |
+| `const tiles = …; tiles.vectors(…)` | `tiles = …; tiles.vectors(…)`: what a method gives is a handle |
+| `(p) => p.hauteur ?? 6` | `prop("hauteur", 6)`; a longer function: `js("(p) => …")` |
+| `OPENFREEMAP_STYLES.liberty`, `isStreet` | `ref("OPENFREEMAP_STYLES.liberty")`, `ref("isStreet")` |
+| `new Marker({ draggable: true })` | `m.new("Marker", draggable=True)` |
+| `await map.elevationAt(…)`, a value back | `m.elevation_at(…, then=fn)`: `fn` gets it once the page has answered |
+| `map.on('click', (e) => …)` | `m.on("click", fn)`: `fn` gets the event as plain data |
+| `new Date(…)` | `datetime(…)` |
+
+The layers' pages show their code in both. What the package defines itself (`Map`, `add_circles`, `geoplateforme_wfs`…)
+is in its [reference](./reference).

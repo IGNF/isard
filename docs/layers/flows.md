@@ -1,6 +1,8 @@
 # Flows: wind, currents
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 import { windFields } from 'isard';
 
 // A model's GRIB2 file (or a classic NetCDF one) read in a worker: its grids, then its wind's components by time
@@ -19,6 +21,31 @@ wind.setTime(Date.UTC(2026, 9, 22, 9)); // between two of the model's hours: the
 wind.pause();                // the particles stop where they are; wind.play() again
 wind.step(1 / 60);           // a step at once (a still image after so many)
 ```
+
+```python [Python]
+import datetime
+
+UTC = datetime.timezone.utc
+
+# A model's GRIB2 file (or a classic NetCDF one) read in a worker: its grids, then its wind's components by time
+grids = m.read_grids("gfs-wind-10m.grib2")  # a URL, or the file's bytes
+wind = m.add_flow(
+    fields=m.module("isard").wind_fields(grids),  # or field={"width", "height", "u", "v", "bounds"}, as lists (m/s)
+    time=datetime.datetime(2026, 10, 22, 6, tzinfo=UTC),
+    colors=[[0, "#3a6fb0"], [10, "#d6e27a"], [25, "#d2374a"]],  # by speed (m/s), up to 8
+    width=1.5,                 # CSS pixels
+    speed=60,                  # pixels a second on screen for 10 m/s, at any zoom
+    density=60,                # particles moving for each 100 × 100 CSS pixels
+    trail=24,                  # positions of a trail, one each 60th of a second
+)
+
+# Between two of the model's hours: the field goes from one to the other
+wind.set_time(datetime.datetime(2026, 10, 22, 9, tzinfo=UTC))
+wind.pause()                   # the particles stop where they are; wind.play() again
+wind.step(1 / 60)              # a step at once (a still image after so many)
+```
+
+:::
 
 Particles carried by a field of velocities, their trails drawn on the globe and the relief and animated, colored by
 their speed: a wind map, ocean currents. The field is a grid of longitudes and latitudes, from west to east and from
@@ -68,7 +95,9 @@ GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert
 
 ## In a city's streets
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 import { windAt, windFields } from 'isard';
 
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
@@ -80,6 +109,23 @@ const fields = windFields(await map.readGrids('gfs-wind-10m.grib2'));
 
 streets.setWind(windAt(fields, Date.UTC(2026, 9, 22, 12), map.getCamera().center) ?? [0, 0]);
 ```
+
+```python [Python]
+import datetime
+
+isard = m.module("isard")
+tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
+
+tiles.vectors()  # the city, its buildings raised
+streets = tiles.street_wind(wind=[4, 2], height=3, speed=120)
+# The model's wind at the map's center at an hour: the streets' flow turns with it at once
+fields = isard.wind_fields(m.read_grids("gfs-wind-10m.grib2"))
+noon = datetime.datetime(2026, 10, 22, 12, tzinfo=datetime.timezone.utc)
+
+streets.set_wind(isard.wind_at(fields, noon, m.get_camera().get("center")))
+```
+
+:::
 
 `vectorTiles().streetWind` draws the wind through the streets around the view, its particles at street level
 (`height`, 3 metres by default) hidden by the buildings in front of them. The style's buildings (`layers`, its

@@ -1,6 +1,8 @@
 # glTF models
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const turbines = map.addModels({
   url: 'wind-turbine.glb', // or data: an ArrayBuffer of the file
   instances: [
@@ -11,6 +13,20 @@ const turbines = map.addModels({
 turbines.setInstances(moved); // instances moved, added, removed: the file stays on the GPU
 map.pickFeature(point, { layers: [turbines] }); // { layer: turbines, index, feature: undefined }
 ```
+
+```python [Python]
+turbines = m.add_models(
+    url="wind-turbine.glb",  # or data: the file's bytes
+    instances=[
+        {"lon_lat": [2.7955, 44.183], "heading": 225},
+        {"lon_lat": [2.798, 44.1843], "heading": 225, "scale": 1.1},
+    ],
+)
+turbines.set_instances(moved)  # instances moved, added, removed: the file stays on the GPU
+m.pick_feature(point, {"layers": [turbines]}, then=print)  # { layer, index, feature: None }
+```
+
+:::
 
 A glTF binary (`.glb`) drawn at positions: its meshes uploaded once, every instance drawn in one instanced draw per
 primitive, with depth (the relief and the buildings hide them, they hide what is behind them). The file is decoded as
@@ -48,12 +64,21 @@ once it is there. A file that cannot be loaded is reported in the console and th
 COLLADA (`.dae`), the format BIM and CAD tools export (SketchUp, Revit and ArchiCAD through their exporters,
 Blender), is read into a glTF binary in the page by `isard/formats`, then drawn as any model:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 import { loadCollada } from 'isard/formats';
 
 const data = await loadCollada('building.dae'); // the file and its textures next to it
 map.addModels({ data, instances: [{ lonLat: [4.2165, 44.844], heading: 36 }] });
 ```
+
+```python [Python]
+data = m.module("isard/formats").load_collada("building.dae")  # the file and its textures next to it
+m.add_models(data=data, instances=[{"lon_lat": [4.2165, 44.844], "heading": 36}])
+```
+
+:::
 
 Its meshes (triangles, polylists, polygons) where its scene's nodes put them (matrices, translations, rotations,
 scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z_UP` for most BIM exports) to glTF's;

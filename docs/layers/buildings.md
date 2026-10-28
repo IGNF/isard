@@ -1,6 +1,8 @@
 # Buildings
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const buildings = map.addExtrusions({
   data,                          // polygons
   height: (p) => p.hauteur ?? 6, // metres over the ground
@@ -11,6 +13,20 @@ const buildings = map.addExtrusions({
 });
 buildings.setValues(waterDepths); // per building, through the ramp
 ```
+
+```python [Python]
+m.add_extrusions(
+    data,                         # polygons
+    height=prop("hauteur", 6),    # metres over the ground
+    base=0,
+    color="#d9d6cc",
+    ramp=[[0, "#fde0c5"], [25, "#d0587e"], [45, "#6c2167"]],
+    opacity=[[13, 0], [13.6, 0.92]],
+    values=water_depths,          # per building, through the ramp
+)
+```
+
+:::
 
 Blocks with depth, lit by the side they face, darker towards their foot. In relief, the walls stand on the ground and
 the roof at its height over the ground at the centroid. A translucent layer draws its depth first: each pixel shows
@@ -30,9 +46,17 @@ Flat by default. `roof` gives each building a shape, one of OpenStreetMap's `roo
 it is long, under 450 m²; a mansard under 3000 m²; flat past that); `roofHeight` its height in metres (by default, as
 its slopes make it):
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addExtrusions({ data, height: (p) => p.hauteur ?? 6, roof: (p) => p.roof_shape ?? 'generated' });
 ```
+
+```python [Python]
+m.add_extrusions(data, height=prop("hauteur", 6), roof=prop("roof_shape", "generated"))
+```
+
+:::
 
 A roof is the lower envelope of planes rising from the outline's edges, fitted into the building's height (at most
 half of it). A concave outline (an L, a T) is roofed in wings, their eaves level; one with a courtyard, or too ragged,
@@ -42,28 +66,62 @@ The BD TOPO gives each building the altitudes of its eaves and, in most towns, o
 each one to its ridge under a roof as high as from its eaves to its ridge (flat under half a metre), and keeps its
 `hauteur` (its eaves) under a generated roof where the ridge is unknown:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addExtrusions({ data: await geoplateformeWfs('BDTOPO_V3:batiment', box), ...bdtopoRoofs() });
 ```
+
+```python [Python]
+m.add_extrusions(
+    geoplateforme_wfs("BDTOPO_V3:batiment", box),
+    height=js("isard.bdtopoRoofs().height"),
+    roof=js("isard.bdtopoRoofs().roof"),
+    roof_height=js("isard.bdtopoRoofs().roofHeight"),
+)
+```
+
+:::
 
 ## Tiles
 
 For a tiled source (BD TOPO vector tiles), the application loads the tiles and hands their buildings over; GeoJSON,
 or typed arrays decoded in a worker:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 buildings.setTile('15/16604/11274', { arrays: { points, ringStart, polygonStart, feature }, properties });
 buildings.removeTile('15/16604/11274');
 ```
+
+```python [Python]
+# The layer as an object of the page, to hand it its tiles
+buildings = m.js.add_extrusions(height=prop("hauteur", 6), color="#d9d6cc")
+buildings.set_tile("15/16604/11274", tile)  # its buildings: a GeoDataFrame, GeoJSON
+buildings.remove_tile("15/16604/11274")
+```
+
+:::
 
 ## Colored by a network
 
 Each building is joined once to the two ends of its nearest street and the cost from each; the engine then reads the
 network's node values on the graphics card. The buildings recolor with the network in the same frame, at no cost.
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 buildings.linkNetwork(network, maxSeconds);
 buildings.setAnchors(Float32Array.from(anchors.flatMap((a) => [a.nodeA, a.nodeB, a.costA, a.costB])), tileKey);
 ```
+
+```python [Python]
+buildings.link_network(network, max_seconds)
+flat = [x for a in anchors for x in (a["node_a"], a["node_b"], a["cost_a"], a["cost_b"])]
+buildings.set_anchors(js(f"Float32Array.from({flat})"), tile_key)
+```
+
+:::
 
 <LiveExample slug="buildings" height="440px" />

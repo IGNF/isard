@@ -2,7 +2,9 @@
 
 ## Lines
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addLines({
   data,                         // LineString, MultiLineString; the rings of polygons are drawn as lines
   color: (p) => p.color,
@@ -12,13 +14,27 @@ map.addLines({
 });
 ```
 
+```python [Python]
+m.add_lines(
+    data,                        # LineString, MultiLineString; the rings of polygons are drawn as lines
+    color=prop("color"),
+    width=[[11, 1.5], [15, 4]],
+    dash=[1.5, 1],               # dash and gap in line widths, as line-dasharray
+    opacity=0.9,
+)
+```
+
+:::
+
 Round caps and joins. Pieces are sorted by square, only the squares in view are drawn; on the relief they stand on the
 ground and hills hide them. A translucent layer is drawn through the stencil, so that its joins are not blended twice.
 A casing is a wider line under another.
 
 ### Lines in space
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addLines({
   data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]] } },
   altitudeReference: 'ground', // or 'sea': the third coordinates as altitudes
@@ -26,6 +42,18 @@ map.addLines({
   width: 4,
 });
 ```
+
+```python [Python]
+line = {"type": "LineString", "coordinates": [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]]}
+m.add_lines(
+    {"type": "Feature", "properties": {}, "geometry": line},
+    altitude_reference="ground",  # or "sea": the third coordinates as altitudes
+    color="#ffcc33",
+    width=4,
+)
+```
+
+:::
 
 With `altitudeReference`, each point stands at its third coordinate: metres above the ground (`'ground'`), or above the
 sea (`'sea'`, scaled with the relief's exaggeration); a point without one at 0. The line goes straight from point to
@@ -36,7 +64,9 @@ what stands on the ground (add it after them). A measure from a roof to the stre
 
 ## Circles
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addCircles({
   data,                         // Point, MultiPoint
   color: '#fff',
@@ -47,11 +77,32 @@ map.addCircles({
 });
 ```
 
+```python [Python]
+m.add_circles(
+    data,                        # Point, MultiPoint
+    color="#fff",
+    radius=[[10, 1.5], [15, 5]],
+    stroke_color=prop("color"),
+    stroke_width=2,
+    alignment="viewport",        # or "map": lying on the ground
+)
+```
+
+:::
+
 ## Fills
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addFills({ data, color: (p) => p.color, opacity: 0.5 });
 ```
+
+```python [Python]
+m.add_fills(data, color=prop("color"), opacity=0.5)
+```
+
+:::
 
 Polygons with their holes (earcut), cut along a grid so that they follow the globe. Over the relief a fill is drawn as
 a shadow volume: each polygon lifted into a prism, the ground inside it counted in the stencil, then colored. It lies
@@ -60,7 +111,9 @@ full-screen passes at most.
 
 ## Other CRSs and formats
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 import { parseGpx, parseKml, parseTopoJson } from 'isard/formats';
 import { geoplateformeWfs } from 'isard/geoplateforme';
 import { reproject } from 'isard/projections';
@@ -71,6 +124,23 @@ map.addLines({ data: parseGpx(await (await fetch('walk.gpx')).text()) });
 map.addFills({ data: parseKml(kmlText) });
 map.addFills({ data: parseTopoJson(topology, 'counties') });
 ```
+
+```python [Python]
+import pathlib
+
+from isard_map import geoplateforme_wfs
+
+formats = m.module("isard/formats")
+projections = m.module("isard/projections")
+
+m.add_fills(geoplateforme_wfs("BDTOPO_V3:batiment", box, srs_name="EPSG:2154"))  # a frame with its CRS
+m.add_lines(projections.reproject(data, "EPSG:32631"))
+m.add_lines(formats.parse_gpx(pathlib.Path("walk.gpx").read_text()))
+m.add_fills(formats.parse_kml(kml_text))
+m.add_fills(formats.parse_topo_json(topology, "counties"))
+```
+
+:::
 
 A collection whose legacy `crs` member names another CRS is reprojected by the layers; `reproject(data, crs)` does it
 for data without one ([projections](../guide/projections#geojson-in-another-crs)). The parsers turn other formats into

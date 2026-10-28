@@ -1,6 +1,8 @@
 # Point clouds
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const lidar = map.addPointCloud({
   url: 'https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/…/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz',
   colorBy: 'classification', // 'rgb' | 'classification' | 'elevation' | 'intensity'
@@ -12,6 +14,22 @@ lidar.stats(); // { points, nodes, loaded, inFlight, gpuMb, known }
 lidar.info(); // { points, format, wkt, center, altitudes } once the head of the file is read
 map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
 ```
+
+```python [Python]
+lidar = m.add_point_cloud(
+    url="https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/…/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz",
+    color_by="classification",  # "rgb" | "classification" | "elevation" | "intensity"
+    edl=True,
+    point_budget=2_000_000,
+)
+lidar.set_style(color_by="elevation", classifications={"66": {"visible": False}})
+lidar.stats(then=print)  # { points, nodes, loaded, inFlight, gpuMb, known }
+lidar.info(then=print)  # { points, format, wkt, center, altitudes } once the head of the file is read
+# feature: a Point, properties { classification, intensity, altitude… }
+m.pick_feature(point, {"layers": [lidar]}, then=print)
+```
+
+:::
 
 Two formats:
 

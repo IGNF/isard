@@ -23,7 +23,9 @@ another layer. `await layer.ready` resolves once the map has drawn it, what it s
 `map.add({ type, ...options })` takes a layer as an application's configuration describes it, the options of its
 `add…` method:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const layers = [
   { type: 'raster', url: 'https://…/{z}/{x}/{y}.png' },
   { type: 'tiles3d', url: 'https://…/tileset.json', color: '#d9c9a8' },
@@ -32,16 +34,38 @@ const layers = [
 for (const spec of layers) map.add(spec);
 ```
 
+```python [Python]
+layers = [
+    {"type": "raster", "url": "https://…/{z}/{x}/{y}.png"},
+    {"type": "tiles3d", "url": "https://…/tileset.json", "color": "#d9c9a8"},
+    {"type": "lines", "data": routes, "color": "#0057b8", "width": 3},
+]
+for spec in layers:
+    m.add(**spec)
+```
+
+:::
+
 The types: `lines`, `circles`, `fills`, `symbols`, `extrusions`, `raster`, `ground`, `network`, `tiles3d`,
 `pointcloud`, `models`, `trees` (`map.addTrees`), `flow`.
 
 ## Comparing two layers: swipe
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.setSwipe({ position: 400, layers: [old] }); // `old` left of x = 400 CSS pixels only
 map.setSwipe({ position: 400, layers: [buildings], side: 'right' });
 map.setSwipe(undefined);
 ```
+
+```python [Python]
+m.set_swipe(position=400, layers=[old])  # `old` left of x = 400 CSS pixels only
+m.set_swipe(position=400, layers=[buildings], side="right")
+m.set_swipe(None)
+```
+
+:::
 
 The layers given show on one side of a vertical line only, the layers beneath them on the other side: two states of
 a place, two basemaps. Rasters are cut in the ground's pass, the other layers by a scissor; set it again as the line
@@ -50,8 +74,16 @@ moves (a slider, a drag). See [Swipe](../examples/swipe).
 Two meshes of the same place (two years of a photomesh) are drawn one over the other: give the second as `other`, shown
 on the other side of the line only, so that each shows on its side and they never mix:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.setSwipe({ position: 400, layers: [mesh2018], other: [mesh2022] });
 ```
+
+```python [Python]
+m.set_swipe(position=400, layers=[mesh_2018], other=[mesh_2022])
+```
+
+:::
 
 See [Swipe on a mesh](../examples/swipe-mesh).

@@ -2,6 +2,7 @@
 
 Your own WebGL drawing in the map's frame, at its place among the layers: raw WebGL, three.js or any library that can
 draw into an existing context. As MapLibre's custom layers, with the matrices to put it exactly on the map.
+In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
 
 ```ts
 const layer = map.addCustomLayer({
