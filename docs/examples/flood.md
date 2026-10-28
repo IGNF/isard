@@ -21,6 +21,8 @@ section, a texture of a few KB updated at each step, would draw the same way (se
 
 <<< @/../examples/react/flood/main.tsx [React]
 
+<<< @/../examples/python/flood.py [Python]
+
 <<< @/../examples/react-native/flood/main.tsx [React Native]
 
 <<< @/../examples/shared/flood.ts [shared/flood.ts]

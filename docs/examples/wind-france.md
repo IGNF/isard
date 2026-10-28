@@ -20,6 +20,8 @@ as they come.
 
 <<< @/../examples/react/wind-france/main.tsx [React]
 
+<<< @/../examples/python/wind-france.py [Python]
+
 <<< @/../examples/react-native/wind-france/main.tsx [React Native]
 
 :::

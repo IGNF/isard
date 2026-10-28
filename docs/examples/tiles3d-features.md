@@ -13,6 +13,8 @@ its tile's batch table (`pickFeature` on a 3D Tiles layer; in 3D Tiles 1.1, the 
 
 <<< @/../examples/react/tiles3d-features/main.tsx [React]
 
+<<< @/../examples/python/tiles3d-features.py [Python]
+
 <<< @/../examples/react-native/tiles3d-features/main.tsx [React Native]
 
 :::

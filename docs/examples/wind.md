@@ -18,6 +18,8 @@ The file, `gfs-wind-10m.grib2` next to the example (790 KB), is the model's own 
 
 <<< @/../examples/react/wind/main.tsx [React]
 
+<<< @/../examples/python/wind.py [Python]
+
 <<< @/../examples/react-native/wind/main.tsx [React Native]
 
 :::

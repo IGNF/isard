@@ -10,6 +10,8 @@ The IGN relief (RGE ALTI, `terrain: { model: 'ign' }`) and PLAN.IGN under the Mo
 
 <<< @/../examples/react/relief/main.tsx [React]
 
+<<< @/../examples/python/relief.py [Python]
+
 <<< @/../examples/react-native/relief/main.tsx [React Native]
 
 :::

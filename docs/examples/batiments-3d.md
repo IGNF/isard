@@ -20,6 +20,8 @@ IGN's sites only.
 
 <<< @/../examples/react/batiments-3d/main.tsx [React]
 
+<<< @/../examples/python/batiments-3d.py [Python]
+
 <<< @/../examples/react-native/batiments-3d/main.tsx [React Native]
 
 :::

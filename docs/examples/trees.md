@@ -16,6 +16,8 @@ In React, the trees are a small component calling `trees()` once the map is ther
 
 <<< @/../examples/react/trees/main.tsx [React]
 
+<<< @/../examples/python/trees.py [Python]
+
 <<< @/../examples/react-native/trees/main.tsx [React Native]
 
 :::

@@ -45,6 +45,15 @@ const map = await GeoMap.create(document.getElementById('map')!, {
 });
 ```
 
+In a notebook, the same map in Python ([Python](../python/)):
+
+```python
+from isard_map import Map
+
+m = Map(center=(2.4246, 48.8457), zoom=14)
+m
+```
+
 The basemap is OpenFreeMap's Positron by default (OpenStreetMap data, worldwide, no key); `basemap` picks another
 ([basemaps](./basemaps)), and the attribution control credits the data shown.
 

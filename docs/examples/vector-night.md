@@ -13,6 +13,8 @@ option), or `night` sets it by hand; a clock goes through the day (its hour hand
 
 <<< @/../examples/react/vector-night/main.tsx [React]
 
+<<< @/../examples/python/vector-night.py [Python]
+
 <<< @/../examples/react-native/vector-night/main.tsx [React Native]
 
 :::

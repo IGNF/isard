@@ -14,6 +14,8 @@ buttons go to the next photos; **Leave** goes up, the photo still projected onto
 
 <<< @/../examples/react/panoramax-360/main.tsx [React]
 
+<<< @/../examples/python/panoramax-360.py [Python]
+
 <<< @/../examples/react-native/panoramax-360/main.tsx [React Native]
 
 :::

@@ -98,12 +98,17 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
-    '3D data',
+    '3D Tiles and point clouds',
     [
       ['3D Tiles', 'tiles3d'],
       ['3D Tiles features', 'tiles3d-features'],
       ['Bâtiments 3D', 'batiments-3d'],
       ['Point clouds', 'pointcloud'],
+    ],
+  ],
+  [
+    'Models in the scene',
+    [
       ['glTF models', 'models'],
       ['Space Shuttle Discovery', 'smithsonian'],
       ['3D panels', 'panels'],

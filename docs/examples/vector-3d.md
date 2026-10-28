@@ -17,6 +17,8 @@ there.
 
 <<< @/../examples/react/vector-3d/main.tsx [React]
 
+<<< @/../examples/python/vector-3d.py [Python]
+
 <<< @/../examples/react-native/vector-3d/main.tsx [React Native]
 
 :::

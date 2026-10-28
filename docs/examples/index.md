@@ -33,16 +33,21 @@ Mars's come from NASA, no key needed.
 | [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
 
-## 3D
+## 3D Tiles and point clouds
 
 | | |
 |---|---|
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
-| [glTF models](./models) | wind turbines on the relief, textured trucks, picked |
-| [Space Shuttle Discovery](./smithsonian) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
+
+## Models in the scene
+
+| | |
+|---|---|
+| [glTF models](./models) | wind turbines on the relief, textured trucks, picked |
+| [Space Shuttle Discovery](./smithsonian) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [3D panels](./panels) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](./threejs) | a custom layer sharing the depth of the buildings |
 

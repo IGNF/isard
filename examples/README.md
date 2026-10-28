@@ -45,7 +45,7 @@ Native for Web).
 | [Paris by night](vector-night/main.ts) | the 3D vector map once the sun has set: lit windows, glowing streets |
 | [Trees](trees/main.ts) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
 
-## 3D data
+## 3D Tiles and point clouds
 
 | Example | Shows |
 |---|---|
@@ -53,6 +53,11 @@ Native for Web).
 | [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
+
+## Models in the scene
+
+| Example | Shows |
+|---|---|
 | [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
 | [Space Shuttle Discovery](smithsonian/main.ts) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |

@@ -11,6 +11,8 @@ along van Wijk and Nuij's path (MapLibre's `flyTo`), the sphere blending into We
 
 <<< @/../examples/react/globe/main.tsx [React]
 
+<<< @/../examples/python/globe.py [Python]
+
 <<< @/../examples/react-native/globe/main.tsx [React Native]
 
 :::

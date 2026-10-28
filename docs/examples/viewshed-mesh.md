@@ -10,6 +10,8 @@ What can be seen from a point over a textured mesh: the photomesh of the Euromé
 
 <<< @/../examples/react/viewshed-mesh/main.tsx [React]
 
+<<< @/../examples/python/viewshed-mesh.py [Python]
+
 <<< @/../examples/react-native/viewshed-mesh/main.tsx [React Native]
 
 :::

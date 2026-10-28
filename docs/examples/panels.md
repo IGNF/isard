@@ -12,6 +12,8 @@ their stem down to it (`Marker`'s `height`). Turn the map around them.
 
 <<< @/../examples/react/panels/main.tsx [React]
 
+<<< @/../examples/python/panels.py [Python]
+
 <<< @/../examples/react-native/panels/main.tsx [React Native]
 
 :::

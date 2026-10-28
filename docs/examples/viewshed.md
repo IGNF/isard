@@ -10,6 +10,8 @@ What can be seen from a point (`map.setViewshed`, a prototype): from the forecou
 
 <<< @/../examples/react/viewshed/main.tsx [React]
 
+<<< @/../examples/python/viewshed.py [Python]
+
 <<< @/../examples/react-native/viewshed/main.tsx [React Native]
 
 <<< @/../examples/react/viewshed/observers.tsx [React: observers.tsx]
