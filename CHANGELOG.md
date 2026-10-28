@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- isard's whole API from React Native: the view's `api` (the map of the page) gives handles whose methods run in the
+  page, typed by isard's method names; `make`, `module`, `valueOf`, `get`, `set`; `ref`, `js`, `prop`; the app's
+  functions as callbacks, dates and bytes passed. Every example in React Native beside its TypeScript, React and
+  Python (36, run on React Native for Web), and the documentation's page of the whole API.
+
 ## [1.13.0] - 2026-10-28
 
 With `isard-react-native` 0.2.0 and `isard-map` 0.2.0 (Python).

@@ -14,4 +14,6 @@ it. See [Panoramax](../guide/streetview#panoramax).
 
 <<< @/../examples/react/panoramax/main.tsx [React]
 
+<<< @/../examples/react-native/panoramax/main.tsx [React Native]
+
 :::

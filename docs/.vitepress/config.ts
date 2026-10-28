@@ -267,6 +267,7 @@ export default defineConfig({
             { text: 'Introduction', link: '/mobile/react-native/' },
             { text: 'Installation', link: '/mobile/react-native/installation' },
             { text: 'The view', link: '/mobile/react-native/view' },
+            { text: 'The whole API', link: '/mobile/react-native/api' },
             { text: "The phone's location", link: '/mobile/react-native/location' },
             { text: 'What crosses the bridge', link: '/mobile/react-native/bridge' },
           ],

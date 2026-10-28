@@ -4,6 +4,7 @@
  * when they change, the calls answered as promises, what the page tells passed to the component's callbacks.
  */
 import { type ForwardedRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { IsardApi, type IsardObject } from './api.ts';
 import {
   type CallName,
   type MapCalls,
@@ -44,7 +45,22 @@ export interface IsardMapViewHandle {
   getCamera(): Promise<MapCamera>;
   /** What is drawn under a point of the view (a roof, a mesh, the ground): its position and height above the relief */
   pickSurface(point: [x: number, y: number]): Promise<{ lonLat: [number, number]; height: number } | undefined>;
+  /** isard's map itself (`GeoMap`), its whole API: `api.vectorTiles({ style })` gives the handle of what it gives (see
+   * `api.ts`) */
+  readonly api: IsardObject;
+  /** One of isard's classes made in the page: `make('Marker', { draggable: true })` */
+  make(name: string, ...args: unknown[]): IsardObject;
+  /** An entry point of isard, its functions called in the page: `module('isard/geoplateforme').batiments3d()` */
+  module(name: string): IsardObject;
+  /** What a handle's call gave, as plain data */
+  valueOf(object: IsardObject): Promise<unknown>;
+  /** A property of an object of the page, as a handle; `set`: sets one */
+  get(object: IsardObject, property: string): IsardObject;
+  set(object: IsardObject, property: string, value: unknown): void;
 }
+
+const isRecordOf = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isCamera = (value: unknown): value is MapCamera =>
   typeof value === 'object' &&
@@ -70,6 +86,26 @@ export class MapBridge {
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private nextId = 1;
   private sentLayers = '[]';
+  /** The app's functions the page calls back, by number */
+  private readonly callbacks = new Map<number, (...args: unknown[]) => unknown>();
+  /** isard's API through `invoke` messages */
+  private readonly api = new IsardApi(
+    ({ answer, ...call }) => {
+      const id = this.nextId++;
+
+      return new Promise((resolve, reject) => {
+        this.pending.set(id, { resolve, reject });
+        this.post({ kind: 'invoke', id, ...call, ...(answer ? { answer } : {}) });
+      });
+    },
+    (fn) => {
+      const id = this.nextId++;
+
+      this.callbacks.set(id, fn);
+
+      return id;
+    },
+  );
 
   /** `props`: the component's latest */
   constructor(private readonly props: () => MapViewProps) {}
@@ -118,7 +154,12 @@ export class MapBridge {
 
         this.loaded = true;
         this.sentLayers = JSON.stringify(layers);
-        this.send?.(JSON.stringify({ kind: 'init', options: props.options ?? {}, layers } satisfies ToPage));
+        // The options' dates and references as the page reads them
+        const options = this.api.plain(props.options ?? {});
+
+        this.send?.(
+          JSON.stringify({ kind: 'init', options: isRecordOf(options) ? options : {}, layers } satisfies ToPage),
+        );
         this.queue.splice(0).forEach((queued) => {
           this.send?.(queued);
         });
@@ -138,6 +179,9 @@ export class MapBridge {
         break;
       case 'moveend':
         props.onMoveEnd?.(message.camera);
+        break;
+      case 'event':
+        this.callbacks.get(message.callback)?.(...message.args);
         break;
       case 'error':
         props.onError?.(message.message);
@@ -177,6 +221,12 @@ export class MapBridge {
 
         return isSurface(hit) ? hit : undefined;
       },
+      api: this.api.object('map'),
+      make: (name, ...args) => this.api.invoke({ target: 'module:isard', method: name, args, construct: true }),
+      module: (name) => this.api.object(`module:${name}`),
+      valueOf: (object) => this.api.valueOf(object),
+      get: (object, property) => this.api.get(object, property),
+      set: (object, property, value) => this.api.set(object, property, value),
     };
   }
 

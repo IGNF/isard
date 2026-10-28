@@ -7,7 +7,8 @@ needed.
 
 Each is also written in React, with components, in [`react/`](react/) (the same folder names); those the notebook
 widget can draw (its layers, no overlays of the page) in Python, in [`python/`](python/) (`isard-map`, run by the
-package's tests).
+package's tests); and as a React Native app in [`react-native/`](react-native/) (`isard-react-native`, run on React
+Native for Web).
 
 ## Getting started
 

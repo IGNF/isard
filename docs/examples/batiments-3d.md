@@ -20,4 +20,6 @@ IGN's sites only.
 
 <<< @/../examples/react/batiments-3d/main.tsx [React]
 
+<<< @/../examples/react-native/batiments-3d/main.tsx [React Native]
+
 :::

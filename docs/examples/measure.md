@@ -28,6 +28,8 @@ all it needs.
 
 <<< @/../examples/react/measure/main.tsx [React]
 
+<<< @/../examples/react-native/measure/main.tsx [React Native]
+
 <<< @/../examples/shared/measure.ts [shared/measure.ts]
 
 :::

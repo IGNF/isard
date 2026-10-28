@@ -12,4 +12,6 @@ In React, the water drawn as geometry is a `<VectorGeometry>`.
 
 <<< @/../examples/react/vector/main.tsx [React]
 
+<<< @/../examples/react-native/vector/main.tsx [React Native]
+
 :::

@@ -13,4 +13,6 @@ models](../layers/models#collada-and-bim-models).
 
 <<< @/../examples/react/bim/main.tsx [React]
 
+<<< @/../examples/react-native/bim/main.tsx [React Native]
+
 :::

@@ -18,6 +18,8 @@ metres lower than it stands. Zoom in on it and the profile follows.
 
 <<< @/../examples/react/profile/main.tsx [React]
 
+<<< @/../examples/react-native/profile/main.tsx [React Native]
+
 <<< @/../examples/shared/profile.ts [shared/profile.ts]
 
 :::

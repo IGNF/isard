@@ -117,15 +117,16 @@ export class Invoker {
     args: unknown[];
     handle?: string;
     construct?: boolean;
-    access?: 'get' | 'set';
+    access?: 'get' | 'set' | 'value';
   }): Promise<unknown> {
     const done = this.queue.then(async () => {
       const target = call.target.startsWith('module:')
         ? await MODULES[call.target.slice('module:'.length)]?.()
         : this.handles.get(call.target);
 
+      // What a call gave, undefined included (an elevation out of the relief)
+      if (call.access === 'value' && this.handles.has(call.target)) return plain(target);
       if (target === undefined) throw new Error(`isard: nothing kept as ${call.target}`);
-
       // A property read (kept as the handle), or set to the first argument
       if (call.access) {
         const value =
