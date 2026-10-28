@@ -87,3 +87,4 @@ as geometry, trees, the sun's shadows, the night.
 | | |
 |---|---|
 | [Places (React Native)](../mobile/react-native) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
+| [My location (React Native)](../mobile/react-native#the-phone-s-location) | the phone's position from `expo-location`, a dot within the circle of its accuracy, a button following it |

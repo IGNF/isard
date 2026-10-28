@@ -101,6 +101,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | Example | Shows |
 |---|---|
 | [Places (React Native)](react-native/places/main.tsx) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
+| [My location (React Native)](react-native/location/main.tsx) | the phone's position from `expo-location`, a dot within the circle of its accuracy, a button following it |
 
 `bun run dev` at the root builds them and serves them on http://127.0.0.1:5180/examples/. They are also live in the
 documentation, next to their code.

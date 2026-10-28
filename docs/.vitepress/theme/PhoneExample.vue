@@ -22,6 +22,7 @@ const scale = (props.width ?? 330) / SCREEN.width;
           :src="withBase(`/live/${slug}/`)"
           :style="{ width: `${SCREEN.width}px`, height: `${SCREEN.height}px`, transform: `scale(${scale})` }"
           title="The example's app"
+          allow="geolocation"
           loading="lazy"
         />
         <span class="island" />
