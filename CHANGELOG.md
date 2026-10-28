@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The Python reference (docs › Python › Reference), made from the package's docstrings and checked; how to read the
+  TypeScript reference from Python; the layers' pages show their code in Python beside TypeScript.
+
+### Fixed
+
+- Python: the keys of a ground's `textures` and of a TopoJSON's `objects` are no longer turned into camelCase.
+
 ## [1.14.0] - 2026-10-28
 
 With `isard-react-native` 0.3.0 and `isard-map` 0.3.0 (Python: its `geoplateforme_wfs` asks page by page as isard

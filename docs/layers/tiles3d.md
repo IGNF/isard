@@ -1,9 +1,18 @@
 # 3D Tiles
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const mesh = map.addTiles3d({ url: 'https://…/tileset.json', maxScreenSpaceError: 8 });
 mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles }
 ```
+
+```python [Python]
+mesh = m.js.add_tiles3d(url="https://…/tileset.json", max_screen_space_error=8)
+mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles }
+```
+
+:::
 
 3D Tiles 1.0 (b3dm, and pnts point clouds) and 1.1 (glb, triangles and points), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
@@ -18,13 +27,28 @@ point and its properties, from its tile's `EXT_mesh_features` feature IDs and `E
 table (3D Tiles 1.1: scalars, booleans, strings, enums), or a b3dm's `_BATCHID` and batch table (3D Tiles 1.0, its
 JSON arrays). The IGN's Bâtiments 3D answer with their BD TOPO attributes:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const buildings = map.addTiles3d({ url: 'https://…/tileset.json', geoid: true });
 map.on('click', ({ point }) => {
   const hit = map.pickFeature(point, { layers: [buildings] });
   console.log(hit?.feature?.properties); // { cleabs, hauteur, nature, usage_1, nombre_d_etages, … }
 });
 ```
+
+```python [Python]
+buildings = m.js.add_tiles3d(url="https://…/tileset.json", geoid=True)
+
+
+def show(hit):
+    print(((hit or {}).get("feature") or {}).get("properties"))  # { cleabs, hauteur, nature, usage_1, … }
+
+
+m.on("click", lambda click: m.pick_feature(click["point"], {"layers": [buildings]}, then=show))
+```
+
+:::
 
 `hit.feature.id` is the feature's index in its tile; a mesh without features (a photomesh) gives its tile, without
 properties. See [3D Tiles features](../examples/tiles3d-features).
@@ -40,16 +64,26 @@ tiles' buildings have: glass by day, about one in three lit at night (`setSun`).
 top: its walls are its faces near vertical, the bays 3 metres apart along them, the floors 3.2 metres apart up from
 the ellipsoid; the ground floor's shop fronts have windows too.
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addTiles3d(batiments3d({ facades: true }));
 ```
+
+```python [Python]
+m.js.add_tiles3d(m.module("isard").batiments3d(facades=True))
+```
+
+:::
 
 ### Colored by their properties
 
 `featureColor` (in `addTiles3d` and `setStyle`) gives each feature its color from its properties: a thematic map of
 the buildings by their height, their use, their age. It answers a CSS color, or undefined for the layer's `color`:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const byHeight = (p: Record<string, unknown>) => {
   const h = Number(p.hauteur);
 
@@ -59,6 +93,19 @@ const byHeight = (p: Record<string, unknown>) => {
 const buildings = map.addTiles3d(batiments3d({ featureColor: byHeight }));
 buildings.setStyle({ featureColor: undefined }); // the layer's color again
 ```
+
+```python [Python]
+by_height = js("""(p) => {
+  const h = Number(p.hauteur);
+
+  return h > 30 ? '#3b528b' : h > 15 ? '#21918c' : h > 0 ? '#5ec962' : undefined;
+}""")
+
+buildings = m.js.add_tiles3d(m.module("isard").batiments3d(feature_color=by_height))
+buildings.set_style(feature_color=None)  # the layer's color again
+```
+
+:::
 
 Each tile asks for its features' colors once, when it is first drawn (one call of the function per feature, the colors
 kept in a small table on the GPU), and every tile asks again when `featureColor` changes: in React, keep the same

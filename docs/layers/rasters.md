@@ -1,8 +1,16 @@
 # Rasters
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addRaster({ url: 'https://…/{z}/{x}/{y}.png', minZoom: 6, maxZoom: 17, opacity: 0.55, saturation: 1 });
 ```
+
+```python [Python]
+m.add("raster", url="https://…/{z}/{x}/{y}.png", min_zoom=6, max_zoom=17, opacity=0.55, saturation=1)
+```
+
+:::
 
 Any XYZ / WMTS tiles in Web Mercator, a WMS with `{bbox}`, tiles in longitudes and latitudes
 ([below](#equirectangular-tiles)), or tiles and WMS images in another CRS: Lambert-93, UTM… ([below](#other-grids)). All the tiles of a layer share a texture array (a fixed pool, recycled least
@@ -12,10 +20,19 @@ covered by their ancestor.
 
 ## PMTiles
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addRaster({ url: 'pmtiles://https://…/satellite.pmtiles', maxZoom: 19 });
 await map.addPmtiles({ url: 'https://…/archive.pmtiles' });   // raster or vector, as its header says
 ```
+
+```python [Python]
+m.add("raster", url="pmtiles://https://…/satellite.pmtiles", max_zoom=19)
+m.add_pmtiles(url="https://…/archive.pmtiles")  # raster or vector, as its header says
+```
+
+:::
 
 A [PMTiles](https://docs.protomaps.com/pmtiles/) archive (v3): one file of tiles, read by HTTP range requests, with
 no tile server. Its header and root directory come in one request, the leaf directories as needed (kept: 64 per
@@ -44,13 +61,26 @@ map.addRaster({
 });
 ```
 
-The vector basemaps are drawn this way, in workers.
+The vector basemaps are drawn this way, in workers. In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
 
 ## Equirectangular tiles
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addRaster({ url: 'https://trek.nasa.gov/tiles/Moon/EQ/…/default028mm/{z}/{y}/{x}.jpg', grid: 'equirectangular', maxZoom: 8 });
 ```
+
+```python [Python]
+m.add(
+    "raster",
+    url="https://trek.nasa.gov/tiles/Moon/EQ/…/default028mm/{z}/{y}/{x}.jpg",
+    grid="equirectangular",
+    max_zoom=8,
+)
+```
+
+:::
 
 Tiles in longitudes and latitudes (Plate Carrée, EPSG:4326-like): two 256 px tiles side by side at level 0, rows from
 the north, as NASA's Trek WMTS and the WorldCRS84Quad grid. They are reprojected by the map's workers (in the page with
@@ -61,11 +91,25 @@ with CORS and kept for the neighbouring tiles.
 
 ## Other grids
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addRaster(geoplateformeWmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93', { matrixSet: '2154_10cm_6_20', format: 'image/jpeg' }));
 map.addRaster({ url, grid: await wmtsGrid(capabilitiesUrl, 'LAYER', 'MATRIXSET') });
 map.addRaster({ url: '…&CRS=EPSG:2154&BBOX={bbox}&WIDTH={width}&HEIGHT={height}', grid: { crs: 'EPSG:2154' } });
 ```
+
+```python [Python]
+isard = m.module("isard")
+
+m.add_raster(
+    isard.geoplateforme_wmts("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93", matrix_set="2154_10cm_6_20", format="image/jpeg")
+)
+m.add_raster(url=url, grid=isard.wmts_grid(capabilities_url, "LAYER", "MATRIXSET"))
+m.add("raster", url="…&CRS=EPSG:2154&BBOX={bbox}&WIDTH={width}&HEIGHT={height}", grid={"crs": "EPSG:2154"})
+```
+
+:::
 
 A `grid` in another CRS: the tile matrices of a WMTS (`matrices`: resolution, origin, tile size per level, `{z}` the
 level's `id`), or none for a WMS asked for each tile's box in that CRS. Each Web Mercator tile is planned in the page

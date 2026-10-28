@@ -8,7 +8,9 @@ features never touches their geometry.
 
 A value is a constant, zoom stops, or a function of the feature returning either.
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addLines({
   data: rivers,
   color: '#2f7fc4',                                   // a constant
@@ -17,6 +19,17 @@ map.addLines({
 });
 ```
 
+```python [Python]
+m.add_lines(
+    rivers,
+    color="#2f7fc4",                                  # a constant
+    width=[[8, 1], [13, 2], [17, 5]],                 # zoom stops: linear in between, constant outside
+    opacity=js("(p) => (p.intermittent ? 0.6 : 1)"),  # a function of the properties (and the index)
+)
+```
+
+:::
+
 Zoom stops are `[[zoom, value], …]` in increasing zooms, up to four (more are resampled), as MapLibre's
 `["interpolate", ["linear"], ["zoom"], …]`. Colors are CSS strings (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`).
 
@@ -24,7 +37,9 @@ Zoom stops are `[[zoom, value], …]` in increasing zooms, up to four (more are 
 
 A ramp colors a value per feature, set at any time in one call: one texture upload, whatever the number of features.
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const gauges = map.addCircles({
   data,
   radius: 7,
@@ -32,6 +47,17 @@ const gauges = map.addCircles({
 });
 gauges.setValues(Float32Array.from(readings)); // NaN: the feature keeps its own color
 ```
+
+```python [Python]
+gauges = m.add_circles(
+    data,
+    radius=7,
+    ramp=[[0, "#3a9d5d"], [0.5, "#e8b729"], [0.75, "#f07d22"], [0.9, "#d7301f"]],
+    values=readings,  # a column, a list: NaN, the feature keeps its own color
+)
+```
+
+:::
 
 ## Layer-wide settings
 

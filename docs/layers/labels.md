@@ -1,6 +1,8 @@
 # Labels
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 map.addSymbols({
   data,                                  // points; lines are labelled at their middle, polygons at their centroid
   text: (p) => `${p.name}\n${p.level} m`,
@@ -18,13 +20,42 @@ map.addSymbols({
 });
 ```
 
+```python [Python]
+m.add(
+    "symbols",
+    data,                                     # points; lines are labelled at their middle, polygons at their centroid
+    text=js(r"(p) => `${p.name}\n${p.level} m`"),
+    font="Noto Sans Bold",                    # the default glyphs' fonts: Noto Sans Regular, Bold, Italic
+    size=[[12, 11], [16, 14]],
+    color="#16324f",
+    halo_color="#fff",
+    halo_width=1.6,
+    anchor="top",
+    offset=[0, 1.3],                          # ems
+    max_width=10,                             # ems, then the text wraps
+    placement="point",                        # or "line": along the line, following its bends, kept upright
+    overlap=False,                            # True: always shown, hiding nothing
+    height=0,                                 # metres over the ground: on a building's floor or roof
+)
+```
+
+:::
+
 Text is drawn from signed distance fields (MapLibre's glyph format), loaded on first use from OpenFreeMap's fonts (the
 `glyphs` option for others; a vector basemap's labels use the glyphs of its style). Lines break at `\n` and wrap at
 `maxWidth`; runs can have their own scale and font, as MapLibre's `format`:
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 text: (p) => [{ text: p.name }, { text: '\nno data', scale: 0.85, font: 'Noto Sans Italic' }],
 ```
+
+```python [Python]
+text = js(r"(p) => [{ text: p.name }, { text: '\nno data', scale: 0.85, font: 'Noto Sans Italic' }]")
+```
+
+:::
 
 Labels are placed with every symbol layer sharing one collision grid, from the top layer down and in data order within
 a layer: a label shows only where no label placed before it does. As MapLibre's, the placement is worked out again every
@@ -52,7 +83,9 @@ labelled once, at its middle.
 
 ## Icons
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const pin = new Image();
 pin.src = '/pin@2x.png';
 await pin.decode();
@@ -68,6 +101,27 @@ map.addSymbols({
   textOptional: true,                     // the icon alone where its text does not fit
 });
 ```
+
+```python [Python]
+from PIL import Image
+
+pin = Image.open("pin@2x.png").convert("RGBA")
+# an image as RGBA bytes with its size
+m.add_image("pin", {"width": pin.width, "height": pin.height, "data": pin.tobytes()}, pixel_ratio=2)
+
+m.add(
+    "symbols",
+    data,
+    text=prop("name"),
+    icon=js("(p) => (p.open ? 'pin' : 'pin-grey')"),  # an image of the map; empty: none
+    icon_size=0.8,                                    # or zoom stops
+    icon_anchor="bottom",
+    anchor="top",                                     # the text under the anchor
+    text_optional=True,                               # the icon alone where its text does not fit
+)
+```
+
+:::
 
 Icons take their place beside their text: a label's text and icon each have their box in the collision grid, and both
 show or neither, unless one is optional (`textOptional`, `iconOptional`, as MapLibre's `text-optional` and

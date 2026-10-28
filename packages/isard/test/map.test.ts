@@ -1085,10 +1085,10 @@ describe('camera', () => {
   test('flyTo zooms out on a long move and ends on the camera asked for', async () => {
     const { map } = await create({ center: [2, 48], zoom: 12 });
 
-    map.flyTo({ center: [-74, 40.7], zoom: 12, pitch: 40 }, { duration: 1000 });
-
+    // The clock read before the flight starts: at most half of it has gone by at start + 500, however slow the machine
     const start = performance.now();
 
+    map.flyTo({ center: [-74, 40.7], zoom: 12, pitch: 40 }, { duration: 1000 });
     frames.run(start + 500);
     expect(map.getCamera().zoom).toBeLessThan(8);
     frames.flush(50, start + 2000);

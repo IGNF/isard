@@ -91,7 +91,7 @@ class Map(anywidget.AnyWidget):
         return self.add("fills", data, **style)
 
     def add_extrusions(self, data: Any, **style: Any) -> str:
-        """Polygons raised: `height` (metres, or a property's name), `base`, `color`"""
+        """Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`"""
         return self.add("extrusions", data, **style)
 
     def add_tiles3d(self, url: str, **style: Any) -> str:
@@ -123,21 +123,23 @@ class Map(anywidget.AnyWidget):
     # isard's API
 
     def __getattr__(self, name: str) -> Callable[..., JsObject]:
-        """A method of isard's map (`GeoMap`), in snake_case: `m.vector_tiles(style=...)`, `m.set_sun(date=...)`,
-        `m.add_flow(...)`; it answers the handle of what the method gives"""
+        """Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,
+        `m.set_sun(date=...)`, `m.add_flow(...)`. It answers the handle of what the method gives; `then=fn` gives
+        `fn` that as plain data once the page has answered"""
         if name.startswith("_"):
             raise AttributeError(name)
         return lambda *args, **kwargs: self._invoke("map", camel(name), args, kwargs)
 
     @property
     def js(self) -> JsObject:
-        """The map of the page itself, for its methods that the widget's own shadow (`m.js.add_extrusions(...)`) and
-        its properties: `m.js.set("hover_picking", {"layers": [layer], "radius": 4})`"""
+        """isard's map itself, as a handle: its methods that the widget defines under the same name
+        (`m.js.add_extrusions(...)` answers the layer's handle) and its properties
+        (`m.js.set("hover_picking", {"layers": [layer], "radius": 4})`)"""
         return JsObject(self, "map")
 
-    def new(self, cls: str, *args: Any, **kwargs: Any) -> JsObject:
+    def new(self, name: str, *args: Any, **kwargs: Any) -> JsObject:
         """One of isard's classes made in the page: `m.new("Marker", draggable=True).set_lon_lat(...).add_to(m)`"""
-        return self._invoke("module:isard", cls, args, kwargs, construct=True)
+        return self._invoke("module:isard", name, args, kwargs, construct=True)
 
     def module(self, name: str) -> JsObject:
         """An entry point of isard, its functions called in the page: `m.module("isard/geoplateforme").batiments3d()`"""

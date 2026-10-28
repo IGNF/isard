@@ -1,0 +1,127 @@
+# Reference
+
+<!-- Made by packages/python/scripts/reference.py from the package's docstrings: not to edit -->
+
+The `isard-map` package (0.3.0): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
+
+## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, basemap=None, height='500px', **more)`
+
+`basemap`: a name of isard's (`'ign-plan'`, `'ign-ortho'`, `'osm-liberty'`…); `more`: other options of
+`GeoMap.create` (`terrain`, `projection`, `sun`, `quality`…), in snake_case or camelCase
+
+| Trait | |
+|---|---|
+| `options` | The map's options at its creation (`GeoMapOptions` of isard, in camelCase): set by the constructor |
+| `layers` | The map's layers, the last on top: `map.add`'s options with an `id` (set them with `add_…`, `remove`) |
+| `camera` | Where the map stopped last (read only): `center`, `zoom`, `pitch`, `bearing` |
+| `height` | The height of the map in the notebook (CSS) |
+
+### `add(type, data=None, id=None, **settings)`
+
+Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
+`'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
+
+### `add_circles(data, **style)`
+
+Points as circles: `color`, `radius`, `stroke_color`, `stroke_width`, `opacity`
+
+### `add_lines(data, **style)`
+
+Lines (and the rings of polygons): `color`, `width`, `opacity`
+
+### `add_fills(data, **style)`
+
+Polygons filled: `color`, `opacity`
+
+### `add_extrusions(data, **style)`
+
+Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`
+
+### `add_tiles3d(url, **style)`
+
+A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`
+
+### `set_data(id, data)`
+
+A layer's data, given anew (the layer kept, its data set in place)
+
+### `remove(id)`
+
+Takes a layer away
+
+### `fly_to(center=None, duration=None, **camera)`
+
+A flight to a camera (`center`, `zoom`, `pitch`, `bearing`), zooming out on its way
+
+### `ease_to(center=None, duration=None, **camera)`
+
+An animated move to a camera, in `duration` milliseconds
+
+### `set_camera(center=None, **camera)`
+
+Moves the camera at once
+
+### `m.js`
+
+isard's map itself, as a handle: its methods that the widget defines under the same name
+(`m.js.add_extrusions(...)` answers the layer's handle) and its properties
+(`m.js.set("hover_picking", {"layers": [layer], "radius": 4})`)
+
+### `new(name, *args, **kwargs)`
+
+One of isard's classes made in the page: `m.new("Marker", draggable=True).set_lon_lat(...).add_to(m)`
+
+### `module(name)`
+
+An entry point of isard, its functions called in the page: `m.module("isard/geoplateforme").batiments3d()`
+
+### `on_click(callback)`
+
+Calls `callback` with each click: `point` (pixels), `lon_lat`, and `feature` (its layer's `layer` id and
+`properties`) when one of the layers is under it
+
+### `m.<any_method>(*args, then=None, **options)`
+
+Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,
+`m.set_sun(date=...)`, `m.add_flow(...)`. It answers the handle of what the method gives; `then=fn` gives
+`fn` that as plain data once the page has answered
+
+## Functions
+
+### `prop(name, default=None)`
+
+An option read from each feature's properties: `height=prop("hauteur", 6)`, `default` where a feature has none
+
+### `js(code)`
+
+A JavaScript expression run in the page, `isard` and `map` in its scope: a filter of style layers
+(`js("(l) => l.type === 'fill-extrusion'")`), a callback
+
+### `ref(path)`
+
+One of isard's exports: `ref("isStreet")`, `ref("OPENFREEMAP_STYLES.liberty")`,
+`ref("isard/geoplateforme:batiments3d")`
+
+### `geoplateforme_wfs(type_name, bbox, count=50000, srs_name='EPSG:4326')`
+
+The features of a Géoplateforme WFS layer within `bbox` (west, south, east, north, degrees), as a GeoDataFrame:
+`geoplateforme_wfs("BDTOPO_V3:batiment", (2.41, 48.84, 2.43, 48.85))`. At most `count` features, asked for 5000 at
+a time; `srs_name` the CRS of their coordinates (`"EPSG:2154"`: Lambert-93, the frame's `crs`). The type names
+are those of its capabilities (BD TOPO, ADMIN EXPRESS…). Needs geopandas.
+
+### `to_geojson(data)`
+
+A layer's data as GeoJSON: a dict as it is, a JSON string read, anything with `__geo_interface__` (a
+GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84.
+
+## Handles
+
+An object of the page: what a call gave (a layer, a vector tile source, a marker), kept under its handle
+
+### `get(name)`
+
+A property of the object, as a handle: `model.get("storeys").at(0).load()`
+
+### `set(name, value)`
+
+Sets a property of the object: `m.js.set("hover_picking", {"layers": [layer]})`

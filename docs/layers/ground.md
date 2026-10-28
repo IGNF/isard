@@ -5,7 +5,9 @@ so it lies on the relief exactly as the basemap does, at any tilt, one fragment 
 For fields the application computes and the GPU draws: water depth from a terrain grid and levels per river section,
 heat maps, distances.
 
-```ts
+::: code-group
+
+```ts [TypeScript]
 const water = map.addGround({
   anchor: [x0Lon, y0Lat],                       // the offsets are taken from here
   bounds: [west, south, east, north],           // only the ground there is drawn again
@@ -26,6 +28,34 @@ const water = map.addGround({
 water.setUniform('u_level', 13.5);
 water.updateTexture('u_levels', levels, { width: 1024, height: rows }); // a region, a few KB per step
 ```
+
+```python [Python]
+water = m.add_ground(
+    anchor=[x0_lon, y0_lat],                      # the offsets are taken from here
+    bounds=[west, south, east, north],            # only the ground there is drawn again
+    code="""
+    uniform highp usampler2D u_terrain;         // cm, R16UI
+    uniform float u_level;
+    uniform float u_cell;
+    vec4 ground(vec2 offset) {
+      ivec2 cell = ivec2(floor(offset * ISARD_CIRCUMFERENCE / u_cell));
+      float depth = u_level - float(texelFetch(u_terrain, cell, 0).r) / 100.0;
+      if (depth <= 0.0) return vec4(0.0);
+      float a = mix(0.6, 0.9, clamp(depth / 3.0, 0.0, 1.0));
+      return vec4(vec3(0.1, 0.4, 0.8) * a, a);  // premultiplied alpha
+    }""",
+    # Typed arrays made in the page (the textures' names as GLSL has them): the terrain's centimetres
+    textures=js(
+        f"fetch('{terrain_url}').then((r) => r.arrayBuffer()).then((b) => ({{"
+        f"u_terrain: {{ format: 'r16ui', width: {width}, height: {height}, data: new Uint16Array(b) }} }}))"
+    ),
+    uniforms={"u_level": 12, "u_cell": cell_mercator_metres},
+)
+water.set_uniform("u_level", 13.5)
+water.update_texture("u_levels", js(f"Float32Array.from({levels})"), width=1024, height=rows)  # a region
+```
+
+:::
 
 - `offset` is the Mercator offset of the pixel from `anchor`, exact to the millimetre at any zoom (worked out from the
   position relative to the camera, never from absolute f32 coordinates). Times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857.
