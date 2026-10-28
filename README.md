@@ -196,5 +196,7 @@ See [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).
 
 ## Licence
 
-MIT, © 2026 Kevin Graff. Basemap data: © OpenStreetMap contributors (OpenFreeMap, OpenMapTiles); IGN data: Licence
-Ouverte (Géoplateforme).
+The code: MIT, © 2026 Institut National de l'Information Géographique et Forestière (IGN). Basemap data: © OpenStreetMap
+contributors (OpenFreeMap, OpenMapTiles); IGN data: Licence Ouverte (Géoplateforme). Data files kept in the repository
+under their own licences: `examples/mall/les-4-temps.geojson` © OpenStreetMap contributors (ODbL),
+`examples/smithsonian/discovery.glb` the Smithsonian Institution (CC0).

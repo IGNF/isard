@@ -2,7 +2,8 @@
 
 from ._data import prop, to_geojson
 from ._geoplateforme import geoplateforme_wfs
+from ._js import JsObject, js, ref
 from ._map import Map
 
 __version__ = "0.1.0"
-__all__ = ["Map", "geoplateforme_wfs", "prop", "to_geojson", "__version__"]
+__all__ = ["JsObject", "Map", "geoplateforme_wfs", "js", "prop", "ref", "to_geojson", "__version__"]

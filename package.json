@@ -20,7 +20,7 @@
     "test:visual": "bun scripts/visual.ts",
     "viewer": "bun scripts/viewer.ts",
     "perf": "bun scripts/perf.ts",
-    "test:python": "bun packages/python/scripts/build-widget.ts --check && uv --directory packages/python run ruff check . ../../examples/python && uv --directory packages/python run ruff format --check . ../../examples/python && uv --directory packages/python run pytest -q",
+    "test:python": "bun packages/python/scripts/build-widget.ts --check && uv --directory packages/python run ruff check . ../../examples/python && uv --directory packages/python run ruff format --check . ../../examples/python && uv --directory packages/python run pytest -q && uv --directory packages/python run python scripts/snapshot.py basic --check",
     "test:qgis": "python3 -m unittest discover -s integrations/qgis/tests -t integrations/qgis",
     "qgis:package": "bun scripts/qgis.ts",
     "release:dry": "bun scripts/release.ts",

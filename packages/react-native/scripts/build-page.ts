@@ -10,7 +10,7 @@ const root = join(import.meta.dir, '..');
 const out = join(root, 'src/page-script.ts');
 const built = await Bun.build({
   entrypoints: [join(root, 'src/page-main.ts')],
-  external: ['isard'],
+  external: ['isard', 'isard/*'],
   format: 'esm',
   minify: true,
   target: 'browser',
@@ -28,7 +28,7 @@ const version =
 if (!version) throw new Error('no version in packages/isard/package.json');
 
 const text = `// Made by \`bun run build\` from src/page-main.ts: not to edit
-/** The page's script, \`isard\` imported from the page's import map */
+/** The page's script, \`isard\` and its entry points imported from the page's import map */
 export const PAGE_SCRIPT = ${JSON.stringify(await bundle.text())};
 /** The version of isard the page loads by default */
 export const ISARD_VERSION = ${JSON.stringify(version)};

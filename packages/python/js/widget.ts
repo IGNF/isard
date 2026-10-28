@@ -39,7 +39,8 @@ const widgetTransport = (model: Model, listeners: (() => void)[]): Transport => 
 
       return;
     }
-    if (message.kind === 'error') console.error(`isard: ${message.message}`);
+    // Told in the browser's console too: a callback's output in Python does not reach the notebook
+    if (message.kind === 'error' || message.kind === 'failed') console.error(`isard: ${message.message}`);
     model.send(message);
   },
   listen: (on) => {
@@ -47,7 +48,7 @@ const widgetTransport = (model: Model, listeners: (() => void)[]): Transport => 
     const custom = (content: unknown) => {
       const message = readToPage(typeof content === 'string' ? content : JSON.stringify(content));
 
-      if (message?.kind === 'call') on(message);
+      if (message?.kind === 'call' || message?.kind === 'invoke') on(message);
     };
 
     model.on('change:layers', layers);

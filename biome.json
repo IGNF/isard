@@ -14,7 +14,8 @@
       "!target",
       "!packages/react-native/src/page-script.ts",
       "!packages/python/src/isard_map/static",
-      "!packages/python/.venv"
+      "!packages/python/.venv",
+      "!examples/python/live/*/state.json"
     ]
   },
   "formatter": {

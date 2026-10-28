@@ -170,6 +170,16 @@ export default defineConfig({
   head: [
     ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#2f6fd1' }],
+    // Archivo, its width axis: the home page's titles set wide, as the names on a map
+    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
+    [
+      'link',
+      {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap',
+      },
+    ],
   ],
   themeConfig: {
     // Read by the theme's components (the architecture diagram's links to the sources)
@@ -269,6 +279,7 @@ export default defineConfig({
             { text: 'Introduction', link: '/python/' },
             { text: 'Layers and data', link: '/python/layers' },
             { text: 'Camera and clicks', link: '/python/camera' },
+            { text: 'The whole API', link: '/python/api' },
             { text: 'How it works', link: '/python/how-it-works' },
           ],
         },
@@ -291,7 +302,7 @@ export default defineConfig({
     outline: { level: [2, 3] },
     footer: {
       message: 'MIT licence',
-      copyright: '© 2026 Kevin Graff',
+      copyright: "© 2026 Institut National de l'Information Géographique et Forestière",
     },
   },
 });
