@@ -107,7 +107,16 @@ checks the last build again).
 ## Release
 
 Raising the version is the release: set it in `packages/isard/package.json` and in `[workspace.package]` of the root `Cargo.toml`,
-describe it in `CHANGELOG.md`, check it, then push it to `main`.
+describe it in `CHANGELOG.md`, check it, then push it to `main`. One command prepares the three packages at once:
+
+```sh
+bun run release:prepare 1.15.0   # isard at 1.15.0 (its package, the crates, the QGIS plugin), isard-react-native and
+                                 # isard-map a minor version up, their page's script and widget made for it, the
+                                 # changelog's [Unreleased] made the version's section, then release:dry
+```
+
+Pushed as a pull request and merged, the Release workflow publishes the three: isard and isard-react-native on npm,
+isard-map on PyPI.
 
 ```sh
 bun run release:dry   # build, lint, types, tests, the package packed: its file list (nothing published)
