@@ -133,6 +133,12 @@ pub trait Layer: Any {
     /// besides, it sets back
     fn draw_lights(&self, _frame: &Frame, _night: f32) {}
 
+    /// Whether it draws on the ground's tiles of the frame (`RasterPass::redraw`), which are then drawn even with no
+    /// raster layer nor relief under it
+    fn draws_on_ground(&self) -> bool {
+        false
+    }
+
     /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
     /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
     fn carries_ground(&self) -> bool {

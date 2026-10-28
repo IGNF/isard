@@ -286,14 +286,20 @@ impl RasterPass {
         fog: Option<([f32; 3], [f32; 2])>,
     ) {
         let n = sources.len().min(STACK);
-        // The tiles of the first source, or those a raster layer would draw over the relief without one
-        let tiles = match (sources.first_mut(), &terrain) {
-            (Some(first), _) => std::mem::take(&mut first.plan.tiles),
-            (None, Some(_)) => tiles::select(view, 0, GROUND_MAX_Z, TILE_PX)
+        // The tiles of the source with the finest ones (each samples its own level there, enlarged past its deepest):
+        // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the stack where
+        // the first starts deeper (a region's) than the view. Else the ground's: under the relief or a ground layer
+        let base = finest(
+            sources[..n]
+                .iter()
+                .map(|s| (!s.plan.tiles.is_empty()).then_some(s.options.max_z)),
+        );
+        let tiles = match base {
+            Some(i) => std::mem::take(&mut sources[i].plan.tiles),
+            None => tiles::select(view, 0, GROUND_MAX_Z, TILE_PX)
                 .into_iter()
                 .map(|s| s.tile)
                 .collect(),
-            (None, None) => return,
         };
         let index = self.drawn.min(1);
 
@@ -313,8 +319,8 @@ impl RasterPass {
             terrain.as_mut().map(|(s, _)| &mut **s),
             clock,
         );
-        if let Some(first) = sources.first_mut() {
-            first.plan.tiles = tiles;
+        if let Some(i) = base {
+            sources[i].plan.tiles = tiles;
         }
 
         let count = (self.data.len() / INSTANCE) as i32;
@@ -485,6 +491,16 @@ impl RasterPass {
     }
 }
 
+/// Of a stack's sources (the deepest level of each with tiles to draw, None without), the one with the deepest, the
+/// lowest first
+fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
+    levels
+        .enumerate()
+        .filter_map(|(i, level)| Some((i, level?)))
+        .max_by_key(|&(i, level)| (level, std::cmp::Reverse(i)))
+        .map(|(i, _)| i)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -502,5 +518,16 @@ mod tests {
 
         locations.sort_unstable();
         assert_eq!(locations, (1..=15).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_stack_draws_the_tiles_of_its_finest_source() {
+        // A plan to z19 under an ortho to z20: the ortho's
+        assert_eq!(finest([Some(19), Some(20)].into_iter()), Some(1));
+        // The same levels: the lowest
+        assert_eq!(finest([Some(19), Some(19)].into_iter()), Some(0));
+        // A region's (z10 at least) zoomed out under a world's: the world's, the region having none
+        assert_eq!(finest([None, Some(18)].into_iter()), Some(1));
+        assert_eq!(finest([None, None].into_iter()), None);
     }
 }

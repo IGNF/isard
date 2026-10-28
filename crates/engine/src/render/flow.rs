@@ -507,7 +507,10 @@ impl FlowLayer {
     pub fn step(&mut self, gl: &glow::Context, seconds: f64, spawn: &Spawn) -> bool {
         let mut moved = false;
 
-        self.pending += seconds.clamp(0.0, MAX_STEP);
+        // Not a number (a page's first frame with no time before): no time gone by, else `pending` would stay NaN
+        if seconds.is_finite() {
+            self.pending += seconds.clamp(0.0, MAX_STEP);
+        }
         while self.pending >= SLOT_SECONDS - 1e-9 {
             self.pending -= SLOT_SECONDS;
             moved |= self.advance(gl, spawn);

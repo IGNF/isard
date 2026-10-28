@@ -1,7 +1,7 @@
 //! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief) and the layers
 //! over it, bottom to top, with the labels placed first and the swipe's columns.
 
-use super::{Engine, Slot, ground_elevation, shadows};
+use super::{Engine, Slot, shadows};
 use crate::layer::{Frame, Layer};
 use crate::render::backdrop::globe;
 use crate::render::gl;
@@ -86,8 +86,12 @@ impl Engine {
         self.place_labels(&mut layers, ctx.view, ctx.now, ctx.moving);
 
         // The relief's ground under everything even when no raster layer draws it first: the fills lying on it count
-        // the ground's depth
-        if self.terrain.is_some() && !matches!(layers.first(), Some((_, Slot::Raster(_)))) {
+        // the ground's depth; the ground's tiles also when a ground layer draws on them (a heat map over vector tiles)
+        let on_ground = layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_on_ground()));
+
+        if (self.terrain.is_some() || on_ground) && !matches!(layers.first(), Some((_, Slot::Raster(_)))) {
             loading |= self.draw_rasters(&mut [], ctx);
         }
 
@@ -181,11 +185,15 @@ impl Engine {
         loading
     }
 
-    /// Asks one more frame when finer relief under the center came in during this one: the camera followed the
-    /// relief before this frame's uploads, else that frame would stay, drawn from the former altitude
+    /// Asks one more frame when relief came in during this one: the camera followed the relief before this frame's
+    /// uploads, else that frame would stay, drawn from the former altitude. By the relief's generation, not by the
+    /// altitude under the center: a settle moves the center (`Camera::settle_elevation`), the ground there differs on
+    /// a slope, and a frame asked on that difference asked the next forever
     fn redraw_if_relief_arrived(&self) {
-        if ground_elevation(self.terrain.as_ref(), self.camera.center)
-            .is_some_and(|h| (h - self.camera.elevation).abs() > 1e-6)
+        if self
+            .terrain
+            .as_ref()
+            .is_some_and(|(source, _)| source.generation() != self.relief_followed)
         {
             (self.redraw)();
         }

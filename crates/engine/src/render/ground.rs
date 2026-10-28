@@ -479,6 +479,10 @@ fn is_projection(name: &str) -> bool {
 }
 
 impl Layer for GroundLayer {
+    fn draws_on_ground(&self) -> bool {
+        true
+    }
+
     fn draw(&mut self, frame: &Frame) -> bool {
         if !self.visible {
             return false;
