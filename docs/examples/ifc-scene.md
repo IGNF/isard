@@ -9,6 +9,8 @@ they fit together. Each file shown or hidden; an element clicked highlighted, it
 
 <LiveExample slug="ifc-scene" react height="560px" />
 
+TypeScript and React only: web-ifc reads the IFC files in the page, which the [notebook widget](../python/) cannot drive from Python.
+
 ::: code-group
 
 <<< @/../examples/ifc-scene/main.ts [TypeScript]

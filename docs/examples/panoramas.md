@@ -14,4 +14,6 @@ street-level view](../guide/streetview).
 
 <<< @/../examples/react/panoramas/main.tsx [React]
 
+<<< @/../examples/python/panoramas.py [Python]
+
 :::

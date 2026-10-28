@@ -28,6 +28,8 @@ all it needs.
 
 <<< @/../examples/react/measure/main.tsx [React]
 
+<<< @/../examples/python/measure.py [Python]
+
 <<< @/../examples/shared/measure.ts [shared/measure.ts]
 
 :::

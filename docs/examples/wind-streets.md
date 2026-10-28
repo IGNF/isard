@@ -16,4 +16,6 @@ wind turns, the streets' flow turns with it at once (`setWind`, nothing computed
 
 <<< @/../examples/react/wind-streets/main.tsx [React]
 
+<<< @/../examples/python/wind-streets.py [Python]
+
 :::

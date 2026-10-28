@@ -13,4 +13,6 @@ models](../layers/models#collada-and-bim-models).
 
 <<< @/../examples/react/bim/main.tsx [React]
 
+<<< @/../examples/python/bim.py [Python]
+
 :::

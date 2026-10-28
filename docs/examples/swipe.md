@@ -11,4 +11,6 @@ over Saint-Denis and the Stade de France built since (`map.setSwipe`). Drag the 
 
 <<< @/../examples/react/swipe/main.tsx [React]
 
+<<< @/../examples/python/swipe.py [Python]
+
 :::
