@@ -302,7 +302,7 @@ export default defineConfig({
     outline: { level: [2, 3] },
     footer: {
       message: 'MIT licence',
-      copyright: '© 2026 IGN and contributors',
+      copyright: "© 2026 Institut National de l'Information Géographique et Forestière",
     },
   },
 });

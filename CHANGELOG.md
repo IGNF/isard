@@ -31,8 +31,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The documentation's home page: a wall of the examples' pictures, each opening its example, and the same map in
   TypeScript, React, Python, React Native and QGIS, a tab each.
-- The licence's copyright: © 2026 IGN and contributors (the code stays MIT); the README lists the data files kept in
-  the repository under their own licences (an OpenStreetMap extract, ODbL; a Smithsonian model, CC0).
+- The licence's copyright: © 2026 Institut National de l'Information Géographique et Forestière, as the IGN's other
+  repositories have it (the code stays MIT); the README lists the data files kept in the repository under their own
+  licences (an OpenStreetMap extract, ODbL; a Smithsonian model, CC0).
 
 ## [1.12.1] - 2026-10-28
 
