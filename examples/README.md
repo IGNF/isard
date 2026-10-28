@@ -51,6 +51,7 @@ Each is also written in React, with components, in [`react/`](react/) (the same 
 | [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
+| [Space Shuttle Discovery](smithsonian/main.ts) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
 
