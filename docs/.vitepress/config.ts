@@ -17,6 +17,49 @@ const { version } = JSON.parse(readFileSync(new URL('../../packages/isard/packag
   version: string;
 };
 
+/** The guide's sidebar, by theme: also beside the architecture page */
+const guide = [
+  {
+    text: 'Start',
+    items: [
+      { text: 'Getting started', link: '/guide/getting-started' },
+      { text: 'Concepts', link: '/guide/concepts' },
+    ],
+  },
+  {
+    text: 'Maps and data',
+    items: [
+      { text: 'Basemaps and relief', link: '/guide/basemaps' },
+      { text: 'Géoplateforme (IGN) data', link: '/guide/geoplateforme' },
+      { text: 'Projections', link: '/guide/projections' },
+    ],
+  },
+  {
+    text: 'Interaction',
+    items: [
+      { text: 'Events and picking', link: '/guide/events' },
+      { text: 'Markers, popups, controls', link: '/guide/overlays' },
+      { text: 'Panoramas, street level', link: '/guide/streetview' },
+    ],
+  },
+  {
+    text: 'Tools',
+    items: [
+      { text: 'Performance', link: '/guide/performance' },
+      { text: 'The viewer', link: '/guide/viewer' },
+      { text: 'QGIS plugin', link: '/guide/qgis' },
+    ],
+  },
+  {
+    text: 'The project',
+    items: [
+      { text: 'Architecture', link: '/architecture' },
+      { text: 'Develop and release', link: '/guide/develop' },
+      { text: 'Roadmap', link: '/guide/roadmap' },
+    ],
+  },
+];
+
 /** The examples by category: the sidebar's groups, in the order of the examples' page */
 const examples: [category: string, items: [text: string, slug: string][]][] = [
   [
@@ -132,12 +175,10 @@ export default defineConfig({
     repo,
     logo: '/logo.svg',
     nav: [
-      { text: 'Guide', link: '/guide/getting-started', activeMatch: '/guide/' },
+      { text: 'Guide', link: '/guide/getting-started', activeMatch: '/(guide/|architecture)' },
       { text: 'React', link: '/react/', activeMatch: '/react/' },
       { text: 'Mobile', link: '/mobile/', activeMatch: '/mobile/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
-      { text: 'Architecture', link: '/architecture' },
-      { text: 'Roadmap', link: '/guide/roadmap' },
       {
         text: 'API',
         activeMatch: '/(api|layers/|reference/)',
@@ -158,26 +199,8 @@ export default defineConfig({
       },
     ],
     sidebar: {
-      '/guide/': [
-        {
-          text: 'Guide',
-          items: [
-            { text: 'Getting started', link: '/guide/getting-started' },
-            { text: 'Concepts', link: '/guide/concepts' },
-            { text: 'Basemaps and relief', link: '/guide/basemaps' },
-            { text: 'Géoplateforme (IGN) data', link: '/guide/geoplateforme' },
-            { text: 'Projections', link: '/guide/projections' },
-            { text: 'Events and picking', link: '/guide/events' },
-            { text: 'Markers, popups, controls', link: '/guide/overlays' },
-            { text: 'Panoramas, street level', link: '/guide/streetview' },
-            { text: 'Performance', link: '/guide/performance' },
-            { text: 'The viewer', link: '/guide/viewer' },
-            { text: 'QGIS plugin', link: '/guide/qgis' },
-            { text: 'Develop and release', link: '/guide/develop' },
-            { text: 'Roadmap', link: '/guide/roadmap' },
-          ],
-        },
-      ],
+      '/guide/': guide,
+      '/architecture': guide,
       '/layers/': [
         {
           text: 'Layers',
