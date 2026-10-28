@@ -68,6 +68,8 @@ jobs:
         run: |
           out=$(bunx @puppeteer/browsers@2.10.5 install chrome-headless-shell@137.0.7151.55 --path "$RUNNER_TEMP/chrome")
           echo "CHROME_PATH=$(echo "$out" | tail -1 | cut -d' ' -f2-)" >> "$GITHUB_ENV"
+      # The Python versions of the examples, drawn and compared too: their states made with uv
+      - uses: astral-sh/setup-uv@v6
       - run: bun run test:visual
       - if: failure()
         uses: actions/upload-artifact@v7

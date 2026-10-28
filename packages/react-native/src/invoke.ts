@@ -10,6 +10,10 @@
  */
 import * as isard from 'isard';
 
+/** A JavaScript expression of the app's (`{ $js }`), `isard` and `map` in its scope */
+export const evaluate = (code: string, map: unknown): unknown =>
+  new Function('isard', 'map', `return (${code});`)(isard, map);
+
 /** isard's entry points, loaded when a call asks for one */
 const MODULES: Record<string, () => Promise<object>> = {
   isard: async () => isard,
@@ -88,7 +92,7 @@ export class Invoker {
     if (typeof value.$isard === 'string') return exported(value.$isard);
     if (typeof value.$js === 'string') {
       // The app's own code, with isard and the map in its scope
-      return new Function('isard', 'map', `return (${value.$js});`)(isard, this.handles.get('map'));
+      return evaluate(value.$js, this.handles.get('map'));
     }
     if (typeof value.$callback === 'number') {
       const callback = value.$callback;

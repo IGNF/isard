@@ -94,7 +94,8 @@ const times = (lon: number, lat: number): Float32Array => {
     if (d < best) [best, source] = [d, i];
   }
 
-  const t = new Float32Array(count).fill(Number.POSITIVE_INFINITY);
+  // In double precision: a time pushed rounded to a float32 below its own would turn its node away from the run
+  const t = new Float64Array(count).fill(Number.POSITIVE_INFINITY);
 
   t[source] = best / WALK;
 
@@ -140,7 +141,7 @@ const times = (lon: number, lat: number): Float32Array => {
     }
   }
 
-  return t;
+  return Float32Array.from(t);
 };
 
 map.on('hover', ({ lonLat }) => {

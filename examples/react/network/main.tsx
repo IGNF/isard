@@ -95,7 +95,8 @@ const times = ({ count, nodes, edges, costs, around }: Graph, lon: number, lat: 
     if (d < best) [best, source] = [d, i];
   }
 
-  const t = new Float32Array(count).fill(Number.POSITIVE_INFINITY);
+  // In double precision: a time pushed rounded to a float32 below its own would turn its node away from the run
+  const t = new Float64Array(count).fill(Number.POSITIVE_INFINITY);
 
   t[source] = best / WALK;
 
@@ -141,7 +142,7 @@ const times = ({ count, nodes, edges, costs, around }: Graph, lon: number, lat: 
     }
   }
 
-  return t;
+  return Float32Array.from(t);
 };
 
 /** The streets, recolored from the cursor at each move; the duration of the run told to `onRun` */

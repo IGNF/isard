@@ -42,5 +42,6 @@ m.add(
     anchor=prop("anchor"),
     offset=prop("offset"),
 )
-m.fly_to(center=(-11.4, -42.6), zoom=7.4, pitch=62, bearing=180, duration=6000)
+# Tycho, pitched over its relief (the TypeScript version's `#tycho`):
+# m.fly_to(center=(-11.4, -42.6), zoom=7.4, pitch=62, bearing=180, duration=6000)
 m

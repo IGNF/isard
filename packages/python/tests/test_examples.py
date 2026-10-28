@@ -14,7 +14,7 @@ from isard_map import Map
 EXAMPLES = sorted((pathlib.Path(__file__).parents[3] / "examples" / "python").glob("*.py"))
 
 
-def wfs(type_name, bbox, count=5000):
+def wfs(type_name, bbox, count=50_000, srs_name="EPSG:4326"):
     """A WFS layer's frame: two features within `bbox`, the columns the examples read"""
     west, south, east, north = bbox
     return gpd.GeoDataFrame(

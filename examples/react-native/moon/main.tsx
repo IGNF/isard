@@ -4,7 +4,7 @@
  * ref).
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, prop } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 /** The sites: name, longitude, latitude, whether the label goes west (away from its neighbour) */
@@ -57,10 +57,8 @@ const LAYERS: MapLayer[] = [
 const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
 
-  // A flight down to the crater Tycho, once: the call waits for the map
-  useEffect(() => {
-    map.current?.flyTo({ center: [-11.4, -42.6], zoom: 7.4, pitch: 62, bearing: 180 }, 6000).catch(() => undefined);
-  }, []);
+  // Tycho, pitched over its relief (the TypeScript version's `#tycho`), would be:
+  // map.current?.flyTo({ center: [-11.4, -42.6], zoom: 7.4, pitch: 62, bearing: 180 }, 6000);
 
   return (
     <View style={styles.screen}>

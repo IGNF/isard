@@ -87,6 +87,17 @@ bun run docs:check   # the API reference: every type a public signature uses is 
 
 The checks run on every push and pull request; the site is deployed once they pass on `main`.
 
+## The examples' four versions
+
+Each example is written four times: in TypeScript (`examples/<slug>/main.ts`), React (`examples/react/<slug>`),
+Python (`examples/python/<slug>.py`) and React Native (`examples/react-native/<slug>`), each as one would write it,
+its values in the code (a reader of the docs sees them where they act). They are kept in step by the visual tests
+(`bun run test:visual`): each example is drawn offline from recorded data, and its Python version (the script's state
+replayed by the notebook widget, its WFS answered from the same recordings) and its React Native version (on React
+Native for Web) are drawn too and compared with the TypeScript version's picture. A change of an example made in one
+version only fails, naming the version that drifted (`<slug>.python`, `<slug>.react-native`). The animated ones (the
+wind's, drawn at a fixed time in TypeScript only) are left out of that comparison.
+
 `bun run build` ends with the sizes of what the package ships, gzipped: the two engines (`isard_core_bg.wasm`
 without 3D Tiles, `isard_bg.wasm` with them), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
 budget about 5 % above its size when it was set, in `scripts/size.ts`: over one, the build fails, and so do the

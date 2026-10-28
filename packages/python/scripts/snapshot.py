@@ -2,6 +2,7 @@
 examples/python/live/<slug>/ (state.json and the page that replays them through the widget's own script, no kernel).
 
     uv run python scripts/snapshot.py basic [slug…]   (in packages/python; --check: fail if a snapshot is not current)
+    uv run python scripts/snapshot.py --out DIR [slug…]   (each state alone, every example without a slug)
 """
 
 from __future__ import annotations
@@ -45,8 +46,41 @@ def snapshot(slug: str) -> dict[str, str]:
     }
 
 
+def answer_from(fixtures: pathlib.Path) -> None:
+    """The WFS requests of the examples answered from recorded fixtures (`<sha256 of the URL, 20>.gz`), as the visual
+    tests answer the TypeScript versions"""
+    import gzip
+    import hashlib
+
+    from isard_map import _geoplateforme
+
+    def fetch_json(url: str) -> object:
+        key = hashlib.sha256(url.encode()).hexdigest()[:20]
+        body = fixtures / f"{key}.gz"
+        if not body.exists():
+            raise LookupError(f"no fixture for {url[:120]}")
+        return json.loads(gzip.decompress(body.read_bytes()))
+
+    _geoplateforme.fetch_json = fetch_json
+
+
 def main(args: list[str]) -> int:
     check = "--check" in args
+    # --fixtures DIR: the Géoplateforme answered from the visual tests' recorded fixtures (their manifest, by URL)
+    if "--fixtures" in args:
+        answer_from(pathlib.Path(args[args.index("--fixtures") + 1]).resolve())
+        args = [a for i, a in enumerate(args) if a != "--fixtures" and args[i - 1] != "--fixtures"]
+    # --out DIR: each example's state alone, DIR/<slug>.json (the visual tests' Python versions), failures reported
+    if "--out" in args:
+        out = pathlib.Path(args[args.index("--out") + 1]).resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        slugs = [a for a in args if not a.startswith("--") and a != args[args.index("--out") + 1]]
+        for slug in slugs or sorted(p.stem for p in (ROOT / "examples" / "python").glob("*.py")):
+            try:
+                (out / f"{slug}.json").write_text(snapshot(slug)["state.json"])
+            except Exception as error:  # noqa: BLE001 (an example's data unreachable: its version left out)
+                print(f"{slug}: {error}")
+        return 0
     stale = []
     for slug in (a for a in args if not a.startswith("--")):
         for name, text in snapshot(slug).items():
