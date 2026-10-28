@@ -20,6 +20,8 @@ band along its outline, each escalator and staircase cut into steps between its 
 
 <<< @/../examples/react/mall/main.tsx [React]
 
+<<< @/../examples/python/mall.py [Python]
+
 <<< @/../examples/mall/indoor.ts [indoor.ts]
 
 :::

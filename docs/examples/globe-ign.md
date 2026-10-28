@@ -16,4 +16,6 @@ In React, the layers are `<Layer>` components and the scale, minimap, navigation
 
 <<< @/../examples/react/globe-ign/main.tsx [React]
 
+<<< @/../examples/python/globe-ign.py [Python]
+
 :::

@@ -15,4 +15,6 @@ on Mars): the buttons fly to Olympus Mons, 21 km high, and down the canyons of V
 
 <<< @/../examples/react/mars/main.tsx [React]
 
+<<< @/../examples/python/mars.py [Python]
+
 :::
