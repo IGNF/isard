@@ -22,4 +22,4 @@ as the least each one needs.
 - [The map](./map) and [hooks](./hooks): `<IsardMap>`, its props and events, `useMap`, `useMapEvent`.
 - [Layers](./layers), [markers, popups, panels](./overlays), [viewsheds and swipe](./effects).
 - The [examples](../examples/): each one shows its React source next to the TypeScript one.
-- [React Native](./native): the map in an app's WebView, `isard-react-native`.
+- [React Native](../mobile/react-native): the map in an app's WebView, `isard-react-native`.

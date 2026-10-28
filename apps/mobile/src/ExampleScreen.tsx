@@ -31,6 +31,9 @@ export const ExampleScreen = ({ slug, title, onBack }: { slug: string; title: st
   const view = useRef<WebView<NoProps>>(null);
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
+  // iOS closed the page's process (its memory): said, rather than a blank screen or the page loaded again to be closed
+  // again
+  const [closed, setClosed] = useState(false);
   const source = useMemo(() => ({ html: exampleHtml(slug), baseUrl: PAGE_BASE }), [slug]);
 
   /** What the page asks for: a data file, sent back by `__isardReceive`; its errors in the console */
@@ -58,6 +61,7 @@ export const ExampleScreen = ({ slug, title, onBack }: { slug: string; title: st
         originWhitelist={['*']}
         onMessage={onMessage}
         onLoadEnd={() => setLoading(false)}
+        onContentProcessDidTerminate={() => setClosed(true)}
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         contentInsetAdjustmentBehavior="never"
@@ -72,6 +76,14 @@ export const ExampleScreen = ({ slug, title, onBack }: { slug: string; title: st
         pointerEvents="none"
       />
       {loading && <ActivityIndicator style={StyleSheet.absoluteFill} color="#4d8dff" size="large" />}
+      {closed && (
+        <View style={styles.closed}>
+          <Text style={styles.closedTitle}>Trop lourd pour ce téléphone</Text>
+          <Text style={styles.closedText}>
+            iOS a fermé la page : elle demandait plus de mémoire qu'il n'en laisse à une page web.
+          </Text>
+        </View>
+      )}
       <Pressable
         onPress={onBack}
         hitSlop={10}
@@ -106,4 +118,14 @@ const styles = StyleSheet.create({
   },
   backIcon: { color: '#101828', fontSize: 30, lineHeight: 32, marginTop: -3, marginLeft: -2, fontWeight: '500' },
   pressed: { opacity: 0.7 },
+  closed: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+    gap: 10,
+    backgroundColor: '#070a12',
+  },
+  closedTitle: { color: '#f4f6fb', fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  closedText: { color: '#9aa3b5', fontSize: 15, lineHeight: 21, textAlign: 'center' },
 });
