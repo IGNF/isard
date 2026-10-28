@@ -249,7 +249,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
 
     vector.setSublayers(sublayers(state.own ?? list));
 
-    const wanted = tileTriples(map.engine.vectorTilesInView(0, deepestLevel(maxzoom)));
+    const wanted = tileTriples(map.engine.vectorTilesInView(0, deepestLevel(maxzoom), map.quality.reach));
     const keys = new Set(wanted.map((t) => tileKey(...t)));
     const loads = wanted.flatMap((t, index) => {
       const k = tileKey(...t);
@@ -337,6 +337,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     requests.abortAll();
     refresh();
   };
+  vector.refresh = refresh;
   vector.styled = state.renderer.then(({ layers: list }) => {
     if (!context.destroyed()) vector.setSublayers(sublayers(state.own ?? list));
   });

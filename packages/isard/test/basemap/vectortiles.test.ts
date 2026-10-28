@@ -188,6 +188,8 @@ describe('vectors', () => {
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
       tessUrl: 'https://t/isard_tess_bg.wasm',
       hasRelief: true,
+      // How far toward the horizon the tiles go (the map's quality)
+      quality: { reach: Number.POSITIVE_INFINITY },
       on: (type: string, f: () => void) => {
         state.listeners.set(type, f);
 
@@ -243,7 +245,7 @@ describe('vectors', () => {
       state.listeners.get('move')?.();
     };
 
-    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine, state };
+    return { tiles, vector, flush, worker, asked, answer, calls, move, moving, engine, state, map };
   };
 
   test('the tiles in view asked for, drawn, dropped once replaced; restyled without cutting them again', async () => {
@@ -482,6 +484,17 @@ describe('vectors', () => {
     tiles.remove();
   });
 
+  test('a quality changed: the tiles in view asked for again, as far toward the horizon as it reaches', async () => {
+    const { tiles, vector, flush, calls, map } = harness();
+
+    await flush();
+    map.quality.reach = 3;
+    vector.qualityChanged();
+    await flush();
+    expect(calls.filter(([n]) => n === 'vectorTilesInView').at(-1)?.[1]).toEqual([0, 18, 3]);
+    tiles.remove();
+  });
+
   test("past the source's deepest level: the tiles in view down to level 18, cut from those of the source", async () => {
     const { tiles, flush, asked, calls, move } = harness();
 
@@ -489,7 +502,11 @@ describe('vectors', () => {
     move(16, 32768, 21000);
     await flush();
     // The view asked for down to level 18 (the source's tiles stop at 14)
-    expect(calls.filter(([n]) => n === 'vectorTilesInView').map(([, args]) => args)).toContainEqual([0, 18]);
+    expect(calls.filter(([n]) => n === 'vectorTilesInView').map(([, args]) => args)).toContainEqual([
+      0,
+      18,
+      Number.POSITIVE_INFINITY,
+    ]);
     expect(asked().at(-1)).toMatchObject({ z: 16, x: 32768, y: 21000, deepest: 18 });
     tiles.remove();
   });

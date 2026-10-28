@@ -11,6 +11,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   space and rise), a polygon (its area on the ground and in space, a sloping roof's own surface, its perimeter) or each
   one a height (its line down to the ground), drawn in space and labelled.
 
+### Changed
+
+- A lower quality also stops the vector tiles toward the horizon: `'medium'` and `'low'` hold them up to three times the
+  screen center's distance. A tilted view of a city held its tiles out to the horizon, each one its whole detail over
+  square kilometres and mostly above the screen's top edge: Paris tilted 65° on a phone takes a page of 720 MB instead of
+  940, the view the same (iOS closes a page past about a gigabyte).
+
 ## [1.11.0] - 2026-10-27
 
 ### Added
