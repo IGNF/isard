@@ -294,7 +294,7 @@ impl VectorLayer {
             .collect()
     }
 
-    /// Adds or replaces the tile `key` from its geometry alone, `feature_count` features (black until styled): made
+    /// Adds or replaces the tile `key` from its geometry alone, its features' sublayers (black until styled): made
     /// ready for the GPU here (`vector_tiles::tessellate`, flat: the prisms come with the first frame in relief)
     pub fn set_tile(
         &mut self,
@@ -302,7 +302,7 @@ impl VectorLayer {
         key: u32,
         fills: &TileFills,
         lines: &TileLines,
-        feature_count: usize,
+        feature_sublayer: &[u16],
     ) -> Result<(), String> {
         let mesh = vector_tiles::tessellate(fills, lines, false);
         let ready = ReadyTile {
@@ -320,7 +320,7 @@ impl VectorLayer {
             max: mesh.max,
         };
 
-        self.install(gl, key, &ready, fills, feature_count)
+        self.install(gl, key, &ready, fills, feature_sublayer)
     }
 
     /// Adds or replaces the tile `key` ready for the GPU (`ready`, checked: buffers of whole vertices and pieces,
@@ -335,8 +335,10 @@ impl VectorLayer {
         key: u32,
         ready: &ReadyTile,
         fills: &TileFills,
-        feature_count: usize,
+        feature_sublayer: &[u16],
     ) -> Result<(), String> {
+        let feature_count = feature_sublayer.len();
+
         if !ready.vertices.len().is_multiple_of(size_of::<shapes::Vertex>())
             || !ready.pieces.len().is_multiple_of(size_of::<TilePiece>())
             || !ready.blocks.len().is_multiple_of(size_of::<shapes::Block>())
@@ -404,6 +406,7 @@ impl VectorLayer {
         let size = (max - min).max_element();
         let tile = Tile {
             features,
+            feature_ranges: tile::feature_ranges(feature_sublayer),
             origin: (min + max) / 2.0,
             grid: Grid {
                 min,

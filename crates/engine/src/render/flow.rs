@@ -327,6 +327,11 @@ pub struct FlowLayer {
     slots: usize,
     /// The particles moving in each slot of the ring: the trails drawn are those of the most
     moving: Vec<usize>,
+    /// The particles of each slot of the ring whose rows may hold anything (past them, all still): a slot's upload
+    /// goes as far as the more of these and the particles moving now, not the whole table (4 MB at the most)
+    written: Vec<usize>,
+    /// The particles (and their staging) that may be anything, the others all still and empty
+    staged: usize,
     head: usize,
     filled: usize,
     history: glow::Texture,
@@ -369,6 +374,8 @@ impl FlowLayer {
             particles: vec![Particle::default(); particles],
             slots,
             moving: vec![0; slots],
+            written: vec![0; slots],
+            staged: 0,
             head: 0,
             filled: 0,
             history,
@@ -548,12 +555,16 @@ impl FlowLayer {
         // As many moving as the view's area takes (the screen as dense at any zoom), the others still and not drawn
         let active = ((spawn.area / 10_000.0 * self.style.density).ceil() as usize).min(self.particles.len());
 
-        self.staging[active * 4..]
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .for_each(|t| t[3] = 0.0);
-        self.particles[active..].fill(Particle::default());
+        // Those still now that moved before: still and empty (those past them already are)
+        if self.staged > active {
+            self.staging[active * 4..self.staged * 4]
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .for_each(|t| t[3] = 0.0);
+            self.particles[active..self.staged].fill(Particle::default());
+        }
+        self.staged = active;
 
         // Those carried by the field this step (none: a field with no value in view, nothing to draw again)
         let mut carried = 0;
@@ -597,7 +608,14 @@ impl FlowLayer {
         self.filled = (self.filled + 1).min(self.slots);
         self.moving[self.head] = active;
 
+        // The rows of the particles moving now and of those this slot held before (still now: their rows made empty)
         let rows = self.particles.len() / TABLE_WIDTH;
+        let upload = active.max(self.written[self.head]).div_ceil(TABLE_WIDTH);
+
+        self.written[self.head] = active;
+        if upload == 0 {
+            return carried > 0;
+        }
 
         // SAFETY: upload of one slot's rows into the history owned by this layer, within its storage
         unsafe {
@@ -608,10 +626,10 @@ impl FlowLayer {
                 0,
                 (self.head * rows) as i32,
                 TABLE_WIDTH as i32,
-                rows as i32,
+                upload as i32,
                 glow::RGBA,
                 glow::FLOAT,
-                glow::PixelUnpackData::Slice(Some(gl::bytes(&self.staging))),
+                glow::PixelUnpackData::Slice(Some(gl::bytes(&self.staging[..upload * TABLE_WIDTH * 4]))),
             );
         }
 

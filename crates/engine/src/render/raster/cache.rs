@@ -94,8 +94,8 @@ pub fn crop(tile: TileId, source: TileId) -> [f32; 4] {
 /// Result of a slot request (`Cache::install`)
 #[derive(Debug, PartialEq, Eq)]
 pub enum Install {
-    /// The tile goes into this slot
-    Slot(u16),
+    /// The tile goes into this slot, the tile it held before let go if any
+    Slot(u16, Option<TileId>),
     /// Already in the pool (a duplicate arrival): installing it again would leak a slot
     Duplicate,
     /// Every slot is held by this frame (drawn, or standing in)
@@ -210,7 +210,12 @@ impl Cache {
             return Install::Duplicate;
         }
 
-        let Some(slot) = self.free.pop().or_else(|| self.evict(frame)) else {
+        let Some((slot, evicted)) = self
+            .free
+            .pop()
+            .map(|slot| (slot, None))
+            .or_else(|| self.evict(frame).map(|(slot, tile)| (slot, Some(tile))))
+        else {
             return Install::Full;
         };
 
@@ -225,11 +230,11 @@ impl Cache {
         );
         self.lru.insert((frame, tile));
 
-        Install::Slot(slot)
+        Install::Slot(slot, evicted)
     }
 
-    /// Frees the least recently used slot not drawn in the current frame
-    fn evict(&mut self, frame: u64) -> Option<u16> {
+    /// Frees the least recently used slot not drawn in the current frame; with the tile it held
+    fn evict(&mut self, frame: u64) -> Option<(u16, TileId)> {
         let &(used, tile) = self.lru.first()?;
 
         if used >= frame {
@@ -237,7 +242,7 @@ impl Cache {
         }
         self.lru.remove(&(used, tile));
 
-        self.slots.remove(&tile).map(|l| l.slot)
+        self.slots.remove(&tile).map(|l| (l.slot, tile))
     }
 
     /// The tile arrived: its failures are forgotten
@@ -716,12 +721,12 @@ mod tests {
         let mut cache = Cache::new(0, 20, 2);
         let (a, b, c) = (TileId::new(3, 0, 0), TileId::new(3, 1, 0), TileId::new(3, 2, 0));
 
-        assert_eq!(cache.install(a, None, 1, 0.0), Install::Slot(0));
-        assert_eq!(cache.install(b, None, 2, 0.0), Install::Slot(1));
+        assert_eq!(cache.install(a, None, 1, 0.0), Install::Slot(0, None));
+        assert_eq!(cache.install(b, None, 2, 0.0), Install::Slot(1, None));
         assert_eq!(cache.install(b, None, 2, 0.0), Install::Duplicate);
         // `a` drawn again later than `b`: `b` goes
         cache.sample(a, 3, 0.0, 0.0);
-        assert_eq!(cache.install(c, None, 4, 0.0), Install::Slot(1));
+        assert_eq!(cache.install(c, None, 4, 0.0), Install::Slot(1, Some(b)));
         assert!(cache.contains(a) && cache.contains(c) && !cache.contains(b));
         // Both drawn in the current frame: no slot
         cache.sample(a, 5, 0.0, 0.0);
@@ -818,7 +823,7 @@ mod tests {
 
         cache.plan(&mut plan, &wanted, &[], 3, 0.0, Motion::default());
         assert_eq!(plan.missing, [s, t]);
-        assert_eq!(cache.install(s, None, 3, 0.0), Install::Slot(2));
+        assert_eq!(cache.install(s, None, 3, 0.0), Install::Slot(2, Some(q)));
         assert!(cache.contains(p) && cache.contains(root) && !cache.contains(q));
 
         // Now three are held: room for one, the nearest of the rest

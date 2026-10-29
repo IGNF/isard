@@ -436,7 +436,8 @@ describe('vectors', () => {
     expect(sent?.[10]).toBe(true);
     expect(sent?.[14]).toBe(mesh.blocks);
     expect(sent?.[16]).toBe(mesh.blockRanges);
-    expect(sent?.[18]).toBe(2);
+    // Its two features' sublayers
+    expect(sent?.[18]).toEqual(Uint16Array.of(0, 0));
     expect(calls.some(([n]) => n === 'setVectorTile')).toBe(false);
     // The geometry is the engine's now: only what picking needs kept with the tile
     expect(vector.featureAt(1)).toMatchObject({ properties: { i: 1 } });

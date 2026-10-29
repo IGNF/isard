@@ -1,6 +1,6 @@
 //! Viewshed: what can be seen from a point. The solid scene (the relief, extrusions, 3D Tiles, models) is drawn from
-//! the observer into the six faces of a depth cube, as for the shadows of a point light; then once more from the
-//! camera into a depth texture. A pass over the screen puts each pixel back in the local frame from that depth and
+//! the observer into the six faces of a depth cube, as for the shadows of a point light; the frame's depth from the
+//! camera (`Engine::camera_depth`) is the other side. A pass over the screen puts each pixel back in the local frame from that depth and
 //! compares its distance to the observer with the cube's: nearer or as near, it is seen; farther, something hides
 //! it. Within the range, seen pixels are tinted with one color, hidden ones with another.
 //!
@@ -177,11 +177,11 @@ impl Cone {
     }
 }
 
-/// The screen-sized targets: the scene's depth from the camera, the observers' accumulation
+/// The screen-sized target of the observers' accumulation, with the scene's depth from the camera (the frame's,
+/// `Engine::camera_depth`)
 #[derive(Clone, Copy)]
 struct Screen {
     depth: glow::Texture,
-    depth_target: glow::Framebuffer,
     accumulation: glow::Texture,
     accumulation_target: glow::Framebuffer,
     size: (i32, i32),
@@ -290,55 +290,46 @@ impl Viewshed {
         if let Some(screen) = self.screen.take() {
             // SAFETY: the screen's targets, not used afterwards
             unsafe {
-                gl.delete_texture(screen.depth);
-                gl.delete_framebuffer(screen.depth_target);
                 gl.delete_texture(screen.accumulation);
                 gl.delete_framebuffer(screen.accumulation_target);
             }
         }
     }
 
-    /// The screen's targets, (re)created at the canvas size
-    fn screen_target(&mut self, gl: &glow::Context, size: (i32, i32)) -> Result<Screen, String> {
+    /// The accumulation's target, (re)created at the canvas size, with the scene's depth `depth`
+    fn screen_target(&mut self, gl: &glow::Context, size: (i32, i32), depth: glow::Texture) -> Result<Screen, String> {
         if let Some(screen) = self.screen
             && screen.size == size
         {
-            return Ok(screen);
+            return Ok(Screen { depth, ..screen });
         }
         self.delete_screen(gl);
 
         let mut objects = Objects::new(gl);
-        let depth = objects.texture()?;
-        let depth_target = objects.framebuffer()?;
         let accumulation = objects.texture()?;
         let accumulation_target = objects.framebuffer()?;
 
         objects.keep();
         // SAFETY: storage and attachment of objects just created on the live context
         unsafe {
-            for (texture, target, format, attachment) in [
-                (
-                    depth,
-                    depth_target,
-                    glow::DEPTH24_STENCIL8,
-                    glow::DEPTH_STENCIL_ATTACHMENT,
-                ),
-                (accumulation, accumulation_target, glow::RGBA8, glow::COLOR_ATTACHMENT0),
-            ] {
-                gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-                gl.tex_storage_2d(glow::TEXTURE_2D, 1, format, size.0, size.1);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
-                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
-                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target));
-                gl.framebuffer_texture_2d(glow::FRAMEBUFFER, attachment, glow::TEXTURE_2D, Some(texture), 0);
-            }
+            gl.bind_texture(glow::TEXTURE_2D, Some(accumulation));
+            gl.tex_storage_2d(glow::TEXTURE_2D, 1, glow::RGBA8, size.0, size.1);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(accumulation_target));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(accumulation),
+                0,
+            );
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
 
         let screen = Screen {
             depth,
-            depth_target,
             accumulation,
             accumulation_target,
             size,
@@ -438,7 +429,8 @@ impl Engine {
         );
 
         if !viewshed.settings.observers.is_empty()
-            && let Ok(screen) = viewshed.screen_target(&self.gl, size)
+            && let Some(depth) = self.camera_depth(view)
+            && let Ok(screen) = viewshed.screen_target(&self.gl, size, depth)
         {
             self.draw_viewshed_passes(&viewshed, view, screen);
         }
@@ -449,12 +441,10 @@ impl Engine {
         let gl = &self.gl;
         let size = screen.size;
 
-        // SAFETY: offscreen passes on the live context, the accumulation cleared for the observers
+        // SAFETY: offscreen pass on the live context, the accumulation cleared for the observers
         unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(screen.depth_target));
-            gl.viewport(0, 0, size.0, size.1);
-            self.draw_solid_depth(view);
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(screen.accumulation_target));
+            gl.viewport(0, 0, size.0, size.1);
             gl.clear_color(0.0, 0.0, 0.0, 0.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
         }

@@ -47,10 +47,12 @@ float altitude(vec2 merc) {
 /// Page table of one layer
 pub struct Drape {
     texture: Option<glow::Texture>,
-    /// Pool generation the table was built from (0: never)
+    /// Pool generation the table was built from (0: never), and its extent
     generation: u64,
-    /// First cell and level of the table
+    extent: (DVec2, DVec2),
+    /// First cell, size (cells) and level of the table
     first: (u32, u32),
+    size: (u32, u32),
     level: u8,
 }
 
@@ -60,21 +62,44 @@ impl Drape {
         Self {
             texture: None,
             generation: 0,
+            extent: (DVec2::ZERO, DVec2::ZERO),
             first: (0, 0),
+            size: (0, 0),
             level: 0,
         }
     }
 
-    /// Rebuilds the table of the extent `min`..`max` if the pool changed since
+    /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
+    /// the extent changed. Not on every change of the pool: each elevation tile arriving anywhere rebuilt every draped
+    /// layer's table (up to 512 × 512), frame after frame while the relief streamed in
     pub fn update(&mut self, gl: &glow::Context, min: DVec2, max: DVec2, source: &RasterSource) {
         if source.generation() == self.generation {
             return;
         }
+
+        let same = self.texture.is_some() && self.generation != 0 && self.extent == (min, max);
+        let elsewhere = same
+            && source.changed_since(self.generation).is_some_and(|mut tiles| {
+                tiles.all(|tile| {
+                    let (a, b) = tile.bounds();
+
+                    a.x > max.x || a.y > max.y || b.x < min.x || b.y < min.y
+                })
+            });
+
         self.generation = source.generation();
+        if elsewhere {
+            return;
+        }
+        self.extent = (min, max);
 
         let t = table(min, max, source.options.max_z, source.loaded());
 
+        // Of the same size (its extent's): written over, not allocated again
+        let again = self.texture.is_some() && t.size == self.size;
+
         self.first = t.first;
+        self.size = t.size;
         self.level = t.level;
 
         // SAFETY: (re)allocation and upload of the table on the live context
@@ -96,17 +121,31 @@ impl Drape {
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
             gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, glow::NEAREST as i32);
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-            gl.tex_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                glow::RGBA8UI as i32,
-                t.size.0 as i32,
-                t.size.1 as i32,
-                0,
-                glow::RGBA_INTEGER,
-                glow::UNSIGNED_BYTE,
-                glow::PixelUnpackData::Slice(Some(t.cells.as_flattened())),
-            );
+            if again {
+                gl.tex_sub_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    0,
+                    0,
+                    t.size.0 as i32,
+                    t.size.1 as i32,
+                    glow::RGBA_INTEGER,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(Some(t.cells.as_flattened())),
+                );
+            } else {
+                gl.tex_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    glow::RGBA8UI as i32,
+                    t.size.0 as i32,
+                    t.size.1 as i32,
+                    0,
+                    glow::RGBA_INTEGER,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(Some(t.cells.as_flattened())),
+                );
+            }
             // Back to the default, which the other uploads expect
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 4);
             gl.active_texture(glow::TEXTURE0);
