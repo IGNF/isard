@@ -31,7 +31,9 @@ impl Engine {
         antialias: Option<bool>,
     ) -> Result<Engine, JsValue> {
         let _ = antialias;
-        let gpu = Gpu::new(canvas).await.map_err(|e| js(format!("{}: {}", "no device", e.as_string().unwrap_or_default())))?;
+        let gpu = Gpu::new(canvas)
+            .await
+            .map_err(|e| js(format!("{}: {}", "no device", e.as_string().unwrap_or_default())))?;
 
         Ok(Self {
             gpu,
@@ -109,7 +111,10 @@ impl Engine {
             return false;
         };
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let [r, g, b] = self.background.map(f64::from);
 
         drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

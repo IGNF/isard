@@ -76,6 +76,12 @@ const create = async (
 
 const canvasOf = (map: Map) => map.canvas as unknown as FakeElement;
 
+/** The context restored: the engine on wgpu is made again asynchronously, awaited */
+const restoreContext = async (map: Map): Promise<void> => {
+  canvasOf(map).dispatch('webglcontextrestored');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
 beforeEach(() => {
   frames.flush();
   reported.length = 0;
@@ -88,32 +94,33 @@ describe('loading the engine', () => {
     const inits = wasm.init.mock.calls.length;
 
     fetchStatus = 404;
-    await expect(create({ wasmUrl: 'engine.wasm' })).rejects.toThrow(
+    // No WebGPU here: its WebGL2 fallback
+    await expect(create({ webgl2WasmUrl: 'engine.wasm' })).rejects.toThrow(
       'isard: failed to load the engine from engine.wasm: 404',
     );
     fetchStatus = 200;
 
-    const { map } = await create({ wasmUrl: 'engine.wasm' });
+    const { map } = await create({ webgl2WasmUrl: 'engine.wasm' });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(wasm.init.mock.calls.length - inits).toBe(1);
     expect(wasm.init.mock.calls.at(-1)?.[0]).toMatchObject({ module_or_path: expect.any(WebAssembly.Module) });
     // Compiled once per page
-    await create({ wasmUrl: 'engine.wasm' });
+    await create({ webgl2WasmUrl: 'engine.wasm' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     map.destroy();
   });
 
-  test('the engine without 3D Tiles by default, each engine compiled once per page', async () => {
-    // The full engine was compiled by the test above (wasmUrl alone): tiles3d does not fetch it again
+  test('the engine on WebGPU if asked or the browser has it, else its WebGL2 fallback, each compiled once per page', async () => {
+    // The fallback was compiled by the test above: not fetched again
     const urls = () => fetchMock.mock.calls.map(([url]) => String(url));
     const before = urls().length;
 
-    await create({ coreWasmUrl: 'core.wasm' });
-    expect(urls().slice(before)).toEqual(['core.wasm']);
-    await create({ coreWasmUrl: 'core.wasm' });
-    await create({ tiles3d: true, coreWasmUrl: 'core-unused.wasm' });
-    expect(urls().slice(before)).toEqual(['core.wasm']);
+    await create({ renderer: 'webgpu', webgpuWasmUrl: 'gpu.wasm' });
+    expect(urls().slice(before)).toEqual(['gpu.wasm']);
+    await create({ renderer: 'webgpu', webgpuWasmUrl: 'gpu.wasm' });
+    await create({ webgl2WasmUrl: 'unused.wasm' });
+    expect(urls().slice(before)).toEqual(['gpu.wasm']);
   });
 
   test('decoding workers: a tile loader given to the full engine, unless turned off', async () => {
@@ -1311,7 +1318,7 @@ describe('context loss', () => {
     map.requestRender();
     frames.flush();
     expect(engine.args('render').length).toBe(renders);
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
 
     const fresh = map.engine as unknown as FakeEngine;
 
@@ -1339,7 +1346,7 @@ describe('context loss', () => {
     expect(circles.id).toBe(-1);
     canvasOf(map).dispatch('webglcontextlost');
     canvasOf(map).gl.lost = false;
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect((map.engine as unknown as FakeEngine).args('addCircles').length).toBe(1);
     expect(circles.id).toBeGreaterThan(0);
   });
@@ -1372,7 +1379,7 @@ describe('context loss', () => {
     expect(() => circles.setData(point(1))).not.toThrow();
     map.setCamera({ center: [5, 6], zoom: 7 });
     expect(engine.calls.length).toBe(calls);
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
 
     const fresh = map.engine as unknown as FakeEngine;
 
@@ -1401,7 +1408,7 @@ describe('the sun', () => {
     expect(engine.last('setSun')?.[2]).toBe(0);
     map.setSun({ azimuth: 270, altitude: 10 });
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0.35, 0]);
     // The sun set: the night fallen, the shadows gone; at dusk, half and half; or as the page says
     map.setSun({ azimuth: 300, altitude: -10 });

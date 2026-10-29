@@ -18,6 +18,9 @@ const pkg = 'packages/isard';
 const bindings = `${pkg}/src/wasm`;
 const wasm = `${bindings}/isard_bg.wasm`;
 const coreWasm = `${bindings}/isard_core_bg.wasm`;
+// The engine on wgpu (#146): through WebGPU, and wgpu's WebGL2 fallback where a device has none
+const webgpuWasm = `${bindings}/isard_webgpu_bg.wasm`;
+const webgl2Wasm = `${bindings}/isard_webgl2_bg.wasm`;
 const pointsWasm = `${bindings}/isard_points_bg.wasm`;
 const tessWasm = `${bindings}/isard_tess_bg.wasm`;
 const gridWasm = `${bindings}/isard_grid_bg.wasm`;
@@ -43,6 +46,12 @@ await $`cargo build -p isard --target wasm32-unknown-unknown --release --no-defa
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_core ${target}`;
 await $`cargo build -p isard --target wasm32-unknown-unknown --release ${timing}`;
 await $`wasm-bindgen --target web --out-dir ${bindings} ${target}`;
+// The engine on wgpu twice: through WebGPU, and with wgpu's WebGL2 fallback (a module of its own, much larger)
+const gpuTarget = 'target/wasm32-unknown-unknown/release/isard_wgpu.wasm';
+await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release`;
+await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgpu ${gpuTarget}`;
+await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release --features webgl`;
+await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgl2 ${gpuTarget}`;
 // The point cloud module: the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud
 // (the engines do not hold it)
 await $`cargo build -p isard-pointcloud --target wasm32-unknown-unknown --release --features module`;
@@ -65,7 +74,7 @@ const features = [
 const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 await Promise.all(
-  [wasm, coreWasm, pointsWasm, tessWasm, gridWasm].map(
+  [wasm, coreWasm, webgpuWasm, webgl2Wasm, pointsWasm, tessWasm, gridWasm].map(
     (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
   ),
 );
@@ -113,6 +122,8 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
   mkdirSync(join(root, outdir), { recursive: true });
   copyFileSync(join(root, wasm), join(root, outdir, 'isard_bg.wasm'));
   copyFileSync(join(root, coreWasm), join(root, outdir, 'isard_core_bg.wasm'));
+  copyFileSync(join(root, webgpuWasm), join(root, outdir, 'isard_webgpu_bg.wasm'));
+  copyFileSync(join(root, webgl2Wasm), join(root, outdir, 'isard_webgl2_bg.wasm'));
   copyFileSync(join(root, pointsWasm), join(root, outdir, 'isard_points_bg.wasm'));
   copyFileSync(join(root, tessWasm), join(root, outdir, 'isard_tess_bg.wasm'));
   copyFileSync(join(root, gridWasm), join(root, outdir, 'isard_grid_bg.wasm'));
@@ -162,14 +173,19 @@ const buildPackage = async (): Promise<void> => {
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
   mkdirSync(join(dist, 'wasm'), { recursive: true });
-  ['isard', 'isard_core', 'isard_points', 'isard_tess', 'isard_grid'].forEach((name) => {
-    copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
+  ['isard', 'isard_core', 'isard_points', 'isard_tess', 'isard_grid', 'isard_webgpu', 'isard_webgl2'].forEach(
+    (name) => {
+      copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 
-    // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
-    const declarations = readFileSync(join(root, bindings, `${name}.d.ts`), 'utf8');
+      // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
+      const declarations = readFileSync(join(root, bindings, `${name}.d.ts`), 'utf8');
 
-    writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
-  });
+      writeFileSync(
+        join(dist, `wasm/${name}.d.ts`),
+        declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''),
+      );
+    },
+  );
   // After tsc: the workers it emitted module by module (imported for their types) are replaced, the modules of the
   // basemap worker (in the bundle) leaving their declarations alone
   await bundle([], `${pkg}/dist`, { empty: false });

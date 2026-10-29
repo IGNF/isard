@@ -75,7 +75,8 @@ export class FakeEngine {
     // biome-ignore lint/correctness/noConstructorReturn: a recording proxy stands for the engine
     return new Proxy(this, {
       get: (target, name, receiver) => {
-        if (typeof name === 'symbol' || name in target) return Reflect.get(target, name, receiver);
+        // Not a promise: an engine made asynchronously is awaited
+        if (typeof name === 'symbol' || name === 'then' || name in target) return Reflect.get(target, name, receiver);
         if (target.hidden.has(name)) return undefined;
 
         return (...args: unknown[]) => {
@@ -126,6 +127,12 @@ export class CoreFakeEngine extends FakeEngine {
   }
 }
 
+/** The engine on wgpu (`isard_webgpu.js`, `isard_webgl2.js`): the same, made asynchronously */
+export class GpuFakeEngine extends FakeEngine {
+  static create = async (canvas: unknown, onRequest: () => void, antialias?: boolean): Promise<GpuFakeEngine> =>
+    new GpuFakeEngine(canvas, onRequest, antialias);
+}
+
 /** The module's free functions and init, configurable per test */
 export const wasm = {
   init: mock(async (_input?: unknown) => ({})),
@@ -145,6 +152,8 @@ const bindings = (Engine: typeof FakeEngine) => () => ({
 // The full engine, and the one without 3D Tiles (loaded by default): the same fake without the 3D Tiles methods
 mock.module('../src/wasm/isard.js', bindings(FakeEngine));
 mock.module('../src/wasm/isard_core.js', bindings(CoreFakeEngine));
+mock.module('../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
+mock.module('../src/wasm/isard_webgl2.js', bindings(GpuFakeEngine));
 
 /** The point cloud module of the workers, configurable per test */
 export const pointsWasm = {

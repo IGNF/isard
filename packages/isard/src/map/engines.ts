@@ -22,6 +22,32 @@ export type Tiles3dEngineOptions = Pick<
   'wasmUrl' | 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
 >;
 
+/** The methods of the WebGL2 engine the engine on wgpu does not have yet, by name, as the pages call them (#146: the
+ * port's progress) */
+const missing = new Set<string>();
+
+/**
+ * The engine on wgpu while it is ported (#146): a method it does not have yet does nothing and is listed in
+ * `window.__isardMissing`, so that a map runs on what is there
+ */
+const porting = (engine: Engine): Engine =>
+  new Proxy(engine, {
+    get: (target, name) => {
+      const value: unknown = Reflect.get(target, name);
+
+      if (typeof value === 'function') return value.bind(target);
+      // A property it has, undefined or not
+      if (value !== undefined || typeof name !== 'string' || name === 'then' || name in target) return value;
+
+      return () => {
+        if (!missing.has(name)) {
+          missing.add(name);
+          Reflect.set(globalThis, '__isardMissing', [...missing].sort());
+        }
+      };
+    },
+  });
+
 /** The engine class of a map, and the engine with 3D Tiles loaded when needed */
 export class MapEngines {
   /** The class of the engine: without 3D Tiles until a 3D Tiles layer is added, unless asked for from the start */
@@ -55,6 +81,24 @@ export class MapEngines {
   /** The engine with 3D Tiles is loading, for the 3D Tiles layers added on the core engine */
   get upgrading(): Promise<void> | undefined {
     return this.#upgrading;
+  }
+
+  /** The engine on wgpu (#146): made asynchronously (`createAsync`), the map started on a placeholder meanwhile */
+  get asynchronous(): boolean {
+    return typeof this.engineClass.create === 'function';
+  }
+
+  /** A new engine on wgpu drawing on `canvas` (its device asked for), with the settings */
+  async createAsync(canvas: HTMLCanvasElement, redraw: () => void, settings: Settings): Promise<Engine> {
+    const make = this.engineClass.create;
+
+    if (!make) return this.create(canvas, redraw, settings);
+
+    const engine = porting(await make(canvas, redraw, this.options.antialias));
+
+    applySettings(engine, settings);
+
+    return engine;
   }
 
   /** A new engine drawing on `canvas`, with the settings and the decoding workers of 3D Tiles if it has them */

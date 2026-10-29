@@ -89,6 +89,12 @@ const create = async (options: GeoMapOptions = {}): Promise<Map> => {
 
 const engineOf = (map: Map) => map.engine as unknown as FakeEngine;
 const canvasOf = (map: Map) => map.canvas as unknown as FakeElement;
+
+/** The context restored: the engine on wgpu is made again asynchronously, awaited */
+const restoreContext = async (map: Map): Promise<void> => {
+  canvasOf(map).dispatch('webglcontextrestored');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 const point: Feature = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: {} };
 /** The layers created in an engine, in order */
 const created = (engine: FakeEngine) =>
@@ -258,7 +264,7 @@ describe('the engine with 3D Tiles, loaded for the first 3D Tiles layer', () => 
     release();
     await settle();
     expect(engineOf(map)).toBe(core);
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(engineOf(map)).not.toBeInstanceOf(CoreFakeEngine);
     expect(created(engineOf(map))).toEqual(['addTiles3d']);
   });
@@ -287,7 +293,7 @@ describe('context loss', () => {
 
     buildings.linkNetwork(network, 600);
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
 
     const fresh = engineOf(map);
 
@@ -305,7 +311,7 @@ describe('context loss', () => {
     canvasOf(map).dispatch('webglcontextlost');
     // The next engine fails to create circles
     FakeEngine.failNext.add('addCircles');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(String(reported[0])).toContain('addCircles failed');
     expect(failing.id).toBe(-1);
     expect(first.id).toBeGreaterThanOrEqual(0);
@@ -322,7 +328,7 @@ describe('context loss', () => {
 
     const engines = FakeEngine.instances.length;
 
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(FakeEngine.instances.length).toBe(engines);
     expect(canvasOf(map).listeners.get('webglcontextrestored')?.size ?? 0).toBe(0);
   });
@@ -477,7 +483,7 @@ describe('models, on the engine with 3D Tiles', () => {
       expect(String(url)).toStartWith('blob:');
       // Kept for a context loss
       canvasOf(map).dispatch('webglcontextlost');
-      canvasOf(map).dispatch('webglcontextrestored');
+      await restoreContext(map);
       expect(engineOf(map).last('addModels')?.[0]).toBe(url);
       expect(revoked).toEqual([]);
       models.remove();
@@ -493,7 +499,7 @@ describe('models, on the engine with 3D Tiles', () => {
 
     map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }] });
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(created(engineOf(map))).toEqual(['addModels']);
   });
 });
@@ -573,7 +579,7 @@ describe('point clouds, on the engine with 3D Tiles', () => {
     });
     expect(cloud.featureAt(4)).toBeUndefined();
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(created(engineOf(map))).toEqual(['addPointCloud']);
     expect(engineOf(map).last('setPointCloudStyle')?.[0]).toBe(cloud.id);
   });
@@ -689,7 +695,7 @@ describe('custom layers', () => {
 
     map.addCustomLayer(layer, { before: below });
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     // In its place, under the lines
     expect(created(engineOf(map))).toEqual(['addCustomLayer', 'addLines']);
     // Its objects were lost with the context: made again, not freed

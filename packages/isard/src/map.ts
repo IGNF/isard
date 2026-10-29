@@ -10,7 +10,15 @@ import { SEA } from './basemap/basemaps.ts';
 import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
-import { destroyedEngine, type EngineClass, engineUrl, gridUrl, loadEngine, tessUrl } from './engine-loader.ts';
+import {
+  destroyedEngine,
+  type EngineClass,
+  engineUrl,
+  gridUrl,
+  loadEngine,
+  rendererKind,
+  tessUrl,
+} from './engine-loader.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import type { Grid } from './grids.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
@@ -57,7 +65,7 @@ import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
 import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
-import { SymbolAtlases } from './map/symbol-atlases.ts';
+import { maxTextureSize, SymbolAtlases } from './map/symbol-atlases.ts';
 import { applyViewshed } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
@@ -196,17 +204,20 @@ export class GeoMap {
   static async create(container: HTMLElement, given: GeoMapOptions = {}): Promise<GeoMap> {
     // A preset under the options given
     const options: GeoMapOptions = given.preset ? { ...IGN_PRESETS[given.preset], ...given } : given;
-    // With 3D Tiles from the start when asked, or when only that engine's URL is given (as before the core engine)
-    const full = options.tiles3d === true || (options.wasmUrl !== undefined && options.coreWasmUrl === undefined);
-
     // Before anything is created
     if (options.basemap !== undefined) checkBasemap(options.basemap);
 
-    const kind = full ? 'full' : 'core';
+    // The engine on wgpu (#146): WebGPU, else wgpu's WebGL2 fallback
+    const kind = await rendererKind(options.renderer);
     const bindings = await loadEngine(kind, engineUrl(kind, options));
-    const map = new GeoMap(container, options, bindings.Engine, full ? bindings.module : undefined);
+    const map = new GeoMap(container, options, bindings.Engine, undefined);
 
-    if (options.tiles3d === 'preload' && !full) map.preloadTiles3d();
+    // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
+    // there (as after a context loss)
+    if (map.engines.asynchronous) {
+      map.adopt(await map.engines.createAsync(map.canvas, () => map.requestRender(), map.settings));
+    }
+
     // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
     if (Reflect.get(globalThis, '__isardProfile')) {
       const maps: unknown = Reflect.get(globalThis, '__isardMaps');
@@ -240,7 +251,12 @@ export class GeoMap {
     this.basemaps = new BasemapLayers(this, this.stack, workerUrl, options.basemapTileSize);
     this.container = container;
     this.canvas = createCanvas();
-    this.atlases = new SymbolAtlases(this.canvas, options.glyphs, () => this.#engine);
+    // A WebGPU engine takes the canvas for itself: no WebGL context to ask (the atlases' size then unknown)
+    this.atlases = new SymbolAtlases(
+      () => (this.engines.asynchronous ? undefined : maxTextureSize(this.canvas)),
+      options.glyphs,
+      () => this.#engine,
+    );
     this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
     this.body = options.body;
@@ -264,7 +280,8 @@ export class GeoMap {
       },
       this.listeners,
     );
-    this.#engine = this.createEngine();
+    // The engine on wgpu is made asynchronously (`GeoMap.create` adopts it): a placeholder meanwhile
+    this.#engine = this.engines.asynchronous ? destroyedEngine(EARTH_START) : this.createEngine();
     // Once it has an engine: a map whose creation failed before is not left following them
     this.unwatchHeaders = onHeaderRules((rules) => sendHeaders(this.#engine, rules));
     // The browser may take the GPU away (driver reset, background tab on mobile): the map waits, then rebuilds
@@ -361,18 +378,6 @@ export class GeoMap {
     );
   }
 
-  /** Downloads and compiles the engine with 3D Tiles once the map is idle (`tiles3d: 'preload'`), without running
-   * it: the first 3D Tiles layer then only instantiates it */
-  private preloadTiles3d(): void {
-    if (this.frames.settled) this.engines.preload();
-    else {
-      const off = this.on('idle', () => {
-        off();
-        this.engines.preload();
-      });
-    }
-  }
-
   /**
    * The context is lost: its engine freed at once, the map's calls going to one that does nothing until `restore`
    * builds the next. The old engine's GPU objects went with the context: deleted now, it is silent (on the context
@@ -390,15 +395,35 @@ export class GeoMap {
     this.atlases.attach(this.#engine);
   }
 
-  /** After a context loss: a new engine with the same camera, settings and layers (same handles, same order) */
+  /** After a context loss: a new engine with the same camera, settings and layers (same handles, same order); the
+   * engine on wgpu made asynchronously, adopted once there */
   private restore(): void {
     if (this.gone) return;
+    if (this.engines.asynchronous) {
+      this.engines
+        .createAsync(this.canvas, () => this.requestRender(), this.settings)
+        .then((engine) => this.adopt(engine))
+        .catch(report);
+
+      return;
+    }
+    this.adopt(this.createEngine());
+  }
+
+  /** A new engine in place of the map's (a placeholder, or a lost one): the same camera, settings and layers (same
+   * handles, same order) */
+  private adopt(engine: Engine): void {
+    if (this.gone) {
+      engine.free();
+
+      return;
+    }
     this.hoverPick.cancel();
 
     const camera = this.getCamera();
 
     this.#engine.free();
-    this.#engine = this.createEngine();
+    this.#engine = engine;
     this.lost = false;
     this.setCamera(camera);
     this.atlases.attach(this.#engine);
@@ -414,6 +439,7 @@ export class GeoMap {
       if (set.current) void set.show(set.current.index).catch(report);
     });
     this.resize();
+    this.requestRender();
   }
 
   /** The street-level eye, while there is one (`setFirstPerson`) */
@@ -514,6 +540,7 @@ export class GeoMap {
 
   /** Whether the canvas's WebGL context is lost, its event come or not */
   private contextLost(): boolean {
+    // On a WebGPU canvas, no WebGL context: null, nothing taken
     return this.lost || this.canvas.getContext('webgl2')?.isContextLost() === true;
   }
 
