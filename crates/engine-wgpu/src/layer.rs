@@ -1,4 +1,9 @@
-//! What the layers share: how tiles load and show
+//! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
+
+use crate::render::grid::Grid;
+use crate::render::raster::RasterPass;
+use geo::view::camera::{Camera, View};
+use std::any::Any;
 
 /// How tiles load and show: the engine's two profiles
 #[derive(Clone, Copy, Debug)]
@@ -32,4 +37,50 @@ impl Loading {
         upload_budget_ms: 3.0,
         raster_requests: 16,
     };
+}
+
+/// What a layer gets to prepare a frame
+pub struct Frame<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    /// The canvas's format, which its pipelines draw into
+    pub format: wgpu::TextureFormat,
+    /// The layout of the view's group (0), shared by the pipelines
+    pub view_layout: &'a wgpu::BindGroupLayout,
+    /// The engine's camera (its size in CSS pixels)
+    pub camera: &'a Camera,
+    /// Device pixels per CSS pixel
+    pub pixel_ratio: f64,
+    /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
+    pub ground: &'a RasterPass,
+    /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
+    pub fog: Option<([f32; 3], [f32; 2])>,
+}
+
+/// What a layer gets to encode its draws into the frame's pass
+pub struct Encode<'a> {
+    pub view: &'a View,
+    /// The view's group (0)
+    pub view_group: &'a wgpu::BindGroup,
+    /// The ground of the frame, to draw again
+    pub ground: &'a RasterPass,
+    /// The tile mesh
+    pub grid: &'a Grid,
+}
+
+/// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its
+/// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order
+pub trait Layer: Any {
+    /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
+    /// asked through `redraw`)
+    fn prepare(&mut self, frame: &Frame) -> bool;
+
+    /// Records its draws into the frame's pass
+    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode);
+
+    /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
+    /// with no raster layer nor relief under it
+    fn draws_on_ground(&self) -> bool {
+        false
+    }
 }

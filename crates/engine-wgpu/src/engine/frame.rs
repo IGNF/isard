@@ -1,8 +1,10 @@
-//! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief), bottom to top.
+//! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief) and the layers
+//! over it, bottom to top.
 //! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
 //! pass.
 
 use super::{Engine, Slot};
+use crate::layer::{Encode, Frame};
 use crate::render::backdrop::globe;
 use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
 use geo::view::camera::View;
@@ -10,8 +12,10 @@ use wasm_bindgen::prelude::*;
 
 /// What the frame's pass draws after the backdrop, in order
 enum Step {
-    /// A stack of raster layers, by its draw in the raster pass
+    /// A stack of raster layers (or the ground alone), by its draw in the raster pass
     Rasters(usize),
+    /// A layer, by its place in the layers
+    Layer(usize),
 }
 
 #[wasm_bindgen]
@@ -59,8 +63,10 @@ impl Engine {
         self.redraw_if_relief_arrived();
         self.encode(&view, &steps);
         // The images the frame copied into the pools, read now
-        for (_, Slot::Raster(source)) in &mut self.layers {
-            source.release();
+        for (_, slot) in &mut self.layers {
+            if let Slot::Raster(source) = slot {
+                source.release();
+            }
         }
         if let Some((terrain, _)) = &mut self.terrain {
             terrain.release();
@@ -71,8 +77,9 @@ impl Engine {
 }
 
 impl Engine {
-    /// Prepares the slots bottom to top: consecutive raster layers in one composited draw over the relief, which is
-    /// prepared before them and finished after. The steps to encode, and whether tiles are still loading
+    /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
+    /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
+    /// whether tiles are still loading
     fn prepare_slots(&mut self, ctx: &DrawContext) -> (Vec<Step>, bool) {
         let mut loading = false;
         let mut steps = Vec::new();
@@ -84,13 +91,41 @@ impl Engine {
 
         // Taken out while they draw: the rasters get the relief to drape on
         let mut layers = std::mem::take(&mut self.layers);
+        // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
+        // tiles again
+        let on_ground = layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_on_ground()));
 
-        // Consecutive raster layers: one composited draw (up to STACK layers)
-        for run in layers.chunks_mut(STACK) {
-            let (draw, more) = self.prepare_rasters(run, ctx);
+        if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
+            let clock = self.clock(ctx);
+            let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
+
+            steps.push(Step::Rasters(self.raster_pass.draw_ground(ctx.view, terrain, clock)));
+        }
+
+        let mut i = 0;
+
+        while i < layers.len() {
+            if let Slot::Layer(layer) = &mut layers[i].1 {
+                loading |= layer.prepare(&self.frame_state(ctx.view));
+                steps.push(Step::Layer(i));
+                i += 1;
+                continue;
+            }
+
+            // Consecutive raster layers: one composited draw (up to STACK layers)
+            let mut j = i;
+
+            while j < layers.len() && j - i < STACK && matches!(layers[j].1, Slot::Raster(_)) {
+                j += 1;
+            }
+
+            let (draw, more) = self.prepare_rasters(&mut layers[i..j], ctx);
 
             loading |= more;
             steps.extend(draw.map(Step::Rasters));
+            i = j;
         }
         self.layers = layers;
         if let Some((terrain, _)) = &self.terrain {
@@ -100,16 +135,42 @@ impl Engine {
         (steps, loading)
     }
 
+    /// What a layer gets to prepare this frame
+    fn frame_state<'a>(&'a self, view: &'a View) -> Frame<'a> {
+        Frame {
+            device: &self.gpu.device,
+            queue: &self.gpu.queue,
+            format: self.gpu.config.format,
+            view_layout: &self.view_binding.layout,
+            camera: &self.camera,
+            pixel_ratio: self.pixel_ratio,
+            ground: &self.raster_pass,
+            fog: self.sky.atmosphere.map(|a| a.fog(view)),
+        }
+    }
+
+    /// The frame and the time of the raster draws
+    fn clock(&self, ctx: &DrawContext) -> Clock {
+        Clock {
+            frame: self.frame,
+            now: ctx.now,
+            fade_ms: self.loading.fade_ms,
+        }
+    }
+
     /// Prepares consecutive raster layers for one composited draw over the relief, each in its columns of the canvas;
     /// the draw recorded (none without tiles), and whether tiles are still loading
     fn prepare_rasters(&mut self, slots: &mut [(u32, Slot)], ctx: &DrawContext) -> (Option<usize>, bool) {
         let mut loading = false;
         let mut stack: Vec<&mut RasterSource> = slots
             .iter_mut()
-            .map(|(_, Slot::Raster(source))| {
-                source.clip = UNCLIPPED;
+            .filter_map(|(_, slot)| match slot {
+                Slot::Raster(source) => {
+                    source.clip = UNCLIPPED;
 
-                source.as_mut()
+                    Some(source.as_mut())
+                }
+                Slot::Layer(_) => None,
             })
             .collect();
 
@@ -202,11 +263,24 @@ impl Engine {
 
             self.sky.draw(&mut pass);
             self.globe.draw(&mut pass, &self.grid);
+
+            let encode = Encode {
+                view,
+                view_group: &self.view_binding.group,
+                ground: &self.raster_pass,
+                grid: &self.grid,
+            };
+
             for step in steps {
                 match step {
                     Step::Rasters(draw) => {
                         self.raster_pass
                             .encode(&mut pass, *draw, view, &self.view_binding.group, &self.grid);
+                    }
+                    Step::Layer(i) => {
+                        if let Some((_, Slot::Layer(layer))) = self.layers.get(*i) {
+                            layer.encode(&mut pass, &encode);
+                        }
                     }
                 }
             }
@@ -214,4 +288,17 @@ impl Engine {
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
     }
+}
+
+/// Whether the first slots (up to `STACK`) are raster layers of which one draws on the ground: the ground is then drawn
+/// by their pass
+fn first_rasters_on_ground(layers: &[(u32, Slot)]) -> bool {
+    layers
+        .iter()
+        .take(STACK)
+        .map_while(|(_, slot)| match slot {
+            Slot::Raster(source) => Some(source.options.ground),
+            Slot::Layer(_) => None,
+        })
+        .any(|ground| ground)
 }

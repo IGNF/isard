@@ -6,12 +6,12 @@
  * the stretchable zones and the content box of its image when it has them (`stretchX`, `stretchY`, `content`).
  */
 
+import type { Engine } from '../engine-type.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 import { clamp } from '../util/math.ts';
 import { withHeaders } from '../util/requests.ts';
-import type { Engine } from '../wasm/isard.js';
 
 /** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
 export interface SpriteIcon {

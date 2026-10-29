@@ -5,11 +5,11 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
+import type { Engine } from '../engine-type.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import { metresAt } from '../util/geo.ts';
 import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
-import type { Engine } from '../wasm/isard.js';
 import {
   evaluate,
   type Feature,

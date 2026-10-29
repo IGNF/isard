@@ -7,7 +7,7 @@ mod frame;
 mod settings;
 
 use crate::gpu::{Gpu, js};
-use crate::layer::Loading;
+use crate::layer::{Layer, Loading};
 use crate::render::backdrop::globe::GlobeBase;
 use crate::render::backdrop::sky::Sky;
 use crate::render::grid::Grid;
@@ -15,6 +15,7 @@ use crate::render::raster::{RasterOptions, RasterPass, RasterSource};
 use crate::render::view::ViewBinding;
 use geo::view::camera::{Camera, View};
 use glam::DVec2;
+use std::any::Any;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -54,6 +55,8 @@ export interface RasterLayerStats {
 enum Slot {
     /// The ground: consecutive raster layers are composited in one pass over the relief
     Raster(Box<RasterSource>),
+    /// Drawn over the ground
+    Layer(Box<dyn Layer>),
 }
 
 /// Who last placed the camera
@@ -72,8 +75,8 @@ enum Control {
 /// side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
 pub struct Engine {
-    gpu: Gpu,
-    camera: Camera,
+    pub(crate) gpu: Gpu,
+    pub(crate) camera: Camera,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     redraw: Rc<dyn Fn()>,
@@ -190,7 +193,10 @@ impl Engine {
 
         self.layers
             .iter()
-            .map(|(id, Slot::Raster(layer))| (*id, layer.as_ref()))
+            .filter_map(|(id, slot)| match slot {
+                Slot::Raster(layer) => Some((*id, layer.as_ref())),
+                Slot::Layer(_) => None,
+            })
             .chain(terrain)
             .map(|(id, layer)| {
                 let s = layer.stats;
@@ -214,11 +220,10 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = wantedTiles)]
     pub fn wanted_tiles(&self, id: u32) -> Vec<u32> {
-        self.layers
-            .iter()
-            .find(|(i, _)| *i == id)
-            .map(|(_, Slot::Raster(layer))| layer.wanted().flat_map(|t| [u32::from(t.z), t.x, t.y]).collect())
-            .unwrap_or_default()
+        match self.layers.iter().find(|(i, _)| *i == id) {
+            Some((_, Slot::Raster(layer))) => layer.wanted().flat_map(|t| [u32::from(t.z), t.x, t.y]).collect(),
+            _ => Vec::new(),
+        }
     }
 
     /// Vector tiles (512 CSS pixels across at their level, as `MapLibre`'s) for the view of the last frame (else the
@@ -342,6 +347,21 @@ impl Engine {
 }
 
 impl Engine {
+    /// Adds a layer on top; returns its id
+    pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
+        self.push(Slot::Layer(layer))
+    }
+
+    /// The layer of this id if it is a `T`
+    pub(crate) fn layer_mut<T: Layer>(&mut self, id: u32) -> Option<&mut T> {
+        let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
+            return None;
+        };
+        let layer: &mut dyn Any = layer.as_mut();
+
+        layer.downcast_mut()
+    }
+
     /// Adds a slot on top under a new id, returned
     fn push(&mut self, slot: Slot) -> u32 {
         let id = self.next_id;

@@ -1,8 +1,8 @@
 /** The base of the handles of the layers added to a map: its id in the engine, created again after a context
  * loss with the same handle; its companions, its place, its removal */
 
+import type { Engine } from '../engine-type.ts';
 import type { LayerHost } from '../types.ts';
-import type { Engine } from '../wasm/isard.js';
 
 export abstract class Layer {
   #id = -1;

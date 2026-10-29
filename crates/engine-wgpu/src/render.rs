@@ -2,6 +2,7 @@
 
 pub mod backdrop;
 pub mod grid;
+pub mod ground;
 pub mod raster;
 pub mod view;
 
@@ -83,4 +84,12 @@ pub fn no_depth() -> wgpu::DepthStencilState {
         stencil: wgpu::StencilState::default(),
         bias: wgpu::DepthBiasState::default(),
     }
+}
+
+/// The layers of a texture array of `n`: `wgpu`'s WebGL2 fallback guesses an array's kind from its layers, a 2D texture
+/// for one and a cube array for a multiple of 6 (square), which an array's binding refuses: one more layer then
+pub fn array_layers(n: u32) -> u32 {
+    let n = n.max(2);
+
+    if n.is_multiple_of(6) { n + 1 } else { n }
 }

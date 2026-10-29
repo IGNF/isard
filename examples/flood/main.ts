@@ -32,7 +32,7 @@ const water = map.addGround(waterLayer(terrain, SCALE_ZERO + state.scale));
 const show = () => {
   const level = SCALE_ZERO + state.scale;
 
-  water.setUniform('u_level', level);
+  water.setUniform('level', level);
   element('scale').textContent = `${state.scale.toFixed(2)} m`;
   element('ngf').textContent = `${level.toFixed(2)} m`;
   element('area').textContent = `${floodedArea(terrain, level).toFixed(1)} km²`;

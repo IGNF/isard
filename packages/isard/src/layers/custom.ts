@@ -1,8 +1,9 @@
 /** The page's own WebGL drawing as a layer, called in every frame with the map's matrices */
 
+import type { Engine } from '../engine-type.ts';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat } from '../types.ts';
-import type { Camera, Engine } from '../wasm/isard.js';
+import type { Camera } from '../wasm/isard.js';
 import { Layer } from './layers.ts';
 
 // ── The page's own 3D content: custom layers, glTF models ──

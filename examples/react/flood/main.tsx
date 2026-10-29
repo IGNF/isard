@@ -26,7 +26,7 @@ const buildingHeight = (p: { hauteur?: number }) => p.hauteur ?? 8;
 const Water = ({ terrain, level, onDepth }: { terrain: Terrain; level: number; onDepth: (text: string) => void }) => {
   // The grid uploaded once: only the level changes
   const base = useMemo(() => waterLayer(terrain, SCALE_ZERO), [terrain]);
-  const uniforms = useMemo(() => ({ ...base.uniforms, u_level: level }), [base, level]);
+  const uniforms = useMemo(() => ({ ...base.uniforms, level: level }), [base, level]);
 
   useMapEvent('hover', ({ lonLat }) => {
     const depth = lonLat && depthAt(terrain, lonLat, level);

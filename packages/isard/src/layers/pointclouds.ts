@@ -6,16 +6,10 @@
  * the 3D Tiles.
  */
 import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
+import type { Engine } from '../engine-type.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
-import type {
-  Engine,
-  PointCloudCrs,
-  PointCloudInfo,
-  PointCloudPoint,
-  PointCloudStats,
-  Tiles3dStats,
-} from '../wasm/isard.js';
+import type { PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, Tiles3dStats } from '../wasm/isard.js';
 import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
 

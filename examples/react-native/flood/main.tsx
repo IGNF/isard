@@ -50,18 +50,18 @@ const App = () => {
 
     api.vectorTiles({ style: ref('PLAN_STYLES.grey') }).extrusions({ height: prop('hauteur', 8), color: '#e4e1d8' });
     // The terrain read in the page (raw floats, row after row from the north) as the shader's texture; the uniforms'
-    // names as GLSL has them
+    // names as WGSL reads them (`u.level`)
     api.addGround({
       anchor: [WEST, NORTH],
       bounds: BOUNDS,
       code: WATER_SHADER,
       textures: js(
         `fetch('${TERRAIN_URL}').then((r) => r.arrayBuffer()).then((b) => ({ ` +
-          `u_terrain: { format: 'r32f', width: ${COLUMNS}, height: ${ROWS}, data: new Float32Array(b) } }))`,
+          `terrain: { format: 'r32f', width: ${COLUMNS}, height: ${ROWS}, data: new Float32Array(b) } }))`,
       ),
-      uniforms: { u_level: LEVEL, u_cell: CELL, u_size: [COLUMNS, ROWS] },
+      uniforms: { level: LEVEL, cell: CELL, size: [COLUMNS, ROWS] },
     });
-    // Another level: the ground's `setUniform('u_level', SCALE_ZERO + 8.62)`, January 1910
+    // Another level: the ground's `setUniform('level', SCALE_ZERO + 8.62)`, January 1910
   }, []);
 
   return (

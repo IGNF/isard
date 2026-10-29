@@ -3,9 +3,10 @@
  * frame is drawn, its answer read on a later frame, when the GPU is done.
  */
 
+import type { Engine } from '../engine-type.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { Point } from '../types.ts';
-import type { Engine, PickResult } from '../wasm/isard.js';
+import type { PickResult } from '../wasm/isard.js';
 
 /** Frames the hover picking waits for its answer at most (usually one) */
 const MAX_POLLS = 30;

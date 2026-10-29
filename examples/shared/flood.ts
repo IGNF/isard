@@ -63,30 +63,27 @@ export const loadTerrain = async (): Promise<Terrain> => {
 /** The ground shader: the water where the level stands over the ground (between the grid's points, linearly), light
  * where shallow, deep blue past 3 m, its shore drawn a pixel wide */
 export const WATER_SHADER = `
-  uniform highp sampler2D u_terrain;
-  uniform float u_level;
-  uniform float u_cell;
-  uniform vec2 u_size;
-  vec4 ground(vec2 offset) {
+  fn ground(offset: vec2f) -> vec4f {
     // The grid's points are the centres of its cells: the ground between four of them, linearly
-    vec2 at = offset * ISARD_CIRCUMFERENCE / u_cell - 0.5;
-    if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, u_size - 1.0))) return vec4(0.0);
-    ivec2 i = ivec2(floor(at));
-    vec2 f = fract(at);
-    float h = mix(
-      mix(texelFetch(u_terrain, i, 0).r, texelFetch(u_terrain, i + ivec2(1, 0), 0).r, f.x),
-      mix(texelFetch(u_terrain, i + ivec2(0, 1), 0).r, texelFetch(u_terrain, i + ivec2(1, 1), 0).r, f.x),
-      f.y
+    let at = offset * ISARD_CIRCUMFERENCE / u.cell - 0.5;
+    let i = clamp(vec2i(floor(at)), vec2i(0), vec2i(u.size) - 2);
+    let f = fract(at);
+    let h = mix(
+      mix(textureLoad(terrain, i, 0).r, textureLoad(terrain, i + vec2i(1, 0), 0).r, f.x),
+      mix(textureLoad(terrain, i + vec2i(0, 1), 0).r, textureLoad(terrain, i + vec2i(1, 1), 0).r, f.x),
+      f.y,
     );
-    float depth = u_level - h;
-    if (depth <= 0.0) return vec4(0.0);
-    float t = clamp(depth / 3.0, 0.0, 1.0);
-    vec3 water = mix(vec3(0.45, 0.75, 0.95), vec3(0.05, 0.25, 0.6), t);
-    // The shore: darker within a pixel of no depth
-    float shore = 1.0 - smoothstep(0.0, fwidth(depth) * 1.5, depth);
-    float a = mix(0.55, 0.8, t);
-    vec3 c = mix(water, vec3(0.02, 0.15, 0.4), shore * 0.8);
-    return vec4(c * a, a);
+    let depth = u.level - h;
+    // The shore: darker within a pixel of no depth (the derivative before any branch)
+    let shore = 1.0 - smoothstep(0.0, fwidth(depth) * 1.5, depth);
+    if (any(at < vec2f(0.0)) || any(at >= u.size - 1.0) || depth <= 0.0) {
+      return vec4f(0.0);
+    }
+    let t = clamp(depth / 3.0, 0.0, 1.0);
+    let water = mix(vec3f(0.45, 0.75, 0.95), vec3f(0.05, 0.25, 0.6), t);
+    let a = mix(0.55, 0.8, t);
+    let c = mix(water, vec3f(0.02, 0.15, 0.4), shore * 0.8);
+    return vec4f(c * a, a);
   }`;
 
 /** The ground layer's options for `map.addGround`, the level given in metres above sea level */
@@ -95,9 +92,9 @@ export const waterLayer = (terrain: Terrain, level: number) => ({
   bounds: BOUNDS,
   code: WATER_SHADER,
   textures: {
-    u_terrain: { format: 'r32f' as const, width: terrain.columns, height: terrain.rows, data: terrain.heights },
+    terrain: { format: 'r32f' as const, width: terrain.columns, height: terrain.rows, data: terrain.heights },
   },
-  uniforms: { u_level: level, u_cell: terrain.cell, u_size: [terrain.columns, terrain.rows] },
+  uniforms: { level: level, cell: terrain.cell, size: [terrain.columns, terrain.rows] },
 });
 
 /** Square kilometres under water at a level */

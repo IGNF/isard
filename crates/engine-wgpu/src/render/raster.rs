@@ -19,7 +19,10 @@ mod fetch;
 mod pass;
 
 pub use geo::raster::data::{terrain_geoid, terrain_levels};
-pub use pass::{Clock, RasterPass};
+pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
+
+/// The ground's vertex shader (after `view.wgsl`), shared by the raster pass and the ground layers
+pub const VERTEX: &str = include_str!("raster/vertex.wgsl");
 
 use crate::layer::Loading;
 use fetch::{Fetch, Pixels};
@@ -235,7 +238,7 @@ impl RasterSource {
             size: wgpu::Extent3d {
                 width: size as u32,
                 height: size as u32,
-                depth_or_array_layers: slots as u32,
+                depth_or_array_layers: crate::render::array_layers(slots as u32),
             },
             mip_level_count: 1,
             sample_count: 1,

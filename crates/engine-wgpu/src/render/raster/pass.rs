@@ -2,13 +2,19 @@
 //! first (`draw`), their instances and uniforms uploaded together (`upload`), then encoded in the frame's order
 //! (`encode`): a buffer written during a frame holds its last content for every draw of it
 
-use super::{INSTANCE, RasterSource, STACK};
+use super::{INSTANCE, RasterSource, STACK, TILE_PX, VERTEX};
 use crate::gpu::DEPTH;
 use crate::render::grid::Grid;
 use crate::render::view;
 use geo::raster::cache::Sample;
 use geo::view::camera::View;
-use geo::view::tiles::TileId;
+use geo::view::tiles::{self, TileId};
+use glam::DVec2;
+use std::ops::Range;
+
+/// The deepest tiles of the relief's ground drawn alone (no raster layer): as a raster layer's, past which the tiles
+/// only grow smaller than the relief's own detail
+const GROUND_MAX_Z: u8 = 20;
 
 /// The instance attributes: the rects (locations 1, 2), then per layer its uv, its stand-in's and its slots (3 each),
 /// then the heights (15)
@@ -44,7 +50,17 @@ const fn attributes() -> [wgpu::VertexAttribute; 3 + 3 * STACK] {
     out
 }
 
-/// The uniforms of a draw, as `ground.wgsl` reads them
+/// The vertex buffers of the ground's pipelines: the grid, then the instances
+pub const VERTEX_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 2] = [
+    Some(Grid::LAYOUT),
+    Some(wgpu::VertexBufferLayout {
+        array_stride: (INSTANCE * 4) as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &ATTRIBUTES,
+    }),
+];
+
+/// The uniforms of a draw, as `vertex.wgsl` and `compose.wgsl` read them
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct StackUniforms {
@@ -66,6 +82,8 @@ struct Draw {
     uniforms: StackUniforms,
     pools: [wgpu::TextureView; STACK],
     heights: wgpu::TextureView,
+    /// Mercator bounds of its tiles, in instance order: the ground layers draw again those in their bounds
+    tiles: Vec<(DVec2, DVec2)>,
     /// Made by `upload`
     group: Option<wgpu::BindGroup>,
 }
@@ -77,8 +95,9 @@ pub struct RasterPass {
     lifted: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    /// Bound without relief
+    /// Bound without relief, and for the ground drawn alone
     empty_heights: wgpu::TextureView,
+    empty_tiles: wgpu::TextureView,
     instances: wgpu::Buffer,
     uniforms: wgpu::Buffer,
     /// The instances of the frame's draws
@@ -102,7 +121,9 @@ impl RasterPass {
         let layout = bind_group_layout(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ground"),
-            source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", view::WGSL, include_str!("ground.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(
+                format!("{}\n{VERTEX}\n{}", view::WGSL, include_str!("compose.wgsl")).into(),
+            ),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("raster"),
@@ -120,7 +141,8 @@ impl RasterPass {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            empty_heights: empty(device),
+            empty_heights: empty(device, wgpu::TextureFormat::R32Float),
+            empty_tiles: empty(device, wgpu::TextureFormat::Rgba8Unorm),
             instances: buffer(device, "raster instances", wgpu::BufferUsages::VERTEX, 1 << 16),
             uniforms: buffer(
                 device,
@@ -137,6 +159,92 @@ impl RasterPass {
     pub fn begin_frame(&mut self) {
         self.data.clear();
         self.draws.clear();
+    }
+
+    /// The layout of a draw's group (1), which the ground layers' pipelines take too
+    pub fn layout(&self) -> &wgpu::BindGroupLayout {
+        &self.layout
+    }
+
+    /// Records the relief's ground alone over the tiles a raster layer would draw (the mesh the ground layers draw
+    /// again), its depth written and its color left as it is; the draw's index for `encode`
+    pub fn draw_ground(&mut self, view: &View, mut terrain: Option<(&mut RasterSource, f32)>, clock: Clock) -> usize {
+        let tiles: Vec<TileId> = tiles::select(view, 0, GROUND_MAX_Z, TILE_PX)
+            .into_iter()
+            .map(|s| s.tile)
+            .collect();
+        let first = (self.data.len() / INSTANCE) as u32;
+
+        self.write_instances(view, &tiles, &mut [], terrain.as_mut().map(|(s, _)| &mut **s), clock);
+
+        let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
+
+        self.draws.push(Draw {
+            first,
+            count: (self.data.len() / INSTANCE) as u32 - first,
+            lifted: relief > 0.0,
+            uniforms: StackUniforms {
+                opacity: [0.0; 4],
+                saturation: [1.0; 4],
+                clip: [0.0; 8],
+                fog: [0.0, 0.0, 0.0, relief],
+                range: [0.0; 4],
+            },
+            pools: std::array::from_fn(|_| self.empty_tiles.clone()),
+            heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
+            tiles: tiles.iter().map(|t| t.bounds()).collect(),
+            group: None,
+        });
+
+        self.draws.len() - 1
+    }
+
+    /// The ground of the frame (its first draw) that `keep` accepts (by the Mercator bounds of its tiles): runs of
+    /// consecutive tiles, each one draw of `encode_ground`; none before the ground is drawn
+    pub fn ground_runs(&self, keep: impl Fn(DVec2, DVec2) -> bool) -> Vec<Range<u32>> {
+        let Some(ground) = self.draws.first() else {
+            return Vec::new();
+        };
+        let mut runs: Vec<Range<u32>> = Vec::new();
+
+        for (i, &(a, b)) in (0u32..).zip(&ground.tiles) {
+            if !keep(a, b) {
+                continue;
+            }
+            match runs.last_mut() {
+                Some(run) if run.end == i => run.end = i + 1,
+                _ => runs.push(i..i + 1),
+            }
+        }
+
+        runs
+    }
+
+    /// Draws again `runs` of the frame's ground (`ground_runs`) with the pipeline set: a ground layer's, which takes
+    /// the ground's group (1) and sets its own
+    pub fn encode_ground(&self, pass: &mut wgpu::RenderPass<'_>, view: &View, grid: &Grid, runs: &[Range<u32>]) {
+        let Some(ground) = self.draws.first() else {
+            return;
+        };
+        let Some(group) = &ground.group else {
+            return;
+        };
+        let stride = (INSTANCE * 4) as u64;
+
+        pass.set_bind_group(1, group, &[]);
+        pass.set_vertex_buffer(0, grid.vertices.slice(..));
+        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
+        for run in runs {
+            let (first, last) = (u64::from(ground.first + run.start), u64::from(ground.first + run.end));
+
+            pass.set_vertex_buffer(1, self.instances.slice(first * stride..last * stride));
+            pass.draw_indexed(indices(ground.lifted, view), 0, 0..run.end - run.start);
+        }
+    }
+
+    /// Whether the ground of this frame is lifted by the relief (the ground layers then test its depth)
+    pub fn ground_lifted(&self) -> bool {
+        self.draws.first().is_some_and(|ground| ground.lifted)
     }
 
     /// Records one draw for the whole stack (1 to `STACK` sources, prepared for this frame), in relief over `terrain`
@@ -195,6 +303,7 @@ impl RasterPass {
             count: (self.data.len() / INSTANCE) as u32 - first,
             lifted: relief > 0.0,
             uniforms,
+            tiles: sources[base].plan.tiles.iter().map(|t| t.bounds()).collect(),
             pools,
             heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
             group: None,
@@ -267,13 +376,6 @@ impl RasterPass {
         let Some(group) = &draw.group else {
             return;
         };
-        let indices = if draw.lifted {
-            0..Grid::FULL + Grid::SKIRT
-        } else if view.globe.factor > 0.0 {
-            0..Grid::FULL
-        } else {
-            Grid::CORNERS
-        };
         let stride = (INSTANCE * 4) as u64;
 
         pass.set_pipeline(if draw.lifted { &self.lifted } else { &self.flat });
@@ -286,7 +388,7 @@ impl RasterPass {
                 .slice(u64::from(draw.first) * stride..u64::from(draw.first + draw.count) * stride),
         );
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
-        pass.draw_indexed(indices, 0, 0..draw.count);
+        pass.draw_indexed(indices(draw.lifted, view), 0, 0..draw.count);
     }
 
     /// The instances of a draw added to `data`, one per tile of the base source: its rect on the plane and in
@@ -389,14 +491,7 @@ fn pipeline(
             module,
             entry_point: Some("vertex"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[
-                Some(Grid::LAYOUT),
-                Some(wgpu::VertexBufferLayout {
-                    array_stride: (INSTANCE * 4) as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &ATTRIBUTES,
-                }),
-            ],
+            buffers: &VERTEX_BUFFERS,
         },
         fragment: Some(wgpu::FragmentState {
             module,
@@ -432,20 +527,32 @@ fn pipeline(
     })
 }
 
-/// An empty relief: one texel, bound where there is none
-fn empty(device: &wgpu::Device) -> wgpu::TextureView {
+/// The indices of the grid a tile draws: in relief the full grid and its skirt, else the full grid on the globe and two
+/// triangles on the plane
+fn indices(lifted: bool, view: &View) -> Range<u32> {
+    if lifted {
+        0..Grid::FULL + Grid::SKIRT
+    } else if view.globe.factor > 0.0 {
+        0..Grid::FULL
+    } else {
+        Grid::CORNERS
+    }
+}
+
+/// An empty texture array of one texel, bound where there is nothing to read
+fn empty(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
-            label: Some("no relief"),
+            label: Some("empty"),
             size: wgpu::Extent3d {
                 width: 1,
                 height: 1,
-                depth_or_array_layers: 1,
+                depth_or_array_layers: crate::render::array_layers(1),
             },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R32Float,
+            format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })

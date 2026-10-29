@@ -57,6 +57,11 @@ impl Gpu {
             })
             .await
             .map_err(js)?;
+        // An error of the GPU (a page's shader that does not compile, a misuse) reported, never a panic
+        device.on_uncaptured_error(std::sync::Arc::new(|error| {
+            web_sys::console::error_1(&format!("isard: {error}").into());
+        }));
+
         let capabilities = surface.get_capabilities(&adapter);
         // Colors written as they are (no sRGB view), as the WebGL2 engine's canvas
         let format = capabilities

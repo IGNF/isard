@@ -5,9 +5,9 @@
  * style's layers in their order, each over its zoom range.
  */
 
+import type { Engine } from '../engine-type.ts';
 import type { LayerHost } from '../types.ts';
 import { FLOATS } from '../util/style-floats.ts';
-import type { Engine } from '../wasm/isard.js';
 import type { TileVectors } from '../workers/basemap/protocol.ts';
 import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';

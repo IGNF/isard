@@ -112,7 +112,7 @@ export type { FlowField, FlowOptions, FlowStyle, TimedField } from './layers/flo
 export { FlowLayer, flowFieldFromImage, flowFieldsFromImage } from './layers/flow.ts';
 export type { TextPart } from './layers/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './layers/glyphs.ts';
-export type { GroundOptions, GroundTexture } from './layers/ground.ts';
+export type { GroundOptions, GroundTexture, GroundUniform } from './layers/ground.ts';
 export { GroundLayer } from './layers/ground.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './layers/icons.ts';
 export { Layer } from './layers/layers.ts';

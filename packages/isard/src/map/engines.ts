@@ -11,9 +11,9 @@ import {
   preloadFullEngine,
   startTileLoader,
 } from '../engine-loader.ts';
+import type { Engine } from '../engine-type.ts';
 import type { Settings } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { Engine } from '../wasm/isard.js';
 import { applySettings } from './engine-settings.ts';
 
 /** What loading the engine with 3D Tiles and its workers needs */

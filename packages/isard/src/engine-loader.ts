@@ -6,9 +6,10 @@
 import { defaultWorkerCount } from './basemap/workerpool.ts';
 import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
+import type { Engine } from './engine-type.ts';
 import { QUALITY, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
-import type { Camera, Engine } from './wasm/isard.js';
+import type { Camera, Engine as WebGl2Engine } from './wasm/isard.js';
 
 /** The class of an engine build: its constructor and its static `customMatrix` (custom layers) */
 export type EngineClass = (new (
@@ -16,7 +17,7 @@ export type EngineClass = (new (
   redraw: () => void,
   antialias?: boolean,
 ) => Engine) &
-  Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
+  Pick<typeof WebGl2Engine, 'customMatrix' | 'geoidHeight'> & {
     /** The engine on wgpu (#146): made asynchronously, its device asked for (it has no constructor) */
     create?: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
   };

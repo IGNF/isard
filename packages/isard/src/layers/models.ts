@@ -1,8 +1,8 @@
 /** glTF models drawn at many positions as a layer: their instances, their glow, their highlight */
 
+import type { Engine } from '../engine-type.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor } from '../util/color.ts';
-import type { Engine } from '../wasm/isard.js';
 import { Layer } from './layers.ts';
 
 /** Where and how a model stands */

@@ -2,12 +2,13 @@
 
 import type { TileGrid } from './basemap/grid.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
+import type { Engine } from './engine-type.ts';
 import type { Feature, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
 import type { RasterLayer } from './layers/raster.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { AttributionOptions } from './ui/controls.ts';
-import type { Camera, Engine } from './wasm/isard.js';
+import type { Camera } from './wasm/isard.js';
 
 export type LonLat = [lon: number, lat: number];
 export type Point = [x: number, y: number];
