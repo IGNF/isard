@@ -5,39 +5,85 @@ use super::shaders::{DepthUniforms, LightUniforms, MeshUniforms, PickUniforms};
 use super::state::State;
 use super::{Tiles3dLayer, gpu};
 use crate::layer::Frame;
+use crate::render::drape::{self, Drape};
 use crate::render::gl;
 use crate::render::overlay::PICK_ID_MAX;
 use crate::render::points::{ColorBy, Draw, Look};
-use geo::view::camera::View;
+use crate::render::raster::RasterSource;
+use geo::view::camera::{self, View};
+use glam::{DVec2, DVec3};
 use glow::HasContext;
 
 /// The tile's frame to the program in use (`shaders::FACE`), in one call: its anchor's up and height over the
-/// ellipsoid, and a number of the tile's own (`tile`: its index in the tree, the same from frame to frame). A tile
-/// is drawn by a few calls (hundreds a frame over a city): each uniform set costs as much as a draw
-fn set_anchor(gl: &glow::Context, frame: Option<&glow::UniformLocation>, anchor: glam::DVec3, tile: usize) {
+/// ellipsoid, a number of the tile's own (`tile`: its index in the tree, the same from frame to frame), its drape
+/// (`table`: its table, once built; `drape_rows`). A tile is drawn by a few calls (hundreds a frame over a city): each
+/// uniform set costs as much as a draw
+fn set_anchor(
+    gl: &glow::Context,
+    frame: Option<&glow::UniformLocation>,
+    anchor: DVec3,
+    tile: usize,
+    table: Option<&Drape>,
+) {
     let g = geo::body::geodesy::from_ecef(anchor);
     let [_, _, up] = geo::body::geodesy::enu(g.x, g.y);
-    let values = [
+    let drape = table.and_then(|t| Some((t.table()?, t)));
+    let ((first, level), rows) = drape.map_or((((0, 0), 0.0), [0.0; 8]), |(((x, y), level), t)| {
+        (((x, y), f32::from(level) + 1.0), drape_rows(|m| t.cells(m), anchor))
+    });
+    let mut values = [0.0; 16];
+
+    values[..8].copy_from_slice(&[
         up.x as f32,
         up.y as f32,
         up.z as f32,
         g.z as f32,
         (tile % 4096) as f32,
-        0.0,
-        0.0,
-        0.0,
-    ];
+        level,
+        first.0 as f32,
+        first.1 as f32,
+    ]);
+    values[8..].copy_from_slice(&rows);
 
     // SAFETY: a uniform of the program in use
     unsafe { gl.uniform_4_f32_slice(frame, &values) };
 }
 
+/// The drape's rows of a tile's frame (`shaders::VERTEX`'s `v_drape`): the anchor's cells in the table (`cells` of a
+/// Mercator point) and their change by metre along the ECEF axes (central differences over a metre), x then y, the
+/// mesh's offsets added in f32 as small numbers. Linear over the tile: Mercator's curvature puts a point 500 m from
+/// the anchor some 2 cm off, 1 km away 9 cm
+fn drape_rows(cells: impl Fn(DVec2) -> DVec2, anchor: DVec3) -> [f32; 8] {
+    let at = |p: DVec3| {
+        let g = geo::body::geodesy::from_ecef(p);
+
+        cells(camera::mercator(g.x, g.y))
+    };
+    let d = |axis: DVec3| (at(anchor + axis) - at(anchor - axis)) / 2.0;
+    let (dx, dy, dz) = (d(DVec3::X), d(DVec3::Y), d(DVec3::Z));
+    let a = at(anchor);
+
+    [dx.x, dy.x, dz.x, a.x, dx.y, dy.y, dz.y, a.y].map(|v| v as f32)
+}
+
 /// The state the last tile set in `draw_meshes`: whether it read its features' colors, its last primitive's texture
-/// (`Unset` before the first)
+/// (`Unset` before the first), the active texture unit (0, `glow::TEXTURE0` + it)
 #[derive(Default)]
 struct Last {
     by_feature: Option<bool>,
     texture: Bound,
+    unit: u32,
+}
+
+impl Last {
+    /// Makes texture unit `unit` the active one, if it is not already
+    fn activate(&mut self, gl: &glow::Context, unit: u32) {
+        if self.unit != unit {
+            // SAFETY: a state change on the live context
+            unsafe { gl.active_texture(glow::TEXTURE0 + unit) };
+            self.unit = unit;
+        }
+    }
 }
 
 /// A texture bound by the last primitive drawn: none yet, or this one (a primitive's may be none)
@@ -52,7 +98,14 @@ impl Tiles3dLayer {
     /// Draws the selected tiles, then the stand-in parents where no finer tile was drawn. The stencil holds the finest
     /// level drawn at each pixel: 255 for the selected tiles, depth + 1 for a parent, which passes only over coarser
     /// values (its own fragments included, so its surface still sorts by depth)
-    pub(super) fn draw_meshes(&self, gl: &glow::Context, view: &View, tiles: &[usize], backfill: &[usize]) {
+    pub(super) fn draw_meshes(
+        &self,
+        gl: &glow::Context,
+        view: &View,
+        tiles: &[usize],
+        backfill: &[usize],
+        drape: Option<(&RasterSource, super::DrapeStyle)>,
+    ) {
         let MeshUniforms {
             matrix,
             texture,
@@ -62,6 +115,7 @@ impl Tiles3dLayer {
             feature_colors,
             by_feature,
             facades,
+            drape_all,
             frame,
         } = &self.uniforms;
         let _depth = gl::DepthState::solid(gl);
@@ -73,6 +127,10 @@ impl Tiles3dLayer {
             gl.uniform_1_i32(feature_colors.as_ref(), 1);
             gl.uniform_1_f32(opacity.as_ref(), self.opacity);
             gl.uniform_1_i32(facades.as_ref(), i32::from(self.facades));
+            if let Some((source, style)) = drape {
+                gl.uniform_1_i32(drape_all.as_ref(), i32::from(style.all_faces));
+                drape::bind_colors(gl, &self.color_uniforms, source, style.opacity * self.opacity);
+            }
 
             let [r, g, b] = self.color.unwrap_or([1.0; 3]);
 
@@ -103,7 +161,14 @@ impl Tiles3dLayer {
                 let m = view.view_proj * view.ecef_matrix(mesh.anchor);
 
                 gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-                set_anchor(gl, frame.as_ref(), mesh.anchor, i);
+
+                let table = drape.and_then(|_| self.tables.get(i)?.as_ref());
+
+                if let Some(table) = table {
+                    last.activate(gl, gl::unit::COLOR_PAGE);
+                    table.bind_color_table(gl);
+                }
+                set_anchor(gl, frame.as_ref(), mesh.anchor, i, table);
 
                 // The tile's features' colors, once it has them (until then, the layer's color)
                 let colors = mesh
@@ -115,15 +180,15 @@ impl Tiles3dLayer {
                     last.by_feature = Some(colors.is_some());
                 }
                 if colors.is_some() {
-                    gl.active_texture(glow::TEXTURE1);
+                    last.activate(gl, 1);
                     gl.bind_texture(glow::TEXTURE_2D, colors);
-                    gl.active_texture(glow::TEXTURE0);
                 }
 
                 // A primitive's texture and flag sent only when they change (none at all over untextured meshes)
                 for p in &mesh.primitives {
                     if last.texture != Bound::Texture(p.texture) {
                         gl.uniform_1_f32(textured.as_ref(), if p.texture.is_some() { 1.0 } else { 0.0 });
+                        last.activate(gl, 0);
                         gl.bind_texture(glow::TEXTURE_2D, p.texture);
                         last.texture = Bound::Texture(p.texture);
                     }
@@ -131,6 +196,7 @@ impl Tiles3dLayer {
                     gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
                 }
             }
+            last.activate(gl, 0);
             gl.bind_vertex_array(None);
             gl.disable(glow::STENCIL_TEST);
         }
@@ -200,7 +266,7 @@ impl Tiles3dLayer {
                 let m = frame.view.view_proj * frame.view.ecef_matrix(mesh.anchor);
 
                 gl.uniform_matrix_4_f32_slice(matrix.as_ref(), false, &gl::mat4(&m));
-                set_anchor(gl, frame_u.as_ref(), mesh.anchor, i);
+                set_anchor(gl, frame_u.as_ref(), mesh.anchor, i, None);
                 for p in mesh.primitives.iter().filter(|p| p.texture.is_none()) {
                     gl.bind_vertex_array(Some(p.vao));
                     gl.draw_elements(glow::TRIANGLES, p.count, glow::UNSIGNED_INT, 0);
@@ -312,5 +378,39 @@ impl Tiles3dLayer {
             }
             gl.bind_vertex_array(None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drape_rows_follow_mercator_within_centimetres_over_a_tile() {
+        // A table at level 20 over Paris; points 500 m from the anchor (30 m up: a roof) and 1 km
+        let n = f64::from(1u32 << 20);
+        let anchor_m = camera::mercator(2.3522, 48.8566);
+        let first = (anchor_m * n).floor() - DVec2::splat(8.0);
+        let cells = |m: DVec2| m * n - first;
+        let anchor = geo::body::geodesy::to_ecef(2.3522, 48.8566, 35.0);
+        let rows = drape_rows(cells, anchor);
+        let [east, north, up] = geo::body::geodesy::enu(2.3522, 48.8566);
+        // Metres of a cell there
+        let metres = 40_075_016.686 * 48.8566_f64.to_radians().cos() / n;
+        let off = |offset: DVec3| {
+            let p = offset.as_vec3();
+            let linear = DVec2::new(
+                f64::from(rows[0] * p.x + rows[1] * p.y + rows[2] * p.z + rows[3]),
+                f64::from(rows[4] * p.x + rows[5] * p.y + rows[6] * p.z + rows[7]),
+            );
+            let g = geo::body::geodesy::from_ecef(anchor + offset);
+
+            (linear - cells(camera::mercator(g.x, g.y))).length() * metres
+        };
+
+        assert!(off(north * 500.0 + up * 30.0) < 0.03);
+        assert!(off(east * 500.0) < 0.03);
+        assert!(off(north * 1000.0) < 0.1);
+        assert!(off(DVec3::ZERO) < 1e-3);
     }
 }

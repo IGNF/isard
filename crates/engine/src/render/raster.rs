@@ -115,6 +115,8 @@ pub struct RasterOptions {
     pub opacity: f32,
     /// 0 (grey) to 1 (as served)
     pub saturation: f32,
+    /// Composited on the ground; false: its tiles load as the ground's would, for the 3D layers it is draped on only
+    pub ground: bool,
     /// Raw altitudes (`image/x-bil;bits=32`) rather than images: the relief
     pub elevation: bool,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes

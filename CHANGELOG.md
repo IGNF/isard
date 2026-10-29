@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Rasters draped on the 3D Tiles: `drape: { raster, faces, opacity }` in `addTiles3d` (or `setDrape`) lays a raster
+  layer on the meshes' roofs, or all their faces, as Cesium's imagery on 3D Tiles (an ortho on the untextured
+  buildings, a solar potential on the roofs); `ground: false` on a raster keeps it off the ground, its tiles loaded for
+  the 3D layers it is draped on. The An ortho on the roofs example (TypeScript, React, Python, React Native).
+
 ## [1.15.0] - 2026-10-29
 
 With `isard-react-native` 0.4.0 and `isard-map` 0.4.0 (Python).

@@ -900,9 +900,9 @@ export class GeoMap {
   /** Raster tiles ({z}, {x}, {y} URL; Web Mercator, or reprojected from another `grid`: longitudes and latitudes,
    * Lambert-93, UTM…), over the layers already added */
   addRaster(options: RasterOptions): RasterLayer {
-    const { url, opacity = 1, saturation = 1, size, before } = options;
+    const { url, opacity = 1, saturation = 1, size, before, ground = true } = options;
     const { loader, minZoom, maxZoom } = rasterSource(options, this.workers.remoteReprojection);
-    const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader });
+    const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader, ground });
 
     this.place(layer, before);
     if (options.attribution) this.credits.set(layer, options.attribution);
@@ -1101,7 +1101,16 @@ export class GeoMap {
 
   /** Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap */
   addTiles3d(options: Tiles3dOptions): Tiles3dLayer {
-    const { url, maxScreenSpaceError = 16, opacity = 1, pointSize, color, geoid = false, facades = false } = options;
+    const {
+      url,
+      maxScreenSpaceError = 16,
+      opacity = 1,
+      pointSize,
+      color,
+      geoid = false,
+      facades = false,
+      drape,
+    } = options;
 
     return this.place(
       new Tiles3dLayer(
@@ -1115,6 +1124,7 @@ export class GeoMap {
           ...(color !== undefined ? { color } : {}),
         },
         facades,
+        drape,
       ),
       options.before,
     );

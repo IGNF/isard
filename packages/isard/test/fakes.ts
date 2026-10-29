@@ -106,6 +106,7 @@ export class CoreFakeEngine extends FakeEngine {
   static readonly TILES3D = [
     'addTiles3d',
     'setTiles3dStyle',
+    'setTiles3dDrape',
     'tiles3dStats',
     'addModels',
     'setModelInstances',

@@ -3,17 +3,22 @@
 use crate::render::gl;
 
 /// The meshes: positions around the tile's anchor, in f32, the matrix worked out in f64; each vertex's feature, the
-/// same over a face (`flat`: never a blend of two features' numbers)
+/// same over a face (`flat`: never a blend of two features' numbers); its place in the drape's table (`v_drape`)
 pub(super) const VERTEX: &str = r"uniform mat4 u_matrix;
+// The tile's frame (`FACE`; `draw::set_anchor`): its rows 2 and 3 the drape's, the anchor's cells in the table (w) and
+// their change by metre along the ECEF axes (xyz)
+uniform vec4 u_frame[4];
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec2 a_uv;
 layout(location = 7) in float a_feature;
 out vec2 v_uv;
 out vec3 v_position;
+out vec2 v_drape;
 flat out float v_feature;
 void main() {
   v_uv = a_uv;
   v_position = a_position;
+  v_drape = vec2(dot(u_frame[2].xyz, a_position) + u_frame[2].w, dot(u_frame[3].xyz, a_position) + u_frame[3].w);
   v_feature = a_feature;
   gl_Position = u_matrix * vec4(a_position, 1.0);
 }";
@@ -45,8 +50,9 @@ void main() {
 /// their bays counted along the wall in the tile anchor's frame, their floors up from the ellipsoid
 pub(super) const FACE: &str = r"
 // The tile anchor's frame, set in one call a tile: its up (ECEF axes, unit) and its height over the ellipsoid (metres);
-// a number of the tile's own (the windows' hash)
-uniform vec4 u_frame[2];
+// a number of the tile's own (the windows' hash), its drape's table (its level + 1, 0 without; its first cell); the
+// drape's rows (`VERTEX`)
+uniform vec4 u_frame[4];
 in vec3 v_position;
 
 // The anchor's east, north and up (ECEF axes): east and north follow from up, east level (`geodesy::enu`)
@@ -112,7 +118,10 @@ uniform highp sampler2D u_feature_colors;
 uniform bool u_by_feature;
 // The walls' windows drawn (`Tiles3dLayer::facades`)
 uniform bool u_facades;
+// The drape on all the faces, not only those looking up (`Tiles3dLayer::drape`)
+uniform bool u_drape_all;
 in vec2 v_uv;
+in vec2 v_drape;
 flat in float v_feature;
 out vec4 color;
 void main() {
@@ -141,6 +150,11 @@ void main() {
       vec3 glass = mix(vec3(0.2, 0.25, 0.32), vec3(0.45, 0.52, 0.62), hash(vec3(id.yx + 3.0, wall)));
       c.rgb = mix(c.rgb, glass * (0.55 + 0.45 * shade), 0.8 * mix(0.25, window, near));
     }
+  }
+  // The raster layer draped on the tile, over its faces looking up (the roofs) or all of them: its light in its pixels
+  if (u_frame[1].y > 0.5 && (u_drape_all || !is_wall(face_normal()))) {
+    vec4 d = drape_color(v_drape, uvec3(u_frame[1].zw, u_frame[1].y - 1.0));
+    c.rgb = mix(c.rgb, d.rgb, d.a);
   }
   color = vec4(c.rgb, c.a * u_opacity);
 }";
@@ -191,6 +205,7 @@ gl::uniform_struct! {
         feature_colors: "u_feature_colors",
         by_feature: "u_by_feature",
         facades: "u_facades",
+        drape_all: "u_drape_all",
         frame: "u_frame",
     }
 }

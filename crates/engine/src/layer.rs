@@ -95,6 +95,12 @@ pub struct Frame<'a> {
     /// The solid scene's depth seen from the camera this frame (the relief, buildings, trees and models; device pixels,
     /// a depth texture), for a layer that asked for it (`Layer::wants_scene_depth`)
     pub scene_depth: Option<glow::Texture>,
+    /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
+    #[cfg_attr(
+        not(feature = "tiles3d"),
+        expect(dead_code, reason = "read by the 3D Tiles layers only")
+    )]
+    pub drape: Option<&'a RasterSource>,
 }
 
 /// A layer drawn over the ground. The frame starts with blending on, back faces culled, no depth test: a layer that
@@ -107,6 +113,11 @@ pub trait Layer: Any {
     /// Loads what the view needs and draws it; true while content is still loading (a new frame will be asked
     /// through `redraw`)
     fn draw(&mut self, frame: &Frame) -> bool;
+
+    /// The raster layer draped on its faces (its id), given to its `draw` as `Frame::drape`
+    fn drape(&self) -> Option<u32> {
+        None
+    }
 
     /// Whether `pick` finds features of this layer
     fn pickable(&self) -> bool {

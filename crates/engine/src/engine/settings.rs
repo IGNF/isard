@@ -135,6 +135,7 @@ impl Engine {
                         max_z,
                         opacity: 1.0,
                         saturation: 1.0,
+                        ground: true,
                         elevation: true,
                         body,
                         geoid,

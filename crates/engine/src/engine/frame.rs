@@ -91,7 +91,7 @@ impl Engine {
             .iter()
             .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_on_ground()));
 
-        if (self.terrain.is_some() || on_ground) && !matches!(layers.first(), Some((_, Slot::Raster(_)))) {
+        if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
             loading |= self.draw_rasters(&mut [], ctx);
         }
 
@@ -110,8 +110,8 @@ impl Engine {
                 } else {
                     let scene = self.scene_depth_for(&mut layers, i, ctx.view);
 
-                    if let Slot::Layer(layer) = &mut layers[i].1 {
-                        loading |= self.draw_layer(layer.as_mut(), id, ctx.view, scene);
+                    if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
+                        loading |= self.draw_layer(layer, id, ctx.view, scene, drape);
                     }
                 }
                 i += 1;
@@ -136,8 +136,8 @@ impl Engine {
                 let id = layers[k].0;
                 let scene = self.scene_depth_for(&mut layers, k, ctx.view);
 
-                if let Slot::Layer(layer) = &mut layers[k].1 {
-                    loading |= self.draw_layer(layer.as_mut(), id, ctx.view, scene);
+                if let Some((layer, drape)) = layer_and_drape(&mut layers, k) {
+                    loading |= self.draw_layer(layer, id, ctx.view, scene, drape);
                 }
             }
         }
@@ -167,6 +167,16 @@ impl Engine {
 
         for source in &mut stack {
             loading |= source.prepare(&self.gl, ctx);
+        }
+        // The rasters off the ground load their tiles as the ground's (for the 3D layers they are draped on), drawn
+        // by no pass; a stack of them alone draws nothing (the ground under it is drawn before, if it needs one)
+        let (mut stack, off): (Vec<_>, Vec<_>) = stack.into_iter().partition(|source| source.options.ground);
+
+        for source in &off {
+            source.finish(&self.redraw);
+        }
+        if stack.is_empty() {
+            return loading;
         }
 
         let terrain = self
@@ -201,7 +211,14 @@ impl Engine {
 
     /// Draws a layer over the ground, in its columns of the canvas only if it is a layer of the swipe; whether it is
     /// still loading
-    fn draw_layer(&self, layer: &mut dyn Layer, id: u32, view: &View, scene_depth: Option<glow::Texture>) -> bool {
+    fn draw_layer(
+        &self,
+        layer: &mut dyn Layer,
+        id: u32,
+        view: &View,
+        scene_depth: Option<glow::Texture>,
+        drape: Option<&RasterSource>,
+    ) -> bool {
         let ground_depth = layer
             .wants_ground_depth(self.camera.zoom)
             .then(|| self.ground_depth(view))
@@ -211,6 +228,7 @@ impl Engine {
             layer.draw(&Frame {
                 ground_depth,
                 scene_depth,
+                drape,
                 ..self.frame_state(view)
             })
         })
@@ -343,6 +361,7 @@ impl Engine {
             icons: self.icons.as_ref().map(|i| (i.texture, i.size)),
             ground_depth: None,
             scene_depth: None,
+            drape: None,
         }
     }
 
@@ -386,4 +405,34 @@ impl Engine {
 
         Some(texture)
     }
+}
+
+/// Whether the first slots, consecutive raster layers drawn in one pass (`draw_rasters`), put anything on the ground:
+/// else the ground is drawn alone under them
+fn first_rasters_on_ground(layers: &[(u32, Slot)]) -> bool {
+    layers
+        .iter()
+        .take(STACK)
+        .map_while(|(_, slot)| match slot {
+            Slot::Raster(source) => Some(source.options.ground),
+            Slot::Layer(_) => None,
+        })
+        .any(|ground| ground)
+}
+
+/// Layer `k` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when that one is
+/// on the map
+fn layer_and_drape(layers: &mut [(u32, Slot)], k: usize) -> Option<(&mut dyn Layer, Option<&RasterSource>)> {
+    let (before, rest) = layers.split_at_mut(k);
+    let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
+        return None;
+    };
+    let drape = layer.drape().and_then(|raster| {
+        before.iter().chain(after.iter()).find_map(|(id, slot)| match slot {
+            Slot::Raster(source) if *id == raster => Some(source.as_ref()),
+            _ => None,
+        })
+    });
+
+    Some((layer.as_mut(), drape))
 }

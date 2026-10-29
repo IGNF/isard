@@ -378,7 +378,7 @@ impl Engine {
 
     /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
     /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there)
+    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only
     ///
     /// # Errors
     ///
@@ -400,6 +400,7 @@ impl Engine {
             unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
         )]
         loader: Option<js_sys::Function>,
+        ground: Option<bool>,
     ) -> Result<u32, JsValue> {
         let layer = RasterSource::new(
             &self.gl,
@@ -409,6 +410,7 @@ impl Engine {
                 max_z,
                 opacity,
                 saturation,
+                ground: ground.unwrap_or(true),
                 elevation: false,
                 body: self.body(),
                 geoid: false,

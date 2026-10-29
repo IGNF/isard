@@ -27,8 +27,8 @@ export class RasterLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    const { url, minZoom, maxZoom, opacity, saturation, size, loader } = this.options;
+    const { url, minZoom, maxZoom, opacity, saturation, size, loader, ground } = this.options;
 
-    return engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader);
+    return engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader, ground);
   }
 }

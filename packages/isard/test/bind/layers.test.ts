@@ -43,6 +43,11 @@ describe('layerChange', () => {
       own: {},
     });
     expect(layerChange(tiles, { ...tiles, geoid: true })).toEqual({ rebuild: true });
+
+    // A drape by its own setter (`setDrape`), the layer kept
+    const drape = { raster: {} as never };
+
+    expect(layerChange(tiles, { ...tiles, drape })).toEqual({ rebuild: false, style: {}, own: { drape } });
   });
 
   test('the instances of models and the uniforms of a ground shader: their own setters', () => {

@@ -24,11 +24,13 @@ mod shaders;
 pub(crate) mod state;
 
 use crate::layer::{Frame, Layer, Loading as Profile};
+use crate::render::drape::{self, ColorUniforms, Drape};
 use crate::render::gl;
 use crate::render::points::PointProgram;
+use crate::render::raster::RasterSource;
 use fetch::{close, get_array, js_get};
 use geo::body::geodesy;
-use geo::view::camera::View;
+use geo::view::camera::{self, View};
 use geo::view::tiles::frustum_planes;
 use glow::HasContext;
 use gpu::{GpuMesh, delete_mesh};
@@ -128,6 +130,17 @@ pub struct Tiles3dStats {
     pub tiles: usize,
 }
 
+/// A raster layer draped on a 3D Tiles layer's meshes
+#[derive(Clone, Copy)]
+pub struct DrapeStyle {
+    /// The raster layer's id
+    pub raster: u32,
+    /// On all the faces, not only those looking up (the roofs)
+    pub all_faces: bool,
+    /// 0 to 1, times the raster layer's
+    pub opacity: f32,
+}
+
 /// A 3D Tiles layer: the tile tree (grown by external tilesets), the state of each tile's content, its requests and
 /// uploads, and the programs that draw and pick the meshes
 pub struct Tiles3dLayer {
@@ -144,6 +157,8 @@ pub struct Tiles3dLayer {
     loader: Option<JsValue>,
     program: glow::Program,
     uniforms: MeshUniforms,
+    /// The drape's in the meshes' program (`drape::COLOR`)
+    color_uniforms: ColorUniforms,
     /// The picking pass and its uniforms
     pick_program: glow::Program,
     pick_uniforms: PickUniforms,
@@ -155,6 +170,10 @@ pub struct Tiles3dLayer {
     depth_uniforms: DepthUniforms,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
+    /// A raster layer draped on its meshes (`setTiles3dDrape`)
+    pub drape: Option<DrapeStyle>,
+    /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
+    tables: Vec<Option<Drape>>,
     /// The tiles of the last picking pass: the first handle of each and its tile
     picked: RefCell<Vec<(u32, usize)>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
@@ -198,7 +217,7 @@ impl Tiles3dLayer {
         redraw: &Rc<dyn Fn()>,
     ) -> Result<Self, String> {
         let made = [
-            (&[VERTEX][..], &[FACE, FRAGMENT][..]),
+            (&[VERTEX][..], &[FACE, drape::COLOR, FRAGMENT][..]),
             (&[PICK_VERTEX], &[PICK_FRAGMENT]),
             (&[VERTEX], &[FACE, LIGHTS_FRAGMENT]),
             (&[VERTEX], &[DEPTH_FRAGMENT]),
@@ -215,6 +234,7 @@ impl Tiles3dLayer {
             return Err(error);
         };
         let uniforms = MeshUniforms::locate(gl, program);
+        let color_uniforms = ColorUniforms::new(gl, program);
         let pick_uniforms = PickUniforms::locate(gl, pick_program);
         let light_uniforms = LightUniforms::locate(gl, lights_program);
         let depth_uniforms = DepthUniforms::locate(gl, depth_program);
@@ -229,6 +249,7 @@ impl Tiles3dLayer {
             loader,
             program,
             uniforms,
+            color_uniforms,
             pick_program,
             pick_uniforms,
             lights_program,
@@ -236,6 +257,8 @@ impl Tiles3dLayer {
             depth_program,
             depth_uniforms,
             facades: false,
+            drape: None,
+            tables: Vec::new(),
             picked: RefCell::default(),
             max_error,
             opacity: 1.0,
@@ -267,6 +290,7 @@ impl Tiles3dLayer {
         view: &View,
         (frame, pixel_ratio): (u64, f64),
         loading: Profile,
+        drape: Option<&RasterSource>,
     ) -> bool {
         self.receive(gl, raw, frame, loading.upload_budget_ms);
 
@@ -288,7 +312,10 @@ impl Tiles3dLayer {
 
         let colors_left = self.color_features(gl, &selection.draw) || self.color_features(gl, &selection.backfill);
 
-        self.draw_meshes(gl, view, &selection.draw, &selection.backfill);
+        let drape = drape.zip(self.drape);
+
+        self.update_drapes(gl, drape.map(|(source, _)| source), &selection);
+        self.draw_meshes(gl, view, &selection.draw, &selection.backfill, drape);
         self.draw_points(gl, view, pixel_ratio, &selection.draw, &selection.backfill);
 
         let (in_flight, prefetching) = self.update_stats(&selection);
@@ -299,6 +326,44 @@ impl Tiles3dLayer {
         }
 
         in_flight > prefetching || !self.queue.is_empty()
+    }
+
+    /// The drape's page table of each tile drawn (and of its stand-ins) over its bounding sphere's square, updated as
+    /// the raster's tiles come (`Drape::update`); the tables of the tiles no longer drawn deleted, all of them without a
+    /// drape. A table a tile: one over the layer's view would take a coarser level past its 512 cells, the finest
+    /// tiles of an ortho left out
+    fn update_drapes(&mut self, gl: &glow::Context, source: Option<&RasterSource>, selection: &tileset::Selection) {
+        let drawn: HashSet<usize> = source
+            .map(|_| selection.draw.iter().chain(&selection.backfill).copied().collect())
+            .unwrap_or_default();
+
+        for (tile, slot) in self.tables.iter_mut().enumerate() {
+            if !drawn.contains(&tile)
+                && let Some(table) = slot.take()
+            {
+                table.delete(gl);
+            }
+        }
+
+        let Some(source) = source else {
+            return;
+        };
+
+        for &tile in &drawn {
+            let node = &self.tree.nodes[tile];
+            let center = camera::mercator(node.geodetic.x, node.geodetic.y);
+            // The sphere's radius in Mercator units at its latitude
+            let r = node.radius
+                / (std::f64::consts::TAU * geodesy::Body::EARTH.radius * node.geodetic.y.to_radians().cos().max(1e-6))
+                + drape::DRAPE_MARGIN;
+
+            if self.tables.len() <= tile {
+                self.tables.resize_with(tile + 1, || None);
+            }
+            self.tables[tile]
+                .get_or_insert_with(Drape::new)
+                .update(gl, center - r, center + r, source);
+        }
     }
 
     /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
@@ -443,7 +508,12 @@ impl Layer for Tiles3dLayer {
             frame.view,
             (frame.number, frame.pixel_ratio),
             frame.loading,
+            frame.drape,
         )
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
     }
 
     fn pickable(&self) -> bool {
@@ -479,6 +549,9 @@ impl Layer for Tiles3dLayer {
     }
 
     fn delete(&mut self, gl: &glow::Context) {
+        for table in self.tables.drain(..).flatten() {
+            table.delete(gl);
+        }
         for state in self.states.drain() {
             match state {
                 State::Loading(loading) => self.abort(&loading),
