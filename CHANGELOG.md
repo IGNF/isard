@@ -5,14 +5,46 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-10-29
+
+With `isard-react-native` 0.4.0 and `isard-map` 0.4.0 (Python).
+
 ### Added
 
 - The Python reference (docs › Python › Reference), made from the package's docstrings and checked; how to read the
   TypeScript reference from Python; the layers' pages show their code in Python beside TypeScript.
 
+### Changed
+
+- The engine's `setVectorTile` and `setVectorTileMesh` take the features' sublayers (one each) in place of their count:
+  the translucent lines and buildings of a vector tile are drawn so by sublayer.
+
+### Performance
+
+- A flow layer uploads the rows of its moving particles only (the whole table, up to 4 MB, each step before).
+- The draped layers' tables are rebuilt only for relief arriving over them, written over in place (every elevation tile
+  anywhere rebuilt every draped layer's table, frame after frame while the relief loaded).
+- One translucent feature of a vector tile no longer sends every line sublayer to the stencil and every building
+  sublayer to a depth prepass: by sublayer.
+- One depth of the scene from the camera a frame, shared by the labels, the shadows, the panorama and the viewshed.
+- The models' frames from their instances' sines and cosines (no trigonometry a vertex); glTF accessors read faster.
+
 ### Fixed
 
 - Python: the keys of a ground's `textures` and of a TopoJSON's `objects` are no longer turned into camelCase.
+- A raster stack draws its finest source's tiles: an ortho to z20 over a plan to z19 was drawn at z18, and a region's
+  layer at the bottom of a stack hid the world's layers above it zoomed out.
+- Ground layers draw with no raster layer nor relief under them (a heat map over vector tiles), and across the
+  antimeridian (they vanished once the center crossed it).
+- No more endless frames on a slope at a high pitch; the relief's skirts deep enough for steep slopes (cracks).
+- Flow particles born across the antimeridian, never off screen; a flow stepped by a time that is not a number no longer
+  freezes.
+- Circles and model instances placed exact on layers as large as the world (some 0.6 m off before).
+- A vector tile layer's circle program deleted with it (one leaked per style change).
+- The decoders bounded by their data, a malformed file an error rather than gigabytes allocated: NetCDF's records (a
+  streaming file read), GRIB2's packings (a constant field, the groups' lengths, the secondary missing values), 3D
+  Tiles' property and batch tables, LAZ chunks, COPC pages. NetCDF longitudes going west no longer mirrored; glTF
+  triangle strips and fans drawn (they were dropped).
 
 ## [1.14.0] - 2026-10-28
 
