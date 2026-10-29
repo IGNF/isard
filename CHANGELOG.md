@@ -5,24 +5,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
-### Performance
+## [1.16.0] - 2026-10-29
 
-- A network's halo is drawn at half the resolution, then laid over the frame (without relief nor swipe; its blur hides
-  the coarser grid): a quarter of the pixels to blend. geo-reach's camera moves (issue #138): the worst frame from 83 ms
-  to 50, one frame over 50 ms instead of 11 to 13.
-
-### Added
-
-- `antialias` (`GeoMapOptions`, default true): `false` draws the canvas without multisampling, as MapLibre does. On an
-  integrated GPU, a network's wide halo over a region costs up to four times less (geo-reach, issue #138: 21 fps to 53
-  while the camera moves).
-- The benchmark's camera moves against MapLibre (`/bench/?scenario=moves`, `bun run perf moves`).
-
-### Performance
-
-- A network's halo works out its values at the vertices, interpolated, rather than at each of its pixels (the lines
-  keep theirs, where two fronts meet): geo-reach at zoom 12 over Paris, without multisampling, from 33 ms a frame to
-  17.
+With `isard-react-native` 0.5.0 and `isard-map` 0.5.0 (Python).
 
 ### Added
 
@@ -30,6 +15,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layer on the meshes' roofs, or all their faces, as Cesium's imagery on 3D Tiles (an ortho on the untextured
   buildings, a solar potential on the roofs); `ground: false` on a raster keeps it off the ground, its tiles loaded for
   the 3D layers it is draped on. The An ortho on the roofs example (TypeScript, React, Python, React Native).
+- `antialias` (`GeoMapOptions`, default true): `false` draws the canvas without multisampling, as MapLibre does. On an
+  integrated GPU, a network's wide halo over a region costs up to four times less.
+- The benchmark's camera moves against MapLibre (`/bench/?scenario=moves`, `bun run perf moves`).
+
+### Performance
+
+- Camera moves over a large network (issue #138, geo-reach: the network of Île-de-France and its halo, an Intel UHD):
+  from 21 fps (95th percentile 133 ms, frames up to 433 ms) to 56 – 57 fps (worst frame 50 ms) with `antialias: false`.
+  A network's halo works out its values at its vertices, interpolated, rather than at each of its pixels (the lines
+  keep theirs, where two fronts meet), and is drawn at half the resolution then laid over the frame (without relief
+  nor swipe; its blur hides the coarser grid): a quarter of its pixels to blend.
 
 ## [1.15.0] - 2026-10-29
 
