@@ -52,6 +52,7 @@ Native for Web).
 | [3D Tiles](tiles3d/main.ts) | the Lille photomesh |
 | [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
+| [An ortho on the roofs](ortho-roofs/main.ts) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 
 ## Models in the scene

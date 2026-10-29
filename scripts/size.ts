@@ -89,7 +89,8 @@ const BUDGETS = {
   //      sublayer, one camera depth a frame                                                       +0.7
   // 490  3D Tiles' and point clouds' decoders bounded by their data (property tables, strips and fans, COPC pages)  +1.9
   // 492  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
-  'isard_bg.wasm': 492.5,
+  // 495  rasters draped on the 3D Tiles' roofs (a page table a tile, the drape in the tile's frame)    +2.5
+  'isard_bg.wasm': 495,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

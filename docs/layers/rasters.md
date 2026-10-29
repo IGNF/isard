@@ -18,6 +18,9 @@ recently used first); consecutive raster layers are composited in one pass. A lo
 loaded ancestor, coarse tiles load first, transient errors are retried past the HTTP cache, missing tiles (404) are
 covered by their ancestor.
 
+`ground: false` keeps a raster off the ground: its tiles still load as the ground's would, for the 3D layers it is
+draped on ([3D Tiles](./tiles3d#rasters-draped-on-them)), a solar potential on the roofs only.
+
 ## PMTiles
 
 ::: code-group

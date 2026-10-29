@@ -118,6 +118,38 @@ those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property 
 the IGN relief by the RAF20 geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's
 Bâtiments 3D, takes `geoid: true`: each tile raised by the geoid onto the relief (44 m under it in Paris without).
 
+## Rasters draped on them
+
+`drape` (in `addTiles3d`, or `setDrape`) lays a raster layer on the meshes, as Cesium's imagery on 3D Tiles: each point
+of a face takes the raster's color where it stands, its longitude and latitude whatever its height. By default on the
+faces looking up, the roofs (`faces: 'all'`: the walls too, the raster stretched down them); `opacity` times the
+raster layer's. An ortho on the untextured buildings, a solar potential or a heat map on the roofs only, with
+`ground: false` on the raster (its tiles load as the ground's would, drawn on the 3D layers alone):
+
+::: code-group
+
+```ts [TypeScript]
+const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' }));
+const buildings = map.addTiles3d(batiments3d({ drape: { raster: ortho } }));
+buildings.setDrape(undefined); // none again
+```
+
+```python [Python]
+isard = m.module("isard")
+ortho = m.add_raster(isard.geoplateforme_wmts("ORTHOIMAGERY.ORTHOPHOTOS", format="image/jpeg"))
+buildings = m.js.add_tiles3d(isard.batiments3d(drape={"raster": ortho}))
+buildings.set_drape(None)  # none again
+```
+
+:::
+
+The raster's tiles are those the ground would draw (one download for the ground and the roofs). Each tile of the 3D
+layer reads them through a small page table of its own, at the raster's finest level, the place of each of its points
+in it worked out in double precision from the tile's anchor: an ortho's pixel lands where it belongs, under 10
+centimetres off a kilometre from the anchor. An ortho that is not a true ortho (the IGN's BD ORTHO among them)
+shows the tall buildings' roofs leaning away from the centre of its photos: their edges catch some of the walls and
+the street.
+
 ## The engine with 3D Tiles
 
 The 3D Tiles code is a third of the engine: maps load the engine without it, and the first 3D Tiles layer (or

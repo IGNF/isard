@@ -4,6 +4,7 @@ import type { TileGrid } from './basemap/grid.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
+import type { RasterLayer } from './layers/raster.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type { Camera, Engine } from './wasm/isard.js';
@@ -342,6 +343,9 @@ export interface RasterOptions extends Placement {
   loader?: (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
   /** Credits of the tiles, HTML: shown by the attribution control while the layer is on the map */
   attribution?: string;
+  /** Drawn on the ground (default true); false: only on the 3D layers it is draped on (`Tiles3dOptions.drape`), its
+   * tiles still loaded as the ground's would be: a solar potential on the roofs only */
+  ground?: boolean;
 }
 
 export interface NetworkStyle {
@@ -407,6 +411,19 @@ export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   geoid?: boolean;
   /** The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false) */
   facades?: boolean;
+  /** A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs */
+  drape?: Tiles3dDrape | undefined;
+}
+
+/** A raster layer draped on a 3D Tiles layer's meshes, as Cesium's imagery on 3D Tiles: each point of a face takes the
+ * raster's color where it stands (its longitude and latitude, whatever its height) */
+export interface Tiles3dDrape {
+  /** The raster layer, on the same map (with `ground: false`, on the 3D layers only) */
+  raster: RasterLayer;
+  /** 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them */
+  faces?: 'up' | 'all';
+  /** 0 to 1 (default 1), times the raster layer's opacity */
+  opacity?: number;
 }
 
 export interface MapPointerEvent {

@@ -54,7 +54,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   symbols: new Set(['data', 'filter']),
   extrusions: new Set(['data', 'filter', 'values']),
   network: new Set(['costs', 'edgeWidths', 'values']),
-  tiles3d: new Set(['facades']),
+  tiles3d: new Set(['facades', 'drape']),
   models: new Set(['instances', 'altitudeReference']),
   ground: new Set(['uniforms', 'textures']),
   flow: new Set(['field', 'fields', 'time', 'playing']),
@@ -109,6 +109,7 @@ export const layerChange = (prev: BoundLayerSpec, next: BoundLayerSpec): LayerCh
 type Setter =
   | 'setStyle'
   | 'setFacades'
+  | 'setDrape'
   | 'setData'
   | 'setFilter'
   | 'setValues'
@@ -161,6 +162,7 @@ export const applyLayerChange = (
     });
   }
   if ('facades' in own) set(layer, 'setFacades', own.facades ?? false);
+  if ('drape' in own) set(layer, 'setDrape', own.drape);
   if (Object.keys(change.style).length > 0) set(layer, 'setStyle', change.style);
 };
 

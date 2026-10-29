@@ -46,4 +46,10 @@ pub mod unit {
     pub const RAMP: u32 = 11;
     /// The solid scene's depth seen from the camera (`Frame::scene_depth`)
     pub const SCENE_DEPTH: u32 = 13;
+    /// The color drape: the page table of a raster layer draped on a 3D layer (`render::drape::COLOR`)
+    #[cfg(feature = "tiles3d")]
+    pub const COLOR_PAGE: u32 = 14;
+    /// The color drape's tile pool
+    #[cfg(feature = "tiles3d")]
+    pub const COLORS: u32 = 15;
 }

@@ -180,6 +180,7 @@ export type {
   TerrainEncoding,
   TerrainModel,
   TerrainOptions,
+  Tiles3dDrape,
   Tiles3dOptions,
   Tiles3dStyle,
   ViewshedOptions,

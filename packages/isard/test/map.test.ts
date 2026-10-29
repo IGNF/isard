@@ -457,7 +457,7 @@ describe('options', () => {
     expect([url, minZoom, maxZoom, size]).toEqual(['https://trek.example/{z}/{y}/{x}.jpg', 1, 9, undefined]);
     expect(loader).toBeInstanceOf(Function);
     map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
-    expect(engine.last('addRaster')?.slice(2)).toEqual([19, 1, 1, undefined, undefined]);
+    expect(engine.last('addRaster')?.slice(2)).toEqual([19, 1, 1, undefined, undefined, true]);
   });
 
   test("the vector basemap's tiles are 512 pixels, or the size asked for", async () => {
@@ -1168,6 +1168,21 @@ describe('layers', () => {
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0.5]);
     raster.setStyle({ saturation: 0 });
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0]);
+  });
+
+  test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {
+    const { map, engine } = await create({ tiles3d: true });
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
+
+    expect(engine.last('addRaster')?.[7]).toBe(false);
+
+    const tiles = map.addTiles3d({ url: 't.json', drape: { raster, opacity: 0.5 } });
+
+    expect(engine.last('setTiles3dDrape')).toEqual([tiles.id, raster.id, false, 0.5]);
+    tiles.setDrape({ raster, faces: 'all' });
+    expect(engine.last('setTiles3dDrape')).toEqual([tiles.id, raster.id, true, 1]);
+    tiles.setDrape(undefined);
+    expect(engine.last('setTiles3dDrape')).toEqual([tiles.id, undefined, false, 1]);
   });
 
   test('map.add: a layer by its type and options, the same as its add… method; an unknown type throws', async () => {

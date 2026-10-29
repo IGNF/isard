@@ -1,7 +1,7 @@
 /** A 3D Tiles tileset as a layer: its style, its features picked */
 
 import { rgb } from '../settings.ts';
-import type { FeatureColor, LayerHost, Tiles3dStyle } from '../types.ts';
+import type { FeatureColor, LayerHost, Tiles3dDrape, Tiles3dStyle } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine, Tiles3dStats } from '../wasm/isard.js';
 import type { Feature } from './features.ts';
@@ -46,6 +46,7 @@ export class Tiles3dLayer extends Layer {
     private readonly geoid: boolean,
     private style: Tiles3dStyle,
     private facades = false,
+    private drape: Tiles3dDrape | undefined = undefined,
   ) {
     super(map);
   }
@@ -58,6 +59,15 @@ export class Tiles3dLayer extends Layer {
     // Kept for its creation while the engine with 3D Tiles loads
     if (this.id < 0) return;
     this.map.engine.setTiles3dFacades(this.id, facades);
+    this.map.requestRender();
+  }
+
+  /** A raster layer draped on its meshes, its roofs by default (see `Tiles3dDrape`); undefined: none */
+  setDrape(drape: Tiles3dDrape | undefined): void {
+    this.drape = drape;
+    // Kept for its creation while the engine with 3D Tiles loads
+    if (this.id < 0) return;
+    this.sendDrape(this.map.engine, this.id);
     this.map.requestRender();
   }
 
@@ -103,8 +113,22 @@ export class Tiles3dLayer extends Layer {
     this.applyStyle(engine, id);
     this.applyFeatureColor(engine, id);
     engine.setTiles3dFacades(id, this.facades);
+    // A raster created before (on a new engine, the map relinks once every layer is there)
+    this.sendDrape(engine, id);
 
     return id;
+  }
+
+  /** @internal On a new engine, the raster may come after the tiles: draped once both are there */
+  override relink(engine: Engine): void {
+    this.sendDrape(engine, this.id);
+  }
+
+  private sendDrape(engine: Engine, id: number): void {
+    const { raster, faces = 'up', opacity = 1 } = this.drape ?? {};
+    const rasterId = raster && raster.id >= 0 ? raster.id : undefined;
+
+    engine.setTiles3dDrape(id, rasterId, faces === 'all', opacity);
   }
 
   /** @internal */
