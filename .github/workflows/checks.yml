@@ -37,7 +37,7 @@ jobs:
       # The QGIS plugin's server and conversions (the runner's python3, no QGIS)
       - run: bun run test:qgis
       # The Python package (packages/python): its widget's script as its sources make it, lint, tests
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: packages/python/uv.lock
@@ -78,7 +78,7 @@ jobs:
           out=$(bunx @puppeteer/browsers@2.10.5 install chrome-headless-shell@137.0.7151.55 --path "$RUNNER_TEMP/chrome")
           echo "CHROME_PATH=$(echo "$out" | tail -1 | cut -d' ' -f2-)" >> "$GITHUB_ENV"
       # The Python versions of the examples, drawn and compared too: their states made with uv
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: packages/python/uv.lock
