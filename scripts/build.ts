@@ -1,11 +1,11 @@
 /**
  * Builds everything: the Rust engine to WebAssembly (cargo) and the point cloud module (the LAZ decoder of the
  * workers), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/isard/dist: module, workers, type declarations), the
- * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js).
+ * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js, MapLibre).
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { $ } from 'bun';
 import { checkSizes } from './size.ts';
 
@@ -198,9 +198,16 @@ const bundles: Promise<void>[] = [
   ).then(buildNativeExamples),
 ];
 if (process.argv.includes('--bench')) {
-  const pages = ['runner', 'itowns', 'isard', 'tiles-renderer'].map((page) => `apps/bench/src/${page}.ts`);
+  const pages = ['runner', 'itowns', 'isard', 'tiles-renderer', 'maplibre'].map((page) => `apps/bench/src/${page}.ts`);
 
-  bundles.push(bundle(pages, 'apps/bench/dist'));
+  bundles.push(
+    bundle(pages, 'apps/bench/dist').then(() => {
+      // MapLibre's worker, a module of its own it loads from beside its bundle
+      const maplibre = dirname(Bun.resolveSync('maplibre-gl', join(root, 'apps/bench')));
+
+      copyFileSync(join(maplibre, 'maplibre-gl-worker.mjs'), join(root, 'apps/bench/dist/maplibre-gl-worker.mjs'));
+    }),
+  );
 }
 await Promise.all(bundles);
 

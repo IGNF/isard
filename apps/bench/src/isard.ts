@@ -1,6 +1,6 @@
-/** isard running the benchmark scenario */
+/** isard running the benchmark scenarios */
 import { GeoMap } from 'isard';
-import { benchmark, FOV, LILLE_MESH, type Pose, SSE, START } from './scenario.ts';
+import { benchmark, countWebGl, FOV, LILLE_MESH, MOVES_START, type Pose, SSE, START, scenario } from './scenario.ts';
 
 const found = document.getElementById('view');
 if (!(found instanceof HTMLDivElement)) throw new Error('#view missing');
@@ -14,39 +14,64 @@ const zoom = (range: number, lat: number): number => {
   return Math.log2(((centerDistance / range) * metresAround) / 512);
 };
 
-const map = await GeoMap.create(container, {
-  basemap: 'ign-ortho',
-  center: [START.lon, START.lat],
-  zoom: zoom(START.range, START.lat),
-  interactive: false,
-  tiles3d: true,
-});
-const mesh = map.addTiles3d({ url: LILLE_MESH, maxScreenSpaceError: SSE });
-// For inspection from the console
-Object.assign(window, { benchMap: map, benchMesh: mesh });
+if (scenario() === 'moves') {
+  countWebGl();
 
-await benchmark({
-  name: 'isard',
-  setPose(pose: Pose): void {
-    map.setCamera({
-      center: [pose.lon, pose.lat],
-      zoom: zoom(pose.range, pose.lat),
-      pitch: pose.tilt,
-      bearing: pose.heading,
-    });
-  },
-  idle() {
-    return {
-      // Same criterion as the others: nothing loading or waiting (a tile missing on the server keeps its ancestor as a
-      // stand-in for good)
-      ground: map.stats().every((l) => l.inFlight === 0 && l.queued === 0),
-      mesh: (mesh.stats()?.inFlight ?? 0) === 0,
-    };
-  },
-  meshTiles: () => mesh.stats()?.drawn ?? 0,
-  info(): string {
-    const s = mesh.stats();
+  // geo-reach's basemap (issue #138): PLAN IGN grey drawn from its vector tiles, flat, no hillshade nor sky
+  const map = await GeoMap.create(container, {
+    basemap: 'ign-plan-grey-vector',
+    projection: 'mercator',
+    hillshade: 0,
+    sky: false,
+    ...MOVES_START,
+    interactive: false,
+  });
 
-    return s ? `3D tiles: ${s.drawn} drawn, ${s.loaded} kept (${s.gpuMb.toFixed(0)} MB)` : '';
-  },
-});
+  Object.assign(window, { benchMap: map });
+  await benchmark({
+    name: 'isard',
+    setPose(): void {},
+    setView: (view) => map.setCamera(view),
+    // Nothing loading or waiting in the raster layers (the basemap's tiles drawn by its worker among them)
+    idle: () => ({ ground: map.stats().every((l) => l.inFlight === 0 && l.queued === 0), mesh: true }),
+    meshTiles: () => 0,
+    info: () => '',
+  });
+} else {
+  const map = await GeoMap.create(container, {
+    basemap: 'ign-ortho',
+    center: [START.lon, START.lat],
+    zoom: zoom(START.range, START.lat),
+    interactive: false,
+    tiles3d: true,
+  });
+  const mesh = map.addTiles3d({ url: LILLE_MESH, maxScreenSpaceError: SSE });
+  // For inspection from the console
+  Object.assign(window, { benchMap: map, benchMesh: mesh });
+
+  await benchmark({
+    name: 'isard',
+    setPose(pose: Pose): void {
+      map.setCamera({
+        center: [pose.lon, pose.lat],
+        zoom: zoom(pose.range, pose.lat),
+        pitch: pose.tilt,
+        bearing: pose.heading,
+      });
+    },
+    idle() {
+      return {
+        // Same criterion as the others: nothing loading or waiting (a tile missing on the server keeps its ancestor as
+        // a stand-in for good)
+        ground: map.stats().every((l) => l.inFlight === 0 && l.queued === 0),
+        mesh: (mesh.stats()?.inFlight ?? 0) === 0,
+      };
+    },
+    meshTiles: () => mesh.stats()?.drawn ?? 0,
+    info(): string {
+      const s = mesh.stats();
+
+      return s ? `3D tiles: ${s.drawn} drawn, ${s.loaded} kept (${s.gpuMb.toFixed(0)} MB)` : '';
+    },
+  });
+}

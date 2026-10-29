@@ -9,6 +9,10 @@
  *   bun run perf                        the 3D vector examples, by day and by night, and the winds' particles
  *   bun run perf vector-3d globe        only these
  *   bun run perf --headed               in a window (the machine's GPU as a page has it)
+ *   bun run perf moves                  the benchmark's camera moves (issue #138), isard then MapLibre: each phase's
+ *                                       frames and WebGL calls (`bun run build:bench` first)
+ *   bun run perf --angle=vulkan         headless on the GPU through ANGLE's Vulkan (Linux: its GL backends give no
+ *                                       WebGL2 headless)
  *
  * Chrome: CHROME_PATH, else the macOS default.
  */
@@ -20,7 +24,16 @@ const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
 const headed = args.includes('--headed');
 const named = args.filter((a) => !a.startsWith('--'));
-const examples = named.length ? named : ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
+/** The benchmark's camera moves, run in place of the examples */
+const moves = named.includes('moves');
+const examples = moves
+  ? []
+  : named.length
+    ? named
+    : ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
+const angle = args.find((a) => a.startsWith('--angle='))?.slice('--angle='.length);
+// Chrome takes the proxy without the trailing slash `https_proxy` often has
+const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 
 const WIDTH = 1280;
 const HEIGHT = 800;
@@ -36,6 +49,10 @@ if (missing.length) {
   console.error(`Not built: ${missing.join(', ')} (bun run build)`);
   process.exit(1);
 }
+if (moves && !existsSync(join(root, 'apps/bench/dist/maplibre.js'))) {
+  console.error('The benchmark is not built (bun run build:bench)');
+  process.exit(1);
+}
 
 // The examples folder, as scripts/serve.ts serves it
 const server = Bun.serve({
@@ -44,9 +61,15 @@ const server = Bun.serve({
   async fetch(request) {
     const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
 
-    if (!path.startsWith('/examples/')) return new Response('Not found', { status: 404 });
+    // The examples, and the benchmark's pages (apps/bench, as /bench/)
+    const local = path.startsWith('/examples/')
+      ? path.slice(1)
+      : path.startsWith('/bench/')
+        ? `apps/bench/${path.slice('/bench/'.length)}`
+        : undefined;
 
-    const local = path.slice(1);
+    if (local === undefined) return new Response('Not found', { status: 404 });
+
     const file = Bun.file(join(root, local.endsWith('/') ? `${local}index.html` : local));
 
     return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
@@ -55,7 +78,14 @@ const server = Bun.serve({
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   headless: !headed,
-  args: ['--ignore-gpu-blocklist', '--no-sandbox', `--window-size=${WIDTH},${HEIGHT}`],
+  args: [
+    '--ignore-gpu-blocklist',
+    '--no-sandbox',
+    `--window-size=${WIDTH},${HEIGHT}`,
+    ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
+    // Behind a proxy (`https_proxy`), the tiles through it, the page served here directly
+    ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
+  ],
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },
 });
 
@@ -107,6 +137,22 @@ const idleFrames = async (page: Page): Promise<number> => {
 
   return isMeasure(measure) ? measure.drawn : -1;
 };
+
+/** A phase of the benchmark's result, as apps/bench/src/scenario.ts makes it */
+interface PhaseLike {
+  phase: string;
+  fps: number;
+  frameP50: number;
+  frameP95: number;
+  frameMax?: number;
+  over50?: number;
+  longTaskMs?: number;
+  groundAfterMs?: number;
+  gl?: { draws: number; bindTexture: number; texUploads: number; uploadMb: number; getParameter: number };
+}
+
+const isBenchResult = (value: unknown): value is { engine: string; heapMb?: number; phases: PhaseLike[] } =>
+  typeof value === 'object' && value !== null && 'engine' in value && 'phases' in value && Array.isArray(value.phases);
 
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
 
@@ -180,6 +226,40 @@ for (const example of examples) {
   }
   console.log(''.padEnd(20), `left alone ${IDLE_MS / 1000} s: frames drawn ${idle}${out}`);
   await page.close();
+}
+
+/** A phase's numbers in one line */
+const phaseLine = (p: PhaseLike): string =>
+  [
+    p.phase.padEnd(20),
+    `${String(p.fps).padStart(5)} fps`,
+    `p50 ${String(p.frameP50).padStart(5)}`,
+    `p95 ${String(p.frameP95).padStart(5)}`,
+    `max ${String(p.frameMax ?? '').padStart(4)} ms`,
+    `>50 ms ${String(p.over50 ?? '').padStart(3)}`,
+    `long ${String(p.longTaskMs ?? '').padStart(4)} ms`,
+    p.gl
+      ? `draws ${p.gl.draws} bindTexture ${p.gl.bindTexture} tex up ${p.gl.texUploads} (${p.gl.uploadMb} MB) getParameter ${p.gl.getParameter}`
+      : `basemap ${p.groundAfterMs ?? 'never'} ms`,
+  ].join('  ');
+
+if (moves) {
+  for (const engine of ['isard', 'maplibre']) {
+    const page = await browser.newPage();
+
+    await page.goto(`http://127.0.0.1:${server.port}/bench/${engine}.html?scenario=moves`, { waitUntil: 'load' });
+    await page.waitForFunction('window.benchResult', { timeout: 180_000, polling: 1000 });
+
+    const result: unknown = await page.evaluate('window.benchResult');
+
+    if (isBenchResult(result)) {
+      console.log(`${result.engine}${result.heapMb === undefined ? '' : `, heap ${result.heapMb} MB`}`);
+      result.phases.forEach((p) => {
+        console.log(`  ${phaseLine(p)}`);
+      });
+    }
+    await page.close();
+  }
 }
 
 await browser.close();
