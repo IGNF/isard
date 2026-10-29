@@ -264,10 +264,7 @@ impl VectorLayer {
         let data: Vec<circles::Point> = merc[..count]
             .iter()
             .zip(feature)
-            .map(|(p, &feature)| circles::Point {
-                offset: [(p.x - origin.x) as f32, (p.y - origin.y) as f32],
-                feature,
-            })
+            .map(|(p, &feature)| circles::Point::new(*p - origin, feature))
             .collect();
 
         tile.circle_ranges = start

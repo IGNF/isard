@@ -487,25 +487,32 @@ impl FlowLayer {
         let [west, south, east, north] = bounds;
         // Even over the sphere: by the sine of the latitude
         let (s0, s1) = (south.to_radians().sin(), north.to_radians().sin());
-        let mut at = (west, south);
+        let mut at = None;
 
         for _ in 0..BIRTH_TRIES {
             let lon = west + self.random() * (east - west);
+            let place = (lon, (s0 + self.random() * (s1 - s0)).asin().to_degrees());
 
-            at = (lon, (s0 + self.random() * (s1 - s0)).asin().to_degrees());
-            if spawn.sees(at.0, at.1) && self.field.at(at.0, at.1).is_some() {
+            if spawn.sees(place.0, place.1) && self.field.at(place.0, place.1).is_some() {
+                at = Some(place);
+
                 break;
             }
         }
 
         let life = LIFE.0 + (self.random() * f64::from(LIFE.1 - LIFE.0)) as u32;
 
-        Particle {
-            lon: at.0,
-            lat: at.1,
+        // No place found: born dead, to try again the next step (kept off screen, it lived its whole life there)
+        at.map_or_else(Particle::default, |(lon, lat)| Particle {
+            lon: if self.field.wraps {
+                (lon + 180.0).rem_euclid(360.0) - 180.0
+            } else {
+                lon
+            },
+            lat,
             age: 0,
             life,
-        }
+        })
     }
 
     /// Moves the particles by `seconds` of the page's time: a step and a slot of their trails for each `SLOT_SECONDS`
@@ -549,8 +556,17 @@ impl FlowLayer {
         // Metres moved a second for each m/s: `speed` pixels a second at 10 m/s, whatever the zoom
         let scale = spawn.metres_per_pixel * self.style.speed / 10.0 * dt;
         let radius = spawn.radius;
-        let inside =
-            |p: &Particle| p.lon >= bounds[0] && p.lon <= bounds[2] && p.lat >= bounds[1] && p.lat <= bounds[3];
+        // Its longitude on the bounds' copy of the world (past ±180° across the antimeridian) for a field round it
+        let wraps = self.field.wraps;
+        let inside = move |p: &Particle| {
+            let lon = if wraps {
+                bounds[0] + (p.lon - bounds[0]).rem_euclid(360.0)
+            } else {
+                p.lon
+            };
+
+            lon >= bounds[0] && lon <= bounds[2] && p.lat >= bounds[1] && p.lat <= bounds[3]
+        };
 
         // As many moving as the view's area takes (the screen as dense at any zoom), the others still and not drawn
         let active = ((spawn.area / 10_000.0 * self.style.density).ceil() as usize).min(self.particles.len());
@@ -818,7 +834,7 @@ impl Engine {
     /// whether they moved (none in view, or no field: the map need not be drawn again)
     #[wasm_bindgen(js_name = stepFlow)]
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
-        let bounds = self.bounds();
+        let bounds = self.view_bounds();
         let metres_per_pixel = self.metres_per_pixel();
         let spawn = Spawn {
             bounds: [bounds[0], bounds[1], bounds[2], bounds[3]],

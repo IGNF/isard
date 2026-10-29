@@ -33,6 +33,9 @@ uniform float u_depth_bias;
 uniform vec4 u_horizon;
 
 vec2 plane_of(vec2 offset) { return ((offset - u_camera_hi) - u_camera_lo) * u_world; }
+// The same of an offset in two parts (`overlay::split`): exact for a layer as large as the world, an f32 offset from its
+// origin some 0.6 m off there
+vec2 plane_of_parts(vec2 hi, vec2 lo) { return (((hi - u_camera_hi) - u_camera_lo) + lo) * u_world; }
 // A ground position (`project`) past the horizon of the globe, hidden by the body
 bool behind_globe(vec3 ground) { return dot(ground - vec3(0.0, 0.0, -u_radius), u_horizon.xyz) <= u_horizon.w; }
 ";

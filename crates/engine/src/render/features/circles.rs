@@ -27,6 +27,8 @@ uniform float u_slop;
 uniform uint u_pick_base;
 layout(location = 0) in vec2 a_point;
 layout(location = 1) in uint a_feature;
+// What `a_point` (f32) leaves of the offset
+layout(location = 2) in vec2 a_point_lo;
 flat out vec4 v_fill;
 flat out vec4 v_stroke;
 // Radius and outer radius (with the stroke), device pixels
@@ -49,16 +51,17 @@ void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
   float extent = outer + 1.0;
   vec2 merc = u_origin + a_point;
+  vec2 point = plane_of_parts(a_point, a_point_lo);
   // Past the horizon of the globe, hidden by the body
-  if (behind_globe(project(plane_of(a_point), merc))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (behind_globe(project(point, merc))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float h = altitude(merc);
   vec4 c;
   if (u_on_ground > 0.5) {
     // Pixels at the camera's scale, laid on the ground around the point
-    vec2 plane = plane_of(a_point) + corner * extent / u_pixel_ratio;
+    vec2 plane = point + corner * extent / u_pixel_ratio;
     c = u_matrix * vec4(project_up(plane, merc, h), 1.0);
   } else {
-    c = u_matrix * vec4(project_up(plane_of(a_point), merc, h), 1.0);
+    c = u_matrix * vec4(project_up(point, merc, h), 1.0);
     c.xy += corner * extent / u_viewport * c.w;
   }
   c.z -= u_depth_bias;
@@ -112,23 +115,39 @@ pub(crate) const DEPTH_BIAS: f64 = 0.003;
 pub(crate) const PICK_SLOP: f32 = 4.0;
 /// Margin around the points when culling the layer, CSS pixels: the circles reach that far out of their centers
 const CULL_MARGIN: f64 = 128.0;
-/// Bytes per point: offset (2 × f32), feature
-pub(crate) const STRIDE: i32 = 12;
-/// The attributes of a point: offset, feature
-pub(crate) const ATTRIBUTES: [gl::Attribute; 2] = [(0, 2, true, 0), (1, 1, false, 8)];
+/// Bytes per point: offset in two parts (4 × f32), feature
+pub(crate) const STRIDE: i32 = 20;
+/// The attributes of a point: offset, feature, the offset's low part
+pub(crate) const ATTRIBUTES: [gl::Attribute; 3] = [(0, 2, true, 0), (1, 1, false, 16), (2, 2, true, 8)];
 const _: () = assert!(STRIDE as usize == size_of::<Point>());
 /// Squares of the culling grid along the longer side of the layer
 const SQUARES_ACROSS: f64 = 32.0;
 /// Smallest square of the culling grid, Mercator (about 100 m at the equator)
 const MIN_SQUARE: f64 = 100.0 / 40_075_016.686;
 
-/// A point as uploaded: its offset from the origin (Mercator), its feature
+/// A point as uploaded: its offset from the origin (Mercator) in two parts (`overlay::split`), its feature
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct Point {
     pub(crate) offset: [f32; 2],
+    pub(crate) offset_lo: [f32; 2],
     pub(crate) feature: u32,
 }
+
+impl Point {
+    /// A point at `offset` from the origin
+    pub(crate) fn new(offset: DVec2, feature: u32) -> Self {
+        let ((x, x_lo), (y, y_lo)) = (overlay::split(offset.x), overlay::split(offset.y));
+
+        Self {
+            offset: [x, y],
+            offset_lo: [x_lo, y_lo],
+            feature,
+        }
+    }
+}
+
+const _: () = assert!(STRIDE as usize == size_of::<Point>());
 
 /// Points sorted by square of their culling grid, offsets from the middle of their bounds
 struct Sorted {
@@ -155,14 +174,7 @@ fn sort(points: &[f64], feature: &[u32]) -> Sorted {
     let (order, start) = pieces::sort_by_square(&squares, grid.len());
     let data = order
         .iter()
-        .map(|&k| {
-            let o = merc[k as usize] - origin;
-
-            Point {
-                offset: [o.x as f32, o.y as f32],
-                feature: feature[k as usize],
-            }
-        })
+        .map(|&k| Point::new(merc[k as usize] - origin, feature[k as usize]))
         .collect();
 
     Sorted {

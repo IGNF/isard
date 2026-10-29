@@ -52,7 +52,8 @@ float height() {
 }
 
 void main() {
-  // Skirt vertices come shifted by +2: they hang under the edge, by 5 % of the tile width
+  // Skirt vertices come shifted by +2: they hang under the edge, by 5 % of the tile width and 60 metres at least (the
+  // steps between two elevation tiles, of two levels maybe, pass 5 % of a small tile on a steep slope: cracks)
   g = a_grid;
   float skirt = 0.0;
   if (g.x > 1.5) {
@@ -67,7 +68,7 @@ void main() {
   float lat = atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y)));
   float width = (a_merc.z - a_merc.x) * u_body.x * cos(lat);
   v_plane = mix(a_rect.xy, a_rect.zw, g);
-  vec3 p = project_up(v_plane, merc, height() - skirt * 0.05 * width);
+  vec3 p = project_up(v_plane, merc, height() - skirt * max(0.05 * width, 60.0 * u_relief));
   v_distance = distance(p, u_eye);
   gl_Position = u_matrix * vec4(p, 1.0);
 }";

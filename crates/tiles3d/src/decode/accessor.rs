@@ -156,11 +156,15 @@ impl Gltf<'_> {
             }
 
             let mut out = Vec::with_capacity(total);
+            // Within the view (`fits`): each component read from its chunk, no bounds checked again an element
+            let data = &bytes[start..];
 
-            for i in 0..count {
-                let e = slice(&bytes, start + i * stride, element).ok_or("accessor out of its buffer view")?;
-
-                out.extend((0..components).map(|c| read(&e[c * size..])));
+            if count > 0 && stride == element {
+                out.extend(data[..count * element].chunks_exact(size).map(&read));
+            } else {
+                for e in data.chunks(stride).take(count) {
+                    out.extend(e[..element].chunks_exact(size).map(&read));
+                }
             }
 
             out

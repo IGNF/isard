@@ -37,8 +37,13 @@ in vec2 v_plane;
 in float v_distance;
 out vec4 isard_color;
 
-// Mercator offset of this pixel from the layer's anchor
-vec2 ground_offset() { return u_anchor_offset + v_plane / u_world; }
+// Mercator offset of this pixel from the layer's anchor, on the copy of the world its bounds start on: drawn on the
+// copy nearest the camera's center, a layer across the antimeridian vanished once the center crossed it
+vec2 ground_offset() {
+  vec2 offset = u_anchor_offset + v_plane / u_world;
+  offset.x = u_bounds.x + mod(offset.x - u_bounds.x, 1.0);
+  return offset;
+}
 ";
 
 /// What comes after it
