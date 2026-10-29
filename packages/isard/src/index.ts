@@ -163,6 +163,7 @@ export type {
   LoadingMode,
   LonLat,
   MapEvents,
+  MapGpuTimings,
   MapHoverFeatureEvent,
   MapPointerEvent,
   NetworkOptions,

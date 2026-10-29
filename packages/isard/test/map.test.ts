@@ -133,6 +133,29 @@ describe('loading the engine', () => {
 });
 
 describe('options', () => {
+  test('GPU timing: none without an engine built to profile; its flat timings read as parts, the layers as handles', async () => {
+    const { map, engine } = await create();
+
+    expect(map.setGpuTiming(true)).toBe(false);
+    expect(map.gpuTimings()).toBeUndefined();
+
+    const lines = map.addLines({ data: [] });
+    const fake = engine as unknown as Record<string, unknown>;
+
+    fake.setGpuTiming = (on: boolean) => on;
+    // Frame 7: the ground 1.5 ms, the lines' layer 2.5 ms
+    fake.gpuTimings = () => Float64Array.of(7, 1, -1, 1.5, 2, lines.id, 2.5);
+    expect(map.setGpuTiming(true)).toBe(true);
+    expect(map.gpuTimings()).toEqual({
+      frame: 7,
+      ms: 4,
+      parts: [
+        { part: 'ground', ms: 1.5 },
+        { part: 'layer', ms: 2.5, layer: lines },
+      ],
+    });
+  });
+
   test("antialias: given to the engine at its creation, the engine's default without it", async () => {
     expect((await create()).engine.antialias).toBeUndefined();
     expect((await create({ antialias: false })).engine.antialias).toBe(false);

@@ -73,6 +73,7 @@ import type {
   LoadingMode,
   LonLat,
   MapEvents,
+  MapGpuTimings,
   NetworkOptions,
   PickOptions,
   Point,
@@ -119,9 +120,22 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number):
   'featureAt' in layer && typeof layer.featureAt === 'function';
 
 /** A map (see `GeoMap.create`); layers take it as their host */
+/** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
+const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed'] as const;
+
+/** Turns the GPU timing of an engine on or off: whether it times, false for an engine built without it (only a build to
+ * profile has `setGpuTiming`) */
+const engineGpuTiming = (engine: Engine, on: boolean): boolean => {
+  const set: unknown = Reflect.get(engine, 'setGpuTiming');
+
+  return typeof set === 'function' && Reflect.apply(set, engine, [on]) === true;
+};
+
 export class GeoMap {
   readonly canvas: HTMLCanvasElement;
   #engine: Engine;
+  /** The frames' parts timed on the GPU (`setGpuTiming`), again on a new engine */
+  private gpuTiming = false;
   /** The work the map waits on before it is idle (`track`) */
   #working = 0;
   /** The engine class (core, or with 3D Tiles) and the engine with 3D Tiles loaded when needed */
@@ -193,6 +207,12 @@ export class GeoMap {
     const map = new GeoMap(container, options, bindings.Engine, full ? bindings.module : undefined);
 
     if (options.tiles3d === 'preload' && !full) map.preloadTiles3d();
+    // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
+    if (Reflect.get(globalThis, '__isardProfile')) {
+      const maps: unknown = Reflect.get(globalThis, '__isardMaps');
+
+      Reflect.set(globalThis, '__isardMaps', [...(Array.isArray(maps) ? maps : []), map]);
+    }
 
     return map;
   }
@@ -317,7 +337,12 @@ export class GeoMap {
   }
 
   private createEngine(): Engine {
-    return this.engines.create(this.canvas, () => this.requestRender(), this.settings);
+    const engine = this.engines.create(this.canvas, () => this.requestRender(), this.settings);
+
+    // A new engine after a context loss or for 3D Tiles: still timed
+    if (this.gpuTiming) engineGpuTiming(engine, true);
+
+    return engine;
   }
 
   /** A 3D Tiles layer or a model on the core engine: loads the engine with 3D Tiles, then rebuilds the map on it
@@ -730,6 +755,34 @@ export class GeoMap {
   /** Tile counters of the raster layers, for diagnostics */
   stats(): RasterLayerStats[] {
     return this.engine.stats();
+  }
+
+  /** Times the parts of each frame on the GPU, for profiling (`gpuTimings`): timer queries, read a few frames later.
+   * An engine built to profile only (`PROFILE=1 bun run build`); false without one, or if the browser cannot
+   * (`EXT_disjoint_timer_query_webgl2`) */
+  setGpuTiming(on: boolean): boolean {
+    this.gpuTiming = engineGpuTiming(this.engine, on);
+
+    return this.gpuTiming;
+  }
+
+  /** The GPU time of the last frame measured (`setGpuTiming`), in all and by part: the backdrop, the ground (the raster
+   * layers over the relief), each layer, the shadows, the panorama, the viewshed (ms) */
+  gpuTimings(): MapGpuTimings | undefined {
+    // The frame's number, then each part's code, layer id (-1 for none) and milliseconds
+    const read: unknown = Reflect.get(this.engine, 'gpuTimings');
+    const flat: unknown = typeof read === 'function' ? Reflect.apply(read, this.engine, []) : undefined;
+
+    if (!(flat instanceof Float64Array) || flat.length === 0) return undefined;
+
+    const parts = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => {
+      const [code = 0, id = -1, ms = 0] = flat.subarray(1 + k * 3, 4 + k * 3);
+      const layer = id >= 0 ? this.layers.find((l) => l.id === id) : undefined;
+
+      return { part: GPU_PARTS[code] ?? 'layer', ms, ...(layer && { layer }) };
+    });
+
+    return { frame: flat[0] ?? 0, ms: parts.reduce((sum, p) => sum + p.ms, 0), parts };
   }
 
   /**

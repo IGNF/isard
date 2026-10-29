@@ -442,6 +442,16 @@ export interface MapHoverFeatureEvent extends MapPointerEvent {
   hit: FeatureHit | undefined;
 }
 
+/** The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms) */
+export interface MapGpuTimings {
+  /** The frame's number */
+  frame: number;
+  ms: number;
+  /** The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the
+   * shadows, the panorama, the viewshed */
+  parts: { part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed'; layer?: Layer; ms: number }[];
+}
+
 /** What a pick looks at: within `radius` CSS pixels of the point (default 0), among `layers` (default every layer;
  * the others hide nothing) */
 export interface PickOptions {

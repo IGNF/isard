@@ -1,6 +1,7 @@
 //! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief) and the layers
 //! over it, bottom to top, with the labels placed first and the swipe's columns.
 
+use super::gpu_timing::Part;
 use super::{Engine, Slot, shadows};
 use crate::layer::{Frame, Layer};
 use crate::render::backdrop::globe;
@@ -30,13 +31,16 @@ impl Engine {
             self.camera.height * self.pixel_ratio,
         );
 
+        self.gpu_poll();
         self.begin_frame(w, h);
 
         let (now, moving) = self.camera_motion();
         let preload = self.preload_view();
 
         self.drawn = Some(view.clone());
+        self.gpu_begin(Part::Backdrop);
         self.draw_backdrop(&view);
+        self.gpu_end();
 
         let redraw = self.redraw.clone();
         let ctx = DrawContext {
@@ -52,8 +56,14 @@ impl Engine {
 
         self.redraw_if_relief_arrived();
         #[cfg(feature = "tiles3d")]
-        self.draw_panorama(&view);
+        {
+            self.gpu_begin(Part::Panorama);
+            self.draw_panorama(&view);
+            self.gpu_end();
+        }
+        self.gpu_begin(Part::Viewshed);
         self.draw_viewshed(&view);
+        self.gpu_end();
 
         loading
     }
@@ -92,7 +102,9 @@ impl Engine {
             .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_on_ground()));
 
         if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
+            self.gpu_begin(Part::Ground);
             loading |= self.draw_rasters(&mut [], ctx);
+            self.gpu_end();
         }
 
         let mut i = 0;
@@ -108,11 +120,14 @@ impl Engine {
                 if sun && layer.above_shadows() {
                     above.push(i);
                 } else {
+                    self.gpu_begin(Part::Layer(id));
+
                     let scene = self.scene_depth_for(&mut layers, i, ctx.view);
 
                     if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
                         loading |= self.draw_layer(layer, id, ctx.view, scene, drape);
                     }
+                    self.gpu_end();
                 }
                 i += 1;
                 continue;
@@ -125,20 +140,28 @@ impl Engine {
                 j += 1;
             }
 
+            self.gpu_begin(Part::Ground);
             loading |= self.draw_rasters(&mut layers[i..j], ctx);
+            self.gpu_end();
             i = j;
         }
         if sun {
             self.layers = layers;
+            self.gpu_begin(Part::Shadows);
             self.draw_shadows(ctx.view);
+            self.gpu_end();
             layers = std::mem::take(&mut self.layers);
             for k in above {
                 let id = layers[k].0;
+
+                self.gpu_begin(Part::Layer(id));
+
                 let scene = self.scene_depth_for(&mut layers, k, ctx.view);
 
                 if let Some((layer, drape)) = layer_and_drape(&mut layers, k) {
                     loading |= self.draw_layer(layer, id, ctx.view, scene, drape);
                 }
+                self.gpu_end();
             }
         }
         self.layers = layers;
