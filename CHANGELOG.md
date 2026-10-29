@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Performance
+
+- A network's halo is drawn at half the resolution, then laid over the frame (without relief nor swipe; its blur hides
+  the coarser grid): a quarter of the pixels to blend. geo-reach's camera moves (issue #138): the worst frame from 83 ms
+  to 50, one frame over 50 ms instead of 11 to 13.
+
 ### Added
 
 - `antialias` (`GeoMapOptions`, default true): `false` draws the canvas without multisampling, as MapLibre does. On an
