@@ -7,5 +7,7 @@
 
 mod engine;
 mod gpu;
+mod js;
+mod render;
 
 pub use engine::Engine;
