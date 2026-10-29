@@ -12,6 +12,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   while the camera moves).
 - The benchmark's camera moves against MapLibre (`/bench/?scenario=moves`, `bun run perf moves`).
 
+### Performance
+
+- A network's halo works out its values at the vertices, interpolated, rather than at each of its pixels (the lines
+  keep theirs, where two fronts meet): geo-reach at zoom 12 over Paris, without multisampling, from 33 ms a frame to
+  17.
+
 ### Added
 
 - Rasters draped on the 3D Tiles: `drape: { raster, faces, opacity }` in `addTiles3d` (or `setDrape`) lays a raster

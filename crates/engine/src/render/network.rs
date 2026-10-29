@@ -25,7 +25,7 @@ use crate::render::overlay::{
 use geo::mesh::pieces::{self, Grid, Lines, Visible};
 use glam::DVec2;
 use glow::HasContext;
-use shaders::{FRAGMENT, PICK_FRAGMENT, VALUE, VERTEX};
+use shaders::{FRAGMENT, PICK_FRAGMENT, VALUE, VALUE_AT, VERTEX};
 use std::cell::Cell;
 use wasm_bindgen::prelude::*;
 
@@ -65,7 +65,12 @@ struct Pass {
 
 impl Pass {
     fn new(objects: &mut Objects, gl: &glow::Context, defines: &str, fragment: &str) -> Result<Self, String> {
-        let overlay = Overlay::new(objects, gl, &[defines, LINE, VERTEX], &[defines, VALUE, fragment])?;
+        let overlay = Overlay::new(
+            objects,
+            gl,
+            &[defines, LINE, VALUE_AT, VERTEX],
+            &[defines, VALUE_AT, VALUE, fragment],
+        )?;
         let program = overlay.program;
         let uniforms = PassUniforms::locate(gl, program);
 
