@@ -3,7 +3,7 @@
 //! caller: tested natively.
 
 use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS, RANGE_CELLS};
-use geo::view::tiles::{Selected, TileId};
+use crate::view::tiles::{Selected, TileId};
 use std::collections::{BTreeSet, HashMap, VecDeque};
 
 /// Missing tiles (404) remembered at most: past it, the oldest are forgotten (asked again if wanted again). Browsing
@@ -158,6 +158,7 @@ pub struct Cache {
 
 impl Cache {
     /// An empty cache of `slots` slots (at most `u16::MAX`), for tiles of zoom `min_z` to `max_z`
+    #[must_use]
     pub fn new(min_z: u8, max_z: u8, slots: usize) -> Self {
         let slots = slots.min(usize::from(u16::MAX)) as u16;
 
@@ -176,13 +177,21 @@ impl Cache {
     }
 
     /// Whether the tile is in the pool
+    #[must_use]
     pub fn contains(&self, tile: TileId) -> bool {
         self.slots.contains_key(&tile)
     }
 
     /// Tiles in the pool
+    #[must_use]
     pub fn len(&self) -> usize {
         self.slots.len()
+    }
+
+    /// No tile in the pool
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
     }
 
     /// Tiles in the pool and their slots
@@ -287,17 +296,20 @@ impl Cache {
     }
 
     /// Whether the tile failed before (its next request bypasses the HTTP cache)
+    #[must_use]
     pub fn failed_before(&self, tile: TileId) -> bool {
         self.failed.contains_key(&tile) || self.missing.contains_key(&tile)
     }
 
     /// Whether the tile is not to be requested now: not served, or failed and still in its cooldown (`now`, ms)
+    #[must_use]
     pub fn is_failed(&self, tile: TileId, now: f64) -> bool {
         self.missing.contains_key(&tile) || self.failed.get(&tile).is_some_and(|&(until, _)| now < until)
     }
 
     /// Tiles waiting before a new attempt, and tiles not served: the missing ones counted as they come, only the few
     /// in cooldown walked
+    #[must_use]
     pub fn failure_counts(&self, now: f64) -> (usize, usize) {
         let cooling = self.failed.values().filter(|(until, _)| *until > now).count();
 
@@ -613,6 +625,7 @@ impl Cache {
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
+    #[must_use]
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
         if !m.is_finite() {
             return None;

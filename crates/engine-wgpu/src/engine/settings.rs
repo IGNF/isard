@@ -2,7 +2,9 @@
 
 use super::Engine;
 use crate::js;
+use crate::layer::Loading;
 use crate::render::backdrop::sky::{self, Atmosphere};
+use crate::render::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -23,7 +25,7 @@ impl Engine {
     /// smoothly (levels skipped during flights, off-center tiles waiting while the camera moves, fade-in)
     #[wasm_bindgen(js_name = setImmediateLoading)]
     pub fn set_immediate_loading(&mut self, immediate: bool) {
-        self.immediate = immediate;
+        self.loading = if immediate { Loading::IMMEDIATE } else { Loading::SMOOTH };
     }
 
     /// The body the map is drawn on: its equatorial radius (metres) and flattening (0 for a sphere), the halo of its
@@ -81,6 +83,65 @@ impl Engine {
                 fog_ground_blend: fog_ground,
             })
         });
+    }
+
+    /// Relief under the raster layers, from raw altitudes (`image/x-bil;bits=32`, 256 × 256, or the same followed by
+    /// the validity mask of an `ArcGIS` raw grid): `url` is a template with `{bbox}` (WMS `GetMap` in EPSG:3857, or in
+    /// the Mercator metres of another body) or `{z}/{x}/{y}`; `undefined` turns it off. `exaggeration` scales the
+    /// heights (1: true relief); `max_z`: finest level loaded; `geoid`: altitudes raised by the RAF20 geoid height
+    /// (heights above the ellipsoid, those of 3D Tiles; over France, on the Earth only), else left as served (the
+    /// default); `loader`: gives the altitudes of each tile instead of fetching `url` (an encoding decoded by the
+    /// page: Terrarium, Terrain-RGB)
+    #[wasm_bindgen(js_name = setTerrain)]
+    pub fn set_terrain(
+        &mut self,
+        url: Option<String>,
+        exaggeration: f64,
+        max_z: Option<u8>,
+        geoid: Option<bool>,
+        #[wasm_bindgen(
+            unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<Float32Array | null>) | undefined"
+        )]
+        loader: Option<js_sys::Function>,
+    ) {
+        let exaggeration = exaggeration.max(0.0) as f32;
+        let body = self.camera.body;
+        let (min_z, max_z) = terrain_levels(&body, max_z);
+        let geoid = terrain_geoid(geoid, &body);
+
+        match (url, &mut self.terrain) {
+            (Some(url), Some((source, current)))
+                if source.options.url == url
+                    && source.options.max_z == max_z
+                    && source.options.geoid == geoid
+                    && source.options.body == body
+                    && source.options.loader == loader =>
+            {
+                *current = exaggeration;
+            }
+            (Some(url), _) => {
+                let source = RasterSource::new(
+                    &self.gpu.device,
+                    RasterOptions {
+                        url,
+                        min_z,
+                        max_z,
+                        opacity: 1.0,
+                        saturation: 1.0,
+                        ground: true,
+                        elevation: true,
+                        body,
+                        geoid,
+                        size: 256,
+                        loader,
+                    },
+                );
+
+                self.terrain = Some((source, exaggeration));
+            }
+            (None, _) => self.terrain = None,
+        }
+        (self.redraw)();
     }
 
     /// Color of the globe under the tiles (polar caps)

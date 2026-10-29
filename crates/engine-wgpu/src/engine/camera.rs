@@ -3,9 +3,12 @@
 
 use super::{Control, Engine};
 use crate::js;
-use geo::view::camera::{self, Camera, MAX_LAT};
+use geo::view::camera::{self, Camera, MAX_LAT, View};
 use glam::DVec2;
 use wasm_bindgen::prelude::*;
+
+/// The camera counts as moving until this long after its last change (ms)
+const MOVING_MS: f64 = 100.0;
 
 #[wasm_bindgen]
 impl Engine {
@@ -239,10 +242,39 @@ impl Engine {
         [west, lo.y.max(-MAX_LAT), east, hi.y.min(MAX_LAT)]
     }
 
-    /// The camera onto the relief under its center, at sea level without relief
+    /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
+    pub(super) fn camera_motion(&mut self) -> (f64, bool) {
+        let key = key_of(&self.camera);
+        let now = js_sys::Date::now();
+
+        if key != self.last_camera {
+            self.last_camera = key;
+            self.moved_at = now;
+        }
+
+        (now, now - self.moved_at < MOVING_MS)
+    }
+
+    /// The view of a camera flight's destination at the canvas size, with its generation: its tiles load in advance
+    pub(super) fn preload_view(&self) -> Option<(u64, View)> {
+        self.preload.as_ref().map(|(generation, camera)| {
+            let mut camera = camera.clone();
+
+            camera.width = self.camera.width;
+            camera.height = self.camera.height;
+
+            (*generation, camera.view())
+        })
+    }
+
+    /// The camera onto the relief under its center, at sea level without relief (and before its tiles)
     pub(super) fn follow_relief(&mut self) {
+        self.relief_followed = self.terrain.as_ref().map_or(0, |(source, _)| source.generation());
+
         let Some(h) = self.relief_at(self.camera.center) else {
-            self.camera.elevation = 0.0;
+            if self.terrain.is_none() {
+                self.camera.elevation = 0.0;
+            }
 
             return;
         };

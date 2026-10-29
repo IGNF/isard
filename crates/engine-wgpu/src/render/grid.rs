@@ -18,8 +18,9 @@ impl Grid {
     /// Index count of the full grid (`GRID² × 6`)
     pub const FULL: u32 = (GRID as u32) * (GRID as u32) * 6;
     /// The skirt: 4 × GRID border segments, two triangles each, both windings
-    #[expect(dead_code, reason = "the ground in relief, ported next")]
     pub const SKIRT: u32 = 4 * (GRID as u32) * 12;
+    /// The corner-only quad's indices
+    pub const CORNERS: std::ops::Range<u32> = Self::FULL + Self::SKIRT..Self::FULL + Self::SKIRT + 6;
 
     /// Its vertex buffer's layout: a vec2 at location 0
     pub const LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {

@@ -51,7 +51,8 @@ const BUDGETS = {
   //      sublayer, one camera depth a frame                                                       +1.3
   // 310  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
   // 311  a network's halo at half the resolution (its target, the pass laying it over the frame)  +1
-  'isard_core_bg.wasm': 311.5,
+  // 311.5 the raster tiles' bookkeeping moved to the crate shared with the engine on wgpu (inlined otherwise) +0.5
+  'isard_core_bg.wasm': 312,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -92,7 +93,8 @@ const BUDGETS = {
   // 492  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
   // 495  rasters draped on the 3D Tiles' roofs (a page table a tile, the drape in the tile's frame)    +2.5
   // 495.5 a network's halo at half the resolution                                                +1
-  'isard_bg.wasm': 496,
+  // 496  the raster tiles' bookkeeping moved to the crate shared with the engine on wgpu         +2
+  'isard_bg.wasm': 498,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

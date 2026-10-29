@@ -94,7 +94,7 @@ impl GlobeBase {
                 cull_mode: Some(wgpu::Face::Back),
                 ..Default::default()
             },
-            depth_stencil: None,
+            depth_stencil: Some(render::no_depth()),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,

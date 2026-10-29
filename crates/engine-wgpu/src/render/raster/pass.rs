@@ -1,0 +1,496 @@
+//! The raster pass: a stack of up to `STACK` sources drawn in one instanced call. The draws of a frame are recorded
+//! first (`draw`), their instances and uniforms uploaded together (`upload`), then encoded in the frame's order
+//! (`encode`): a buffer written during a frame holds its last content for every draw of it
+
+use super::{INSTANCE, RasterSource, STACK};
+use crate::gpu::DEPTH;
+use crate::render::grid::Grid;
+use crate::render::view;
+use geo::raster::cache::Sample;
+use geo::view::camera::View;
+use geo::view::tiles::TileId;
+
+/// The instance attributes: the rects (locations 1, 2), then per layer its uv, its stand-in's and its slots (3 each),
+/// then the heights (15)
+const ATTRIBUTES: [wgpu::VertexAttribute; 3 + 3 * STACK] = attributes();
+
+const fn attributes() -> [wgpu::VertexAttribute; 3 + 3 * STACK] {
+    const fn at(format: wgpu::VertexFormat, offset: u64, shader_location: u32) -> wgpu::VertexAttribute {
+        wgpu::VertexAttribute {
+            format,
+            offset,
+            shader_location,
+        }
+    }
+
+    let (x4, x3) = (wgpu::VertexFormat::Float32x4, wgpu::VertexFormat::Float32x3);
+    let mut out = [at(x4, 0, 1); 3 + 3 * STACK];
+
+    out[1] = at(x4, 16, 2);
+
+    let mut k = 0;
+
+    while k < STACK {
+        let base = 32 + k as u64 * 44;
+        let location = 3 + 3 * k as u32;
+
+        out[2 + 3 * k] = at(x4, base, location);
+        out[3 + 3 * k] = at(x4, base + 16, location + 1);
+        out[4 + 3 * k] = at(x3, base + 32, location + 2);
+        k += 1;
+    }
+    out[2 + 3 * STACK] = at(x4, 32 + STACK as u64 * 44, 15);
+
+    out
+}
+
+/// The uniforms of a draw, as `ground.wgsl` reads them
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct StackUniforms {
+    opacity: [f32; 4],
+    saturation: [f32; 4],
+    clip: [f32; 8],
+    fog: [f32; 4],
+    range: [f32; 4],
+}
+
+/// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
+const UNIFORM_STRIDE: u64 = 256;
+
+/// A draw recorded this frame: its instances in the frame's, its uniforms, its pools, in relief or flat
+struct Draw {
+    first: u32,
+    count: u32,
+    lifted: bool,
+    uniforms: StackUniforms,
+    pools: [wgpu::TextureView; STACK],
+    heights: wgpu::TextureView,
+    /// Made by `upload`
+    group: Option<wgpu::BindGroup>,
+}
+
+/// Draws stacks of raster sources: the tiles of the finest one, each composited with what the others have on its area
+pub struct RasterPass {
+    /// Over the plane or the sphere, the far side culled; in relief, depth tested and written, both faces (the skirts)
+    flat: wgpu::RenderPipeline,
+    lifted: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+    /// Bound without relief
+    empty_heights: wgpu::TextureView,
+    instances: wgpu::Buffer,
+    uniforms: wgpu::Buffer,
+    /// The instances of the frame's draws
+    data: Vec<f32>,
+    draws: Vec<Draw>,
+}
+
+/// The frame and the time of a draw, for the tiles' least recently used order and their fade-in
+#[derive(Clone, Copy)]
+pub struct Clock {
+    pub frame: u64,
+    /// The time (ms)
+    pub now: f64,
+    /// Fade-in duration (ms); 0: at once
+    pub fade_ms: f64,
+}
+
+impl RasterPass {
+    /// Both pipelines, drawing into `format`, the view read from `view_layout`
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, view_layout: &wgpu::BindGroupLayout) -> Self {
+        let layout = bind_group_layout(device);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("ground"),
+            source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", view::WGSL, include_str!("ground.wgsl")).into()),
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("raster"),
+            bind_group_layouts: &[Some(view_layout), Some(&layout)],
+            immediate_size: 0,
+        });
+
+        Self {
+            flat: pipeline(device, &pipeline_layout, &module, format, false),
+            lifted: pipeline(device, &pipeline_layout, &module, format, true),
+            layout,
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("tiles"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
+            empty_heights: empty(device),
+            instances: buffer(device, "raster instances", wgpu::BufferUsages::VERTEX, 1 << 16),
+            uniforms: buffer(
+                device,
+                "raster uniforms",
+                wgpu::BufferUsages::UNIFORM,
+                UNIFORM_STRIDE * 4,
+            ),
+            data: Vec::new(),
+            draws: Vec::new(),
+        }
+    }
+
+    /// A new frame: no draw recorded
+    pub fn begin_frame(&mut self) {
+        self.data.clear();
+        self.draws.clear();
+    }
+
+    /// Records one draw for the whole stack (1 to `STACK` sources, prepared for this frame), in relief over `terrain`
+    /// (prepared too) when given: its vertical exaggeration. `fog`: color and range of the atmosphere's fog
+    /// (`Atmosphere::fog`). Returns the draw's index for `encode`, None when no source has tiles to draw
+    pub fn draw(
+        &mut self,
+        view: &View,
+        sources: &mut [&mut RasterSource],
+        mut terrain: Option<(&mut RasterSource, f32)>,
+        clock: Clock,
+        fog: Option<([f32; 3], [f32; 2])>,
+    ) -> Option<usize> {
+        let n = sources.len().min(STACK);
+        // The tiles of the source with the finest ones (each samples its own level there, enlarged past its deepest):
+        // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the stack where
+        // the first starts deeper (a region's) than the view
+        let base = finest(
+            sources[..n]
+                .iter()
+                .map(|s| (!s.plan.tiles.is_empty()).then_some(s.options.max_z)),
+        )?;
+        let tiles = std::mem::take(&mut sources[base].plan.tiles);
+        let first = (self.data.len() / INSTANCE) as u32;
+
+        self.write_instances(
+            view,
+            &tiles,
+            &mut sources[..n],
+            terrain.as_mut().map(|(s, _)| &mut **s),
+            clock,
+        );
+        sources[base].plan.tiles = tiles;
+
+        let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
+        let ([r, g, b], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));
+        let mut uniforms = StackUniforms {
+            opacity: [0.0; 4],
+            saturation: [1.0; 4],
+            clip: [0.0; 8],
+            fog: [r, g, b, relief],
+            range: [start, end, n as f32, 0.0],
+        };
+
+        for (k, source) in sources.iter().take(n).enumerate() {
+            uniforms.opacity[k] = source.options.opacity;
+            uniforms.saturation[k] = source.options.saturation;
+            uniforms.clip[2 * k..2 * k + 2].copy_from_slice(&source.clip);
+        }
+
+        // Unused bindings get the base pool, so that every texture bound is one of the right kind
+        let pools = std::array::from_fn(|k| sources[if k < n { k } else { base }].pool().clone());
+
+        self.draws.push(Draw {
+            first,
+            count: (self.data.len() / INSTANCE) as u32 - first,
+            lifted: relief > 0.0,
+            uniforms,
+            pools,
+            heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
+            group: None,
+        });
+
+        Some(self.draws.len() - 1)
+    }
+
+    /// Uploads the instances and the uniforms of the frame's draws, and makes their bind groups
+    pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        if self.draws.is_empty() {
+            return;
+        }
+
+        let instances: &[u8] = bytemuck::cast_slice(&self.data);
+        let mut uniforms = vec![0u8; self.draws.len() * UNIFORM_STRIDE as usize];
+
+        for (k, draw) in self.draws.iter().enumerate() {
+            let at = k * UNIFORM_STRIDE as usize;
+
+            uniforms[at..at + size_of::<StackUniforms>()].copy_from_slice(bytemuck::bytes_of(&draw.uniforms));
+        }
+        grow(device, &mut self.instances, instances.len() as u64);
+        grow(device, &mut self.uniforms, uniforms.len() as u64);
+        queue.write_buffer(&self.instances, 0, instances);
+        queue.write_buffer(&self.uniforms, 0, &uniforms);
+
+        for (k, draw) in self.draws.iter_mut().enumerate() {
+            let [p0, p1, p2, p3] = &draw.pools;
+
+            draw.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("raster"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: &self.uniforms,
+                            offset: k as u64 * UNIFORM_STRIDE,
+                            size: wgpu::BufferSize::new(size_of::<StackUniforms>() as u64),
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    texture(2, p0),
+                    texture(3, p1),
+                    texture(4, p2),
+                    texture(5, p3),
+                    texture(6, &draw.heights),
+                ],
+            }));
+        }
+    }
+
+    /// Encodes draw `index` (`draw`, `upload`): in relief the full grid and its skirt, else the full grid on the
+    /// globe and two triangles on the plane
+    pub fn encode(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        index: usize,
+        view: &View,
+        view_group: &wgpu::BindGroup,
+        grid: &Grid,
+    ) {
+        let Some(draw) = self.draws.get(index) else {
+            return;
+        };
+        let Some(group) = &draw.group else {
+            return;
+        };
+        let indices = if draw.lifted {
+            0..Grid::FULL + Grid::SKIRT
+        } else if view.globe.factor > 0.0 {
+            0..Grid::FULL
+        } else {
+            Grid::CORNERS
+        };
+        let stride = (INSTANCE * 4) as u64;
+
+        pass.set_pipeline(if draw.lifted { &self.lifted } else { &self.flat });
+        pass.set_bind_group(0, view_group, &[]);
+        pass.set_bind_group(1, group, &[]);
+        pass.set_vertex_buffer(0, grid.vertices.slice(..));
+        pass.set_vertex_buffer(
+            1,
+            self.instances
+                .slice(u64::from(draw.first) * stride..u64::from(draw.first + draw.count) * stride),
+        );
+        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
+        pass.draw_indexed(indices, 0, 0..draw.count);
+    }
+
+    /// The instances of a draw added to `data`, one per tile of the base source: its rect on the plane and in
+    /// Mercator, what each source has there (`Sample`, empty past `sources`), the terrain's heights around it
+    fn write_instances(
+        &mut self,
+        view: &View,
+        tiles: &[TileId],
+        sources: &mut [&mut RasterSource],
+        mut terrain: Option<&mut RasterSource>,
+        clock: Clock,
+    ) {
+        for &tile in tiles {
+            let (min, max) = tile.bounds();
+            let shift = tile.shift(view.center);
+            // Plane positions here; the sphere ones are computed on the GPU from the Mercator rect
+            let plane = |m: glam::DVec2| (glam::DVec2::new(m.x + shift, m.y) - view.center) * view.world_size;
+            let (a, b) = (plane(min), plane(max));
+
+            self.data
+                .extend_from_slice(&[a.x as f32, a.y as f32, b.x as f32, b.y as f32]);
+            self.data
+                .extend_from_slice(&[min.x as f32, min.y as f32, max.x as f32, max.y as f32]);
+            for source in sources.iter_mut() {
+                source
+                    .sample(tile, clock.frame, clock.now, clock.fade_ms)
+                    .write(&mut self.data);
+            }
+            for _ in sources.len()..STACK {
+                Sample::NONE.write(&mut self.data);
+            }
+
+            let heights = terrain
+                .as_mut()
+                .map_or([0.0, 0.0, 1.0, -1.0], |source| source.heights(tile, clock.frame));
+
+            self.data.extend_from_slice(&heights);
+        }
+    }
+}
+
+/// The layout of a draw's group (1): its uniforms, the sampler, the four pools, the relief's
+fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let texture = |sample_type| wgpu::BindingType::Texture {
+        sample_type,
+        view_dimension: wgpu::TextureViewDimension::D2Array,
+        multisampled: false,
+    };
+    let filterable = texture(wgpu::TextureSampleType::Float { filterable: true });
+    let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty,
+        count: None,
+    };
+
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("raster"),
+        entries: &[
+            entry(
+                0,
+                wgpu::ShaderStages::VERTEX_FRAGMENT,
+                wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+            ),
+            entry(
+                1,
+                wgpu::ShaderStages::FRAGMENT,
+                wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            ),
+            entry(2, wgpu::ShaderStages::FRAGMENT, filterable),
+            entry(3, wgpu::ShaderStages::FRAGMENT, filterable),
+            entry(4, wgpu::ShaderStages::FRAGMENT, filterable),
+            entry(5, wgpu::ShaderStages::FRAGMENT, filterable),
+            entry(
+                6,
+                wgpu::ShaderStages::VERTEX,
+                texture(wgpu::TextureSampleType::Float { filterable: false }),
+            ),
+        ],
+    })
+}
+
+/// The ground's pipeline: over the plane or the sphere, the far side culled; `lifted`, in relief: depth tested and
+/// written, both faces (the skirts)
+fn pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    lifted: bool,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(if lifted { "ground in relief" } else { "ground" }),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vertex"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[
+                Some(Grid::LAYOUT),
+                Some(wgpu::VertexBufferLayout {
+                    array_stride: (INSTANCE * 4) as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &ATTRIBUTES,
+                }),
+            ],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fragment"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                // The shader composites the stack and outputs premultiplied alpha
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            front_face: wgpu::FrontFace::Cw,
+            cull_mode: (!lifted).then_some(wgpu::Face::Back),
+            ..Default::default()
+        },
+        // In relief the ground hides itself (hills) and the 3D layers drawn after
+        depth_stencil: Some(if lifted {
+            wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }
+        } else {
+            crate::render::no_depth()
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// An empty relief: one texel, bound where there is none
+fn empty(device: &wgpu::Device) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("no relief"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Float,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        })
+}
+
+/// A texture of a bind group
+fn texture(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
+}
+
+/// A buffer of `size` bytes, written by the queue
+fn buffer(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages, size: u64) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: usage | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+/// Makes `buffer` hold `size` bytes at least: a new one, twice as large, when it is too small
+fn grow(device: &wgpu::Device, buffer: &mut wgpu::Buffer, size: u64) {
+    if buffer.size() < size {
+        *buffer = self::buffer(
+            device,
+            "raster",
+            buffer.usage() - wgpu::BufferUsages::COPY_DST,
+            size.next_power_of_two(),
+        );
+    }
+}
+
+/// Of a stack's sources (the deepest level of each with tiles to draw, None without), the one with the deepest, the
+/// lowest first
+fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
+    levels
+        .enumerate()
+        .filter_map(|(i, level)| Some((i, level?)))
+        .max_by_key(|&(i, level)| (level, std::cmp::Reverse(i)))
+        .map(|(i, _)| i)
+}

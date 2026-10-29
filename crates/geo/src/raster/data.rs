@@ -4,10 +4,10 @@
 
 use super::cache::Coarse;
 use super::{CPU_HEIGHTS, RANGE_CELLS, TILE};
-use geo::body::geodesy::Body;
-use geo::body::geoid;
-use geo::view::camera::lon_lat;
-use geo::view::tiles::TileId;
+use crate::body::geodesy::Body;
+use crate::body::geoid;
+use crate::view::camera::lon_lat;
+use crate::view::tiles::TileId;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth
@@ -22,6 +22,7 @@ pub fn unpack_depth(pixel: [u8; 4]) -> f64 {
 }
 
 /// The URL of a tile from a template: `{z}`, `{x}`, `{y}` or `{bbox}` (in the Mercator metres of `body`)
+#[must_use]
 pub fn tile_url(template: &str, tile: TileId, body: &Body) -> String {
     template
         .replace("{z}", &tile.z.to_string())
@@ -32,6 +33,7 @@ pub fn tile_url(template: &str, tile: TileId, body: &Body) -> String {
 
 /// Box of a tile in the Mercator metres of the body (EPSG:3857 on the Earth), `west,south,east,north`, for a WMS
 /// `GetMap` or an `ArcGIS` `exportImage`
+#[must_use]
 pub fn bbox(tile: TileId, body: &Body) -> String {
     let half = body.half_world();
     let (min, max) = tile.bounds();
@@ -136,6 +138,7 @@ pub fn coarse(heights: &[f32]) -> Coarse {
 }
 
 /// `CPU_HEIGHTS`² altitudes out of a full 256 × 256 grid: the mean of each block
+#[must_use]
 pub fn subsample(heights: &[f32]) -> Box<[f32]> {
     let block = TILE as usize / CPU_HEIGHTS;
     let mut out = vec![0f32; CPU_HEIGHTS * CPU_HEIGHTS];
@@ -314,7 +317,7 @@ mod tests {
     fn ellipsoid_heights_add_the_geoid() {
         // A tile over Paris: the geoid is some 40-50 m above the ellipsoid there
         let n = 1u32 << 10;
-        let m = geo::view::camera::mercator(2.35, 48.85);
+        let m = crate::view::camera::mercator(2.35, 48.85);
         let tile = TileId::new(10, (m.x * f64::from(n)) as u32, (m.y * f64::from(n)) as u32);
         let mut h = vec![0f32; (TILE * TILE) as usize];
 

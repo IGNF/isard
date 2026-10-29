@@ -1,0 +1,38 @@
+// The view of the frame, shared by the pipelines of the ground and the layers (group 0): its matrix, the eye, the
+// globe's frame, the body. `project_up`: position in the local frame of a point given on the plane (pixels from the
+// center) and in Mercator, blended between the plane and the sphere like `View::position`, `h` metres above the
+// ellipsoid (along the vertical of the plane or the normal of the sphere)
+
+struct View {
+  matrix: mat4x4<f32>,
+  eye: vec4<f32>,
+  // The globe's axes at the center; w: the globe factor (1 the sphere, 0 the plane), its radius (pixels), the size
+  // of the world (pixels)
+  east: vec4<f32>,
+  north: vec4<f32>,
+  up: vec4<f32>,
+  // The body's circumference and radius (metres)
+  body: vec4<f32>,
+}
+
+@group(0) @binding(0) var<uniform> view: View;
+
+fn latitude(merc: vec2<f32>) -> f32 {
+  return atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y)));
+}
+
+fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
+  let lat = latitude(merc);
+  // Pixels per metre on the plane at this latitude (Web Mercator scale), as View::pixels_per_metre
+  let flat_ = vec3<f32>(plane, h * view.up.w / (view.body.x * cos(lat)));
+  let factor = view.east.w;
+  if (factor <= 0.0) {
+    return flat_;
+  }
+  let radius = view.north.w;
+  let lon = merc.x * 6.2831853 - 3.1415927;
+  let n = vec3<f32>(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
+  let local = vec3<f32>(dot(n, view.east.xyz), -dot(n, view.north.xyz), dot(n, view.up.xyz));
+  let sphere = radius * (local + vec3<f32>(0.0, 0.0, -1.0)) + local * (h * radius / view.body.y);
+  return mix(flat_, sphere, factor);
+}

@@ -24,7 +24,23 @@ glam = { workspace = true, features = ["bytemuck"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3.106", features = ["HtmlCanvasElement", "console"] }
+web-sys = { version = "0.3.106", features = [
+  "AbortController",
+  "AbortSignal",
+  "Blob",
+  "ColorSpaceConversion",
+  "Headers",
+  "HtmlCanvasElement",
+  "ImageBitmap",
+  "ImageBitmapOptions",
+  "Performance",
+  "PremultiplyAlpha",
+  "RequestCache",
+  "RequestInit",
+  "Response",
+  "Window",
+  "console",
+] }
 wgpu = { version = "=30.0.1", default-features = false, features = ["webgpu", "wgsl"] }
 
 [lints]

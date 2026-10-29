@@ -8,6 +8,7 @@
 mod engine;
 mod gpu;
 mod js;
+mod layer;
 mod render;
 
 pub use engine::Engine;

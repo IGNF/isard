@@ -27,8 +27,18 @@ pub struct Atmosphere {
     /// Share of half the field of view below the horizon over which the horizon turns into the fog, 0 to 1
     pub horizon_fog_blend: f32,
     /// Share of the distance to the far plane over which the ground fades into the fog (0: no fog on the ground)
-    #[expect(dead_code, reason = "read by the ground, ported next")]
     pub fog_ground_blend: f32,
+}
+
+impl Atmosphere {
+    /// Fog of the ground: its color and the distances (pixels of the local frame) where it starts and is full
+    #[must_use]
+    pub fn fog(&self, view: &View) -> ([f32; 3], [f32; 2]) {
+        let far = view.far as f32;
+        let blend = self.fog_ground_blend.clamp(0.0, 1.0);
+
+        (self.fog, [far * (1.0 - blend), far])
+    }
 }
 
 /// The Earth's halo, a light blue at full strength
@@ -105,7 +115,7 @@ impl Pass {
                 })],
             }),
             primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
+            depth_stencil: Some(render::no_depth()),
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
             cache: None,

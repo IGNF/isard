@@ -2,6 +2,8 @@
 
 pub mod backdrop;
 pub mod grid;
+pub mod raster;
+pub mod view;
 
 /// A 4 × 4 matrix of the view (column-major, `f64`) as WGSL takes it: `f32`, its clip depth from WebGL's -1 to 1
 /// moved to WebGPU's 0 to 1 (`z' = (z + w) / 2`)
@@ -70,4 +72,15 @@ pub fn uniforms(
     });
 
     (buffer, layout, group)
+}
+
+/// The depth of a pipeline drawn in the frame's pass that neither tests nor writes it
+pub fn no_depth() -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: crate::gpu::DEPTH,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::Always),
+        stencil: wgpu::StencilState::default(),
+        bias: wgpu::DepthBiasState::default(),
+    }
 }

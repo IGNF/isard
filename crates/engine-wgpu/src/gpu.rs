@@ -9,6 +9,8 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     pub surface: wgpu::Surface<'static>,
     pub config: wgpu::SurfaceConfiguration,
+    /// The frame's depth and stencil, the canvas's size
+    pub depth: wgpu::TextureView,
     /// "browserwebgpu" or "gl"
     pub backend: String,
 }
@@ -83,6 +85,7 @@ impl Gpu {
         surface.configure(&device, &config);
 
         Ok(Self {
+            depth: depth_target(&device, width, height),
             device,
             queue,
             surface,
@@ -97,6 +100,30 @@ impl Gpu {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
+            self.depth = depth_target(&self.device, width, height);
         }
     }
+}
+
+/// The format of the frame's depth and stencil
+pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
+
+/// The frame's depth and stencil at a size
+fn depth_target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("depth"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
 }

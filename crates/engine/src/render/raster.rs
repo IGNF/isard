@@ -16,26 +16,26 @@
 //! levels coarser than the imagery (a 16 × 16 grid needs far fewer samples than 256 px), and a skirt under the tile
 //! edges hides the cracks between levels.
 //!
-//! - `cache`: which tile is in which slot, least recently used order, failures, what to draw and load (pure)
-//! - `data`: the altitudes made ready for the pool, the URLs of the tiles (pure)
+//! - `geo::raster::cache`: which tile is in which slot, least recently used order, failures, what to draw and load
+//!   (pure, shared with the engine on wgpu)
+//! - `geo::raster::data`: the altitudes made ready for the pool, the URLs of the tiles (pure, shared too)
 //! - `fetch`: the downloads
 //! - `pass`: the GPU pass; `shaders`: its shaders
 
-mod cache;
-mod data;
 mod fetch;
 mod pass;
 mod shaders;
 
-pub use cache::simulate_plans;
-pub use data::{terrain_geoid, terrain_levels, unpack_depth};
+pub use geo::raster::cache::simulate_plans;
+pub use geo::raster::data::{terrain_geoid, terrain_levels, unpack_depth};
 pub use pass::RasterPass;
 pub(crate) use shaders::VERTEX;
 
 use crate::layer::Loading;
 use crate::render::gl;
-use cache::{Cache, Install, Motion, Plan, Sample};
 use fetch::{Fetch, Pixels};
+use geo::raster::cache::{Cache, Install, Motion, Plan, Sample};
+use geo::raster::{DESCENDANT_LEVELS, TILE, cache, data};
 use geo::view::camera::View;
 use geo::view::tiles::{self, Selected, TileId};
 use glow::HasContext;
@@ -43,7 +43,6 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
-const TILE: i32 = 256;
 /// Finest level a raster source accepts (tile coordinates stay within `u32`, `1 << z` too)
 pub const MAX_Z: u8 = 30;
 /// Texture slots per layer (256 KB each): 256 slots = 64 MB of GPU memory
@@ -52,12 +51,6 @@ const SLOTS: usize = 256;
 const POOL_BYTES: usize = 96 << 20;
 /// Target size of a tile on screen, CSS pixels: tiles are shown between 181 and 362 px
 pub(crate) const TILE_PX: f64 = 362.0;
-/// Levels searched below a missing tile for stand-ins
-const DESCENDANT_LEVELS: u8 = 3;
-/// After its last retry, a tile that kept failing is asked again after this delay (ms), doubled at each new failure
-/// up to `COOLDOWN_MAX_MS`
-const COOLDOWN_MS: f64 = 2_000.0;
-const COOLDOWN_MAX_MS: f64 = 30_000.0;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none)
 const RETRY_PAUSES_MS: [i32; 3] = [400, 800, 0];
 /// Delay after the camera stops before the deferred (off-center) tiles load (ms)
@@ -71,9 +64,6 @@ const REQUEST_TIMEOUT_MS: f64 = 30_000.0;
 const WAKE_MARGIN_MS: i32 = 500;
 /// Tiles of a flight destination loaded in advance, per layer
 const PRELOAD_TILES: usize = 48;
-/// When nothing covers a tile yet, a tile this many levels coarser is loaded first: it arrives fast and covers the
-/// area while the fine tiles load (shallow tiles first, like 3DTilesRendererJS)
-const COVER_LEVELS: u8 = 2;
 /// The pool's last changes kept (`RasterSource::changed_since`): past them, a reader looks at the whole pool again
 const CHANGES: usize = 256;
 /// Layers composited in one pass (vertex attributes: 3 per layer + 4, the 16 of WebGL2)
@@ -159,12 +149,6 @@ pub struct DrawContext<'a> {
     /// The time (ms)
     pub now: f64,
 }
-
-/// Side of the copy of an elevation tile kept on the CPU, to know the altitude under a point
-const CPU_HEIGHTS: usize = 32;
-/// Side of the grid of lowest and highest altitudes kept on the CPU for an elevation tile (blocks of 32 pixels): how
-/// high the ground may stand over an area (`RasterSource::height_range`)
-const RANGE_CELLS: usize = 8;
 
 type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
 

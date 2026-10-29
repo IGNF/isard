@@ -7,10 +7,13 @@ mod frame;
 mod settings;
 
 use crate::gpu::{Gpu, js};
+use crate::layer::Loading;
 use crate::render::backdrop::globe::GlobeBase;
 use crate::render::backdrop::sky::Sky;
 use crate::render::grid::Grid;
-use geo::view::camera::Camera;
+use crate::render::raster::{RasterOptions, RasterPass, RasterSource};
+use crate::render::view::ViewBinding;
+use geo::view::camera::{Camera, View};
 use glam::DVec2;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -26,7 +29,32 @@ export interface Camera {
   /** Degrees clockwise from the north */
   bearing: number;
 }
+
+/** Tile counters of a raster layer */
+export interface RasterLayerStats {
+  id: number;
+  /** Tiles drawn in the last frame (stand-ins included) */
+  drawn: number;
+  /** Tiles held on the GPU */
+  loaded: number;
+  /** Requests in flight */
+  inFlight: number;
+  /** Arrived tiles waiting for their upload */
+  queued: number;
+  /** Drawn with an ancestor's texture: the tile itself is not loaded yet */
+  standIns: number;
+  /** Waiting before a new attempt after errors */
+  cooling: number;
+  /** Not served (404), covered by an ancestor */
+  missing: number;
+}
 "#;
+
+/// What the engine draws, bottom to top
+enum Slot {
+    /// The ground: consecutive raster layers are composited in one pass over the relief
+    Raster(Box<RasterSource>),
+}
 
 /// Who last placed the camera
 enum Control {
@@ -55,8 +83,19 @@ pub struct Engine {
     grid: Grid,
     globe: GlobeBase,
     sky: Sky,
-    /// Tiles load immediately (everything visible, no fade), else smoothly (`setImmediateLoading`)
-    immediate: bool,
+    /// The frame's view as the ground and the layers read it
+    view_binding: ViewBinding,
+    raster_pass: RasterPass,
+    layers: Vec<(u32, Slot)>,
+    next_id: u32,
+    /// Relief under the raster layers: the elevation source and its vertical exaggeration
+    terrain: Option<(RasterSource, f32)>,
+    /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
+    relief_followed: u64,
+    /// How tiles load and show
+    loading: Loading,
+    /// View of the last frame: what is on screen
+    drawn: Option<View>,
     /// Destination of a camera flight, with a generation number
     preload: Option<(u64, Camera)>,
     preload_generation: u64,
@@ -70,6 +109,7 @@ pub struct Engine {
     control: Control,
     /// Camera of the last frame and when it last changed (ms)
     last_camera: [u64; 5],
+    moved_at: f64,
 }
 
 #[wasm_bindgen]
@@ -93,24 +133,33 @@ impl Engine {
             let _ = redraw.call0(&JsValue::NULL);
         });
         let format = gpu.config.format;
+        let view_binding = ViewBinding::new(&gpu.device);
 
         Ok(Self {
             grid: Grid::new(&gpu.device),
             globe: GlobeBase::new(&gpu.device, format),
             sky: Sky::new(&gpu.device, format),
+            raster_pass: RasterPass::new(&gpu.device, format, &view_binding.layout),
+            view_binding,
+            layers: Vec::new(),
+            next_id: 1,
+            terrain: None,
+            relief_followed: 0,
+            loading: Loading::IMMEDIATE,
+            drawn: None,
             gpu,
             camera: Camera::new(2.424_573, 48.845_726, 13.0),
             pixel_ratio: 1.0,
             redraw,
             frame: 0,
             background: [0.95, 0.95, 0.94],
-            immediate: true,
             preload: None,
             preload_generation: 0,
             grab: None,
             pivot: None,
             control: Control::App,
             last_camera: [0; 5],
+            moved_at: 0.0,
         })
     }
 
@@ -131,14 +180,184 @@ impl Engine {
             self.pixel_ratio = pixel_ratio;
         }
     }
+
+    /// Tile counters of the raster layers, for diagnostics
+    #[must_use]
+    #[wasm_bindgen(unchecked_return_type = "RasterLayerStats[]")]
+    pub fn stats(&self) -> js_sys::Array {
+        // The relief comes last, with id 0
+        let terrain = self.terrain.as_ref().map(|(source, _)| (0, source));
+
+        self.layers
+            .iter()
+            .map(|(id, Slot::Raster(layer))| (*id, layer.as_ref()))
+            .chain(terrain)
+            .map(|(id, layer)| {
+                let s = layer.stats;
+
+                crate::js::object(&[
+                    ("id", id.into()),
+                    ("drawn", s.drawn.into()),
+                    ("loaded", s.loaded.into()),
+                    ("inFlight", s.in_flight.into()),
+                    ("queued", s.queued.into()),
+                    ("standIns", s.stand_ins.into()),
+                    ("cooling", s.cooling.into()),
+                    ("missing", s.missing.into()),
+                ])
+            })
+            .collect()
+    }
+
+    /// Tiles a raster layer wants for the view of the last frame, three numbers per tile (z, x, y), the nearest to
+    /// the eye first: the level each area of the ground is drawn at, for the labels of a vector style to follow it
+    #[must_use]
+    #[wasm_bindgen(js_name = wantedTiles)]
+    pub fn wanted_tiles(&self, id: u32) -> Vec<u32> {
+        self.layers
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, Slot::Raster(layer))| layer.wanted().flat_map(|t| [u32::from(t.z), t.x, t.y]).collect())
+            .unwrap_or_default()
+    }
+
+    /// Vector tiles (512 CSS pixels across at their level, as `MapLibre`'s) for the view of the last frame (else the
+    /// camera's), levels `min_z` to `max_z`, three numbers per tile (z, x, y), the nearest to the eye first: what a
+    /// vector tile layer draws, coarser far away in a tilted view as the raster layers, and no farther than `reach`
+    /// times the screen center's distance (infinite: to the horizon)
+    #[must_use]
+    #[wasm_bindgen(js_name = vectorTilesInView)]
+    pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64) -> Vec<u32> {
+        let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        let mut tiles =
+            geo::view::tiles::select_within(&view, min_z, max_z, 2.0 * crate::render::raster::TILE_PX, reach);
+
+        tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
+        tiles
+            .into_iter()
+            .flat_map(|t| [u32::from(t.tile.z), t.tile.x, t.tile.y])
+            .collect()
+    }
+
+    /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,
+    /// latitude (degrees) and altitude (metres), x east, y north, z up, in metres, for the last frame drawn (else the
+    /// camera): the 3D overlays of the page (`Panel`) placed with it after each frame
+    #[wasm_bindgen(js_name = localMatrix)]
+    #[must_use]
+    pub fn local_matrix(&self, lon: f64, lat: f64, altitude: f64) -> Vec<f32> {
+        let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+
+        (view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude)))
+            .to_cols_array()
+            .map(|v| v as f32)
+            .to_vec()
+    }
+
+    /// Height of the RAF20 geoid above the ellipsoid at a position (metres; 0 away from mainland France): what raises
+    /// the altitudes (NGF-IGN69) of a source onto the IGN relief
+    #[must_use]
+    #[wasm_bindgen(js_name = geoidHeight)]
+    pub fn geoid_height(lon: f64, lat: f64) -> f64 {
+        geo::body::geoid::height(lon, lat)
+    }
+
+    /// Altitude of the relief at a position (metres, exaggeration included), from the copy of its tiles kept on the
+    /// CPU (as coarse as the tiles loaded there); undefined without relief or where none is loaded
+    #[must_use]
+    #[wasm_bindgen(js_name = elevationAt)]
+    pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
+        if !lon.is_finite() || !lat.is_finite() {
+            return None;
+        }
+
+        self.relief_at(geo::view::camera::mercator(lon, lat))
+    }
+
+    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
+    /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
+    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only
+    #[wasm_bindgen(js_name = addRaster)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn add_raster(
+        &mut self,
+        url: String,
+        min_z: u8,
+        max_z: u8,
+        opacity: f32,
+        saturation: f32,
+        size: Option<i32>,
+        #[wasm_bindgen(
+            unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
+        )]
+        loader: Option<js_sys::Function>,
+        ground: Option<bool>,
+    ) -> u32 {
+        let layer = RasterSource::new(
+            &self.gpu.device,
+            RasterOptions {
+                url,
+                min_z,
+                max_z,
+                opacity,
+                saturation,
+                ground: ground.unwrap_or(true),
+                elevation: false,
+                body: self.camera.body,
+                geoid: false,
+                size: size.unwrap_or(256).clamp(16, 1024),
+                loader,
+            },
+        );
+
+        self.push(Slot::Raster(Box::new(layer)))
+    }
+
+    /// Opacity and saturation (0-1) of a raster layer; nothing for another id
+    #[wasm_bindgen(js_name = setRasterStyle)]
+    pub fn set_raster_style(&mut self, id: u32, opacity: f32, saturation: f32) {
+        if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
+            layer.options.opacity = opacity;
+            layer.options.saturation = saturation;
+        }
+    }
+
+    /// Removes a layer and frees its GPU objects (as it drops)
+    #[wasm_bindgen(js_name = removeLayer)]
+    pub fn remove_layer(&mut self, id: u32) {
+        self.layers.retain(|(i, _)| *i != id);
+    }
+
+    /// Moves a layer to a drawing position (0 = bottom)
+    #[wasm_bindgen(js_name = moveLayer)]
+    pub fn move_layer(&mut self, id: u32, index: usize) {
+        if let Some(from) = self.layers.iter().position(|(i, _)| *i == id) {
+            let layer = self.layers.remove(from);
+
+            self.layers.insert(index.min(self.layers.len()), layer);
+        }
+    }
 }
 
 impl Engine {
+    /// Adds a slot on top under a new id, returned
+    fn push(&mut self, slot: Slot) -> u32 {
+        let id = self.next_id;
+
+        self.next_id += 1;
+        self.layers.push((id, slot));
+
+        id
+    }
+
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
-    /// the CPU; None without relief there
-    #[expect(clippy::unused_self, reason = "the relief, ported with the rasters")]
-    fn relief_at(&self, _m: DVec2) -> Option<f64> {
-        None
+    /// the CPU: what the camera orbits; None without relief or before its tiles
+    fn relief_at(&self, m: DVec2) -> Option<f64> {
+        let (source, exaggeration) = self.terrain.as_ref()?;
+
+        source.altitude(m).map(|h| h * f64::from(*exaggeration))
     }
 
     /// What the last frame drew under a screen point (CSS pixels): its Mercator point, its altitude and its normal;
