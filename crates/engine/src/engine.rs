@@ -135,6 +135,8 @@ pub struct Engine {
     /// The camera as the user's last move left it (center, zoom, elevation): each settle onto finer relief starts
     /// from it, so that where the camera ends depends on the relief only, not on the order its tiles arrived in
     settle_base: Option<(glam::DVec2, f64, f64)>,
+    /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
+    relief_followed: u64,
     /// Without relief, the surface under the camera's center (a mesh, buildings) the camera settles on: where it was
     /// measured (Mercator), when (ms) and its altitude (`surface_under_center`)
     surface_ground: Option<(glam::DVec2, f64, f64)>,
@@ -251,6 +253,7 @@ impl Engine {
             icons: None,
             handled: false,
             settle_base: None,
+            relief_followed: 0,
             surface_ground: None,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,

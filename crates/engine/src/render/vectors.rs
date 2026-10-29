@@ -728,6 +728,7 @@ impl Layer for VectorLayer {
         unsafe {
             gl.delete_program(self.fill.program);
             gl.delete_program(self.line.overlay.program);
+            gl.delete_program(self.circle.overlay.program);
             gl.delete_program(self.block.program);
             gl.delete_program(self.windows.program);
         }

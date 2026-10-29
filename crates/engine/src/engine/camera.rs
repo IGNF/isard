@@ -290,6 +290,8 @@ impl Engine {
     /// The camera onto the relief under its center; without relief, onto what the last frame drew there (a mesh,
     /// buildings: `surface_under_center`), at sea level over nothing
     pub(super) fn follow_relief(&mut self) {
+        self.relief_followed = self.terrain.as_ref().map_or(0, |(source, _)| source.generation());
+
         let ground = if self.terrain.is_some() {
             ground_elevation(self.terrain.as_ref(), self.camera.center)
         } else {
