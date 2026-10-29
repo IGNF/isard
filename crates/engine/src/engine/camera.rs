@@ -1,7 +1,7 @@
 //! The camera and its interactions: set, moved by the user (drag, zoom, turn), cast on the ground and back, its
 //! flight's destination loaded in advance; and the camera following the relief, or the surface, under its center.
 
-use super::{Engine, Slot, ground_elevation};
+use super::{Control, Engine, Slot, ground_elevation};
 use crate::js;
 use geo::view::camera::{self, Camera, MAX_LAT, View};
 use glam::DVec2;
@@ -18,8 +18,7 @@ impl Engine {
     pub fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
         self.camera.first_person = None;
         self.camera.set_view(lon, lat, zoom, pitch, bearing);
-        self.handled = false;
-        self.settle_base = None;
+        self.control = Control::App;
     }
 
     /// A street-level view: the eye `height` metres above the ground at `lon`, `lat` (degrees), looking `bearing`
@@ -39,8 +38,7 @@ impl Engine {
             height: finite(height, 1.7).max(0.0),
             fov: finite(fov, 75.0).clamp(10.0, 140.0).to_radians(),
         });
-        self.handled = false;
-        self.settle_base = None;
+        self.control = Control::App;
         (self.redraw)();
     }
 
@@ -97,8 +95,7 @@ impl Engine {
 
         self.camera.pan_at(from, to, altitude);
         self.grab = Some((to, altitude));
-        self.handled = true;
-        self.settle_base = None;
+        self.control = Control::User { base: None };
     }
 
     /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
@@ -120,8 +117,7 @@ impl Engine {
 
         self.camera.zoom_at_altitude(delta, at, altitude);
         self.grab = Some((at, altitude));
-        self.handled = true;
-        self.settle_base = None;
+        self.control = Control::User { base: None };
     }
 
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
@@ -136,8 +132,7 @@ impl Engine {
             self.camera.pitch += pitch;
             self.camera.clamp();
         }
-        self.handled = true;
-        self.settle_base = None;
+        self.control = Control::User { base: None };
     }
 
     /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
@@ -313,14 +308,11 @@ impl Engine {
         if ground.is_none() && self.terrain.is_none() {
             self.camera.elevation = 0.0;
         } else if let Some(h) = ground {
-            if self.handled {
+            if let Control::User { base } = &mut self.control {
                 // Moved by the user (or finer relief under a camera they moved): the eye stays, the orbited point
                 // comes down to the ground under the center, nothing moves on screen
                 let still = key_of(&self.camera) == self.last_camera;
-                let base =
-                    *self
-                        .settle_base
-                        .get_or_insert((self.camera.center, self.camera.zoom, self.camera.elevation));
+                let base = *base.get_or_insert((self.camera.center, self.camera.zoom, self.camera.elevation));
 
                 (self.camera.center, self.camera.zoom, self.camera.elevation) = base;
                 self.camera.settle_elevation(h);
