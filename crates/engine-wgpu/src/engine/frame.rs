@@ -7,6 +7,7 @@ use super::{Engine, Slot};
 use crate::layer::{Encode, Frame};
 use crate::render::backdrop::globe;
 use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
+use geo::symbols::FADE_MS;
 use geo::view::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -91,6 +92,8 @@ impl Engine {
 
         // Taken out while they draw: the rasters get the relief to drape on
         let mut layers = std::mem::take(&mut self.layers);
+
+        self.place_labels(&mut layers, ctx);
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
         let on_ground = layers
@@ -135,6 +138,37 @@ impl Engine {
         (steps, loading)
     }
 
+    /// Places the labels before the layers are prepared, from the top layer down: a label shows only where none
+    /// placed before it does. In full every `FADE_MS` at most while the camera moves (a frame asked for while a layer
+    /// waits for it)
+    fn place_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
+        let (width, height) = (self.camera.width, self.camera.height);
+        let mut grid = self
+            .label_grid
+            .take()
+            .unwrap_or_else(|| geo::collision::Grid::new(width, height));
+        let full = !ctx.moving || ctx.now - self.placed_at >= FADE_MS;
+        let mut waiting = false;
+
+        grid.reset(width, height);
+        {
+            let frame = self.frame_state(ctx.view);
+
+            for (_, slot) in layers.iter_mut().rev() {
+                if let Slot::Layer(layer) = slot {
+                    waiting |= layer.place(&frame, &mut grid, full);
+                }
+            }
+        }
+        if full {
+            self.placed_at = ctx.now;
+        }
+        if waiting {
+            (self.redraw)();
+        }
+        self.label_grid = Some(grid);
+    }
+
     /// What a layer gets to prepare this frame
     fn frame_state<'a>(&'a self, view: &'a View) -> Frame<'a> {
         Frame {
@@ -148,6 +182,8 @@ impl Engine {
             view,
             relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
             shared: &self.shared,
+            glyphs: self.glyphs.as_ref(),
+            icons: self.icons.as_ref(),
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
         }
     }

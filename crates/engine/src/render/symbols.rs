@@ -12,16 +12,12 @@
 //! glyph count its page's rows first (`v + page × height`, as if the pages were stacked), and the shader takes the
 //! page back from them. Glyphs already placed keep their coordinates when a page is added.
 //!
-//! Submodules:
+//! The labels themselves, their placement and fading are `geo::symbols`'s (shared by the engines). Submodules:
 //! - `shaders`: the program, a glyph or an icon per instanced quad;
-//! - `build`: the page's arrays turned into labels, their table and their quads;
-//! - `placement`: where each label lands on screen and what of it fits in the collision grid;
 //! - `atlas`: the glyph and icon atlases shared by the symbol layers.
 
 pub(crate) mod atlas;
 mod bindings;
-mod build;
-mod placement;
 mod shaders;
 
 use crate::layer::{Frame, Layer};
@@ -29,22 +25,13 @@ use crate::render::drape::{DRAPE_MARGIN, Drape};
 use crate::render::features::stops;
 use crate::render::gl::{self, DepthState, Objects, TABLE_WIDTH as WIDTH, Table, bytes, unit};
 use crate::render::overlay::Overlay;
-use build::{Built, build};
 use geo::collision;
+pub(crate) use geo::symbols::FADE_MS;
+use geo::symbols::{Built, Labels, Quad, Relief, Scene, TEXELS, build};
 use glam::DVec2;
 use glow::HasContext;
-use placement::{Curve, PlaceKey, Room};
 use shaders::{FRAGMENT, SymbolUniforms, VERTEX};
 
-/// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
-/// (u0, v0, u1, v1, texels; for a glyph, v counts the rows of the pages before the glyph's), font scale (shaped size /
-/// 24; an icon: -1, or -2 for a signed distance field), turn about the anchor (radians, clockwise; icons)
-pub const QUAD_FLOATS: usize = 11;
-/// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
-/// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
-/// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,
-/// its height over the ground (metres: a label on a building's floor or roof)
-pub const LABEL_FLOATS: usize = 37;
 const LABELS_UNIT: u32 = unit::OWN[0];
 const VISIBLE_UNIT: u32 = unit::OWN[1];
 /// The glyphs' atlas (a texture array, a page per font range)
@@ -52,97 +39,15 @@ const GLYPH_ATLAS_UNIT: u32 = unit::OWN[2];
 const ICONS_UNIT: u32 = unit::OWN[3];
 const GLYPHS_UNIT: u32 = unit::OWN[4];
 const FADE_UNIT: u32 = unit::OWN[5];
-/// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`)
-pub(crate) const FADE_MS: f64 = 300.0;
-/// Texels per label in the table: offset, fill, halo, halo width, icon color
-const TEXELS: usize = 5;
-
-/// Flags of a label (`MapLibre`'s layout properties of the same names)
-pub mod flag {
-    /// `text-allow-overlap`: the text shows even where it collides
-    pub const TEXT_ALLOW_OVERLAP: u32 = 1;
-    /// `text-ignore-placement`: the text takes no room, others may overlap it
-    pub const TEXT_IGNORE_PLACEMENT: u32 = 2;
-    /// `icon-allow-overlap`: the icon shows even where it collides
-    pub const ICON_ALLOW_OVERLAP: u32 = 4;
-    /// `icon-ignore-placement`: the icon takes no room, others may overlap it
-    pub const ICON_IGNORE_PLACEMENT: u32 = 8;
-    /// `text-optional`: the icon shows alone when the text collides
-    pub const TEXT_OPTIONAL: u32 = 16;
-    /// `icon-optional`: the text shows alone when the icon collides
-    pub const ICON_OPTIONAL: u32 = 32;
-    /// It has a text, an icon
-    pub const TEXT: u32 = 64;
-    /// It has an icon
-    pub const ICON: u32 = 128;
-    /// The text runs along the direction, kept upright
-    pub const TEXT_ALONG: u32 = 256;
-    /// The icon turns with the direction (`icon-rotation-alignment: map`)
-    pub const ICON_ALONG: u32 = 512;
-    /// The icon turns as its text does, kept upright with it (stretched around it, `icon-text-fit`)
-    pub const ICON_UPRIGHT: u32 = 1024;
-    /// The text follows its line's bends, each glyph along it (its line given with the label)
-    pub const TEXT_CURVED: u32 = 2048;
-}
 
 /// Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
 const DEPTH_BIAS: f64 = 0.01;
 
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Quad {
-    label: u32,
-    rect: [f32; 4],
-    uv: [f32; 4],
-    scale: f32,
-    angle: f32,
-}
-
-struct Label {
-    merc: DVec2,
-    /// Its text's box, CSS pixels from the anchor at the shaped size
-    rect: [f32; 4],
-    /// Its icon's box, CSS pixels from the anchor at its shaped size
-    icon: [f32; 4],
-    /// `flag`
-    flags: u32,
-    /// Direction of the line it runs along (Mercator), zero for none
-    direction: DVec2,
-    /// Scales of its text and its icon as zoom stops
-    size: [[f32; 4]; 2],
-    icon_size: [[f32; 4]; 2],
-    /// Metres over the ground
-    height: f64,
-    /// The line a curved text follows (Mercator), and its point at the anchor: empty for the others
-    path: Vec<DVec2>,
-    path_anchor: usize,
-    /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
-    glyphs: Vec<(usize, [f32; 4])>,
-}
-
-/// Layer-wide style
-#[derive(Clone, Copy)]
-pub struct SymbolStyle {
-    /// Size scale as zoom stops (zooms, then values: displayed size over shaped size)
-    pub size: [[f32; 4]; 2],
-    /// Opacity as zoom stops: zooms, then values
-    pub opacity: [[f32; 4]; 2],
-    /// Shown from this zoom on (inclusive)
-    pub min_zoom: f64,
-    /// Hidden from this zoom on (exclusive)
-    pub max_zoom: f64,
-    /// Shown at all (the application's toggle)
-    pub visible: bool,
-    /// Hidden by what stands before it on a flat map too (the buildings, the trees, the models), as the hills hide
-    /// every label in relief
-    pub occluded: bool,
-}
-
 /// A symbol layer: labels (text and icon quads from the glyph and icon atlases), placed against the collision grid
 /// shared by the symbol layers, their state uploaded to a texture the shader reads
 pub struct SymbolLayer {
-    /// Layer-wide style, set by `setSymbolLayer`
-    pub style: SymbolStyle,
+    /// The labels, their placement and fading (`style` set by `setSymbolLayer`)
+    pub labels: Labels,
     overlay: Overlay,
     uniforms: SymbolUniforms,
     vao: glow::VertexArray,
@@ -155,47 +60,13 @@ pub struct SymbolLayer {
     /// Per glyph of the curved texts, this frame: its offset from its anchor (CSS pixels) and its angle (radians,
     /// clockwise)
     glyphs_table: Table,
-    glyph_state: Vec<f32>,
-    /// Per label: its text's and its icon's opacity now (0 to 1, fading towards whether the placement shows them),
-    /// and those the placement shows; the time of the last step (ms), whether the opacities moved since the upload
-    fade: Vec<[f32; 4]>,
-    targets: Vec<[bool; 2]>,
+    /// Per label: its text's and its icon's opacity now
     fade_table: Table,
-    faded_at: f64,
-    /// Whether an opacity was still on its way at the last step (else the next starts from nothing: a map left idle a
-    /// while does not jump to the end of a fade)
-    fading: bool,
-    fade_uploaded: bool,
     redraw: std::rc::Rc<dyn Fn()>,
-    /// What placing a curved text works with, kept from one label and one placement to the next
-    curve: Curve,
-    labels: Vec<Label>,
-    /// Per label, this frame: what shows and turns (`shown`), angle on screen (radians, clockwise), text scale, icon
-    /// scale
-    visible: Vec<f32>,
-    /// The states of the placement before, to tell whether they changed (a buffer kept between placements)
-    previous: Vec<f32>,
-    /// What the last placement depended on (`PlaceKey`), and the boxes it took in the collision grid: an unchanged
-    /// placement takes them again without working anything out
-    placed: Option<(PlaceKey, Vec<collision::Rect>)>,
-    /// The state texture holds `visible` (no upload needed)
-    uploaded: bool,
     origin: DVec2,
     min: DVec2,
     max: DVec2,
     drape: Drape,
-}
-
-/// What tells a label from one set of labels to the next: its anchor and its text's box
-fn fade_key(label: &Label) -> [u64; 6] {
-    [
-        label.merc.x.to_bits(),
-        label.merc.y.to_bits(),
-        u64::from(label.rect[0].to_bits()),
-        u64::from(label.rect[1].to_bits()),
-        u64::from(label.rect[2].to_bits()),
-        u64::from(label.rect[3].to_bits()),
-    ]
 }
 
 impl SymbolLayer {
@@ -263,14 +134,7 @@ impl SymbolLayer {
         );
 
         Ok(Self {
-            style: SymbolStyle {
-                size: [[0.0; 4], [1.0; 4]],
-                opacity: [[0.0; 4], [1.0; 4]],
-                min_zoom: 0.0,
-                max_zoom: 24.0,
-                visible: true,
-                occluded: false,
-            },
+            labels: Labels::default(),
             overlay,
             uniforms,
             vao,
@@ -279,20 +143,8 @@ impl SymbolLayer {
             labels_table,
             visible_table,
             glyphs_table,
-            glyph_state: Vec::new(),
-            fade: Vec::new(),
-            targets: Vec::new(),
             fade_table,
-            faded_at: 0.0,
-            fading: false,
-            fade_uploaded: true,
             redraw: redraw.clone(),
-            curve: Curve::default(),
-            labels: Vec::new(),
-            visible: Vec::new(),
-            previous: Vec::new(),
-            placed: None,
-            uploaded: false,
             origin: DVec2::ZERO,
             min: DVec2::ZERO,
             max: DVec2::ZERO,
@@ -349,21 +201,10 @@ impl SymbolLayer {
         self.glyphs_table.replace(gl, glyphs_table);
         self.fade_table.replace(gl, fade_table);
 
-        // The labels that were there already keep their opacity (labels come again as tiles load: no blinking), the
-        // others fade in
-        let before: std::collections::HashMap<_, [f32; 4]> = self
-            .labels
-            .iter()
-            .zip(&self.fade)
-            .map(|(l, &f)| (fade_key(l), f))
-            .collect();
+        let mut table = table;
 
-        self.fade = labels
-            .iter()
-            .map(|l| before.get(&fade_key(l)).copied().unwrap_or_default())
-            .collect();
-        self.targets = vec![[false; 2]; n];
-        self.fade_uploaded = false;
+        // Whole rows of the table
+        table.resize(rows * WIDTH * 4, 0.0);
         self.labels_table.upload(gl, bytes(&table), rows * WIDTH);
         // SAFETY: an upload into a buffer owned by this layer
         unsafe {
@@ -371,98 +212,12 @@ impl SymbolLayer {
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes(&data), glow::STATIC_DRAW);
         }
         (self.min, self.max, self.origin) = (min, max, origin);
-        self.labels = labels;
-        self.visible = vec![0.0; n * 4];
-        self.glyph_state = vec![0.0; curved * 4];
-        self.placed = None;
-        self.uploaded = false;
+        self.labels.set(labels, data.len(), curved);
         self.quad_count = data.len() as i32;
         self.drape.delete(gl);
         self.drape = Drape::new();
 
         Ok(())
-    }
-
-    /// Steps the opacities towards what the placement shows, `FADE_MS` from one end to the other; whether any is still
-    /// on its way (a frame asked for)
-    fn step_fade(&mut self) -> bool {
-        let now = crate::js::now();
-        // From the last frame of a fade under way; a fade starting now starts from nothing
-        let dt = if self.fading {
-            (now - self.faded_at).clamp(0.0, FADE_MS)
-        } else {
-            0.0
-        };
-        let step = (dt / FADE_MS) as f32;
-        let mut moving = false;
-
-        self.faded_at = now;
-        for (f, t) in self.fade.iter_mut().zip(&self.targets) {
-            for (part, &shown) in t.iter().enumerate() {
-                let goal = f32::from(u8::from(shown));
-                let next = if f[part] < goal {
-                    (f[part] + step).min(goal)
-                } else {
-                    (f[part] - step).max(goal)
-                };
-
-                if next.to_bits() != f[part].to_bits() {
-                    f[part] = next;
-                    self.fade_uploaded = false;
-                }
-                moving |= (f[part] - goal).abs() > f32::EPSILON;
-            }
-        }
-        self.fading = moving;
-
-        moving
-    }
-
-    fn shows(&self, zoom: f64) -> bool {
-        self.style.visible && zoom >= self.style.min_zoom && zoom < self.style.max_zoom && self.quad_count > 0
-    }
-
-    /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
-    /// placed fading out; waits for nothing (`Layer::place`)
-    fn place_anew(&mut self, frame: &Frame, grid: &mut collision::Grid, key: PlaceKey) -> bool {
-        // The states of the last placement kept aside, its buffer reused for the new ones
-        std::mem::swap(&mut self.visible, &mut self.previous);
-        self.visible.clear();
-        self.visible.resize(self.previous.len(), 0.0);
-
-        let mut boxes = self.placed.take().map(|(_, b)| b).unwrap_or_default();
-
-        boxes.clear();
-        self.place_labels(
-            frame,
-            Some(&mut Room {
-                grid,
-                boxes: &mut boxes,
-            }),
-        );
-
-        // What shows now is what the labels fade towards; a label no longer placed keeps its last state while it
-        // fades out (taking no room)
-        for (((state, last), target), fade) in self
-            .visible
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(self.previous.as_chunks::<4>().0)
-            .zip(&mut self.targets)
-            .zip(&self.fade)
-        {
-            let bits = state[0] as u32;
-
-            *target = [bits & placement::TEXT != 0, bits & placement::ICON != 0];
-            if bits == 0 && (fade[0] > 0.0 || fade[1] > 0.0) {
-                *state = *last;
-            }
-        }
-        self.uploaded &= self.visible == self.previous;
-        self.placed = Some((key, boxes));
-
-        false
     }
 }
 
@@ -472,35 +227,22 @@ impl Layer for SymbolLayer {
     }
 
     fn wants_scene_depth(&self) -> bool {
-        self.style.occluded
+        self.labels.style.occluded
     }
 
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
-        if !self.shows(frame.camera.zoom) {
-            self.hide_all();
-
-            return false;
-        }
-
-        // Nothing changed since the last placement, or only the camera between two full ones: the same boxes again,
-        // the same states or the labels shown laid out for this camera
-        let key = PlaceKey::new(frame, &self.style, grid);
-        let (same, follow) = match &self.placed {
-            Some((last, _)) => (*last == key, !full && last.same_style(&key)),
-            None => (false, false),
+        let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
+        let scene = Scene {
+            camera: frame.camera,
+            view: frame.view,
+            relief: frame.relief.map(|(source, exaggeration)| Relief {
+                altitude: &altitude,
+                generation: source.generation(),
+                exaggeration,
+            }),
         };
 
-        if !same && !follow {
-            return self.place_anew(frame, grid, key);
-        }
-        for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
-            grid.insert(r);
-        }
-        if !same {
-            self.place_labels(frame, None);
-        }
-
-        !same
+        self.labels.place(&scene, grid, full)
     }
 
     fn draw(&mut self, frame: &Frame) -> bool {
@@ -515,7 +257,7 @@ impl Layer for SymbolLayer {
             ..
         } = frame;
 
-        if (glyphs.is_none() && icons.is_none()) || !self.shows(camera.zoom) {
+        if (glyphs.is_none() && icons.is_none()) || !self.labels.shows(camera.zoom) {
             return false;
         }
         if let Some((source, _)) = relief {
@@ -523,21 +265,23 @@ impl Layer for SymbolLayer {
 
             self.drape.update(gl, self.min - pad, self.max + pad, source);
         }
-        if self.step_fade() {
+        let labels = &mut self.labels;
+
+        if labels.step_fade(crate::js::now()) {
             (self.redraw)();
         }
-        if !self.fade_uploaded {
-            self.fade_table.upload(gl, bytes(&self.fade), self.fade.len());
-            self.fade_uploaded = true;
+        if labels.fade_changed {
+            self.fade_table.upload(gl, bytes(&labels.fade), labels.fade.len());
+            labels.fade_changed = false;
         }
-        if !self.uploaded {
+        if labels.states_changed {
             // The states changed: one upload
-            self.visible_table.upload(gl, bytes(&self.visible), self.labels.len());
-            if !self.glyph_state.is_empty() {
+            self.visible_table.upload(gl, bytes(&labels.visible), labels.len());
+            if !labels.glyph_state.is_empty() {
                 self.glyphs_table
-                    .upload(gl, bytes(&self.glyph_state), self.glyph_state.len() / 4);
+                    .upload(gl, bytes(&labels.glyph_state), labels.glyph_state.len() / 4);
             }
-            self.uploaded = true;
+            labels.states_changed = false;
         }
 
         let SymbolUniforms {
@@ -551,7 +295,7 @@ impl Layer for SymbolLayer {
             ..
         } = &self.uniforms;
         // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
-        let behind = scene_depth.filter(|_| self.style.occluded);
+        let behind = scene_depth.filter(|_| self.labels.style.occluded);
         let atlas_size = glyphs.map_or((1, 1), |g| g.1);
         let icon_size = icons.map_or((1, 1), |i| i.1);
 
@@ -560,7 +304,7 @@ impl Layer for SymbolLayer {
         unsafe {
             gl.uniform_1_f32(ratio.as_ref(), pixel_ratio as f32);
             gl.uniform_2_f32(atlas_size_u.as_ref(), atlas_size.0 as f32, atlas_size.1 as f32);
-            gl.uniform_1_f32(opacity.as_ref(), stops(&self.style.opacity, camera.zoom) as f32);
+            gl.uniform_1_f32(opacity.as_ref(), stops(&self.labels.style.opacity, camera.zoom) as f32);
             gl.uniform_2_f32(icon_size_u.as_ref(), icon_size.0 as f32, icon_size.1 as f32);
             gl.uniform_1_f32(night.as_ref(), frame.night);
             gl.uniform_1_i32(occluded.as_ref(), i32::from(behind.is_some()));
@@ -585,7 +329,8 @@ impl Layer for SymbolLayer {
             }
             gl.active_texture(glow::TEXTURE0);
 
-            let _depth = DepthState::over_ground(gl, relief.is_some() || (self.style.occluded && behind.is_none()));
+            let _depth =
+                DepthState::over_ground(gl, relief.is_some() || (self.labels.style.occluded && behind.is_none()));
 
             gl.bind_vertex_array(Some(self.vao));
             gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, self.quad_count);

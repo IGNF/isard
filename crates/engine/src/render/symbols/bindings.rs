@@ -64,16 +64,18 @@ impl Engine {
         occluded: bool,
     ) {
         if let Some((layer, _)) = self.layer_mut::<SymbolLayer>(id) {
+            let style = &mut layer.labels.style;
+
             if let Some(size) = stops_of(size) {
-                layer.style.size = size;
+                style.size = size;
             }
             if let Some(opacity) = stops_of(opacity) {
-                layer.style.opacity = opacity;
+                style.opacity = opacity;
             }
-            layer.style.min_zoom = min_zoom;
-            layer.style.max_zoom = max_zoom;
-            layer.style.visible = visible;
-            layer.style.occluded = occluded;
+            style.min_zoom = min_zoom;
+            style.max_zoom = max_zoom;
+            style.visible = visible;
+            style.occluded = occluded;
         }
     }
 }

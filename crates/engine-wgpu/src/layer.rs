@@ -3,6 +3,7 @@
 use crate::render::Shared;
 use crate::render::grid::Grid;
 use crate::render::raster::{RasterPass, RasterSource};
+use crate::render::symbols::{GlyphAtlas, IconAtlas};
 use geo::view::camera::{Camera, View};
 use std::any::Any;
 
@@ -60,6 +61,9 @@ pub struct Frame<'a> {
     pub relief: Option<(&'a RasterSource, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
+    /// The glyph and icon atlases of the symbol layers, once the page gave them
+    pub glyphs: Option<&'a GlyphAtlas>,
+    pub icons: Option<&'a IconAtlas>,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
 }
@@ -78,6 +82,12 @@ pub struct Encode<'a> {
 /// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its
 /// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order
 pub trait Layer: Any {
+    /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
+    /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
+    fn place(&mut self, _frame: &Frame, _grid: &mut geo::collision::Grid, _full: bool) -> bool {
+        false
+    }
+
     /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;

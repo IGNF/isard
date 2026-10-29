@@ -1,11 +1,13 @@
 //! What the engine draws, each part with its pipelines and buffers
 
 pub mod backdrop;
+pub mod extrusions;
 pub mod features;
 pub mod grid;
 pub mod ground;
 pub mod overlay;
 pub mod raster;
+pub mod symbols;
 pub mod table;
 pub mod view;
 
@@ -23,13 +25,19 @@ pub struct Shared {
     pub overlay_layout: wgpu::BindGroupLayout,
     /// The features' group (2, `features`)
     pub features_layout: wgpu::BindGroupLayout,
-    pub ramp_sampler: wgpu::Sampler,
+    /// Linear, clamped: the ramps, the atlases
+    pub linear: wgpu::Sampler,
     /// A page table of one empty cell, and an empty pool of altitudes: bound without relief
     pub empty_page: wgpu::TextureView,
     pub empty_heights: wgpu::TextureView,
+    /// Empty glyph and icon atlases: bound before the page gives its own
+    pub empty_glyphs: wgpu::TextureView,
+    pub empty_icons: wgpu::TextureView,
     pub lines: OnceCell<Rc<features::lines::Pipelines>>,
     pub circles: OnceCell<Rc<features::circles::Pipelines>>,
     pub fills: OnceCell<Rc<features::fills::Pipelines>>,
+    pub extrusions: OnceCell<Rc<extrusions::Pipelines>>,
+    pub symbols: OnceCell<Rc<symbols::Pipelines>>,
 }
 
 impl Shared {
@@ -56,12 +64,36 @@ impl Shared {
             view_layout: view_layout.clone(),
             overlay_layout: overlay::bind_group_layout(device),
             features_layout: features::bind_group_layout(device),
-            ramp_sampler: features::ramp_sampler(device),
+            linear: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("linear"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
             empty_page,
             empty_heights: raster::empty(device, wgpu::TextureFormat::R32Float),
+            empty_glyphs: raster::empty(device, wgpu::TextureFormat::R8Unorm),
+            empty_icons: device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("empty icons"),
+                    size: wgpu::Extent3d {
+                        width: 1,
+                        height: 1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&wgpu::TextureViewDescriptor::default()),
             lines: OnceCell::new(),
             circles: OnceCell::new(),
             fills: OnceCell::new(),
+            extrusions: OnceCell::new(),
+            symbols: OnceCell::new(),
         }
     }
 

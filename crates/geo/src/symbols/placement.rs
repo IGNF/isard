@@ -3,15 +3,14 @@
 //! layers (`MapLibre`'s overlap and optional rules); an unchanged placement takes its boxes again without working
 //! anything out.
 
-use super::{Label, SymbolLayer, SymbolStyle, flag};
-use crate::layer::Frame;
-use crate::render::features::stops;
-use geo::collision;
+use super::{Label, Labels, Scene, SymbolStyle, flag};
+use crate::collision;
+use crate::style::stops;
 use glam::{DVec2, DVec4};
-pub(super) use shown::{ICON, TEXT};
+pub use shown::{ICON, TEXT};
 
-/// What a placed label shows, and how its parts turn (the first number of its state, `SymbolLayer::visible`)
-pub(super) mod shown {
+/// What a placed label shows, and how its parts turn (the first number of its state, `Labels::visible`)
+pub mod shown {
     /// The text shows
     pub const TEXT: u32 = 1;
     /// The icon shows
@@ -72,8 +71,8 @@ pub(super) struct PlaceKey {
 
 impl PlaceKey {
     /// The key of a placement of `style`'s labels in this frame, the grid as the layers above left it
-    pub(super) fn new(frame: &Frame, style: &SymbolStyle, grid: &collision::Grid) -> Self {
-        let c = frame.camera;
+    pub(super) fn new(scene: &Scene, style: &SymbolStyle, grid: &collision::Grid) -> Self {
+        let c = scene.camera;
 
         Self {
             camera: [
@@ -88,9 +87,10 @@ impl PlaceKey {
                 f64::from(u8::from(c.globe)),
             ]
             .map(f64::to_bits),
-            relief: frame
+            relief: scene
                 .relief
-                .map_or((0, 0), |(source, e)| (source.generation(), e.to_bits())),
+                .as_ref()
+                .map_or((0, 0), |r| (r.generation, r.exaggeration.to_bits())),
             style: [
                 style.size[0][0],
                 style.size[0][1],
@@ -150,7 +150,7 @@ fn keep_upright(mut angle: f64) -> f64 {
 
 /// Places a label whose anchor is at `at` on screen, its text and icon at their `scales`, `line` the angle of its line
 /// on screen (radians, clockwise) if it follows one: its boxes taken in the `room` (each part fitting without one), and
-/// its state if it shows (see `SymbolLayer::visible`)
+/// its state if it shows (see `Labels::visible`)
 fn place_label(
     label: &Label,
     at: DVec2,
@@ -397,37 +397,38 @@ fn decide(flags: u32, text_fits: bool, icon_fits: bool) -> (bool, bool) {
     (text, icon)
 }
 
-impl SymbolLayer {
+impl Labels {
     /// Out of its zoom range or hidden: no label shows, nothing placed to take again
     pub(super) fn hide_all(&mut self) {
         self.placed = None;
         if self.visible.iter().any(|&v| v != 0.0) {
             self.visible.fill(0.0);
-            self.uploaded = false;
+            self.states_changed = true;
         }
     }
 
     /// Places each label near enough the screen in its order, into `visible` (cleared before) and the `room`; without
     /// one, only the labels shown (or fading out) follow the camera, their parts shown as they were, a curved text
     /// that no longer fits its line kept as it was
-    pub(super) fn place_labels(&mut self, frame: &Frame, mut room: Option<&mut Room>) {
-        let (camera, view) = (frame.camera, frame.view);
+    pub(super) fn place_labels(&mut self, scene: &Scene, mut room: Option<&mut Room>) {
+        let (camera, view) = (scene.camera, scene.view);
         let layer_scale = stops(&self.style.size, camera.zoom);
         let mut changed = false;
         let mut curve = std::mem::take(&mut self.curve);
         let follow = room.is_none();
 
-        for (label, state) in self.labels.iter().zip(self.visible.as_chunks_mut::<4>().0) {
+        for (label, state) in self.list.iter().zip(self.visible.as_chunks_mut::<4>().0) {
             if follow && state[0] == 0.0 {
                 continue;
             }
 
-            let altitude = frame
+            let altitude = scene
                 .relief
-                .and_then(|(source, e)| source.altitude(label.merc).map(|h| h * f64::from(e)))
+                .as_ref()
+                .and_then(|r| (r.altitude)(label.merc).map(|h| h * f64::from(r.exaggeration)))
                 .unwrap_or(0.0)
                 + label.height;
-            let Some((at, distance)) = screen_point(frame, label.merc, altitude) else {
+            let Some((at, distance)) = screen_point(scene, label.merc, altitude) else {
                 continue;
             };
 
@@ -452,7 +453,7 @@ impl SymbolLayer {
                     .map(|(_, r)| f64::from((r[0] + r[2] / 2.0).abs() + r[2]))
                     .fold(0.0, f64::max)
                     * scale;
-                let project = |m: DVec2| screen_point(frame, m, altitude).map(|(p, _)| p);
+                let project = |m: DVec2| screen_point(scene, m, altitude).map(|(p, _)| p);
 
                 line_on_screen(label, reach, project, &mut curve.points).and_then(|k| {
                     place_curved(
@@ -471,7 +472,7 @@ impl SymbolLayer {
                     .then(|| {
                         let step = label.direction.normalize() / view.world_size;
 
-                        screen_point(frame, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead))
+                        screen_point(scene, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead))
                     })
                     .flatten();
 
@@ -491,7 +492,7 @@ impl SymbolLayer {
             *state = placed;
         }
         if changed {
-            self.uploaded = false;
+            self.states_changed = true;
         }
         self.curve = curve;
     }
@@ -499,8 +500,8 @@ impl SymbolLayer {
 
 /// Screen point (CSS pixels) of a Mercator point at `altitude` (metres) and its distance to the eye (pixels of the
 /// local frame); none past the horizon of the globe, hidden by the body (as `Engine::project`), or behind the camera
-fn screen_point(frame: &Frame, m: DVec2, altitude: f64) -> Option<(DVec2, f64)> {
-    let (camera, view) = (frame.camera, frame.view);
+fn screen_point(scene: &Scene, m: DVec2, altitude: f64) -> Option<(DVec2, f64)> {
+    let (camera, view) = (scene.camera, scene.view);
     let shift = -(m.x - camera.center.x).round();
     let ground = view.position(m, shift);
 

@@ -1,6 +1,7 @@
 //! The JavaScript API shared by the feature layers: their styles, values, masks, ramps and zoom ranges
 
 use crate::engine::Engine;
+use crate::render::extrusions::ExtrusionLayer;
 use geo::style::{LayerStyle, stops_of};
 use wasm_bindgen::prelude::*;
 
@@ -35,7 +36,13 @@ impl Engine {
     )]
     pub fn set_feature_ramp(&mut self, id: u32, rgba: Option<Box<[u8]>>, min: f32, max: f32) {
         let ramp = rgba.as_deref().map(|r| (r, min, max));
+        let queue = self.gpu.queue.clone();
 
+        if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
+            layer.set_ramp(&queue, ramp);
+
+            return;
+        }
         self.with_features(id, None, |features, queue| features.set_ramp(queue, ramp));
     }
 
@@ -52,6 +59,11 @@ impl Engine {
 
         if let Some(stops) = stops_of(opacity) {
             style.opacity = stops;
+        }
+        if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
+            layer.layer = style;
+
+            return;
         }
         self.with_features(id, None, |features, _| features.layer = style);
     }

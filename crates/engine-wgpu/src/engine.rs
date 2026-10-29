@@ -13,6 +13,7 @@ use crate::render::backdrop::globe::GlobeBase;
 use crate::render::backdrop::sky::Sky;
 use crate::render::grid::Grid;
 use crate::render::raster::{RasterOptions, RasterPass, RasterSource};
+use crate::render::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::view::ViewBinding;
 use geo::view::camera::{Camera, View};
 use glam::DVec2;
@@ -80,7 +81,7 @@ pub struct Engine {
     pub(crate) camera: Camera,
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
-    redraw: Rc<dyn Fn()>,
+    pub(crate) redraw: Rc<dyn Fn()>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -90,7 +91,14 @@ pub struct Engine {
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
     /// What the layers over the ground share: their groups' layouts, their pipelines
-    pub(crate) shared: Shared,
+    pub(crate) shared: Rc<Shared>,
+    /// The glyph and icon atlases shared by the symbol layers (`setGlyphPages`, `setIconAtlas`)
+    pub(crate) glyphs: Option<GlyphAtlas>,
+    pub(crate) icons: Option<IconAtlas>,
+    /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
+    /// full (ms)
+    label_grid: Option<geo::collision::Grid>,
+    placed_at: f64,
     raster_pass: RasterPass,
     layers: Vec<(u32, Slot)>,
     next_id: u32,
@@ -146,7 +154,11 @@ impl Engine {
             globe: GlobeBase::new(&gpu.device, format),
             sky: Sky::new(&gpu.device, format),
             raster_pass: RasterPass::new(&gpu.device, format, &view_binding.layout),
-            shared: Shared::new(&gpu.device, format, &view_binding.layout),
+            shared: Rc::new(Shared::new(&gpu.device, format, &view_binding.layout)),
+            glyphs: None,
+            icons: None,
+            label_grid: None,
+            placed_at: f64::NEG_INFINITY,
             view_binding,
             layers: Vec::new(),
             next_id: 1,

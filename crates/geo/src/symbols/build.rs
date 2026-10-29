@@ -2,27 +2,26 @@
 //! their glyphs and icons, whatever the lengths of the arrays.
 
 use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS, flag};
-use crate::render::features::stops_of;
-use crate::render::gl::{self, TABLE_WIDTH as WIDTH};
-use crate::render::overlay;
+use crate::style::stops_of;
+use crate::view::anchor;
 use glam::DVec2;
 
-/// Labels as `SymbolLayer::set_labels` takes them, ready to upload
-pub(super) struct Built {
+/// Labels as a symbol layer takes them (`Labels::set`), ready to upload
+pub struct Built {
     /// The labels, as many as the anchors, boxes and styles all describe
-    pub(super) labels: Vec<Label>,
-    /// Per label: offset and height, fill, halo, halo width, icon color (`gl::table_rows` rows of RGBA32F texels)
-    pub(super) table: Vec<f32>,
+    pub labels: Vec<Label>,
+    /// Per label: offset and height, fill, halo, halo width, icon color (`TEXELS` RGBA32F texels)
+    pub table: Vec<f32>,
     /// The glyph and icon quads of these labels
-    pub(super) quads: Vec<Quad>,
+    pub quads: Vec<Quad>,
     /// Bounds of the anchors (Mercator)
-    pub(super) min: DVec2,
+    pub min: DVec2,
     /// Bounds of the anchors (Mercator)
-    pub(super) max: DVec2,
+    pub max: DVec2,
     /// Middle of the bounds, the origin of the offsets in the table
-    pub(super) origin: DVec2,
+    pub origin: DVec2,
     /// The glyphs of the curved texts (the slots of the glyph table)
-    pub(super) curved: usize,
+    pub curved: usize,
 }
 
 /// The lines of the curved texts, one after the other in `paths`: for each label its number of points, the index of
@@ -42,7 +41,7 @@ fn paths_of(paths: &[f64], n: usize) -> Vec<(Vec<DVec2>, usize)> {
             // A count past the array's end is cut short (and none), not an overflow
             let start = at.saturating_add(2);
             let end = points.saturating_mul(2).saturating_add(start);
-            let line = paths.get(start..end).map(overlay::points);
+            let line = paths.get(start..end).map(anchor::points);
 
             at = end;
             match line {
@@ -53,17 +52,20 @@ fn paths_of(paths: &[f64], n: usize) -> Vec<(Vec<DVec2>, usize)> {
         .collect()
 }
 
-/// The labels of `SymbolLayer::set_labels`, from arrays of any lengths (as many labels as all three describe) and
-/// quads of any label numbers (those of no label left out)
-pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], paths: &[f64]) -> Built {
+/// The labels of a symbol layer, from the page's arrays of any lengths (as many labels as all three describe) and quads
+/// of any label numbers (those of no label left out): anchors (Mercator, interleaved), their texts' boxes (4 floats
+/// each), styles (`LABEL_FLOATS` each), glyph and icon quads (`QUAD_FLOATS` each) and the lines of their curved texts
+/// (`paths`, see `paths_of`)
+#[must_use]
+pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], paths: &[f64]) -> Built {
     let n = (anchors.len() / 2)
         .min(boxes.len() / 4)
         .min(styles.len() / LABEL_FLOATS);
-    let mut merc = overlay::points(anchors);
+    let mut merc = anchor::points(anchors);
 
     merc.truncate(n);
 
-    let (min, max) = overlay::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
+    let (min, max) = anchor::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
     let origin = (min + max) / 2.0;
     let mut lines = paths_of(paths, n);
     let mut labels: Vec<Label> = merc
@@ -96,8 +98,7 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
         })
         .collect();
     // Per label: offset and height, fill, halo, halo width, icon color
-    let rows = gl::table_rows(n * TEXELS);
-    let mut table = vec![0f32; rows * WIDTH * 4];
+    let mut table = vec![0f32; n * TEXELS * 4];
 
     for (i, m) in merc.iter().enumerate() {
         let o = (*m - origin).as_vec2();
@@ -153,7 +154,6 @@ pub(super) fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::render::symbols::flag;
 
     #[test]
     fn curved_texts_read_their_lines_and_glyphs() {
@@ -249,7 +249,7 @@ mod tests {
         );
 
         assert_eq!(built.labels.len(), 1);
-        assert_eq!(built.table.len(), gl::table_rows(TEXELS) * WIDTH * 4);
+        assert_eq!(built.table.len(), TEXELS * 4);
         assert!(built.origin.is_finite());
 
         // Quads of no label (past it, negative, not a number: 0 as usize, the first) and a partial one

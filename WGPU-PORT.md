@@ -27,14 +27,15 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     pipelines), `ground` (ground layers), `view` (the view's uniforms, group 0 of every pipeline), `grid`,
     `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the depth bias, the relief through a
     page table), `features` (group 2: the per-feature tables; `lines`, `circles`, `fills`), `table` (the tables read
-    with `textureLoad`).
+    with `textureLoad`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::prepare` (load, write buffers) then `Layer::encode` (into the frame's pass); `Layer::stencil`
     when it draws through the stencil (the frame's pass is begun again, the stencil cleared, if a layer before did).
 - Shared by both engines in `crates/geo`: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
   styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'
-  pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`).
+  pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
+  placement and fading (`symbols::Labels`: the engines upload what it holds).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (`createAsync`; the `porting` proxy
   lists the missing methods), `src/engine-type.ts` (the map typed with both engines' methods while porting).
 
@@ -43,17 +44,22 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
 TS wiring, camera and interactions, settings, sky and globe, raster layers and relief, layers, ground layers in WGSL
 (the `relief` and `flood` examples, the ground page). Vector layers: lines (dashes, translucent through the stencil, in
 space), circles (facing the screen or on the ground), fills (flat, shadow volumes over the relief), their styles,
-values, masks, ramps and layer styles: `geojson`, `mars`, `moon` and `lambert93` match their baselines but for the
-labels.
+values, masks, ramps and layer styles. Symbols: labels (curved texts, icons), their placement against the shared
+collision grid (`Layer::place`, from the top layer down) and fading, the glyph and icon atlases. Extrusions: blocks,
+their facades by day, translucent in two passes. `lambert93`, `mars`, `moon` pass their visual tests; `geojson`,
+`buildings`, `mall` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline
+is behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. Symbols (glyph and icon atlases), extrusions, the basemap's vector tiles (their lines' joins and offsets, patterns:
-   the `BENDS` and `PATTERNS` parts of `crates/engine`'s line and fill shaders).
-2. Network (the prototype's techniques: `prototypes/wgpu-network` on branch `wgpu-prototype`), flows.
+1. The basemap's vector tiles (`render/vectors` in `crates/engine`: their lines' joins and offsets, patterns, the
+   `BENDS` and `PATTERNS` parts of the line, fill and block shaders).
+2. Network (the prototype's techniques: `prototypes/wgpu-network` on branch `wgpu-prototype`), flows; the extrusions
+   colored by a network (`linkExtrusionNetwork`, `setExtrusionAnchors`).
 3. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
    with 3D Tiles loaded later (one module now).
-4. The engine's passes: shadows, night (the lines' glow), viewshed, swipe, surface queries, picking (the lines' and
+4. The engine's passes: shadows, night (the lines' glow, the labels' night colors, the buildings' lit windows), the
+   labels hidden behind the buildings (`occluded`: the scene's depth), viewshed, swipe, surface queries, picking (the lines' and
    circles' pick pass, the fills' `Pick` on the CPU), quality, multisampling for the 3D.
 5. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
@@ -85,3 +91,6 @@ labels.
 - No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
 - A pass cannot clear its stencil midway: a layer counting from a clear stencil (`Layer::stencil`) gets a new pass.
 - Clip depth from 0 to 1: WebGL's depth bias `2 × near × fraction` is `near × fraction` here.
+- WGSL wants `textureSample` and `fwidth` in uniform control flow: a fragment input (flat or not) is not uniform, so
+  every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).
+- WebGPU is the main renderer; a WebGL2-only limitation is acceptable, noted here.

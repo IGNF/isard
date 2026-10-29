@@ -20,6 +20,7 @@ pub mod fills;
 pub mod lines;
 
 use crate::engine::Engine;
+use crate::render::extrusions::ExtrusionLayer;
 use crate::render::table;
 use geo::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
@@ -69,16 +70,6 @@ pub fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             ),
             entry(5, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
         ],
-    })
-}
-
-/// The ramps' sampler: linear, clamped
-pub fn ramp_sampler(device: &wgpu::Device) -> wgpu::Sampler {
-    device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some("ramp"),
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        ..Default::default()
     })
 }
 
@@ -180,7 +171,7 @@ impl Features {
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: wgpu::BindingResource::Sampler(&shared.ramp_sampler),
+                    resource: wgpu::BindingResource::Sampler(&shared.linear),
                 },
             ],
         });
@@ -288,9 +279,9 @@ impl Features {
 }
 
 impl Engine {
-    /// Runs `f` on the feature tables of a line, circle or fill layer (`key`: an extrusion's batch or a vector tile,
-    /// once they are ported)
-    fn with_features(&mut self, id: u32, _key: Option<u32>, f: impl FnOnce(&mut Features, &wgpu::Queue)) {
+    /// Runs `f` on the feature tables of a line, circle or fill layer, or of the batch `key` of an extrusion layer (all
+    /// its batches without a key)
+    fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &wgpu::Queue)) {
         let queue = self.gpu.queue.clone();
 
         if let Some(l) = self.layer_mut::<lines::LineLayer>(id) {
@@ -299,6 +290,10 @@ impl Engine {
             f(&mut l.features, &queue);
         } else if let Some(l) = self.layer_mut::<fills::FillLayer>(id) {
             f(&mut l.features, &queue);
+        } else if let Some(l) = self.layer_mut::<ExtrusionLayer>(id) {
+            for features in l.features(key) {
+                f(features, &queue);
+            }
         }
     }
 }
