@@ -273,15 +273,33 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
 /// The values of section 7 (`data`, after its first 5 octets): one per point of the grid (`points`), not a number
 /// where the bitmap has none
 fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Result<Vec<f32>, String> {
+    let scale = 2f64.powi(p.binary);
+    let decimal = 10f64.powi(-p.decimal);
+    let reference = f64::from(p.reference);
+    let value = |x: Option<i64>| x.map_or(f32::NAN, |x| ((reference + x as f64 * scale) * decimal) as f32);
+
+    // A constant field (0 bits, simply or CCSDS packed): its value at every point the bitmap has, nothing decoded (a
+    // message of a few octets asked for gigabytes of integers)
+    if p.bits == 0 && matches!(p.template, 0 | 42) {
+        let constant = value(Some(0));
+
+        return (0..points)
+            .map(|i| match bitmap {
+                None => Ok(constant),
+                Some(bits) => {
+                    let on = bits.get(i / 8).ok_or("bitmap too short")? & (0x80 >> (i % 8)) != 0;
+
+                    Ok(if on { constant } else { f32::NAN })
+                }
+            })
+            .collect();
+    }
+
     let integers = match p.template {
         0 => simple(p, data)?,
         42 => compressed(p, data)?,
         _ => groups(p, data)?,
     };
-    let scale = 2f64.powi(p.binary);
-    let decimal = 10f64.powi(-p.decimal);
-    let reference = f64::from(p.reference);
-    let value = |x: Option<i64>| x.map_or(f32::NAN, |x| ((reference + x as f64 * scale) * decimal) as f32);
 
     let Some(bits) = bitmap else {
         if integers.len() < points {
@@ -308,6 +326,14 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
 
 /// 5.0: `points` integers of `bits` bits
 fn simple(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
+    // All there before anything is allocated
+    if p.points
+        .checked_mul(usize::from(p.bits))
+        .is_none_or(|n| n > data.len() * 8)
+    {
+        return Err("packed values past the end of the data".into());
+    }
+
     let mut reader = Bits::new(data);
 
     (0..p.points)
@@ -372,18 +398,24 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
 
     reader.align();
 
+    // Each length at most the points, and their sum checked: wrapped round (32 bits in wasm), a sum equal to the points
+    // let a group of billions of values through
     let mut lengths = (0..p.groups)
         .map(|_| {
-            reader
-                .read(p.length_bits)
-                .map(|l| p.length_reference as usize + l as usize * usize::from(p.length_increment))
+            reader.read(p.length_bits).and_then(|l| {
+                (l as usize)
+                    .checked_mul(usize::from(p.length_increment))
+                    .and_then(|l| l.checked_add(p.length_reference as usize))
+                    .filter(|&l| l <= p.points)
+                    .ok_or_else(|| "malformed groups".to_string())
+            })
         })
         .collect::<Result<Vec<_>, _>>()?;
 
     if let Some(last) = lengths.last_mut() {
         *last = p.last_length as usize;
     }
-    if lengths.iter().sum::<usize>() != p.points || widths.iter().any(|&w| w > 32) {
+    if lengths.iter().try_fold(0usize, |a, &l| a.checked_add(l)) != Some(p.points) || widths.iter().any(|&w| w > 32) {
         return Err("malformed groups".into());
     }
     reader.align();
@@ -394,13 +426,14 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
     for ((&reference, &width), &length) in references.iter().zip(&widths).zip(&lengths) {
         for _ in 0..length {
             let x = reader.read(width as u8)?;
-            // Missing: the group's reference all ones (a constant group), or its value all ones
-            let missing = p.missing != 0
-                && if width == 0 {
-                    u64::from(reference) == all(u32::from(p.bits))
-                } else {
-                    u64::from(x) == all(width)
-                };
+            // Missing: the group's reference all ones (a constant group), or its value all ones; with the secondary
+            // missing values (management 2), all ones less one too
+            let (packed, ones) = if width == 0 {
+                (u64::from(reference), all(u32::from(p.bits)))
+            } else {
+                (u64::from(x), all(width))
+            };
+            let missing = p.missing != 0 && packed == ones || p.missing == 2 && ones > 0 && packed == ones - 1;
 
             values.push((!missing).then(|| i64::from(reference) + i64::from(x)));
         }
@@ -760,5 +793,41 @@ mod tests {
         // A message shorter than its own first section (found by fuzzing)
         assert!(read(b"GRIB\0\0\0\x02\0\0\0\0\0\0\0\x05").is_err());
         assert!(crate::read(b"nope").is_err());
+    }
+
+    #[test]
+    fn packings_asking_more_than_their_data_are_errors_not_allocations() {
+        // 2^27 points of 16 bits in 4 octets
+        let simple = Packing {
+            points: 1 << 27,
+            bits: 16,
+            ..Packing::default()
+        };
+
+        assert!(unpack(&simple, &[0; 4], None, 1 << 27).is_err());
+
+        // A constant field of 0 bits: its value everywhere, none where the bitmap has nothing
+        let constant = Packing {
+            points: 10,
+            reference: 3.0,
+            ..Packing::default()
+        };
+        let values = unpack(&constant, &[], Some(&[0b1010_0000, 0]), 10).unwrap();
+
+        assert_eq!(values[0], 3.0);
+        assert!(values[1].is_nan());
+        assert_eq!(values[2], 3.0);
+
+        // Groups whose lengths wrap round to the points: an error
+        let groups = Packing {
+            template: 2,
+            points: 4,
+            groups: 2,
+            length_reference: u32::MAX,
+            last_length: 5,
+            ..Packing::default()
+        };
+
+        assert!(unpack(&groups, &[0; 16], None, 4).is_err());
     }
 }

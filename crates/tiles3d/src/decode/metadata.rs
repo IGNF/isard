@@ -10,6 +10,10 @@ use serde_json::Value;
 /// Features of a table at most: past it, the properties are left out
 const MAX_FEATURES: usize = 1 << 20;
 
+/// Values of a batch table at most (its properties times its features): the properties past it are left out (a few
+/// empty arrays of a large `BATCH_LENGTH` made gigabytes of nulls)
+const MAX_BATCH_VALUES: usize = 1 << 23;
+
 /// A property's value for a feature
 #[derive(Clone, Debug, PartialEq)]
 pub enum Property {
@@ -44,8 +48,6 @@ pub(super) fn property_table(gltf: &Gltf, table: usize) -> Result<Option<Propert
         return Ok(None);
     };
 
-    gltf.spend(count)?;
-
     let mut out = Properties {
         names: Vec::new(),
         features: vec![Vec::new(); count],
@@ -53,6 +55,13 @@ pub(super) fn property_table(gltf: &Gltf, table: usize) -> Result<Option<Propert
 
     for (name, property) in table["properties"].as_object().into_iter().flatten() {
         let definition = &class["properties"][name];
+
+        // Each property's values from the tile's budget (many properties of many features are as many values): past
+        // it, the properties left out, the tile kept
+        if gltf.spend(count).is_err() {
+            break;
+        }
+
         let values = column(gltf, schema, definition, property, count)?;
 
         out.names.push(name.clone());
@@ -210,7 +219,7 @@ fn numbers(bytes: &[u8], component: &str, count: usize) -> Vec<Option<f64>> {
 }
 
 /// The properties of a b3dm batch table given as JSON arrays, one row per feature (`BATCH_LENGTH` of them), None
-/// without any
+/// without any; empty arrays left out, and the properties past `MAX_BATCH_VALUES` values
 pub(super) fn batch_table(table: &Value, count: usize) -> Option<Properties> {
     let properties = table.as_object()?;
 
@@ -225,10 +234,13 @@ pub(super) fn batch_table(table: &Value, count: usize) -> Option<Properties> {
 
     for (name, values) in properties {
         // Binary properties (a byteOffset) and the hierarchy extension are left out
-        let Some(values) = values.as_array() else {
+        let Some(values) = values.as_array().filter(|v| !v.is_empty()) else {
             continue;
         };
 
+        if (out.names.len() + 1).saturating_mul(count) > MAX_BATCH_VALUES {
+            break;
+        }
         out.names.push(name.clone());
 
         for (k, feature) in out.features.iter_mut().enumerate() {
@@ -325,5 +337,17 @@ mod tests {
         );
         assert_eq!(super::batch_table(&json!({}), 2), None);
         assert!((super::round_f32(394.8) - 394.8).abs() < 1e-12);
+
+        // Empty arrays of a million features: none; past `MAX_BATCH_VALUES`, the properties left out
+        let empty: serde_json::Map<String, serde_json::Value> =
+            (0..200).map(|i| (format!("p{i}"), json!([]))).collect();
+
+        assert_eq!(super::batch_table(&empty.into(), 1 << 20), None);
+
+        let full: serde_json::Map<String, serde_json::Value> =
+            (0..20).map(|i| (format!("p{i:02}"), json!([1]))).collect();
+        let properties = super::batch_table(&full.into(), 1 << 20).unwrap();
+
+        assert_eq!(properties.names.len(), super::MAX_BATCH_VALUES >> 20);
     }
 }

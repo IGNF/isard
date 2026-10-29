@@ -86,7 +86,8 @@ const BUDGETS = {
   // 488  a raster stack on its finest source's tiles, ground layers with no raster layer under them  +0.5
   // 489  the drapes rebuilt for the relief under them only, the translucent lines and buildings of a vector tile by
   //      sublayer, one camera depth a frame                                                       +0.7
-  'isard_bg.wasm': 490,
+  // 490  3D Tiles' and point clouds' decoders bounded by their data (property tables, strips and fans, COPC pages)  +1.9
+  'isard_bg.wasm': 492,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -100,7 +101,8 @@ const BUDGETS = {
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
-  'isard_grid_bg.wasm': 69,
+  // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
+  'isard_grid_bg.wasm': 70.5,
   /** The package's modules (dist/*.js but the workers), all together; each gzipped on its own here, smaller minified
    * in an application's bundle, and many in it only when imported */
   // 61   equirectangular grid (the Moon)                                                          +2

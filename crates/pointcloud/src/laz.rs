@@ -35,6 +35,16 @@ pub fn decompress(chunk: &[u8], vlr: &[u8], record_length: usize, count: usize) 
         return Err(format!("LAZ records of {size} bytes, the header says {record_length}"));
     }
 
+    // The chunk's own count, after its first point stored whole: the hierarchy's must be it, else its records would be
+    // allocated (up to gigabytes) before a short chunk fails
+    let held = chunk
+        .get(record_length..record_length + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+
+    if held != Some(count) {
+        return Err(format!("a chunk of {held:?} points, the hierarchy says {count}"));
+    }
+
     let mut decompressor = LayeredPointRecordDecompressor::new(Cursor::new(chunk));
 
     decompressor
@@ -42,7 +52,7 @@ pub fn decompress(chunk: &[u8], vlr: &[u8], record_length: usize, count: usize) 
         .map_err(|e| format!("LAZ items: {e}"))?;
 
     // A chunk ends where its points do: a chunk shorter than its count is an error (end of data)
-    let mut out = vec![0; count * record_length];
+    let mut out = vec![0; count.checked_mul(record_length).ok_or("a chunk too large")?];
 
     decompressor
         .decompress_many(&mut out)
@@ -196,5 +206,11 @@ mod tests {
         assert!(decompress(&chunk[..3], &vlr, 38, 200).is_err());
         assert!(decompress(&[], &vlr, 38, 10).is_err());
         assert!(decompress(&chunk, &vlr[..10], 38, 200).is_err());
+        // More points than the chunk's own count: refused before its records are allocated
+        assert!(
+            decompress(&chunk, &vlr, 38, 201)
+                .unwrap_err()
+                .contains("the hierarchy says")
+        );
     }
 }
