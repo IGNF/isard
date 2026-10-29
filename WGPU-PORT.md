@@ -1,6 +1,7 @@
 # Porting the engine to wgpu (#146): working notes
 
-Temporary, on `wgpu-engine` only: removed at the switch to 2.0. The plan and each step's report are in issue #146.
+Temporary, on `wgpu-engine` only: this file is deleted before the branch is merged into `main` (the switch to 2.0).
+The plan and each step's report are in issue #146.
 
 ## Resuming
 
