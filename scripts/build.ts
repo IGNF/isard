@@ -35,9 +35,13 @@ if (!installed || installed !== locked) {
 // The engine twice: without 3D Tiles (isard_core, a third smaller), which every map loads first, and with them (isard),
 // loaded once a 3D Tiles layer is added, and by the decoding workers. The same output file: built and bound in turn
 const target = 'target/wasm32-unknown-unknown/release/isard.wasm';
-await $`cargo build -p isard --target wasm32-unknown-unknown --release --no-default-features`;
+// PROFILE=1: a build to profile, not to ship: the engines time their frames' parts on the GPU (`setGpuTiming`) and keep
+// their functions' names (a profile of the browser names them), the sizes not checked
+const profile = Boolean(process.env.PROFILE);
+const timing = profile ? ['--features', 'gpu-timing'] : [];
+await $`cargo build -p isard --target wasm32-unknown-unknown --release --no-default-features ${timing}`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_core ${target}`;
-await $`cargo build -p isard --target wasm32-unknown-unknown --release`;
+await $`cargo build -p isard --target wasm32-unknown-unknown --release ${timing}`;
 await $`wasm-bindgen --target web --out-dir ${bindings} ${target}`;
 // The point cloud module: the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud
 // (the engines do not hold it)
@@ -58,7 +62,7 @@ const features = [
   '--enable-sign-ext',
   '--enable-mutable-globals',
 ];
-const strip = ['--strip-debug', '--strip-producers'];
+const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 await Promise.all(
   [wasm, coreWasm, pointsWasm, tessWasm, gridWasm].map(
@@ -212,4 +216,5 @@ if (process.argv.includes('--bench')) {
 await Promise.all(bundles);
 
 // What the package ships, gzipped, against its budgets (scripts/size.ts): over one, the build fails
-if (!checkSizes()) process.exit(1);
+if (profile) console.log('PROFILE: the engines time their frames on the GPU and keep their names, sizes not checked');
+else if (!checkSizes()) process.exit(1);

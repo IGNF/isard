@@ -101,6 +101,28 @@ trial branch), on an Intel UHD (TGL GT1), Chromium, 1280 × 800:
 | Hover sweep, 95th percentile | 30 – 37 ms | 18 – 35 ms |
 | JavaScript downloaded | 1.25 MB + 508 KB worker | 285 KB + 654 KB of WebAssembly |
 
+## Profiling
+
+`bun run profile` tells whether a scene is bound by the CPU and the WebGL API or by the GPU. It plays camera moves on a
+page (a pan, a zoom out of three levels and back, a turn, a tilt) and gives for each one the frames per second and
+their intervals, the draw calls, programs, textures bound and other state changes a frame, the engine's CPU time a frame
+and its GPU time a frame, in all and by part: the backdrop, the ground, each layer, the shadows.
+
+```sh
+PROFILE=1 bun run build                         # an engine that times its frames on the GPU, its functions named
+bun run profile vector-3d --angle=vulkan        # an example, headless on the GPU (Linux)
+bun run profile --url=http://127.0.0.1:5173/    # any page using isard, an application's
+```
+
+Many draws and state changes and milliseconds of CPU a frame point to the API; a GPU time over 16 ms with a few
+milliseconds of CPU points to the GPU, and its parts say which layer. The GPU's parts need the engine built with
+`PROFILE=1` (timer queries, `EXT_disjoint_timer_query_webgl2`); the engines published leave them out. In a page, the
+same from code: `map.setGpuTiming(true)`, then `map.gpuTimings()` after a few frames. The script finds a page's map by
+a hook: with `window.__isardProfile` set before isard loads, every map made is kept in `window.__isardMaps`.
+
+The functions of the engine keep their names in a `PROFILE=1` build: the browser's performance panel then shows the
+Rust functions of the WebAssembly by name.
+
 ## The benchmark of the repository
 
 `bun run dev`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo) and press **Run the

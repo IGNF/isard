@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Profiling: `bun run profile` plays camera moves on a page (an example, or any page using isard) and gives per move the
+  frames, the draw calls and state changes a frame, the engine's CPU time and its GPU time, in all and by layer.
+  `map.setGpuTiming(true)` and `map.gpuTimings()` time a frame's parts on the GPU with an engine built to profile
+  (`PROFILE=1 bun run build`: timer queries, the functions' names kept); the engines published are unchanged.
+
 ## [1.16.0] - 2026-10-29
 
 With `isard-react-native` 0.5.0 and `isard-map` 0.5.0 (Python).

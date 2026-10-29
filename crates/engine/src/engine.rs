@@ -6,6 +6,7 @@
 
 mod camera;
 mod frame;
+mod gpu_timing;
 #[cfg(feature = "tiles3d")]
 mod panorama;
 mod pick;
@@ -166,6 +167,9 @@ pub struct Engine {
     surface: Option<surface::Probe>,
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
+    /// The GPU time of the frame's parts, when profiling (`setGpuTiming`)
+    #[cfg(feature = "gpu-timing")]
+    gpu_timing: Option<gpu_timing::GpuTiming>,
     /// The panorama projected onto the scene (`setPanorama`), in the engine with 3D Tiles
     #[cfg(feature = "tiles3d")]
     panorama: Option<panorama::Panorama>,
@@ -253,6 +257,8 @@ impl Engine {
             shadows: None,
             surface: None,
             swipe: None,
+            #[cfg(feature = "gpu-timing")]
+            gpu_timing: None,
             #[cfg(feature = "tiles3d")]
             panorama: None,
             async_pick: None,
@@ -511,6 +517,10 @@ impl Drop for Engine {
     /// Frees every GPU object of the engine and its layers (`free()` from JavaScript): deleting on a lost context is
     /// harmless. The downloads stop as the sources drop
     fn drop(&mut self) {
+        // The timer queries not read yet
+        #[cfg(feature = "gpu-timing")]
+        self.set_gpu_timing(false);
+
         let gl = &self.gl;
 
         for (_, slot) in self.layers.drain(..) {

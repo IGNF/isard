@@ -54,6 +54,9 @@ default = ["tiles3d"]
 # also builds the engine without them (isard_core_bg.wasm), which maps load first; this one only once a 3D Tiles layer,
 # a model or a point cloud is added
 tiles3d = ["dep:tiles3d", "dep:pointcloud"]
+# The GPU time of each part of a frame (`setGpuTiming`, timer queries), for profiling: built by `PROFILE=1 bun run build`
+# only, the engines shipped without it
+gpu-timing = []
 
 [lints]
 workspace = true
