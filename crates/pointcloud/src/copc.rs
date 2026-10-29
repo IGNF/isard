@@ -326,7 +326,19 @@ impl Hierarchy {
         // The page is consumed whatever happens: the node holds what the page says of it, or nothing
         self.nodes[node].content = Content::Empty;
         entries.retain(|e| e.key.within(&top));
-        if self.nodes.len().saturating_add(entries.len()) > self.max_nodes {
+
+        // The nodes it would add: its entries and the empty ones missing above them (up to 20 an entry, the page's
+        // entries alone counted let a page of disjoint deep entries add millions)
+        let mut new = std::collections::HashSet::new();
+
+        for e in &entries {
+            let mut key = Some(e.key);
+
+            while let Some(k) = key.filter(|k| !self.index.contains_key(k) && new.insert(*k)) {
+                key = k.parent();
+            }
+        }
+        if self.nodes.len().saturating_add(new.len()) > self.max_nodes {
             return Err(format!("point cloud: more than {} nodes", self.max_nodes));
         }
 
@@ -614,6 +626,16 @@ mod tests {
         // A page of a node already loaded adds nothing
         assert!(h.add_page(0, vec![entry(1, 0, 0, 0, 2)]).is_ok());
         assert!(h.add_page(99, vec![]).is_err());
+
+        // Two deep entries, few as entries but with the nodes missing above them past the bound
+        let mut h = Hierarchy::new(paris().info);
+
+        h.max_nodes = 10;
+        assert!(
+            h.add_page(0, vec![entry(6, 0, 0, 0, 1), entry(6, 63, 63, 63, 1)])
+                .is_err()
+        );
+        assert_eq!(h.nodes.len(), 1);
     }
 
     #[test]

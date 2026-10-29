@@ -26,6 +26,22 @@ pub(super) fn offset(v: &Value) -> Result<usize, String> {
     index(v).ok_or_else(|| "bad byteOffset".into())
 }
 
+/// The triangles of a strip (each from the two before it, every other one turned round to keep its winding) or of a fan
+/// (each from the first index and the two before it)
+fn triangles(indices: &[u32], fan: bool) -> Vec<u32> {
+    (2..indices.len())
+        .flat_map(|i| {
+            if fan {
+                [indices[0], indices[i - 1], indices[i]]
+            } else if i % 2 == 0 {
+                [indices[i - 2], indices[i - 1], indices[i]]
+            } else {
+                [indices[i - 1], indices[i - 2], indices[i]]
+            }
+        })
+        .collect()
+}
+
 /// The material of a primitive (`Value::Null` without one)
 fn material<'a>(json: &'a Value, primitive: &Value) -> &'a Value {
     &json["materials"][index(&primitive["material"]).unwrap_or(usize::MAX)]
@@ -416,19 +432,28 @@ impl<'a> Gltf<'a> {
         Ok(Some((positions, uvs, indices)))
     }
 
-    /// Triangles only (mode 4, the default); other modes are skipped
+    /// Triangles (mode 4, the default), strips and fans of them (5, 6: made lists); points and lines are skipped
     fn primitive(
         &self,
         key: (usize, usize),
         primitive: &Value,
         world: &DMat4,
     ) -> Result<Option<(Primitive, Vec<DVec3>)>, String> {
-        if primitive["mode"].as_u64().unwrap_or(4) != 4 {
+        let mode = primitive["mode"].as_u64().unwrap_or(4);
+
+        if !matches!(mode, 4..=6) {
             return Ok(None);
         }
 
         let Some((positions, uvs, indices)) = self.geometry(key, primitive)? else {
             return Ok(None);
+        };
+        let indices = if mode == 4 {
+            indices
+        } else {
+            // Three indices a triangle where the strip or the fan had one
+            self.spend(indices.len().saturating_mul(2))?;
+            triangles(&indices, mode == 6).into()
         };
         let count = positions.len() / 3;
         // The feature of each vertex: the first feature ID set given by an attribute (`EXT_mesh_features`), else a
@@ -1061,5 +1086,13 @@ mod tests {
         once["meshes"][0]["primitives"] = json!([{"attributes": {"POSITION": 0}}]);
         once["nodes"] = json!([{"mesh": 0}]);
         assert!(triangle(&once, &[]).is_ok());
+    }
+
+    #[test]
+    fn strips_and_fans_are_triangles() {
+        // A strip of four: two triangles, the second turned round; a fan of four: two around the first
+        assert_eq!(super::triangles(&[0, 1, 2, 3], false), [0, 1, 2, 2, 1, 3]);
+        assert_eq!(super::triangles(&[0, 1, 2, 3], true), [0, 1, 2, 0, 2, 3]);
+        assert_eq!(super::triangles(&[0, 1], true), Vec::<u32>::new());
     }
 }

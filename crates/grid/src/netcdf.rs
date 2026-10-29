@@ -53,6 +53,8 @@ impl Variable {
 /// The header: version, records, dimensions (name, length; 0 the record dimension), variables
 struct Header {
     records: usize,
+    /// Bytes from a record to the next (`record_size`)
+    record_size: u64,
     dims: Vec<(String, usize)>,
     variables: Vec<Variable>,
 }
@@ -185,7 +187,7 @@ fn header(bytes: &[u8]) -> Result<Header, String> {
         at: 4,
         wide: version == 5,
     };
-    let records = r.count()?;
+    let numrecs = if r.wide { r.u64()? } else { u64::from(r.u32()?) };
     let dims = (0..r.list(0x0A)?)
         .map(|_| Ok((r.name()?, r.count()?)))
         .collect::<Result<Vec<_>, String>>()?;
@@ -217,12 +219,66 @@ fn header(bytes: &[u8]) -> Result<Header, String> {
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
+    let record_size = record_size(&dims, &variables)?;
+    // The records the file holds after its first record variable: no more are read (a count past them read the same
+    // bytes again and again with a record size of 0, a grid allocated each time), and a streaming file's count, all
+    // ones, is them
+    let streaming = if r.wide { u64::MAX } else { u64::from(u32::MAX) };
+    let first = variables
+        .iter()
+        .filter(|v| v.dims.first().is_some_and(|&d| dims[d].1 == 0))
+        .map(|v| v.begin)
+        .min();
+    let records = match first {
+        Some(begin) if record_size > 0 => {
+            let held = (bytes.len() as u64).saturating_sub(begin) / record_size;
+
+            if numrecs == streaming { held } else { numrecs.min(held) }
+        }
+        Some(_) => 0,
+        None => numrecs,
+    };
 
     Ok(Header {
-        records,
+        records: usize::try_from(records).map_err(|_| "too many records")?,
+        record_size,
         dims,
         variables,
     })
+}
+
+/// Bytes from a record to the next: the record variables' sizes, a single one's unpadded; each must hold its values of
+/// a record, else records would overlap
+fn record_size(dims: &[(String, usize)], variables: &[Variable]) -> Result<u64, String> {
+    let of_records: Vec<&Variable> = variables
+        .iter()
+        .filter(|v| v.dims.first().is_some_and(|&d| dims[d].1 == 0))
+        .collect();
+    // A record variable's values in one record (a type not read: none)
+    let slab = |v: &Variable| -> Result<u64, String> {
+        let Some(size) = type_size(v.kind) else {
+            return Ok(0);
+        };
+
+        v.dims[1..]
+            .iter()
+            .try_fold(size as u64, |a, &d| a.checked_mul(dims[d].1 as u64))
+            .ok_or_else(|| "a record too large".to_string())
+    };
+
+    if let [v] = of_records[..] {
+        return slab(v);
+    }
+    for v in &of_records {
+        if slab(v)? > v.size {
+            return Err(format!("variable {}: its values larger than its size", v.name));
+        }
+    }
+
+    of_records
+        .iter()
+        .try_fold(0u64, |a, w| a.checked_add(w.size))
+        .ok_or_else(|| "a record too large".into())
 }
 
 /// The values of a variable from its first value `from`, `count` of them, as f64 (raw: no scale nor fill)
@@ -236,28 +292,7 @@ fn values(
 ) -> Result<Vec<f64>, String> {
     let size = type_size(v.kind).ok_or(format!("variable {} of type {}", v.name, v.kind))?;
     let is_record = v.dims.first().is_some_and(|&d| h.dims[d].1 == 0);
-    // The record's size: every record variable's, unpadded when there is only one
-    let record_size: u64 = if is_record {
-        let of_records: Vec<&Variable> = h
-            .variables
-            .iter()
-            .filter(|w| w.dims.first().is_some_and(|&d| h.dims[d].1 == 0))
-            .collect();
-
-        if of_records.len() == 1 {
-            v.dims[1..]
-                .iter()
-                .try_fold(size, |a, &d| a.checked_mul(h.dims[d].1))
-                .ok_or("a record too large")? as u64
-        } else {
-            of_records
-                .iter()
-                .try_fold(0u64, |a, w| a.checked_add(w.size))
-                .ok_or("a record too large")?
-        }
-    } else {
-        0
-    };
+    let record_size = if is_record { h.record_size } else { 0 };
     let start = (record as u64)
         .checked_mul(record_size)
         .and_then(|r| v.begin.checked_add(r))
@@ -306,11 +341,12 @@ fn coordinate(h: &Header, d: usize) -> Option<&Variable> {
     h.variables.iter().find(|v| v.dims == [d] && v.name == h.dims[d].0)
 }
 
-/// The grid of a file: its sides, whether its latitudes go up, its corners
+/// The grid of a file: its sides, whether its latitudes go up and its longitudes down, its corners
 struct Axes {
     width: usize,
     height: usize,
     ascending: bool,
+    westward: bool,
     bounds: [f64; 4],
 }
 
@@ -337,11 +373,19 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Grid>, String> {
         return Err("a grid of fewer than 2 × 2 points".into());
     }
 
-    let (west, east) = west_east(lons[0], (lons[width - 1] - lons[0]) / (width - 1) as f64, width);
+    // Longitudes going west: the columns turned round, from the westmost
+    let westward = lons[width - 1] < lons[0];
+    let (westmost, eastmost) = if westward {
+        (lons[width - 1], lons[0])
+    } else {
+        (lons[0], lons[width - 1])
+    };
+    let (west, east) = west_east(westmost, (eastmost - westmost) / (width - 1) as f64, width);
     let grid = Axes {
         width,
         height,
         ascending: lats[height - 1] > lats[0],
+        westward,
         bounds: [west, lats[0].min(lats[height - 1]), east, lats[0].max(lats[height - 1])],
     };
     let mut grids = Vec::new();
@@ -364,8 +408,8 @@ fn variable_grids(bytes: &[u8], h: &Header, v: &Variable, axes: &Axes) -> Result
         width,
         height,
         ascending,
+        westward,
         bounds,
-        ..
     } = axes;
     let leading = &v.dims[..v.dims.len() - 2];
     let shape: Vec<usize> = leading.iter().map(|&d| length(h, d)).collect();
@@ -408,6 +452,7 @@ fn variable_grids(bytes: &[u8], h: &Header, v: &Variable, axes: &Axes) -> Result
             for (p, x) in raw.into_iter().enumerate() {
                 let (row, column) = (p / width, p % width);
                 let row = if ascending { height - 1 - row } else { row };
+                let column = if westward { width - 1 - column } else { column };
 
                 out[row * width + column] = if fill.is_some_and(|f| x.total_cmp(&f).is_eq()) || x.is_nan() {
                     f32::NAN
@@ -504,5 +549,22 @@ mod tests {
         version[3] = 3;
         assert!(read(&version).is_err());
         assert!(read(b"CDF\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0").is_err());
+    }
+
+    #[test]
+    fn records_are_those_the_file_holds() {
+        let file = include_bytes!("../tests/data/wind_cf.nc");
+        // Its count of records (2) after the magic number
+        let with = |records: [u8; 4]| {
+            let mut bytes = file.to_vec();
+
+            bytes[4..8].copy_from_slice(&records);
+            read(&bytes).map(|grids| grids.len())
+        };
+
+        assert_eq!(with([0, 0, 0, 2]), Ok(4));
+        // Streaming (all ones): the records that follow, the same two; a count past them, those two too
+        assert_eq!(with([0xff; 4]), Ok(4));
+        assert_eq!(with([0x7f, 0xff, 0xff, 0xff]), Ok(4));
     }
 }

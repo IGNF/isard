@@ -227,6 +227,11 @@ fn colors(table: &FeatureTable, geometry: Option<&DracoGeometry>) -> Result<Vec<
     let count = table.count;
 
     if let Some(g) = geometry.filter(|g| !g.colors.is_empty()) {
+        // RGB or RGBA a point, as the glTF points are checked: another count made colors of more or fewer points
+        if g.colors.len() != count * 3 && g.colors.len() != count * 4 {
+            return Err("Draco colors of a wrong count".into());
+        }
+
         return Ok(float_colors(&g.colors, count));
     }
     if let Some(b) = table.semantic("RGBA", 4)? {
