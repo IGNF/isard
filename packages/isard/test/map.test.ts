@@ -133,6 +133,11 @@ describe('loading the engine', () => {
 });
 
 describe('options', () => {
+  test("antialias: given to the engine at its creation, the engine's default without it", async () => {
+    expect((await create()).engine.antialias).toBeUndefined();
+    expect((await create({ antialias: false })).engine.antialias).toBe(false);
+  });
+
   test('defaults reach the engine', async () => {
     const { engine, map } = await create();
 

@@ -69,6 +69,21 @@ const map = await GeoMap.create(element, { quality: 'auto' });
 map.on('quality', ({ quality }) => console.log('drawing less:', quality));
 ```
 
+### Antialiasing
+
+The canvas is multisampled by default (`antialias: true`): the edges of the buildings, 3D Tiles and models are smooth.
+Each pixel is then blended once a sample: on an integrated GPU, a wide translucent layer drawn many times over the same
+pixels costs up to four times as much. Lines, networks and their halos smooth their own edges in their shaders and do
+not need it. `antialias: false` (MapLibre's default) is set at creation:
+
+```ts
+const map = await GeoMap.create(element, { antialias: false });
+```
+
+geo-reach (issue #138), the network of Île-de-France with a halo 46 px wide at zoom 12, on an Intel UHD (TGL GT1),
+1864 × 943: its camera moves at 21 – 22 fps (95th percentile 133 ms, frames up to 433 ms) multisampled, 53 fps
+(95th percentile 33 ms) without; at zoom 12 over Paris, a still camera draws a frame in 117 ms against 33.
+
 ## Measured
 
 geo-reach, an accessibility map of the French regions with their transit networks, on MapLibre and on Isard (a
@@ -102,6 +117,12 @@ JavaScript heap.
 
 Two rounds, about 10 minutes: the first warms the servers and the browser cache (the Lille mesh server answers a cold
 file in about 15 s, which would penalize whichever engine runs first), the second, in reverse order, is the reference.
+
+**Camera moves** (`/bench/?scenario=moves`, issue #138): isard against MapLibre GL JS 6.14 over PLAN IGN grey drawn
+from its vector tiles (the Géoplateforme's style, flat, no hillshade), from Saint-Mandé: a pan, a zoom out to 12, a pan
+to Paris, a zoom in to 15.5, a rotation, a tilt to 60°, back; the camera set each frame. Per phase, besides the frames:
+the worst frame, the frames over 50 ms, and the WebGL calls and bytes uploaded a frame. `bun run perf moves` runs it
+from the command line (`--headed` in a window, `--angle=vulkan` headless on the GPU).
 
 Run it on a real GPU: in a headless browser rendering on the CPU (SwiftShader), the GPU-heavy engines are penalized
 far beyond reality, and 3DTilesRendererJS sometimes draws a black frame there. Pages can be opened alone, holding a pose

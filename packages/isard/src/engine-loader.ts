@@ -14,6 +14,7 @@ import type { Camera, Engine } from './wasm/isard.js';
 export type EngineClass = (new (
   canvas: HTMLCanvasElement,
   redraw: () => void,
+  antialias?: boolean,
 ) => Engine) &
   Pick<typeof Engine, 'customMatrix' | 'geoidHeight'>;
 

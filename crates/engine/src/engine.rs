@@ -182,7 +182,7 @@ struct Swipe {
 
 #[wasm_bindgen]
 impl Engine {
-    /// `redraw` is called when the engine needs a new frame (a tile arrived)
+    /// `redraw` is called when the engine needs a new frame (a tile arrived); `antialias`: multisampled (default true)
     ///
     /// # Errors
     ///
@@ -192,11 +192,14 @@ impl Engine {
     pub fn new(
         canvas: &web_sys::HtmlCanvasElement,
         #[wasm_bindgen(unchecked_param_type = "() => void")] redraw: js_sys::Function,
+        antialias: Option<bool>,
     ) -> Result<Engine, JsValue> {
         let attributes = web_sys::WebGlContextAttributes::new();
 
         attributes.set_alpha(false);
-        attributes.set_antialias(true);
+        // Each pixel blended once a sample: on an integrated GPU, wide translucent layers (a network's halo) cost four
+        // times as much, which lines and halos antialiased in their shaders do not need
+        attributes.set_antialias(antialias.unwrap_or(true));
         attributes.set_depth(true);
         // 3D Tiles: parents standing in for loading children only fill the pixels no finer tile covers
         attributes.set_stencil(true);

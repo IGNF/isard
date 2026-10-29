@@ -108,6 +108,10 @@ export interface GeoMapOptions extends Partial<Camera> {
    * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
    * while the map moves (`'quality'` event) */
   quality?: Quality | 'auto';
+  /** Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.
+   * False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
+   * a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation */
+  antialias?: boolean;
   /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles; NASA's on
    * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
    * (default false; on another body, its `url` is required). Network layers are draped on it */

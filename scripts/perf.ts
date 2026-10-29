@@ -26,11 +26,9 @@ const headed = args.includes('--headed');
 const named = args.filter((a) => !a.startsWith('--'));
 /** The benchmark's camera moves, run in place of the examples */
 const moves = named.includes('moves');
-const examples = moves
-  ? []
-  : named.length
-    ? named
-    : ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
+const DEFAULT_EXAMPLES = ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
+const chosen = named.length ? named : DEFAULT_EXAMPLES;
+const examples = moves ? [] : chosen;
 const angle = args.find((a) => a.startsWith('--angle='))?.slice('--angle='.length);
 // Chrome takes the proxy without the trailing slash `https_proxy` often has
 const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
@@ -62,11 +60,8 @@ const server = Bun.serve({
     const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
 
     // The examples, and the benchmark's pages (apps/bench, as /bench/)
-    const local = path.startsWith('/examples/')
-      ? path.slice(1)
-      : path.startsWith('/bench/')
-        ? `apps/bench/${path.slice('/bench/'.length)}`
-        : undefined;
+    const bench = path.startsWith('/bench/') ? `apps/bench/${path.slice('/bench/'.length)}` : undefined;
+    const local = path.startsWith('/examples/') ? path.slice(1) : bench;
 
     if (local === undefined) return new Response('Not found', { status: 404 });
 

@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `antialias` (`GeoMapOptions`, default true): `false` draws the canvas without multisampling, as MapLibre does. On an
+  integrated GPU, a network's wide halo over a region costs up to four times less (geo-reach, issue #138: 21 fps to 53
+  while the camera moves).
+- The benchmark's camera moves against MapLibre (`/bench/?scenario=moves`, `bun run perf moves`).
+
+### Added
+
 - Rasters draped on the 3D Tiles: `drape: { raster, faces, opacity }` in `addTiles3d` (or `setDrape`) lays a raster
   layer on the meshes' roofs, or all their faces, as Cesium's imagery on 3D Tiles (an ortho on the untextured
   buildings, a solar potential on the roofs); `ground: false` on a raster keeps it off the ground, its tiles loaded for
