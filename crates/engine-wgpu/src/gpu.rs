@@ -1,0 +1,96 @@
+//! The GPU of a canvas: the device, its queue, the canvas's surface and its configuration, through WebGPU or
+//! `wgpu`'s WebGL2 fallback
+
+use wasm_bindgen::JsValue;
+
+/// A device drawing on a canvas
+pub struct Gpu {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub surface: wgpu::Surface<'static>,
+    pub config: wgpu::SurfaceConfiguration,
+    /// "browserwebgpu" or "gl"
+    pub backend: String,
+}
+
+/// A JavaScript error of any error
+pub fn js(error: impl std::fmt::Display) -> JsValue {
+    JsValue::from_str(&error.to_string())
+}
+
+impl Gpu {
+    /// The device of `canvas`: through WebGPU, or through WebGL2 in a module built with the `webgl` feature
+    ///
+    /// # Errors
+    ///
+    /// No adapter (the browser has neither), or the device or the surface refused
+    pub async fn new(canvas: web_sys::HtmlCanvasElement) -> Result<Self, JsValue> {
+        let (width, height) = (canvas.width().max(1), canvas.height().max(1));
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+
+        descriptor.backends = if cfg!(feature = "webgl") {
+            wgpu::Backends::GL
+        } else {
+            wgpu::Backends::BROWSER_WEBGPU
+        };
+
+        let instance = wgpu::Instance::new(descriptor);
+        let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas)).map_err(js)?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: Some(&surface),
+                force_fallback_adapter: false,
+                apply_limit_buckets: false,
+            })
+            .await
+            .map_err(js)?;
+        let backend = format!("{:?}", adapter.get_info().backend).to_lowercase();
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+                ..Default::default()
+            })
+            .await
+            .map_err(js)?;
+        let capabilities = surface.get_capabilities(&adapter);
+        // Colors written as they are (no sRGB view), as the WebGL2 engine's canvas
+        let format = capabilities
+            .formats
+            .iter()
+            .copied()
+            .find(|f| !f.is_srgb())
+            .or_else(|| capabilities.formats.first().copied())
+            .ok_or("the canvas has no format")?;
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width,
+            height,
+            present_mode: wgpu::PresentMode::Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: capabilities.alpha_modes.first().copied().unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+
+        surface.configure(&device, &config);
+
+        Ok(Self {
+            device,
+            queue,
+            surface,
+            config,
+            backend,
+        })
+    }
+
+    /// The canvas's size in device pixels, the surface configured again when it changed
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if (width, height) != (self.config.width, self.config.height) && width > 0 && height > 0 {
+            self.config.width = width;
+            self.config.height = height;
+            self.surface.configure(&self.device, &self.config);
+        }
+    }
+}

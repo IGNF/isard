@@ -1,0 +1,31 @@
+[package]
+name = "isard-wgpu"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's engine on wgpu: WebGPU, or wgpu's WebGL2 fallback (issue #146), compiled to WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# wgpu's WebGL2 fallback: a module of its own, loaded where a device has no WebGPU
+webgl = ["wgpu/webgl"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+geo = { package = "isard-geo", path = "../geo" }
+glam = { workspace = true, features = ["bytemuck"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3.106", features = ["HtmlCanvasElement", "console"] }
+wgpu = { version = "=30.0.1", default-features = false, features = ["webgpu", "wgsl"] }
+
+[lints]
+workspace = true
