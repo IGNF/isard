@@ -1,7 +1,7 @@
 //! Shaders of the network layer: the pieces expanded on screen (`overlay::LINE`), the value along each edge, the
 //! colors and the picking
 
-/// After `gl::common`, `PROJECT`, `drape::ALTITUDE`, `overlay::ANCHOR` and `overlay::LINE`
+/// After `gl::common`, `PROJECT`, `drape::ALTITUDE`, `overlay::ANCHOR`, `overlay::LINE` and `VALUE_AT`
 pub(super) const VERTEX: &str = r"
 uniform float u_width;
 uniform bool u_with_costs;
@@ -21,6 +21,9 @@ out float v_fraction;
 flat out vec4 v_ends;
 out float v_across;
 flat out float v_half;
+// The halo's value, worked out at the vertices and interpolated: a wide soft glow needs no meeting point of two fronts
+// to the pixel, and its pixels are many
+out float v_halo_value;
 
 void main() {
   uvec2 nodes = texelFetch(u_edges, table_texel(a_edge), 0).xy;
@@ -39,6 +42,7 @@ void main() {
   StripVertex v;
   if (!strip_vertex(width, 0.5, v)) { hide(); return; }
   v_fraction = mix(a_fractions.x, a_fractions.y, v.t);
+  v_halo_value = u_halo > 0.0 ? value_at(v_fraction, v_ends, u_with_costs) : 0.0;
   v_across = v.side * v.half_width;
   v_half = v.half_width;
 #ifdef PICK
@@ -46,22 +50,30 @@ void main() {
 #endif
 }";
 
-/// Value at a pixel of an edge; negative: unreached
+/// Value at `f` along an edge (0 at node A, 1 at node B), `ends` its nodes' values and its costs (`v_ends`); negative:
+/// unreached. In the vertex shader (the halo's) and the fragment shader (the lines')
+pub(super) const VALUE_AT: &str = r"
+float value_at(float f, vec4 ends, bool with_costs) {
+  float ta = ends.x, tb = ends.y;
+  bool ra = ta >= 0.0 && ta < 1e29;
+  bool rb = tb >= 0.0 && tb < 1e29;
+  if (!with_costs) return ra && rb ? mix(ta, tb, f) : -1.0;
+  // The quickest way here: from A forwards or from B backwards
+  float t = 1e30;
+  if (ra && ends.z < 1e29) t = ta + f * ends.z;
+  if (rb && ends.w < 1e29) t = min(t, tb + (1.0 - f) * ends.w);
+  return t >= 1e29 ? -1.0 : t;
+}
+";
+
+/// Value at a pixel of an edge (after `VALUE_AT`); negative: unreached
 pub(super) const VALUE: &str = r"
 uniform bool u_with_costs;
 in float v_fraction;
 flat in vec4 v_ends;
 
 float value() {
-  float ta = v_ends.x, tb = v_ends.y;
-  bool ra = ta >= 0.0 && ta < 1e29;
-  bool rb = tb >= 0.0 && tb < 1e29;
-  if (!u_with_costs) return ra && rb ? mix(ta, tb, v_fraction) : -1.0;
-  // The quickest way here: from A forwards or from B backwards
-  float t = 1e30;
-  if (ra && v_ends.z < 1e29) t = ta + v_fraction * v_ends.z;
-  if (rb && v_ends.w < 1e29) t = min(t, tb + (1.0 - v_fraction) * v_ends.w);
-  return t >= 1e29 ? -1.0 : t;
+  return value_at(v_fraction, v_ends, u_with_costs);
 }
 ";
 
@@ -80,12 +92,13 @@ uniform vec4 u_unreached;
 uniform float u_fade;
 in float v_across;
 flat in float v_half;
+in float v_halo_value;
 out vec4 color;
 
 vec3 ramp(float t) { return texture(u_ramp, ramp_uv(t)).rgb; }
 
 void main() {
-  float v = value();
+  float v = u_halo > 0.0 ? v_halo_value : value();
   bool reached = v >= 0.0 && v <= u_max;
   float fade = u_fade > 0.0 && reached ? 1.0 - smoothstep(u_max * (1.0 - u_fade), u_max, v) : 1.0;
   if (u_halo > 0.0) {

@@ -25,17 +25,15 @@
       .unit { color: #8a93a3; font-size: 12px; }
       details { margin: 4px 0 16px; }
       summary { cursor: pointer; color: #5a6475; }
+      nav { margin: 0 0 8px; color: #8a93a3; }
+      nav a { color: #1d2433; }
     </style>
   </head>
   <body>
     <main>
-      <h1>isard vs iTowns vs 3DTilesRendererJS</h1>
-      <p>
-        The same scenario for every engine, one after the other: Géoplateforme ortho on the globe, the Lille photomesh
-        (3D Tiles, same screen-space error), view of France, flight to Lille, orbit, back to France, then a jump to a spot
-        never seen. Two rounds: the first warms the servers and caches, the second (reverse order) is the reference. In
-        green, the best engine on each line. Takes about 10 minutes.
-      </p>
+      <nav><a href="./">3D Tiles</a> · <a href="./?scenario=moves">Camera moves</a></nav>
+      <h1 id="title">isard vs iTowns vs 3DTilesRendererJS</h1>
+      <p id="description"></p>
       <button type="button" id="run">Run the benchmark</button><span id="status"></span>
       <div id="results"></div>
     </main>

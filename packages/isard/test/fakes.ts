@@ -39,6 +39,8 @@ export class FakeEngine {
   constructor(
     readonly canvas: unknown,
     readonly onRequest: () => void,
+    /** The canvas multisampled (`GeoMapOptions.antialias`), undefined for the engine's default */
+    readonly antialias?: boolean,
   ) {
     FakeEngine.instances.push(this);
     FakeEngine.failNext.forEach((name) => {
@@ -116,8 +118,8 @@ export class CoreFakeEngine extends FakeEngine {
     'pointCloudInfo',
     'pointCloudPoint',
   ];
-  constructor(canvas: unknown, onRequest: () => void) {
-    super(canvas, onRequest);
+  constructor(canvas: unknown, onRequest: () => void, antialias?: boolean) {
+    super(canvas, onRequest, antialias);
     CoreFakeEngine.TILES3D.forEach((name) => {
       this.hidden.add(name);
     });

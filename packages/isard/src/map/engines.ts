@@ -19,7 +19,7 @@ import { applySettings } from './engine-settings.ts';
 /** What loading the engine with 3D Tiles and its workers needs */
 export type Tiles3dEngineOptions = Pick<
   GeoMapOptions,
-  'wasmUrl' | 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality'
+  'wasmUrl' | 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
 >;
 
 /** The engine class of a map, and the engine with 3D Tiles loaded when needed */
@@ -59,7 +59,7 @@ export class MapEngines {
 
   /** A new engine drawing on `canvas`, with the settings and the decoding workers of 3D Tiles if it has them */
   create(canvas: HTMLCanvasElement, redraw: () => void, settings: Settings): Engine {
-    const engine = new this.engineClass(canvas, redraw);
+    const engine = new this.engineClass(canvas, redraw, this.options.antialias);
 
     applySettings(engine, settings);
     // The decoding workers of 3D Tiles, with the engine that has them (they run its module) and unless turned off

@@ -1,10 +1,35 @@
-/** Runner page: plays the scenario with each engine in turn, then compares them phase by phase */
-import { type BenchResult, LILLE_MESH, type PhaseResult } from './scenario.ts';
+/** Runner page: plays a scenario (`?scenario=`) with each of its engines in turn, then compares them phase by phase */
+import { type BenchResult, LILLE_MESH, type PhaseResult, scenario } from './scenario.ts';
 
-const ENGINES = ['isard', 'itowns', 'tiles-renderer'] as const;
-type Engine = (typeof ENGINES)[number];
-/** Column names, in the order of `ENGINES` (a result's engine name starts with one) */
-const NAMES = ['isard', 'iTowns', '3DTilesRendererJS'];
+/** The engines' pages, and the names their results start with */
+const ENGINE_NAMES = { isard: 'isard', itowns: 'iTowns', 'tiles-renderer': '3DTilesRendererJS', maplibre: 'MapLibre' };
+type Engine = keyof typeof ENGINE_NAMES;
+
+/** A metric of a phase, and whether higher is better */
+type Metric = [label: string, higher: boolean, value: (p: PhaseResult) => number | undefined];
+
+/** A line of the summary: a few numbers that tell the story, in plain words */
+interface SummaryLine {
+  label: string;
+  unit: string;
+  higher: boolean;
+  value: (r: BenchResult) => number | undefined;
+  /** Shown when there is no value: by default the event never happened, here the browser does not measure it */
+  missing?: string;
+}
+
+/** What a scenario shows: its engines, its phases in motion, its summary and its details */
+interface ScenarioSpec {
+  title: string;
+  description: string;
+  engines: readonly Engine[];
+  /** The phases where the camera moves */
+  motion: readonly string[];
+  summary: SummaryLine[];
+  metrics: Metric[];
+  /** Run before each engine (a server to wake) */
+  warmUp: () => Promise<void>;
+}
 
 declare global {
   interface Window {
@@ -69,7 +94,7 @@ const warmUp = async (): Promise<void> => {
 
 const once = async (page: Engine): Promise<BenchResult> => {
   await freshFrame();
-  await warmUp();
+  await SPEC.warmUp();
 
   return new Promise((resolve) => {
     const finish = (result: BenchResult) => {
@@ -80,35 +105,54 @@ const once = async (page: Engine): Promise<BenchResult> => {
     const listener = (event: MessageEvent<{ type?: string; result?: BenchResult }>) => {
       if (event.data.type === 'bench-result' && event.data.result) finish(event.data.result);
     };
-    const name = NAMES[ENGINES.indexOf(page)] ?? page;
+    const name = ENGINE_NAMES[page];
     const timer = setTimeout(() => finish({ engine: `${name} (timed out)`, phases: [], info: '' }), ENGINE_TIMEOUT_MS);
 
     addEventListener('message', listener);
-    frame.src = `./${page}.html?run=${Date.now()}`;
+    frame.src = `./${page}.html?scenario=${scenario()}&run=${Date.now()}`;
   });
 };
 
-/** Detailed metrics per phase, and whether higher is better */
-const METRICS: [keyof PhaseResult, string, boolean][] = [
-  ['fps', 'fps', true],
-  ['frameP95', 'frame p95 ms', false],
-  ['slowFrames', '% frames > 33 ms', false],
-  ['longTaskMs', 'long tasks ms', false],
-  ['groundAfterMs', 'basemap complete ms', false],
-  ['meshAfterMs', '3D mesh complete ms', false],
-  ['meshHalfMs', '3D mesh half shown ms', false],
-  ['meshTilesEnd', '3D mesh tiles shown', true],
+/** Detailed metrics per phase of the 3D Tiles scenario */
+const TILES3D_METRICS: Metric[] = [
+  ['fps', true, (p) => p.fps],
+  ['frame p95 ms', false, (p) => p.frameP95],
+  ['% frames > 33 ms', false, (p) => p.slowFrames],
+  ['long tasks ms', false, (p) => p.longTaskMs],
+  ['basemap complete ms', false, (p) => p.groundAfterMs],
+  ['3D mesh complete ms', false, (p) => p.meshAfterMs],
+  ['3D mesh half shown ms', false, (p) => p.meshHalfMs],
+  ['3D mesh tiles shown', true, (p) => p.meshTilesEnd],
 ];
 
-const MOTION = ['2 flight to Lille', '4 orbit 360°', '6 back to France'];
+/** Detailed metrics per phase of the camera moves: the frames, then the WebGL calls a frame */
+const MOVES_METRICS: Metric[] = [
+  ['fps', true, (p) => p.fps],
+  ['frame p50 ms', false, (p) => p.frameP50],
+  ['frame p95 ms', false, (p) => p.frameP95],
+  ['frame p99 ms', false, (p) => p.frameP99],
+  ['worst frame ms', false, (p) => p.frameMax],
+  ['frames > 50 ms', false, (p) => p.over50],
+  ['long tasks ms', false, (p) => p.longTaskMs],
+  ['basemap complete ms', false, (p) => p.groundAfterMs],
+  ['draws / frame', false, (p) => p.gl?.draws],
+  ['bindTexture / frame', false, (p) => p.gl?.bindTexture],
+  ['texture uploads / frame', false, (p) => p.gl?.texUploads],
+  ['buffer uploads / frame', false, (p) => p.gl?.bufferUploads],
+  ['MB uploaded / frame', false, (p) => p.gl?.uploadMb],
+  ['getParameter / frame', false, (p) => p.gl?.getParameter],
+];
 
 const phase = (result: BenchResult, name: string): PhaseResult | undefined => {
   return result.phases.find((p) => p.phase.startsWith(name));
 };
 
+/** The phases of a result where the camera moves */
+const moving = (result: BenchResult): PhaseResult[] => result.phases.filter((p) => SPEC.motion.includes(p.phase));
+
 /** Frame-weighted average of a metric over the motion phases */
 const motion = (result: BenchResult, key: 'fps' | 'slowFrames'): number | undefined => {
-  const phases = result.phases.filter((p) => MOTION.includes(p.phase));
+  const phases = moving(result);
   const frames = phases.reduce((n, p) => n + p.frames, 0);
 
   if (!frames) return undefined;
@@ -121,27 +165,55 @@ const motion = (result: BenchResult, key: 'fps' | 'slowFrames'): number | undefi
   return Math.round(phases.reduce((n, p) => n + p.slowFrames * p.frames, 0) / frames);
 };
 
-/** The few numbers that tell the story, in plain words */
-const SUMMARY: {
-  label: string;
-  unit: string;
-  higher: boolean;
-  value: (r: BenchResult) => number | undefined;
-  /** Shown when there is no value: by default the event never happened, here the browser does not measure it */
-  missing?: string;
-}[] = [
+/** Frame-weighted average of a per-frame WebGL count over the motion phases */
+const glMotion = (result: BenchResult, value: (p: PhaseResult) => number | undefined): number | undefined => {
+  const phases = moving(result).filter((p) => value(p) !== undefined);
+  const frames = phases.reduce((n, p) => n + p.frames, 0);
+
+  return frames
+    ? Math.round((phases.reduce((n, p) => n + (value(p) ?? 0) * p.frames, 0) / frames) * 10) / 10
+    : undefined;
+};
+
+/** The worst of a metric over some phases (all the motion phases by default) */
+const worst = (
+  result: BenchResult,
+  value: (p: PhaseResult) => number | undefined,
+  names?: string[],
+): number | undefined => {
+  const values = moving(result)
+    .filter((p) => !names || names.includes(p.phase))
+    .map(value)
+    .filter((v): v is number => v !== undefined);
+
+  return values.length ? Math.max(...values) : undefined;
+};
+
+/** The main thread's long tasks over the whole run, where the browser reports them */
+const MAIN_THREAD: SummaryLine = {
+  label: 'Main thread blocked',
+  unit: 'ms',
+  higher: false,
+  value: (r) =>
+    r.phases.every((p) => p.longTaskMs !== undefined)
+      ? r.phases.reduce((n, p) => n + (p.longTaskMs ?? 0), 0)
+      : undefined,
+  missing: 'n/a (Chrome only)',
+};
+
+const MEMORY: SummaryLine = {
+  label: 'JavaScript memory',
+  unit: 'MB',
+  higher: false,
+  value: (r) => r.heapMb,
+  missing: 'n/a (Chrome only)',
+};
+
+/** The summary of the 3D Tiles scenario */
+const TILES3D_SUMMARY: SummaryLine[] = [
   { label: 'Smoothness while moving', unit: 'fps', higher: true, value: (r) => motion(r, 'fps') },
   { label: 'Stutter while moving', unit: '% slow frames', higher: false, value: (r) => motion(r, 'slowFrames') },
-  {
-    label: 'Main thread blocked',
-    unit: 'ms',
-    higher: false,
-    value: (r) =>
-      r.phases.every((p) => p.longTaskMs !== undefined)
-        ? r.phases.reduce((n, p) => n + (p.longTaskMs ?? 0), 0)
-        : undefined,
-    missing: 'n/a (Chrome only)',
-  },
+  MAIN_THREAD,
   { label: 'France basemap shown', unit: 's', higher: false, value: (r) => seconds(phase(r, '1')?.groundAfterMs) },
   {
     label: 'Lille complete after the flight',
@@ -151,14 +223,81 @@ const SUMMARY: {
   },
   { label: '3D mesh half shown (jump)', unit: 's', higher: false, value: (r) => seconds(phase(r, '7')?.meshHalfMs) },
   { label: '3D mesh complete (jump)', unit: 's', higher: false, value: (r) => seconds(phase(r, '7')?.meshAfterMs) },
-  {
-    label: 'JavaScript memory',
-    unit: 'MB',
-    higher: false,
-    value: (r) => r.heapMb,
-    missing: 'n/a (Chrome only)',
-  },
+  MEMORY,
 ];
+
+/** The phases of the camera moves where the zoom changes: issue #138's worst hitches */
+const ZOOMS = ['3 zoom out', '5 zoom in'];
+
+/** The summary of the camera moves, issue #138's goal in its first lines: p95 ≤ 33 ms, no zoom frame over 100 ms */
+const MOVES_SUMMARY: SummaryLine[] = [
+  { label: 'Smoothness while moving', unit: 'fps', higher: true, value: (r) => motion(r, 'fps') },
+  {
+    label: 'Worst frame p95 of a move (goal ≤ 33)',
+    unit: 'ms',
+    higher: false,
+    value: (r) => worst(r, (p) => p.frameP95),
+  },
+  {
+    label: 'Worst frame while zooming (goal ≤ 100)',
+    unit: 'ms',
+    higher: false,
+    value: (r) => worst(r, (p) => p.frameMax, ZOOMS),
+  },
+  {
+    label: 'Hitches while moving',
+    unit: 'frames > 50 ms',
+    higher: false,
+    value: (r) => moving(r).reduce((n, p) => n + (p.over50 ?? 0), 0),
+  },
+  MAIN_THREAD,
+  {
+    label: 'Basemap shown at the start',
+    unit: 's',
+    higher: false,
+    value: (r) => seconds(phase(r, '1')?.groundAfterMs),
+  },
+  { label: 'Draw calls while moving', unit: 'per frame', higher: false, value: (r) => glMotion(r, (p) => p.gl?.draws) },
+  {
+    label: 'Uploads while moving',
+    unit: 'MB per frame',
+    higher: false,
+    value: (r) => glMotion(r, (p) => p.gl?.uploadMb),
+  },
+  MEMORY,
+];
+
+const SCENARIOS: Record<'tiles3d' | 'moves', ScenarioSpec> = {
+  tiles3d: {
+    title: 'isard vs iTowns vs 3DTilesRendererJS',
+    description:
+      'The same scenario for every engine, one after the other: Géoplateforme ortho on the globe, the Lille photomesh ' +
+      '(3D Tiles, same screen-space error), view of France, flight to Lille, orbit, back to France, then a jump to a ' +
+      'spot never seen. Two rounds: the first warms the servers and caches, the second (reverse order) is the ' +
+      'reference. In green, the best engine on each line. Takes about 10 minutes.',
+    engines: ['isard', 'itowns', 'tiles-renderer'],
+    motion: ['2 flight to Lille', '4 orbit 360°', '6 back to France'],
+    summary: TILES3D_SUMMARY,
+    metrics: TILES3D_METRICS,
+    warmUp,
+  },
+  moves: {
+    title: 'Camera moves: isard vs MapLibre',
+    description:
+      "Issue #138's camera moves over PLAN IGN grey drawn from its vector tiles (the Géoplateforme's style, flat, no " +
+      'hillshade): from Saint-Mandé, a pan, a zoom out to 12, a pan to Paris, a zoom in to 15.5, a rotation, a tilt ' +
+      'to 60°, back; the camera set each frame, the WebGL calls counted. The goal: p95 ≤ 33 ms, no frame over 100 ms ' +
+      'while zooming. Two rounds, the second (reverse order) the reference. About 2 minutes.',
+    engines: ['isard', 'maplibre'],
+    motion: ['2 pan', '3 zoom out', '4 pan to Paris', '5 zoom in', '6 rotate', '7 tilt', '8 back'],
+    summary: MOVES_SUMMARY,
+    metrics: MOVES_METRICS,
+    warmUp: async () => {},
+  },
+};
+
+/** The scenario of the page */
+const SPEC = SCENARIOS[scenario()];
 
 const seconds = (ms: number | undefined): number | undefined => {
   return ms === undefined ? undefined : Math.round(ms / 100) / 10;
@@ -178,6 +317,9 @@ const cells = (values: (number | undefined | null)[], higher: boolean, missing =
     .join('');
 };
 
+/** The scenario's engines' names, in its order */
+const NAMES = SPEC.engines.map((engine) => ENGINE_NAMES[engine]);
+
 /** Engine columns in a fixed order, null while an engine has not run in this round */
 const columns = (results: BenchResult[]): (BenchResult | null)[] => {
   return NAMES.map((name) => results.find((r) => r.engine.startsWith(name)) ?? null);
@@ -186,7 +328,7 @@ const columns = (results: BenchResult[]): (BenchResult | null)[] => {
 const summaryTable = (results: BenchResult[]): string => {
   const cols = columns(results);
   const head = `<tr><th></th>${cols.map((r, i) => `<th>${r?.engine ?? NAMES[i]}</th>`).join('')}</tr>`;
-  const rows = SUMMARY.map(
+  const rows = SPEC.summary.map(
     (m) =>
       `<tr><td>${m.label} <span class="unit">${m.unit}</span></td>${cells(
         cols.map((r) => (r ? m.value(r) : null)),
@@ -201,8 +343,12 @@ const summaryTable = (results: BenchResult[]): string => {
 const detailTable = (results: BenchResult[]): string => {
   const head = `<tr><th>phase / metric</th>${results.map((r) => `<th>${r.engine}</th>`).join('')}</tr>`;
   const rows = (results[0]?.phases.map((p) => p.phase) ?? []).flatMap((name) =>
-    METRICS.flatMap(([key, label, higher]) => {
-      const values = results.map((r) => r.phases.find((p) => p.phase === name)?.[key]);
+    SPEC.metrics.flatMap(([label, higher, metric]) => {
+      const values = results.map((r) => {
+        const found = r.phases.find((p) => p.phase === name);
+
+        return found ? metric(found) : undefined;
+      });
 
       if (values.every((v) => v === undefined)) return [];
 
@@ -226,8 +372,8 @@ button.onclick = async () => {
   button.disabled = true;
 
   const rounds: { title: string; order: readonly Engine[]; results: BenchResult[] }[] = [
-    { title: 'Round 2, warm caches (reference)', order: [...ENGINES].reverse(), results: [] },
-    { title: 'Round 1, cold caches (first visit)', order: ENGINES, results: [] },
+    { title: 'Round 2, warm caches (reference)', order: [...SPEC.engines].reverse(), results: [] },
+    { title: 'Round 1, cold caches (first visit)', order: SPEC.engines, results: [] },
   ];
   const render = () => {
     output.innerHTML = rounds
@@ -255,6 +401,10 @@ button.onclick = async () => {
   button.disabled = false;
   window.benchResults = rounds.map((r) => r.results);
 };
+
+// The scenario's title and description, and the link to the other one
+element('title', HTMLHeadingElement).textContent = SPEC.title;
+element('description', HTMLParagraphElement).textContent = SPEC.description;
 
 // The tables are there from the start, filled in as the engines run
 output.innerHTML = ['Round 2, warm caches (reference)', 'Round 1, cold caches (first visit)']
