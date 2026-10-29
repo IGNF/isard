@@ -158,7 +158,7 @@ impl VectorLayer {
         // edge meet there)
         let translucent = pick.is_none()
             && glow.is_none()
-            && (sublayer.style.translucent() || self.tiles.values().any(|t| t.features.zoom_colors_translucent()));
+            && (sublayer.style.translucent() || self.tiles.values().any(|t| t.translucent(s)));
 
         // SAFETY: state changes on the live context, set back below
         unsafe {
@@ -367,7 +367,7 @@ impl VectorLayer {
     /// so that each pixel shows its nearest face only
     pub(super) fn draw_raised(&self, frame: &Frame, s: usize, style: &LayerStyle) {
         let gl = frame.gl;
-        let translucent = style.translucent() || self.tiles.values().any(|t| t.features.zoom_colors_translucent());
+        let translucent = style.translucent() || self.tiles.values().any(|t| t.translucent(s));
         let depth = DepthState::solid(gl);
 
         if translucent {

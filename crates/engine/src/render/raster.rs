@@ -74,6 +74,8 @@ const PRELOAD_TILES: usize = 48;
 /// When nothing covers a tile yet, a tile this many levels coarser is loaded first: it arrives fast and covers the
 /// area while the fine tiles load (shallow tiles first, like 3DTilesRendererJS)
 const COVER_LEVELS: u8 = 2;
+/// The pool's last changes kept (`RasterSource::changed_since`): past them, a reader looks at the whole pool again
+const CHANGES: usize = 256;
 /// Layers composited in one pass (vertex attributes: 3 per layer + 4, the 16 of WebGL2)
 pub const STACK: usize = 4;
 /// Floats per instance: plane rect (4), Mercator rect (4), then per layer: uv of the tile (4), uv of its stand-in
@@ -216,6 +218,11 @@ pub struct RasterSource {
     preload: (u64, Vec<TileId>),
     /// Changes whenever a tile enters the pool (unique across sources): what reads the pool knows when to look again
     generation: u64,
+    /// The tiles that entered the pool or left it, with the generation each change made, the latest last
+    changes: VecDeque<(u64, TileId)>,
+    /// The latest generation of the changes let go from `changes`, at first the source's own: a generation before is
+    /// another source's (a relief replaced), whose changes are not known
+    forgotten: u64,
     /// Counters of the last frame
     pub stats: RasterStats,
 }
@@ -261,6 +268,8 @@ impl RasterSource {
             pool
         };
 
+        let generation = next_generation();
+
         Ok(Self {
             clip: UNCLIPPED,
             cache: Cache::new(options.min_z, options.max_z, slots),
@@ -278,7 +287,9 @@ impl RasterSource {
             wake: Rc::default(),
             cooldowns: Vec::new(),
             preload: (0, Vec::new()),
-            generation: next_generation(),
+            generation,
+            changes: VecDeque::new(),
+            forgotten: generation,
             stats: RasterStats::default(),
         })
     }
@@ -359,7 +370,16 @@ impl RasterSource {
         self.queued.remove(&tile);
 
         let slot = match self.cache.install(tile, heights, frame, now) {
-            Install::Slot(slot) => slot,
+            Install::Slot(slot, evicted) => {
+                self.generation = next_generation();
+                while self.changes.len() + 2 > CHANGES {
+                    self.forgotten = self.changes.pop_front().map_or(self.forgotten, |(g, _)| g);
+                }
+                self.changes
+                    .extend(evicted.into_iter().chain([tile]).map(|t| (self.generation, t)));
+
+                slot
+            }
             // Already there, or every slot held by this frame: the tile is let go (the plan asks for it again once
             // the pool has room; kept waiting, it would ask for a frame after another)
             Install::Duplicate | Install::Full => return,
@@ -387,7 +407,6 @@ impl RasterSource {
                 ),
             }
         }
-        self.generation = next_generation();
     }
 
     /// The texture array of the pool
@@ -398,6 +417,14 @@ impl RasterSource {
     /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// The tiles that entered the pool or left it since `generation`; None when not all are known any more (a reader
+    /// then looks at the whole pool again)
+    pub fn changed_since(&self, generation: u64) -> Option<impl Iterator<Item = TileId> + '_> {
+        let first = self.changes.partition_point(|&(g, _)| g <= generation);
+
+        (self.forgotten <= generation).then(|| self.changes.range(first..).map(|&(_, tile)| tile))
     }
 
     /// Tiles in the pool and their slots

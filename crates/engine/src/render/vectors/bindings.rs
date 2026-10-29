@@ -122,7 +122,8 @@ impl Engine {
 
     /// Adds or replaces tile `key` of a vector tile layer: its polygons as for `addFills` (`fill_start`: the first
     /// polygon of each sublayer, and the end; those of an extrusion sublayer raised into blocks), its lines as for
-    /// `addLines` (`line_start`: the first line of each sublayer, and the end), `feature_count` features, styled as an
+    /// `addLines` (`line_start`: the first line of each sublayer, and the end), its features' sublayers (one each, the
+    /// features of a sublayer after those of the one before), styled as an
     /// extrusion layer's (`setFeatureStyle` with the key: a color, then a line's width or a block's height and base);
     /// `tile`: the corners of the tile they are cut to (west, north, east, south; empty: none), along whose edges no
     /// wall of a block rises; `roofs` and `roof_heights`: per polygon, the shape and height of its block's roof
@@ -153,7 +154,7 @@ impl Engine {
         line_first: &[u32],
         line_feature: &[u32],
         line_start: &[u32],
-        feature_count: usize,
+        feature_sublayer: &[u16],
         tile: &[f64],
         roofs: &[u8],
         roof_heights: &[f32],
@@ -193,7 +194,7 @@ impl Engine {
                 start: line_start,
             };
 
-            layer.set_tile(gl, key, &fills, &lines, feature_count)?;
+            layer.set_tile(gl, key, &fills, &lines, feature_sublayer)?;
         }
 
         Ok(())
@@ -216,7 +217,7 @@ impl Engine {
     /// end of each), its line pieces (`pieces::Piece` as bytes), the line table (feature and length of each line),
     /// per sublayer its pieces (`line_ranges`: first, end), the blocks of its extrusion sublayers (`shapes::Block` as
     /// bytes), their triangles, per sublayer its blocks' triangles (`block_ranges`: first, end), the extent of its
-    /// points (`bounds`: min x, min y, max x, max y), `feature_count` features
+    /// points (`bounds`: min x, min y, max x, max y), its features' sublayers (one each, as for `setVectorTile`)
     ///
     /// # Errors
     ///
@@ -247,7 +248,7 @@ impl Engine {
         block_indices: &[u32],
         block_ranges: &[u32],
         bounds: &[f64],
-        feature_count: usize,
+        feature_sublayer: &[u16],
     ) -> Result<(), JsValue> {
         let points = vector_tiles::points(points);
         let corner = |k: usize| {
@@ -286,7 +287,7 @@ impl Engine {
                 roofs: Roofs::default(),
             };
 
-            layer.install(gl, key, &ready, &fills, feature_count)?;
+            layer.install(gl, key, &ready, &fills, feature_sublayer)?;
         }
 
         Ok(())

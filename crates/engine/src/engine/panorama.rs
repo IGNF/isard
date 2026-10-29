@@ -1,6 +1,6 @@
 //! Panoramas: the oriented images of a street-level panorama (a vehicle's cameras around one position, or a 360° photo:
-//! one equirectangular camera) projected onto the scene. The solid scene is drawn from the camera into a depth texture
-//! (as for the viewshed); a pass over the screen puts each pixel back in the local frame, takes it into each camera of
+//! one equirectangular camera) projected onto the scene. The solid scene's depth from the camera (the frame's, shared
+//! with the viewshed); a pass over the screen puts each pixel back in the local frame, takes it into each camera of
 //! the panorama (its rotation and position in the panorama, its intrinsics and its radial distortion), and samples the
 //! camera's image there, weighted down toward the image's borders. Beyond `radius` metres, and where nothing was drawn
 //! (the sky), the pixel is taken on a sphere of that radius around the panorama: the images as a backdrop.
@@ -150,7 +150,7 @@ gl::uniform_struct! {
     }
 }
 
-/// A panorama set by the page and its GPU side: the pass, the images, the screen's depth
+/// A panorama set by the page and its GPU side: the pass, the images
 pub(super) struct Panorama {
     settings: Settings,
     program: glow::Program,
@@ -162,7 +162,6 @@ pub(super) struct Panorama {
     image_size: Option<(i32, i32)>,
     /// Images received, by camera
     loaded: Vec<bool>,
-    depth: gl::DepthTarget,
 }
 
 impl Panorama {
@@ -186,7 +185,6 @@ impl Panorama {
             images,
             image_size: None,
             loaded,
-            depth: gl::DepthTarget::default(),
         })
     }
 
@@ -198,35 +196,18 @@ impl Panorama {
             gl.delete_vertex_array(self.vao);
             gl.delete_texture(self.images);
         }
-        self.depth.delete(gl);
     }
 }
 
 impl Engine {
     /// Draws the panorama over the frame, if one is set and has an image
-    pub(super) fn draw_panorama(&mut self, view: &View) {
-        let Some(mut panorama) = self.panorama.take() else {
-            return;
-        };
-        let size = (
-            (self.camera.width * self.pixel_ratio).round() as i32,
-            (self.camera.height * self.pixel_ratio).round() as i32,
-        );
-
-        if panorama.loaded.iter().any(|&l| l)
-            && let Ok((framebuffer, depth)) = panorama.depth.at(&self.gl, size)
+    pub(super) fn draw_panorama(&self, view: &View) {
+        if let Some(panorama) = &self.panorama
+            && panorama.loaded.iter().any(|&l| l)
+            && let Some(depth) = self.camera_depth(view)
         {
-            // SAFETY: offscreen pass on the live context, the default framebuffer bound again after
-            unsafe {
-                self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
-                self.gl.viewport(0, 0, size.0, size.1);
-                self.draw_solid_depth(view);
-                self.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-                self.gl.viewport(0, 0, size.0, size.1);
-            }
-            self.draw_panorama_pass(&panorama, view, depth);
+            self.draw_panorama_pass(panorama, view, depth);
         }
-        self.panorama = Some(panorama);
     }
 
     /// The full-screen pass that puts each pixel of `depth` (the solid scene from the camera) into the panorama's

@@ -16,6 +16,8 @@ use std::ops::Range;
 /// of each sublayer), its blocks (triangles of each raised sublayer), their GL objects
 pub(super) struct Tile {
     pub(super) features: Features,
+    /// Per sublayer: its features (first, end)
+    pub(super) feature_ranges: Vec<(u32, u32)>,
     pub(super) origin: DVec2,
     /// One square over the tile's extent: whether it is in view
     pub(super) grid: Grid,
@@ -108,6 +110,13 @@ impl Tile {
         self.prism = true;
     }
 
+    /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms
+    pub(super) fn translucent(&self, s: usize) -> bool {
+        self.feature_ranges
+            .get(s)
+            .is_some_and(|&r| self.features.zoom_colors_translucent_in(r))
+    }
+
     /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism in relief
     pub(super) fn fill_ranges(&self, s: usize, volume: bool) -> [(u32, u32); 2] {
         self.fill_ranges
@@ -152,6 +161,21 @@ pub(super) fn prism_heights(
     (bottom.max(whole.0).min(lo), top.min(whole.1).max(hi))
 }
 
+/// Per sublayer, its features (first, end) from the sublayer of each feature (those of a sublayer come together, after
+/// the sublayer before's); a sublayer with none: (0, 0)
+pub(super) fn feature_ranges(sublayer: &[u16]) -> Vec<(u32, u32)> {
+    let count = sublayer.iter().map(|&s| usize::from(s) + 1).max().unwrap_or(0);
+    let mut ranges = vec![(u32::MAX, 0); count];
+
+    for (f, &s) in sublayer.iter().enumerate() {
+        let r = &mut ranges[usize::from(s)];
+
+        *r = (r.0.min(f as u32), r.1.max(f as u32 + 1));
+    }
+
+    ranges.into_iter().map(|r| if r.1 > 0 { r } else { (0, 0) }).collect()
+}
+
 /// Pairs of numbers read as `N` ranges (first, end) each: the ranges of each sublayer as the page sends them (`install`
 /// clamps them to what they index)
 pub(super) fn ranges<const N: usize>(numbers: &[u32]) -> Vec<[(u32, u32); N]> {
@@ -184,5 +208,12 @@ mod tests {
 
         assert_eq!(b3, -3250.0);
         assert!(t3 > 3000.0 && t3 < 5000.0, "{t3}");
+    }
+
+    #[test]
+    fn each_sublayer_has_its_features() {
+        // Sublayer 0: two features, 1: none, 2: three
+        assert_eq!(feature_ranges(&[0, 0, 2, 2, 2]), [(0, 2), (0, 0), (2, 5)]);
+        assert_eq!(feature_ranges(&[]), []);
     }
 }

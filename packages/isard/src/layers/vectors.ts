@@ -295,7 +295,7 @@ export class VectorLayer extends Layer {
 
   /** A tile to the engine: its mesh uploaded as it is, or without one its geometry, which the engine makes ready */
   private sendTile(engine: Engine, id: number, key: number, vectors: TileVectors): void {
-    const { fills, lines, circles, styles, properties, mesh } = vectors;
+    const { fills, lines, circles, styles, sublayer, mesh } = vectors;
 
     if (mesh) {
       engine.setVectorTileMesh(
@@ -317,7 +317,7 @@ export class VectorLayer extends Layer {
         mesh.blockIndices,
         mesh.blockRanges,
         mesh.bounds,
-        properties.length,
+        sublayer,
       );
     } else {
       engine.setVectorTile(
@@ -332,7 +332,7 @@ export class VectorLayer extends Layer {
         lines.start,
         lines.feature,
         lines.lineStart,
-        properties.length,
+        sublayer,
         vectors.tile ?? new Float64Array(),
         fills.roofs ?? new Uint8Array(),
         fills.roofHeights ?? new Float32Array(),

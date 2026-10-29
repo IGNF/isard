@@ -46,7 +46,10 @@ const BUDGETS = {
   // 306  a large tile's blocks uploaded a part at a time over several frames                      +1
   // 307  turns and tilts around the point grabbed (a roof, a mesh)                                +0.5
   // 308  lines in space: the heights of their pieces                                              +1.3
-  'isard_core_bg.wasm': 309,
+  // 309  a raster stack on its finest source's tiles, ground layers with no raster layer under them, the drapes
+  //      rebuilt for the relief under them only, the translucent lines and buildings of a vector tile by
+  //      sublayer, one camera depth a frame                                                       +1.3
+  'isard_core_bg.wasm': 310,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -81,7 +84,9 @@ const BUDGETS = {
   // 486  lines in space: the heights of their pieces                                              +1.5
   // 488  3D Tiles' depth passes: their own program, the tiles out of the view left out             +0.3
   // 488  a raster stack on its finest source's tiles, ground layers with no raster layer under them  +0.5
-  'isard_bg.wasm': 489,
+  // 489  the drapes rebuilt for the relief under them only, the translucent lines and buildings of a vector tile by
+  //      sublayer, one camera depth a frame                                                       +0.7
+  'isard_bg.wasm': 490,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

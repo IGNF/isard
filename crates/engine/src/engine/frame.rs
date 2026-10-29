@@ -223,13 +223,9 @@ impl Engine {
         if !matches!(&layers[k].1, Slot::Layer(layer) if layer.wants_scene_depth()) {
             return None;
         }
-        if let Some(depth) = self.shadows.as_ref().and_then(|s| s.screen_depth(self.frame)) {
-            return Some(depth);
-        }
-
         self.layers = std::mem::take(layers);
 
-        let depth = self.scene_depth(view);
+        let depth = self.camera_depth(view);
 
         *layers = std::mem::take(&mut self.layers);
 
@@ -350,10 +346,14 @@ impl Engine {
         }
     }
 
-    /// The solid scene's depth this frame, drawn on the first call of the frame (the layers in the engine); none if its
-    /// target cannot be made
-    fn scene_depth(&self, view: &View) -> Option<glow::Texture> {
-        self.depth_once(&self.scene_depth, view)
+    /// The solid scene's depth from the camera this frame (the layers in the engine): the shadows' if they drew it, else
+    /// drawn on the first call of the frame; none if its target cannot be made. The labels hidden by the buildings, the
+    /// panorama and the viewshed share it: each drew its own before
+    pub(super) fn camera_depth(&self, view: &View) -> Option<glow::Texture> {
+        self.shadows
+            .as_ref()
+            .and_then(|s| s.screen_depth(self.frame))
+            .or_else(|| self.depth_once(&self.scene_depth, view))
     }
 
     /// The depth of the relief's ground this frame, drawn on the first call of the frame (the layers out while they

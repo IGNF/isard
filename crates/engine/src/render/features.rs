@@ -303,9 +303,10 @@ pub struct Features {
     ramp_range: Option<(f32, f32)>,
     /// A feature's color or the ramp has an alpha under 1 (`colors_translucent`)
     translucent_style: bool,
-    /// A feature's second color has an alpha under 1 (`zoom_colors_translucent`)
-    translucent_second: bool,
     translucent_ramp: bool,
+    /// Per feature: its color or its second color (the one it moves to with the zoom, `zoom_colors`: opaque at a
+    /// tile's first zoom, maybe translucent at its last) has an alpha under 1 (`zoom_colors_translucent_in`)
+    translucent: Vec<bool>,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
 }
@@ -378,8 +379,8 @@ impl Features {
             ramp,
             ramp_range: None,
             translucent_style: false,
-            translucent_second: false,
             translucent_ramp: false,
+            translucent: vec![false; count],
             layer: LayerStyle::default(),
         };
 
@@ -396,11 +397,12 @@ impl Features {
         let n = (style.len() / FLOATS).min(self.count) * FLOATS;
         // The features past the style given keep theirs, and whether one of them was translucent
         let translucent = style_translucent(&style[..n], 3);
-        let second = style_translucent(&style[..n], 7);
         let kept = n < self.count * FLOATS;
 
         self.translucent_style = translucent || (kept && self.translucent_style);
-        self.translucent_second = second || (kept && self.translucent_second);
+        for (t, s) in self.translucent.iter_mut().zip(style[..n].as_chunks::<FLOATS>().0) {
+            *t = s[3] < 1.0 || s[7] < 1.0;
+        }
 
         let packed = self.layout.pack(&style[..n]);
 
@@ -464,11 +466,15 @@ impl Features {
         self.translucent_style || (self.ramp_range.is_some() && self.translucent_ramp)
     }
 
-    /// `colors_translucent` with the second colors too: those the colors move to with the zoom (`zoom_colors`), a
-    /// feature opaque at a tile's first zoom maybe translucent at its last
+    /// Whether a color of the features `first..end` (a sublayer's of a vector tile), at either end of the zooms, or the
+    /// ramp in use has an alpha under 1: per sublayer, as one translucent fill of a style sent every line sublayer of
+    /// the tiles to the stencil
     #[must_use]
-    pub fn zoom_colors_translucent(&self) -> bool {
-        self.colors_translucent() || self.translucent_second
+    pub fn zoom_colors_translucent_in(&self, (first, end): (u32, u32)) -> bool {
+        let end = (end as usize).min(self.translucent.len());
+        let first = (first as usize).min(end);
+
+        (self.ramp_range.is_some() && self.translucent_ramp) || self.translucent[first..end].contains(&true)
     }
 
     /// Whether the layer draws translucent: its opacity or its colors (`colors_translucent`)
