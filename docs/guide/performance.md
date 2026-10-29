@@ -43,6 +43,9 @@ Isard is built for maps where everything changes at every mouse move. What makes
 
 ## Quality
 
+Which settings for a laptop's integrated GPU or a phone, and what each one costs and saves, with diagrams:
+[Weaker GPUs and phones](./devices).
+
 A weaker device (an integrated GPU, a phone) may not keep up with a 3D city. `quality` says what the map draws less
 of (`GeoMapOptions.quality`, `map.setQuality`, `<IsardMap quality>`):
 
