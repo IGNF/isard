@@ -72,13 +72,14 @@ replace(
 );
 
 // The lockfiles, the build (isard's declarations: React Native's method names), the page's script and the widget
-// made for this isard
+// made for this isard, the Python reference (it states the package's version)
 await $`cargo update -w -q`;
 await $`bun install`.quiet();
 await $`bun run build`.quiet();
 await $`bun run build`.cwd(join(root, 'packages/react-native')).quiet();
 await $`bun packages/python/scripts/build-widget.ts`;
 await $`uv lock -q`.cwd(join(root, 'packages/python'));
+await $`uv run -q python scripts/reference.py`.cwd(join(root, 'packages/python'));
 await $`bun run release:dry`;
 
 console.log(
