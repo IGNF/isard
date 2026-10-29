@@ -49,7 +49,8 @@ const BUDGETS = {
   // 309  a raster stack on its finest source's tiles, ground layers with no raster layer under them, the drapes
   //      rebuilt for the relief under them only, the translucent lines and buildings of a vector tile by
   //      sublayer, one camera depth a frame                                                       +1.3
-  'isard_core_bg.wasm': 310,
+  // 310  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
+  'isard_core_bg.wasm': 310.5,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -87,7 +88,8 @@ const BUDGETS = {
   // 489  the drapes rebuilt for the relief under them only, the translucent lines and buildings of a vector tile by
   //      sublayer, one camera depth a frame                                                       +0.7
   // 490  3D Tiles' and point clouds' decoders bounded by their data (property tables, strips and fans, COPC pages)  +1.9
-  'isard_bg.wasm': 492,
+  // 492  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
+  'isard_bg.wasm': 492.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

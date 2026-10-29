@@ -953,6 +953,10 @@ mod tests {
 
         assert!((origin - (a + b) / 2.0).length() < 1e-12);
         assert!((f64::from(data[0]) - (a.x - origin.x)).abs() < 1e-12);
+        // Its offset's low part (exact with the high one), its latitude's cosine and sine
+        assert!((f64::from(data[0]) + f64::from(data[15]) - (a.x - origin.x)).abs() < 1e-15);
+        assert!((f64::from(data[17]) - 48.845_726f64.to_radians().cos()).abs() < 1e-7);
+        assert!((f64::from(data[18]) - 48.845_726f64.to_radians().sin()).abs() < 1e-7);
         assert!((data[2] - 110.0).abs() < 1e-4);
         // The second all zeros (drawn as nothing)
         assert!(data[floats..2 * floats].iter().all(|&v| v == 0.0));
