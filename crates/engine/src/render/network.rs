@@ -13,6 +13,7 @@
 //! hills hide the lines behind them.
 
 mod bindings;
+mod halo;
 mod shaders;
 
 use crate::layer::{Frame, Layer};
@@ -25,6 +26,7 @@ use crate::render::overlay::{
 use geo::mesh::pieces::{self, Grid, Lines, Visible};
 use glam::DVec2;
 use glow::HasContext;
+use halo::HalfHalo;
 use shaders::{FRAGMENT, PICK_FRAGMENT, VALUE, VALUE_AT, VERTEX};
 use std::cell::Cell;
 use wasm_bindgen::prelude::*;
@@ -200,6 +202,9 @@ pub struct NetworkLayer {
     piece_count: usize,
     /// Pieces drawn in the last frame
     drawn: Cell<u32>,
+    /// The halo's target at half the resolution, made with the first halo drawn so; `half_failed` if it could not be
+    half_halo: Option<HalfHalo>,
+    half_failed: bool,
 }
 
 impl NetworkLayer {
@@ -269,6 +274,8 @@ impl NetworkLayer {
             edge_count,
             piece_count: built.pieces.len(),
             drawn: Cell::new(0),
+            half_halo: None,
+            half_failed: false,
         };
 
         // Unreached until the first values
@@ -392,6 +399,45 @@ impl NetworkLayer {
 
     /// Draws the pieces of `ranges` at a width, the pass set up by `bind` (the halo then the lines share it: only
     /// their width and opacity change)
+    /// The halo at half the resolution (`halo::HalfHalo`), laid over the frame; false where it is to be drawn
+    /// directly: in relief (the hills hide it by the canvas's depth) or in a swipe's columns (a scissor of the canvas).
+    /// The pass is to be bound again after it
+    fn draw_half_halo(&mut self, frame: &Frame, halo: Width, ranges: &[(u32, u32)]) -> bool {
+        let gl = frame.gl;
+
+        // SAFETY: a state read the browser answers itself (no round trip to the GPU)
+        if frame.relief.is_some() || unsafe { gl.is_enabled(glow::SCISSOR_TEST) } {
+            return false;
+        }
+        if self.half_halo.is_none() && !self.half_failed {
+            match HalfHalo::new(gl) {
+                Ok(target) => self.half_halo = Some(target),
+                Err(_) => self.half_failed = true,
+            }
+        }
+
+        let Some(mut target) = self.half_halo.take() else {
+            return false;
+        };
+        let size = (
+            (frame.camera.width * frame.pixel_ratio).round() as i32,
+            (frame.camera.height * frame.pixel_ratio).round() as i32,
+        );
+        // Half the device pixels a CSS pixel: the same quads on screen, in a target of half the size
+        let coarse = Frame {
+            pixel_ratio: frame.pixel_ratio * 0.5,
+            ..*frame
+        };
+
+        target.begin(gl, size);
+        self.bind(&coarse, &self.shaded);
+        self.draw_ranges(&coarse, &self.shaded, halo, ranges);
+        target.finish(gl, size);
+        self.half_halo = Some(target);
+
+        true
+    }
+
     fn draw_ranges(&self, frame: &Frame, pass: &Pass, width: Width, ranges: &[(u32, u32)]) {
         let PassUniforms {
             width: width_u,
@@ -460,7 +506,11 @@ impl Layer for NetworkLayer {
                     halo: true,
                 };
 
-                self.draw_ranges(frame, &self.shaded, halo, ranges);
+                if self.draw_half_halo(frame, halo, ranges) {
+                    self.bind(frame, &self.shaded);
+                } else {
+                    self.draw_ranges(frame, &self.shaded, halo, ranges);
+                }
             }
 
             let lines = Width {
@@ -532,6 +582,9 @@ impl Layer for NetworkLayer {
             gl.delete_texture(self.ramp);
         }
         self.drape.delete(gl);
+        if let Some(target) = self.half_halo.take() {
+            target.delete(gl);
+        }
     }
 }
 

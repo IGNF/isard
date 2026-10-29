@@ -50,7 +50,8 @@ const BUDGETS = {
   //      rebuilt for the relief under them only, the translucent lines and buildings of a vector tile by
   //      sublayer, one camera depth a frame                                                       +1.3
   // 310  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
-  'isard_core_bg.wasm': 310.5,
+  // 311  a network's halo at half the resolution (its target, the pass laying it over the frame)  +1
+  'isard_core_bg.wasm': 311.5,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -90,7 +91,8 @@ const BUDGETS = {
   // 490  3D Tiles' and point clouds' decoders bounded by their data (property tables, strips and fans, COPC pages)  +1.9
   // 492  circles and model instances placed exact (their offsets in two parts), ground layers across the antimeridian +0.4
   // 495  rasters draped on the 3D Tiles' roofs (a page table a tile, the drape in the tile's frame)    +2.5
-  'isard_bg.wasm': 495,
+  // 495.5 a network's halo at half the resolution                                                +1
+  'isard_bg.wasm': 496,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
@@ -132,7 +134,8 @@ const BUDGETS = {
   // 56    a large tile's blocks uploaded a part at a time                                         +0.1
   // 56.5  3D Tiles' features colored by the page (setTiles3dFeatureColors)                        +0.2
   // 57    vector tiles' reach toward the horizon (the map's quality)                              +0.05
-  bindings: 57.5,
+  // 57.5  the canvas's antialias, a network's halo at half the resolution (isEnabled)              +0.1
+  bindings: 57.6,
   /** The decoding worker (3D Tiles, glTF, COPC), with the engine's bindings it bundles */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

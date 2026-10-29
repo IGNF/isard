@@ -82,7 +82,9 @@ const map = await GeoMap.create(element, { antialias: false });
 
 geo-reach (issue #138), the network of Île-de-France with a halo 46 px wide at zoom 12, on an Intel UHD (TGL GT1),
 1864 × 943: its camera moves at 21 – 22 fps (95th percentile 133 ms, frames up to 433 ms) multisampled, 53 fps
-(95th percentile 33 ms) without; at zoom 12 over Paris, a still camera draws a frame in 117 ms against 33.
+(95th percentile 33 ms) without; at zoom 12 over Paris, a still camera draws a frame in 117 ms against 33. A network's
+halo is besides drawn at half the resolution and laid over the frame (on flat ground, outside a swipe), its values
+worked out at its vertices: a quarter of its pixels to blend, its blur the same.
 
 ## Measured
 
