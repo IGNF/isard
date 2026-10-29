@@ -1,18 +1,11 @@
-// A line layer (after `view.wgsl`, `overlay.wgsl` and the feature styles): each piece of a line (`geo::mesh::pieces`)
+// A line layer (after `view.wgsl`, `overlay.wgsl`, the feature styles and the declarations of `line`, its uniforms:
+// dash, params, and `line_table`, per line its feature and its length: `lines::DECLARATIONS`): each piece of a line (`geo::mesh::pieces`)
 // an instanced strip of `segments` parts facing the screen, wide enough for its round caps: two pieces meeting at a
 // point overlap in a round join. In relief the pieces stand on the ground, in parts that follow its bumps
 
-struct Line {
-  // Dash, gap, dash, gap (line widths): the second pair only when its dash is over 0; solid if the first is 0
-  dash: vec4<f32>,
-  // Parts of a piece, the caps at the ends of the lines (0 butt, 1 round, 2 square), extra width (device pixels), 1
-  // when the heights of lines in space are above the sea (else above the ground)
-  params: vec4<f32>,
-}
-
-@group(3) @binding(0) var<uniform> line: Line;
-// Per line: its feature and its length (Mercator)
-@group(3) @binding(1) var line_table: texture_2d<f32>;
+// Lines in relief are pulled towards the camera by this fraction of their distance: the ground under them is
+// interpolated between the vertices of its mesh and can rise a little above the line
+const DEPTH_BIAS: f32 = 0.002;
 
 struct Piece {
   @builtin(vertex_index) index: u32,
@@ -44,7 +37,7 @@ fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
     h = select(h + l, l * select(1.0, relief, relief > 0.0), line.params.w > 0.5);
   }
   var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, h), 1.0);
-  c.z -= anchor.bias.x;
+  c.z -= depth_bias();
   return c;
 }
 
@@ -107,17 +100,12 @@ fn vertex_lifted(p: Piece, @location(3) heights: vec2<f32>) -> LineOut {
   return line_vertex(p, heights, true);
 }
 
-@fragment
-fn fragment(in: LineOut) -> @location(0) vec4<f32> {
-  // Before any branch: the derivatives need every pixel of the quad
-  let w = max(fwidth(in.at.z), 1e-4);
-  let half = in.shape.x * 0.5;
-  let len = in.shape.y;
-  let across = in.at.x;
-  let at = in.at.y;
-  // Distance to the piece (pixels), round beyond its ends; at the end of its line, as its cap says
+// The distance (pixels) of a point to its piece, `at` along it and `across`, round beyond its ends; at the end of its
+// line (`ends`: whether its start and its end are), as its cap says (0 butt, 1 round, 2 square). The distance, how far
+// past an end the point is, 1 past a cap
+fn line_distance(at: f32, across: f32, len: f32, half: f32, ends: vec2<f32>) -> vec3<f32> {
   let along = select(select(0.0, at - len, at > len), -at, at < 0.0);
-  let cap = along > 0.0 && select(in.shape.w, in.shape.z, at < 0.0) > 0.5;
+  let cap = along > 0.0 && select(ends.y, ends.x, at < 0.0) > 0.5;
   let kind = i32(line.params.y);
   var d = length(vec2<f32>(along, across));
   if (cap && kind == 0) {
@@ -126,18 +114,32 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
   if (cap && kind == 2) {
     d = max(along, abs(across));
   }
-  var alpha = clamp(half - d + 0.5, 0.0, 1.0);
+  return vec3<f32>(d, along, select(0.0, 1.0, cap));
+}
+
+// How much of a dash covers a point `at` line widths along its line, `w` the derivative of `at` (1 without dashes)
+fn dashed(at: f32, w: f32) -> f32 {
   let dash = line.dash;
-  if (dash.x > 0.0) {
-    let period = dash.x + dash.y + dash.z + dash.w;
-    let p = in.at.z - period * floor(in.at.z / period);
-    var on = smoothstep(-w, w, dash.x - p) * smoothstep(-w, w, p);
-    if (dash.z > 0.0) {
-      let q = p - dash.x - dash.y;
-      on = max(on, smoothstep(-w, w, dash.z - q) * smoothstep(-w, w, q));
-    }
-    alpha *= on;
+  if (dash.x <= 0.0) {
+    return 1.0;
   }
+  let period = dash.x + dash.y + dash.z + dash.w;
+  let p = at - period * floor(at / period);
+  var on = smoothstep(-w, w, dash.x - p) * smoothstep(-w, w, p);
+  if (dash.z > 0.0) {
+    let q = p - dash.x - dash.y;
+    on = max(on, smoothstep(-w, w, dash.z - q) * smoothstep(-w, w, q));
+  }
+  return on;
+}
+
+@fragment
+fn fragment(in: LineOut) -> @location(0) vec4<f32> {
+  // Before any branch: the derivatives need every pixel of the quad
+  let w = max(fwidth(in.at.z), 1e-4);
+  let half = in.shape.x * 0.5;
+  let d = line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x;
+  let alpha = clamp(half - d + 0.5, 0.0, 1.0) * dashed(in.at.z, w);
   if (alpha <= 0.0) {
     discard;
   }

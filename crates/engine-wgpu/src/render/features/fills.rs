@@ -16,7 +16,7 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::gpu::js;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::features::{self, Features};
 use crate::render::{Shared, view};
 use geo::mesh::pieces::{self, Grid, Visible};
@@ -38,6 +38,51 @@ struct FillUniforms {
     center_hi: [f32; 2],
     center_lo: [f32; 2],
     heights: [f32; 4],
+}
+
+/// The depth and stencil of the two halves of a shadow volume: the faces of the prisms behind the ground counted in the
+/// stencil (z-fail, back faces add, front faces subtract), then the counted ground colored once per pixel, the count
+/// cleared on the way (a clear stencil before, `FramePass::clear_stencil`, a clear one after)
+pub fn volume() -> (wgpu::DepthStencilState, wgpu::DepthStencilState) {
+    let face = |compare, depth_fail_op, pass_op| wgpu::StencilFaceState {
+        compare,
+        fail_op: pass_op,
+        depth_fail_op,
+        pass_op,
+    };
+    let stencil = |front, back| wgpu::StencilState {
+        front,
+        back,
+        read_mask: 0xff,
+        write_mask: 0xff,
+    };
+    let keep = wgpu::StencilOperation::Keep;
+    let zero = wgpu::StencilOperation::Zero;
+    let count = wgpu::DepthStencilState {
+        format: crate::gpu::DEPTH,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::Less),
+        stencil: stencil(
+            face(
+                wgpu::CompareFunction::Always,
+                wgpu::StencilOperation::DecrementWrap,
+                keep,
+            ),
+            face(
+                wgpu::CompareFunction::Always,
+                wgpu::StencilOperation::IncrementWrap,
+                keep,
+            ),
+        ),
+        bias: wgpu::DepthBiasState::default(),
+    };
+    let colored = face(wgpu::CompareFunction::NotEqual, zero, zero);
+    let color = wgpu::DepthStencilState {
+        stencil: stencil(colored, colored),
+        ..crate::render::no_depth()
+    };
+
+    (count, color)
 }
 
 /// The pipelines of the fill layers, made with the first: flat, and the two halves of a shadow volume
@@ -100,43 +145,7 @@ impl Pipelines {
                 cache: None,
             })
         };
-        let face = |compare, depth_fail_op, pass_op| wgpu::StencilFaceState {
-            compare,
-            fail_op: pass_op,
-            depth_fail_op,
-            pass_op,
-        };
-        let stencil = |front, back| wgpu::StencilState {
-            front,
-            back,
-            read_mask: 0xff,
-            write_mask: 0xff,
-        };
-        let keep = wgpu::StencilOperation::Keep;
-        let zero = wgpu::StencilOperation::Zero;
-        let count = wgpu::DepthStencilState {
-            format: crate::gpu::DEPTH,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: stencil(
-                face(
-                    wgpu::CompareFunction::Always,
-                    wgpu::StencilOperation::DecrementWrap,
-                    keep,
-                ),
-                face(
-                    wgpu::CompareFunction::Always,
-                    wgpu::StencilOperation::IncrementWrap,
-                    keep,
-                ),
-            ),
-            bias: wgpu::DepthBiasState::default(),
-        };
-        let colored = face(wgpu::CompareFunction::NotEqual, zero, zero);
-        let color = wgpu::DepthStencilState {
-            stencil: stencil(colored, colored),
-            ..crate::render::no_depth()
-        };
+        let (count, color) = volume();
 
         Self {
             flat: pipeline(crate::render::no_depth(), wgpu::ColorWrites::ALL),
@@ -342,10 +351,17 @@ impl Layer for FillLayer {
         self.volume && !self.top.is_empty()
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
         if self.top.is_empty() {
             return;
         }
+        // A shadow volume counts from a clear stencil, and leaves it clear
+        if self.volume {
+            frame.clear_stencil();
+        }
+
+        let pass = frame.render();
+
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, &self.group, &[]);
         pass.set_bind_group(2, &self.features.group, &[]);

@@ -2,6 +2,9 @@
 // worked out per pixel. Facing the screen or lying on the ground; in relief standing on the ground, the hills hiding
 // them; on the globe, hidden past its horizon
 
+// Circles in relief are pulled towards the camera by this fraction of their distance
+const DEPTH_BIAS: f32 = 0.003;
+
 struct Circles {
   // 1 lying on the ground, else facing the screen; extra radius (device pixels)
   params: vec4<f32>,
@@ -61,7 +64,7 @@ fn vertex(p: Point) -> CircleOut {
     c = view.matrix * vec4<f32>(project_up(point, merc, h), 1.0);
     c = vec4<f32>(c.xy + corner * extent / anchor.viewport * c.w, c.zw);
   }
-  c.z -= anchor.bias.x;
+  c.z -= depth_bias();
   out.position = c;
   out.offset = corner * extent;
   out.radii = vec2<f32>(radius, radius + stroke);

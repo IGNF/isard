@@ -2,6 +2,9 @@
 // lit by the side they face and darker towards their foot; their walls' windows by day (`facades`). In relief a wall's
 // foot stands on the ground under it, the roof at its height over the ground at the block's centroid
 
+// The blocks are not pulled towards the camera
+const DEPTH_BIAS: f32 = 0.0;
+
 struct Blocks {
   // 1 when the walls show their windows
   params: vec4<f32>,

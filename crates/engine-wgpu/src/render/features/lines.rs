@@ -9,7 +9,7 @@
 
 use crate::engine::Engine;
 use crate::gpu::js;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::features::{self, Features};
 use crate::render::overlay::{self, Overlay};
 use crate::render::{Shared, table, view};
@@ -20,11 +20,8 @@ use glam::DVec2;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Lines in relief are pulled towards the camera by this fraction of their distance: the ground under them is
-/// interpolated between the vertices of its mesh and can rise a little above the line
-const DEPTH_BIAS: f64 = 0.002;
 /// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
-const RELIEF_SEGMENTS: u32 = 8;
+pub const RELIEF_SEGMENTS: u32 = 8;
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
 
@@ -35,6 +32,19 @@ const PIECE_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
 const HEIGHT_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x2];
 /// Bytes per piece
 const STRIDE: u64 = size_of::<Piece>() as u64;
+/// The line shaders, after the declarations of `line` and `line_table` (`DECLARATIONS`): also the vector tiles' lines
+pub const WGSL: &str = include_str!("lines.wgsl");
+/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
+/// the heights are above the sea) and the table of its lines (feature and length of each)
+const DECLARATIONS: &str = "
+struct Line {
+  dash: vec4<f32>,
+  params: vec4<f32>,
+}
+
+@group(3) @binding(0) var<uniform> line: Line;
+@group(3) @binding(1) var line_table: texture_2d<f32>;
+";
 const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
@@ -46,6 +56,24 @@ pub use geo::mesh::vector_tiles::Polylines;
 struct LineUniforms {
     dash: [f32; 4],
     params: [f32; 4],
+}
+
+/// The stencil of a layer drawing each pixel once (a translucent line's joins overlap): marked with the layer's
+/// reference (`FramePass::stencil_reference`), drawn where it is not yet
+pub fn once() -> wgpu::StencilState {
+    let face = wgpu::StencilFaceState {
+        compare: wgpu::CompareFunction::NotEqual,
+        fail_op: wgpu::StencilOperation::Keep,
+        depth_fail_op: wgpu::StencilOperation::Keep,
+        pass_op: wgpu::StencilOperation::Replace,
+    };
+
+    wgpu::StencilState {
+        front: face,
+        back: face,
+        read_mask: 0xff,
+        write_mask: 0xff,
+    }
 }
 
 /// The pipelines of the line layers, made with the first: on the ground or in space, opaque or through the stencil
@@ -78,11 +106,10 @@ impl Pipelines {
             label: Some("lines"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{DECLARATIONS}{WGSL}",
                     view::WGSL,
                     overlay::WGSL,
                     features::wgsl(Layout::LINE),
-                    include_str!("lines.wgsl")
                 )
                 .into(),
             ),
@@ -104,21 +131,9 @@ impl Pipelines {
                 attributes: &HEIGHT_ATTRIBUTES,
             };
             let buffers = [Some(pieces), Some(heights)];
-            // Translucent: each pixel blended once (the joins overlap), the stencil counting the pixels drawn
+            // Translucent: each pixel blended once (the joins overlap)
             let stencil = if translucent {
-                let face = wgpu::StencilFaceState {
-                    compare: wgpu::CompareFunction::Equal,
-                    fail_op: wgpu::StencilOperation::Keep,
-                    depth_fail_op: wgpu::StencilOperation::Keep,
-                    pass_op: wgpu::StencilOperation::IncrementClamp,
-                };
-
-                wgpu::StencilState {
-                    front: face,
-                    back: face,
-                    read_mask: 0xff,
-                    write_mask: 0xff,
-                }
+                once()
             } else {
                 wgpu::StencilState::default()
             };
@@ -349,7 +364,7 @@ impl Layer for LineLayer {
         self.relief = frame.relief.is_some();
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         self.translucent = self.features.translucent();
-        self.overlay.prepare(frame, self.origin, self.extent(), DEPTH_BIAS);
+        self.overlay.prepare(frame, self.origin, self.extent());
         self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
 
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
@@ -370,16 +385,19 @@ impl Layer for LineLayer {
         self.translucent && !self.ranges.is_empty()
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
         if self.ranges.is_empty() {
             return;
         }
 
         let lifted = self.heights.is_some();
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
+        // Translucent: a stencil reference of its own, each pixel drawn once
+        let reference = if self.translucent { frame.stencil_reference() } else { 0 };
+        let pass = frame.render();
 
         pass.set_pipeline(&self.pipelines.render[usize::from(lifted)][usize::from(self.translucent)]);
-        pass.set_stencil_reference(0);
+        pass.set_stencil_reference(reference);
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_bind_group(2, &self.features.group, &[]);

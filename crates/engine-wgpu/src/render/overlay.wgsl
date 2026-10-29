@@ -15,7 +15,9 @@ struct Anchor {
   horizon: vec4<f32>,
   // The page table: its first cell (x, y), cells per world (2^level), the vertical exaggeration (0: flat)
   page: vec4<f32>,
-  // Pulls what is drawn towards the camera in relief (clip space), so that it wins over the ground it lies on
+  // The near plane's distance (clip space): a layer pulls what it draws towards the camera by `DEPTH_BIAS` (its
+  // shader's) times it, so that it wins over the ground it lies on in relief; in zw, the bottom and top of a vector
+  // tile's prisms (metres)
   bias: vec4<f32>,
 }
 
@@ -39,6 +41,12 @@ fn plane_of_parts(hi: vec2<f32>, lo: vec2<f32>) -> vec2<f32> {
 // A ground position (`project_up` at 0) past the horizon of the globe, hidden by the body
 fn behind_globe(ground: vec3<f32>) -> bool {
   return dot(ground - vec3<f32>(0.0, 0.0, -view.north.w), anchor.horizon.xyz) <= anchor.horizon.w;
+}
+
+// How far to pull a clip position towards the camera: `DEPTH_BIAS` (a fraction of the distance, the shader's own) of
+// the near plane's distance
+fn depth_bias() -> f32 {
+  return anchor.bias.x * DEPTH_BIAS;
 }
 
 // Altitude (metres, exaggeration included) of the relief at a Mercator point: 0 off the table or before any tile

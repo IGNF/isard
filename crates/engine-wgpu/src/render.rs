@@ -9,6 +9,7 @@ pub mod overlay;
 pub mod raster;
 pub mod symbols;
 pub mod table;
+pub mod vectors;
 pub mod view;
 
 use std::cell::OnceCell;
@@ -23,8 +24,9 @@ pub struct Shared {
     pub view_layout: wgpu::BindGroupLayout,
     /// The overlays' group (1, `overlay`)
     pub overlay_layout: wgpu::BindGroupLayout,
-    /// The features' group (2, `features`)
+    /// The features' group (2, `features`), and a vector tile's (its uniforms a sublayer's, its line table)
     pub features_layout: wgpu::BindGroupLayout,
+    pub tile_features_layout: wgpu::BindGroupLayout,
     /// Linear, clamped: the ramps, the atlases
     pub linear: wgpu::Sampler,
     /// A page table of one empty cell, and an empty pool of altitudes: bound without relief
@@ -38,6 +40,7 @@ pub struct Shared {
     pub fills: OnceCell<Rc<features::fills::Pipelines>>,
     pub extrusions: OnceCell<Rc<extrusions::Pipelines>>,
     pub symbols: OnceCell<Rc<symbols::Pipelines>>,
+    pub vectors: OnceCell<Rc<vectors::Pipelines>>,
 }
 
 impl Shared {
@@ -63,7 +66,8 @@ impl Shared {
             format,
             view_layout: view_layout.clone(),
             overlay_layout: overlay::bind_group_layout(device),
-            features_layout: features::bind_group_layout(device),
+            features_layout: features::bind_group_layout(device, false),
+            tile_features_layout: features::bind_group_layout(device, true),
             linear: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("linear"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -94,6 +98,7 @@ impl Shared {
             fills: OnceCell::new(),
             extrusions: OnceCell::new(),
             symbols: OnceCell::new(),
+            vectors: OnceCell::new(),
         }
     }
 
@@ -148,6 +153,56 @@ pub const BLEND: wgpu::BlendState = wgpu::BlendState {
         operation: wgpu::BlendOperation::Add,
     },
 };
+
+/// What a pipeline of the layers draws with: its vertex entry point and buffers, its fragment entry point, its
+/// primitives, its depth and stencil, the colors it writes
+pub struct PipelineParts<'a> {
+    pub label: &'a str,
+    pub vertex: &'a str,
+    pub buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
+    pub fragment: &'a str,
+    pub topology: wgpu::PrimitiveTopology,
+    pub depth_stencil: wgpu::DepthStencilState,
+    pub write_mask: wgpu::ColorWrites,
+}
+
+/// A pipeline of `module` drawing into `format` over the frame (blended as `BLEND`)
+pub fn pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    format: wgpu::TextureFormat,
+    parts: PipelineParts,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(parts.label),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some(parts.vertex),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: parts.buffers,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(parts.fragment),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(BLEND),
+                write_mask: parts.write_mask,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: parts.topology,
+            ..Default::default()
+        },
+        depth_stencil: Some(parts.depth_stencil),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
 
 /// The layout of a group of one uniform buffer (binding 0, both stages)
 pub fn uniform_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {

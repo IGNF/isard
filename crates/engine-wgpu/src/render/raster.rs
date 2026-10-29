@@ -688,6 +688,11 @@ impl RasterSource {
         self.cache.heights(tile, frame)
     }
 
+    /// The lowest and highest altitudes (metres) the loaded elevation tiles give over a Mercator extent
+    pub fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
+        self.cache.height_range(min, max)
+    }
+
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
         self.cache.altitude(m)

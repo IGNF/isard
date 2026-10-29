@@ -2,6 +2,8 @@
 //! relief the ground's depth), the lines (their joins and bends), the circles and the blocks (and their windows); the
 //! patterns' atlas and zoom set on them
 
+pub(super) use geo::mesh::vector_layer::pattern_origin;
+
 use super::LAYOUT;
 use crate::layer::Frame;
 use crate::render::extrusions::{self, BlockProgram};
@@ -11,8 +13,6 @@ use crate::render::features::lines::{self, LineUniforms};
 use crate::render::features::{FeatureUniforms, PATTERN, PATTERN_PLACE};
 use crate::render::gl::{self, Objects, Projection, unit};
 use crate::render::overlay::{LINE, Overlay};
-use geo::view::camera::TILE_SIZE;
-use glam::DVec2;
 use glow::HasContext;
 
 /// The fill program draws the features' patterns (`fills::VERTEX`)
@@ -111,15 +111,6 @@ pub(super) struct CircleProgram {
     pub(super) overlay: Overlay,
     pub(super) uniforms: CircleUniforms,
     pub(super) features: FeatureUniforms,
-}
-
-/// A point (Mercator) in CSS pixels of the world at the `whole` zoom and at the next, worked out in f64 (modulo 65536:
-/// exact in the shader; `features::PATTERN_PLACE`)
-pub(super) fn pattern_origin(m: DVec2, whole: f64) -> [f32; 4] {
-    let at = |zoom: f64| (m * TILE_SIZE * 2f64.powf(zoom)) % 65536.0;
-    let (a, b) = (at(whole), at(whole + 1.0));
-
-    [a.x as f32, a.y as f32, b.x as f32, b.y as f32]
 }
 
 /// The programs of a layer

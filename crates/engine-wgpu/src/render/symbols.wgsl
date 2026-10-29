@@ -2,6 +2,9 @@
 // facing the screen, around its label's anchor, scaled and turned as its placement says (`geo::symbols`); the glyph's
 // signed distance turned into its fill and halo, an icon premultiplied or a distance field taking the icon color
 
+// Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
+const DEPTH_BIAS: f32 = 0.01;
+
 struct Symbols {
   // Size of a page of the glyph atlas, size of the icon atlas (texels)
   sizes: vec4<f32>,
@@ -72,7 +75,7 @@ fn vertex(q: Quad) -> SymbolOut {
   let halo_width = textureLoad(labels, table_texel(row + 3u), 0).x;
   let merc = anchor.origin + offset;
   var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
-  c.z -= anchor.bias.x;
+  c.z -= depth_bias();
   let corner = vec2<f32>(f32(q.index & 1u), f32(q.index >> 1u));
   var p = (q.rect.xy + corner * q.rect.zw) * scale;
   var angle = q.angle;

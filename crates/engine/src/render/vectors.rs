@@ -22,13 +22,12 @@ use crate::render::drape::{DRAPE_MARGIN, Drape};
 use crate::render::extrusions::{self, BlockProgram};
 use crate::render::features::circles::{self};
 use crate::render::features::fills::{self};
-use crate::render::features::{Features, LayerStyle, Layout, index_texture};
+use crate::render::features::{Features, Layout, index_texture};
 use crate::render::gl::{self, DepthState, Objects, bytes};
 use crate::render::overlay::{self, PIECE_ATTRIBUTES};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::shapes::{self, OwnedPolygons};
 use geo::mesh::vector_tiles::{self, TileFills, TileLines, TilePiece};
-use geo::view::camera::TILE_SIZE;
 use glam::DVec2;
 use glow::HasContext;
 use std::collections::BTreeMap;
@@ -38,92 +37,14 @@ mod draw;
 mod programs;
 mod tile;
 
+pub use geo::mesh::vector_layer::{Kind, Sublayer};
+use geo::mesh::vector_layer::{clamp_range, prism_heights};
 use programs::{CircleProgram, FillProgram, LineProgram, Programs};
-use tile::{PendingBlocks, Tile, prism_heights, ranges};
+use tile::{PendingBlocks, Tile};
 
 /// The bytes of a large tile's blocks uploaded at a time, a part at install then as many a frame as the page's share of
 /// it lets (`VectorLayer::upload`)
 const BLOCK_PART: usize = 1 << 21;
-
-/// What a sublayer draws
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// Polygons (a style's `fill` and `background` layers)
-    Fill,
-    /// Polylines (a style's `line` layers)
-    Line,
-    /// Polygons raised into blocks (a style's `fill-extrusion` layers): their height and base height are the features'
-    Extrusion,
-    /// Points drawn as circles facing the screen (a style's `circle` layers): their radius and stroke width are the
-    /// features' sizes, their stroke color their second color
-    Circle,
-}
-
-/// A style layer drawn: what it draws, its dashes (lines), its zoom range and visibility
-#[derive(Clone, Copy, Debug)]
-pub struct Sublayer {
-    /// Fill, line or extrusion
-    pub kind: Kind,
-    /// Dash, gap, dash, gap (line widths); 0: solid
-    pub dash: [f32; 4],
-    /// The caps of its lines' ends: 0 butt, 1 round, 2 square
-    pub cap: u8,
-    /// The joins of its lines' pieces: 0 round, 1 miter, 2 bevel
-    pub join: u8,
-    /// A miter longer than this many line widths is bevelled (`line-miter-limit`)
-    pub miter_limit: f32,
-    /// Its lines glow at night (streets)
-    pub lit: bool,
-    /// How far its fills or lines are moved on screen (CSS pixels, x right, y down: `fill-translate`,
-    /// `line-translate`), turning with the map unless `translate_viewport` (`*-translate-anchor`)
-    pub translate: [f32; 2],
-    pub translate_viewport: bool,
-    /// Its fills have patterns (`fill-pattern`): over the relief they read the ground's depth
-    pub patterned: bool,
-    /// Zoom range and visibility (the opacity is the features')
-    pub style: LayerStyle,
-}
-
-/// A vector (x, y) turned by `degrees` (clockwise on a screen whose y runs down)
-fn rotate((x, y): (f64, f64), degrees: f64) -> (f64, f64) {
-    let (sin, cos) = degrees.to_radians().sin_cos();
-
-    (x * cos - y * sin, x * sin + y * cos)
-}
-
-impl Sublayer {
-    /// Its translation in clip units (what a clip position moves by, times its w): turned with the map's bearing unless
-    /// anchored to the viewport
-    fn clip_translation(&self, frame: &Frame) -> [f32; 2] {
-        let [x, y] = self.translate.map(f64::from);
-        let (x, y) = if self.translate_viewport {
-            (x, y)
-        } else {
-            // A vector of the map's frame (east, south) on the screen of a camera turned by its bearing
-            rotate((x, y), -frame.camera.bearing)
-        };
-
-        // Screen y runs down, clip y up
-        [
-            (2.0 * x / frame.camera.width) as f32,
-            (-2.0 * y / frame.camera.height) as f32,
-        ]
-    }
-
-    /// Where a point of the ground was before its translation (Mercator), as the picking on the CPU tests it, under a
-    /// camera at `zoom` turned by `bearing` (degrees)
-    fn untranslated(&self, m: DVec2, zoom: f64, bearing: f64) -> DVec2 {
-        let [x, y] = self.translate.map(f64::from);
-        // Anchored to the viewport: the screen's vector back in the map's frame (east, south)
-        let (x, y) = if self.translate_viewport {
-            rotate((x, y), bearing)
-        } else {
-            (x, y)
-        };
-
-        m - DVec2::new(x, y) / (TILE_SIZE * 2f64.powf(zoom))
-    }
-}
 
 /// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
 /// the basemap workers (the tessellation module), its vertices and pieces as the bytes the buffers take
@@ -354,11 +275,7 @@ impl VectorLayer {
 
         let index_count = ready.indices.len() as u32;
         let piece_count = (ready.pieces.len() / size_of::<TilePiece>()) as u32;
-        let clamp = |(first, end): (u32, u32), len: u32| {
-            let first = first.min(len);
-
-            (first, end.min(len).max(first))
-        };
+        let clamp = clamp_range;
         let fill_ranges = ready
             .fill_ranges
             .iter()
@@ -403,7 +320,7 @@ impl VectorLayer {
         let size = (max - min).max_element();
         let tile = Tile {
             features,
-            feature_ranges: tile::feature_ranges(feature_sublayer),
+            feature_ranges: geo::mesh::vector_layer::feature_ranges(feature_sublayer),
             origin: (min + max) / 2.0,
             grid: Grid {
                 min,
@@ -765,43 +682,4 @@ fn upload_first_blocks(
     };
 
     (Vec::new(), Some(pending))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn translated(translate: [f32; 2], translate_viewport: bool) -> Sublayer {
-        Sublayer {
-            kind: Kind::Fill,
-            dash: [0.0; 4],
-            cap: 0,
-            join: 0,
-            miter_limit: 2.0,
-            lit: false,
-            translate,
-            translate_viewport,
-            patterned: false,
-            style: LayerStyle::default(),
-        }
-    }
-
-    #[test]
-    fn the_picking_undoes_a_translation_where_it_was_drawn() {
-        let m = DVec2::new(0.5, 0.5);
-        // 512 CSS pixels at zoom 0: the whole world
-        let close = |a: DVec2, b: DVec2| (a - b).length() < 1e-12;
-
-        // Anchored to the map: east by 128 pixels, whatever the bearing
-        let map = translated([128.0, 0.0], false);
-
-        assert!(close(map.untranslated(m, 0.0, 90.0), DVec2::new(0.25, 0.5)));
-        // Anchored to the viewport: right on the screen, south once the camera looks east (bearing 90)
-        let viewport = translated([128.0, 0.0], true);
-
-        assert!(close(viewport.untranslated(m, 0.0, 0.0), DVec2::new(0.25, 0.5)));
-        assert!(close(viewport.untranslated(m, 0.0, 90.0), DVec2::new(0.5, 0.25)));
-        // Half as far in Mercator one zoom in
-        assert!(close(map.untranslated(m, 1.0, 0.0), DVec2::new(0.375, 0.5)));
-    }
 }

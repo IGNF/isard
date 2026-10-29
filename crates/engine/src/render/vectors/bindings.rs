@@ -1,10 +1,10 @@
 //! The JavaScript API of the vector layers: the layer added, its style layers, its tiles as the page cuts them (or
 //! as the tessellation module made them ready), removed.
 
-use super::{Kind, ReadyTile, Sublayer, VectorLayer, ranges};
+use super::{ReadyTile, VectorLayer};
 use crate::engine::Engine;
-use crate::render::features::LayerStyle;
 use geo::mesh::shapes::{Polygons, Roofs};
+use geo::mesh::vector_layer::{Sublayer, SublayerArrays, ranges};
 use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines};
 use glam::DVec2;
 use wasm_bindgen::prelude::*;
@@ -52,68 +52,18 @@ impl Engine {
         translates: &[f32],
         patterned: &[u8],
     ) {
-        let sublayers = kinds
-            .iter()
-            .enumerate()
-            .map(|(i, &kind)| {
-                let zoom = |k: usize, fallback: f64| {
-                    zooms
-                        .get(i * 2 + k)
-                        .copied()
-                        .filter(|z| !z.is_nan())
-                        .unwrap_or(fallback)
-                };
-                let mut dash = [0f32; 4];
-
-                for (k, d) in dash.iter_mut().enumerate() {
-                    *d = dashes
-                        .get(i * 4 + k)
-                        .copied()
-                        .filter(|d| d.is_finite())
-                        .unwrap_or(0.0)
-                        .max(0.0);
-                }
-
-                Sublayer {
-                    kind: match kind {
-                        1 => Kind::Line,
-                        2 => Kind::Extrusion,
-                        3 => Kind::Circle,
-                        _ => Kind::Fill,
-                    },
-                    dash,
-                    cap: caps.get(i).copied().unwrap_or(1).min(2),
-                    // A join that is not a number is round, a limit that is not one MapLibre's default
-                    join: joins
-                        .get(i * 2)
-                        .filter(|j| j.is_finite())
-                        .map_or(0, |&j| j.clamp(0.0, 2.0) as u8),
-                    miter_limit: joins
-                        .get(i * 2 + 1)
-                        .copied()
-                        .filter(|l| l.is_finite())
-                        .unwrap_or(2.0)
-                        .max(1.0),
-                    translate: [0, 1].map(|k| {
-                        translates
-                            .get(i * 3 + k)
-                            .copied()
-                            .filter(|t| t.is_finite())
-                            .unwrap_or(0.0)
-                    }),
-                    translate_viewport: translates.get(i * 3 + 2).is_some_and(|&a| a > 0.5),
-                    patterned: patterned.get(i).is_some_and(|&p| p != 0),
-                    lit: lit.get(i).is_some_and(|&l| l != 0),
-                    style: LayerStyle {
-                        min_zoom: zoom(0, 0.0),
-                        max_zoom: zoom(1, 24.0),
-                        visible: visible.get(i).is_none_or(|&v| v != 0),
-                        ..LayerStyle::default()
-                    }
-                    .with_opacity(opacities.get(i * 8..)),
-                }
-            })
-            .collect();
+        let sublayers = Sublayer::parse(&SublayerArrays {
+            kinds,
+            zooms,
+            visible,
+            dashes,
+            opacities,
+            caps,
+            lit,
+            joins,
+            translates,
+            patterned,
+        });
 
         if let Some((layer, _)) = self.layer_mut::<VectorLayer>(id) {
             layer.set_sublayers(sublayers);

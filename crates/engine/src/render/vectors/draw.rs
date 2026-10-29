@@ -69,7 +69,7 @@ impl VectorLayer {
             bind_atlas(frame, FILL_PATTERN_UNIT, atlas_size.as_ref());
             let whole = set_pattern_zoom(frame, pattern_zoom.as_ref(), zoom_fraction.as_ref());
             gl.uniform_4_f32_slice(pattern_center.as_ref(), &pattern_origin(camera.center, whole));
-            let [tx, ty] = sublayer.clip_translation(frame);
+            let [tx, ty] = sublayer.clip_translation(frame.camera.bearing, (frame.camera.width, frame.camera.height));
 
             gl.uniform_2_f32(translate.as_ref(), tx, ty);
             // Over the relief on a flat view, the ground under each pixel from its depth (`Frame::ground_depth`)
@@ -181,7 +181,7 @@ impl VectorLayer {
             gl.uniform_1_i32(cap.as_ref(), i32::from(sublayer.cap.min(2)));
             gl.uniform_1_i32(line.joins.join.as_ref(), i32::from(sublayer.join.min(2)));
             gl.uniform_1_f32(line.joins.miter_limit.as_ref(), sublayer.miter_limit);
-            let [tx, ty] = sublayer.clip_translation(frame);
+            let [tx, ty] = sublayer.clip_translation(frame.camera.bearing, (frame.camera.width, frame.camera.height));
 
             gl.uniform_2_f32(line.joins.translate.as_ref(), tx, ty);
             bind_atlas(frame, LINE_PATTERN_UNIT, line.joins.atlas_size.as_ref());

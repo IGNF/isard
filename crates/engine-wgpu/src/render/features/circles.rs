@@ -11,7 +11,7 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::gpu::js;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::features::{self, Features};
 use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::{Shared, view};
@@ -22,8 +22,6 @@ use glam::DVec2;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Circles in relief are pulled towards the camera by this fraction of their distance
-const DEPTH_BIAS: f64 = 0.003;
 /// Margin around the points when culling the layer, CSS pixels: the circles reach that far out of their centers
 const CULL_MARGIN: f64 = 128.0;
 /// Bytes per point: offset in two parts, feature
@@ -224,7 +222,7 @@ impl Layer for CircleLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.min - pad, self.max + pad), DEPTH_BIAS);
+            .prepare(frame, self.origin, (self.min - pad, self.max + pad));
         self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
         frame.queue.write_buffer(
             &self.uniforms,
@@ -237,7 +235,9 @@ impl Layer for CircleLayer {
         false
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
+        let pass = frame.render();
+
         if self.ranges.is_empty() {
             return;
         }

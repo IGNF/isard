@@ -1,0 +1,138 @@
+//! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, the prisms its
+//! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
+
+use crate::render::Shared;
+use crate::render::features::Features;
+use crate::render::features::lines::buffer;
+use crate::render::overlay::Overlay;
+use geo::mesh::pieces::Grid;
+use geo::mesh::shapes::OwnedPolygons;
+use geo::mesh::vector_tiles;
+use glam::DVec2;
+use std::ops::Range;
+
+/// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
+/// of each sublayer), its blocks (triangles of each raised sublayer), its points
+pub(super) struct Tile {
+    pub(super) features: Features,
+    /// Per sublayer: its features (first, end)
+    pub(super) feature_ranges: Vec<(u32, u32)>,
+    pub(super) origin: DVec2,
+    /// One square over the tile's extent: whether it is in view
+    pub(super) grid: Grid,
+    /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
+    pub(super) overlay: Overlay,
+    pub(super) fill_vertices: wgpu::Buffer,
+    pub(super) fill_indices: wgpu::Buffer,
+    pub(super) polygons: OwnedPolygons,
+    /// Feature of each polygon, and the polygons of each sublayer
+    pub(super) polygon_feature: Vec<u32>,
+    pub(super) fill_parts: Vec<Range<usize>>,
+    /// Per sublayer: its top cap, then the rest of its prism (indices)
+    pub(super) fill_ranges: Vec<[(u32, u32); 2]>,
+    pub(super) prism: bool,
+    /// Its line pieces (`vector_tiles::TilePiece`) and the table of its lines (feature and length)
+    pub(super) pieces: wgpu::Buffer,
+    pub(super) line_table: wgpu::Texture,
+    /// Per sublayer: its pieces
+    pub(super) line_ranges: Vec<(u32, u32)>,
+    pub(super) blocks: wgpu::Buffer,
+    pub(super) block_indices: wgpu::Buffer,
+    /// Per sublayer: its blocks' triangles (none while its blocks are still uploading: `pending`)
+    pub(super) block_ranges: Vec<(u32, u32)>,
+    /// The blocks of a large tile still to upload, over several frames (`VectorLayer::upload`)
+    pub(super) pending: Option<PendingBlocks>,
+    /// Its points (`geo::mesh::points::Point`), drawn as the circle sublayers' circles; per sublayer, its points
+    pub(super) points: wgpu::Buffer,
+    pub(super) circle_ranges: Vec<(u32, u32)>,
+    /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
+    pub(super) raised: Vec<u8>,
+    /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
+    pub(super) ground: Option<(u64, (f32, f32))>,
+    /// Bottom and top of its prisms in relief (metres, exaggerated)
+    pub(super) heights: (f64, f64),
+    /// In view this frame: its fills, its lines, its blocks
+    pub(super) shown: (bool, bool, bool),
+    /// Its group (2), and the generation of the layer's uniforms it binds
+    pub(super) group: Option<(u64, wgpu::BindGroup)>,
+}
+
+/// A tile's blocks partly uploaded: their bytes, how many are uploaded, and the ranges drawn once they all are
+pub(super) struct PendingBlocks {
+    pub(super) bytes: Vec<u8>,
+    pub(super) done: usize,
+    pub(super) ranges: Vec<(u32, u32)>,
+}
+
+impl Tile {
+    /// Its fills' vertices (as bytes) and triangles, uploaded again
+    pub(super) fn upload_fills(&mut self, device: &wgpu::Device, vertices: &[u8], indices: &[u32]) {
+        self.fill_vertices = buffer(device, wgpu::BufferUsages::VERTEX, vertices);
+        self.fill_indices = buffer(device, wgpu::BufferUsages::INDEX, bytemuck::cast_slice(indices));
+    }
+
+    /// Triangulates the polygons again with their prisms (a tile made flat, drawn in relief) and uploads them
+    pub(super) fn build_prisms(&mut self, device: &wgpu::Device) {
+        let polygons = self.polygons.as_polygons();
+        let (vertices, indices, ranges) =
+            vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, &self.raised, true);
+
+        self.upload_fills(device, bytemuck::cast_slice(&vertices), &indices);
+        self.fill_ranges = ranges;
+        self.prism = true;
+    }
+
+    /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms
+    pub(super) fn translucent(&self, s: usize) -> bool {
+        self.feature_ranges
+            .get(s)
+            .is_some_and(|&r| self.features.zoom_colors_translucent_in(r))
+    }
+
+    /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism in relief
+    pub(super) fn fill_ranges(&self, s: usize, volume: bool) -> [(u32, u32); 2] {
+        self.fill_ranges
+            .get(s)
+            .map_or([(0, 0); 2], |&[top, rest]| [top, if volume { rest } else { (0, 0) }])
+    }
+
+    /// Makes its group (2) again if the layer's uniforms changed (`generation`): its tables, the sublayers' feature
+    /// uniforms (`slots`, a dynamic offset a sublayer), its line table
+    pub(super) fn bind(&mut self, device: &wgpu::Device, shared: &Shared, slots: &wgpu::Buffer, generation: u64) {
+        if self.group.as_ref().is_some_and(|(g, _)| *g == generation) {
+            return;
+        }
+
+        let [styles, values, mask, ramp] = self.features.views();
+        let table = self.line_table.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tile features"),
+            layout: &shared.tile_features_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: slots,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(size_of::<crate::render::features::FeatureUniforms>() as u64),
+                    }),
+                },
+                view(1, &styles),
+                view(2, &values),
+                view(3, &mask),
+                view(4, &ramp),
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&shared.linear),
+                },
+                view(6, &table),
+            ],
+        });
+
+        self.group = Some((generation, group));
+    }
+}

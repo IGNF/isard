@@ -261,7 +261,7 @@ impl Engine {
     }
 
     /// Encodes the frame: cleared to the background, the backdrop, then the steps; presented. In one pass, begun again
-    /// (the stencil cleared) before a layer that draws through the stencil when one before did
+    /// when a layer needs a clear stencil after another used it (`FramePass`)
     fn encode(&self, view: &View, steps: &[Step]) {
         let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
             self.gpu.surface.get_current_texture()
@@ -273,18 +273,23 @@ impl Engine {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let stenciled = |step: &Step| match step {
-            Step::Layer(i) => matches!(self.layers.get(*i), Some((_, Slot::Layer(layer))) if layer.stencil()),
-            Step::Rasters(_) => false,
+        // The depth kept from one pass to the next when a layer may begin another
+        let store = if steps
+            .iter()
+            .any(|step| matches!(step, Step::Layer(i) if matches!(self.layers.get(*i), Some((_, Slot::Layer(layer))) if layer.stencil())))
+        {
+            wgpu::StoreOp::Store
+        } else {
+            wgpu::StoreOp::Discard
         };
-        // The depth kept from one pass to the next when there are several
-        let passes = steps.iter().filter(|step| stenciled(step)).count().max(1);
+        let [r, g, b] = self.background.map(f64::from);
         let begin = |encoder: &mut wgpu::CommandEncoder, first: bool| {
-            let [r, g, b] = self.background.map(f64::from);
-            let store = if passes > 1 {
-                wgpu::StoreOp::Store
-            } else {
-                wgpu::StoreOp::Discard
+            let load = |clear| {
+                if first {
+                    wgpu::LoadOp::Clear(clear)
+                } else {
+                    wgpu::LoadOp::Load
+                }
             };
 
             encoder
@@ -305,14 +310,7 @@ impl Engine {
                     })],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &self.gpu.depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: if first {
-                                wgpu::LoadOp::Clear(1.0)
-                            } else {
-                                wgpu::LoadOp::Load
-                            },
-                            store,
-                        }),
+                        depth_ops: Some(wgpu::Operations { load: load(1.0), store }),
                         stencil_ops: Some(wgpu::Operations {
                             load: wgpu::LoadOp::Clear(0),
                             store: wgpu::StoreOp::Discard,
@@ -322,10 +320,17 @@ impl Engine {
                 })
                 .forget_lifetime()
         };
-        let mut pass = begin(&mut encoder, true);
+        let mut pass = FramePass {
+            pass: None,
+            encoder: &mut encoder,
+            begin: &begin,
+            dirty: false,
+            next: 1,
+            first: true,
+        };
 
-        self.sky.draw(&mut pass);
-        self.globe.draw(&mut pass, &self.grid);
+        self.sky.draw(pass.render());
+        self.globe.draw(pass.render(), &self.grid);
 
         let encode = Encode {
             view,
@@ -333,24 +338,15 @@ impl Engine {
             ground: &self.raster_pass,
             grid: &self.grid,
         };
-        // Whether a layer of this pass drew through the stencil
-        let mut stencil_used = false;
 
         for step in steps {
             match step {
                 Step::Rasters(draw) => {
                     self.raster_pass
-                        .encode(&mut pass, *draw, view, &self.view_binding.group, &self.grid);
+                        .encode(pass.render(), *draw, view, &self.view_binding.group, &self.grid);
                 }
                 Step::Layer(i) => {
                     if let Some((_, Slot::Layer(layer))) = self.layers.get(*i) {
-                        if layer.stencil() {
-                            if stencil_used {
-                                drop(pass);
-                                pass = begin(&mut encoder, false);
-                            }
-                            stencil_used = true;
-                        }
                         layer.encode(&mut pass, &encode);
                     }
                 }
@@ -359,6 +355,59 @@ impl Engine {
         drop(pass);
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
+    }
+}
+
+/// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference
+/// of its own (`stencil_reference`: no clear needed between such layers), a layer counting in the stencil (a shadow
+/// volume) asks for it clear (`clear_stencil`): the pass is then begun again, its stencil cleared, if a layer before
+/// left values there
+pub struct FramePass<'a> {
+    /// The pass under way; None once ended, begun again by `render`
+    pass: Option<wgpu::RenderPass<'static>>,
+    encoder: &'a mut wgpu::CommandEncoder,
+    /// Begins a pass: the first clearing the frame, the next loading it
+    begin: &'a dyn Fn(&mut wgpu::CommandEncoder, bool) -> wgpu::RenderPass<'static>,
+    /// The stencil holds a reference a layer left
+    dirty: bool,
+    /// The next reference handed out (1 to 255)
+    next: u32,
+    /// No pass was begun yet
+    first: bool,
+}
+
+impl FramePass<'_> {
+    /// The pass to record into
+    pub fn render(&mut self) -> &mut wgpu::RenderPass<'static> {
+        let first = std::mem::replace(&mut self.first, false);
+
+        self.pass.get_or_insert_with(|| (self.begin)(self.encoder, first))
+    }
+
+    /// A stencil reference no layer of the pass used yet, for a layer drawing each pixel once (`NotEqual` to it, then
+    /// `Replace`d by it); the pass begun again once the 255 are used
+    pub fn stencil_reference(&mut self) -> u32 {
+        if self.next > 255 {
+            self.restart();
+        }
+        self.dirty = true;
+        self.next += 1;
+
+        self.next - 1
+    }
+
+    /// A clear stencil, for a layer counting in it and leaving it clear (a shadow volume)
+    pub fn clear_stencil(&mut self) {
+        if self.dirty {
+            self.restart();
+        }
+    }
+
+    /// Ends the pass: the next `render` begins another, its stencil cleared
+    fn restart(&mut self) {
+        self.pass = None;
+        self.dirty = false;
+        self.next = 1;
     }
 }
 

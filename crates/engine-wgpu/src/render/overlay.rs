@@ -166,6 +166,8 @@ pub struct Overlay {
     group: wgpu::BindGroup,
     /// What the group binds: the page table and the relief's pool (None: the empty ones)
     bound: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
+    /// The bottom and top of a vector tile's prisms (metres), written with the anchor
+    pub heights: (f64, f64),
 }
 
 impl Overlay {
@@ -189,6 +191,7 @@ impl Overlay {
             },
             group,
             bound: (None, None),
+            heights: (0.0, 0.0),
         }
     }
 
@@ -198,9 +201,8 @@ impl Overlay {
         self.drape.generation = 0;
     }
 
-    /// Writes the frame's anchor: the layer's `origin`, its `extent` (Mercator) over which the relief is read, its
-    /// `depth_bias` (a fraction of the distance: it counts where a layer is tested against the depth, in relief)
-    pub fn prepare(&mut self, frame: &Frame, origin: DVec2, extent: (DVec2, DVec2), depth_bias: f64) {
+    /// Writes the frame's anchor: the layer's `origin`, its `extent` (Mercator) over which the relief is read
+    pub fn prepare(&mut self, frame: &Frame, origin: DVec2, extent: (DVec2, DVec2)) {
         let view = frame.view;
 
         if let Some((source, _)) = frame.relief {
@@ -231,8 +233,9 @@ impl Overlay {
             frame.camera.height * frame.pixel_ratio,
         );
         let n = f64::from(1u32 << self.drape.level);
-        // WebGL's 2 × near × fraction, in WebGPU's clip depth (half as deep)
-        let bias = view.near * depth_bias;
+        // A shader's bias is its `DEPTH_BIAS` times this: WebGL's 2 × near × fraction, in WebGPU's clip depth (half as
+        // deep)
+        let bias = view.near;
 
         frame.queue.write_buffer(
             &self.uniforms,
@@ -249,7 +252,7 @@ impl Overlay {
                     n as f32,
                     relief.map_or(0.0, |(_, e)| e),
                 ],
-                bias: [bias as f32, 0.0, 0.0, 0.0],
+                bias: [bias as f32, 0.0, self.heights.0 as f32, self.heights.1 as f32],
             }),
         );
     }

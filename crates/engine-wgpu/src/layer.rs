@@ -1,5 +1,6 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
+pub use crate::engine::FramePass;
 use crate::render::Shared;
 use crate::render::grid::Grid;
 use crate::render::raster::{RasterPass, RasterSource};
@@ -93,10 +94,10 @@ pub trait Layer: Any {
     fn prepare(&mut self, frame: &Frame) -> bool;
 
     /// Records its draws into the frame's pass
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode);
+    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode);
 
-    /// Whether it draws through the stencil this frame (after `prepare`), which must then be clear: the frame's pass
-    /// is begun again before it, the stencil cleared, when a layer before used it
+    /// Whether it may draw through the stencil this frame (after `prepare`): the frame's pass may then be begun again
+    /// (`FramePass`), the depth kept from one to the next
     fn stencil(&self) -> bool {
         false
     }

@@ -22,6 +22,7 @@ pub mod lines;
 use crate::engine::Engine;
 use crate::render::extrusions::ExtrusionLayer;
 use crate::render::table;
+use crate::render::vectors::VectorLayer;
 use geo::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
 /// WGSL of the feature styles for a layout (after `view.wgsl`): `table_texel`, `feature_visible`, `feature_color`
@@ -37,8 +38,9 @@ pub fn wgsl(layout: Layout) -> String {
     )
 }
 
-/// The layout of the features' group (2): the layer's uniforms, the styles, values, mask, the ramp and its sampler
-pub fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+/// The layout of the features' group (2): the layer's uniforms, the styles, values, mask, the ramp and its sampler.
+/// `tile`: a vector tile's, its uniforms a sublayer's (a dynamic offset into the layer's) and its line table after
+pub fn bind_group_layout(device: &wgpu::Device, tile: bool) -> wgpu::BindGroupLayout {
     let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -46,41 +48,63 @@ pub fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         count: None,
     };
 
+    let mut entries = vec![
+        entry(
+            0,
+            wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: tile,
+                min_binding_size: None,
+            },
+        ),
+        table::layout_entry(1),
+        table::layout_entry(2),
+        table::layout_entry(3),
+        entry(
+            4,
+            wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+        ),
+        entry(5, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+    ];
+
+    if tile {
+        entries.push(table::layout_entry(6));
+    }
+
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("features"),
-        entries: &[
-            entry(
-                0,
-                wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-            ),
-            table::layout_entry(1),
-            table::layout_entry(2),
-            table::layout_entry(3),
-            entry(
-                4,
-                wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-            ),
-            entry(5, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
-        ],
+        label: Some(if tile { "tile features" } else { "features" }),
+        entries: &entries,
     })
 }
 
 /// The layer's uniforms, as `features.wgsl` reads them
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct FeatureUniforms {
+pub struct FeatureUniforms {
     opacity_zooms: [f32; 4],
     opacity_values: [f32; 4],
     ramp: [f32; 4],
     misc: [f32; 4],
+}
+
+impl FeatureUniforms {
+    /// At this zoom and pixel ratio, for a layer-wide style (a layer's, or a vector tile's sublayer's) and a ramp's
+    /// range (None: colors without a ramp); `zoom_colors`: the colors follow the zoom (the vector tiles' features)
+    #[must_use]
+    pub fn new(zoom: f64, pixel_ratio: f64, layer: &LayerStyle, ramp: Option<(f32, f32)>, zoom_colors: bool) -> Self {
+        let (lo, hi, on) = ramp.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
+
+        Self {
+            opacity_zooms: layer.opacity[0],
+            opacity_values: layer.opacity[1],
+            ramp: [lo, hi, on, zoom as f32],
+            misc: [pixel_ratio as f32, if zoom_colors { 1.0 } else { 0.0 }, 0.0, 0.0],
+        }
+    }
 }
 
 /// The feature tables of a layer and their group
@@ -99,6 +123,9 @@ pub struct Features {
     /// A feature's color or the ramp has an alpha under 1 (`colors_translucent`)
     translucent_style: bool,
     translucent_ramp: bool,
+    /// Per feature: its color or its second color (the one it moves to with the zoom, a vector tile's: opaque at a
+    /// tile's first zoom, maybe translucent at its last) has an alpha under 1 (`zoom_colors_translucent_in`)
+    translucent: Vec<bool>,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
 }
@@ -187,6 +214,7 @@ impl Features {
             ramp_range: None,
             translucent_style: false,
             translucent_ramp: false,
+            translucent: vec![false; count],
             layer: LayerStyle::default(),
         };
 
@@ -206,6 +234,9 @@ impl Features {
         let kept = n < self.count * FLOATS;
 
         self.translucent_style = translucent || (kept && self.translucent_style);
+        for (t, s) in self.translucent.iter_mut().zip(style[..n].as_chunks::<FLOATS>().0) {
+            *t = s[3] < 1.0 || s[7] < 1.0;
+        }
         table::write(
             queue,
             &self.styles,
@@ -255,6 +286,24 @@ impl Features {
         self.translucent_style || (self.ramp_range.is_some() && self.translucent_ramp)
     }
 
+    /// Whether a color of the features `first..end` (a sublayer's of a vector tile), at either end of the zooms, or the
+    /// ramp in use has an alpha under 1: per sublayer, as one translucent fill of a style sent every line sublayer of
+    /// the tiles through the stencil
+    #[must_use]
+    pub fn zoom_colors_translucent_in(&self, (first, end): (u32, u32)) -> bool {
+        let end = (end as usize).min(self.translucent.len());
+        let first = (first as usize).min(end);
+
+        (self.ramp_range.is_some() && self.translucent_ramp) || self.translucent[first..end].contains(&true)
+    }
+
+    /// The views of its tables, for a group of another layout (a vector tile's): styles, values, mask, ramp
+    #[must_use]
+    pub fn views(&self) -> [wgpu::TextureView; 4] {
+        [&self.styles, &self.values, &self.mask, &self.ramp]
+            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()))
+    }
+
     /// Whether the layer draws translucent: its opacity or its colors (`colors_translucent`)
     #[must_use]
     pub fn translucent(&self) -> bool {
@@ -263,24 +312,15 @@ impl Features {
 
     /// Writes the layer's uniforms for a frame at this zoom and pixel ratio
     pub fn prepare(&self, queue: &wgpu::Queue, zoom: f64, pixel_ratio: f64) {
-        let (lo, hi, on) = self.ramp_range.map_or((0.0, 1.0, 0.0), |(lo, hi)| (lo, hi, 1.0));
+        let uniforms = FeatureUniforms::new(zoom, pixel_ratio, &self.layer, self.ramp_range, false);
 
-        queue.write_buffer(
-            &self.uniforms,
-            0,
-            bytemuck::bytes_of(&FeatureUniforms {
-                opacity_zooms: self.layer.opacity[0],
-                opacity_values: self.layer.opacity[1],
-                ramp: [lo, hi, on, zoom as f32],
-                misc: [pixel_ratio as f32, 0.0, 0.0, 0.0],
-            }),
-        );
+        queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
     }
 }
 
 impl Engine {
-    /// Runs `f` on the feature tables of a line, circle or fill layer, or of the batch `key` of an extrusion layer (all
-    /// its batches without a key)
+    /// Runs `f` on the feature tables of a line, circle or fill layer, or of the batch `key` of an extrusion layer or of
+    /// the tile `key` of a vector tile layer (all its batches or tiles without a key)
     fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &wgpu::Queue)) {
         let queue = self.gpu.queue.clone();
 
@@ -291,6 +331,10 @@ impl Engine {
         } else if let Some(l) = self.layer_mut::<fills::FillLayer>(id) {
             f(&mut l.features, &queue);
         } else if let Some(l) = self.layer_mut::<ExtrusionLayer>(id) {
+            for features in l.features(key) {
+                f(features, &queue);
+            }
+        } else if let Some(l) = self.layer_mut::<VectorLayer>(id) {
             for features in l.features(key) {
                 f(features, &queue);
             }

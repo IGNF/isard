@@ -11,7 +11,7 @@
 
 use crate::engine::Engine;
 use crate::gpu::js;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::table::{self, Table};
 use crate::render::{Shared, view};
@@ -22,8 +22,6 @@ use glam::DVec2;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
-const DEPTH_BIAS: f64 = 0.01;
 /// Most pages of the glyph atlas (the least `MAX_ARRAY_TEXTURE_LAYERS` of WebGL2)
 const MAX_PAGES: u32 = 256;
 /// The attributes of a quad: label, rect, atlas rect, scale, angle
@@ -47,6 +45,18 @@ pub struct IconAtlas {
     view: wgpu::TextureView,
     /// Its size, pixels
     size: (u32, u32),
+}
+
+impl IconAtlas {
+    /// The view the groups bind
+    pub fn view(&self) -> &wgpu::TextureView {
+        &self.view
+    }
+
+    /// Its size, pixels
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
 }
 
 /// The layer's uniforms, as `symbols.wgsl` reads them
@@ -366,7 +376,7 @@ impl Layer for SymbolLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.overlay
-            .prepare(frame, self.origin, (self.min - pad, self.max + pad), DEPTH_BIAS);
+            .prepare(frame, self.origin, (self.min - pad, self.max + pad));
 
         let labels = &mut self.labels;
 
@@ -416,7 +426,9 @@ impl Layer for SymbolLayer {
         false
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
+        let pass = frame.render();
+
         let Some(group) = self.group.as_ref().filter(|_| self.draw && self.quad_count > 0) else {
             return;
         };

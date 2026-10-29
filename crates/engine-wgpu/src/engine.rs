@@ -6,6 +6,8 @@ mod camera;
 mod frame;
 mod settings;
 
+pub use frame::FramePass;
+
 use crate::gpu::{Gpu, js};
 use crate::layer::{Layer, Loading};
 use crate::render::Shared;

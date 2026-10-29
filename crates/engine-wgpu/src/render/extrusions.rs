@@ -13,7 +13,7 @@
 
 use crate::engine::Engine;
 use crate::gpu::js;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::features::lines::buffer;
 use crate::render::features::{self, Features};
 use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
@@ -326,7 +326,7 @@ impl Layer for ExtrusionLayer {
                 .prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
             batch
                 .overlay
-                .prepare(frame, batch.origin, (batch.min - pad, batch.max + pad), 0.0);
+                .prepare(frame, batch.origin, (batch.min - pad, batch.max + pad));
         }
         // A translucent color too (a feature's, or the ramp's): the faces behind would show through
         self.translucent = self.layer.translucent() || self.batches.values().any(|b| b.features.colors_translucent());
@@ -341,7 +341,9 @@ impl Layer for ExtrusionLayer {
         false
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
+        let pass = frame.render();
+
         if !self.draw {
             return;
         }
@@ -425,10 +427,12 @@ impl Engine {
         Ok(())
     }
 
-    /// Whether the buildings of an extrusion layer show their windows on their walls
+    /// Whether the buildings of an extrusion layer, or of a vector tiles layer, show their windows on their walls
     #[wasm_bindgen(js_name = setFacades)]
     pub fn set_facades(&mut self, id: u32, on: bool) {
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
+            layer.facades = on;
+        } else if let Some(layer) = self.layer_mut::<crate::render::vectors::VectorLayer>(id) {
             layer.facades = on;
         }
     }

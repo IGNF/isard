@@ -11,7 +11,7 @@
 //! `ISARD_CIRCUMFERENCE` come with them. Only the ground tiles that meet the layer's bounds are drawn.
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::raster::VERTEX;
 use crate::render::view;
 use glam::DVec2;
@@ -751,7 +751,9 @@ impl Layer for GroundLayer {
         false
     }
 
-    fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
+        let pass = frame.render();
+
         let Some(Pipeline { render, group, .. }) = &self.pipeline else {
             return;
         };
