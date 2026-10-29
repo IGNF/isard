@@ -137,7 +137,7 @@ impl Programs {
     pub(super) fn new(gl: &glow::Context) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let layout = LAYOUT.glsl();
+        let layout = crate::render::features::glsl(LAYOUT);
         let fill_program = objects.program(
             &gl::vertex_shader(&[gl::PROJECT, &layout, PATTERNS, PATTERN_PLACE, fills::VERTEX]),
             &gl::fragment_shader(&[PATTERNS, PATTERN, PATTERN_PLACE, fills::FRAGMENT]),

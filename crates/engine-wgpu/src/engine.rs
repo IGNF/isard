@@ -8,6 +8,7 @@ mod settings;
 
 use crate::gpu::{Gpu, js};
 use crate::layer::{Layer, Loading};
+use crate::render::Shared;
 use crate::render::backdrop::globe::GlobeBase;
 use crate::render::backdrop::sky::Sky;
 use crate::render::grid::Grid;
@@ -88,6 +89,8 @@ pub struct Engine {
     sky: Sky,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
+    /// What the layers over the ground share: their groups' layouts, their pipelines
+    pub(crate) shared: Shared,
     raster_pass: RasterPass,
     layers: Vec<(u32, Slot)>,
     next_id: u32,
@@ -143,6 +146,7 @@ impl Engine {
             globe: GlobeBase::new(&gpu.device, format),
             sky: Sky::new(&gpu.device, format),
             raster_pass: RasterPass::new(&gpu.device, format, &view_binding.layout),
+            shared: Shared::new(&gpu.device, format, &view_binding.layout),
             view_binding,
             layers: Vec::new(),
             next_id: 1,

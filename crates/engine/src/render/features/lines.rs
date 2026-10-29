@@ -15,7 +15,7 @@ use crate::render::gl::{self, DepthState, Objects, bytes, unit};
 use crate::render::overlay::{
     self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE as STRIDE, RELIEF_SEGMENTS,
 };
-use geo::mesh::pieces::{self, Grid, Visible};
+use geo::mesh::pieces::{Grid, Visible};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -302,20 +302,6 @@ pub(crate) const LINES_UNIT: u32 = unit::OWN[0];
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use geo::mesh::vector_tiles::Polylines;
 
-/// The pieces of polylines (`geo::mesh::pieces`), the table of their lines (feature and length of each), their origin,
-/// and the heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each
-/// line is an edge from its first point to its last, along its points; `start` and `feature` as they come from the
-/// page, whatever their lengths and values
-fn build(geometry: &Polylines, heights: &[f64]) -> (pieces::Pieces, Vec<f32>, DVec2, Option<Vec<[f32; 2]>>) {
-    let points = overlay::points(geometry.points);
-    let origin = overlay::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
-    let (built, table) = geo::mesh::vector_tiles::build_lines(geometry, &points, origin);
-    let lifted = (!heights.is_empty())
-        .then(|| geo::mesh::vector_tiles::piece_heights(geometry, &points, &built.pieces, heights));
-
-    (built, table, origin, lifted)
-}
-
 /// A line layer: its polylines cut into pieces sorted by grid square, one instanced quad each, and the table of their
 /// lines (feature, length) that the dashes and styles read
 pub struct LineLayer {
@@ -360,7 +346,7 @@ impl LineLayer {
         let overlay = Overlay::new(
             &mut objects,
             gl,
-            &[LIFTED, LINE, &Layout::LINE.glsl(), VERTEX],
+            &[LIFTED, LINE, &features::glsl(Layout::LINE), VERTEX],
             &[FRAGMENT],
         )?;
         let program = overlay.program;
@@ -426,7 +412,7 @@ impl LineLayer {
 
     /// Replaces the lines (the styles stay, by feature); `heights` as `new` takes them
     pub fn set_geometry(&mut self, gl: &glow::Context, geometry: &Polylines, heights: &[f64]) -> Result<(), String> {
-        let (built, table, origin, lifted) = build(geometry, heights);
+        let (built, table, origin, lifted) = geo::mesh::vector_tiles::line_layer(geometry, heights);
         // The new table first: if it cannot be made, the layer keeps its lines
         let lines = features::index_texture(gl, &table)?;
 
@@ -655,65 +641,5 @@ impl Engine {
         if let Some((layer, _)) = self.layer_mut::<LineLayer>(id) {
             layer.dash = [dash.max(0.0), gap.max(0.0), 0.0, 0.0];
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn malformed_lines_do_not_panic() {
-        let points = [0.5, 0.5, 0.5001, 0.5, 0.5001, 0.5001, f64::INFINITY, 0.5];
-
-        for (start, feature) in [
-            (&[][..], &[][..]),
-            (&[], &[1, 2]),
-            (&[0], &[0]),
-            (&[0, 3], &[]),
-            (&[0, u32::MAX], &[0]),
-            (&[u32::MAX, 0, 3], &[0, 1]),
-            (&[3, 1, 4], &[0, 1]),
-        ] {
-            // With heights too: malformed starts read none past the points
-            let (built, table, origin, heights) = build(
-                &Polylines {
-                    points: &points,
-                    start,
-                    feature,
-                },
-                &[1.0, 2.0, 3.0],
-            );
-
-            assert_eq!(heights.map(|h| h.len()), Some(built.pieces.len()), "{start:?}");
-            let lines = start.len().saturating_sub(1).min(feature.len());
-
-            assert_eq!(table.len(), lines * 2, "{start:?}");
-            assert!(origin.is_finite());
-            assert!(
-                built
-                    .pieces
-                    .iter()
-                    .all(|q| q.from.iter().chain(&q.to).all(|v| v.is_finite()))
-            );
-            assert_eq!(built.start.len(), built.grid.len() + 1);
-        }
-
-        // A good line: its pieces, its feature and length
-        let (built, table, _, heights) = build(
-            &Polylines {
-                points: &points,
-                start: &[0, 3],
-                feature: &[7],
-            },
-            &[],
-        );
-
-        // No heights: on the ground
-        assert!(heights.is_none());
-
-        assert_ne!(built.pieces.len(), 0);
-        assert_eq!(table[0], 7.0);
-        assert!((f64::from(table[1]) - 0.0002).abs() < 1e-9);
     }
 }

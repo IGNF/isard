@@ -23,7 +23,7 @@ pub const TABLE_WIDTH: usize = 4096;
 const _: () = assert!(TABLE_WIDTH.is_power_of_two());
 
 /// Texels of the ramps (RGBA8, one row) that turn values into colors: the feature layers' and the networks'
-pub const RAMP_TEXELS: usize = 256;
+pub use geo::style::RAMP_TEXELS;
 
 /// Texture units, set once per program (`sampler_units`). The raster pass takes 0 to `STACK - 1` for its tile pools and
 /// `STACK` for the relief, the ground layers their own textures from `STACK + 1` up (`render::ground`); the layers

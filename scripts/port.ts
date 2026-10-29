@@ -59,8 +59,9 @@ for (const example of examples) {
       if (fallback) Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
     }, kind === 'webgl2');
     page.on('pageerror', (error) => errors.push(String(error)));
+    // The errors, and the WebGL context's (the fallback's misuses, which the browser reports as warnings)
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
+      if (message.type() === 'error' || message.text().startsWith('WebGL:')) errors.push(message.text());
     });
     await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/`);
     await new Promise((r) => setTimeout(r, LOAD_MS));

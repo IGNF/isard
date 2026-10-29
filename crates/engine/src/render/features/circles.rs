@@ -14,6 +14,8 @@ use crate::render::features::{FeatureUniforms, Features, Layout};
 use crate::render::gl::{self, DepthState, Objects, bytes};
 use crate::render::overlay::{self, Overlay};
 use geo::mesh::pieces::{self, Grid, Visible};
+pub(crate) use geo::mesh::points::Point;
+use geo::mesh::points::{Sorted, sort};
 use glam::DVec2;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -117,75 +119,9 @@ pub(crate) const PICK_SLOP: f32 = 4.0;
 const CULL_MARGIN: f64 = 128.0;
 /// Bytes per point: offset in two parts (4 × f32), feature
 pub(crate) const STRIDE: i32 = 20;
+const _: () = assert!(STRIDE as usize == size_of::<Point>());
 /// The attributes of a point: offset, feature, the offset's low part
 pub(crate) const ATTRIBUTES: [gl::Attribute; 3] = [(0, 2, true, 0), (1, 1, false, 16), (2, 2, true, 8)];
-const _: () = assert!(STRIDE as usize == size_of::<Point>());
-/// Squares of the culling grid along the longer side of the layer
-const SQUARES_ACROSS: f64 = 32.0;
-/// Smallest square of the culling grid, Mercator (about 100 m at the equator)
-const MIN_SQUARE: f64 = 100.0 / 40_075_016.686;
-
-/// A point as uploaded: its offset from the origin (Mercator) in two parts (`overlay::split`), its feature
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-pub(crate) struct Point {
-    pub(crate) offset: [f32; 2],
-    pub(crate) offset_lo: [f32; 2],
-    pub(crate) feature: u32,
-}
-
-impl Point {
-    /// A point at `offset` from the origin
-    pub(crate) fn new(offset: DVec2, feature: u32) -> Self {
-        let ((x, x_lo), (y, y_lo)) = (overlay::split(offset.x), overlay::split(offset.y));
-
-        Self {
-            offset: [x, y],
-            offset_lo: [x_lo, y_lo],
-            feature,
-        }
-    }
-}
-
-const _: () = assert!(STRIDE as usize == size_of::<Point>());
-
-/// Points sorted by square of their culling grid, offsets from the middle of their bounds
-struct Sorted {
-    min: DVec2,
-    max: DVec2,
-    grid: Grid,
-    start: Vec<u32>,
-    data: Vec<Point>,
-}
-
-/// Points (Mercator, interleaved) and their features sorted by square of a grid over them, in their order within a
-/// square; the points that are not numbers left out (one at infinity would stretch the grid to nothing)
-fn sort(points: &[f64], feature: &[u32]) -> Sorted {
-    let (merc, feature): (Vec<DVec2>, Vec<u32>) = overlay::points(points)
-        .into_iter()
-        .zip(feature.iter().copied())
-        .filter(|(p, _)| p.is_finite())
-        .unzip();
-    let (min, max) = overlay::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
-    let origin = (min + max) / 2.0;
-    let extent = (max - min).max_element();
-    let grid = Grid::over(min, max, (extent / SQUARES_ACROSS).max(MIN_SQUARE));
-    let squares: Vec<u32> = merc.iter().map(|&p| grid.square(p)).collect();
-    let (order, start) = pieces::sort_by_square(&squares, grid.len());
-    let data = order
-        .iter()
-        .map(|&k| Point::new(merc[k as usize] - origin, feature[k as usize]))
-        .collect();
-
-    Sorted {
-        min,
-        max,
-        grid,
-        start,
-        data,
-    }
-}
-
 /// A circle layer: its points sorted by grid square, one instanced quad each, and the GL objects that draw them
 pub struct CircleLayer {
     /// Per-feature style (colors, radius and stroke width stops, values) and visibility
@@ -217,7 +153,12 @@ impl CircleLayer {
 
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let overlay = Overlay::new(&mut objects, gl, &[&Layout::CIRCLE.glsl(), VERTEX], &[FRAGMENT])?;
+        let overlay = Overlay::new(
+            &mut objects,
+            gl,
+            &[&crate::render::features::glsl(Layout::CIRCLE), VERTEX],
+            &[FRAGMENT],
+        )?;
         let program = overlay.program;
         let vao = objects.vertex_array()?;
         let buffer = objects.buffer()?;
@@ -263,16 +204,18 @@ impl CircleLayer {
 
     /// Replaces the points (Mercator, interleaved) and their features
     pub fn set_geometry(&mut self, gl: &glow::Context, points: &[f64], feature: &[u32]) {
+        let sorted = sort(points, feature);
+        let origin = sorted.origin();
         let Sorted {
             min,
             max,
             grid,
             start,
             data,
-        } = sort(points, feature);
+        } = sorted;
 
         (self.min, self.max, self.grid) = (min, max, grid);
-        self.origin = (min + max) / 2.0;
+        self.origin = origin;
         self.start = start;
         self.visible.invalidate();
         // SAFETY: upload into the buffer owned by this layer
@@ -424,43 +367,5 @@ impl Engine {
         if let Some((layer, _)) = self.layer_mut::<CircleLayer>(id) {
             layer.on_ground = on_ground;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn points_not_numbers_are_left_out() {
-        let points = [
-            0.5,
-            0.5,
-            f64::INFINITY,
-            0.5,
-            0.25,
-            f64::NAN,
-            0.5001,
-            0.5002,
-            -f64::INFINITY,
-            1e308,
-        ];
-        let sorted = sort(&points, &[0, 1, 2, 3, 4]);
-
-        assert_eq!(sorted.data.len(), 2);
-        assert!(sorted.grid.len() <= 33 * 33, "{}", sorted.grid.len());
-        assert_eq!(*sorted.start.last().unwrap(), 2);
-
-        let mut features: Vec<u32> = sorted.data.iter().map(|p| p.feature).collect();
-
-        features.sort_unstable();
-        assert_eq!(features, [0, 3]);
-        assert!(sorted.max.x - sorted.min.x < 1e-3);
-        // Fewer features than points: the points without one are left out; none at all
-        assert_eq!(sort(&points, &[0]).data.len(), 1);
-
-        let none = sort(&[], &[]);
-
-        assert!(none.data.is_empty() && none.grid.len() == 1 && none.start == [0, 0]);
     }
 }

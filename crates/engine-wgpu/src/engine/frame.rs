@@ -145,6 +145,9 @@ impl Engine {
             camera: &self.camera,
             pixel_ratio: self.pixel_ratio,
             ground: &self.raster_pass,
+            view,
+            relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
+            shared: &self.shared,
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
         }
     }
@@ -221,7 +224,8 @@ impl Engine {
         }
     }
 
-    /// Encodes the frame in one pass: cleared to the background, the backdrop, then the steps; presented
+    /// Encodes the frame: cleared to the background, the backdrop, then the steps; presented. In one pass, begun again
+    /// (the stencil cleared) before a layer that draws through the stencil when one before did
     fn encode(&self, view: &View, steps: &[Step]) {
         let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
             self.gpu.surface.get_current_texture()
@@ -233,58 +237,90 @@ impl Engine {
             .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let [r, g, b] = self.background.map(f64::from);
-
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("frame"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.gpu.depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                }),
-                ..Default::default()
-            });
-
-            self.sky.draw(&mut pass);
-            self.globe.draw(&mut pass, &self.grid);
-
-            let encode = Encode {
-                view,
-                view_group: &self.view_binding.group,
-                ground: &self.raster_pass,
-                grid: &self.grid,
+        let stenciled = |step: &Step| match step {
+            Step::Layer(i) => matches!(self.layers.get(*i), Some((_, Slot::Layer(layer))) if layer.stencil()),
+            Step::Rasters(_) => false,
+        };
+        // The depth kept from one pass to the next when there are several
+        let passes = steps.iter().filter(|step| stenciled(step)).count().max(1);
+        let begin = |encoder: &mut wgpu::CommandEncoder, first: bool| {
+            let [r, g, b] = self.background.map(f64::from);
+            let store = if passes > 1 {
+                wgpu::StoreOp::Store
+            } else {
+                wgpu::StoreOp::Discard
             };
 
-            for step in steps {
-                match step {
-                    Step::Rasters(draw) => {
-                        self.raster_pass
-                            .encode(&mut pass, *draw, view, &self.view_binding.group, &self.grid);
-                    }
-                    Step::Layer(i) => {
-                        if let Some((_, Slot::Layer(layer))) = self.layers.get(*i) {
-                            layer.encode(&mut pass, &encode);
+            encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("frame"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &target,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: if first {
+                                wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 })
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &self.gpu.depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: if first {
+                                wgpu::LoadOp::Clear(1.0)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store,
+                        }),
+                        stencil_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                    }),
+                    ..Default::default()
+                })
+                .forget_lifetime()
+        };
+        let mut pass = begin(&mut encoder, true);
+
+        self.sky.draw(&mut pass);
+        self.globe.draw(&mut pass, &self.grid);
+
+        let encode = Encode {
+            view,
+            view_group: &self.view_binding.group,
+            ground: &self.raster_pass,
+            grid: &self.grid,
+        };
+        // Whether a layer of this pass drew through the stencil
+        let mut stencil_used = false;
+
+        for step in steps {
+            match step {
+                Step::Rasters(draw) => {
+                    self.raster_pass
+                        .encode(&mut pass, *draw, view, &self.view_binding.group, &self.grid);
+                }
+                Step::Layer(i) => {
+                    if let Some((_, Slot::Layer(layer))) = self.layers.get(*i) {
+                        if layer.stencil() {
+                            if stencil_used {
+                                drop(pass);
+                                pass = begin(&mut encoder, false);
+                            }
+                            stencil_used = true;
                         }
+                        layer.encode(&mut pass, &encode);
                     }
                 }
             }
         }
+        drop(pass);
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
     }

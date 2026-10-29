@@ -5,6 +5,7 @@
 //! - `body`: the body the map is drawn on (the Earth, the Moon, Mars) and the French geoid
 //! - `mesh`: polygons, lines and vector tiles made ready for the GPU
 //! - `raster`: the bookkeeping of the raster tiles: which is in which slot of a pool, what to draw and load
+//! - `style`: the styles of the feature layers, as the GPU reads them
 //! - `collision`: label placement
 
 #![forbid(unsafe_code)]
@@ -13,4 +14,5 @@ pub mod body;
 pub mod collision;
 pub mod mesh;
 pub mod raster;
+pub mod style;
 pub mod view;

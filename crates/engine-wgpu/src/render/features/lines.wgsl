@@ -1,0 +1,145 @@
+// A line layer (after `view.wgsl`, `overlay.wgsl` and the feature styles): each piece of a line (`geo::mesh::pieces`)
+// an instanced strip of `segments` parts facing the screen, wide enough for its round caps: two pieces meeting at a
+// point overlap in a round join. In relief the pieces stand on the ground, in parts that follow its bumps
+
+struct Line {
+  // Dash, gap, dash, gap (line widths): the second pair only when its dash is over 0; solid if the first is 0
+  dash: vec4<f32>,
+  // Parts of a piece, the caps at the ends of the lines (0 butt, 1 round, 2 square), extra width (device pixels), 1
+  // when the heights of lines in space are above the sea (else above the ground)
+  params: vec4<f32>,
+}
+
+@group(3) @binding(0) var<uniform> line: Line;
+// Per line: its feature and its length (Mercator)
+@group(3) @binding(1) var line_table: texture_2d<f32>;
+
+struct Piece {
+  @builtin(vertex_index) index: u32,
+  // From, to (Mercator offsets); fractions of the line's length at both ends; the line
+  @location(0) piece: vec4<f32>,
+  @location(1) fractions: vec2<f32>,
+  @location(2) line: u32,
+}
+
+struct LineOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) @interpolate(flat) color: vec4<f32>,
+  // The width (device pixels), the piece's length on screen, whether its start and its end are the ends of its line
+  // (their caps), else joins with the next piece
+  @location(1) @interpolate(flat) shape: vec4<f32>,
+  // Across the piece and along it (device pixels), along its line in line widths (the dashes)
+  @location(2) at: vec3<f32>,
+}
+
+// Clip position of the point at `t` along the piece, standing on the ground in relief (lifted to its heights in space:
+// `lift`, metres at its ends)
+fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
+  let offset = mix(p.piece.xy, p.piece.zw, t);
+  let merc = anchor.origin + offset;
+  var h = altitude(merc);
+  if (lifted) {
+    let l = mix(lift.x, lift.y, t);
+    let relief = anchor.page.w;
+    h = select(h + l, l * select(1.0, relief, relief > 0.0), line.params.w > 0.5);
+  }
+  var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, h), 1.0);
+  c.z -= anchor.bias.x;
+  return c;
+}
+
+fn screen(c: vec4<f32>) -> vec2<f32> {
+  return c.xy / c.w * anchor.viewport;
+}
+
+fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
+  var out: LineOut;
+  out.position = HIDDEN;
+  let entry = textureLoad(line_table, table_texel(p.line), 0).xy;
+  let f = u32(entry.x);
+  let c0 = piece_clip(p, lift, lifted, 0.0);
+  let c1 = piece_clip(p, lift, lifted, 1.0);
+  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z;
+  var color = feature_color(f, 0u);
+  color.a *= layer_opacity();
+  if (!feature_visible(f) || width <= 0.0 || color.a <= 0.0 || c0.w <= 0.0 || c1.w <= 0.0) {
+    return out;
+  }
+
+  // The vertex of the strip: where along the piece (0 to 1), which side, which end (-1 start, 1 end, else 0); both
+  // ends pushed out by a half width, one more pixel for the antialiasing: room for the round caps
+  let segments = i32(line.params.x);
+  let k = i32(p.index >> 1u);
+  let side = f32(p.index & 1u) * 2.0 - 1.0;
+  let step = 1.0 / f32(segments);
+  let t = f32(k) * step;
+  let cap = select(select(0.0, 1.0, k == segments), -1.0, k == 0);
+  let half_width = width * 0.5 + 1.0;
+  let c = piece_clip(p, lift, lifted, t);
+  let prev = select(c, piece_clip(p, lift, lifted, t - step), k > 0);
+  let next = select(c, piece_clip(p, lift, lifted, t + step), k < segments);
+  if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) {
+    return out;
+  }
+  var dir = screen(next) - screen(prev);
+  dir = select(vec2<f32>(1.0, 0.0), normalize(dir), length(dir) > 1e-6);
+  let normal = vec2<f32>(-dir.y, dir.x);
+  let s = screen(c) + normal * side * half_width + dir * cap * half_width;
+  out.position = vec4<f32>(s / anchor.viewport * c.w, c.z, c.w);
+
+  let len = length(screen(c1) - screen(c0));
+  let along = select(select(t * len, len + half_width, cap > 0.0), -half_width, cap < 0.0);
+  let dash = mix(p.fractions.x, p.fractions.y, t) * entry.y * view.up.w * pixel_ratio() / max(width, 1e-3);
+  out.color = color;
+  out.shape = vec4<f32>(width, len, select(0.0, 1.0, p.fractions.x <= 0.0), select(0.0, 1.0, p.fractions.y >= 1.0));
+  out.at = vec3<f32>(side * half_width, along, dash);
+  return out;
+}
+
+@vertex
+fn vertex(p: Piece) -> LineOut {
+  return line_vertex(p, vec2<f32>(0.0), false);
+}
+
+// Lines in space: the heights of the piece's ends (metres)
+@vertex
+fn vertex_lifted(p: Piece, @location(3) heights: vec2<f32>) -> LineOut {
+  return line_vertex(p, heights, true);
+}
+
+@fragment
+fn fragment(in: LineOut) -> @location(0) vec4<f32> {
+  // Before any branch: the derivatives need every pixel of the quad
+  let w = max(fwidth(in.at.z), 1e-4);
+  let half = in.shape.x * 0.5;
+  let len = in.shape.y;
+  let across = in.at.x;
+  let at = in.at.y;
+  // Distance to the piece (pixels), round beyond its ends; at the end of its line, as its cap says
+  let along = select(select(0.0, at - len, at > len), -at, at < 0.0);
+  let cap = along > 0.0 && select(in.shape.w, in.shape.z, at < 0.0) > 0.5;
+  let kind = i32(line.params.y);
+  var d = length(vec2<f32>(along, across));
+  if (cap && kind == 0) {
+    d = max(along + half, abs(across));
+  }
+  if (cap && kind == 2) {
+    d = max(along, abs(across));
+  }
+  var alpha = clamp(half - d + 0.5, 0.0, 1.0);
+  let dash = line.dash;
+  if (dash.x > 0.0) {
+    let period = dash.x + dash.y + dash.z + dash.w;
+    let p = in.at.z - period * floor(in.at.z / period);
+    var on = smoothstep(-w, w, dash.x - p) * smoothstep(-w, w, p);
+    if (dash.z > 0.0) {
+      let q = p - dash.x - dash.y;
+      on = max(on, smoothstep(-w, w, dash.z - q) * smoothstep(-w, w, q));
+    }
+    alpha *= on;
+  }
+  if (alpha <= 0.0) {
+    discard;
+  }
+  return vec4<f32>(in.color.rgb, in.color.a * alpha);
+}

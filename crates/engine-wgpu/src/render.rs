@@ -1,10 +1,89 @@
 //! What the engine draws, each part with its pipelines and buffers
 
 pub mod backdrop;
+pub mod features;
 pub mod grid;
 pub mod ground;
+pub mod overlay;
 pub mod raster;
+pub mod table;
 pub mod view;
+
+use std::cell::OnceCell;
+use std::rc::Rc;
+
+/// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
+/// there is nothing to read, their pipelines (made with the first layer of each kind)
+pub struct Shared {
+    /// The canvas's format, which the pipelines draw into
+    pub format: wgpu::TextureFormat,
+    /// The view's group (0)
+    pub view_layout: wgpu::BindGroupLayout,
+    /// The overlays' group (1, `overlay`)
+    pub overlay_layout: wgpu::BindGroupLayout,
+    /// The features' group (2, `features`)
+    pub features_layout: wgpu::BindGroupLayout,
+    pub ramp_sampler: wgpu::Sampler,
+    /// A page table of one empty cell, and an empty pool of altitudes: bound without relief
+    pub empty_page: wgpu::TextureView,
+    pub empty_heights: wgpu::TextureView,
+    pub lines: OnceCell<Rc<features::lines::Pipelines>>,
+    pub circles: OnceCell<Rc<features::circles::Pipelines>>,
+    pub fills: OnceCell<Rc<features::fills::Pipelines>>,
+}
+
+impl Shared {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, view_layout: &wgpu::BindGroupLayout) -> Self {
+        let empty_page = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("empty page"),
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Uint,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        Self {
+            format,
+            view_layout: view_layout.clone(),
+            overlay_layout: overlay::bind_group_layout(device),
+            features_layout: features::bind_group_layout(device),
+            ramp_sampler: features::ramp_sampler(device),
+            empty_page,
+            empty_heights: raster::empty(device, wgpu::TextureFormat::R32Float),
+            lines: OnceCell::new(),
+            circles: OnceCell::new(),
+            fills: OnceCell::new(),
+        }
+    }
+
+    /// A pipeline layout of these groups, after the view's
+    pub fn pipeline_layout(
+        &self,
+        device: &wgpu::Device,
+        label: &str,
+        groups: &[&wgpu::BindGroupLayout],
+    ) -> wgpu::PipelineLayout {
+        let layouts: Vec<Option<&wgpu::BindGroupLayout>> = std::iter::once(&self.view_layout)
+            .chain(groups.iter().copied())
+            .map(Some)
+            .collect();
+
+        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(label),
+            bind_group_layouts: &layouts,
+            immediate_size: 0,
+        })
+    }
+}
 
 /// A 4 × 4 matrix of the view (column-major, `f64`) as WGSL takes it: `f32`, its clip depth from WebGL's -1 to 1
 /// moved to WebGPU's 0 to 1 (`z' = (z + w) / 2`)
@@ -38,19 +117,9 @@ pub const BLEND: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-/// A uniform buffer of `size` bytes, its bind group layout (binding 0, both stages) and its bind group
-pub fn uniforms(
-    device: &wgpu::Device,
-    label: &str,
-    size: u64,
-) -> (wgpu::Buffer, wgpu::BindGroupLayout, wgpu::BindGroup) {
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+/// The layout of a group of one uniform buffer (binding 0, both stages)
+pub fn uniform_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
@@ -62,7 +131,22 @@ pub fn uniforms(
             },
             count: None,
         }],
+    })
+}
+
+/// A uniform buffer of `size` bytes, its bind group layout (`uniform_layout`) and its bind group
+pub fn uniforms(
+    device: &wgpu::Device,
+    label: &str,
+    size: u64,
+) -> (wgpu::Buffer, wgpu::BindGroupLayout, wgpu::BindGroup) {
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
     });
+    let layout = uniform_layout(device, label);
     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some(label),
         layout: &layout,
@@ -73,6 +157,18 @@ pub fn uniforms(
     });
 
     (buffer, layout, group)
+}
+
+/// The depth of a pipeline drawn over the ground, hidden by the hills and what was drawn solid before (`LessEqual`),
+/// writing none; `stencil` as it says
+pub fn occluded(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: crate::gpu::DEPTH,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+        stencil,
+        bias: wgpu::DepthBiasState::default(),
+    }
 }
 
 /// The depth of a pipeline drawn in the frame's pass that neither tests nor writes it

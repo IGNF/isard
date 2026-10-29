@@ -19,6 +19,7 @@ mod fetch;
 mod pass;
 
 pub use geo::raster::data::{terrain_geoid, terrain_levels};
+pub(crate) use pass::empty;
 pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 
 /// The ground's vertex shader (after `view.wgsl`), shared by the raster pass and the ground layers
@@ -432,6 +433,19 @@ impl RasterSource {
     /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// The tiles that entered the pool or left it since `generation`; None when not all are known any more (a reader
+    /// then looks at the whole pool again)
+    pub fn changed_since(&self, generation: u64) -> Option<impl Iterator<Item = TileId> + '_> {
+        let first = self.changes.partition_point(|&(g, _)| g <= generation);
+
+        (self.forgotten <= generation).then(|| self.changes.range(first..).map(|&(_, tile)| tile))
+    }
+
+    /// Tiles in the pool and their slots
+    pub fn loaded(&self) -> impl Iterator<Item = (TileId, u16)> + '_ {
+        self.cache.loaded()
     }
 
     /// Tiles the last frame's view wanted, by priority (the nearest to the eye first)

@@ -24,28 +24,40 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
   `isard_webgl2` (feature `webgl`). Same exports as `crates/engine`, ported one by one.
   - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop.
   - `render/`: `backdrop` (sky, globe), `raster` (pools, the stack's pass, `vertex.wgsl` shared by the ground's
-    pipelines), `ground` (ground layers), `view` (the view's uniforms, group 0 of every pipeline), `grid`.
-  - `layer.rs`: `Layer::prepare` (load, write buffers) then `Layer::encode` (into the frame's pass).
-- `crates/geo/src/raster`: the raster tiles' bookkeeping (`cache`, `data`), shared by both engines.
+    pipelines), `ground` (ground layers), `view` (the view's uniforms, group 0 of every pipeline), `grid`,
+    `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the depth bias, the relief through a
+    page table), `features` (group 2: the per-feature tables; `lines`, `circles`, `fills`), `table` (the tables read
+    with `textureLoad`).
+  - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
+    made once with its first layer.
+  - `layer.rs`: `Layer::prepare` (load, write buffers) then `Layer::encode` (into the frame's pass); `Layer::stencil`
+    when it draws through the stencil (the frame's pass is begun again, the stencil cleared, if a layer before did).
+- Shared by both engines in `crates/geo`: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
+  styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'
+  pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (`createAsync`; the `porting` proxy
   lists the missing methods), `src/engine-type.ts` (the map typed with both engines' methods while porting).
 
 ## Done
 
 TS wiring, camera and interactions, settings, sky and globe, raster layers and relief, layers, ground layers in WGSL
-(the `relief` and `flood` examples, the ground page).
+(the `relief` and `flood` examples, the ground page). Vector layers: lines (dashes, translucent through the stencil, in
+space), circles (facing the screen or on the ground), fills (flat, shadow volumes over the relief), their styles,
+values, masks, ramps and layer styles: `geojson`, `mars`, `moon` and `lambert93` match their baselines but for the
+labels.
 
 ## Next
 
-1. Vector layers: lines, circles, fills (`render/features` in `crates/engine`).
-2. Extrusions, symbols (glyph and icon atlases), the basemap's vector tiles.
-3. Network (the prototype's techniques: `prototypes/wgpu-network` on branch `wgpu-prototype`), flows.
-4. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
+1. Symbols (glyph and icon atlases), extrusions, the basemap's vector tiles (their lines' joins and offsets, patterns:
+   the `BENDS` and `PATTERNS` parts of `crates/engine`'s line and fill shaders).
+2. Network (the prototype's techniques: `prototypes/wgpu-network` on branch `wgpu-prototype`), flows.
+3. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
    with 3D Tiles loaded later (one module now).
-5. The engine's passes: shadows, night, viewshed, swipe, surface queries, picking, quality, multisampling for the 3D.
-6. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
+4. The engine's passes: shadows, night (the lines' glow), viewshed, swipe, surface queries, picking (the lines' and
+   circles' pick pass, the fills' `Pick` on the CPU), quality, multisampling for the 3D.
+5. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
-7. The switch: every visual test passing, the profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
+6. The switch: every visual test passing, the profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; size budgets for the new
    modules in `scripts/size.ts`.
 
@@ -68,3 +80,8 @@ TS wiring, camera and interactions, settings, sky and globe, raster layers and r
   reserved word.
 - WGSL errors come as GPU errors: reported in the console (`on_uncaptured_error`, error scopes), never a panic.
 - Unit tests: 10 fail, all about the engine with 3D Tiles loaded later; expected until the 3D port.
+- WebGL2 binds a buffer as vertices or as indices, never both: one usage per buffer. Its misuses come as console
+  warnings (`WebGL: INVALID_OPERATION…`), which `bun run port` reports.
+- No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
+- A pass cannot clear its stencil midway: a layer counting from a clear stencil (`Layer::stencil`) gets a new pass.
+- Clip depth from 0 to 1: WebGL's depth bias `2 × near × fraction` is `near × fraction` here.

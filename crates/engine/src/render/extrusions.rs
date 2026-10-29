@@ -472,7 +472,7 @@ impl ExtrusionLayer {
     pub fn new(gl: &glow::Context) -> Result<Self, String> {
         // Everything created is deleted again if a step fails
         let mut objects = Objects::new(gl);
-        let layout = Layout::EXTRUSION.glsl();
+        let layout = crate::render::features::glsl(Layout::EXTRUSION);
         let block = BlockProgram::new(&mut objects, gl, &layout, FRAGMENT)?;
         let windows = BlockProgram::new(&mut objects, gl, &layout, WINDOWS)?;
 

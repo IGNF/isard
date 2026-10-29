@@ -240,6 +240,20 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
         .collect()
 }
 
+/// A line layer's pieces (`pieces`), the table of their lines (feature and length of each), their origin, and the
+/// heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each line is an
+/// edge from its first point to its last, along its points; `start` and `feature` as they come from the page, whatever
+/// their lengths and values
+#[must_use]
+pub fn line_layer(geometry: &Polylines, heights: &[f64]) -> (pieces::Pieces, Vec<f32>, DVec2, Option<Vec<[f32; 2]>>) {
+    let points = crate::view::anchor::points(geometry.points);
+    let origin = crate::view::anchor::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
+    let (built, table) = build_lines(geometry, &points, origin);
+    let lifted = (!heights.is_empty()).then(|| piece_heights(geometry, &points, &built.pieces, heights));
+
+    (built, table, origin, lifted)
+}
+
 /// The pieces of the lines of every sublayer around `origin`, one sublayer after the other: the pieces with their
 /// bends, the line table (feature and length of each line) and the pieces of each sublayer
 #[must_use]
@@ -447,6 +461,61 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn malformed_lines_do_not_panic() {
+        let points = [0.5, 0.5, 0.5001, 0.5, 0.5001, 0.5001, f64::INFINITY, 0.5];
+
+        for (start, feature) in [
+            (&[][..], &[][..]),
+            (&[], &[1, 2]),
+            (&[0], &[0]),
+            (&[0, 3], &[]),
+            (&[0, u32::MAX], &[0]),
+            (&[u32::MAX, 0, 3], &[0, 1]),
+            (&[3, 1, 4], &[0, 1]),
+        ] {
+            // With heights too: malformed starts read none past the points
+            let (built, table, origin, heights) = line_layer(
+                &Polylines {
+                    points: &points,
+                    start,
+                    feature,
+                },
+                &[1.0, 2.0, 3.0],
+            );
+
+            assert_eq!(heights.map(|h| h.len()), Some(built.pieces.len()), "{start:?}");
+            let lines = start.len().saturating_sub(1).min(feature.len());
+
+            assert_eq!(table.len(), lines * 2, "{start:?}");
+            assert!(origin.is_finite());
+            assert!(
+                built
+                    .pieces
+                    .iter()
+                    .all(|q| q.from.iter().chain(&q.to).all(|v| v.is_finite()))
+            );
+            assert_eq!(built.start.len(), built.grid.len() + 1);
+        }
+
+        // A good line: its pieces, its feature and length
+        let (built, table, _, heights) = line_layer(
+            &Polylines {
+                points: &points,
+                start: &[0, 3],
+                feature: &[7],
+            },
+            &[],
+        );
+
+        // No heights: on the ground
+        assert!(heights.is_none());
+
+        assert_ne!(built.pieces.len(), 0);
+        assert_eq!(table[0], 7.0);
+        assert!((f64::from(table[1]) - 0.0002).abs() < 1e-9);
+    }
 
     #[test]
     fn pieces_take_the_heights_of_their_lines_along_them() {

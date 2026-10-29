@@ -540,7 +540,7 @@ fn indices(lifted: bool, view: &View) -> Range<u32> {
 }
 
 /// An empty texture array of one texel, bound where there is nothing to read
-fn empty(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::TextureView {
+pub(crate) fn empty(device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("empty"),

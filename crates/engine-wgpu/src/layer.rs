@@ -1,7 +1,8 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
+use crate::render::Shared;
 use crate::render::grid::Grid;
-use crate::render::raster::RasterPass;
+use crate::render::raster::{RasterPass, RasterSource};
 use geo::view::camera::{Camera, View};
 use std::any::Any;
 
@@ -53,6 +54,12 @@ pub struct Frame<'a> {
     pub pixel_ratio: f64,
     /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
     pub ground: &'a RasterPass,
+    /// The frame's view
+    pub view: &'a View,
+    /// The relief: its elevation source and vertical exaggeration; None on flat ground
+    pub relief: Option<(&'a RasterSource, f32)>,
+    /// What the layers over the ground share
+    pub shared: &'a Shared,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
 }
@@ -77,6 +84,12 @@ pub trait Layer: Any {
 
     /// Records its draws into the frame's pass
     fn encode(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode);
+
+    /// Whether it draws through the stencil this frame (after `prepare`), which must then be clear: the frame's pass
+    /// is begun again before it, the stencil cleared, when a layer before used it
+    fn stencil(&self) -> bool {
+        false
+    }
 
     /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
     /// with no raster layer nor relief under it

@@ -17,15 +17,17 @@
 //! part by part.
 //!
 //! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square) and
-//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square) and `roofs` (the shapes of the roofs).
+//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square) `roofs` (the shapes of the roofs) and `pick` (the polygons as the picking tests them, the prisms' range).
 
 mod extrusion;
+mod pick;
 mod roofs;
 #[cfg(test)]
 mod tests;
 mod triangulation;
 
 pub use extrusion::{Block, BlockChunks, Blocks, GENERATED_ROOF, Roofs, chunk_blocks, extrude, extrude_in};
+pub use pick::{Pick, contains, picks_of, prism_range};
 pub use roofs::RoofShape;
 pub use triangulation::{Chunks, Mesh, Vertex, chunk, square_for, triangulate, triangulate_in, triangulate_with};
 
