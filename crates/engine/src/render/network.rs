@@ -18,11 +18,13 @@ mod shaders;
 
 use crate::layer::{Frame, Layer};
 use crate::render::drape::Drape;
-use crate::render::features::{self, stops, stops_of};
+use crate::render::features::{self, stops};
 use crate::render::gl::{self, DepthState, Objects, RAMP_TEXELS, bytes as as_bytes, unit};
 use crate::render::overlay::{
     self, LINE, LINE_DEPTH_BIAS, Overlay, PIECE_ATTRIBUTES, PIECE_STRIDE as STRIDE, RELIEF_SEGMENTS,
 };
+pub use geo::mesh::network::NetworkStyle;
+use geo::mesh::network::{self, check_edges};
 use geo::mesh::pieces::{self, Grid, Lines, Visible};
 use glam::DVec2;
 use glow::HasContext;
@@ -30,10 +32,6 @@ use halo::HalfHalo;
 use shaders::{FRAGMENT, PICK_FRAGMENT, VALUE, VALUE_AT, VERTEX};
 use std::cell::Cell;
 use wasm_bindgen::prelude::*;
-
-/// Stored for a closed way: Infinity does not survive every driver's float textures (some read it back as 0); the
-/// shader takes values and costs from 1e29 up as unreachable
-const CLOSED: f32 = 1e30;
 
 /// Extra width of the lines in the picking pass, CSS pixels: thin lines stay easy to hover
 const PICK_SLOP: f64 = 6.0;
@@ -92,63 +90,12 @@ impl Pass {
     }
 }
 
-/// How a network layer is drawn (`setNetworkStyle`)
-#[derive(Clone, Copy)]
-pub struct NetworkStyle {
-    /// CSS pixels, as zoom stops (zooms, then values)
-    pub width: [[f32; 4]; 2],
-    /// Width of the halo, CSS pixels as zoom stops, 0 for none
-    pub halo: [[f32; 4]; 2],
-    /// Values above are drawn as unreached
-    pub max: f32,
-    /// Darker line every `contour` value units, 0 for none
-    pub contour: f32,
-    /// Opacity of the lines, 0-1
-    pub opacity: f32,
-    /// Opacity of the halo, 0-1
-    pub halo_opacity: f32,
-    /// Color of the unreached parts, RGBA 0-1
-    pub unreached: [f32; 4],
-    /// Share of the maximum over which the colors fade out before it
-    pub fade: f32,
-}
-
-impl NetworkStyle {
-    /// From the floats of `setNetworkStyle`
-    fn from_floats(s: &[f32]) -> Option<Self> {
-        let s: &[f32; FLOATS] = s.get(..FLOATS)?.try_into().ok()?;
-
-        Some(Self {
-            width: stops_of(&s[0..8])?,
-            halo: stops_of(&s[8..16])?,
-            max: s[16],
-            contour: s[17],
-            opacity: s[18],
-            halo_opacity: s[19],
-            unreached: [s[20], s[21], s[22], s[23]],
-            fade: s[24],
-        })
-    }
-}
-
-/// Floats of a style for `setNetworkStyle`
-const FLOATS: usize = 25;
-
 /// Texture units of the layer's own textures
 const VALUES_UNIT: u32 = unit::OWN[0];
 const EDGES_UNIT: u32 = unit::OWN[1];
 const COSTS_UNIT: u32 = unit::OWN[2];
 const SCALES_UNIT: u32 = unit::OWN[3];
 const RAMP_UNIT: u32 = unit::OWN[4];
-
-/// The ramp used without one given: green to red, five stops
-const DEFAULT_RAMP: [[f32; 3]; 5] = [
-    [0.000, 0.659, 0.420],
-    [0.608, 0.827, 0.294],
-    [1.000, 0.824, 0.247],
-    [1.000, 0.549, 0.196],
-    [0.910, 0.220, 0.310],
-];
 
 /// The ramp texture's storage (`RAMP_TEXELS` RGBA8, linear, clamped) and the pieces uploaded into their buffer, the
 /// vertex array's three instanced attributes enabled (their pointers set at each draw by the pass)
@@ -302,30 +249,21 @@ impl NetworkLayer {
         let Some(costs) = costs else {
             return;
         };
-        let clamped: Vec<f32> = costs
-            .iter()
-            .take(self.edge_count * 2)
-            .map(|&c| if c.is_nan() { CLOSED } else { c.min(CLOSED) })
-            .collect();
+        let clamped = network::clamp_costs(costs, self.edge_count);
 
         gl::upload_into(gl, self.costs, glow::RG32F, as_bytes(&clamped), clamped.len() / 2);
     }
 
     /// Width factor of each edge (1 for all without)
     pub fn set_scales(&mut self, gl: &glow::Context, scales: Option<&[f32]>) {
-        let mut all = vec![1.0f32; self.edge_count.max(1)];
+        let all = network::scales(scales, self.edge_count);
 
-        if let Some(s) = scales {
-            let n = s.len().min(all.len());
-
-            all[..n].copy_from_slice(&s[..n]);
-        }
         gl::upload_into(gl, self.scales, glow::R32F, as_bytes(&all), self.edge_count);
     }
 
     /// Colors of the values from 0 to the maximum: `RAMP_TEXELS` RGBA texels; None: the default ramp, green to red
     pub fn set_ramp(&mut self, gl: &glow::Context, rgba: Option<&[u8]>) {
-        let default = default_ramp();
+        let default = network::default_ramp();
         let data = rgba.filter(|r| r.len() >= RAMP_TEXELS * 4).unwrap_or(&default);
 
         // SAFETY: upload of the whole ramp texture
@@ -595,37 +533,6 @@ struct Width {
     halo: bool,
 }
 
-/// Edges as node index pairs: an even count, every node among the `nodes`
-fn check_edges(edges: &[u32], nodes: usize) -> Result<(), String> {
-    if !edges.len().is_multiple_of(2) {
-        return Err(format!("edges: node pairs expected, {} numbers", edges.len()));
-    }
-    if let Some(bad) = edges.iter().find(|&&i| i as usize >= nodes) {
-        return Err(format!("edge to node {bad}, only {nodes} nodes"));
-    }
-
-    Ok(())
-}
-
-/// The ramp used without one given: `DEFAULT_RAMP` over `RAMP_TEXELS` RGBA texels
-fn default_ramp() -> Vec<u8> {
-    let mut rgba = Vec::with_capacity(RAMP_TEXELS * 4);
-
-    for i in 0..RAMP_TEXELS {
-        let t = i as f32 / (RAMP_TEXELS - 1) as f32 * 4.0;
-        let k = (t.floor() as usize).min(3);
-        let f = t - k as f32;
-        let (a, b) = (DEFAULT_RAMP[k], DEFAULT_RAMP[k + 1]);
-
-        for c in 0..3 {
-            rgba.push(((a[c] + (b[c] - a[c]) * f) * 255.0).round() as u8);
-        }
-        rgba.push(255);
-    }
-
-    rgba
-}
-
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
 /** Pieces of a network layer: its edges cut along their lines, sorted by square; only the squares in view are drawn */
@@ -635,40 +542,3 @@ export interface NetworkStats {
   drawn: number;
 }
 ";
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn styles_read_25_floats() {
-        let mut f: Vec<f32> = (0..25).map(|i| i as f32).collect();
-        let s = NetworkStyle::from_floats(&f).unwrap();
-
-        assert_eq!(s.width, [[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]]);
-        assert_eq!(s.halo[1], [12.0, 13.0, 14.0, 15.0]);
-        assert_eq!((s.max, s.contour, s.opacity, s.halo_opacity), (16.0, 17.0, 18.0, 19.0));
-        assert_eq!(s.unreached, [20.0, 21.0, 22.0, 23.0]);
-        assert_eq!(s.fade, 24.0);
-        f.pop();
-        assert!(NetworkStyle::from_floats(&f).is_none());
-    }
-
-    #[test]
-    fn edges_are_checked_before_any_upload() {
-        assert!(check_edges(&[0, 1, 1, 2], 3).is_ok());
-        assert!(check_edges(&[0, 1, 2], 3).is_err());
-        assert!(check_edges(&[0, 3], 3).is_err());
-        // An odd count past a full row of the texture (it used to panic)
-        assert!(check_edges(&vec![0; 2 * 4096 + 1], 1).is_err());
-    }
-
-    #[test]
-    fn the_default_ramp_runs_green_to_red() {
-        let r = default_ramp();
-
-        assert_eq!(r.len(), 1024);
-        assert_eq!(&r[..4], &[0, 168, 107, 255]);
-        assert_eq!(&r[1020..], &[232, 56, 79, 255]);
-    }
-}

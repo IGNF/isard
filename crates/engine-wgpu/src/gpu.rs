@@ -13,6 +13,8 @@ pub struct Gpu {
     pub depth: wgpu::TextureView,
     /// "browserwebgpu" or "gl"
     pub backend: String,
+    /// Half floats can be drawn into, blended and filtered (a network's halo summed as a heat map)
+    pub float_targets: bool,
 }
 
 /// A JavaScript error of any error
@@ -50,6 +52,13 @@ impl Gpu {
             .await
             .map_err(js)?;
         let backend = format!("{:?}", adapter.get_info().backend).to_lowercase();
+        let half_floats = adapter.get_texture_format_features(wgpu::TextureFormat::Rgba16Float);
+        let float_targets = half_floats
+            .allowed_usages
+            .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
+            && half_floats
+                .flags
+                .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE | wgpu::TextureFormatFeatureFlags::FILTERABLE);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
@@ -96,6 +105,7 @@ impl Gpu {
             surface,
             config,
             backend,
+            float_targets,
         })
     }
 

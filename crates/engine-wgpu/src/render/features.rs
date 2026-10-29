@@ -38,6 +38,24 @@ pub fn wgsl(layout: Layout) -> String {
     )
 }
 
+/// A ramp: `RAMP_TEXELS` RGBA8 texels, read linearly
+pub fn ramp_texture(device: &wgpu::Device, label: &str) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: RAMP as u32,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
+}
+
 /// The layout of the features' group (2): the layer's uniforms, the styles, values, mask, the ramp and its sampler.
 /// `tile`: a vector tile's, its uniforms a sublayer's (a dynamic offset into the layer's) and its line table after
 pub fn bind_group_layout(device: &wgpu::Device, tile: bool) -> wgpu::BindGroupLayout {
@@ -151,20 +169,7 @@ impl Features {
         )?;
         let values = table::texture(device, "feature values", wgpu::TextureFormat::R32Float, count)?;
         let mask = table::texture(device, "feature mask", wgpu::TextureFormat::R8Unorm, count)?;
-        let ramp = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("feature ramp"),
-            size: wgpu::Extent3d {
-                width: RAMP as u32,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
+        let ramp = ramp_texture(device, "feature ramp");
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("feature layer"),
             size: size_of::<FeatureUniforms>() as u64,

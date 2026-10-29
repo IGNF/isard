@@ -1,12 +1,13 @@
-// An extrusion layer's blocks (after `view.wgsl`, `overlay.wgsl` and the feature styles): polygons raised into blocks,
-// lit by the side they face and darker towards their foot; their walls' windows by day (`facades`). In relief a wall's
-// foot stands on the ground under it, the roof at its height over the ground at the block's centroid
+// An extrusion layer's blocks (after `view.wgsl`, `overlay.wgsl`, the feature styles and `block_value`: the value a
+// block is colored by, `extrusions::LINKED` or the vector tiles' own): polygons raised into blocks, lit by the side
+// they face and darker towards their foot; their walls' windows by day (`facades`). In relief a wall's foot stands on
+// the ground under it, the roof at its height over the ground at the block's centroid
 
 // The blocks are not pulled towards the camera
 const DEPTH_BIAS: f32 = 0.0;
 
 struct Blocks {
-  // 1 when the walls show their windows
+  // 1 when the walls show their windows; 1 when colored by a linked network's values, its highest value shown
   params: vec4<f32>,
 }
 
@@ -49,7 +50,7 @@ fn vertex(v: Block) -> BlockOut {
   let base = feature_size(f, 1u);
   // Through the ramp by its value, else its color
   let own = select(feature_color(f, 0u), style_texel(f, 0u), feature_layer.ramp.z > 0.5);
-  out.color = ramp_color(own, textureLoad(feature_values, table_texel(f), 0).r);
+  out.color = ramp_color(own, block_value(f, textureLoad(feature_values, table_texel(f), 0).r));
   out.color.a *= layer_opacity();
   if (!feature_visible(f) || height <= 0.0) {
     return out;

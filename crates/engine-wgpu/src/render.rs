@@ -5,6 +5,7 @@ pub mod extrusions;
 pub mod features;
 pub mod grid;
 pub mod ground;
+pub mod network;
 pub mod overlay;
 pub mod raster;
 pub mod symbols;
@@ -20,6 +21,8 @@ use std::rc::Rc;
 pub struct Shared {
     /// The canvas's format, which the pipelines draw into
     pub format: wgpu::TextureFormat,
+    /// Half floats can be drawn into, blended and filtered
+    pub float_targets: bool,
     /// The view's group (0)
     pub view_layout: wgpu::BindGroupLayout,
     /// The overlays' group (1, `overlay`)
@@ -41,10 +44,16 @@ pub struct Shared {
     pub extrusions: OnceCell<Rc<extrusions::Pipelines>>,
     pub symbols: OnceCell<Rc<symbols::Pipelines>>,
     pub vectors: OnceCell<Rc<vectors::Pipelines>>,
+    pub network: OnceCell<Rc<network::Pipelines>>,
 }
 
 impl Shared {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, view_layout: &wgpu::BindGroupLayout) -> Self {
+    /// For a canvas of `format`, half floats drawn into or not (`float_targets`)
+    pub fn new(
+        device: &wgpu::Device,
+        (format, float_targets): (wgpu::TextureFormat, bool),
+        view_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
         let empty_page = device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("empty page"),
@@ -64,6 +73,7 @@ impl Shared {
 
         Self {
             format,
+            float_targets,
             view_layout: view_layout.clone(),
             overlay_layout: overlay::bind_group_layout(device),
             features_layout: features::bind_group_layout(device, false),
@@ -99,6 +109,7 @@ impl Shared {
             extrusions: OnceCell::new(),
             symbols: OnceCell::new(),
             vectors: OnceCell::new(),
+            network: OnceCell::new(),
         }
     }
 

@@ -156,7 +156,11 @@ impl Engine {
             globe: GlobeBase::new(&gpu.device, format),
             sky: Sky::new(&gpu.device, format),
             raster_pass: RasterPass::new(&gpu.device, format, &view_binding.layout),
-            shared: Rc::new(Shared::new(&gpu.device, format, &view_binding.layout)),
+            shared: Rc::new(Shared::new(
+                &gpu.device,
+                (format, gpu.float_targets),
+                &view_binding.layout,
+            )),
             glyphs: None,
             icons: None,
             label_grid: None,
@@ -351,6 +355,11 @@ impl Engine {
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
         self.layers.retain(|(i, _)| *i != id);
+        for (_, slot) in &mut self.layers {
+            if let Slot::Layer(layer) = slot {
+                layer.forget(id);
+            }
+        }
     }
 
     /// Moves a layer to a drawing position (0 = bottom)
@@ -368,6 +377,16 @@ impl Engine {
     /// Adds a layer on top; returns its id
     pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
         self.push(Slot::Layer(layer))
+    }
+
+    /// The layer of this id if it is a `T`
+    pub(crate) fn layer<T: Layer>(&self, id: u32) -> Option<&T> {
+        let Some((_, Slot::Layer(layer))) = self.layers.iter().find(|(i, _)| *i == id) else {
+            return None;
+        };
+        let layer: &dyn Any = layer.as_ref();
+
+        layer.downcast_ref()
     }
 
     /// The layer of this id if it is a `T`

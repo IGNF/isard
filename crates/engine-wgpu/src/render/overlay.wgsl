@@ -43,6 +43,22 @@ fn behind_globe(ground: vec3<f32>) -> bool {
   return dot(ground - vec3<f32>(0.0, 0.0, -view.north.w), anchor.horizon.xyz) <= anchor.horizon.w;
 }
 
+// Device pixels from the center of the screen of a clip position
+fn screen(c: vec4<f32>) -> vec2<f32> {
+  return c.xy / c.w * anchor.viewport;
+}
+
+// A vertex of a strip facing the screen (a line's piece), at clip position `c` between `prev` and `next` along its
+// line: pushed `half_width` (device pixels) to its side (`at.x`: -1, 1), and at an end (`at.y`: -1 its start, 1 its
+// end, else 0) `at.z` half widths further along
+fn strip_position(c: vec4<f32>, prev: vec4<f32>, next: vec4<f32>, at: vec3<f32>, half_width: f32) -> vec4<f32> {
+  var dir = screen(next) - screen(prev);
+  dir = select(vec2<f32>(1.0, 0.0), normalize(dir), length(dir) > 1e-6);
+  let normal = vec2<f32>(-dir.y, dir.x);
+  let s = screen(c) + (normal * at.x + dir * at.y * at.z) * half_width;
+  return vec4<f32>(s / anchor.viewport * c.w, c.z, c.w);
+}
+
 // How far to pull a clip position towards the camera: `DEPTH_BIAS` (a fraction of the distance, the shader's own) of
 // the near plane's distance
 fn depth_bias() -> f32 {

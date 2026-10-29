@@ -260,8 +260,9 @@ impl Engine {
         }
     }
 
-    /// Encodes the frame: cleared to the background, the backdrop, then the steps; presented. In one pass, begun again
-    /// when a layer needs a clear stencil after another used it (`FramePass`)
+    /// Encodes the frame: what the layers draw off it first (`Layer::offscreen`), then cleared to the background, the
+    /// backdrop, the steps; presented. In one pass, begun again when a layer needs a clear stencil after another used
+    /// it (`FramePass`)
     fn encode(&self, view: &View, steps: &[Step]) {
         let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
             self.gpu.surface.get_current_texture()
@@ -320,6 +321,22 @@ impl Engine {
                 })
                 .forget_lifetime()
         };
+        let encode = Encode {
+            view,
+            view_group: &self.view_binding.group,
+            ground: &self.raster_pass,
+            grid: &self.grid,
+        };
+
+        // What the layers draw off the frame, before its pass
+        for step in steps {
+            if let Step::Layer(i) = step
+                && let Some((_, Slot::Layer(layer))) = self.layers.get(*i)
+            {
+                layer.offscreen(&mut encoder, &encode);
+            }
+        }
+
         let mut pass = FramePass {
             pass: None,
             encoder: &mut encoder,
@@ -331,13 +348,6 @@ impl Engine {
 
         self.sky.draw(pass.render());
         self.globe.draw(pass.render(), &self.grid);
-
-        let encode = Encode {
-            view,
-            view_group: &self.view_binding.group,
-            ground: &self.raster_pass,
-            grid: &self.grid,
-        };
 
         for step in steps {
             match step {

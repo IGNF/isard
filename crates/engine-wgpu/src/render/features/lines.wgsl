@@ -41,10 +41,6 @@ fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
   return c;
 }
 
-fn screen(c: vec4<f32>) -> vec2<f32> {
-  return c.xy / c.w * anchor.viewport;
-}
-
 fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   var out: LineOut;
   out.position = HIDDEN;
@@ -74,11 +70,7 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) {
     return out;
   }
-  var dir = screen(next) - screen(prev);
-  dir = select(vec2<f32>(1.0, 0.0), normalize(dir), length(dir) > 1e-6);
-  let normal = vec2<f32>(-dir.y, dir.x);
-  let s = screen(c) + normal * side * half_width + dir * cap * half_width;
-  out.position = vec4<f32>(s / anchor.viewport * c.w, c.z, c.w);
+  out.position = strip_position(c, prev, next, vec3<f32>(side, cap, 1.0), half_width);
 
   let len = length(screen(c1) - screen(c0));
   let along = select(select(t * len, len + half_width, cap > 0.0), -half_width, cap < 0.0);

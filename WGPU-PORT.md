@@ -27,19 +27,23 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     pipelines), `ground` (ground layers), `view` (the view's uniforms, group 0 of every pipeline), `grid`,
     `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the depth bias, the relief through a
     page table), `features` (group 2: the per-feature tables; `lines`, `circles`, `fills`), `table` (the tables read
-    with `textureLoad`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings), `vectors`
-    (vector tiles drawn as geometry: per sublayer a slot of uniforms, bound with dynamic offsets).
+    with `textureLoad`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
+    network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms, bound
+    with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
-  - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers) then `Layer::encode` (into the frame's
-    pass). The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines) takes a reference of
-    its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil (`clear_stencil`: the pass
-    begun again only if a reference was used since); `Layer::stencil` says the depth must be kept between passes.
+  - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
+    before the frame's pass: the network's heat map) then `Layer::encode` (into the frame's pass); `Layer::forget` (a
+    layer removed: the links to it). The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent
+    lines) takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
+    (`clear_stencil`: the pass begun again only if a reference was used since); `Layer::stencil` says the depth must be
+    kept between passes.
 - Shared by both engines in `crates/geo`: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
   styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'
   pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
   placement and fading (`symbols::Labels`: the engines upload what it holds), the vector tiles' sublayers, prisms
-  and patterns' origin (`mesh::vector_layer`).
+  and patterns' origin (`mesh::vector_layer`), the network's style, costs, default ramp and levels of detail
+  (`mesh::network`).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (`createAsync`; the `porting` proxy
   lists the missing methods), `src/engine-type.ts` (the map typed with both engines' methods while porting).
 
@@ -51,22 +55,26 @@ space), circles (facing the screen or on the ground), fills (flat, shadow volume
 values, masks, ramps and layer styles. Symbols: labels (curved texts, icons), their placement against the shared
 collision grid (`Layer::place`, from the top layer down) and fading, the glyph and icon atlases. Extrusions: blocks,
 their facades by day, translucent in two passes. Vector tiles: fills (patterns, translation, shadow volumes), lines
-(joins, offsets, blur, patterns), circles, blocks. `basic`, `globe`, `relief`, `lambert93`, `mars`, `moon`, `vector`,
-`vector-geometry`, `vector-relief`, `vector-night` pass their visual tests; `geojson`, `buildings`, `mall`,
+(joins, offsets, blur, patterns), circles, blocks. Network: the lines (values per pixel, contours, fade), the halo as
+a heat map (flat; drawn directly in relief or without half-float targets), levels of detail (its lines simplified at
+zooms 11, 9…, a level kept where it halves the segments), the extrusions colored by its values. `basic`, `globe`,
+`relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network` pass
+their visual tests; `geojson`, `buildings`, `mall`,
 `vector-3d` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline is
 behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. Network (the prototype's techniques: `prototypes/wgpu-network` on branch `wgpu-prototype`), flows; the extrusions
-   colored by a network (`linkExtrusionNetwork`, `setExtrusionAnchors`).
+1. Flows. The network's culling on the GPU (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers,
+   WebGPU only) once the GPU's time can be measured (the engine's `gpuTimings` through timestamp queries): measured
+   on the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without).
 2. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
    with 3D Tiles loaded later (one module now).
 3. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
    the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth), the vector
    tiles' fill patterns over the relief (the ground's depth: their average shows) and block patterns, viewshed,
-   swipe, surface queries, picking (the lines' and circles' pick pass, the vector tiles' too, the fills' `Pick` on the
-   CPU), quality, multisampling for the 3D.
+   swipe, surface queries, picking (the lines', circles' and networks' pick pass, the vector tiles' too, the fills'
+   `Pick` on the CPU), quality, multisampling for the 3D.
 4. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
 5. The switch: every visual test passing, the profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
@@ -100,3 +108,6 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 - WGSL wants `textureSample` and `fwidth` in uniform control flow: a fragment input (flat or not) is not uniform, so
   every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).
 - WebGPU is the main renderer; a WebGL2-only limitation is acceptable, noted here.
+- `pass` is a reserved word in WGSL too.
+- One WGSL file for two pipeline layouts (`extrusions.wgsl`: the extrusion layer's, the vector tiles' blocks): what
+  only one binds comes in a function each layer prepends (`block_value`).

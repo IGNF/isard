@@ -93,6 +93,9 @@ pub trait Layer: Any {
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;
 
+    /// Records what it draws off the frame, before the frame's pass: a target it lays over the frame in `encode`
+    fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode) {}
+
     /// Records its draws into the frame's pass
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode);
 
@@ -101,6 +104,9 @@ pub trait Layer: Any {
     fn stencil(&self) -> bool {
         false
     }
+
+    /// The layer `id` was removed: what it held of it let go (a link to it)
+    fn forget(&mut self, _id: u32) {}
 
     /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
     /// with no raster layer nor relief under it

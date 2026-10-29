@@ -162,7 +162,14 @@ impl Pipelines {
             ),
         );
         let circle_module = module("vector circles", include_str!("features/circles.wgsl"));
-        let block_module = module("vector blocks", include_str!("extrusions.wgsl"));
+        // The blocks colored by their own values
+        let block_module = module(
+            "vector blocks",
+            &format!(
+                "fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n{}",
+                include_str!("extrusions.wgsl")
+            ),
+        );
         let instances = |stride: usize, attributes| {
             [Some(wgpu::VertexBufferLayout {
                 array_stride: stride as u64,
