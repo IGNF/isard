@@ -40,6 +40,10 @@ layout(location = 5) in vec3 a_model_z;
 layout(location = 6) in vec3 a_model_t;
 // The feature of the vertex (`_BATCHID`, `EXT_mesh_features`: an IFC model's element), 0 without
 layout(location = 7) in float a_feature;
+// What `a_instance.xy` (f32) leaves of the offset; the cosine and sine of the instance's latitude and longitude, once
+// for all its vertices
+layout(location = 8) in vec2 a_instance_lo;
+layout(location = 9) in vec4 a_trig;
 // Picked by feature (a model with features: its elements), else by instance
 uniform bool u_by_feature;
 out vec2 v_uv;
@@ -52,25 +56,25 @@ flat out float v_feature;
 
 vec3 local_of(vec3 v) { return vec3(dot(v, u_east), -dot(v, u_north), dot(v, u_up)); }
 
-// The east, north and up axes at a Mercator point, local units per metre, as View::enu_matrix
-mat3 enu_at(vec2 merc) {
-  float lat = atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y)));
-  float k = u_world / (u_body.x * cos(lat));
+// The east, north and up axes at the instance (its latitude's and longitude's cosine and sine), local units per metre,
+// as View::enu_matrix
+mat3 enu_at(vec4 trig) {
+  float cos_lat = trig.x, sin_lat = trig.y, cos_lon = trig.z, sin_lon = trig.w;
+  float k = u_world / (u_body.x * cos_lat);
   vec3 e = vec3(1.0, 0.0, 0.0);
   vec3 n = vec3(0.0, -1.0, 0.0);
   vec3 u = vec3(0.0, 0.0, 1.0);
   if (u_globe > 0.0) {
-    float lon = merc.x * 6.2831853 - 3.1415927;
-    e = mix(e, local_of(vec3(-sin(lon), cos(lon), 0.0)), u_globe);
-    n = mix(n, local_of(vec3(-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))), u_globe);
-    u = mix(u, local_of(vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))), u_globe);
+    e = mix(e, local_of(vec3(-sin_lon, cos_lon, 0.0)), u_globe);
+    n = mix(n, local_of(vec3(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat)), u_globe);
+    u = mix(u, local_of(vec3(cos_lat * cos_lon, cos_lat * sin_lon, sin_lat)), u_globe);
   }
   return mat3(e * k, n * k, u * k);
 }
 
 void main() {
   vec2 merc = u_origin + a_instance.xy;
-  vec3 ground = project(plane_of(a_instance.xy), merc);
+  vec3 ground = project(plane_of_parts(a_instance.xy, a_instance_lo), merc);
   v_uv = a_uv;
   v_id = (u_by_feature ? uint(a_feature + 0.5) : uint(gl_InstanceID)) + 1u;
   v_feature = a_feature;
@@ -83,7 +87,7 @@ void main() {
   }
   vec3 model = mat3(a_model_x, a_model_y, a_model_z) * a_position + a_model_t;
   v_up = model.z;
-  vec3 p = ground + enu_at(merc) * (model + vec3(0.0, 0.0, a_instance.z));
+  vec3 p = ground + enu_at(a_trig) * (model + vec3(0.0, 0.0, a_instance.z));
   v_local = p;
   gl_Position = u_matrix * vec4(p, 1.0);
 }";
@@ -206,8 +210,9 @@ impl Instance {
 }
 
 /// Floats per instance in the GPU's buffer: its Mercator offset from the layer's origin, its altitude (metres, the relief
-/// under it included), its model matrix (`Instance::matrix`: three columns, then the translation)
-const INSTANCE_FLOATS: usize = 15;
+/// under it included), its model matrix (`Instance::matrix`: three columns, then the translation), the offset's low part
+/// (`overlay::split`), the cosine and sine of its latitude and longitude
+const INSTANCE_FLOATS: usize = 21;
 
 /// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
 /// small from it in f32
@@ -248,16 +253,20 @@ pub fn instance_data(
         }
 
         let offset = mercator(instance.lon, instance.lat) - origin;
+        let ((x, x_lo), (y, y_lo)) = (
+            crate::render::overlay::split(offset.x),
+            crate::render::overlay::split(offset.y),
+        );
         let model = instance.matrix(anchor);
+        let (sin_lat, cos_lat) = instance.lat.to_radians().sin_cos();
+        let (sin_lon, cos_lon) = instance.lon.to_radians().sin_cos();
 
-        out.extend([
-            offset.x as f32,
-            offset.y as f32,
-            (instance.altitude + ground(i).unwrap_or(0.0)) as f32,
-        ]);
+        out.extend([x, y, (instance.altitude + ground(i).unwrap_or(0.0)) as f32]);
         for column in [model.x_axis, model.y_axis, model.z_axis, model.w_axis] {
             out.extend([column.x as f32, column.y as f32, column.z as f32]);
         }
+        out.extend([x_lo, y_lo]);
+        out.extend([cos_lat, sin_lat, cos_lon, sin_lon].map(|t| t as f32));
     }
 
     out
@@ -485,23 +494,28 @@ impl ModelLayer {
         self.model = match uploaded {
             Ok(mesh) => {
                 // SAFETY: setup of the arrays just uploaded: per instance its position and the columns of its model
-                // matrix, three floats each (`INSTANCE_FLOATS`)
+                // matrix, three floats each, then the position's low part and its latitude's and longitude's cosine
+                // and sine (`INSTANCE_FLOATS`)
                 unsafe {
+                    let parts = (0..5)
+                        .map(|part: u32| (2 + part, 3, 12 * part as i32))
+                        .chain([(8, 2, 60), (9, 4, 68)]);
+
                     for p in &mesh.primitives {
                         gl.bind_vertex_array(Some(p.vao));
                         gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.buffer));
 
-                        for part in 0..5 {
-                            gl.enable_vertex_attrib_array(2 + part);
+                        for (location, size, offset) in parts.clone() {
+                            gl.enable_vertex_attrib_array(location);
                             gl.vertex_attrib_pointer_f32(
-                                2 + part,
-                                3,
+                                location,
+                                size,
                                 glow::FLOAT,
                                 false,
                                 (INSTANCE_FLOATS * 4) as i32,
-                                12 * part as i32,
+                                offset,
                             );
-                            gl.vertex_attrib_divisor(2 + part, 1);
+                            gl.vertex_attrib_divisor(location, 1);
                         }
                     }
                     gl.bind_vertex_array(None);
@@ -939,6 +953,10 @@ mod tests {
 
         assert!((origin - (a + b) / 2.0).length() < 1e-12);
         assert!((f64::from(data[0]) - (a.x - origin.x)).abs() < 1e-12);
+        // Its offset's low part (exact with the high one), its latitude's cosine and sine
+        assert!((f64::from(data[0]) + f64::from(data[15]) - (a.x - origin.x)).abs() < 1e-15);
+        assert!((f64::from(data[17]) - 48.845_726f64.to_radians().cos()).abs() < 1e-7);
+        assert!((f64::from(data[18]) - 48.845_726f64.to_radians().sin()).abs() < 1e-7);
         assert!((data[2] - 110.0).abs() < 1e-4);
         // The second all zeros (drawn as nothing)
         assert!(data[floats..2 * floats].iter().all(|&v| v == 0.0));

@@ -233,6 +233,16 @@ impl Engine {
     /// border cast on the ground, or on the far plane where it passes the horizon
     #[must_use]
     pub fn bounds(&self) -> Box<[f64]> {
+        let [west, south, east, north] = self.view_bounds();
+
+        Box::new([west.max(-180.0), south, east.min(180.0), north])
+    }
+}
+
+impl Engine {
+    /// `bounds` with its longitudes on the copy of the world of the camera's center, past ±180° across the antimeridian
+    /// (a view of more than the world: the whole world, -180° to 180°)
+    pub(crate) fn view_bounds(&self) -> [f64; 4] {
         const STEPS: u32 = 8;
         let view = self.camera.view();
         let (w, h) = (self.camera.width, self.camera.height);
@@ -257,11 +267,13 @@ impl Engine {
             }
         }
 
-        Box::new([lo.x.max(-180.0), lo.y.max(-MAX_LAT), hi.x.min(180.0), hi.y.min(MAX_LAT)])
-    }
-}
+        if hi.x - lo.x >= 360.0 {
+            (lo.x, hi.x) = (-180.0, 180.0);
+        }
 
-impl Engine {
+        [lo.x, lo.y.max(-MAX_LAT), hi.x, hi.y.min(MAX_LAT)]
+    }
+
     /// The time of this frame (ms) and whether the camera changed less than `MOVING_MS` ago, for the foveated loading
     pub(super) fn camera_motion(&mut self) -> (f64, bool) {
         let key = key_of(&self.camera);
