@@ -76,6 +76,18 @@ enum Slot {
     Layer(Box<dyn Layer>),
 }
 
+/// Who last placed the camera
+enum Control {
+    /// Set by the application (`setCamera`, `setFirstPerson`): it keeps its center as the relief comes in
+    App,
+    /// Moved by the user (drag, zoom, turn): finer relief keeps the eye in place (`Camera::settle_elevation`)
+    User {
+        /// The camera as the user's last move left it (center, zoom, elevation): each settle onto finer relief starts
+        /// from it, so that where the camera ends depends on the relief only, not on the order its tiles arrived in
+        base: Option<(glam::DVec2, f64, f64)>,
+    },
+}
+
 /// A map on one canvas: its WebGL2 context, camera, ground (raster layers over the relief) and the layers over it.
 /// Draws only when `render` is called (the JavaScript side calls it after `redraw` asks for a frame)
 #[wasm_bindgen]
@@ -129,12 +141,8 @@ pub struct Engine {
     pub(crate) glyphs: Option<crate::render::symbols::atlas::GlyphAtlas>,
     /// Icons of the symbol layers (RGBA, premultiplied)
     pub(crate) icons: Option<crate::render::symbols::atlas::IconAtlas>,
-    /// The user moved the camera (drag, zoom, turn) since it was last set: finer relief then keeps the eye in place
-    /// (`Camera::settle_elevation`); a camera set by the application keeps its center instead
-    handled: bool,
-    /// The camera as the user's last move left it (center, zoom, elevation): each settle onto finer relief starts
-    /// from it, so that where the camera ends depends on the relief only, not on the order its tiles arrived in
-    settle_base: Option<(glam::DVec2, f64, f64)>,
+    /// Who last placed the camera, which says how it follows finer relief (`follow_relief`)
+    control: Control,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
     relief_followed: u64,
     /// Without relief, the surface under the camera's center (a mesh, buildings) the camera settles on: where it was
@@ -251,8 +259,7 @@ impl Engine {
             pivot: None,
             glyphs: None,
             icons: None,
-            handled: false,
-            settle_base: None,
+            control: Control::App,
             relief_followed: 0,
             surface_ground: None,
             label_grid: None,
