@@ -9,7 +9,7 @@ import type { LayerHost, Placement } from '../types.ts';
 import { metresAt } from '../util/geo.ts';
 import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   evaluate,
   type Feature,

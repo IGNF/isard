@@ -19,8 +19,6 @@ const App = () => {
         bearing={30}
         basemap="ign-ortho"
         projection="mercator"
-        // 3D Tiles at once: the engine that draws them from the start, not after the one without them
-        tiles3d
         onRender={() => {
           const s = mesh.current?.stats();
 

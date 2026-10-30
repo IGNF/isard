@@ -4,7 +4,7 @@
  */
 
 import type { AnimationOptions, FlyToOptions } from '../types.ts';
-import type { Camera, Engine } from '../wasm/isard.js';
+import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import { fromMercator, toMercator } from './geo.ts';
 import { clamp } from './math.ts';
 

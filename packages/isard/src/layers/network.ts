@@ -3,7 +3,7 @@
 import type { LayerHost, NetworkOptions, NetworkStyle } from '../types.ts';
 import { parseColor, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
-import type { Engine, NetworkStats } from '../wasm/isard.js';
+import type { Engine, NetworkStats } from '../wasm/isard_webgpu.js';
 import { stops } from './features.ts';
 import { Layer } from './layers.ts';
 

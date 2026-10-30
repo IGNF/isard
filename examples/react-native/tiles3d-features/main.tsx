@@ -17,7 +17,6 @@ const OPTIONS = {
   bearing: 30,
   basemap: 'osm-positron',
   projection: 'mercator',
-  tiles3d: true,
 };
 
 const isPicked = (value: unknown): value is { feature: { properties: Record<string, unknown> } } =>

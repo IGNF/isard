@@ -1,7 +1,7 @@
 /** Raster tiles (basemaps, overlays) as a layer */
 
 import type { LayerHost, RasterOptions, RasterStyle } from '../types.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 /** Raster tiles (basemaps, overlays) */

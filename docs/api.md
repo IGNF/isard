@@ -37,9 +37,8 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `keyboard` | true | arrows, `+`, `-`, `0` once the map has the focus ([keys](./guide/events#keyboard)) |
 | `ariaLabel` | `'Map'` | accessible name of the map |
 | `attributionControl` | true | the credits of the data shown; `false`, or `{ compact, customAttribution }` |
-| `assetsUrl` | next to the module | the folder isard's seven files are served from (`isard/vite` sets it: [with a bundler](./guide/getting-started#with-a-bundler)) |
-| `coreWasmUrl`, `wasmUrl`, `pointsWasmUrl`, `tessWasmUrl`, `gridWasmUrl`, `workerUrl`, `basemapWorkerUrl` | next to the module | each file on its own, over `assetsUrl`; `wasmUrl` alone: the full engine from the start; `pointsWasmUrl`, `tessWasmUrl`, `gridWasmUrl`: the point cloud, tessellation and grid modules of the workers |
-| `tiles3d` | false | `true`: the engine with 3D Tiles from the start (else loaded with the first 3D Tiles layer, model or point cloud, a short stall); `'preload'`: downloaded and compiled once the map is idle ([3D Tiles](./layers/tiles3d#the-engine-with-3d-tiles)) |
+| `assetsUrl` | next to the module | the folder isard's files are served from (`isard/vite` sets it: [with a bundler](./guide/getting-started#with-a-bundler)) |
+| `webgpuWasmUrl`, `webgl2WasmUrl`, `pointsWasmUrl`, `tiles3dWasmUrl`, `tessWasmUrl`, `gridWasmUrl`, `workerUrl`, `basemapWorkerUrl` | next to the module | each file on its own, over `assetsUrl`: the engine through WebGPU or its WebGL2 fallback; the point cloud, 3D Tiles, tessellation and grid modules of the workers |
 | `workers` | cores - 1 (1 to 4) | 3D Tiles decoding workers, `false` for the main thread (the PNG relief and the reprojected rasters too) |
 | `basemapTileSize` | 512 | texture size of the vector basemap's tiles; 256: a quarter of the work and memory, lines a little softer |
 | `decoders`, `glyphs` | official builds, OpenFreeMap's fonts | to self-host them |
@@ -101,7 +100,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addFlow({ field \| fields, time, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setFields`, `setTime`, `setStyle`; particles carried by a wind or a current, animated, a model's hours mixed at a time ([flows](./layers/flows), and below) |
 | `addPhoto({ url \| data, lonLat, heading, projection, fov, span, height, distance })` | `Promise<ModelLayer>` | a photo standing where it was taken, facing its way: flat on a frame across its field of view, a 360° one (`'equirectangular'`) on a band round its camera; `panoramaxPicture(id)`, `panoramaxPhoto` give Panoramax's ([Panoramax](./guide/streetview#panoramax)) |
 | `addModels({ url \| data, instances, altitudeReference })` | `ModelLayer` | `setInstances`, `setGlow`, `setHighlight` (a feature tinted: an IFC element); instances `{ lonLat, altitude, heading, pitch, roll, scale }`, picked by index ([models](./layers/models)) |
-| `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGL drawing in every frame, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
+| `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGPU drawing in every frame, into the layer's targets on the map's `GPUDevice`, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
 
 Every handle: `setVisible(b)` (feature layers), `moveBefore(layer)`, `remove()`, `ready` (resolves once drawn).
 Every `add…` takes `before`; `add({ type, ...options })` takes any of them from a configuration ([from a

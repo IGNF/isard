@@ -22,3 +22,4 @@ __pycache__/
 # Scratch scripts and screenshots, never committed
 .tmp/
 tests/visual/python/
+/port-*.png

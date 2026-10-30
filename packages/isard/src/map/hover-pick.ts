@@ -1,14 +1,41 @@
 /**
- * The picking of what is under the pointer for 'hoverfeature', without stalling the GPU: the engine is asked once the
- * frame is drawn, its answer read on a later frame, when the GPU is done.
+ * The picking of what is under a point, without stalling the GPU: the engine draws its picking pass at once, its
+ * answer is read on a later frame, when the GPU is done. For 'hoverfeature' (the latest request only) and for
+ * `map.pick` (`pickOnce`).
  */
 
 import type { Layer } from '../layers/layers.ts';
 import type { Point } from '../types.ts';
-import type { Engine, PickResult } from '../wasm/isard.js';
+import type { Engine, PickResult } from '../wasm/isard_webgpu.js';
 
-/** Frames the hover picking waits for its answer at most (usually one) */
+/** Frames a picking waits for its answer at most (usually one or two) */
 const MAX_POLLS = 30;
+
+/** What the engine finds under a point (CSS pixels), within `radius` CSS pixels, in the layers of `only` if given;
+ * undefined if it cannot pick, or no answer came in time */
+export const pickOnce = (
+  engine: () => Engine,
+  point: Point,
+  radius: number,
+  only: Uint32Array | undefined,
+): Promise<PickResult | undefined> => {
+  const id = engine().requestPick(point[0], point[1], radius, only);
+
+  if (!id) return Promise.resolve(undefined);
+
+  return new Promise((resolve) => {
+    let polls = 0;
+    const next = () => {
+      const result: PickResult | undefined = engine().pollPick(id);
+
+      polls += 1;
+      if (result || polls >= MAX_POLLS) resolve(result);
+      else requestAnimationFrame(next);
+    };
+
+    requestAnimationFrame(next);
+  });
+};
 
 /** What 'hoverfeature' looks for: within `radius` CSS pixels, in `layers` only if given */
 export interface HoverPicking {
@@ -26,6 +53,8 @@ export class HoverPick {
   private poll = 0;
   /** Polls under way: given up after `MAX_POLLS` (an answer that never comes) */
   private polls = 0;
+  /** The request whose answer is awaited */
+  private id = 0;
 
   /** `engine`: the map's engine of the moment; `answer`: called with what the engine found */
   constructor(engine: () => Engine, lost: () => boolean, answer: (result: PickResult) => void) {
@@ -38,13 +67,14 @@ export class HoverPick {
   request(point: Point, { radius = 0, layers }: HoverPicking): void {
     const only = layers && Uint32Array.from(layers.map((l) => l.id));
 
+    this.id = this.engine().requestPick(point[0], point[1], radius, only);
     // The engine cannot pick (no request in flight): the poll under way would wait for nothing
-    if (!this.engine().requestPick(point[0], point[1], radius, only)) {
+    if (!this.id) {
       this.cancel();
 
       return;
     }
-    // A new request replaces the one in flight (in the engine too): one poll loop at most
+    // A new request replaces the one awaited: one poll loop at most
     this.polls = 0;
     if (!this.poll) this.poll = requestAnimationFrame(this.next);
   }
@@ -59,7 +89,7 @@ export class HoverPick {
     this.poll = 0;
     if (this.lost()) return;
 
-    const result: PickResult | undefined = this.engine().pollPick();
+    const result: PickResult | undefined = this.engine().pollPick(this.id);
 
     if (!result) {
       // The GPU is not done yet (usually a frame): asked again next frame, without drawing; given up at last

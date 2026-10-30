@@ -171,8 +171,8 @@ const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
 };
 
 // A photo's dot clicked: that photo
-map.on('click', ({ point }) => {
-  const feature = map.pickFeature(point, { layers: [photos], radius: 4 })?.feature;
+map.on('click', async ({ point }) => {
+  const feature = (await map.pickFeature(point, { layers: [photos], radius: 4 }))?.feature;
   const id =
     feature && 'layer' in feature && feature.layer === 'geovisio_pictures' ? feature.properties?.id : undefined;
 

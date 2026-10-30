@@ -1,0 +1,495 @@
+//! The meshes of a 3D Tiles layer on the GPU: uploads of the tiles decoded here or by a worker (their typed arrays
+//! copied once into the wasm heap, then into buffers made mapped), their images (copied from the bitmaps, mipmapped
+//! on the GPU), the textures a worker transcoded (KTX2: compressed where the GPU takes the format). What fails is
+//! dropped with the mesh, which frees it. The bitmaps are closed once the uploads are submitted (a copy from one runs
+//! then)
+
+use super::fetch::{get_array, js_get};
+use super::state::Resident;
+use crate::render::mips::Mips;
+use glam::DVec3;
+use tiles3d::decode::Mesh;
+use wasm_bindgen::{JsCast, JsValue};
+use wgpu::util::DeviceExt;
+
+/// A glTF primitive on the GPU, drawn as indexed triangles: its vertices (x, y, z, u, v), indices, the feature of each
+/// vertex when the tile has features
+pub struct GpuPrimitive {
+    pub vertices: wgpu::Buffer,
+    pub indices: wgpu::Buffer,
+    pub features: Option<wgpu::Buffer>,
+    /// Index count
+    pub count: u32,
+    /// One of the mesh's `textures`
+    pub texture: Option<usize>,
+    /// Base color factor of its material (the models multiply their color by it; the 3D Tiles leave it)
+    pub color: [f32; 4],
+}
+
+/// A tile's points (`.pnts`, glTF points): their vertices (`pointcloud::points::STRIDE` bytes each), a quad each
+pub struct GpuPoints {
+    pub buffer: wgpu::Buffer,
+    pub count: u32,
+}
+
+/// A tile's content on the GPU: its primitives and points, relative to its anchor
+pub struct GpuMesh {
+    /// The origin of the mesh's vertices (ECEF metres): kept in f64, the matrices made relative to the camera
+    pub anchor: DVec3,
+    pub primitives: Vec<GpuPrimitive>,
+    pub points: Vec<GpuPoints>,
+    /// The properties of its features, a JavaScript array of one object per feature (`GpuPrimitive::features` index
+    /// it)
+    pub properties: Option<JsValue>,
+    /// Features of the tile: those of its properties, at least one past the highest feature of its vertices
+    pub feature_count: u32,
+    /// Its features' colors (`Tiles3dLayer::feature_colors`): a table of `feature_count` RGBA8 texels, made with the
+    /// first ones
+    pub colors: Option<wgpu::Texture>,
+    /// The version of the layer's colors the table holds (`Tiles3dLayer::colors_version`), 0 for none
+    pub colors_version: u32,
+    /// Its group (2: its features' colors, its drape's table), and what it binds (`super::draw::TileKey`)
+    pub group: Option<(super::draw::TileKey, wgpu::BindGroup)>,
+    /// Its textures and their groups (3), each once however many primitives share it
+    pub textures: Vec<(wgpu::Texture, wgpu::BindGroup)>,
+    bytes: usize,
+    used: u64,
+}
+
+impl Resident for GpuMesh {
+    fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    fn used(&self) -> u64 {
+        self.used
+    }
+
+    fn touch(&mut self, frame: u64) {
+        self.used = frame;
+    }
+}
+
+/// What the uploads need: the device and queue, the pipelines' mipmaps and the texture group's layout, the frame's
+/// encoder (the mipmaps' passes, submitted after the uploads), a buffer the typed arrays are copied through, the
+/// bitmaps copied (closed after the submission)
+pub struct Upload<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub mips: &'a Mips,
+    pub image_layout: &'a wgpu::BindGroupLayout,
+    pub encoder: &'a mut wgpu::CommandEncoder,
+    pub scratch: &'a mut Vec<u8>,
+    pub copied: &'a mut Vec<web_sys::ImageBitmap>,
+}
+
+impl GpuMesh {
+    fn new(anchor: DVec3, frame: u64) -> Self {
+        Self {
+            anchor,
+            primitives: Vec::new(),
+            points: Vec::new(),
+            properties: None,
+            feature_count: 0,
+            colors: None,
+            colors_version: 0,
+            group: None,
+            textures: Vec::new(),
+            bytes: 0,
+            used: frame,
+        }
+    }
+}
+
+/// A buffer of `usage` holding `bytes`
+fn buffer(device: &wgpu::Device, label: &str, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents: bytes,
+        usage,
+    })
+}
+
+/// One past the highest feature of a primitive's vertices
+fn feature_bound(features: impl IntoIterator<Item = f32>) -> u32 {
+    features
+        .into_iter()
+        .filter(|f| f.is_finite() && *f >= 0.0)
+        .fold(0.0f32, f32::max)
+        .min(16_000_000.0) as u32
+        + 1
+}
+
+/// Uploads a mesh decoded on this thread, with its images decoded (one per `Mesh::images`, a texture each, shared by
+/// the primitives using it)
+pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBitmap>>, frame: u64) -> GpuMesh {
+    let mut gpu = GpuMesh::new(mesh.anchor, frame);
+    let textures: Vec<Option<usize>> = images
+        .into_iter()
+        .map(|image| {
+            let made = bitmap_texture(up, image?);
+
+            Some(gpu.add_texture(up, made))
+        })
+        .collect();
+
+    for p in &mesh.primitives {
+        let vertices = tiles3d::vertices::interleaved(p);
+        let features = p.features.as_ref();
+
+        if let Some(features) = features {
+            gpu.feature_count = gpu.feature_count.max(feature_bound(features.iter().copied()));
+            gpu.bytes += features.len() * 4;
+        }
+        gpu.bytes += vertices.len() * 4 + p.indices.len() * 4;
+        gpu.primitives.push(GpuPrimitive {
+            vertices: buffer(
+                up.device,
+                "3d tiles",
+                wgpu::BufferUsages::VERTEX,
+                bytemuck::cast_slice(&vertices),
+            ),
+            indices: buffer(
+                up.device,
+                "3d tiles",
+                wgpu::BufferUsages::INDEX,
+                bytemuck::cast_slice(&p.indices),
+            ),
+            features: features.map(|f| {
+                buffer(
+                    up.device,
+                    "3d tiles",
+                    wgpu::BufferUsages::VERTEX,
+                    bytemuck::cast_slice(f),
+                )
+            }),
+            count: p.indices.len() as u32,
+            texture: p.image.and_then(|i| textures.get(i).copied().flatten()),
+            color: p.color,
+        });
+    }
+    if let Some(properties) = &mesh.properties {
+        gpu.properties = Some(tiles3d::js::feature_properties(properties));
+        gpu.feature_count = gpu.feature_count.max(properties.features.len() as u32);
+    }
+    for p in &mesh.points {
+        let vertices = tiles3d::vertices::points(p);
+
+        gpu.add_points(up, &vertices);
+    }
+
+    gpu
+}
+
+/// Uploads a tile decoded by a worker, from its typed arrays. On a failure the caller closes the tile's images
+pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<GpuMesh, JsValue> {
+    let anchor: js_sys::Float64Array = js_get(tile, "anchor").dyn_into()?;
+
+    if anchor.length() < 3 {
+        return Err("decoded tile: an anchor of 3 numbers expected".into());
+    }
+
+    let mut gpu = GpuMesh::new(
+        DVec3::new(anchor.get_index(0), anchor.get_index(1), anchor.get_index(2)),
+        frame,
+    );
+    let properties = js_get(tile, "properties");
+
+    if let Ok(list) = properties.clone().dyn_into::<js_sys::Array>() {
+        gpu.feature_count = list.length();
+        gpu.properties = Some(properties);
+    }
+
+    // The bitmaps and transcoded textures met so far and their textures: the same object, the same texture
+    let mut shared: Vec<(JsValue, Option<usize>)> = Vec::new();
+
+    for p in get_array(tile, "primitives").iter() {
+        let mut primitive = gpu.decoded_buffers(up, &p)?;
+        let (bitmap, compressed) = (js_get(&p, "bitmap"), js_get(&p, "texture"));
+        let source = if bitmap.is_object() { bitmap } else { compressed };
+
+        if source.is_object() {
+            primitive.texture = if let Some((_, texture)) = shared.iter().find(|(s, _)| js_sys::Object::is(s, &source))
+            {
+                *texture
+            } else {
+                let made = match source.clone().dyn_into::<web_sys::ImageBitmap>() {
+                    Ok(bitmap) => Some(bitmap_texture(up, bitmap)),
+                    Err(_) => compressed_texture(up, &source)?,
+                };
+                let texture = made.map(|made| gpu.add_texture(up, made));
+
+                shared.push((source, texture));
+
+                texture
+            };
+        }
+        gpu.primitives.push(primitive);
+    }
+    for vertices in get_array(tile, "points").iter() {
+        let vertices = vertices
+            .dyn_into::<js_sys::Uint8Array>()
+            .map_err(|_| JsValue::from_str("decoded tile: points of no Uint8Array"))?;
+
+        let mut scratch = std::mem::take(up.scratch);
+
+        copy_into(&mut scratch, &vertices);
+        gpu.add_points(up, &scratch);
+        *up.scratch = scratch;
+    }
+
+    Ok(gpu)
+}
+
+/// Copies a typed array's bytes into `scratch`
+fn copy_into(scratch: &mut Vec<u8>, array: &js_sys::Uint8Array) {
+    scratch.resize(array.length() as usize, 0);
+    array.copy_to(scratch);
+}
+
+/// The bytes of a typed array (its buffer, offset and length) as a byte view
+fn bytes_of((buffer, offset, length): (js_sys::ArrayBuffer, u32, u32)) -> js_sys::Uint8Array {
+    js_sys::Uint8Array::new_with_byte_offset_and_length(&buffer, offset, length)
+}
+
+impl GpuMesh {
+    /// A texture of the mesh and its group, counted in its memory: its index
+    fn add_texture(&mut self, up: &Upload, (texture, bytes): (wgpu::Texture, usize)) -> usize {
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let group = up.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("3d tiles image"),
+            layout: up.image_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        });
+
+        self.bytes += bytes;
+        self.textures.push((texture, group));
+
+        self.textures.len() - 1
+    }
+
+    /// Points of the mesh, their vertices (`STRIDE` bytes each)
+    fn add_points(&mut self, up: &Upload, vertices: &[u8]) {
+        let count = (vertices.len() / pointcloud::points::STRIDE) as u32;
+
+        if count == 0 {
+            return;
+        }
+        self.bytes += vertices.len();
+        self.points.push(GpuPoints {
+            buffer: buffer(up.device, "3d tiles points", wgpu::BufferUsages::VERTEX, vertices),
+            count,
+        });
+    }
+
+    /// The buffers of a primitive a worker decoded (vertices, indices, the feature of each vertex if any), counted in
+    /// the mesh's memory and features; no texture yet
+    fn decoded_buffers(&mut self, up: &mut Upload, p: &JsValue) -> Result<GpuPrimitive, JsValue> {
+        let floats = |a: js_sys::Float32Array| (a.buffer(), a.byte_offset(), a.byte_length());
+        let vertices = bytes_of(floats(js_get(p, "vertices").dyn_into()?));
+        let indices: js_sys::Uint32Array = js_get(p, "indices").dyn_into()?;
+        let indices = bytes_of((indices.buffer(), indices.byte_offset(), indices.byte_length()));
+        let features = js_get(p, "features").dyn_into::<js_sys::Float32Array>().ok();
+        let mut made = |usage, array: &js_sys::Uint8Array| {
+            copy_into(up.scratch, array);
+
+            buffer(up.device, "3d tiles", usage, up.scratch)
+        };
+        let vertex_buffer = made(wgpu::BufferUsages::VERTEX, &vertices);
+        let index_buffer = made(wgpu::BufferUsages::INDEX, &indices);
+        let feature_buffer = match &features {
+            Some(features) => {
+                self.feature_count = self.feature_count.max(feature_bound(features.to_vec()));
+                self.bytes += features.byte_length() as usize;
+
+                Some(made(wgpu::BufferUsages::VERTEX, &bytes_of(floats(features.clone()))))
+            }
+            None => None,
+        };
+
+        self.bytes += (vertices.byte_length() + indices.byte_length()) as usize;
+
+        Ok(GpuPrimitive {
+            vertices: vertex_buffer,
+            indices: index_buffer,
+            features: feature_buffer,
+            count: indices.byte_length() / 4,
+            texture: None,
+            color: color_of(p),
+        })
+    }
+}
+
+/// The base color of a primitive a worker decoded: white when it has none
+fn color_of(p: &JsValue) -> [f32; 4] {
+    let mut color = [1.0; 4];
+
+    if let Ok(given) = js_get(p, "color").dyn_into::<js_sys::Float32Array>()
+        && given.length() == 4
+    {
+        given.copy_to(&mut color);
+    }
+
+    color
+}
+
+/// A mipmapped texture of a decoded image (no shimmering when the mesh is seen from afar), and its GPU size; the
+/// bitmap closed after the submission
+fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Texture, usize) {
+    let size = wgpu::Extent3d {
+        width: bitmap.width().max(1),
+        height: bitmap.height().max(1),
+        depth_or_array_layers: 1,
+    };
+    let texture = up.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("3d tiles image"),
+        size,
+        mip_level_count: size.max_mips(wgpu::TextureDimension::D2),
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: Mips::FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+
+    up.queue.copy_external_image_to_texture(
+        &wgpu::CopyExternalImageSourceInfo {
+            source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+            origin: wgpu::Origin2d::ZERO,
+            flip_y: false,
+        },
+        wgpu::CopyExternalImageDestInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+            color_space: wgpu::PredefinedColorSpace::Srgb,
+            premultiplied_alpha: false,
+        },
+        size,
+    );
+    up.mips.generate(up.device, up.encoder, &texture);
+    up.copied.push(bitmap);
+
+    let bytes = (size.width * size.height) as usize * 4 * 4 / 3;
+
+    (texture, bytes)
+}
+
+/// The format of a WebGL internal format the workers transcode to (`decoders.ts`: RGBA8, BC1, BC3, BC7, ETC1 as
+/// ETC2, ETC2, ASTC 4×4)
+fn format_of(gl: u32) -> Option<wgpu::TextureFormat> {
+    use wgpu::TextureFormat as F;
+
+    Some(match gl {
+        0x8058 => F::Rgba8Unorm,
+        0x83f0 | 0x83f1 => F::Bc1RgbaUnorm,
+        0x83f2 => F::Bc2RgbaUnorm,
+        0x83f3 => F::Bc3RgbaUnorm,
+        0x8e8c => F::Bc7RgbaUnorm,
+        0x9274 | 0x8d64 => F::Etc2Rgb8Unorm,
+        0x9278 => F::Etc2Rgba8Unorm,
+        0x93b0 => F::Astc {
+            block: wgpu::AstcBlock::B4x4,
+            channel: wgpu::AstcChannel::Unorm,
+        },
+        _ => return None,
+    })
+}
+
+/// Bytes of a mip level of `width` × `height` in `format`, None for a side that is not positive
+fn level_bytes(format: wgpu::TextureFormat, width: u32, height: u32) -> Option<usize> {
+    let (bw, bh) = format.block_dimensions();
+    let block = format.block_copy_size(None)?;
+
+    (width > 0 && height > 0).then(|| (width.div_ceil(bw) * height.div_ceil(bh) * block) as usize)
+}
+
+/// Whether mip levels (width, height, bytes) make a texture in `format`: its first level a whole number of blocks
+/// (WebGPU's rule), each level half the one before (at least 1), with exactly the bytes its size needs. A wrong one
+/// would be a GPU error
+fn levels_fit(format: wgpu::TextureFormat, levels: &[(u32, u32, usize)]) -> bool {
+    let Some(&(w0, h0, _)) = levels.first() else {
+        return false;
+    };
+    let (bw, bh) = format.block_dimensions();
+
+    levels.len() <= 32
+        && w0 % bw == 0
+        && h0 % bh == 0
+        && levels.iter().enumerate().all(|(k, &(w, h, length))| {
+            w == (w0 >> k).max(1) && h == (h0 >> k).max(1) && level_bytes(format, w, h) == Some(length)
+        })
+}
+
+/// A texture a worker transcoded (KTX2): its mip levels uploaded as they are, compressed or RGBA8, and its size; None
+/// (drawn untextured) if the GPU does not take its format or they do not make a texture (`levels_fit`)
+fn compressed_texture(up: &Upload, texture: &JsValue) -> Result<Option<(wgpu::Texture, usize)>, JsValue> {
+    let gl = js_get(texture, "format")
+        .as_f64()
+        .ok_or("compressed texture without format")? as u32;
+    let Some(format) = format_of(gl).filter(|f| up.device.features().contains(f.required_features())) else {
+        return Ok(None);
+    };
+    let mut levels = Vec::new();
+    let mut sizes = Vec::new();
+
+    for info in get_array(texture, "levels").iter() {
+        let width = js_get(&info, "width").as_f64().unwrap_or(0.0) as u32;
+        let height = js_get(&info, "height").as_f64().unwrap_or(0.0) as u32;
+        let data: js_sys::Uint8Array = js_get(&info, "data").dyn_into()?;
+
+        sizes.push((width, height, data.byte_length() as usize));
+        levels.push(data.to_vec());
+    }
+    if !levels_fit(format, &sizes) {
+        return Ok(None);
+    }
+
+    let size = wgpu::Extent3d {
+        width: sizes[0].0,
+        height: sizes[0].1,
+        depth_or_array_layers: 1,
+    };
+    let made = up.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("3d tiles compressed"),
+        size,
+        mip_level_count: levels.len() as u32,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let (bw, bh) = format.block_dimensions();
+    let block = format.block_copy_size(None).unwrap_or(4);
+
+    for (level, data) in levels.iter().enumerate() {
+        let extent = size
+            .mip_level_size(level as u32, wgpu::TextureDimension::D2)
+            .physical_size(format);
+
+        up.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &made,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(extent.width / bw * block),
+                rows_per_image: Some(extent.height / bh),
+            },
+            extent,
+        );
+    }
+
+    Ok(Some((made, sizes.iter().map(|&(_, _, length)| length).sum())))
+}

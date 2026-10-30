@@ -2,7 +2,7 @@
 
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor } from '../util/color.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 /** Where and how a model stands */
@@ -71,11 +71,6 @@ export class ModelLayer extends Layer {
     }
     this.instances = instanceNumbers(options.instances);
     this.ground = options.altitudeReference !== 'sea';
-  }
-
-  /** @internal The engine with 3D Tiles decodes and draws the models */
-  override get needsFullEngine(): boolean {
-    return true;
   }
 
   /** Replaces the instances (and what their altitudes are above, kept if not given) */

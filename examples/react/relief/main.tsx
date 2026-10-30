@@ -13,22 +13,19 @@ import { element } from '../../shared/page.ts';
 const MONT_BLANC: LonLat = [6.8652, 45.8326];
 
 const CODE = `
-    uniform vec2 u_cursor;
-    uniform float u_metres;
-    vec4 ground(vec2 offset) {
+    fn ground(offset: vec2f) -> vec4f {
       // Mercator metres from the cursor, then ground metres (Web Mercator stretches by 1 / cos(latitude))
-      float d = length((offset - u_cursor) * ISARD_CIRCUMFERENCE) * u_metres;
-      if (d > 3000.0) return vec4(0.0);
+      let d = length((offset - u.cursor) * ISARD_CIRCUMFERENCE) * u.metres;
       // Distance to the nearest ring, metres; lines two pixels wide whatever the zoom (fwidth: metres per pixel)
-      float ring = abs(fract(d / 500.0 + 0.5) - 0.5) * 500.0;
-      float line = 1.0 - smoothstep(fwidth(d), 2.0 * fwidth(d), ring);
-      float fade = 1.0 - d / 3000.0;
-      vec3 c = vec3(0.95, 0.35, 0.15);
-      float a = max(line * 0.95, 0.18) * fade;
-      return vec4(c * a, a);
+      let w = fwidth(d);
+      let ring = abs(fract(d / 500.0 + 0.5) - 0.5) * 500.0;
+      let line = 1.0 - smoothstep(w, 2.0 * w, ring);
+      let fade = max(1.0 - d / 3000.0, 0.0);
+      let a = max(line * 0.95, 0.18) * fade;
+      return vec4f(vec3f(0.95, 0.35, 0.15) * a, a);
     }`;
 // The uniforms at creation; the cursor's is then set on the handle, at each move
-const UNIFORMS = { u_cursor: [0, 0], u_metres: Math.cos((MONT_BLANC[1] * Math.PI) / 180) };
+const UNIFORMS = { cursor: [0, 0], metres: Math.cos((MONT_BLANC[1] * Math.PI) / 180) };
 const TERRAIN = { model: 'ign', exaggeration: 1.5 } as const;
 const ATMOSPHERE = {};
 
@@ -47,7 +44,7 @@ const Rings = () => {
 
     const [x, y] = merc(lonLat);
 
-    rings.current?.setUniform('u_cursor', [(x ?? 0) - (ax ?? 0), (y ?? 0) - (ay ?? 0)]);
+    rings.current?.setUniform('cursor', [(x ?? 0) - (ax ?? 0), (y ?? 0) - (ay ?? 0)]);
   });
 
   return <Layer ref={rings} type="ground" anchor={MONT_BLANC} code={CODE} uniforms={UNIFORMS} />;
@@ -73,7 +70,7 @@ const App = () => (
     <div className="panel">
       <h1>Relief and a ground shader</h1>
       <p>
-        The IGN relief (RGE ALTI, ×1.5) under the Mont Blanc, a sky, and the application's GLSL drawn over the ground:
+        The IGN relief (RGE ALTI, ×1.5) under the Mont Blanc, a sky, and the application's WGSL drawn over the ground:
         rings every 500 m around the cursor.
       </p>
     </div>

@@ -53,9 +53,8 @@ above the ground drawn; a finer relief (its `maxZoom`) makes it closer.
 Textured surfaces are drawn unlit, as the 3D Tiles are, their texture times their material's base color factor;
 surfaces without texture take that base color, lit from above so that their shape reads.
 
-Like the 3D Tiles, models are drawn by the engine with 3D Tiles: the first model on a map loads it (`tiles3d: true`
-to start with it, `'preload'` to load it ahead, see [3D Tiles](./tiles3d#the-engine-with-3d-tiles)); the layer shows
-once it is there. A file that cannot be loaded is reported in the console and the layer stays empty.
+Like the 3D Tiles, models are decoded in the decoding workers (see [3D Tiles](./tiles3d#the-engine-with-3d-tiles)): the
+layer shows once its file is there. A file that cannot be loaded is reported in the console and the layer stays empty.
 
 <LiveExample slug="models" height="480px" />
 

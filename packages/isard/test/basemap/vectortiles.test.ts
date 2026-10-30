@@ -169,14 +169,12 @@ describe('vectors', () => {
             calls.push([name, args]);
             if (name === 'vectorTilesInView') return state.view;
             if (name === 'addVectorTiles') return 7;
-            // A large tile's blocks: so many parts left to upload
-            if (name === 'uploadVectorTile') return state.parts-- > 0;
 
             return undefined;
           },
       },
     );
-    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>(), parts: 0 };
+    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>() };
     const map = {
       engine,
       requestRender: () => {},
@@ -565,22 +563,6 @@ describe('vectors', () => {
       [2, 1, 1],
       [2, 2, 1],
     ]);
-    tiles.remove();
-  });
-
-  test("a large tile's blocks uploaded a part at a time: its tile there once they all are", async () => {
-    const { tiles, vector, flush, calls, state } = harness();
-    let there = false;
-
-    state.parts = 3;
-    vector.setTile('2/1/1', cut(1)).then(() => {
-      there = true;
-    });
-    await flush();
-    // Sent once, then a part at a time until none is left
-    expect(calls.filter(([n]) => n === 'setVectorTile').length).toBe(1);
-    expect(calls.filter(([n]) => n === 'uploadVectorTile').length).toBe(4);
-    expect(there).toBe(true);
     tiles.remove();
   });
 

@@ -1,14 +1,16 @@
 /**
- * three.js in the map, in React: a `<CustomLayer>` renders a three.js scene into the map's WebGL context at its place
- * among the layers, in the '3d' mode: the IGN's BD TOPO buildings (Géoplateforme WFS), raised to their height, hide
- * the objects passing behind them and are hidden by them. The scene is laid out in metres around an anchor (x east,
- * y north, z up); `frame.matrixAt(anchor)` is the camera's matrix for it, exact at any zoom.
+ * three.js in the map, in React: a `<CustomLayer>` renders a three.js scene with three's WebGPU renderer, on the map's
+ * GPUDevice, at its place among the layers, in the '3d' mode: the IGN's BD TOPO buildings (Géoplateforme WFS), raised
+ * to their height, hide the objects passing behind them. three renders into a target of its own, its depth first
+ * filled with the scene's (`frame.depth`), and its color is copied into the layer's (`frame.color`). The scene is laid
+ * out in metres around an anchor (x east, y north, z up); `frame.matrixAt(anchor)` is the camera's matrix for it, exact
+ * at any zoom. Drawn on a browser with WebGPU only.
  */
 import { type CustomLayerInterface, type FeatureCollection, geoplateformeWfs, type LonLat } from 'isard';
 import { CustomLayer, IsardMap, Layer, useMap } from 'isard/react';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { element } from '../../shared/page.ts';
 
 const ANCHOR: LonLat = [2.4225, 48.8452];
@@ -72,34 +74,83 @@ const makeScene = () => {
   return { scene, animate };
 };
 
-/** The three.js scene as a custom layer: three.js draws on the map's canvas and context, the map clears the frame */
+/** The three.js scene as a custom layer: three renders into its own target on the map's device, the scene's depth
+ * copied into it first, its color into the layer's after */
 const threeLayer = (): CustomLayerInterface => {
   const { scene, animate } = makeScene();
   const camera = new THREE.Camera();
-  const state: { renderer?: THREE.WebGLRenderer } = {};
+
+  // Its projection the map's (`frame.matrixAt`), already in WebGPU's clip depth: three leaves it as it is
+  camera.coordinateSystem = THREE.WebGPUCoordinateSystem;
+  const state: { renderer?: THREE.WebGPURenderer; target?: THREE.RenderTarget } = {};
+  /** The GPUTexture three made for one of its textures (its backend's) */
+  const gpuTexture = (texture: THREE.Texture): GPUTexture =>
+    (state.renderer as unknown as { backend: { get(t: THREE.Texture): { texture: GPUTexture } } }).backend.get(texture)
+      .texture;
+  /** three's target at the canvas's size: a color, and a depth of the layer's format (`depth32float`) */
+  const targetOf = (width: number, height: number): THREE.RenderTarget => {
+    if (state.target?.width === width && state.target.height === height) return state.target;
+    state.target?.dispose();
+    state.target = new THREE.RenderTarget(width, height, {
+      type: THREE.UnsignedByteType,
+      depthTexture: new THREE.DepthTexture(width, height, THREE.FloatType),
+    });
+    // Its colors encoded as the canvas's (sRGB) when written: copied as they are into the layer's
+    state.target.texture.colorSpace = THREE.SRGBColorSpace;
+    state.renderer?.initRenderTarget(state.target);
+
+    return state.target;
+  };
 
   return {
     id: 'three',
     renderingMode: '3d',
-    onAdd: (gl, map) => {
-      state.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
-      state.renderer.autoClear = false;
+    onAdd: (device, map) => {
+      // On the map's device; drawn once initialized (asynchronous)
+      const made = new THREE.WebGPURenderer({ device, antialias: false });
+
+      made.autoClear = false;
+      made.setClearColor(0x000000, 0);
+      void made.init().then(() => {
+        state.renderer = made;
+        map.requestRender();
+      });
     },
-    render: (gl, frame) => {
+    render: (device, frame) => {
       const { renderer } = state;
 
-      if (!renderer) return;
+      if (!renderer || !frame.depth) return;
       animate(still ? 2 : performance.now() / 1000);
-      // The camera's matrix for the scene's frame; three.js forgets the WebGL state the map changed
+      // The camera's matrix for the scene's frame (WebGPU's clip depth, as three's WebGPU renderer takes it)
       camera.projectionMatrix.fromArray(frame.matrixAt(ANCHOR));
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      renderer.resetState();
-      renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+
+      const own = targetOf(frame.width, frame.height);
+      const size = [frame.width, frame.height];
+      // The scene's depth into three's: the buildings hide what passes behind them
+      const before = device.createCommandEncoder();
+
+      before.copyTextureToTexture(
+        { texture: frame.depth },
+        { texture: gpuTexture(own.depthTexture as THREE.Texture) },
+        size,
+      );
+      device.queue.submit([before.finish()]);
+      renderer.setRenderTarget(own);
+      renderer.clearColor();
       renderer.render(scene, camera);
+
+      // What three drew into the layer's color
+      const after = device.createCommandEncoder();
+
+      after.copyTextureToTexture({ texture: gpuTexture(own.texture) }, { texture: frame.color }, size);
+      device.queue.submit([after.finish()]);
     },
     onRemove: () => {
+      state.target?.dispose();
       state.renderer?.dispose();
       delete state.renderer;
+      delete state.target;
     },
   };
 };

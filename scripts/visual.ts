@@ -110,8 +110,10 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * BD TOPO buildings of Montmartre), and the examples of external data heavy to record: the panoramas (iTowns' sample
  * images; Panoramax's tiles of Paris, 0.5 to 0.7 MB each gzipped; web-ifc's 6 MB of script for the IFC models), the swipes (two orthophotos, two photomeshes of Strasbourg), the Globe IGN (orthophotos, vector tiles, a WFS, the geocoding), the 3D Tiles features (Cesium's samples), the 3D panels, and the analyses of the
  * IGN's relief (the rising water's terrain grid, 4 MB of floats; the profile's orthophotos and relief of the Alps; the measure's Bâtiments 3D), the orthophotos on Bâtiments 3D's roofs.
+ * three.js too: a custom layer is drawn through WebGPU only, and the tests run on the engine's WebGL2 fallback.
  */
 const OPT_IN = new Set([
+  'threejs',
   'tiles3d',
   'mars-valles-marineris',
   'viewshed',

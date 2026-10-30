@@ -24,19 +24,16 @@ const OPTIONS = {
 };
 
 const SHADER = `
-  uniform vec2 u_cursor;
-  uniform float u_metres;
-  vec4 ground(vec2 offset) {
+  fn ground(offset: vec2f) -> vec4f {
     // Mercator metres from the cursor, then ground metres (Web Mercator stretches by 1 / cos(latitude))
-    float d = length((offset - u_cursor) * ISARD_CIRCUMFERENCE) * u_metres;
-    if (d > 3000.0) return vec4(0.0);
+    let d = length((offset - u.cursor) * ISARD_CIRCUMFERENCE) * u.metres;
     // Distance to the nearest ring, metres; lines two pixels wide whatever the zoom (fwidth: metres per pixel)
-    float ring = abs(fract(d / 500.0 + 0.5) - 0.5) * 500.0;
-    float line = 1.0 - smoothstep(fwidth(d), 2.0 * fwidth(d), ring);
-    float fade = 1.0 - d / 3000.0;
-    vec3 c = vec3(0.95, 0.35, 0.15);
-    float a = max(line * 0.95, 0.18) * fade;
-    return vec4(c * a, a);
+    let w = fwidth(d);
+    let ring = abs(fract(d / 500.0 + 0.5) - 0.5) * 500.0;
+    let line = 1.0 - smoothstep(w, 2.0 * w, ring);
+    let fade = max(1.0 - d / 3000.0, 0.0);
+    let a = max(line * 0.95, 0.18) * fade;
+    return vec4f(vec3f(0.95, 0.35, 0.15) * a, a);
   }`;
 
 /** Web Mercator, from 0 to 1 */
@@ -66,7 +63,7 @@ const App = () => {
     const rings = api.addGround({
       anchor: MONT_BLANC,
       code: SHADER,
-      uniforms: { u_cursor: [0, 0], u_metres: Math.cos((MONT_BLANC[1] * Math.PI) / 180) },
+      uniforms: { cursor: [0, 0], metres: Math.cos((MONT_BLANC[1] * Math.PI) / 180) },
     });
 
     // The rings around the pointer: its Mercator offset from the anchor
@@ -77,7 +74,7 @@ const App = () => {
 
       const [x, y] = mercator(lonLat);
 
-      rings.setUniform('u_cursor', [x - AX, y - AY]);
+      rings.setUniform('cursor', [x - AX, y - AY]);
     });
   }, []);
 

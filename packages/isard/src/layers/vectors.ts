@@ -7,7 +7,7 @@
 
 import type { LayerHost } from '../types.ts';
 import { FLOATS } from '../util/style-floats.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import type { TileVectors } from '../workers/basemap/protocol.ts';
 import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
@@ -61,9 +61,8 @@ interface Tile {
 
 export class VectorLayer extends Layer {
   private readonly tiles = new Map<string, Tile>();
-  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile`; `sent`: in the
-   * engine already, its blocks still uploading */
-  private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void; sent?: number }>();
+  /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile` */
+  private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void }>();
   private flushing = false;
   private sublayers: VectorSublayer[] = [];
   private nextKey = 0;
@@ -140,32 +139,25 @@ export class VectorLayer extends Layer {
     });
   }
 
-  /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least, or a part of its blocks), the rest on the next
-   * frames; a tile's `setTile` resolves once its blocks are all there */
+  /** Uploads waiting tiles for `UPLOAD_MS` at most (one at least), the rest on the next frames; a tile's `setTile`
+   * resolves once it is there */
   private flush(): void {
     // Removed meanwhile, or between two engines (the new one asks for the tiles again)
     if (this.id < 0) return;
 
     const start = performance.now();
-    const within = () => performance.now() - start <= UPLOAD_MS;
 
     for (const [tile, waiting] of this.queue) {
-      waiting.sent ??= this.upload(tile, waiting.vectors);
-
-      // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more), a part at a time
-      let left = this.map.engine.uploadVectorTile(this.id, waiting.sent);
-
-      while (left && within()) left = this.map.engine.uploadVectorTile(this.id, waiting.sent);
-      if (left) break;
+      this.upload(tile, waiting.vectors);
       this.queue.delete(tile);
       waiting.uploaded();
-      if (!within()) break;
+      if (performance.now() - start > UPLOAD_MS) break;
     }
     if (this.queue.size > 0) this.flushSoon();
     this.map.requestRender();
   }
 
-  /** Sends a tile to the engine (its blocks' first part); its key */
+  /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); its key */
   private upload(tile: string, vectors: TileVectors): number {
     const key = this.tiles.get(tile)?.key ?? this.nextKey++;
     const { properties, sublayer } = vectors;
@@ -181,7 +173,7 @@ export class VectorLayer extends Layer {
     const waiting = this.queue.get(tile);
 
     // Not uploaded yet: uploaded with them
-    if (waiting && waiting.sent === undefined) {
+    if (waiting) {
       if (styles.length === waiting.vectors.properties.length * FLOATS) waiting.vectors.styles = styles;
 
       return;

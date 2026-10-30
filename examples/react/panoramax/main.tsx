@@ -125,9 +125,9 @@ const Clicks = ({
 }) => {
   const map = useMap();
 
-  useMapEvent('click', ({ point }) => {
+  useMapEvent('click', async ({ point }) => {
     const layer = photos.current;
-    const feature = layer && map?.pickFeature(point, { layers: [layer], radius: 4 })?.feature;
+    const feature = layer && (await map?.pickFeature(point, { layers: [layer], radius: 4 }))?.feature;
     const id =
       feature && 'layer' in feature && feature.layer === 'geovisio_pictures' ? feature.properties?.id : undefined;
 

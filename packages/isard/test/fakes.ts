@@ -1,10 +1,10 @@
 /**
  * Test doubles: the WebAssembly engine module (mocked once for the whole test run, configured per test through
  * `wasm`), a minimal DOM and a manual frame scheduler. Import this file before importing (dynamically) a module that
- * imports `../src/wasm/isard.js`.
+ * loads the engine (`../src/wasm/isard_webgpu.js`, `../src/wasm/isard_webgl2.js`).
  */
 import { mock } from 'bun:test';
-import type { Camera, PickResult } from '../src/wasm/isard.js';
+import type { Camera, PickResult } from '../src/wasm/isard_webgpu.js';
 
 type Call = [name: string, args: unknown[]];
 
@@ -22,19 +22,21 @@ export class FakeEngine {
   cam: Camera = { center: [0, 0], zoom: 0, pitch: 0, bearing: 0 };
   /** What `render` returns: true while tiles load */
   loading = false;
-  /** What `requestPick` returns */
+  /** Whether `requestPick` takes a request (its number), else 0 */
   canPick = true;
   /** Answers of `pollPick`, one per call (undefined: not ready yet) */
   polls: (PickResult | undefined)[] = [];
   boundsValue = Float64Array.of(1, 2, 3, 4);
   freed = false;
-  /** Methods this build does not have (the engine without 3D Tiles) */
-  hidden = new Set<string>();
   /** Methods that throw, to test failures */
   failing = new Set<string>();
   /** Runs while a frame is drawn (the custom layers' callbacks) */
   onRender: (() => void) | undefined;
+  /** Its `GPUDevice` (`gpuDevice`): one per engine, never lost; none on the WebGL2 fallback (`webgl2`) */
+  readonly device = { lost: new Promise<never>(() => undefined) };
+  webgl2 = false;
   private nextId = 1;
+  private nextPick = 0;
 
   constructor(
     readonly canvas: unknown,
@@ -49,6 +51,7 @@ export class FakeEngine {
     FakeEngine.failNext.clear();
 
     const own: Record<string, (...args: never[]) => unknown> = {
+      gpuDevice: () => (this.webgl2 ? undefined : this.device),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
       setCamera: (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
         // As the engine's camera clamp: longitude and bearing wrapped to [-180, 180)
@@ -63,7 +66,11 @@ export class FakeEngine {
 
         return this.loading;
       },
-      requestPick: () => this.canPick,
+      requestPick: () => {
+        this.nextPick += 1;
+
+        return this.canPick ? this.nextPick : 0;
+      },
       pollPick: () => this.polls.shift(),
       ground: (x: number, y: number) => [x / 10, y / 10],
       textureFormats: () => ({ astc: false, bptc: false, etc: false, s3tc: false }),
@@ -75,8 +82,8 @@ export class FakeEngine {
     // biome-ignore lint/correctness/noConstructorReturn: a recording proxy stands for the engine
     return new Proxy(this, {
       get: (target, name, receiver) => {
-        if (typeof name === 'symbol' || name in target) return Reflect.get(target, name, receiver);
-        if (target.hidden.has(name)) return undefined;
+        // Not a promise: an engine made asynchronously is awaited
+        if (typeof name === 'symbol' || name === 'then' || name in target) return Reflect.get(target, name, receiver);
 
         return (...args: unknown[]) => {
           target.calls.push([name, args]);
@@ -103,31 +110,19 @@ export class FakeEngine {
   }
 }
 
-/** The engine without 3D Tiles (`isard_core.js`): the same, without its 3D Tiles methods */
-export class CoreFakeEngine extends FakeEngine {
-  static readonly TILES3D = [
-    'addTiles3d',
-    'setTiles3dStyle',
-    'setTiles3dDrape',
-    'tiles3dStats',
-    'addModels',
-    'setModelInstances',
-    'addPointCloud',
-    'setPointCloudStyle',
-    'pointCloudStats',
-    'pointCloudInfo',
-    'pointCloudPoint',
-  ];
-  constructor(canvas: unknown, onRequest: () => void, antialias?: boolean) {
-    super(canvas, onRequest, antialias);
-    CoreFakeEngine.TILES3D.forEach((name) => {
-      this.hidden.add(name);
-    });
-  }
+/** The engine on wgpu (`isard_webgpu.js`, `isard_webgl2.js`): the same, made asynchronously */
+export class GpuFakeEngine extends FakeEngine {
+  static create = async (canvas: unknown, onRequest: () => void, antialias?: boolean): Promise<GpuFakeEngine> =>
+    new GpuFakeEngine(canvas, onRequest, antialias);
 }
 
-/** The module's free functions and init, configurable per test */
+/** The engines' init, configurable per test */
 export const wasm = {
+  init: mock(async (_input?: unknown) => ({})),
+};
+
+/** The 3D Tiles module of the workers (`isard_tiles3d.js`), configurable per test */
+export const tiles3dWasm = {
   init: mock(async (_input?: unknown) => ({})),
   decodeTile: mock(
     (_bytes: Uint8Array, _transform: Float64Array, _yUp: boolean, _draco: unknown) =>
@@ -139,12 +134,14 @@ export const wasm = {
 const bindings = (Engine: typeof FakeEngine) => () => ({
   default: (input?: unknown) => wasm.init(input),
   Engine,
-  decodeTile: (...args: Parameters<typeof wasm.decodeTile>) => wasm.decodeTile(...args),
-  dracoRequests: (bytes: Uint8Array) => wasm.dracoRequests(bytes),
 });
-// The full engine, and the one without 3D Tiles (loaded by default): the same fake without the 3D Tiles methods
-mock.module('../src/wasm/isard.js', bindings(FakeEngine));
-mock.module('../src/wasm/isard_core.js', bindings(CoreFakeEngine));
+mock.module('../src/wasm/isard_tiles3d.js', () => ({
+  default: (input?: unknown) => tiles3dWasm.init(input),
+  decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
+  dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
+}));
+mock.module('../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
+mock.module('../src/wasm/isard_webgl2.js', bindings(GpuFakeEngine));
 
 /** The point cloud module of the workers, configurable per test */
 export const pointsWasm = {

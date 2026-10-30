@@ -53,8 +53,6 @@ const App = () => {
         basemap="ign-ortho"
         terrain="ign"
         projection="mercator"
-        // The point cloud at once: the engine that draws it from the start
-        tiles3d
         hoverPicking={hoverPicking}
         onRender={() => {
           const s = cloud?.stats();

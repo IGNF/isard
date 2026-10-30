@@ -12,6 +12,27 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `map.setGpuTiming(true)` and `map.gpuTimings()` time a frame's parts on the GPU with an engine built to profile
   (`PROFILE=1 bun run build`: timer queries, the functions' names kept); the engines published are unchanged.
 
+### Changed
+
+- The engine on wgpu (#146): the map draws through WebGPU, or through wgpu's WebGL2 fallback where a browser has no
+  WebGPU (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, the 3D Tiles module `isard_tiles3d_bg.wasm` for the workers),
+  in place of the WebGL2 engine (`isard_bg.wasm`, `isard_core_bg.wasm` gone, from the package's files and exports and
+  from `isard/vite` too). Its shaders in WGSL; the same layers, passes and picking. Measured on a Mac: as fast or
+  faster on every example (a region's network zooming out at 59 fps where the WebGL2 engine did 36).
+- `map.pick` and `map.pickFeature` answer with a Promise, a frame or two later: the picking pass's pixels are read back
+  once the GPU is done (WebGPU reads nothing back at once), the main thread no longer waiting for it (#146).
+- One engine, 3D Tiles, models, point clouds and panoramas included from the start, through WebGPU or its WebGL2
+  fallback (#146): the map no longer moves onto an engine with 3D Tiles for its first 3D layer. The options
+  `tiles3d`, `wasmUrl` and `coreWasmUrl` are gone (`webgpuWasmUrl` and `webgl2WasmUrl` for the engine's files).
+- Custom layers draw with WebGPU (#146): `onAdd(device, map)`, `render(device, frame)` and `onRemove(device, map)` get the
+  map's `GPUDevice`; `render` draws into the layer's targets (`frame.color`, and `frame.depth` in the '3d' mode, the
+  scene's depth to test against), laid over the frame at the layer's place; `frame.matrixAt` is in WebGPU's clip depth.
+  On the WebGL2 fallback, custom layers are not drawn. The three.js example on three's WebGPU renderer.
+- `map.surfaceAt` answers undefined until the position is measured: the scene is drawn looking down at it after a
+  frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (#146).
+  `map.pickSurface` answers at once from the last copy of the scene's depth, a frame or two old, without waiting for the
+  GPU.
+
 ## [1.16.0] - 2026-10-29
 
 With `isard-react-native` 0.5.0 and `isard-map` 0.5.0 (Python).

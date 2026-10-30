@@ -10,7 +10,7 @@ import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 // ── GeoJSON (the parts used here) ──

@@ -2,27 +2,20 @@
 
 import { Glyphs } from '../layers/glyphs.ts';
 import { Icons, type ImageOptions, type Pixels, readPixels } from '../layers/icons.ts';
-import type { Engine } from '../wasm/isard.js';
-
-/** The largest texture the canvas's WebGL context takes, undefined if unknown: the atlases stay within it */
-const maxTextureSize = (canvas: HTMLCanvasElement): number | undefined => {
-  const gl = canvas.getContext('webgl2');
-  const max = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
-
-  return typeof max === 'number' ? max : undefined;
-};
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** The glyphs and icons of a map */
 export class SymbolAtlases {
-  private readonly canvas: HTMLCanvasElement;
+  private readonly maxSize: () => number | undefined;
   private readonly glyphsUrl: string | undefined;
   private readonly engine: () => Engine;
   #glyphs: Glyphs | undefined;
   #icons: Icons | undefined;
 
-  /** `canvas`: the engine's; `glyphsUrl`: the map's option; `engine`: the map's engine of the moment */
-  constructor(canvas: HTMLCanvasElement, glyphsUrl: string | undefined, engine: () => Engine) {
-    this.canvas = canvas;
+  /** `maxSize`: the largest texture the engine takes (undefined if unknown); `glyphsUrl`: the map's option; `engine`:
+   * the map's engine of the moment */
+  constructor(maxSize: () => number | undefined, glyphsUrl: string | undefined, engine: () => Engine) {
+    this.maxSize = maxSize;
     this.glyphsUrl = glyphsUrl;
     this.engine = engine;
   }
@@ -30,8 +23,8 @@ export class SymbolAtlases {
   /** The glyphs of the symbol layers, loaded on first use */
   get glyphs(): Glyphs {
     if (!this.#glyphs) {
-      // The engine's context: the atlas stays within its texture size limit
-      this.#glyphs = new Glyphs(this.glyphsUrl, maxTextureSize(this.canvas));
+      // The engine's device: the atlas stays within its texture size limit
+      this.#glyphs = new Glyphs(this.glyphsUrl, this.maxSize());
       this.#glyphs.attach(this.engine());
     }
 
@@ -41,7 +34,7 @@ export class SymbolAtlases {
   /** The icons of the symbol layers: the application's images and the vector basemaps' sprites */
   get icons(): Icons {
     if (!this.#icons) {
-      this.#icons = new Icons(maxTextureSize(this.canvas));
+      this.#icons = new Icons(this.maxSize());
       this.#icons.attach(this.engine());
     }
 

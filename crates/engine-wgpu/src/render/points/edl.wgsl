@@ -1,0 +1,70 @@
+// Eye-Dome Lighting (Boucheny 2009, as Potree): the points drawn into targets of their own, laid over the frame, the
+// log of the depth compared with eight neighbours at `radius` pixels, a point in front of them lit, one behind them
+// darkened; the depth written as the points'
+
+struct Edl {
+  // The view's near and far planes, the strength, the radius (device pixels)
+  params: vec4<f32>,
+}
+
+@group(0) @binding(0) var<uniform> edl: Edl;
+@group(0) @binding(1) var edl_color: texture_2d<f32>;
+// The points' depth packed in 24 bits, alpha 0 where there is none (`points.wgsl`'s `fragment_into_edl`)
+@group(0) @binding(2) var edl_depth: texture_2d<f32>;
+
+struct ScreenOut {
+  @builtin(position) position: vec4<f32>,
+}
+
+@vertex
+fn vertex_screen(@builtin(vertex_index) i: u32) -> ScreenOut {
+  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  var out: ScreenOut;
+  out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+
+// The depth at a pixel, 1 where there is no point
+fn depth_at(p: vec2<i32>) -> f32 {
+  let c = textureLoad(edl_depth, p, 0);
+  let b = vec3<u32>(round(c.rgb * 255.0));
+  return select(1.0, f32(b.x | (b.y << 8u) | (b.z << 16u)) / 16777215.0, c.a > 0.5);
+}
+
+fn log_depth(d: f32) -> f32 {
+  let z = d * 2.0 - 1.0;
+  let n = edl.params.x;
+  let f = edl.params.y;
+  return log2(2.0 * n * f / (f + n - z * (f - n)));
+}
+
+struct LaidOut {
+  @location(0) color: vec4<f32>,
+  @builtin(frag_depth) depth: f32,
+}
+
+@fragment
+fn fragment_edl(in: ScreenOut) -> LaidOut {
+  let p = vec2<i32>(in.position.xy);
+  let d = depth_at(p);
+  if (d >= 1.0) {
+    discard;
+  }
+  let depth = log_depth(d);
+  var sum = 0.0;
+  let size = vec2<i32>(textureDimensions(edl_depth)) - 1;
+  for (var i = 0; i < 8; i += 1) {
+    let a = f32(i) * 0.7853982;
+    let q = clamp(p + vec2<i32>(round(vec2<f32>(cos(a), sin(a)) * edl.params.w)), vec2<i32>(0), size);
+    let n = depth_at(q);
+    // A neighbour without a point counts for nothing
+    if (n < 1.0) {
+      sum += max(0.0, depth - log_depth(n));
+    }
+  }
+  let shade = exp(-sum / 8.0 * 300.0 * edl.params.z);
+  var out: LaidOut;
+  out.color = vec4<f32>(textureLoad(edl_color, p, 0).rgb * shade, 1.0);
+  out.depth = d;
+  return out;
+}

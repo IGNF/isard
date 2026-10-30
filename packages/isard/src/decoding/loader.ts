@@ -4,7 +4,7 @@
  */
 
 import { headerRules, onHeaderRules } from '../util/requests.ts';
-import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard.js';
+import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard_tiles3d.js';
 import type { DecoderUrls } from './decoders.ts';
 import type { WorkerReply, WorkerRequest } from './protocol.ts';
 
@@ -29,7 +29,8 @@ export class TileLoader implements TileLoaderLike {
   });
 
   constructor(
-    private readonly module: WebAssembly.Module,
+    /** URL of the 3D Tiles module, for the workers */
+    private readonly tiles3d: string,
     private readonly workerUrl: string | URL,
     private readonly size: number,
     private readonly decoders: DecoderUrls,
@@ -120,9 +121,9 @@ export class TileLoader implements TileLoaderLike {
         worker.onmessageerror = () =>
           this.fail(worker, `the decoding worker ${this.workerUrl} sent an unreadable message`);
 
-        const { module, decoders, formats, points } = this;
+        const { tiles3d, decoders, formats, points } = this;
 
-        this.send(worker, { type: 'init', module, decoders, formats, points });
+        this.send(worker, { type: 'init', tiles3d, decoders, formats, points });
 
         const rules = headerRules();
 

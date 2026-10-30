@@ -7,7 +7,7 @@ import type { GeoMap } from '../map.ts';
 import type { Point } from '../types.ts';
 import { latitude, mercatorX, mercatorY, RAD } from '../util/geo.ts';
 import { clamp } from '../util/math.ts';
-import type { Camera } from '../wasm/isard.js';
+import type { Camera } from '../wasm/isard_webgpu.js';
 
 /** Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level) */
 const WHEEL_RATE = 1 / 300;

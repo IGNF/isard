@@ -1,0 +1,551 @@
+//! 3D Tiles layer: loads a tileset (b3dm / glb meshes, pnts and glTF points, external tilesets) and draws its
+//! textured meshes and its points.
+//!
+//! The tree and its traversal live in `tiles3d::tileset`, the decoding in `tiles3d::decode` (in the decoding workers'
+//! 3D Tiles module, or here without them), the tiles' loading state in `tiles3d::state`; this module fetches, uploads
+//! and draws. Tiles are fetched and decoded asynchronously, uploaded within a time budget a frame, kept within a GPU
+//! memory budget (least recently drawn unloaded first), and their requests aborted when they leave the view. Each mesh
+//! is drawn with a matrix computed in f64 (`View::ecef_matrix`), its vertices in f32 around the tile's center: exact at
+//! any zoom, on the plane and on the globe.
+//!
+//! - `load`: the root tileset and the tiles requested, received and uploaded; `gpu`: the uploads; `fetch`: the
+//!   downloads
+//! - `draw`: the pipelines and the frame's draws; `tiles3d.wgsl`: their shaders
+//! - `bindings`: the JavaScript API
+//!
+//! A root tileset that cannot be loaded is retried a few times, with a growing pause; meanwhile the layer does not
+//! count as loading (the map can go idle), and an error goes to the console.
+
+mod bindings;
+pub mod draw;
+pub(crate) mod fetch;
+pub(crate) mod gpu;
+mod load;
+
+use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::overlay::{DRAPE_MARGIN, Drape};
+use crate::render::raster::RasterSource;
+use draw::{Draws, Pipelines};
+use fetch::{close, get_array, js_get};
+use geo::body::geodesy;
+use geo::view::camera;
+use gpu::GpuMesh;
+use state::{Loading, State, States};
+use std::cell::RefCell;
+use std::collections::{HashSet, VecDeque};
+use std::rc::Rc;
+use tiles3d::decode::Mesh;
+use tiles3d::tileset::{self, Tree};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+
+/// The loading state of the tiles (`tiles3d::state`), their downloads on this thread cancelled by an abort controller
+pub(crate) mod state {
+    pub use tiles3d::state::{COOLDOWN_MS, Resident, root_retry_delay};
+
+    pub type State<M> = tiles3d::state::State<M, web_sys::AbortController>;
+    pub type States<M> = tiles3d::state::States<M, web_sys::AbortController>;
+    pub type Loading = tiles3d::state::Loading<web_sys::AbortController>;
+}
+
+enum Arrival {
+    /// Decoded on this thread (no loader)
+    Mesh(Mesh, Vec<Option<web_sys::ImageBitmap>>),
+    /// Decoded by a worker: `{ anchor, primitives: [{ vertices, indices, bitmap }] }`
+    Decoded(JsValue),
+    Tileset(Vec<u8>, String),
+    /// A worker found a JSON document rather than a mesh (an external tileset behind an extension-less URI): asked
+    /// again as a tileset
+    NotMesh,
+    Failed,
+}
+
+/// What the download of a tile needs, worked out by `Tiles3dLayer::request`
+struct TileRequest {
+    tile: usize,
+    /// The request number (`next_request`)
+    id: u32,
+    url: String,
+    /// A tileset rather than a mesh (by its node, or a JSON document found before)
+    is_tileset: bool,
+    /// The tile's transform and up axis, for its decoding
+    transform: glam::DMat4,
+    y_up: bool,
+    /// Past the HTTP cache: the tile failed before (the cache may hold the error)
+    reload: bool,
+    /// The Fetch Priority, `"high"` or `"low"`
+    priority: &'static str,
+}
+
+/// The virtual tile of the root tileset's arrival
+const ROOT: usize = usize::MAX;
+/// Requests of a frame fetched with a high priority (the first ones: the largest errors in view)
+const URGENT_REQUESTS: usize = 4;
+/// Tiles whose features' colors are asked for and uploaded in a frame (`color_features`): a city's colors changed at
+/// once spread over a few frames
+const COLORS_PER_FRAME: usize = 24;
+
+/// (tile, request number, arrival)
+type Inbox = Rc<RefCell<Vec<(usize, u32, Arrival)>>>;
+
+thread_local! {
+    /// Request numbers, unique across layers (they share the worker pool)
+    static NEXT_REQUEST: std::cell::Cell<u32> = const { std::cell::Cell::new(1) };
+}
+
+/// The next request number, never 0 (wrapping): shared by the layers sharing the worker pool
+pub(crate) fn next_request() -> u32 {
+    NEXT_REQUEST.with(|n| {
+        let id = n.get();
+
+        n.set(id.wrapping_add(1).max(1));
+
+        id
+    })
+}
+
+/// Where the root tileset is
+enum Root {
+    /// Loading: the attempt number (0: the first)
+    Loading(u32),
+    Ready(usize),
+    /// Given up after `tiles3d::state::ROOT_ATTEMPTS` attempts, or not a tileset
+    Failed,
+}
+
+/// Counters of a 3D Tiles layer's last frame (the page's `Tiles3dStats`)
+#[derive(Default, Clone, Copy)]
+pub struct Tiles3dStats {
+    /// Tiles drawn
+    pub drawn: usize,
+    /// Meshes on the GPU
+    pub loaded: usize,
+    /// Downloads of tiles in view
+    pub in_flight: usize,
+    /// Downloads of siblings out of view, in the background
+    pub prefetching: usize,
+    /// GPU memory of the meshes, bytes
+    pub gpu_bytes: usize,
+    /// Tiles known in the tree (external tilesets included once loaded)
+    pub tiles: usize,
+}
+
+/// A raster layer draped on a 3D Tiles layer's meshes
+#[derive(Clone, Copy)]
+pub struct DrapeStyle {
+    /// The raster layer's id
+    pub raster: u32,
+    /// On all the faces, not only those looking up (the roofs)
+    pub all_faces: bool,
+    /// 0 to 1, times the raster layer's
+    pub opacity: f32,
+}
+
+/// A 3D Tiles layer: the tile tree (grown by external tilesets), the state of each tile's content, its requests and
+/// uploads, and the frame's draws
+pub struct Tiles3dLayer {
+    url: String,
+    tree: Tree,
+    root: Root,
+    states: States<GpuMesh>,
+    inbox: Inbox,
+    /// Arrived, waiting for their upload
+    queue: VecDeque<(usize, Arrival)>,
+    /// Tiles whose content turned out to be a tileset (by its first bytes, the URI not telling)
+    json: HashSet<usize>,
+    /// Pool of decoding workers (`load(id, url, transform, yUp) → Promise`, `abort(id)`); None: decoding here
+    loader: Option<JsValue>,
+    pipelines: Rc<Pipelines>,
+    /// The frame's draws, their uniforms and groups
+    pub(crate) draws: Draws,
+    /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
+    pub facades: bool,
+    /// A raster layer draped on its meshes (`setTiles3dDrape`)
+    pub drape: Option<DrapeStyle>,
+    /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
+    tables: Vec<Option<Drape>>,
+    /// Screen-space error (CSS pixels) above which a tile is refined
+    pub max_error: f64,
+    /// 0 to 1
+    pub opacity: f32,
+    /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
+    pub color: Option<[f32; 3]>,
+    /// The page's colors of a tile's features (`setTiles3dFeatureColors`): `(properties, count) → Uint8Array`, RGBA
+    /// for each feature (alpha 0: the layer's color); none: the layer's color for all
+    pub feature_colors: Option<js_sys::Function>,
+    /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
+    pub colors_version: u32,
+    /// Its heights are altitudes (NGF-IGN69): each tile raised by the RAF20 geoid onto the relief
+    pub geoid: bool,
+    /// Size of the points (CSS pixels)
+    pub point_size: f64,
+    /// GPU memory budget for the meshes (bytes)
+    pub budget: usize,
+    /// Counters of the last frame
+    pub stats: Tiles3dStats,
+    /// Buffers of `prepare`, kept from frame to frame
+    stale: Vec<Loading>,
+    requests: Vec<usize>,
+    /// The typed arrays of the tiles copied through it, the bitmaps copied this frame (closed once submitted)
+    bytes: Vec<u8>,
+    copied: Vec<web_sys::ImageBitmap>,
+    /// The selection of the last frame and the traversal's buffers, reused (`tileset::select_into`)
+    selection: tileset::Selection,
+    scratch: tileset::Scratch,
+    redraw: Rc<dyn Fn()>,
+}
+
+impl Tiles3dLayer {
+    /// Starts fetching the root tileset `url`; `loader` decodes in workers if any, `redraw` is called when something
+    /// arrives
+    pub fn new(
+        (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
+        url: String,
+        max_error: f64,
+        loader: Option<JsValue>,
+        redraw: &Rc<dyn Fn()>,
+    ) -> Self {
+        let layer = Self {
+            url,
+            tree: Tree::default(),
+            root: Root::Loading(0),
+            states: States::default(),
+            inbox: Rc::default(),
+            queue: VecDeque::new(),
+            json: HashSet::new(),
+            loader,
+            pipelines: Pipelines::of(device, queue, shared),
+            draws: Draws::default(),
+            facades: false,
+            drape: None,
+            tables: Vec::new(),
+            max_error,
+            opacity: 1.0,
+            color: None,
+            feature_colors: None,
+            colors_version: 0,
+            geoid: false,
+            point_size: 2.0,
+            budget: 512 << 20,
+            stats: Tiles3dStats::default(),
+            stale: Vec::new(),
+            requests: Vec::new(),
+            bytes: Vec::new(),
+            copied: Vec::new(),
+            selection: tileset::Selection::default(),
+            scratch: tileset::Scratch::default(),
+            redraw: redraw.clone(),
+        };
+
+        layer.fetch_root(0.0);
+
+        layer
+    }
+
+    /// The drape's page table of each tile drawn (and of its stand-ins) over its bounding sphere's square, updated as
+    /// the raster's tiles come (`Drape::update`); the tables of the tiles no longer drawn dropped, all of them without
+    /// a drape. A table a tile: one over the layer's view would take a coarser level past its cells, the finest tiles
+    /// of an ortho left out
+    fn update_drapes(&mut self, frame: &Frame, source: Option<&RasterSource>) {
+        let drawn: HashSet<usize> = source
+            .map(|_| {
+                self.selection
+                    .draw
+                    .iter()
+                    .chain(&self.selection.backfill)
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        for (tile, slot) in self.tables.iter_mut().enumerate() {
+            if !drawn.contains(&tile) {
+                *slot = None;
+            }
+        }
+
+        let Some(source) = source else {
+            return;
+        };
+
+        for &tile in &drawn {
+            let node = &self.tree.nodes[tile];
+            let center = camera::mercator(node.geodetic.x, node.geodetic.y);
+            // The sphere's radius in Mercator units at its latitude
+            let r = node.radius
+                / (std::f64::consts::TAU * geodesy::Body::EARTH.radius * node.geodetic.y.to_radians().cos().max(1e-6))
+                + DRAPE_MARGIN;
+
+            if self.tables.len() <= tile {
+                self.tables.resize_with(tile + 1, || None);
+            }
+            self.tables[tile].get_or_insert_with(Drape::default).update(
+                frame.device,
+                frame.queue,
+                (center - r, center + r),
+                source,
+            );
+        }
+    }
+
+    /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
+    /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. At most
+    /// `COLORS_PER_FRAME` tiles a frame (a city's colors changed at once): whether some are left for the next frames
+    fn color_features(&mut self, frame: &Frame, tiles: &[usize]) -> bool {
+        let Some(colors) = &self.feature_colors else {
+            return false;
+        };
+        let mut done = 0;
+
+        for &tile in tiles {
+            let Some(State::Ready(mesh)) = self.states.get_mut(tile) else {
+                continue;
+            };
+
+            if mesh.colors_version == self.colors_version {
+                continue;
+            }
+            if done == COLORS_PER_FRAME {
+                return true;
+            }
+            done += 1;
+            mesh.colors_version = self.colors_version;
+
+            let count = mesh.feature_count as usize;
+            let properties = mesh.properties.clone().unwrap_or(JsValue::UNDEFINED);
+            // A function that throws or answers something else leaves the tile in the layer's color
+            let Some(rgba) = colors
+                .call2(&JsValue::NULL, &properties, &JsValue::from(mesh.feature_count))
+                .ok()
+                .and_then(|answer| answer.dyn_into::<js_sys::Uint8Array>().ok())
+                .map(|bytes| bytes.to_vec())
+                .filter(|rgba| count > 0 && rgba.len() >= count * 4)
+            else {
+                continue;
+            };
+
+            if mesh.colors.is_none() {
+                match crate::render::table::texture(
+                    frame.device,
+                    "3d tiles colors",
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    count,
+                ) {
+                    Ok(table) => mesh.colors = Some(table),
+                    Err(_) => continue,
+                }
+            }
+            if let Some(table) = &mesh.colors {
+                crate::render::table::write(frame.queue, table, &rgba[..count * 4]);
+            }
+        }
+
+        false
+    }
+
+    /// Selects the tiles of the view from `root` (`tileset::select_into`, into the selection of the last frame), and
+    /// aborts the downloads of tiles that left the view
+    fn select_tiles(&mut self, view: &camera::View, root: usize) {
+        let now = js_sys::Date::now();
+        let states = &self.states;
+        let ready = |i| states.readiness(i, now);
+
+        tileset::select_into(
+            &self.tree,
+            root,
+            view,
+            self.max_error,
+            &ready,
+            &mut self.selection,
+            &mut self.scratch,
+        );
+
+        let mut stale = std::mem::take(&mut self.stale);
+
+        self.states.take_stale(&self.selection.visible, &mut stale);
+        for loading in stale.drain(..) {
+            self.abort(&loading);
+        }
+        self.stale = stale;
+    }
+
+    /// Requests the tiles to load, as many as the frame allows within the GPU budget, then the siblings to prefetch
+    fn request_tiles(&mut self, max_requests: usize) {
+        let mut requests = std::mem::take(&mut self.requests);
+
+        self.states.plan_requests(
+            &self.selection.request,
+            &self.selection.prefetch,
+            max_requests,
+            self.budget,
+            &mut requests,
+        );
+        // The first visible tiles of the frame (largest error first: the most visible gaps) are urgent; the others
+        // and the prefetched siblings are not
+        for (rank, &i) in requests.iter().enumerate() {
+            let urgent = rank < URGENT_REQUESTS && !self.selection.prefetch.contains(&i);
+
+            self.request(i, urgent);
+        }
+        self.requests = requests;
+    }
+
+    /// The counters of this frame (`stats`); the downloads in flight and those of them prefetching
+    fn update_stats(&mut self) -> (usize, usize) {
+        let selection = &self.selection;
+        let prefetching = selection
+            .prefetch
+            .iter()
+            .filter(|&&i| self.states.is_loading(i))
+            .count();
+        let (in_flight, loaded, gpu_bytes) = self.states.counts();
+
+        self.stats = Tiles3dStats {
+            drawn: selection.draw.len() + selection.backfill.len(),
+            loaded,
+            in_flight: in_flight.saturating_sub(prefetching),
+            prefetching,
+            gpu_bytes,
+            tiles: self.tree.nodes.len(),
+        };
+
+        (in_flight, prefetching)
+    }
+
+    /// Frees the least recently drawn meshes beyond the budget
+    fn evict(&mut self, frame: u64) {
+        for i in self.states.over_budget(self.budget, frame) {
+            self.states.replace(i, State::Unloaded);
+        }
+    }
+}
+
+impl Layer for Tiles3dLayer {
+    /// Receives and uploads, selects, loads, prepares the draws; true while tiles are loading
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        self.receive(frame);
+
+        let root = match self.root {
+            Root::Ready(root) => root,
+            // The first attempt counts as loading; while retrying, or given up, the layer does not hold the map back
+            Root::Loading(attempt) => return attempt == 0,
+            Root::Failed => return false,
+        };
+
+        self.select_tiles(frame.view, root);
+        self.request_tiles(frame.loading.mesh_requests);
+
+        // Every tile of the view is kept, those loaded and waiting for their siblings too (a parent stands in until all
+        // its children are ready): unloaded past the budget, they would be asked again, and so on
+        let selection = std::mem::take(&mut self.selection);
+
+        self.states.touch(&selection.visible, frame.number);
+        self.states.touch(&selection.draw, frame.number);
+        self.states.touch(&selection.backfill, frame.number);
+        self.evict(frame.number);
+
+        let colors_left =
+            self.color_features(frame, &selection.draw) || self.color_features(frame, &selection.backfill);
+
+        self.selection = selection;
+
+        let drape = frame.drape.zip(self.drape);
+
+        self.update_drapes(frame, drape.map(|(source, _)| source));
+        self.prepare_draws(frame, drape);
+
+        let (in_flight, prefetching) = self.update_stats();
+
+        if !self.queue.is_empty() || colors_left {
+            (self.redraw)();
+        }
+
+        in_flight > prefetching || !self.queue.is_empty()
+    }
+
+    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
+        self.encode_draws(pass, encode);
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        !self.draws.picked.is_empty()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.encode_pick_draws(pass, encode);
+    }
+
+    fn solid(&self) -> bool {
+        true
+    }
+
+    fn carries_ground(&self) -> bool {
+        true
+    }
+
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.encode_depth_draws(pass, encode);
+    }
+
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if self.facades {
+            self.encode_lights_draws(pass, encode);
+        }
+    }
+}
+
+/// Frees what an arrival holds outside the wasm heap (decoded images)
+fn discard(arrival: Arrival) {
+    match arrival {
+        Arrival::Mesh(_, images) => close(images),
+        Arrival::Decoded(tile) => {
+            for p in get_array(&tile, "primitives").iter() {
+                if let Ok(bitmap) = js_get(&p, "bitmap").dyn_into::<web_sys::ImageBitmap>() {
+                    bitmap.close();
+                }
+            }
+        }
+        Arrival::Tileset(..) | Arrival::NotMesh | Arrival::Failed => {}
+    }
+}
+
+impl Drop for Tiles3dLayer {
+    /// Stops the downloads and frees the decoded images still waiting
+    fn drop(&mut self) {
+        for i in 0..self.states.len() {
+            if let Some(State::Loading(loading)) = self.states.get(i) {
+                self.abort(loading);
+            }
+        }
+        for (_, arrival) in self.queue.drain(..) {
+            discard(arrival);
+        }
+
+        for (_, _, arrival) in self.inbox.borrow_mut().drain(..) {
+            discard(arrival);
+        }
+    }
+}
+
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r"
+/** Counters of a 3D Tiles layer */
+export interface Tiles3dStats {
+  /** Tiles drawn in the last frame */
+  drawn: number;
+  /** Meshes held on the GPU */
+  loaded: number;
+  /** Downloads of tiles in view */
+  inFlight: number;
+  /** Downloads of tiles just out of view (siblings of refined tiles), in the background */
+  prefetching: number;
+  /** GPU memory of the meshes, MB */
+  gpuMb: number;
+  /** Tiles known in the tree (external tilesets included once loaded) */
+  tiles: number;
+}
+";

@@ -1,0 +1,356 @@
+//! The labels of the symbol layers on the CPU, shared by the engines: text labels at points (their glyphs shaped by the
+//! page, in the format of `MapLibre`'s glyph ranges) and their icons. The engine places them (in full every `FADE_MS`
+//! while the camera moves, the labels shown following it in between, as `MapLibre`'s), every symbol layer sharing one
+//! collision grid from the top layer down (a label's text and icon showing only where nothing placed before them does,
+//! as `MapLibre`'s `*-allow-overlap`, `*-ignore-placement` and `*-optional` say), and fades them in and out. The
+//! engines upload what `Labels` holds (`visible`, `glyph_state`, `fade`) and draw each glyph and icon as an instanced
+//! quad facing the screen.
+//!
+//! - `build`: the page's arrays turned into labels, their table and their quads;
+//! - `placement`: where each label lands on screen and what of it fits in the collision grid.
+
+mod build;
+mod placement;
+
+pub use build::{Built, build};
+pub use placement::shown;
+
+use crate::collision;
+use crate::view::camera::{Camera, View};
+use glam::DVec2;
+use placement::{Curve, PlaceKey, Room};
+
+/// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
+/// (u0, v0, u1, v1, texels; for a glyph, v counts the rows of the pages before the glyph's), font scale (shaped size /
+/// 24; an icon: -1, or -2 for a signed distance field), turn about the anchor (radians, clockwise; icons)
+pub const QUAD_FLOATS: usize = 11;
+/// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
+/// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
+/// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,
+/// its height over the ground (metres: a label on a building's floor or roof)
+pub const LABEL_FLOATS: usize = 37;
+/// Texels per label in the table: offset and height, fill, halo, halo width, icon color
+pub const TEXELS: usize = 5;
+/// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`), and between two full placements while
+/// the camera moves
+pub const FADE_MS: f64 = 300.0;
+
+/// Flags of a label (`MapLibre`'s layout properties of the same names)
+pub mod flag {
+    /// `text-allow-overlap`: the text shows even where it collides
+    pub const TEXT_ALLOW_OVERLAP: u32 = 1;
+    /// `text-ignore-placement`: the text takes no room, others may overlap it
+    pub const TEXT_IGNORE_PLACEMENT: u32 = 2;
+    /// `icon-allow-overlap`: the icon shows even where it collides
+    pub const ICON_ALLOW_OVERLAP: u32 = 4;
+    /// `icon-ignore-placement`: the icon takes no room, others may overlap it
+    pub const ICON_IGNORE_PLACEMENT: u32 = 8;
+    /// `text-optional`: the icon shows alone when the text collides
+    pub const TEXT_OPTIONAL: u32 = 16;
+    /// `icon-optional`: the text shows alone when the icon collides
+    pub const ICON_OPTIONAL: u32 = 32;
+    /// It has a text
+    pub const TEXT: u32 = 64;
+    /// It has an icon
+    pub const ICON: u32 = 128;
+    /// The text runs along the direction, kept upright
+    pub const TEXT_ALONG: u32 = 256;
+    /// The icon turns with the direction (`icon-rotation-alignment: map`)
+    pub const ICON_ALONG: u32 = 512;
+    /// The icon turns as its text does, kept upright with it (stretched around it, `icon-text-fit`)
+    pub const ICON_UPRIGHT: u32 = 1024;
+    /// The text follows its line's bends, each glyph along it (its line given with the label)
+    pub const TEXT_CURVED: u32 = 2048;
+}
+
+/// A glyph's or an icon's quad as uploaded (44 bytes)
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Quad {
+    /// Its label
+    pub label: u32,
+    /// Its box: x, y, width, height (CSS pixels from the anchor at the shaped size)
+    pub rect: [f32; 4],
+    /// Its place in its atlas (texels: u0, v0, u1, v1)
+    pub uv: [f32; 4],
+    /// A glyph's font scale; -1 for an icon, -2 for a signed distance field icon
+    pub scale: f32,
+    /// An icon's turn about the anchor (radians, clockwise); a curved text's glyph's slot in the glyph table
+    pub angle: f32,
+}
+
+/// A label as the placement reads it
+#[derive(Clone, Debug)]
+pub struct Label {
+    merc: DVec2,
+    /// Its text's box, CSS pixels from the anchor at the shaped size
+    rect: [f32; 4],
+    /// Its icon's box, CSS pixels from the anchor at its shaped size
+    icon: [f32; 4],
+    /// `flag`
+    flags: u32,
+    /// Direction of the line it runs along (Mercator), zero for none
+    direction: DVec2,
+    /// Scales of its text and its icon as zoom stops
+    size: [[f32; 4]; 2],
+    icon_size: [[f32; 4]; 2],
+    /// Metres over the ground
+    height: f64,
+    /// The line a curved text follows (Mercator), and its point at the anchor: empty for the others
+    path: Vec<DVec2>,
+    path_anchor: usize,
+    /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
+    glyphs: Vec<(usize, [f32; 4])>,
+}
+
+/// Layer-wide style
+#[derive(Clone, Copy, Debug)]
+pub struct SymbolStyle {
+    /// Size scale as zoom stops (zooms, then values: displayed size over shaped size)
+    pub size: [[f32; 4]; 2],
+    /// Opacity as zoom stops: zooms, then values
+    pub opacity: [[f32; 4]; 2],
+    /// Shown from this zoom on (inclusive)
+    pub min_zoom: f64,
+    /// Hidden from this zoom on (exclusive)
+    pub max_zoom: f64,
+    /// Shown at all (the application's toggle)
+    pub visible: bool,
+    /// Hidden by what stands before it on a flat map too (the buildings, the trees, the models), as the hills hide
+    /// every label in relief
+    pub occluded: bool,
+}
+
+impl Default for SymbolStyle {
+    fn default() -> Self {
+        Self {
+            size: [[0.0; 4], [1.0; 4]],
+            opacity: [[0.0; 4], [1.0; 4]],
+            min_zoom: 0.0,
+            max_zoom: 24.0,
+            visible: true,
+            occluded: false,
+        }
+    }
+}
+
+/// The relief the labels stand on, as the placement reads it
+pub struct Relief<'a> {
+    /// The altitude of the relief at a Mercator point (metres, before exaggeration), from its tiles kept on the CPU
+    pub altitude: &'a dyn Fn(DVec2) -> Option<f64>,
+    /// Changes whenever the relief's tiles do
+    pub generation: u64,
+    /// Its vertical exaggeration
+    pub exaggeration: f32,
+}
+
+/// What the labels are placed for: the camera, its view, the relief
+pub struct Scene<'a> {
+    /// The camera (its size in CSS pixels)
+    pub camera: &'a Camera,
+    /// Its view
+    pub view: &'a View,
+    /// The relief; None on flat ground
+    pub relief: Option<Relief<'a>>,
+}
+
+/// The labels of a symbol layer, their placement and their fading: what its engine uploads and draws
+#[derive(Default)]
+pub struct Labels {
+    /// Layer-wide style, set by `setSymbolLayer`
+    pub style: SymbolStyle,
+    list: Vec<Label>,
+    /// Glyph and icon quads of the labels
+    quads: usize,
+    /// Per label, this frame: what shows and turns (`shown`), angle on screen (radians, clockwise), text scale, icon
+    /// scale
+    pub visible: Vec<f32>,
+    /// Per glyph of the curved texts, this frame: its offset from its anchor (CSS pixels) and its angle (radians,
+    /// clockwise)
+    pub glyph_state: Vec<f32>,
+    /// `visible` or `glyph_state` changed since the engine last uploaded them (it sets this back)
+    pub states_changed: bool,
+    /// Per label: its text's and its icon's opacity now (0 to 1, fading towards whether the placement shows them)
+    pub fade: Vec<[f32; 4]>,
+    /// `fade` changed since the engine last uploaded it (it sets this back)
+    pub fade_changed: bool,
+    /// Per label, whether the placement shows its text and its icon
+    targets: Vec<[bool; 2]>,
+    /// The time of the last step of the fade (ms); whether an opacity was still on its way then (else the next starts
+    /// from nothing: a map left idle a while does not jump to the end of a fade)
+    faded_at: f64,
+    fading: bool,
+    /// What placing a curved text works with, kept from one label and one placement to the next
+    curve: Curve,
+    /// The states of the placement before, to tell whether they changed (a buffer kept between placements)
+    previous: Vec<f32>,
+    /// What the last placement depended on (`PlaceKey`), and the boxes it took in the collision grid: an unchanged
+    /// placement takes them again without working anything out
+    placed: Option<(PlaceKey, Vec<collision::Rect>)>,
+}
+
+/// What tells a label from one set of labels to the next: its anchor and its text's box
+fn fade_key(label: &Label) -> [u64; 6] {
+    [
+        label.merc.x.to_bits(),
+        label.merc.y.to_bits(),
+        u64::from(label.rect[0].to_bits()),
+        u64::from(label.rect[1].to_bits()),
+        u64::from(label.rect[2].to_bits()),
+        u64::from(label.rect[3].to_bits()),
+    ]
+}
+
+impl Labels {
+    /// Takes new labels (`build`'s: their labels, quad count and curved glyphs). Those that were there already keep
+    /// their opacity (labels come again as tiles load: no blinking), the others fade in
+    pub fn set(&mut self, labels: Vec<Label>, quads: usize, curved: usize) {
+        let n = labels.len();
+        let before: std::collections::HashMap<_, [f32; 4]> = self
+            .list
+            .iter()
+            .zip(&self.fade)
+            .map(|(l, &f)| (fade_key(l), f))
+            .collect();
+
+        self.fade = labels
+            .iter()
+            .map(|l| before.get(&fade_key(l)).copied().unwrap_or_default())
+            .collect();
+        self.targets = vec![[false; 2]; n];
+        self.fade_changed = true;
+        self.list = labels;
+        self.quads = quads;
+        self.visible = vec![0.0; n * 4];
+        self.glyph_state = vec![0.0; curved * 4];
+        self.placed = None;
+        self.states_changed = true;
+    }
+
+    /// How many labels there are
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    /// Whether there is none
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    /// Whether the layer shows at this zoom (it has quads to draw)
+    #[must_use]
+    pub fn shows(&self, zoom: f64) -> bool {
+        let style = &self.style;
+
+        style.visible && zoom >= style.min_zoom && zoom < style.max_zoom && self.quads > 0
+    }
+
+    /// Steps the opacities towards what the placement shows at `now` (ms), `FADE_MS` from one end to the other;
+    /// whether any is still on its way (a frame to ask for)
+    pub fn step_fade(&mut self, now: f64) -> bool {
+        // From the last frame of a fade under way; a fade starting now starts from nothing
+        let dt = if self.fading {
+            (now - self.faded_at).clamp(0.0, FADE_MS)
+        } else {
+            0.0
+        };
+        let step = (dt / FADE_MS) as f32;
+        let mut moving = false;
+
+        self.faded_at = now;
+        for (f, t) in self.fade.iter_mut().zip(&self.targets) {
+            for (part, &shown) in t.iter().enumerate() {
+                let goal = f32::from(u8::from(shown));
+                let next = if f[part] < goal {
+                    (f[part] + step).min(goal)
+                } else {
+                    (f[part] - step).max(goal)
+                };
+
+                if next.to_bits() != f[part].to_bits() {
+                    f[part] = next;
+                    self.fade_changed = true;
+                }
+                moving |= (f[part] - goal).abs() > f32::EPSILON;
+            }
+        }
+        self.fading = moving;
+
+        moving
+    }
+
+    /// Places the labels against the `grid` the layers above left (`full`: worked out anew, else the labels shown
+    /// following the camera between two full placements); whether a placement waits for the next frame
+    pub fn place(&mut self, scene: &Scene, grid: &mut collision::Grid, full: bool) -> bool {
+        if !self.shows(scene.camera.zoom) {
+            self.hide_all();
+
+            return false;
+        }
+
+        // Nothing changed since the last placement, or only the camera between two full ones: the same boxes again,
+        // the same states or the labels shown laid out for this camera
+        let key = PlaceKey::new(scene, &self.style, grid);
+        let (same, follow) = match &self.placed {
+            Some((last, _)) => (*last == key, !full && last.same_style(&key)),
+            None => (false, false),
+        };
+
+        if !same && !follow {
+            return self.place_anew(scene, grid, key);
+        }
+        for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
+            grid.insert(r);
+        }
+        if !same {
+            self.place_labels(scene, None);
+        }
+
+        !same
+    }
+
+    /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
+    /// placed fading out; waits for nothing
+    fn place_anew(&mut self, scene: &Scene, grid: &mut collision::Grid, key: PlaceKey) -> bool {
+        // The states of the last placement kept aside, its buffer reused for the new ones
+        std::mem::swap(&mut self.visible, &mut self.previous);
+        self.visible.clear();
+        self.visible.resize(self.previous.len(), 0.0);
+
+        let mut boxes = self.placed.take().map(|(_, b)| b).unwrap_or_default();
+
+        boxes.clear();
+        self.place_labels(
+            scene,
+            Some(&mut Room {
+                grid,
+                boxes: &mut boxes,
+            }),
+        );
+
+        // What shows now is what the labels fade towards; a label no longer placed keeps its last state while it
+        // fades out (taking no room)
+        for (((state, last), target), fade) in self
+            .visible
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(self.previous.as_chunks::<4>().0)
+            .zip(&mut self.targets)
+            .zip(&self.fade)
+        {
+            let bits = state[0] as u32;
+
+            *target = [bits & placement::TEXT != 0, bits & placement::ICON != 0];
+            if bits == 0 && (fade[0] > 0.0 || fade[1] > 0.0) {
+                *state = *last;
+            }
+        }
+        self.states_changed |= self.visible != self.previous;
+        self.placed = Some((key, boxes));
+
+        false
+    }
+}

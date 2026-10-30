@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Feature, Position } from '../src/layers/features.ts';
 import type { GeoMapOptions, Point } from '../src/types.ts';
-import type { PickResult } from '../src/wasm/isard.js';
+import type { PickResult } from '../src/wasm/isard_webgpu.js';
 import {
   domGlobals,
   EMPTY_WASM,
@@ -76,6 +76,12 @@ const create = async (
 
 const canvasOf = (map: Map) => map.canvas as unknown as FakeElement;
 
+/** The context restored: the engine on wgpu is made again asynchronously, awaited */
+const restoreContext = async (map: Map): Promise<void> => {
+  canvasOf(map).dispatch('webglcontextrestored');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
 beforeEach(() => {
   frames.flush();
   reported.length = 0;
@@ -88,41 +94,42 @@ describe('loading the engine', () => {
     const inits = wasm.init.mock.calls.length;
 
     fetchStatus = 404;
-    await expect(create({ wasmUrl: 'engine.wasm' })).rejects.toThrow(
+    // No WebGPU here: its WebGL2 fallback
+    await expect(create({ webgl2WasmUrl: 'engine.wasm' })).rejects.toThrow(
       'isard: failed to load the engine from engine.wasm: 404',
     );
     fetchStatus = 200;
 
-    const { map } = await create({ wasmUrl: 'engine.wasm' });
+    const { map } = await create({ webgl2WasmUrl: 'engine.wasm' });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(wasm.init.mock.calls.length - inits).toBe(1);
     expect(wasm.init.mock.calls.at(-1)?.[0]).toMatchObject({ module_or_path: expect.any(WebAssembly.Module) });
     // Compiled once per page
-    await create({ wasmUrl: 'engine.wasm' });
+    await create({ webgl2WasmUrl: 'engine.wasm' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     map.destroy();
   });
 
-  test('the engine without 3D Tiles by default, each engine compiled once per page', async () => {
-    // The full engine was compiled by the test above (wasmUrl alone): tiles3d does not fetch it again
+  test('the engine on WebGPU if asked or the browser has it, else its WebGL2 fallback, each compiled once per page', async () => {
+    // The fallback was compiled by the test above: not fetched again
     const urls = () => fetchMock.mock.calls.map(([url]) => String(url));
     const before = urls().length;
 
-    await create({ coreWasmUrl: 'core.wasm' });
-    expect(urls().slice(before)).toEqual(['core.wasm']);
-    await create({ coreWasmUrl: 'core.wasm' });
-    await create({ tiles3d: true, coreWasmUrl: 'core-unused.wasm' });
-    expect(urls().slice(before)).toEqual(['core.wasm']);
+    await create({ renderer: 'webgpu', webgpuWasmUrl: 'gpu.wasm' });
+    expect(urls().slice(before)).toEqual(['gpu.wasm']);
+    await create({ renderer: 'webgpu', webgpuWasmUrl: 'gpu.wasm' });
+    await create({ webgl2WasmUrl: 'unused.wasm' });
+    expect(urls().slice(before)).toEqual(['gpu.wasm']);
   });
 
-  test('decoding workers: a tile loader given to the full engine, unless turned off', async () => {
+  test('decoding workers: a tile loader given to the engine, unless turned off', async () => {
     const off = await create({ workers: false });
 
     expect(off.engine.args('setTileLoader')).toEqual([]);
 
-    // Only the full engine decodes 3D Tiles, in the workers
-    const on = await create({ tiles3d: true, workers: 2 });
+    // The engine's 3D Tiles decoded in the workers
+    const on = await create({ workers: 2 });
 
     expect(on.engine.last('setTileLoader')?.[0]).toBeInstanceOf(TileLoader);
 
@@ -907,6 +914,35 @@ describe('hover', () => {
     expect(hover).toHaveBeenCalledTimes(1);
   });
 
+  test('pickFeature: the pass asked at once, its answer polled frame after frame, the feature resolved', async () => {
+    const { map, engine } = await create();
+    const line = map.addLines({
+      data: {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+        properties: { n: 1 },
+      },
+    });
+
+    engine.polls = [undefined, { ...hit, hit: { layer: line.id, index: 0 } }];
+
+    const picked = map.pickFeature([10, 20], { radius: 3, layers: [line] });
+
+    expect(engine.last('requestPick')).toEqual([10, 20, 3, Uint32Array.of(line.id)]);
+    frames.run();
+    frames.run();
+    expect((await picked)?.feature?.properties).toEqual({ n: 1 });
+    // The engine refusing: undefined at once
+    engine.canPick = false;
+    expect(await map.pick([1, 1])).toBeUndefined();
+  });
+
   test('no picking while nobody listens to hoverfeature', async () => {
     const { map, engine } = await create();
 
@@ -1199,7 +1235,7 @@ describe('layers', () => {
   });
 
   test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {
-    const { map, engine } = await create({ tiles3d: true });
+    const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
 
     expect(engine.last('addRaster')?.[7]).toBe(false);
@@ -1311,7 +1347,7 @@ describe('context loss', () => {
     map.requestRender();
     frames.flush();
     expect(engine.args('render').length).toBe(renders);
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
 
     const fresh = map.engine as unknown as FakeEngine;
 
@@ -1339,7 +1375,7 @@ describe('context loss', () => {
     expect(circles.id).toBe(-1);
     canvasOf(map).dispatch('webglcontextlost');
     canvasOf(map).gl.lost = false;
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect((map.engine as unknown as FakeEngine).args('addCircles').length).toBe(1);
     expect(circles.id).toBeGreaterThan(0);
   });
@@ -1372,7 +1408,7 @@ describe('context loss', () => {
     expect(() => circles.setData(point(1))).not.toThrow();
     map.setCamera({ center: [5, 6], zoom: 7 });
     expect(engine.calls.length).toBe(calls);
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
 
     const fresh = map.engine as unknown as FakeEngine;
 
@@ -1401,7 +1437,7 @@ describe('the sun', () => {
     expect(engine.last('setSun')?.[2]).toBe(0);
     map.setSun({ azimuth: 270, altitude: 10 });
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect((map.engine as unknown as FakeEngine).last('setSun')).toEqual([270, 10, 0.35, 0]);
     // The sun set: the night fallen, the shadows gone; at dusk, half and half; or as the page says
     map.setSun({ azimuth: 300, altitude: -10 });

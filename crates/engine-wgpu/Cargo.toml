@@ -1,0 +1,53 @@
+[package]
+name = "isard-wgpu"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "isard's engine on wgpu: WebGPU, or wgpu's WebGL2 fallback, compiled to WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+# wgpu's WebGL2 fallback: a module of its own, loaded where a device has no WebGPU
+webgl = ["wgpu/webgl"]
+# The GPU time of each part of a frame (`setGpuTiming`, timestamps), for profiling: built by `PROFILE=1 bun run build`
+# only, the engines shipped without it
+gpu-timing = []
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+geo = { package = "isard-geo", path = "../geo" }
+glam = { workspace = true, features = ["bytemuck"] }
+js-sys.workspace = true
+pointcloud = { package = "isard-pointcloud", path = "../pointcloud" }
+tiles3d = { package = "isard-tiles3d", path = "../tiles3d", features = ["js"] }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3.106", features = [
+  "AbortController",
+  "AbortSignal",
+  "Blob",
+  "BlobPropertyBag",
+  "ColorSpaceConversion",
+  "Headers",
+  "HtmlCanvasElement",
+  "ImageBitmap",
+  "ImageBitmapOptions",
+  "Performance",
+  "PremultiplyAlpha",
+  "RequestCache",
+  "RequestInit",
+  "Response",
+  "Window",
+  "console",
+] }
+wgpu = { version = "=30.0.1", default-features = false, features = ["webgpu", "wgsl"] }
+
+[lints]
+workspace = true

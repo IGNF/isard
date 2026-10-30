@@ -5,7 +5,7 @@ import { assetUrl } from '../engine-loader.ts';
 import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { headerRules, onHeaderRules } from '../util/requests.ts';
-import type { Camera } from '../wasm/isard.js';
+import type { Camera } from '../wasm/isard_webgpu.js';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap/protocol.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
 import type { PngEncoding } from './terrain.ts';

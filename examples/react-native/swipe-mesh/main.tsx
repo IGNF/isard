@@ -18,8 +18,6 @@ const OPTIONS = {
   bearing: 70,
   // The meshes alone: no relief nor imagery under them (at their ground's height, they would show through)
   basemap: 'none',
-  // 3D Tiles at once: the engine that draws them from the start, not after the one without them
-  tiles3d: true,
 };
 
 /** The map's new size, as its `resize` event gives it */

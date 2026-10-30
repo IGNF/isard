@@ -50,9 +50,9 @@ tiles.labels({ layers: publicLabels });
 
 const popup = new Popup({ maxWidth: '300px' });
 
-map.on('click', ({ point, lonLat }) => {
+map.on('click', async ({ point, lonLat }) => {
   const buildings = city.buildings3d;
-  const properties = buildings && map.pickFeature(point, { layers: [buildings] })?.feature?.properties;
+  const properties = buildings && (await map.pickFeature(point, { layers: [buildings] }))?.feature?.properties;
 
   if (!properties || !lonLat) {
     popup.remove();

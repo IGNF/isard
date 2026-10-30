@@ -16,7 +16,7 @@ import {
 } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { type HeaderRules, headerRules } from '../util/requests.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
 export const mapSettings = (

@@ -1,0 +1,700 @@
+//! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models). WebGPU
+//! reads nothing back without waiting for the GPU, so the camera's depth of the solid scene (`scene::SceneDepth`) is
+//! copied at every frame that draws it, one pixel in `STEP` CSS pixels each way, into a buffer read a frame or two
+//! later: the last copy, with the view it was drawn with, answers at once (`surface`, the camera's pivot and grab).
+//!
+//! What stands at a position (`surfaceAt`), and the ground a camera without relief settles on (the streets of a mesh
+//! under the center) are measured looking straight down at it: a probe drawn after the frame, one at a time, read back
+//! a frame or two later, its last answer kept and measured again every `PROBE_MS` at most
+
+use super::{Engine, Slot as LayerSlot, scene};
+use crate::layer::Encode;
+use geo::view::camera::{self, Camera, View};
+use geo::view::cube::{DOWN, face_view};
+use glam::{DVec2, DVec3, DVec4};
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use wasm_bindgen::prelude::*;
+
+/// CSS pixels between the pixels copied, each way
+const STEP: f64 = 4.0;
+/// Copies on their way back at most: past them, a frame copies nothing
+const BUFFERS: usize = 3;
+
+/// A probe looks down from this high over the ground (metres)
+const ABOVE: f64 = 2000.0;
+/// Pixels across a probe's face (90°): some 30 m each at a city's height; an odd number, a middle pixel
+const SIDE: u32 = 125;
+/// The pixels read each side of the middle one: the lowest of them is the floor (the street between roofs, not the
+/// spire that happens to stand under the center)
+const AROUND: u32 = 2;
+/// A probe's answer measured again after this long (ms)
+const PROBE_MS: f64 = 250.0;
+/// Positions of `surfaceAt` kept at most
+const KEPT: usize = 256;
+
+/// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
+const WGSL: &str = r"
+@group(0) @binding(0) var depth: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> step: vec4<u32>;
+
+@vertex
+fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+  let size = vec2<i32>(textureDimensions(depth)) - 1;
+  let at = vec2<i32>(position.xy) * i32(step.x) + i32(step.x / 2u);
+  return textureLoad(depth, min(at, size), 0);
+}
+";
+
+/// A copy read back: the view it was drawn with, its size, `step` device pixels a pixel, its pixels (the depth's 24
+/// bits, alpha 0 where nothing was drawn)
+struct Copy {
+    view: View,
+    size: (u32, u32),
+    step: u32,
+    pixels: Vec<[u8; 4]>,
+}
+
+/// A buffer a copy goes into: its copy's view, size, step and row length (bytes), mapped (Some(true)) or not yet
+struct Slot {
+    buffer: wgpu::Buffer,
+    copy: Option<(View, (u32, u32), u32, u32)>,
+    mapped: Rc<Cell<Option<bool>>>,
+}
+
+/// The copies of the camera's depth: the pass making them, the buffers on their way back, the last one read
+pub(super) struct DepthCopy {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    step: wgpu::Buffer,
+    /// The small target, and the group binding the camera's depth it reads
+    target: Option<(wgpu::Texture, (u32, u32))>,
+    group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+    slots: Vec<Slot>,
+    last: Option<Copy>,
+}
+
+impl DepthCopy {
+    pub(super) fn new(device: &wgpu::Device) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("depth copy"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("depth copy"),
+            source: wgpu::ShaderSource::Wgsl(WGSL.into()),
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("depth copy"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("depth copy"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(crate::render::SCENE_DEPTH_FORMAT.into())],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        Self {
+            pipeline,
+            layout,
+            step: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("depth copy"),
+                size: 16,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            target: None,
+            group: None,
+            slots: Vec::new(),
+            last: None,
+        }
+    }
+
+    /// Reads the copies whose buffers are mapped: the latest becomes the last copy
+    pub(super) fn poll(&mut self) {
+        for slot in &mut self.slots {
+            let Some(mapped) = slot.mapped.take() else {
+                continue;
+            };
+            let copy = slot.copy.take();
+
+            if !mapped {
+                continue;
+            }
+            if let Some((view, size, step, row)) = copy
+                && let Ok(range) = slot.buffer.slice(..).get_mapped_range()
+            {
+                let pixels = range
+                    .chunks(row as usize)
+                    .flat_map(|r| r[..size.0 as usize * 4].as_chunks::<4>().0.to_vec())
+                    .collect();
+
+                drop(range);
+                self.last = Some(Copy {
+                    view,
+                    size,
+                    step,
+                    pixels,
+                });
+            }
+            slot.buffer.unmap();
+        }
+    }
+
+    /// Encodes the copy of the camera's `depth` (the canvas's `size`, drawn with `view`) into a free buffer, if any;
+    /// that buffer, to map once submitted (`map`)
+    pub(super) fn encode(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        encoder: &mut wgpu::CommandEncoder,
+        (depth, size): (&wgpu::TextureView, (u32, u32)),
+        (view, pixel_ratio): (&View, f64),
+    ) -> Option<usize> {
+        let step = (STEP * pixel_ratio).round().max(1.0) as u32;
+        let small = (size.0.div_ceil(step), size.1.div_ceil(step));
+        let row = (small.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let free = self.free_slot(device, u64::from(row * small.1))?;
+
+        self.targets(device, depth, small);
+
+        let (Some((texture, _)), Some((_, group))) = (&self.target, &self.group) else {
+            return None;
+        };
+
+        queue.write_buffer(&self.step, 0, bytemuck::cast_slice(&[step, 0, 0, 0]));
+        {
+            let target = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("depth copy"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+
+        let slot = &mut self.slots[free];
+
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &slot.buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(row),
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                width: small.0,
+                height: small.1,
+                depth_or_array_layers: 1,
+            },
+        );
+        slot.copy = Some((view.clone(), small, step, row));
+
+        Some(free)
+    }
+
+    /// A buffer free for a copy of `bytes`: one made again if too small, a new one up to `BUFFERS`; None while
+    /// `BUFFERS` copies are on their way back
+    fn free_slot(&mut self, device: &wgpu::Device, bytes: u64) -> Option<usize> {
+        if let Some(k) = self
+            .slots
+            .iter()
+            .position(|s| s.copy.is_none() && s.buffer.size() >= bytes)
+        {
+            return Some(k);
+        }
+
+        let free = self.slots.iter().position(|s| s.copy.is_none());
+
+        if free.is_none() && self.slots.len() >= BUFFERS {
+            return None;
+        }
+
+        let slot = Slot {
+            buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("depth copy"),
+                size: bytes,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            }),
+            copy: None,
+            mapped: Rc::default(),
+        };
+
+        if let Some(k) = free {
+            self.slots[k] = slot;
+
+            return Some(k);
+        }
+        self.slots.push(slot);
+
+        Some(self.slots.len() - 1)
+    }
+
+    /// The small target at its `size`, and the group binding the camera's `depth`, made again when they change
+    fn targets(&mut self, device: &wgpu::Device, depth: &wgpu::TextureView, size: (u32, u32)) {
+        if self.target.as_ref().is_none_or(|(_, s)| *s != size) {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("depth copy"),
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: crate::render::SCENE_DEPTH_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+
+            self.target = Some((texture, size));
+        }
+        if self.group.as_ref().is_none_or(|(bound, _)| bound != depth) {
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("depth copy"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(depth),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: self.step.as_entire_binding(),
+                    },
+                ],
+            });
+
+            self.group = Some((depth.clone(), group));
+        }
+    }
+
+    /// Maps the buffer of the copy just submitted
+    pub(super) fn map(&self, k: usize) {
+        if let Some(slot) = self.slots.get(k) {
+            let mapped = slot.mapped.clone();
+
+            slot.buffer
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
+        }
+    }
+
+    /// The last copy's depth (0 to 1) under a device pixel, and the view it was drawn with; None where nothing was
+    /// drawn
+    fn depth_at(&self, (x, y): (f64, f64)) -> Option<(f64, &View)> {
+        let copy = self.last.as_ref()?;
+        let step = f64::from(copy.step);
+        let (i, j) = ((x / step).floor(), (y / step).floor());
+
+        if i < 0.0 || j < 0.0 || i >= f64::from(copy.size.0) || j >= f64::from(copy.size.1) {
+            return None;
+        }
+
+        let [r, g, b, a] = *copy.pixels.get(j as usize * copy.size.0 as usize + i as usize)?;
+        let depth = f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0;
+
+        (a > 127).then_some((depth, &copy.view))
+    }
+
+    /// Forgets the last copy (nothing drawn into the scene's depth any more)
+    pub(super) fn forget(&mut self) {
+        self.last = None;
+    }
+}
+
+impl Engine {
+    /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
+    /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
+    pub(super) fn surface_point(&self, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
+        // The copies mapped since the last frame read first (the frame that stopped the camera)
+        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
+            copy.poll();
+        }
+
+        let copy = self.depth_copy.borrow();
+        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
+        let ndc = DVec4::new(
+            2.0 * x / self.camera.width - 1.0,
+            1.0 - 2.0 * y / self.camera.height,
+            2.0 * depth - 1.0,
+            1.0,
+        );
+        let p = view.inverse * ndc;
+        let altitude = Camera::altitude_of(view, p.truncate() / p.w);
+        let m = self.camera.ground_at(view, x, y, altitude)?;
+
+        Some((m, altitude, self.relief_at(m).unwrap_or(0.0)))
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// What is drawn under a screen point (CSS pixels): longitude, latitude and its height above the relief (metres),
+    /// on a roof, a wall or a mesh as on the ground; undefined where nothing was drawn. From the last copy of the
+    /// scene's depth (a frame or two old, one pixel in 4 CSS pixels): at once, without waiting for the GPU
+    #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number, height: number] | undefined")]
+    #[must_use]
+    pub fn surface(&self, x: f64, y: f64) -> JsValue {
+        let Some((m, altitude, ground)) = self.surface_point(x, y) else {
+            return JsValue::UNDEFINED;
+        };
+        let at = camera::lon_lat(m);
+
+        js_sys::Array::of3(&at.x.into(), &at.y.into(), &(altitude - ground).into()).into()
+    }
+}
+
+/// What a probe measures: the floor of the meshes carrying their own ground round the camera's center, or the top of
+/// what stands at a position (its longitude's and latitude's bits)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Ask {
+    Floor,
+    At([u64; 2]),
+}
+
+/// A probe on its way back: what it measures, the view it looked down with and the camera's, its buffer, mapped or
+/// not yet
+struct Pending {
+    ask: Ask,
+    views: (View, View),
+    buffer: wgpu::Buffer,
+    mapped: Rc<Cell<Option<bool>>>,
+}
+
+/// The probes: their target and view, those asked for, the one on its way back, the answers kept
+pub(super) struct Probe {
+    target: scene::SceneDepth,
+    view: (wgpu::Buffer, wgpu::BindGroup),
+    asked: Vec<Ask>,
+    pending: Option<Pending>,
+    spare: Option<wgpu::Buffer>,
+    /// The floor under the center: where and when it was asked, the last altitude measured
+    floor: Option<(DVec2, f64)>,
+    floor_altitude: Option<f64>,
+    /// Per position of `surfaceAt`: when it was measured, the altitude of its top (None: nothing there)
+    tops: HashMap<[u64; 2], (f64, Option<f64>)>,
+}
+
+/// Row length (bytes) of a probe's block in its buffer
+const BLOCK_ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+
+impl Probe {
+    fn new(device: &wgpu::Device, views: &crate::render::view::ViewBinding) -> Self {
+        Self {
+            target: scene::SceneDepth::probe(device, SIDE),
+            view: views.pick_group(device),
+            asked: Vec::new(),
+            pending: None,
+            spare: None,
+            floor: None,
+            floor_altitude: None,
+            tops: HashMap::new(),
+        }
+    }
+
+    fn ask(&mut self, ask: Ask) {
+        if !self.asked.contains(&ask) && self.pending.as_ref().is_none_or(|p| p.ask != ask) {
+            self.asked.push(ask);
+        }
+    }
+
+    /// Reads the probe back once mapped: its answer kept; whether it changed
+    fn poll(&mut self) -> bool {
+        let Some(pending) = self.pending.take_if(|p| p.mapped.get().is_some()) else {
+            return false;
+        };
+        let (down, view) = &pending.views;
+        let block = 2 * AROUND + 1;
+        let altitudes: Vec<Option<f64>> = if pending.mapped.get() == Some(true)
+            && let Ok(range) = pending.buffer.slice(..).get_mapped_range()
+        {
+            (0..block * block)
+                .map(|k| {
+                    let (i, j) = (k % block, k / block);
+                    let at = (j * BLOCK_ROW + 4 * i) as usize;
+                    let [r, g, b, a] = [range[at], range[at + 1], range[at + 2], range[at + 3]];
+                    let depth = f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0;
+                    // The block's pixel in the face (rows from the top)
+                    let (x, y) = (SIDE / 2 - AROUND + i, SIDE / 2 - AROUND + j);
+                    let ndc = |p: u32| 2.0 * (f64::from(p) + 0.5) / f64::from(SIDE) - 1.0;
+                    let p = down.inverse * DVec4::new(ndc(x), -ndc(y), 2.0 * depth - 1.0, 1.0);
+
+                    (a > 127).then(|| Camera::altitude_of(view, p.truncate() / p.w))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        if pending.mapped.get() == Some(true) {
+            pending.buffer.unmap();
+        }
+        self.spare = Some(pending.buffer);
+
+        match pending.ask {
+            Ask::Floor => {
+                let floor = altitudes.into_iter().flatten().reduce(f64::min);
+                // Over nothing, the last floor is kept
+                let changed = floor.is_some() && floor != self.floor_altitude;
+
+                self.floor_altitude = floor.or(self.floor_altitude);
+
+                changed
+            }
+            Ask::At(key) => {
+                let top = altitudes.get((block * block / 2) as usize).copied().flatten();
+
+                if self.tops.len() >= KEPT {
+                    self.tops.clear();
+                }
+                self.tops.insert(key, (crate::js::now(), top));
+
+                true
+            }
+        }
+    }
+}
+
+impl Engine {
+    /// Reads the probe back once mapped, a frame asked for if its answer changed, or while it is on its way back
+    /// (the next frame reads it)
+    pub(super) fn poll_probe(&mut self) {
+        let Some(probe) = &mut self.probe else {
+            return;
+        };
+
+        if probe.poll() || probe.pending.is_some() {
+            (self.redraw)();
+        }
+    }
+
+    /// Draws the next probe asked for, after the frame (none while one is on its way back): the solid scene seen
+    /// straight down at its position, the 3D Tiles' matrices aimed at it, a block round the middle copied out
+    pub(super) fn run_probe(&mut self) {
+        let Some(mut probe) = self.probe.take() else {
+            return;
+        };
+
+        if probe.pending.is_none()
+            && !probe.asked.is_empty()
+            && let Some(view) = self.drawn.clone()
+        {
+            let ask = probe.asked.remove(0);
+            let at = match ask {
+                Ask::Floor => camera::lon_lat(self.camera.center),
+                Ask::At([lon, lat]) => DVec2::new(f64::from_bits(lon), f64::from_bits(lat)),
+            };
+
+            probe.pending = Some(self.probe_down(&mut probe, ask, (at, view)));
+        }
+        self.probe = Some(probe);
+    }
+
+    /// Draws and copies out the probe of `ask` at `at` (degrees), seen from the camera's `view`
+    fn probe_down(&self, probe: &mut Probe, ask: Ask, (at, view): (DVec2, View)) -> Pending {
+        let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+        let ground = self.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
+        let k = view.pixels_per_metre(at.y);
+        let top = view.geodetic(DVec3::new(at.x, at.y, ground + ABOVE));
+        let down = face_view(&view, top, DOWN, k, (ABOVE + 1000.0) * k);
+        let floor = ask == Ask::Floor;
+        let block = 2 * AROUND + 1;
+        let buffer = probe.spare.take().unwrap_or_else(|| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("surface probe"),
+                size: u64::from(BLOCK_ROW * block),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
+        });
+
+        crate::render::view::write_as(queue, &probe.view.0, &down, (0, true));
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("surface probe"),
+        });
+        let encode = Encode {
+            view: &down,
+            view_group: &probe.view.1,
+            ground: &self.raster_pass,
+            grid: &self.grid,
+        };
+
+        {
+            let mut pass = probe.target.pass(&mut encoder, true, None);
+
+            // The floor: the meshes carrying their own ground alone, the relief left out
+            self.encode_solid_depth(&mut pass, &encode, floor);
+        }
+
+        let corner = SIDE / 2 - AROUND;
+
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: probe.target.color.texture(),
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: corner,
+                    y: corner,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(BLOCK_ROW),
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                width: block,
+                height: block,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+
+        let mapped: Rc<Cell<Option<bool>>> = Rc::default();
+        let done = mapped.clone();
+
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| done.set(Some(result.is_ok())));
+
+        Pending {
+            ask,
+            views: (down, view),
+            buffer,
+            mapped,
+        }
+    }
+
+    /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
+    /// roofs), the ground the camera settles on: asked again when the center moved or while none was found, every
+    /// `PROBE_MS` at most (the probe drawn after this frame), the last one kept over nothing; None without a layer
+    /// carrying its own ground (3D Tiles) or before a first answer
+    pub(super) fn surface_under_center(&mut self) -> Option<f64> {
+        if !self
+            .layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, LayerSlot::Layer(layer) if layer.carries_ground()))
+        {
+            return None;
+        }
+
+        let now = crate::js::now();
+        let center = self.camera.center;
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+
+        // Again once the center moved, or while nothing was found (the meshes' tiles still loading)
+        let due = probe.floor.is_none_or(|(at, when)| {
+            now - when >= PROBE_MS && (probe.floor_altitude.is_none() || (at - center).length() >= 1e-10)
+        });
+
+        if due {
+            probe.floor = Some((center, now));
+            probe.ask(Ask::Floor);
+        }
+
+        probe.floor_altitude
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The height above the relief (metres) of the top of what stands at a position (degrees): a roof, a mesh, 0 on
+    /// the bare ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn
+    /// looking down at it after a frame and read back a frame or two later (a frame is asked for), the answer kept and
+    /// measured again every 250 ms at most
+    #[wasm_bindgen(js_name = surfaceAt)]
+    pub fn surface_at(&mut self, lon: f64, lat: f64) -> JsValue {
+        if !lon.is_finite() || !lat.is_finite() {
+            return JsValue::UNDEFINED;
+        }
+
+        let key = [lon.to_bits(), lat.to_bits()];
+        let now = crate::js::now();
+
+        self.poll_probe();
+
+        let ground = self.relief_at(camera::mercator(lon, lat)).unwrap_or(0.0);
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+        let known = probe.tops.get(&key).copied();
+
+        if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
+            probe.ask(Ask::At(key));
+            (self.redraw)();
+        }
+
+        known
+            .and_then(|(_, top)| top)
+            .map_or(JsValue::UNDEFINED, |top| JsValue::from_f64(top - ground))
+    }
+}

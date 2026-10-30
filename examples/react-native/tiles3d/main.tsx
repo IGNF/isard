@@ -12,7 +12,6 @@ const OPTIONS = {
   bearing: 30,
   basemap: 'ign-ortho',
   projection: 'mercator',
-  tiles3d: true,
 };
 
 const LAYERS: MapLayer[] = [

@@ -1,0 +1,1027 @@
+//! Vector tiles drawn as geometry: the fills, lines, circles and buildings of a vector style's tiles, tessellated and
+//! drawn on the globe and the relief as the fill, line, circle and extrusion layers draw theirs, sharp at any zoom and
+//! pitch, restyled without building the tiles again.
+//!
+//! One layer holds the style layers drawn (its sublayers: `geo::mesh::vector_layer::Sublayer`) and the tiles (by key),
+//! each with the geometry of every sublayer, one after the other, and one feature table. A frame draws sublayer after
+//! sublayer, each over every tile in view, so that the style's order holds across the tiles: a translucent line
+//! sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow volume.
+//!
+//! The pipelines are the engine's (`Pipelines`), shared by the layers; a layer keeps its sublayers' uniforms in two
+//! buffers, a slot of `SLOT` bytes a sublayer, bound with dynamic offsets: the feature uniforms (in each tile's group,
+//! 2) and the uniforms of what the sublayer draws (in the layer's group, 3, with the icon atlas of the patterns).
+//!
+//! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. A tile is in `tile`, the
+//! JavaScript API in `bindings`. Not ported yet: the picking, the streets' glow and the buildings' windows at night, the
+//! patterns on the buildings and, over the relief, the fills' patterns read on the ground (their average shows)
+
+mod bindings;
+mod tile;
+
+use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::extrusions::BlockUniforms;
+use crate::render::features::lines::{self, RELIEF_SEGMENTS};
+use crate::render::features::{self, FeatureUniforms, fills};
+use crate::render::{PipelineParts, Shared, overlay, view};
+use geo::mesh::pieces::{self, Grid};
+use geo::mesh::points::Point;
+use geo::mesh::shapes::{Block, Vertex};
+use geo::mesh::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
+use geo::mesh::vector_tiles::TilePiece;
+use geo::style::Layout;
+use geo::view::anchor;
+use glam::DVec2;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use tile::Tile;
+
+/// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
+const SLOT: u64 = 256;
+/// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
+const MAX_HEIGHT: f64 = 1000.0;
+/// How far the light of a lit street spreads past its width at night (CSS pixels)
+const STREET_GLOW_PX: f64 = 10.0;
+
+/// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the
+/// zoom range it shows over, then the color at the last zoom of the tile's range
+const LAYOUT: Layout = Layout::VECTOR;
+
+/// The declarations of the vector tiles' lines (`lines::WGSL` after them): a sublayer's uniforms (as a line layer's,
+/// then the joins, the miter limit and the translation, the icon atlas's size), the line table of a tile, the icon
+/// atlas
+const LINE_DECLARATIONS: &str = "
+struct Line {
+  dash: vec4<f32>,
+  params: vec4<f32>,
+  joins: vec4<f32>,
+  atlas: vec4<f32>,
+}
+
+@group(3) @binding(0) var<uniform> line: Line;
+@group(3) @binding(1) var icon_atlas: texture_2d<f32>;
+@group(2) @binding(6) var line_table: texture_2d<f32>;
+";
+
+/// A line sublayer's slot, as `LINE_DECLARATIONS` reads it
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct LineSlot {
+    dash: [f32; 4],
+    params: [f32; 4],
+    joins: [f32; 4],
+    atlas: [f32; 4],
+}
+
+/// What a vector tile layer's group (3) binds: the icon atlas, the relief's ground depth
+type Bound = (Option<wgpu::TextureView>, Option<wgpu::TextureView>);
+
+/// A fill sublayer's slot, as `vectors/fills.wgsl` reads it
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct FillSlot {
+    center_hi: [f32; 2],
+    center_lo: [f32; 2],
+    pattern: [f32; 4],
+    zoom: [f32; 4],
+    translate: [f32; 4],
+    inverse: [f32; 16],
+    screen: [f32; 4],
+}
+
+/// The attributes of a line piece: a piece's, then its bends
+const PIECE_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x2, 2 => Uint32, 3 => Float32x2];
+const _: () = assert!(size_of::<TilePiece>() == 36);
+/// The attributes of a fill's vertex, of a circle's point, of a block's vertex
+const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32];
+const POINT_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
+    wgpu::vertex_attr_array![0 => Float32x2, 2 => Float32x2, 1 => Uint32];
+const BLOCK_ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+    0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32, 4 => Float32, 5 => Float32, 6 => Float32x2
+];
+
+/// The layout of a vector tile layer's group (3): a sublayer's uniforms (dynamic offset), the icon atlas, the relief's
+/// ground depth (`Frame::ground_depth`)
+fn sublayer_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("vector sublayer"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+        ],
+    })
+}
+
+/// The pipelines of the vector tile layers, made with the first: fills (flat, a shadow volume's two halves), lines
+/// (opaque, through the stencil), circles, blocks (solid, a translucent layer's depth then colors)
+pub struct Pipelines {
+    /// Group 3: a sublayer's uniforms (dynamic offset), the icon atlas
+    layout: wgpu::BindGroupLayout,
+    fill: [wgpu::RenderPipeline; 3],
+    line: [wgpu::RenderPipeline; 2],
+    circle: wgpu::RenderPipeline,
+    block: [wgpu::RenderPipeline; 3],
+    /// The picking pass's lines, circles and blocks
+    pick: [wgpu::RenderPipeline; 3],
+    /// The blocks' depth alone, into a scene's depth (the sun's map, the camera's)
+    block_depth: wgpu::RenderPipeline,
+    /// The blocks' lit windows at night, added on the faces drawn
+    block_lights: wgpu::RenderPipeline,
+    /// The lit streets' glow at night, added
+    glow: wgpu::RenderPipeline,
+}
+
+impl Pipelines {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the pipelines of the four kinds of sublayer, one after the other"
+    )]
+    fn new(device: &wgpu::Device, shared: &Shared) -> Self {
+        let layout = sublayer_layout(device);
+        let pipeline_layout = shared.pipeline_layout(
+            device,
+            "vector tiles",
+            &[&shared.overlay_layout, &shared.tile_features_layout, &layout],
+        );
+        let module = |label: &str, own: &str| {
+            device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(
+                    format!("{}\n{}\n{}\n{own}", view::WGSL, overlay::WGSL, features::wgsl(LAYOUT)).into(),
+                ),
+            })
+        };
+        let fill_module = module("vector fills", include_str!("vectors/fills.wgsl"));
+        let line_module = module(
+            "vector lines",
+            &format!(
+                "{LINE_DECLARATIONS}{}{}",
+                lines::WGSL,
+                include_str!("vectors/lines.wgsl")
+            ),
+        );
+        let circle_module = module("vector circles", include_str!("features/circles.wgsl"));
+        // The blocks colored by their own values
+        let block_module = module(
+            "vector blocks",
+            &format!(
+                "@group(3) @binding(1) var icon_atlas: texture_2d<f32>;\n\
+                 fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n\
+                 fn block_landmark(f: u32) -> f32 {{ return style_texel(f, 5u).z; }}\n\
+                 fn block_pattern_texel(t: vec2<i32>) -> vec4<f32> {{ return textureLoad(icon_atlas, t, 0); }}\n{}",
+                include_str!("extrusions.wgsl")
+            ),
+        );
+        let instances = |stride: usize, attributes| {
+            [Some(wgpu::VertexBufferLayout {
+                array_stride: stride as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes,
+            })]
+        };
+        let vertices = |stride: usize, attributes| {
+            [Some(wgpu::VertexBufferLayout {
+                array_stride: stride as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes,
+            })]
+        };
+        // `picking`: into the picking pass, else the frame
+        let make = |module: &wgpu::ShaderModule, parts| {
+            crate::render::pipeline(device, &pipeline_layout, module, shared.target(), parts)
+        };
+        let fill_buffers = vertices(size_of::<Vertex>(), &VERTEX_ATTRIBUTES);
+        let fill = |depth_stencil, write_mask| {
+            make(
+                &fill_module,
+                PipelineParts {
+                    label: "vector fills",
+                    vertex: "vertex",
+                    buffers: &fill_buffers,
+                    fragment: "fragment",
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    depth_stencil,
+                    write_mask,
+                    pick: false,
+                },
+            )
+        };
+        let (count, color) = fills::volume();
+        let line_buffers = instances(size_of::<TilePiece>(), &PIECE_ATTRIBUTES);
+        let line = |stencil, picking: bool| {
+            make(
+                &line_module,
+                PipelineParts {
+                    label: "vector lines",
+                    vertex: "vertex_bent",
+                    buffers: &line_buffers,
+                    fragment: if picking { "fragment_pick_bent" } else { "fragment_bent" },
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    depth_stencil: crate::render::occluded(stencil),
+                    write_mask: wgpu::ColorWrites::ALL,
+                    pick: picking,
+                },
+            )
+        };
+        let block_buffers = vertices(size_of::<Block>(), &BLOCK_ATTRIBUTES);
+        let block = |write: bool, compare, write_mask, picking: bool| {
+            make(
+                &block_module,
+                PipelineParts {
+                    label: "vector blocks",
+                    vertex: "vertex",
+                    buffers: &block_buffers,
+                    fragment: if picking { "fragment_pick" } else { "fragment" },
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    depth_stencil: wgpu::DepthStencilState {
+                        format: crate::gpu::DEPTH,
+                        depth_write_enabled: Some(write),
+                        depth_compare: Some(compare),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    },
+                    write_mask,
+                    pick: picking,
+                },
+            )
+        };
+        let less_equal = wgpu::CompareFunction::LessEqual;
+        let circle_buffers = instances(size_of::<Point>(), &POINT_ATTRIBUTES);
+        let circle = |picking: bool| {
+            make(
+                &circle_module,
+                PipelineParts {
+                    label: "vector circles",
+                    vertex: "vertex",
+                    buffers: &circle_buffers,
+                    fragment: if picking { "fragment_pick" } else { "fragment" },
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    depth_stencil: crate::render::occluded(wgpu::StencilState::default()),
+                    write_mask: wgpu::ColorWrites::ALL,
+                    pick: picking,
+                },
+            )
+        };
+
+        let block_depth = crate::render::depth_pipeline(
+            device,
+            &pipeline_layout,
+            (&block_module, "vertex"),
+            &block_buffers,
+            wgpu::PrimitiveState::default(),
+            wgpu::StencilState::default(),
+        );
+
+        let block_lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vector block lights"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &block_module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &block_buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &block_module,
+                entry_point: Some("fragment_lights"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: shared.format,
+                    blend: Some(crate::render::ADD),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(crate::render::lights_depth()),
+            multisample: shared.multisample(false),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vector glow"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &line_module,
+                entry_point: Some("vertex_bent"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &line_buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &line_module,
+                entry_point: Some("fragment_glow_bent"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: shared.format,
+                    blend: Some(crate::render::ADD),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: Some(crate::render::occluded(wgpu::StencilState::default())),
+            multisample: shared.multisample(false),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        Self {
+            glow,
+            block_depth,
+            block_lights,
+            fill: [
+                fill(crate::render::no_depth(), wgpu::ColorWrites::ALL),
+                fill(count, wgpu::ColorWrites::empty()),
+                fill(color, wgpu::ColorWrites::ALL),
+            ],
+            line: [line(wgpu::StencilState::default(), false), line(lines::once(), false)],
+            circle: circle(false),
+            block: [
+                block(true, less_equal, wgpu::ColorWrites::ALL, false),
+                block(true, less_equal, wgpu::ColorWrites::empty(), false),
+                block(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
+            ],
+            pick: [
+                line(wgpu::StencilState::default(), true),
+                circle(true),
+                block(true, less_equal, wgpu::ColorWrites::ALL, true),
+            ],
+            layout,
+        }
+    }
+
+    /// The pipelines of the engine's vector tile layers, made with the first
+    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
+        shared
+            .vectors
+            .get_or_init(|| Rc::new(Self::new(device, shared)))
+            .clone()
+    }
+}
+
+/// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), their uniforms
+pub struct VectorLayer {
+    sublayers: Vec<Sublayer>,
+    tiles: BTreeMap<u32, Tile>,
+    /// Its buildings' walls show their windows (`setFacades`)
+    pub facades: bool,
+    pipelines: Rc<Pipelines>,
+    /// Per sublayer, a slot: its feature uniforms (`FeatureUniforms`)
+    feature_slots: wgpu::Buffer,
+    /// Per sublayer, two slots: what it draws (`LineSlot`, `FillSlot`…), then its fills' outlines (a `LineSlot`)
+    sublayer_slots: wgpu::Buffer,
+    /// Sublayers the slots hold, and their generation (the groups binding them made again when it changes)
+    capacity: usize,
+    generation: u64,
+    /// Group 3, and the icon atlas and the relief's ground depth it binds
+    group: Option<(Bound, wgpu::BindGroup)>,
+    /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
+    draw: bool,
+    /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations on the screen
+    bearing: f64,
+    relief: bool,
+    shows: Vec<(bool, bool)>,
+}
+
+/// A buffer of `slots` uniform slots
+fn slots(device: &wgpu::Device, label: &str, slots: usize) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: slots as u64 * SLOT,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+/// The bytes of a slot holding `value`
+fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
+    let mut bytes = [0u8; SLOT as usize];
+    let value = bytemuck::bytes_of(value);
+
+    bytes[..value.len()].copy_from_slice(value);
+
+    bytes
+}
+
+impl VectorLayer {
+    /// An empty layer: no sublayer until `set_sublayers`, no tile until a tile comes
+    pub fn new(device: &wgpu::Device, shared: &Shared) -> Self {
+        let capacity = 64;
+
+        Self {
+            sublayers: Vec::new(),
+            tiles: BTreeMap::new(),
+            facades: false,
+            pipelines: Pipelines::of(device, shared),
+            feature_slots: slots(device, "vector features", capacity),
+            sublayer_slots: slots(device, "vector sublayers", 2 * capacity),
+            capacity,
+            generation: 1,
+            group: None,
+            draw: false,
+            bearing: 0.0,
+            relief: false,
+            shows: Vec::new(),
+        }
+    }
+
+    /// Per sublayer, whether it is raised (its polygons extruded into blocks)
+    pub fn raised(&self) -> Vec<u8> {
+        self.sublayers
+            .iter()
+            .map(|s| u8::from(s.kind == Kind::Extrusion))
+            .collect()
+    }
+
+    /// The feature tables of one tile, or of all
+    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut features::Features> {
+        match key {
+            Some(key) => self.tiles.get_mut(&key).map(|t| &mut t.features).into_iter().collect(),
+            None => self.tiles.values_mut().map(|t| &mut t.features).collect(),
+        }
+    }
+
+    /// Room for the sublayers' slots: larger buffers (twice as large as needed) when they have none, the groups
+    /// binding them made again
+    fn reserve(&mut self, device: &wgpu::Device) {
+        let n = self.sublayers.len();
+
+        if n <= self.capacity {
+            return;
+        }
+        self.capacity = 2 * n;
+        self.feature_slots = slots(device, "vector features", self.capacity);
+        self.sublayer_slots = slots(device, "vector sublayers", 2 * self.capacity);
+        self.generation += 1;
+        self.group = None;
+    }
+
+    /// Group 3: the sublayers' slots, the icon atlas and the relief's ground depth (empty ones without), made again
+    /// when they change
+    fn bind(&mut self, frame: &Frame) {
+        let atlas = frame.icons.map(|i| i.view().clone());
+        let ground = frame.ground_depth.cloned();
+
+        if self
+            .group
+            .as_ref()
+            .is_some_and(|(bound, _)| *bound == (atlas.clone(), ground.clone()))
+        {
+            return;
+        }
+
+        let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("vector sublayers"),
+            layout: &self.pipelines.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &self.sublayer_slots,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(SLOT),
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(atlas.as_ref().unwrap_or(&frame.shared.empty_icons)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(ground.as_ref().unwrap_or(&frame.shared.empty_icons)),
+                },
+            ],
+        });
+
+        self.group = Some(((atlas, ground), group));
+    }
+
+    /// Writes the sublayers' slots for this frame
+    fn write_slots(&self, frame: &Frame) {
+        let camera = frame.camera;
+        let (width, height) = (camera.width, camera.height);
+        let atlas = frame.icons.map_or((0, 0), crate::render::symbols::IconAtlas::size);
+        let atlas = [atlas.0 as f32, atlas.1 as f32, 0.0, 0.0];
+        let whole = camera.zoom.floor();
+        let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
+        let parts = if self.relief { RELIEF_SEGMENTS } else { 1 } as f32;
+        let mut features = Vec::with_capacity(self.sublayers.len() * SLOT as usize);
+        let mut own = Vec::with_capacity(2 * self.sublayers.len() * SLOT as usize);
+
+        for sublayer in &self.sublayers {
+            // The second color is a circle's stroke's, not the color at the end of the tile's zooms
+            let zoom_colors = sublayer.kind != Kind::Circle;
+
+            features.extend(slot(&FeatureUniforms::new(
+                camera.zoom,
+                frame.pixel_ratio,
+                &sublayer.style,
+                None,
+                zoom_colors,
+            )));
+
+            let [tx, ty] = sublayer.clip_translation(camera.bearing, (width, height));
+            let line = LineSlot {
+                dash: sublayer.dash,
+                params: [parts, f32::from(sublayer.cap.min(2)), 0.0, 0.0],
+                joins: [f32::from(sublayer.join.min(2)), sublayer.miter_limit, tx, ty],
+                atlas,
+            };
+
+            own.extend(match sublayer.kind {
+                Kind::Line => slot(&line),
+                Kind::Fill => slot(&FillSlot {
+                    center_hi: [xh, yh],
+                    center_lo: [xl, yl],
+                    pattern: pattern_origin(camera.center, whole),
+                    zoom: [
+                        whole as f32,
+                        (camera.zoom - whole) as f32,
+                        f32::from(u8::from(self.relief)),
+                        f32::from(u8::from(frame.ground_depth.is_some())),
+                    ],
+                    translate: [tx, ty, atlas[0], atlas[1]],
+                    inverse: crate::render::matrix(&frame.view.inverse),
+                    screen: [
+                        (width * frame.pixel_ratio) as f32,
+                        (height * frame.pixel_ratio) as f32,
+                        0.0,
+                        0.0,
+                    ],
+                }),
+                // Facing the screen, no extra radius
+                Kind::Circle => slot(&[0f32; 4]),
+                Kind::Extrusion => slot(&BlockUniforms {
+                    params: [f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night],
+                    pattern: pattern_origin(camera.center, whole),
+                    zoom: [whole as f32, (camera.zoom - whole) as f32, atlas[0], atlas[1]],
+                }),
+            });
+            // Its fills' outlines, as lines of the sublayer; a lit line sublayer's glow at night (its spread, its
+            // strength)
+            own.extend(slot(&if sublayer.kind == Kind::Line && sublayer.lit {
+                LineSlot {
+                    params: [parts, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
+                    atlas: [atlas[0], atlas[1], 0.55 * frame.night, 0.0],
+                    ..line
+                }
+            } else {
+                line
+            }));
+        }
+        frame.queue.write_buffer(&self.feature_slots, 0, &features);
+        frame.queue.write_buffer(&self.sublayer_slots, 0, &own);
+    }
+
+    /// Works out which tiles are in view (their fills, their lines, their blocks), builds the prisms on the first frame
+    /// in relief, writes the tiles' anchors
+    fn prepare_tiles(&mut self, frame: &Frame) {
+        let view = frame.view;
+        let relief = frame.relief;
+        let volume = relief.is_some();
+        let whole = relief.map_or((0.0, 0.0), |(_, e)| {
+            let e = f64::from(e.max(1.0));
+            let (bottom, top) = geo::mesh::shapes::prism_range(&view.body);
+
+            (bottom * e, top * e)
+        });
+        let heights = anchor::heights(view, relief.map(|(_, e)| e));
+        // The blocks stand on the relief, up to `MAX_HEIGHT` above it
+        let raised = (
+            heights.0,
+            heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
+        );
+
+        // The picking pass numbers the layer's features in turn, tile after tile (in view or not)
+        let mut base = 0u32;
+
+        for tile in self.tiles.values_mut() {
+            tile.overlay.pick_base = base;
+            base = base.wrapping_add(tile.features.count as u32);
+            if volume && !tile.prism {
+                tile.build_prisms(frame.device);
+            }
+            // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
+            // loads more
+            tile.heights = relief.map_or((0.0, 0.0), |(source, e)| {
+                let generation = source.generation();
+                let min = tile.grid.min;
+                let ground = match tile.ground {
+                    Some((g, ground)) if g == generation => ground,
+                    _ => {
+                        let ground = source.height_range(min, min + DVec2::splat(tile.grid.size));
+
+                        tile.ground = Some((generation, ground));
+
+                        ground
+                    }
+                };
+
+                prism_heights(ground, e, tile.grid.size, view.body.radius, whole)
+            });
+
+            // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
+            let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
+            let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
+            let shift = anchor::shift(tile.origin, view);
+            let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
+            let blocks = tile.block_ranges.iter().any(|r| r.1 > r.0)
+                && !pieces::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
+
+            tile.shown = (fills, lines, blocks);
+            if fills || lines || blocks {
+                let pad = DVec2::splat(overlay::DRAPE_MARGIN);
+                let max = tile.grid.min + DVec2::splat(tile.grid.size);
+
+                tile.overlay.heights = tile.heights;
+                tile.overlay
+                    .prepare(frame, tile.origin, (tile.grid.min - pad, max + pad));
+                tile.bind(frame.device, frame.shared, &self.feature_slots, self.generation);
+            }
+        }
+    }
+
+    /// Draws the tiles of this frame with something of sublayer `s` to draw (`wants`), each with its groups bound for
+    /// sublayer `s`'s slot (`outline`: its fills' outlines' slot), the view's too (the pass may have just begun)
+    fn each_tile(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        (s, outline, view): (usize, bool, &wgpu::BindGroup),
+        wants: impl Fn(&Tile) -> bool,
+        mut draw: impl FnMut(&mut wgpu::RenderPass<'_>, &Tile),
+    ) {
+        let Some((_, group)) = &self.group else {
+            return;
+        };
+        let feature_offset = s as u32 * SLOT as u32;
+        let own_offset = (2 * s + usize::from(outline)) as u32 * SLOT as u32;
+
+        pass.set_bind_group(0, view, &[]);
+        pass.set_bind_group(3, group, &[own_offset]);
+        for tile in self.tiles.values().filter(|t| wants(t)) {
+            let Some((_, tile_group)) = &tile.group else {
+                continue;
+            };
+
+            pass.set_bind_group(1, tile.overlay.group(), &[]);
+            pass.set_bind_group(2, tile_group, &[feature_offset]);
+            draw(pass, tile);
+        }
+    }
+
+    /// Encodes the fills of sublayer `s`: flat, or a shadow volume over the relief
+    fn encode_fills(&self, frame: &mut FramePass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let volume = self.relief;
+        let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
+
+        if !self.tiles.values().any(|t| ranges(t).is_some()) {
+            return;
+        }
+        // A shadow volume counts from a clear stencil, and leaves it clear
+        if volume {
+            frame.clear_stencil();
+        }
+
+        let pass = frame.render();
+        let wants = |tile: &Tile| ranges(tile).is_some();
+        let draw = |pass: &mut wgpu::RenderPass<'_>, tile: &Tile| {
+            let Some(ranges) = ranges(tile) else {
+                return;
+            };
+
+            pass.set_vertex_buffer(0, tile.fill_vertices.slice(..));
+            pass.set_index_buffer(tile.fill_indices.slice(..), wgpu::IndexFormat::Uint32);
+            for (first, end) in ranges.into_iter().filter(|r| r.1 > r.0) {
+                pass.draw_indexed(first..end, 0, 0..1);
+            }
+        };
+
+        pass.set_stencil_reference(0);
+        if volume {
+            pass.set_pipeline(&self.pipelines.fill[1]);
+            self.each_tile(pass, (s, false, view), wants, draw);
+            pass.set_pipeline(&self.pipelines.fill[2]);
+        } else {
+            pass.set_pipeline(&self.pipelines.fill[0]);
+        }
+        self.each_tile(pass, (s, false, view), wants, draw);
+    }
+
+    /// Encodes the lines of sublayer `s` (`outline`: a fill sublayer's outlines)
+    fn encode_lines(&self, frame: &mut FramePass<'_>, (s, outline): (usize, bool), view: &wgpu::BindGroup) {
+        let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
+
+        if !self.tiles.values().any(|t| ranges(t).is_some()) {
+            return;
+        }
+
+        // Translucent: each pixel blended once, across the tiles (the joins overlap, and the lines cut at a tile's
+        // edge meet there)
+        let translucent = self.shows.get(s).is_some_and(|&(_, t)| t);
+        let reference = if translucent { frame.stencil_reference() } else { 0 };
+        let pass = frame.render();
+
+        pass.set_pipeline(&self.pipelines.line[usize::from(translucent)]);
+        pass.set_stencil_reference(reference);
+        self.record_lines(pass, (s, outline), view);
+    }
+
+    /// Records the lines of sublayer `s` (`outline`: a fill sublayer's outlines), the pipeline set
+    fn record_lines(&self, pass: &mut wgpu::RenderPass<'_>, (s, outline): (usize, bool), view: &wgpu::BindGroup) {
+        let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
+        let parts = if self.relief { RELIEF_SEGMENTS } else { 1 };
+        let stride = size_of::<TilePiece>() as u64;
+
+        self.each_tile(
+            pass,
+            (s, outline, view),
+            |t| ranges(t).is_some(),
+            |pass, tile| {
+                if let Some((first, end)) = ranges(tile) {
+                    pass.set_vertex_buffer(0, tile.pieces.slice(u64::from(first) * stride..u64::from(end) * stride));
+                    pass.draw(0..2 * (parts + 1), 0..end - first);
+                }
+            },
+        );
+    }
+
+    /// Encodes the circles of sublayer `s`, facing the screen
+    fn encode_circles(&self, frame: &mut FramePass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
+
+        if !self.tiles.values().any(|t| ranges(t).is_some()) {
+            return;
+        }
+
+        let pass = frame.render();
+
+        pass.set_pipeline(&self.pipelines.circle);
+        self.record_circles(pass, s, view);
+    }
+
+    /// Records the circles of sublayer `s`, the pipeline set
+    fn record_circles(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
+        let stride = size_of::<Point>() as u64;
+
+        self.each_tile(
+            pass,
+            (s, false, view),
+            |t| ranges(t).is_some(),
+            |pass, tile| {
+                if let Some((first, end)) = ranges(tile) {
+                    pass.set_vertex_buffer(0, tile.points.slice(u64::from(first) * stride..u64::from(end) * stride));
+                    pass.draw(0..4, 0..end - first);
+                }
+            },
+        );
+    }
+
+    /// Encodes the blocks of a raised sublayer `s`: they hide one another and what is drawn after them; translucent,
+    /// the depth first, so that each pixel shows its nearest face only
+    fn encode_blocks(&self, frame: &mut FramePass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let range = |t: &Tile| t.block_ranges.get(s).copied().filter(|r| t.shown.2 && r.1 > r.0);
+
+        if !self.tiles.values().any(|t| range(t).is_some()) {
+            return;
+        }
+
+        let translucent = self.shows.get(s).is_some_and(|&(_, t)| t);
+        let pass = frame.render();
+
+        if translucent {
+            pass.set_pipeline(&self.pipelines.block[1]);
+            self.record_blocks(pass, s, view);
+            pass.set_pipeline(&self.pipelines.block[2]);
+        } else {
+            pass.set_pipeline(&self.pipelines.block[0]);
+        }
+        self.record_blocks(pass, s, view);
+    }
+
+    /// Records the blocks of a raised sublayer `s`, the pipeline set
+    fn record_blocks(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let range = |t: &Tile| t.block_ranges.get(s).copied().filter(|r| t.shown.2 && r.1 > r.0);
+
+        self.each_tile(
+            pass,
+            (s, false, view),
+            |tile| range(tile).is_some(),
+            |pass, tile| {
+                if let Some((first, end)) = range(tile) {
+                    pass.set_vertex_buffer(0, tile.blocks.slice(..));
+                    pass.set_index_buffer(tile.block_indices.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(first..end, 0, 0..1);
+                }
+            },
+        );
+    }
+}
+
+impl Layer for VectorLayer {
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        let zoom = frame.camera.zoom;
+
+        self.draw = !self.tiles.is_empty() && self.sublayers.iter().any(|s| s.style.shows(zoom));
+        if !self.draw {
+            return false;
+        }
+        self.relief = frame.relief.is_some();
+        self.bearing = frame.camera.bearing;
+        self.reserve(frame.device);
+        self.bind(frame);
+        self.prepare_tiles(frame);
+        self.shows = self
+            .sublayers
+            .iter()
+            .enumerate()
+            .map(|(s, sublayer)| {
+                let shows = sublayer.style.shows(zoom);
+                // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows through
+                let translucent = shows
+                    && matches!(sublayer.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
+                    && (sublayer.style.translucent() || self.tiles.values().any(|t| t.translucent(s)));
+
+                (shows, translucent)
+            })
+            .collect();
+        self.write_slots(frame);
+
+        false
+    }
+
+    fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        let view = encode.view_group;
+
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Fill => {
+                    self.encode_fills(frame, s, view);
+                    // Its outlines (`fill-outline-color`), as lines of the sublayer
+                    self.encode_lines(frame, (s, true), view);
+                }
+                Kind::Line => self.encode_lines(frame, (s, false), view),
+                Kind::Extrusion => self.encode_blocks(frame, s, view),
+                Kind::Circle => self.encode_circles(frame, s, view),
+            }
+        }
+    }
+
+    fn pickable(&self) -> bool {
+        self.draw
+    }
+
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if !self.draw {
+            return;
+        }
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Extrusion => {
+                    pass.set_pipeline(&self.pipelines.block_lights);
+                    self.record_blocks(pass, s, encode.view_group);
+                }
+                // Its glow's slot is its outlines'
+                Kind::Line if sublayer.lit => {
+                    pass.set_pipeline(&self.pipelines.glow);
+                    self.record_lines(pass, (s, true), encode.view_group);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn solid(&self) -> bool {
+        self.sublayers.iter().any(|s| s.kind == Kind::Extrusion)
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        self.sublayers
+            .iter()
+            .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
+    }
+
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if sublayer.kind == Kind::Extrusion && self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                pass.set_pipeline(&self.pipelines.block_depth);
+                self.record_blocks(pass, s, encode.view_group);
+            }
+        }
+    }
+
+    /// Its lines (a fill sublayer's outlines), circles and blocks; its fills are picked on the CPU (`pick_ground`)
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        let view = encode.view_group;
+
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Fill | Kind::Line => {
+                    pass.set_pipeline(&self.pipelines.pick[0]);
+                    self.record_lines(pass, (s, sublayer.kind == Kind::Fill), view);
+                }
+                Kind::Circle => {
+                    pass.set_pipeline(&self.pipelines.pick[1]);
+                    self.record_circles(pass, s, view);
+                }
+                Kind::Extrusion => {
+                    pass.set_pipeline(&self.pipelines.pick[2]);
+                    self.record_blocks(pass, s, view);
+                }
+            }
+        }
+    }
+
+    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
+        // The highest sublayer first, the last polygon drawn in it on top
+        for (s, sublayer) in self.sublayers.iter().enumerate().rev() {
+            if sublayer.kind != Kind::Fill || !sublayer.style.shows(zoom) {
+                continue;
+            }
+
+            let at = sublayer.untranslated(m, zoom, self.bearing);
+            let mut first = 0u32;
+
+            for tile in self.tiles.values() {
+                let base = first;
+
+                first = first.wrapping_add(tile.features.count as u32);
+
+                let Some(part) = tile.fill_parts.get(s) else {
+                    continue;
+                };
+                let polygons = tile.polygons.as_polygons();
+                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
+
+                if let Some(p) = hit
+                    && (p.feature as usize) < tile.features.count
+                {
+                    return Some(base.wrapping_add(p.feature));
+                }
+            }
+        }
+
+        None
+    }
+}
+
+/// A tile's grid of one square over the extent `min`..`max`
+fn tile_grid(min: DVec2, max: DVec2) -> Grid {
+    let size = (max - min).max_element();
+
+    Grid {
+        min,
+        size: if size > 0.0 { size } else { 1e-9 },
+        cols: 1,
+        rows: 1,
+    }
+}

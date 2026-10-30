@@ -1,0 +1,140 @@
+// A model layer (after `view.wgsl` and `overlay.wgsl`): a vertex of the mesh at an instance, in the instance's
+// east-north-up frame where the view shows it (`View::enu_matrix` on the GPU, the instance's offset taken relative to
+// the camera: exact at street level, on the plane and the globe). Textured surfaces drawn unlit as the 3D Tiles are;
+// surfaces without texture take their material's base color, lit from above so that their shape reads
+
+const DEPTH_BIAS: f32 = 0.0;
+
+struct Primitive {
+  // Its material's base color
+  color: vec4<f32>,
+  // The feature highlighted (-1: none) and its color
+  highlight: vec4<f32>,
+  // 1 when picked by feature (a model with features: its elements), else by instance; how dark the night is
+  pick: vec4<f32>,
+  // The glow at night (`setModelGlow`): its light, and the height (metres above the model's foot) it lights from
+  glow: vec4<f32>,
+}
+
+// The pipeline of the textured primitives (else the untextured ones)
+override TEXTURED: bool = true;
+
+@group(2) @binding(0) var<uniform> primitive: Primitive;
+@group(2) @binding(1) var linear: sampler;
+@group(3) @binding(0) var image: texture_2d<f32>;
+
+struct Vertex {
+  @location(0) position: vec3<f32>,
+  @location(1) uv: vec2<f32>,
+}
+
+// An instance (`geo::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
+// matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude
+struct Instance {
+  @location(3) at: vec3<f32>,
+  @location(4) model_x: vec3<f32>,
+  @location(5) model_y: vec3<f32>,
+  @location(6) model_z: vec3<f32>,
+  @location(7) model_t: vec3<f32>,
+  @location(8) lo: vec2<f32>,
+  @location(9) trig: vec4<f32>,
+}
+
+struct ModelOut {
+  // The same depth in the lights' pass (added on the very faces drawn)
+  @invariant @builtin(position) position: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+  @location(1) local: vec3<f32>,
+  // The vertex's feature, for the feature highlighted
+  @location(2) @interpolate(flat) feature: f32,
+  // Its handle in the picking pass: its feature or its instance
+  @location(3) @interpolate(flat) id: u32,
+  // Metres above the instance's foot (the glow's part of the model)
+  @location(4) up: f32,
+}
+
+fn local_of(v: vec3<f32>) -> vec3<f32> {
+  return vec3<f32>(dot(v, view.east.xyz), -dot(v, view.north.xyz), dot(v, view.up.xyz));
+}
+
+// The east, north and up axes at the instance (its latitude's and longitude's cosine and sine), local units per metre,
+// as View::enu_matrix
+fn enu_at(trig: vec4<f32>) -> mat3x3<f32> {
+  let cos_lat = trig.x;
+  let sin_lat = trig.y;
+  let cos_lon = trig.z;
+  let sin_lon = trig.w;
+  let k = view.up.w / (view.body.x * cos_lat);
+  let globe = view.east.w;
+  var e = vec3<f32>(1.0, 0.0, 0.0);
+  var n = vec3<f32>(0.0, -1.0, 0.0);
+  var u = vec3<f32>(0.0, 0.0, 1.0);
+  if (globe > 0.0) {
+    e = mix(e, local_of(vec3<f32>(-sin_lon, cos_lon, 0.0)), globe);
+    n = mix(n, local_of(vec3<f32>(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat)), globe);
+    u = mix(u, local_of(vec3<f32>(cos_lat * cos_lon, cos_lat * sin_lon, sin_lat)), globe);
+  }
+  return mat3x3<f32>(e * k, n * k, u * k);
+}
+
+fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
+  var out: ModelOut;
+  out.id = select(instance, u32(max(feature, 0.0) + 0.5), primitive.pick.x > 0.5);
+  let merc = anchor.origin + i.at.xy;
+  let ground = project_up(plane_of_parts(i.at.xy, i.lo), merc, 0.0);
+  out.uv = v.uv;
+  out.feature = feature;
+  // Past the horizon of the globe: left out
+  if (view.east.w > 0.0 && behind_globe(ground)) {
+    out.position = HIDDEN;
+    return out;
+  }
+  let model = mat3x3<f32>(i.model_x, i.model_y, i.model_z) * v.position + i.model_t;
+  out.up = model.z;
+  let p = ground + enu_at(i.trig) * (model + vec3<f32>(0.0, 0.0, i.at.z));
+  out.local = p;
+  out.position = view.matrix * vec4<f32>(p, 1.0);
+  return out;
+}
+
+@vertex
+fn vertex(v: Vertex, i: Instance, @location(2) feature: f32, @builtin(instance_index) instance: u32) -> ModelOut {
+  return model_out(v, i, feature, instance);
+}
+
+// A primitive without features: its vertices the feature 0
+@vertex
+fn vertex_plain(v: Vertex, i: Instance, @builtin(instance_index) instance: u32) -> ModelOut {
+  return model_out(v, i, 0.0, instance);
+}
+
+@fragment
+fn fragment(in: ModelOut) -> @location(0) vec4<f32> {
+  // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
+  let sampled = textureSample(image, linear, in.uv);
+  // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
+  var n = normalize(cross(dpdx(in.local), dpdy(in.local)));
+  n = select(n, -n, dot(n, view.eye.xyz - in.local) < 0.0);
+  let light = 0.55 + 0.45 * max(dot(n, normalize(vec3<f32>(0.4, 0.5, 1.0))), 0.0);
+  var c = select(vec4<f32>(primitive.color.rgb * light, primitive.color.a), sampled * primitive.color, TEXTURED);
+  // The feature highlighted: tinted, opaque
+  if (abs(in.feature - primitive.highlight.x) < 0.5) {
+    c = vec4<f32>(mix(c.rgb, primitive.highlight.yzw, 0.6), 1.0);
+  }
+  return c;
+}
+
+// The picking pass: the feature's or the instance's handle
+@fragment
+fn fragment_pick(in: ModelOut) -> @location(0) vec4<f32> {
+  return pick_color(in.id);
+}
+
+// The glow at night: the part of the model from a height up, added in its light (a street lamp's head)
+@fragment
+fn fragment_lights(in: ModelOut) -> @location(0) vec4<f32> {
+  if (primitive.pick.y <= 0.0 || in.up < primitive.glow.w) {
+    discard;
+  }
+  return vec4<f32>(primitive.glow.rgb * primitive.pick.y, 0.0);
+}

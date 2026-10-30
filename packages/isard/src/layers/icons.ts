@@ -11,7 +11,7 @@ import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 import { clamp } from '../util/math.ts';
 import { withHeaders } from '../util/requests.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
 export interface SpriteIcon {

@@ -1,0 +1,207 @@
+//! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
+
+pub use crate::engine::FramePass;
+use crate::render::Shared;
+use crate::render::grid::Grid;
+use crate::render::raster::{RasterPass, RasterSource};
+use crate::render::symbols::{GlyphAtlas, IconAtlas};
+use geo::view::camera::{Camera, View};
+use std::any::Any;
+use wasm_bindgen::JsValue;
+
+/// How tiles load and show: the engine's two profiles
+#[derive(Clone, Copy, Debug)]
+pub struct Loading {
+    /// New tiles fade in over their stand-in during this time (ms); 0: they show at once
+    pub fade_ms: f64,
+    /// During a camera flight, the levels flown through are skipped (Cesium's skip LOD)
+    pub skip_levels_in_flight: bool,
+    /// While the camera moves, covered tiles off the screen center wait (foveated loading)
+    pub defer_off_center: bool,
+    /// Time spent uploading arrived tiles to the GPU per frame and layer (ms; at least one tile)
+    pub upload_budget_ms: f64,
+    /// Requests in flight per raster layer at most
+    pub raster_requests: usize,
+    /// Requests in flight per 3D Tiles layer at most
+    pub mesh_requests: usize,
+}
+
+impl Loading {
+    /// Everything visible loads and shows as soon as it arrives (the default)
+    pub const IMMEDIATE: Self = Self {
+        fade_ms: 0.0,
+        skip_levels_in_flight: false,
+        defer_off_center: false,
+        upload_budget_ms: 8.0,
+        raster_requests: 24,
+        mesh_requests: 20,
+    };
+    /// Fewer downloads while moving, tiles fading in: smoother on slow networks and GPUs
+    pub const SMOOTH: Self = Self {
+        fade_ms: 200.0,
+        skip_levels_in_flight: true,
+        defer_off_center: true,
+        upload_budget_ms: 3.0,
+        raster_requests: 16,
+        mesh_requests: 12,
+    };
+}
+
+/// What a layer gets to prepare a frame
+pub struct Frame<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    /// The layout of the view's group (0), shared by the pipelines
+    pub view_layout: &'a wgpu::BindGroupLayout,
+    /// The engine's camera (its size in CSS pixels)
+    pub camera: &'a Camera,
+    /// Device pixels per CSS pixel
+    pub pixel_ratio: f64,
+    /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
+    pub ground: &'a RasterPass,
+    /// The frame's view
+    pub view: &'a View,
+    /// The relief: its elevation source and vertical exaggeration; None on flat ground
+    pub relief: Option<(&'a RasterSource, f32)>,
+    /// What the layers over the ground share
+    pub shared: &'a Shared,
+    /// The glyph and icon atlases of the symbol layers, once the page gave them
+    pub glyphs: Option<&'a GlyphAtlas>,
+    pub icons: Option<&'a IconAtlas>,
+    /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
+    pub fog: Option<([f32; 3], [f32; 2])>,
+    /// The frame's number, and how tiles load and show
+    pub number: u64,
+    pub loading: Loading,
+    /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
+    pub drape: Option<&'a RasterSource>,
+    /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
+    pub night: f32,
+    /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
+    /// shadows draw it
+    pub scene_depth: Option<&'a wgpu::TextureView>,
+    /// The relief's ground alone from the camera in a color (`engine::scene`), on a flat view in relief when a layer
+    /// asks for it (`Layer::wants_ground_depth`)
+    pub ground_depth: Option<&'a wgpu::TextureView>,
+}
+
+/// What a layer gets to encode its draws into the frame's pass
+pub struct Encode<'a> {
+    pub view: &'a View,
+    /// The view's group (0)
+    pub view_group: &'a wgpu::BindGroup,
+    /// The ground of the frame, to draw again
+    pub ground: &'a RasterPass,
+    /// The tile mesh
+    pub grid: &'a Grid,
+}
+
+/// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its
+/// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order
+pub trait Layer: Any {
+    /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
+    /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
+    fn place(&mut self, _frame: &Frame, _grid: &mut geo::collision::Grid, _full: bool) -> bool {
+        false
+    }
+
+    /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
+    /// asked through `redraw`)
+    fn prepare(&mut self, frame: &Frame) -> bool;
+
+    /// Records what it draws off the frame, before the frame's pass: a target it lays over the frame in `encode`
+    fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode) {}
+
+    /// Records its draws into the frame's pass
+    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode);
+
+    /// The layer `id` was removed: what it held of it let go (a link to it)
+    fn forget(&mut self, _id: u32) {}
+
+    /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
+    /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
+    /// local frame (`off_camera()` in WGSL), what is drawn is
+    /// what the frame selected. The pass has no color, its depth the frame's format, single sampled
+    /// (`render::depth_pipeline`)
+    fn encode_depth(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+
+    /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
+    /// layers are drawn last, in their order, over everything else darkened and lit
+    fn above_shadows(&self) -> bool {
+        false
+    }
+
+    /// Whether it draws a solid surface into the scene's depth (`encode_depth`): what is under a screen point
+    /// (`Engine::surface`) is read from that depth
+    fn solid(&self) -> bool {
+        false
+    }
+
+    /// Whether the page draws it (a custom layer: `draw_page` before the frame's pass)
+    fn draws_page(&self) -> bool {
+        false
+    }
+
+    /// The page draws it, into targets of its own, with the frame's `view` (the engine's work so far submitted, the
+    /// page submitting its own)
+    fn draw_page(&self, _gpu: (&wgpu::Device, &wgpu::Queue), _view: &View) {}
+
+    /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
+    /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
+    fn carries_ground(&self) -> bool {
+        false
+    }
+
+    /// Whether it needs the depth of the relief's ground to draw at this zoom (`Frame::ground_depth`: the patterns of
+    /// fills over the relief, the ground under each pixel)
+    fn wants_ground_depth(&self, _zoom: f64) -> bool {
+        false
+    }
+
+    /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
+    /// behind the buildings
+    fn wants_scene_depth(&self) -> bool {
+        false
+    }
+
+    /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
+    /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
+    fn encode_lights(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode, _night: f32) {}
+
+    /// Whether it draws into the picking pass (`encode_pick`)
+    fn pickable(&self) -> bool {
+        false
+    }
+
+    /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
+    /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
+    /// depth the frame's format
+    fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+
+    /// Where the data of its feature `index` picked lies on the GPU, to read back once picked (a point cloud's point:
+    /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)
+    fn pick_bytes(&self, _index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
+        None
+    }
+
+    /// What those bytes say of its feature `index` (a point cloud's point: `pointCloudPoint`)
+    fn describe_pick(&self, _index: u32, _bytes: &[u8]) -> Option<JsValue> {
+        None
+    }
+
+    /// Its feature at a Mercator position on the ground, for those picked on the CPU (fills), at `zoom`
+    fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<u32> {
+        None
+    }
+
+    /// The raster layer draped on its faces (its id), given to its `prepare` as `Frame::drape`
+    fn drape(&self) -> Option<u32> {
+        None
+    }
+
+    /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
+    /// with no raster layer nor relief under it
+    fn draws_on_ground(&self) -> bool {
+        false
+    }
+}

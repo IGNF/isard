@@ -15,7 +15,6 @@ const map = await GeoMap.create(element('map'), {
   bearing: 30,
   basemap: 'osm-positron',
   projection: 'mercator',
-  tiles3d: true,
 });
 const color = element('color', HTMLInputElement);
 const city = map.addTiles3d({
@@ -43,8 +42,8 @@ byHeight.addEventListener('change', () => {
 });
 
 const popup = new Popup({ maxWidth: '260px' });
-map.on('click', ({ point, lonLat }) => {
-  const hit = map.pickFeature(point, { layers: [city] });
+map.on('click', async ({ point, lonLat }) => {
+  const hit = await map.pickFeature(point, { layers: [city] });
 
   if (!hit?.feature || !lonLat) {
     popup.remove();

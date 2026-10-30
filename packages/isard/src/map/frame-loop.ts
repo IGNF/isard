@@ -6,7 +6,7 @@
 
 import type { Point } from '../types.ts';
 import type { Step } from '../util/animation.ts';
-import type { Camera, Engine } from '../wasm/isard.js';
+import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import type { MapListeners } from './events.ts';
 
 /** What the frame loop needs of its map */
@@ -21,8 +21,6 @@ export interface FrameHost {
   interacting(): boolean;
   /** Custom layers are drawn: they read the camera of the frame */
   customLayers(): boolean;
-  /** The engine with 3D Tiles is loading: not idle */
-  upgrading(): boolean;
   /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
   working(): boolean;
   /** The frame is drawn: what follows it (the overlays placed, the hover picking asked for at `hovered`) */
@@ -170,9 +168,9 @@ export class FrameLoop {
     this.inFrame = false;
     // A move goes on until a frame finds the camera still: that frame sends 'moveend'
     if (this.animation || (moved && this.moving)) this.request();
-    // Idle: nothing loading (the engine with 3D Tiles neither, nor the page's work for what it draws), no animation,
-    // no frame asked for (uploads waiting, fades, listeners)
-    if (loading || host.upgrading() || host.working() || this.animation || this.requested !== 0) {
+    // Idle: nothing loading (nor the page's work for what it draws), no animation, no frame asked for (uploads
+    // waiting, fades, listeners)
+    if (loading || host.working() || this.animation || this.requested !== 0) {
       this.#settled = false;
     } else if (!this.#settled) {
       this.#settled = true;

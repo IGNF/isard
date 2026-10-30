@@ -88,8 +88,8 @@ const Scene = ({ files, hidden, onPick }: { files: File[]; hidden: Set<string>; 
   const layers = useRef(new Map<ModelLayer, File>());
   const highlighted = useRef<ModelLayer>(undefined);
 
-  useMapEvent('click', ({ point }) => {
-    const hit = map?.pickFeature(point, { layers: [...layers.current.keys()] });
+  useMapEvent('click', async ({ point }) => {
+    const hit = await map?.pickFeature(point, { layers: [...layers.current.keys()] });
     const layer = hit?.layer as ModelLayer | undefined;
     const file = layer && layers.current.get(layer);
 

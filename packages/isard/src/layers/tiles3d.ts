@@ -3,7 +3,7 @@
 import { rgb } from '../settings.ts';
 import type { FeatureColor, LayerHost, Tiles3dDrape, Tiles3dStyle } from '../types.ts';
 import { parseColor } from '../util/color.ts';
-import type { Engine, Tiles3dStats } from '../wasm/isard.js';
+import type { Engine, Tiles3dStats } from '../wasm/isard_webgpu.js';
 import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
 
@@ -79,11 +79,6 @@ export class Tiles3dLayer extends Layer {
     // The features colored again only when their function changed: every tile asks for its colors then
     if ('featureColor' in style) this.applyFeatureColor(this.map.engine, this.id);
     this.map.requestRender();
-  }
-
-  /** @internal */
-  override get needsFullEngine(): boolean {
-    return true;
   }
 
   /** @internal The feature picked (`pickFeature`, 'hoverfeature'): the properties of its feature in the tile

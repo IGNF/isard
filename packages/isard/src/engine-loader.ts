@@ -1,6 +1,6 @@
 /**
- * The two builds of the engine, downloaded, compiled and instantiated once per page; the decoding workers of 3D Tiles
- * that run the full one; the engine of a destroyed map.
+ * The two builds of the engine (WebGPU, its WebGL2 fallback), downloaded, compiled and instantiated once per page; the
+ * decoding workers of 3D Tiles; the engine of a destroyed map.
  */
 
 import { defaultWorkerCount } from './basemap/workerpool.ts';
@@ -8,15 +8,12 @@ import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
 import { QUALITY, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
-import type { Camera, Engine } from './wasm/isard.js';
+import type { Camera, Engine, Engine as WebGl2Engine } from './wasm/isard_webgpu.js';
 
-/** The class of an engine build: its constructor and its static `customMatrix` (custom layers) */
-export type EngineClass = (new (
-  canvas: HTMLCanvasElement,
-  redraw: () => void,
-  antialias?: boolean,
-) => Engine) &
-  Pick<typeof Engine, 'customMatrix' | 'geoidHeight'>;
+/** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
+export type EngineClass = Pick<typeof WebGl2Engine, 'customMatrix' | 'geoidHeight'> & {
+  create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
+};
 
 /** An engine loaded: its compiled module and its class */
 export interface Bindings {
@@ -24,20 +21,34 @@ export interface Bindings {
   Engine: EngineClass;
 }
 
-/** `core`: the engine without 3D Tiles; `full`: with them */
-export type EngineKind = 'core' | 'full';
+/** The engine on wgpu through WebGPU, or through wgpu's WebGL2 fallback */
+export type EngineKind = 'webgpu' | 'webgl2';
 
-/** The two builds of the engine, each compiled once per page: `core` without 3D Tiles (a third smaller), loaded by
- * every map; `full` with them, loaded for the first 3D Tiles layer, its module shared with the decoding workers. The
- * core engine has the same API but the 3D Tiles methods: its class is typed as the full one. */
-const engines: { core?: Promise<Bindings>; full?: Promise<Bindings> } = {};
-/** The modules compiled (downloaded and compiled off the main thread, not instantiated): `tiles3d: 'preload'`
- * compiles the full engine ahead, its first 3D Tiles layer then only instantiates it */
-const modules: { core?: Promise<WebAssembly.Module>; full?: Promise<WebAssembly.Module> } = {};
+/** The engine on wgpu a map runs (#146): WebGPU where the browser gives an adapter, else wgpu's WebGL2 fallback;
+ * `renderer` forces one */
+export const rendererKind = async (renderer: 'auto' | 'webgpu' | 'webgl2' = 'auto'): Promise<'webgpu' | 'webgl2'> => {
+  if (renderer !== 'auto') return renderer;
+
+  const gpu: unknown = typeof navigator === 'undefined' ? undefined : Reflect.get(navigator, 'gpu');
+  const request: unknown = gpu && typeof gpu === 'object' ? Reflect.get(gpu, 'requestAdapter') : undefined;
+
+  if (typeof request !== 'function') return 'webgl2';
+  try {
+    return (await Reflect.apply(request, gpu, [])) ? 'webgpu' : 'webgl2';
+  } catch {
+    return 'webgl2';
+  }
+};
+
+/** The two builds of the engine, each compiled once per page: through WebGPU, or through its WebGL2 fallback (a module
+ * of its own, loaded where a browser has no WebGPU) */
+const engines: Partial<Record<EngineKind, Promise<Bindings>>> = {};
+/** Their modules compiled */
+const modules: Partial<Record<EngineKind, Promise<WebAssembly.Module>>> = {};
 
 /** @internal Forgets the engines loaded (tests) */
 export const forgetEngines = (): void => {
-  (['core', 'full'] as const).forEach((kind) => {
+  (['webgpu', 'webgl2'] as const).forEach((kind) => {
     delete engines[kind];
     delete modules[kind];
   });
@@ -45,9 +56,10 @@ export const forgetEngines = (): void => {
 
 /** The files a map loads at run time, next to the module unless given elsewhere */
 export type AssetFile =
-  | 'isard_bg.wasm'
-  | 'isard_core_bg.wasm'
+  | 'isard_webgpu_bg.wasm'
+  | 'isard_webgl2_bg.wasm'
   | 'isard_points_bg.wasm'
+  | 'isard_tiles3d_bg.wasm'
   | 'isard_tess_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'decoder.worker.js'
@@ -80,12 +92,14 @@ export const assetUrl = (
     return new URL(file, base ? new URL(dir, base) : dir);
   }
   switch (file) {
-    case 'isard_bg.wasm':
-      return new URL('./isard_bg.wasm', import.meta.url);
-    case 'isard_core_bg.wasm':
-      return new URL('./isard_core_bg.wasm', import.meta.url);
+    case 'isard_webgpu_bg.wasm':
+      return new URL('./isard_webgpu_bg.wasm', import.meta.url);
+    case 'isard_webgl2_bg.wasm':
+      return new URL('./isard_webgl2_bg.wasm', import.meta.url);
     case 'isard_points_bg.wasm':
       return new URL('./isard_points_bg.wasm', import.meta.url);
+    case 'isard_tiles3d_bg.wasm':
+      return new URL('./isard_tiles3d_bg.wasm', import.meta.url);
     case 'isard_tess_bg.wasm':
       return new URL('./isard_tess_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
@@ -100,12 +114,11 @@ export const assetUrl = (
 /** Where a build of the engine is loaded from: the option, the assets' folder, or next to the module */
 export const engineUrl = (
   kind: EngineKind,
-  options: Pick<GeoMapOptions, 'wasmUrl' | 'coreWasmUrl' | 'assetsUrl'>,
-): string | URL => {
-  return kind === 'full'
-    ? assetUrl('isard_bg.wasm', options.wasmUrl, options.assetsUrl)
-    : assetUrl('isard_core_bg.wasm', options.coreWasmUrl, options.assetsUrl);
-};
+  options: Pick<GeoMapOptions, 'webgpuWasmUrl' | 'webgl2WasmUrl' | 'assetsUrl'>,
+): string | URL =>
+  kind === 'webgpu'
+    ? assetUrl('isard_webgpu_bg.wasm', options.webgpuWasmUrl, options.assetsUrl)
+    : assetUrl('isard_webgl2_bg.wasm', options.webgl2WasmUrl, options.assetsUrl);
 
 /** Downloads and compiles a build (once per page, unless it failed: a later call tries again) */
 const compileEngine = (kind: EngineKind, url: string | URL): Promise<WebAssembly.Module> => {
@@ -124,6 +137,10 @@ const compileEngine = (kind: EngineKind, url: string | URL): Promise<WebAssembly
   return compiling;
 };
 
+/** The bindings of a build, by dynamic import: an application bundles the ones it loads only */
+const bindingsOf = (kind: EngineKind) =>
+  kind === 'webgpu' ? import('./wasm/isard_webgpu.js') : import('./wasm/isard_webgl2.js');
+
 /** A build compiled and instantiated with its bindings (once per page, unless it failed) */
 export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Bindings> => {
   const loaded = engines[kind];
@@ -132,10 +149,7 @@ export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Binding
 
   const loading = (async () => {
     // The bindings by dynamic import: an application bundles the ones it loads only
-    const [module, bindings] = await Promise.all([
-      compileEngine(kind, url),
-      kind === 'core' ? import('./wasm/isard_core.js') : import('./wasm/isard.js'),
-    ]);
+    const [module, bindings] = await Promise.all([compileEngine(kind, url), bindingsOf(kind)]);
 
     await bindings.default({ module_or_path: module });
 
@@ -148,25 +162,6 @@ export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Binding
   engines[kind] = loading;
 
   return loading;
-};
-
-/** The full engine for a map on the core one, resolved in a task of its own, not in the one that instantiated it:
- * the map rebuilt on it there, two shorter tasks */
-export const loadFullEngineLater = (url: string | URL): Promise<Bindings> => {
-  return loadEngine('full', url).then(
-    (bindings) => new Promise<Bindings>((resolve) => setTimeout(() => resolve(bindings), 0)),
-  );
-};
-
-/** Downloads and compiles the full engine when the page is idle, without running it; a failure is left to the first
- * 3D Tiles layer, which tries again */
-export const preloadFullEngine = (url: string | URL, wanted: () => boolean): void => {
-  const start = () => {
-    if (wanted()) compileEngine('full', url).catch(() => undefined);
-  };
-
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 2000 });
-  else setTimeout(start, 0);
 };
 
 const compile = async (url: string | URL): Promise<WebAssembly.Module> => {
@@ -191,6 +186,15 @@ export const pointsUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assets
   return base ? new URL(url, base).href : String(url);
 };
 
+/** Where the decoding workers load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a tile's content decoded for
+ * the GPU): the option, or next to the module; absolute, the workers being elsewhere */
+export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>): string => {
+  const url = assetUrl('isard_tiles3d_bg.wasm', options.tiles3dWasmUrl, options.assetsUrl);
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : String(url);
+};
+
 /** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles of `vectors()`
  * made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers being
  * elsewhere */
@@ -210,11 +214,13 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
   return base ? new URL(url, base).href : String(url);
 };
 
-/** The decoding workers of 3D Tiles and point clouds, running the full engine's module, unless turned off (`workers:
- * false` or 0, or no workers in this environment); without a count, as many as the map's starting quality allows */
+/** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
+ * environment); without a count, as many as the map's starting quality allows */
 export const startTileLoader = (
-  module: WebAssembly.Module,
-  options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality'>,
+  options: Pick<
+    GeoMapOptions,
+    'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality'
+  >,
   engine: Engine,
 ): TileLoader | undefined => {
   const { workers: count, workerUrl, decoders } = options;
@@ -223,7 +229,7 @@ export const startTileLoader = (
   if (workers === false || workers <= 0 || typeof Worker === 'undefined') return undefined;
 
   return new TileLoader(
-    module,
+    tiles3dUrl(options),
     assetUrl('decoder.worker.js', workerUrl, options.assetsUrl),
     workers,
     { ...DEFAULT_DECODERS, ...decoders },

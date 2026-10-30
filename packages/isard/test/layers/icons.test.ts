@@ -9,7 +9,7 @@ import {
   spriteSources,
   stretch,
 } from '../../src/layers/icons.ts';
-import type { Engine } from '../../src/wasm/isard.js';
+import type { Engine } from '../../src/wasm/isard_webgpu.js';
 
 /** An image of `w` × `h` pixels, each of one color */
 const pixels = (w: number, h: number, rgba: [number, number, number, number]): Pixels => {

@@ -2,9 +2,7 @@
 
 from isard_map import Map
 
-m = Map(
-    center=(3.0635, 50.6366), zoom=17, pitch=55, bearing=30, basemap="ign-ortho", projection="mercator", tiles3d=True
-)
+m = Map(center=(3.0635, 50.6366), zoom=17, pitch=55, bearing=30, basemap="ign-ortho", projection="mercator")
 m.add_tiles3d(
     "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json", max_screen_space_error=8
 )

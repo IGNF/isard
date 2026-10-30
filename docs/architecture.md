@@ -7,7 +7,8 @@ pageClass: wide-page
 
 <ArchitectureDiagram />
 
-Isard is a map engine in two halves: a **Rust core compiled to WebAssembly**, which owns the GPU (WebGL2), the camera
+Isard is a map engine in two halves: a **Rust core compiled to WebAssembly**, which owns the GPU (WebGPU through
+wgpu, or its WebGL2 fallback), the camera
 and every layer's state, and a **TypeScript SDK**, which owns the page (the canvas, events, overlays, workers,
 network) and hands the core what it needs. This page follows the pieces from the outside in, then a frame and a tile
 through them. The [layout of the repository](./guide/develop#layout) lists the folders.
@@ -15,30 +16,32 @@ through them. The [layout of the repository](./guide/develop#layout) lists the f
 
 ## The engines
 
-The core is built from six crates, five of them free of WebGL and I/O (tested natively):
+The core is built from six crates, five of them free of the GPU and I/O (tested natively):
 
 | Crate | What it does |
 |---|---|
 | `crates/geo` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the RAF20 geoid, the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
-| `crates/engine` | the engine exported to JavaScript: the ground (rasters over the relief), the layers (`render/`), the passes, picking, viewsheds, panoramas |
+| `crates/engine-wgpu` | the engine exported to JavaScript, on wgpu: the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
 | `crates/tess` | the tessellation module: `geo::mesh::vector_tiles` exported for the basemap workers |
 | `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
 
-It ships as five WebAssembly modules, loaded only when needed:
+It ships as six WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
-| `isard_core_bg.wasm` | ~278 KB | first, by every map: the engine without 3D Tiles |
-| `isard_bg.wasm` | ~452 KB | when a 3D Tiles layer, a model, a point cloud or panoramas are added (or `tiles3d: true`): the same engine with its `tiles3d` feature; the map moves to it and recreates its layers (`restore`) |
+| `isard_webgpu_bg.wasm` | ~567 KB | by every map where the browser has WebGPU: the engine, 3D Tiles included |
+| `isard_webgl2_bg.wasm` | ~1490 KB | instead, where the browser has no WebGPU: the same engine on wgpu's WebGL2 backend (shaders translated to GLSL by naga) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
+| `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
-tree, styles, placement), kept apart from the WebGL calls so that it can be tested without a browser.
+tree, styles, placement), in the crates without GPU so that it can be tested without a browser. WebGPU reads nothing
+back at once: picking, what is under a point and the GPU timings come a frame or two later.
 
 ## The SDK
 
@@ -47,7 +50,7 @@ tree, styles, placement), kept apart from the WebGL calls so that it can be test
 
 | Part | Role |
 |---|---|
-| `engines.ts` | the engine class, the upgrade to the engine with 3D Tiles |
+| `engines.ts` | the engine class (WebGPU, or its WebGL2 fallback), made asynchronously, and the decoding workers |
 | `layer-stack.ts` | the drawing order of the layers, mirrored into the engine |
 | `frame-loop.ts` | frames on demand: a frame is drawn only when something asked for it (a move, a tile, an animation) |
 | `overlay-host.ts` | markers, popups, panels and controls positioned over the canvas after each frame |
@@ -64,8 +67,8 @@ tree, styles, placement), kept apart from the WebGL calls so that it can be test
 
 Each `add…` method returns a **layer handle** (`src/layers/`, a file per kind of layer, `layers.ts` their base): a
 thin object holding the layer's id in the engine and
-sending it its data and style. The handles survive an engine change: on the upgrade to 3D Tiles or after a lost WebGL
-context, the map creates a new engine and every handle recreates its layer in it.
+sending it its data and style. The handles survive an engine change: after the GPU was lost (its device, or the
+fallback's WebGL context), the map creates a new engine and every handle recreates its layer in it.
 
 `isard/react` (`src/react/`) is a binding over the same handles: each component adds its layer or overlay when it
 mounts, sends the least its props need when they change, and removes it when it unmounts. What a framework binding
@@ -122,7 +125,7 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
 
 **Labels.** The page shapes them (`src/layers/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
 box and, for a text that follows its line's bends, the line around it. The engine places them
-(`crates/engine/src/render/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
+(`crates/geo/src/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
 text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/geo/src/collision.rs`), what
 fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it
 stops; in between, each layer takes its boxes again and only lays out the labels it shows for the new camera (angles,
@@ -148,7 +151,7 @@ reads), keeping its opacity when a tile brings it again.
 
 ## Building and packaging
 
-`bun run build` (`scripts/build.ts`) compiles the crates to the five modules, generates their bindings
+`bun run build` (`scripts/build.ts`) compiles the crates to the six modules, generates their bindings
 (wasm-bindgen), optimises them (wasm-opt), compiles the package's TypeScript, bundles the two workers on their own, and
 checks the gzipped sizes against their budgets (`scripts/size.ts`): a build over budget fails. The npm package
 ships the modules, the workers and the ES modules side by side; `engine-loader.ts` finds them next to itself, at the

@@ -30,8 +30,6 @@ const App = () => {
         // The meshes alone: no relief nor imagery under them (at their ground's height, they would show through); the
         // camera settles on the meshes
         basemap="none"
-        // 3D Tiles at once: the engine that draws them from the start, not after the one without them
-        tiles3d
         onLoad={(created) => setPosition(created.getContainer().clientWidth / 2)}
         onResize={({ width }) => setPosition((x) => Math.min(width, x ?? width / 2))}
       >

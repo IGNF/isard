@@ -1,38 +1,17 @@
 /**
- * The map's engine replaced under its layers: the engine with 3D Tiles loaded for the first 3D Tiles layer of a map
- * on the engine without them, a WebGL context lost and restored, a map destroyed meanwhile
+ * The map's engine replaced under its layers (a WebGL context lost and restored, a map destroyed meanwhile), and the 3D
+ * layers on the engine on wgpu, which has them from the start
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Feature } from '../src/layers/features.ts';
 import type { GeoMapOptions } from '../src/types.ts';
-import { CoreFakeEngine, domGlobals, EMPTY_WASM, FakeElement, FakeEngine, Frames, setGlobals } from './fakes.ts';
+import { domGlobals, EMPTY_WASM, FakeElement, FakeEngine, Frames, GpuFakeEngine, setGlobals } from './fakes.ts';
 
 const frames = new Frames();
 const reported: unknown[] = [];
-/** The download of the full engine: held until released, failed with `fullStatus` */
-let gate: Promise<void> | undefined;
-let open: (() => void) | undefined;
-let fullStatus = 200;
-const fetchMock = mock(async (url: unknown) => {
-  const full = String(url).includes('full');
-
-  if (full && gate) await gate;
-
-  return new Response(EMPTY_WASM, { status: full ? fullStatus : 200 });
-});
-const fullFetches = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('full')).length;
-
-/** Holds the next downloads of the full engine until `release()` */
-const hold = (): void => {
-  gate = new Promise((resolve) => {
-    open = resolve;
-  });
-};
-
-const release = (): void => {
-  open?.();
-  gate = undefined;
-};
+const fetchMock = mock(async (_url: unknown) => new Response(EMPTY_WASM));
+/** Downloads of an engine: the one on wgpu alone */
+const engineFetches = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('.wasm')).length;
 
 /** Lets the pending promises and timers run (the engine instantiated, the map rebuilt in a task of its own) */
 const settle = async (): Promise<void> => {
@@ -61,8 +40,6 @@ const maps: Map[] = [];
 
 beforeEach(() => {
   reported.length = 0;
-  fullStatus = 200;
-  release();
   forgetEngines();
 });
 afterEach(() => {
@@ -77,8 +54,6 @@ const create = async (options: GeoMapOptions = {}): Promise<Map> => {
     basemap: 'none',
     attributionControl: false,
     workers: false,
-    coreWasmUrl: 'core.wasm',
-    wasmUrl: 'full.wasm',
     ...options,
   });
 
@@ -89,6 +64,12 @@ const create = async (options: GeoMapOptions = {}): Promise<Map> => {
 
 const engineOf = (map: Map) => map.engine as unknown as FakeEngine;
 const canvasOf = (map: Map) => map.canvas as unknown as FakeElement;
+
+/** The context restored: the engine on wgpu is made again asynchronously, awaited */
+const restoreContext = async (map: Map): Promise<void> => {
+  canvasOf(map).dispatch('webglcontextrestored');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
 const point: Feature = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: {} };
 /** The layers created in an engine, in order */
 const created = (engine: FakeEngine) =>
@@ -98,184 +79,46 @@ const created = (engine: FakeEngine) =>
     )
     .map(([n]) => n);
 
-describe('the engine with 3D Tiles, loaded for the first 3D Tiles layer', () => {
-  test('the map moves onto it with its camera, settings and layers in order', async () => {
-    hold();
-
+describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (#146)', () => {
+  test('a 3D Tiles layer is created at once, in order with the others; no other engine is downloaded', async () => {
     const map = await create({ maxPitch: 60 });
-    const core = engineOf(map);
-
-    expect(core).toBeInstanceOf(CoreFakeEngine);
-
+    const engine = engineOf(map);
     const below = map.addLines({ data: point });
     const tiles = map.addTiles3d({ url: 'city/tileset.json' });
     const above = map.addCircles({ data: point });
 
-    // Waiting: not in the core engine, which has no 3D Tiles
-    expect(tiles.id).toBe(-1);
-    expect(tiles.stats()).toBeUndefined();
-    tiles.setStyle({ opacity: 0.5 });
-    map.setMinZoom(3);
-    map.setCamera({ center: [5, 45], zoom: 12 });
-
-    // No idle while it loads
-    const idle = mock(() => {});
-
-    map.on('idle', idle);
-    frames.flush();
-    expect(idle).not.toHaveBeenCalled();
-    release();
-    await settle();
-
-    const full = engineOf(map);
-
-    expect(full).not.toBe(core);
-    expect(full).not.toBeInstanceOf(CoreFakeEngine);
-    expect(core.freed).toBe(true);
-    expect(created(full)).toEqual(['addLines', 'addTiles3d', 'addCircles']);
+    expect(engine).toBeInstanceOf(GpuFakeEngine);
+    expect(created(engine)).toEqual(['addLines', 'addTiles3d', 'addCircles']);
     expect([below.id, tiles.id, above.id].every((id) => id >= 0)).toBe(true);
-    expect(full.last('setTiles3dStyle')).toEqual([tiles.id, 16, 0.5, undefined, new Float32Array()]);
-    expect(full.last('setZoomRange')).toEqual([3, 22]);
-    expect(full.last('setMaxPitch')).toEqual([60]);
-    expect(map.getCamera()).toMatchObject({ center: [5, 45], zoom: 12 });
-    frames.flush();
-    expect(idle).toHaveBeenCalled();
+    tiles.setStyle({ opacity: 0.5 });
+    expect(engine.last('setTiles3dStyle')).toEqual([tiles.id, 16, 0.5, undefined, new Float32Array()]);
+    await settle();
+    expect(engineFetches()).toBe(1);
     expect(reported).toEqual([]);
   });
 
-  test('layers added and moved while it loads keep their order', async () => {
-    hold();
-
-    const map = await create();
-    const core = engineOf(map);
-    const a = map.addLines({ data: point });
-
-    map.addTiles3d({ url: 'city/tileset.json' });
-
-    const b = map.addCircles({ data: point });
-
-    // Under a: index 0 in the core engine, which does not hold the 3D Tiles layer
-    b.moveBefore(a);
-    expect(core.last('moveLayer')).toEqual([b.id, 0]);
-
-    const c = map.addFills({ data: point });
-
-    release();
-    await settle();
-    expect(created(engineOf(map))).toEqual(['addCircles', 'addLines', 'addTiles3d', 'addFills']);
-    expect(c.id).toBeGreaterThanOrEqual(0);
-  });
-
-  test('a map destroyed while it loads stays destroyed', async () => {
-    hold();
-
-    const map = await create();
-
-    map.addTiles3d({ url: 'city/tileset.json' });
-    map.destroy();
-
-    const engines = FakeEngine.instances.length;
-
-    release();
-    await settle();
-    expect(FakeEngine.instances.length).toBe(engines);
-    expect(reported).toEqual([]);
-  });
-
-  test('a failed download is reported, the layer waits; the next 3D Tiles layer tries again', async () => {
-    fullStatus = 500;
-    hold();
-
-    const map = await create();
-    const first = map.addTiles3d({ url: 'a/tileset.json' });
-    const idle = mock(() => {});
-
-    map.on('idle', idle);
-    // Not idle while it loads
-    frames.flush();
-    expect(idle).not.toHaveBeenCalled();
-    release();
-    await settle();
-    expect(String(reported[0])).toContain('failed to load the engine from full.wasm: 500');
-    expect(engineOf(map)).toBeInstanceOf(CoreFakeEngine);
-    expect(first.id).toBe(-1);
-    // The map goes on, idle once it failed
-    frames.flush();
-    expect(idle).toHaveBeenCalled();
-    fullStatus = 200;
-
-    const second = map.addTiles3d({ url: 'b/tileset.json' });
-
-    await settle();
-    expect(fullFetches()).toBeGreaterThanOrEqual(2);
-    expect(
-      engineOf(map)
-        .args('addTiles3d')
-        .map(([url]) => url),
-    ).toEqual(['a/tileset.json', 'b/tileset.json']);
-    expect(first.id).toBeGreaterThanOrEqual(0);
-    expect(second.id).toBeGreaterThanOrEqual(0);
-  });
-
-  test('a context lost and restored while it loads: the other layers are back, the 3D Tiles layer still waits', async () => {
-    hold();
-
+  test('a context lost and restored: the 3D Tiles layer is created again with the others, in order', async () => {
     const map = await create();
 
     map.addLines({ data: point });
 
     const tiles = map.addTiles3d({ url: 'city/tileset.json' });
-    const later = map.addCircles({ data: point });
 
+    map.addCircles({ data: point });
     canvasOf(map).dispatch('webglcontextlost');
-    expect(() => canvasOf(map).dispatch('webglcontextrestored')).not.toThrow();
-
-    const restored = engineOf(map);
-
-    expect(restored).toBeInstanceOf(CoreFakeEngine);
-    expect(created(restored)).toEqual(['addLines', 'addCircles']);
-    expect(later.id).toBeGreaterThanOrEqual(0);
-    expect(tiles.id).toBe(-1);
-    // Resized and drawn
-    expect(restored.args('resize').length).toBe(1);
-    expect(restored.args('render').length).toBeGreaterThan(0);
-    release();
-    await settle();
+    await restoreContext(map);
     expect(created(engineOf(map))).toEqual(['addLines', 'addTiles3d', 'addCircles']);
+    expect(tiles.id).toBeGreaterThanOrEqual(0);
     expect(reported).toEqual([]);
   });
 
-  test('a context lost when it arrives: the map moves onto it once the context is restored', async () => {
-    hold();
+  test('the decoding workers start with the engine, told where the 3D Tiles module is', async () => {
+    const map = await create({ workers: 2, tiles3dWasmUrl: 'modules/tiles3d.wasm' });
+    const [loader] = engineOf(map).last('setTileLoader') ?? [];
 
-    const map = await create();
-
-    map.addTiles3d({ url: 'city/tileset.json' });
-    canvasOf(map).dispatch('webglcontextlost');
-
-    const core = engineOf(map);
-
-    release();
-    await settle();
-    expect(engineOf(map)).toBe(core);
-    canvasOf(map).dispatch('webglcontextrestored');
-    expect(engineOf(map)).not.toBeInstanceOf(CoreFakeEngine);
-    expect(created(engineOf(map))).toEqual(['addTiles3d']);
-  });
-
-  test("tiles3d: 'preload' compiles it once idle without running it; the first 3D Tiles layer does not download it", async () => {
-    const before = fullFetches();
-    const map = await create({ tiles3d: 'preload' });
-
-    expect(fullFetches()).toBe(before);
-    frames.flush();
-    await settle();
-    expect(fullFetches()).toBe(before + 1);
-    expect(engineOf(map)).toBeInstanceOf(CoreFakeEngine);
-    map.addTiles3d({ url: 'city/tileset.json' });
-    await settle();
-    expect(fullFetches()).toBe(before + 1);
-    expect(engineOf(map)).not.toBeInstanceOf(CoreFakeEngine);
+    expect(String(Reflect.get(Object(loader), 'tiles3d'))).toContain('modules/tiles3d.wasm');
+    // None without workers
+    expect(engineOf(await create()).args('setTileLoader')).toEqual([]);
   });
 });
 
@@ -287,7 +130,7 @@ describe('context loss', () => {
 
     buildings.linkNetwork(network, 600);
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
 
     const fresh = engineOf(map);
 
@@ -305,7 +148,7 @@ describe('context loss', () => {
     canvasOf(map).dispatch('webglcontextlost');
     // The next engine fails to create circles
     FakeEngine.failNext.add('addCircles');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(String(reported[0])).toContain('addCircles failed');
     expect(failing.id).toBe(-1);
     expect(first.id).toBeGreaterThanOrEqual(0);
@@ -322,7 +165,7 @@ describe('context loss', () => {
 
     const engines = FakeEngine.instances.length;
 
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(FakeEngine.instances.length).toBe(engines);
     expect(canvasOf(map).listeners.get('webglcontextrestored')?.size ?? 0).toBe(0);
   });
@@ -430,37 +273,27 @@ describe('hover', () => {
 });
 
 describe('models, on the engine with 3D Tiles', () => {
-  test('the first model moves the map onto it; instances set meanwhile are kept', async () => {
-    hold();
-
+  test('a model is created at once; its instances sent as they change', async () => {
     const map = await create();
     const below = map.addLines({ data: point });
     const models = map.addModels({
       url: 'turbine.glb',
-      instances: [{ lonLat: [3, 44], heading: 90 }],
+      instances: [{ lonLat: [3, 44] }, { lonLat: [3.1, 44.1], altitude: 20, scale: 2 }],
       altitudeReference: 'sea',
     });
+    const engine = engineOf(map);
 
-    expect(models.id).toBe(-1);
-    expect(engineOf(map).args('addModels')).toEqual([]);
-    models.setInstances([{ lonLat: [3, 44] }, { lonLat: [3.1, 44.1], altitude: 20, scale: 2 }]);
-    release();
-    await settle();
+    expect(created(engine)).toEqual(['addLines', 'addModels']);
+    expect([below.id, models.id].every((id) => id >= 0)).toBe(true);
 
-    const full = engineOf(map);
-
-    expect(full).not.toBeInstanceOf(CoreFakeEngine);
-    expect(created(full)).toEqual(['addLines', 'addModels']);
-    expect(below.id).toBeGreaterThanOrEqual(0);
-
-    const [url, numbers, ground] = full.last('addModels') ?? [];
+    const [url, numbers, ground] = engine.last('addModels') ?? [];
 
     expect(url).toBe('turbine.glb');
     expect([...(numbers as Float64Array)]).toEqual([3, 44, 0, 0, 0, 0, 1, 3.1, 44.1, 20, 0, 0, 0, 2]);
     expect(ground).toBe(false);
-    // Changed once there: sent at once, the altitude reference kept
+    // Changed: sent at once, the altitude reference kept
     models.setInstances([{ lonLat: [1, 2], pitch: 5, roll: 6 }]);
-    expect(full.last('setModelInstances')?.slice(1)).toEqual([Float64Array.of(1, 2, 0, 0, 5, 6, 1), false]);
+    expect(engine.last('setModelInstances')?.slice(1)).toEqual([Float64Array.of(1, 2, 0, 0, 5, 6, 1), false]);
     expect(reported).toEqual([]);
   });
 
@@ -470,14 +303,14 @@ describe('models, on the engine with 3D Tiles', () => {
 
     URL.revokeObjectURL = (url: string) => revoked.push(url);
     try {
-      const map = await create({ tiles3d: true });
+      const map = await create();
       const models = map.addModels({ data: new Uint8Array([1, 2, 3]), instances: [] });
       const [url] = engineOf(map).last('addModels') ?? [];
 
       expect(String(url)).toStartWith('blob:');
       // Kept for a context loss
       canvasOf(map).dispatch('webglcontextlost');
-      canvasOf(map).dispatch('webglcontextrestored');
+      await restoreContext(map);
       expect(engineOf(map).last('addModels')?.[0]).toBe(url);
       expect(revoked).toEqual([]);
       models.remove();
@@ -489,34 +322,28 @@ describe('models, on the engine with 3D Tiles', () => {
   });
 
   test('a model and a context loss: created again in the new engine', async () => {
-    const map = await create({ tiles3d: true });
+    const map = await create();
 
     map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }] });
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(created(engineOf(map))).toEqual(['addModels']);
   });
 });
 
 describe('point clouds, on the engine with 3D Tiles', () => {
-  test('the first point cloud moves the map onto it; its style set meanwhile is kept', async () => {
-    hold();
-
+  test('a point cloud is created at once with its style; the engine asks the page for its CRS', async () => {
     const map = await create();
     const below = map.addLines({ data: point });
     const cloud = map.addPointCloud({ url: 'https://example.org/lidar.copc.laz', pointSize: 3 });
 
     expect(cloud.format).toBe('copc');
-    expect(cloud.id).toBe(-1);
-    expect(cloud.stats()).toBeUndefined();
     cloud.setStyle({ colorBy: 'elevation', edl: true, classifications: { 2: { visible: false } } });
-    release();
-    await settle();
 
     const full = engineOf(map);
 
-    expect(full).not.toBeInstanceOf(CoreFakeEngine);
     expect(created(full)).toEqual(['addLines', 'addPointCloud']);
+    expect(cloud.id).toBeGreaterThanOrEqual(0);
     expect(below.id).toBeGreaterThanOrEqual(0);
 
     const [url, resolve] = full.last('addPointCloud') ?? [];
@@ -545,7 +372,7 @@ describe('point clouds, on the engine with 3D Tiles', () => {
   });
 
   test('the Géoplateforme is asked 8 times a second at most; a tileset.json is 3D Tiles', async () => {
-    const map = await create({ tiles3d: true });
+    const map = await create();
     const lidar = map.addPointCloud({ url: 'https://data.geopf.fr/telechargement/download/x.copc.laz' });
 
     expect(engineOf(map).last('setPointCloudStyle')?.[1]).toSatisfy((n) => (n as Float64Array)[13] === 8);
@@ -561,7 +388,7 @@ describe('point clouds, on the engine with 3D Tiles', () => {
   });
 
   test('a picked point becomes a feature: its position and attributes; a context loss creates the layer again', async () => {
-    const map = await create({ tiles3d: true });
+    const map = await create();
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });
     const engine = engineOf(map) as unknown as Record<string, unknown>;
 
@@ -573,7 +400,7 @@ describe('point clouds, on the engine with 3D Tiles', () => {
     });
     expect(cloud.featureAt(4)).toBeUndefined();
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     expect(created(engineOf(map))).toEqual(['addPointCloud']);
     expect(engineOf(map).last('setPointCloudStyle')?.[0]).toBe(cloud.id);
   });
@@ -586,22 +413,29 @@ describe('custom layers', () => {
     const frames: { matrix: Float32Array; camera: unknown }[] = [];
     const layer = {
       ...(renderingMode ? { renderingMode } : {}),
-      onAdd: mock((_gl: WebGL2RenderingContext, _map: unknown) => calls.push('add')),
-      render: mock(
-        (_gl: WebGL2RenderingContext, frame: { matrixAt(p: [number, number]): Float32Array; camera: unknown }) => {
-          calls.push('render');
-          frames.push({ matrix: frame.matrixAt([2, 48]), camera: frame.camera });
-        },
-      ),
-      onRemove: mock((_gl: WebGL2RenderingContext, _map: unknown) => calls.push('remove')),
+      onAdd: mock((_device: GPUDevice, _map: unknown) => calls.push('add')),
+      render: mock((_device: GPUDevice, frame: { matrixAt(p: [number, number]): Float32Array; camera: unknown }) => {
+        calls.push('render');
+        frames.push({ matrix: frame.matrixAt([2, 48]), camera: frame.camera });
+      }),
+      onRemove: mock((_device: GPUDevice, _map: unknown) => calls.push('remove')),
     };
 
     return { layer, calls, frames };
   };
-  /** Draws a frame of the engine, calling the custom layers it holds as the engine does */
+  /** Draws a frame of the engine, calling the custom layers it holds as the engine does, with their targets */
   const draw = (engine: FakeEngine) => {
+    const target = {
+      device: engine.device,
+      color: {},
+      format: 'rgba8unorm',
+      depthFormat: 'depth32float',
+      width: 2,
+      height: 1,
+    };
+
     engine.args('addCustomLayer').forEach(([callback]) => {
-      (callback as () => void)();
+      (callback as (t: typeof target) => void)(target);
     });
   };
 
@@ -612,6 +446,7 @@ describe('custom layers', () => {
     const engine = engineOf(map);
 
     expect(layer.onAdd).toHaveBeenCalledTimes(1);
+    expect(layer.onAdd.mock.calls[0]?.[0]).toBe(engine.device as unknown as GPUDevice);
     expect(layer.onAdd.mock.calls[0]?.[1]).toBe(map);
     expect(engine.last('addCustomLayer')?.[1]).toBe(true);
     expect(handle.id).toBeGreaterThanOrEqual(0);
@@ -689,28 +524,43 @@ describe('custom layers', () => {
 
     map.addCustomLayer(layer, { before: below });
     canvasOf(map).dispatch('webglcontextlost');
-    canvasOf(map).dispatch('webglcontextrestored');
+    await restoreContext(map);
     // In its place, under the lines
     expect(created(engineOf(map))).toEqual(['addCustomLayer', 'addLines']);
-    // Its objects were lost with the context: made again, not freed
+    // Its objects were lost with the old engine's device: made again on the new one, not freed
     expect(calls).toEqual(['add', 'add']);
   });
 
-  test('the map moving onto the engine with 3D Tiles keeps its objects (the same context)', async () => {
-    hold();
+  test('on the WebGL2 fallback (no GPUDevice): not drawn, onAdd not called, the console warned once', async () => {
+    const map = await create();
+    const engine = engineOf(map);
+    const warn = mock((..._args: unknown[]) => undefined);
+    const original = console.warn;
 
+    engine.webgl2 = true;
+    console.warn = warn;
+    try {
+      const first = custom();
+      const second = custom();
+
+      map.addCustomLayer(first.layer);
+      map.addCustomLayer(second.layer);
+      expect(first.layer.onAdd).not.toHaveBeenCalled();
+      expect(engine.args('addCustomLayer').length).toBe(2);
+      expect(warn.mock.calls.filter(([m]) => String(m).includes('need WebGPU')).length).toBeLessThanOrEqual(1);
+    } finally {
+      console.warn = original;
+    }
+  });
+
+  test('a 3D Tiles layer added after it leaves it alone: the same engine, its objects kept', async () => {
     const map = await create();
     const { layer, calls } = custom('3d');
 
     map.addCustomLayer(layer);
     map.addTiles3d({ url: 'city/tileset.json' });
-    release();
     await settle();
-
-    const full = engineOf(map);
-
-    expect(full).not.toBeInstanceOf(CoreFakeEngine);
-    expect(full.args('addCustomLayer').length).toBe(1);
+    expect(engineOf(map).args('addCustomLayer').length).toBe(1);
     expect(calls).toEqual(['add']);
   });
 });

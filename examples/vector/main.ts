@@ -73,8 +73,8 @@ show();
 
 // A river or a lake picked: its name and its style layer
 const popup = new Popup();
-map.on('click', ({ point, lonLat }) => {
-  const feature = map.pickFeature(point, { layers: [water] })?.feature;
+map.on('click', async ({ point, lonLat }) => {
+  const feature = (await map.pickFeature(point, { layers: [water] }))?.feature;
   const name = feature?.properties?.name;
 
   if (!lonLat || typeof name !== 'string') {

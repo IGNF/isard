@@ -1,0 +1,89 @@
+//! The view of the frame as the pipelines read it (group 0 of the ground and the layers): written once a frame
+
+use super::clip_matrix;
+
+/// WGSL of the view: its uniforms and `project_up`, put before a pipeline's own
+pub const WGSL: &str = include_str!("view.wgsl");
+
+/// The view's uniforms, as `view.wgsl` reads them
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct ViewUniforms {
+    matrix: [f32; 16],
+    eye: [f32; 4],
+    east: [f32; 4],
+    north: [f32; 4],
+    up: [f32; 4],
+    body: [f32; 4],
+}
+
+/// The view's uniform buffer and its bind group
+pub struct ViewBinding {
+    buffer: wgpu::Buffer,
+    /// Its layout, group 0 of the pipelines that read it
+    pub layout: wgpu::BindGroupLayout,
+    pub group: wgpu::BindGroup,
+}
+
+impl ViewBinding {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let (buffer, layout, group) = super::uniforms(device, "view", size_of::<ViewUniforms>() as u64);
+
+        Self { buffer, layout, group }
+    }
+
+    /// Writes the frame's view
+    pub fn write(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
+        write_as(queue, &self.buffer, view, (0, false));
+    }
+
+    /// A group of the view for the layer of `ordinal` (1 to 255) in a picking pass (`pick_color`): its own buffer
+    pub fn pick_group(&self, device: &wgpu::Device) -> (wgpu::Buffer, wgpu::BindGroup) {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("pick view"),
+            size: size_of::<ViewUniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pick view"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
+
+        (buffer, group)
+    }
+}
+
+/// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame), `off_camera`: another view than
+/// the camera's sharing its local frame (the sun's, a probe's, a viewshed's face: `off_camera()` in WGSL)
+pub fn write_as(
+    queue: &wgpu::Queue,
+    buffer: &wgpu::Buffer,
+    view: &geo::view::camera::View,
+    (ordinal, off_camera): (u8, bool),
+) {
+    let g = &view.globe;
+    let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
+
+    queue.write_buffer(
+        buffer,
+        0,
+        bytemuck::bytes_of(&ViewUniforms {
+            matrix: clip_matrix(&view.view_proj),
+            eye: axis(view.eye, 0.0),
+            east: axis(g.east, g.factor),
+            north: axis(g.north, g.radius),
+            up: axis(g.up, view.world_size),
+            body: [
+                view.body.circumference() as f32,
+                view.body.radius as f32,
+                f32::from(ordinal),
+                if off_camera { 1.0 } else { 0.0 },
+            ],
+        }),
+    );
+}

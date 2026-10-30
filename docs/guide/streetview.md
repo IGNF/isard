@@ -24,8 +24,7 @@ await panoramas.show(panoramas.nearest([2.3348, 48.8506]).index);
 - **Images** (`url`): `{cameraId}` and `{panoId}` replaced. Images smaller than their calibration (a reduced set) are
   read as well.
 
-Panoramas are drawn by the engine with 3D Tiles: `addPanoramas` loads it first if the map has not (see [the engine
-with 3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)). Each pixel of the scene drawn (relief, buildings, 3D Tiles, models) is taken into each camera of the panorama shown
+Each pixel of the scene drawn (relief, buildings, 3D Tiles, models) is taken into each camera of the panorama shown
 and colored by its image there, the cameras blended toward their borders; beyond `backgroundDistance` and where
 nothing is drawn (the sky), the pixel is taken on a sphere of that radius around the panorama. The geometry the
 images fall on is the map's own: buildings raised from the BD TOPO, a photomesh, the relief. Seen from above, a

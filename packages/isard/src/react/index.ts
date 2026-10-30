@@ -19,7 +19,7 @@ export type { Layer as LayerHandle } from '../layers/layers.ts';
 export type { GeoMap, LayerSpec } from '../map.ts';
 export type { LonLat } from '../types.ts';
 export type { Marker as MarkerHandle, Panel as PanelHandle, Popup as PopupHandle } from '../ui/overlay.ts';
-export type { Camera } from '../wasm/isard.js';
+export type { Camera } from '../wasm/isard_webgpu.js';
 export { Control, type ControlProps } from './Control.tsx';
 export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
 export { useMap, useMapEvent } from './context.ts';

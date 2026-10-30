@@ -49,8 +49,8 @@ const Describe = ({ layer }: { layer: LayerHandles<Indoor>['extrusions'] | undef
     },
     [popup],
   );
-  useMapEvent('click', ({ point, lonLat }) => {
-    const hit = layer && map?.pickFeature(point, { layers: [layer] });
+  useMapEvent('click', async ({ point, lonLat }) => {
+    const hit = layer && (await map?.pickFeature(point, { layers: [layer] }));
     const p = hit && layer?.featureAt(hit.index)?.properties;
     const text = p && describe(p);
 

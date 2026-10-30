@@ -1,0 +1,760 @@
+//! The frame loop: the backdrop, the ground (consecutive raster layers composited over the relief) and the layers
+//! over it, bottom to top.
+//! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
+//! pass.
+
+use super::timing::{self, Part};
+use super::{Engine, Slot, scene, surface};
+use crate::layer::{Encode, Frame, Layer};
+use crate::render::backdrop::globe;
+use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
+use geo::symbols::FADE_MS;
+use geo::view::camera::View;
+use wasm_bindgen::prelude::*;
+
+/// What the frame's pass draws after the backdrop, in order
+enum Step {
+    /// A stack of raster layers (or the ground alone), by its draw in the raster pass
+    Rasters(usize),
+    /// A layer, by its place in the layers
+    Layer(usize),
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
+    /// through `redraw`)
+    pub fn render(&mut self) -> bool {
+        self.frame += 1;
+        self.follow_relief();
+        if let Some(timing) = &mut self.timing {
+            timing.poll(self.gpu.queue.get_timestamp_period());
+        }
+        if let Some(copy) = self.depth_copy.get_mut() {
+            copy.poll();
+        }
+        self.poll_probe();
+
+        let view = self.camera.view();
+        let (w, h) = (
+            (self.camera.width * self.pixel_ratio).round() as u32,
+            (self.camera.height * self.pixel_ratio).round() as u32,
+        );
+
+        self.gpu.resize(w, h);
+
+        let (now, moving) = self.camera_motion();
+        let preload = self.preload_view();
+        let redraw = self.redraw.clone();
+        let ctx = DrawContext {
+            view: &view,
+            frame: self.frame,
+            redraw: &redraw,
+            moving,
+            preload: preload.as_ref().map(|(generation, v)| (*generation, v)),
+            loading: self.loading,
+            now,
+        };
+
+        self.drawn = Some(view.clone());
+        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(&view));
+
+        // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
+        // (`surface`) once something solid stands on the ground
+        let wants_depth = self.scene.is_some()
+            || self.wants_viewshed()
+            || self.wants_panorama()
+            || self
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth() || layer.solid()));
+
+        // The relief's ground alone, on a flat view, for the fills' patterns over it
+        let wants_ground = self.terrain.is_some()
+            && view.globe.factor <= 0.0
+            && self
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.camera.zoom)));
+
+        self.ground_depth =
+            wants_ground.then(|| scene::SceneDepth::camera(&self.gpu.device, self.ground_depth.take(), (w, h)));
+        if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
+            copy.forget();
+        }
+
+        self.scene_depth =
+            wants_depth.then(|| scene::SceneDepth::camera(&self.gpu.device, self.scene_depth.take(), (w, h)));
+
+        // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
+        // at the horizon shows the halo beyond, not the base)
+        let depth = globe::depth(&view, self.terrain.as_ref().map(|(_, e)| *e));
+
+        self.sky.prepare(&self.gpu.queue, &view, depth);
+        self.globe.prepare(&self.gpu.queue, &view, depth);
+        self.view_binding.write(&self.gpu.queue, &view);
+
+        let (steps, loading) = self.prepare_slots(&ctx);
+
+        self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
+        self.redraw_if_relief_arrived();
+        if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
+            let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
+
+            scene.prepare(
+                (&self.gpu.device, &self.gpu.queue),
+                (&view, sun),
+                (&depth.color, (w, h)),
+                flat,
+            );
+        }
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
+            && self.wants_viewshed()
+        {
+            self.prepare_viewshed(&view, (w, h), &depth);
+        }
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
+            && self.wants_panorama()
+        {
+            self.prepare_panorama(&view, (w, h), &depth);
+        }
+        self.encode(&view, &steps);
+        for image in self.copied_images.drain(..) {
+            image.close();
+        }
+        self.run_probe();
+        // The images the frame copied into the pools, read now
+        for (_, slot) in &mut self.layers {
+            if let Slot::Raster(source) = slot {
+                source.release();
+            }
+        }
+        if let Some((terrain, _)) = &mut self.terrain {
+            terrain.release();
+        }
+
+        loading
+    }
+}
+
+impl Engine {
+    /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
+    /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
+    /// whether tiles are still loading
+    fn prepare_slots(&mut self, ctx: &DrawContext) -> (Vec<Step>, bool) {
+        let mut loading = false;
+        let mut steps = Vec::new();
+
+        self.raster_pass.begin_frame();
+        if let Some((terrain, _)) = &mut self.terrain {
+            loading |= terrain.prepare(&self.gpu.queue, ctx);
+        }
+
+        // Taken out while they draw: the rasters get the relief to drape on
+        let mut layers = std::mem::take(&mut self.layers);
+
+        self.place_labels(&mut layers, ctx);
+        // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
+        // tiles again
+        let on_ground = layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_on_ground()));
+
+        if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
+            let clock = self.clock(ctx);
+            let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
+
+            steps.push(Step::Rasters(self.raster_pass.draw_ground(ctx.view, terrain, clock)));
+        }
+
+        let mut i = 0;
+
+        while i < layers.len() {
+            if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
+                loading |= layer.prepare(&Frame {
+                    drape,
+                    ..self.frame_state(ctx.view)
+                });
+                steps.push(Step::Layer(i));
+                i += 1;
+                continue;
+            }
+
+            // Consecutive raster layers: one composited draw (up to STACK layers)
+            let mut j = i;
+
+            while j < layers.len() && j - i < STACK && matches!(layers[j].1, Slot::Raster(_)) {
+                j += 1;
+            }
+
+            let (draw, more) = self.prepare_rasters(&mut layers[i..j], ctx);
+
+            loading |= more;
+            steps.extend(draw.map(Step::Rasters));
+            i = j;
+        }
+        self.layers = layers;
+        if let Some((terrain, _)) = &self.terrain {
+            terrain.finish(&self.redraw);
+        }
+
+        (steps, loading)
+    }
+
+    /// Places the labels before the layers are prepared, from the top layer down: a label shows only where none
+    /// placed before it does. In full every `FADE_MS` at most while the camera moves (a frame asked for while a layer
+    /// waits for it)
+    fn place_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
+        let (width, height) = (self.camera.width, self.camera.height);
+        let mut grid = self
+            .label_grid
+            .take()
+            .unwrap_or_else(|| geo::collision::Grid::new(width, height));
+        let full = !ctx.moving || ctx.now - self.placed_at >= FADE_MS;
+        let mut waiting = false;
+
+        grid.reset(width, height);
+        {
+            let frame = self.frame_state(ctx.view);
+
+            for (_, slot) in layers.iter_mut().rev() {
+                if let Slot::Layer(layer) = slot {
+                    waiting |= layer.place(&frame, &mut grid, full);
+                }
+            }
+        }
+        if full {
+            self.placed_at = ctx.now;
+        }
+        if waiting {
+            (self.redraw)();
+        }
+        self.label_grid = Some(grid);
+    }
+
+    /// What a layer gets to prepare this frame
+    fn frame_state<'a>(&'a self, view: &'a View) -> Frame<'a> {
+        Frame {
+            device: &self.gpu.device,
+            queue: &self.gpu.queue,
+            view_layout: &self.view_binding.layout,
+            camera: &self.camera,
+            pixel_ratio: self.pixel_ratio,
+            ground: &self.raster_pass,
+            view,
+            relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
+            shared: &self.shared,
+            glyphs: self.glyphs.as_ref(),
+            icons: self.icons.as_ref(),
+            fog: self.sky.atmosphere.map(|a| a.fog(view)),
+            number: self.frame,
+            loading: self.loading,
+            drape: None,
+            night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
+            scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
+            ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
+        }
+    }
+
+    /// The frame and the time of the raster draws
+    fn clock(&self, ctx: &DrawContext) -> Clock {
+        Clock {
+            frame: self.frame,
+            now: ctx.now,
+            fade_ms: self.loading.fade_ms,
+        }
+    }
+
+    /// Prepares consecutive raster layers for one composited draw over the relief, each in its columns of the canvas;
+    /// the draw recorded (none without tiles), and whether tiles are still loading
+    fn prepare_rasters(&mut self, slots: &mut [(u32, Slot)], ctx: &DrawContext) -> (Option<usize>, bool) {
+        let mut loading = false;
+        let mut stack: Vec<&mut RasterSource> = slots
+            .iter_mut()
+            .filter_map(|(id, slot)| match slot {
+                Slot::Raster(source) => {
+                    source.clip = swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio).unwrap_or(UNCLIPPED);
+
+                    Some(source.as_mut())
+                }
+                Slot::Layer(_) => None,
+            })
+            .collect();
+
+        for source in &mut stack {
+            loading |= source.prepare(&self.gpu.queue, ctx);
+        }
+        // The rasters off the ground load their tiles as the ground's (for the 3D layers they are draped on), drawn
+        // by no pass
+        let (mut stack, off): (Vec<_>, Vec<_>) = stack.into_iter().partition(|source| source.options.ground);
+
+        for source in &off {
+            source.finish(&self.redraw);
+        }
+        if stack.is_empty() {
+            return (None, loading);
+        }
+
+        let terrain = self
+            .terrain
+            .as_mut()
+            .map(|(source, exaggeration)| (source, *exaggeration));
+        let fog = self.sky.atmosphere.map(|a| a.fog(ctx.view));
+        let clock = Clock {
+            frame: self.frame,
+            now: ctx.now,
+            fade_ms: self.loading.fade_ms,
+        };
+        let draw = self.raster_pass.draw(ctx.view, &mut stack, terrain, clock, fog);
+
+        for source in &stack {
+            source.finish(&self.redraw);
+        }
+
+        (draw, loading)
+    }
+
+    /// Asks one more frame when relief came in during this one: the camera followed the relief before this frame's
+    /// uploads, else that frame would stay, drawn from the former altitude. By the relief's generation, not by the
+    /// altitude under the center: a settle moves the center (`Camera::settle_elevation`), the ground there differs on
+    /// a slope, and a frame asked on that difference asked the next forever
+    fn redraw_if_relief_arrived(&self) {
+        if self
+            .terrain
+            .as_ref()
+            .is_some_and(|(source, _)| source.generation() != self.relief_followed)
+        {
+            (self.redraw)();
+        }
+    }
+
+    /// Encodes the frame: what the layers draw off it first (`Layer::offscreen`), then in one pass cleared to the
+    /// background, the backdrop, the steps; presented. The pass's samples and depth are not kept past it: multisampled,
+    /// only what it resolves into the canvas is (a store and a load of every sample, on a GPU drawing by tiles, would
+    /// cost more than the frame). Timed (`setGpuTiming`), a pass a part, the samples and depth kept between them
+    #[expect(clippy::too_many_lines, reason = "the frame's passes in their order, timed or not")]
+    fn encode(&self, view: &View, steps: &[Step]) {
+        let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
+            self.gpu.surface.get_current_texture()
+        else {
+            return;
+        };
+        let target = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let [r, g, b] = self.background.map(f64::from);
+        let multisampled = self.gpu.msaa.is_some();
+        // Timed, the frame is drawn in a pass a part: its samples and depth kept from one to the next
+        let mut parts = self.timing.as_ref().map(timing::Timing::frame);
+        let split = parts.is_some();
+        let keep = if split || !multisampled {
+            wgpu::StoreOp::Store
+        } else {
+            wgpu::StoreOp::Discard
+        };
+        let begin = |encoder: &mut wgpu::CommandEncoder,
+                     first: bool,
+                     timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>| {
+            encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("frame"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: self.gpu.msaa.as_ref().unwrap_or(&target),
+                        depth_slice: None,
+                        resolve_target: self.gpu.msaa.as_ref().map(|_| &target),
+                        ops: wgpu::Operations {
+                            load: if first {
+                                wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 })
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: keep,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &self.gpu.depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: if first {
+                                wgpu::LoadOp::Clear(1.0)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: if split {
+                                wgpu::StoreOp::Store
+                            } else {
+                                wgpu::StoreOp::Discard
+                            },
+                        }),
+                        stencil_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                    }),
+                    timestamp_writes,
+                    ..Default::default()
+                })
+                .forget_lifetime()
+        };
+        let encode = Encode {
+            view,
+            view_group: &self.view_binding.group,
+            ground: &self.raster_pass,
+            grid: &self.grid,
+        };
+
+        // What the layers draw off the frame, before its pass; the solid scene's depth from the sun and the camera
+        for step in steps {
+            if let Step::Layer(i) = step
+                && let Some((_, Slot::Layer(layer))) = self.layers.get(*i)
+            {
+                layer.offscreen(&mut encoder, &encode);
+            }
+        }
+        self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
+
+        self.encode_viewshed(&mut encoder, &encode, parts.as_mut());
+
+        // The custom layers: what the engine encoded so far submitted (the scene's depth they test against), then the
+        // page draws them and submits its own work, laid over the frame at their places in the frame's pass
+        if self
+            .layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_page()))
+        {
+            let done = std::mem::replace(
+                &mut encoder,
+                self.gpu
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") }),
+            );
+
+            self.gpu.queue.submit([done.finish()]);
+            for (_, slot) in &self.layers {
+                if let Slot::Layer(layer) = slot {
+                    layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
+                }
+            }
+        }
+
+        // Copied for what is under a screen point (`surface`), read back a frame or two later
+        let copied = self.scene_depth.as_ref().and_then(|depth| {
+            self.depth_copy
+                .borrow_mut()
+                .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
+                .encode(
+                    (&self.gpu.device, &self.gpu.queue),
+                    &mut encoder,
+                    (&depth.color, (self.gpu.config.width, self.gpu.config.height)),
+                    (view, self.pixel_ratio),
+                )
+        });
+
+        let mut pass = FramePass {
+            pass: None,
+            encoder: &mut encoder,
+            begin: &begin,
+            first: true,
+            parts,
+            clear: &self.stencil_clear,
+            dirty: false,
+            next: 1,
+        };
+
+        pass.part(Part::Backdrop);
+        self.sky.draw(pass.render());
+        self.globe.draw(pass.render(), &self.grid);
+
+        // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
+        // lights go over it
+        let mut above = Vec::new();
+
+        for step in steps {
+            match step {
+                Step::Rasters(draw) => {
+                    pass.part(Part::Ground);
+                    self.raster_pass
+                        .encode(pass.render(), *draw, view, &self.view_binding.group, &self.grid);
+                }
+                Step::Layer(i) => {
+                    if let Some((id, Slot::Layer(layer))) = self.layers.get(*i) {
+                        if self.scene.is_some() && layer.above_shadows() {
+                            above.push((*id, layer));
+                        } else {
+                            pass.part(Part::Layer(*id));
+                            self.in_columns(&mut pass, *id, |pass| layer.encode(pass, &encode));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(scene) = &self.scene {
+            pass.part(Part::Shadows);
+            scene.draw(pass.render());
+            if scene.night() > 0.0 {
+                // Each in its columns of the swipe, as the layer itself
+                for (id, slot) in &self.layers {
+                    if let Slot::Layer(layer) = slot {
+                        self.in_columns(&mut pass, *id, |pass| {
+                            layer.encode_lights(pass.render(), &encode, scene.night());
+                        });
+                    }
+                }
+            }
+            for (id, layer) in above {
+                pass.part(Part::Layer(id));
+                self.in_columns(&mut pass, id, |pass| layer.encode(pass, &encode));
+            }
+        }
+
+        // A panorama's images over the scene, then what can be seen from the viewshed's observers, over everything
+        if self.wants_panorama() {
+            pass.part(Part::Panorama);
+            self.draw_panorama(pass.render());
+        }
+        if self.wants_viewshed() {
+            pass.part(Part::Viewshed);
+            self.draw_viewshed(pass.render());
+        }
+
+        let parts = pass.finish();
+        let read = self
+            .timing
+            .as_ref()
+            .zip(parts)
+            .and_then(|(timing, parts)| timing.finish(&self.gpu.device, &mut encoder, (self.frame, parts)));
+
+        self.gpu.queue.submit([encoder.finish()]);
+        if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
+            timing.map(buffer);
+        }
+        if let (Some(k), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
+            copy.map(k);
+        }
+        self.gpu.queue.present(frame);
+    }
+}
+
+impl Engine {
+    /// Runs `encode` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over
+    /// all of it
+    fn in_columns(&self, pass: &mut FramePass<'_>, id: u32, encode: impl FnOnce(&mut FramePass<'_>)) {
+        let Some([from, to]) = swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio) else {
+            encode(pass);
+            return;
+        };
+        let (width, height) = (self.gpu.config.width, self.gpu.config.height);
+        let from = (from.max(0.0) as u32).min(width);
+        let to = (to.max(0.0) as u32).clamp(from, width);
+
+        pass.render().set_scissor_rect(from, 0, to - from, height);
+        encode(pass);
+        pass.render().set_scissor_rect(0, 0, width, height);
+    }
+
+    /// The solid scene's depth from the sun into its map, with a sun or a night (`setSun`), and from the camera, with
+    /// them or for a layer asking for it (`Layer::wants_scene_depth`), before the frame's pass: the relief and the
+    /// layers' solid surfaces (`Layer::encode_depth`)
+    fn encode_scene_depths(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        mut parts: Option<&mut timing::FrameParts>,
+    ) {
+        let sun = self.scene.as_ref().zip(self.sun_view.as_ref());
+
+        // The relief's ground alone (`Frame::ground_depth`)
+        if let Some(ground) = &self.ground_depth {
+            let writes = parts.as_mut().and_then(|p| p.next(Part::Ground));
+            let mut pass = ground.pass(encoder, true, writes);
+
+            self.raster_pass
+                .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
+        }
+
+        for from_sun in [true, false] {
+            let wanted = if from_sun {
+                sun.is_some()
+            } else {
+                self.scene_depth.is_some()
+            };
+
+            if !wanted {
+                continue;
+            }
+
+            let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
+            let (mut pass, (view, view_group)) = match (from_sun, sun, &self.scene_depth) {
+                (true, Some((scene, sun)), _) => (scene.sun_pass(encoder, writes), (sun, scene.sun_group())),
+                (false, _, Some(depth)) => (depth.pass(encoder, true, writes), (encode.view, encode.view_group)),
+                _ => continue,
+            };
+            let encode = Encode {
+                view,
+                view_group,
+                ..*encode
+            };
+
+            self.encode_solid_depth(&mut pass, &encode, false);
+        }
+    }
+
+    /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a
+    /// probe's, a viewshed's cube): the relief and the layers' solid surfaces (`Layer::encode_depth`); `ground_only`:
+    /// the layers carrying their own ground alone (`Layer::carries_ground`), the relief left out
+    pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, ground_only: bool) {
+        if !ground_only && self.terrain.is_some() {
+            self.raster_pass
+                .encode_depth(pass, encode.view, encode.view_group, &self.grid);
+        }
+        for (_, slot) in &self.layers {
+            if let Slot::Layer(layer) = slot
+                && (!ground_only || layer.carries_ground())
+            {
+                layer.encode_depth(pass, encode);
+            }
+        }
+    }
+}
+
+/// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference
+/// of its own (`stencil_reference`: no clear needed between such layers), a layer counting in the stencil (a shadow
+/// volume) asks for it clear (`clear_stencil`): it is cleared by a triangle over the screen if a layer before left
+/// values there (the pass is not begun again: its samples are not kept)
+pub struct FramePass<'a> {
+    /// The pass under way; None before the first or between two timed parts
+    pass: Option<wgpu::RenderPass<'static>>,
+    encoder: &'a mut wgpu::CommandEncoder,
+    /// Begins a pass: the first clearing the frame, the next loading it; with its timestamps
+    begin: &'a dyn Fn(
+        &mut wgpu::CommandEncoder,
+        bool,
+        Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) -> wgpu::RenderPass<'static>,
+    first: bool,
+    /// Timed: the parts drawn, a pass each (`part`)
+    parts: Option<timing::FrameParts<'a>>,
+    /// Draws 0 into the stencil over the screen (`render::stencil_clear`)
+    clear: &'a wgpu::RenderPipeline,
+    /// The stencil holds a reference a layer left
+    dirty: bool,
+    /// The next reference handed out (1 to 255)
+    next: u32,
+}
+
+impl FramePass<'_> {
+    /// The pass to record into
+    pub fn render(&mut self) -> &mut wgpu::RenderPass<'static> {
+        let first = std::mem::replace(&mut self.first, false);
+
+        self.pass.get_or_insert_with(|| (self.begin)(self.encoder, first, None))
+    }
+
+    /// The draws of a new part of the frame: timed, in a pass of its own (its stencil clear)
+    pub(super) fn part(&mut self, part: Part) {
+        let Some(parts) = &mut self.parts else {
+            return;
+        };
+
+        self.pass = None;
+        self.dirty = false;
+        self.next = 1;
+
+        let first = std::mem::replace(&mut self.first, false);
+
+        self.pass = Some((self.begin)(self.encoder, first, parts.next(part)));
+    }
+
+    /// Ends the frame's pass: the parts timed, if timed
+    pub(super) fn finish(mut self) -> Option<Vec<Part>> {
+        self.pass = None;
+
+        self.parts.take().map(|p| p.parts)
+    }
+
+    /// A stencil reference no layer used since the stencil was last cleared, for a layer drawing each pixel once
+    /// (`NotEqual` to it, then `Replace`d by it); the stencil cleared once the 255 are used
+    pub fn stencil_reference(&mut self) -> u32 {
+        if self.next > 255 {
+            self.clear();
+        }
+        self.dirty = true;
+        self.next += 1;
+
+        self.next - 1
+    }
+
+    /// A clear stencil, for a layer counting in it and leaving it clear (a shadow volume)
+    pub fn clear_stencil(&mut self) {
+        if self.dirty {
+            self.clear();
+        }
+    }
+
+    /// A clear stencil for a layer leaving its own values in it (the finest level of 3D Tiles drawn at each pixel): the
+    /// next layer asking for the stencil gets it cleared
+    pub fn own_stencil(&mut self) {
+        self.clear_stencil();
+        self.dirty = true;
+        self.next = 256;
+    }
+
+    /// Clears the stencil by drawing 0 over the screen
+    fn clear(&mut self) {
+        let clear = self.clear;
+        let pass = self.render();
+
+        pass.set_pipeline(clear);
+        pass.set_stencil_reference(0);
+        pass.draw(0..3, 0..1);
+        self.dirty = false;
+        self.next = 1;
+    }
+}
+
+/// The columns of the canvas layer `id` shows in if it is a layer of the swipe (device pixels from the left), None
+/// for the others
+fn swipe_columns(swipe: Option<&super::Swipe>, id: u32, pixel_ratio: f64) -> Option<[f32; 2]> {
+    let swipe = swipe?;
+    let x = (swipe.x * pixel_ratio) as f32;
+    let right = if swipe.layers.contains(&id) {
+        swipe.right
+    } else if swipe.others.contains(&id) {
+        !swipe.right
+    } else {
+        return None;
+    };
+
+    Some(if right { [x, 1e9] } else { [-1e9, x] })
+}
+
+/// Whether the first slots (up to `STACK`) are raster layers of which one draws on the ground: the ground is then drawn
+/// by their pass
+fn first_rasters_on_ground(layers: &[(u32, Slot)]) -> bool {
+    layers
+        .iter()
+        .take(STACK)
+        .map_while(|(_, slot)| match slot {
+            Slot::Raster(source) => Some(source.options.ground),
+            Slot::Layer(_) => None,
+        })
+        .any(|ground| ground)
+}
+
+/// Layer `k` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when that one is
+/// on the map
+fn layer_and_drape(layers: &mut [(u32, Slot)], k: usize) -> Option<(&mut dyn Layer, Option<&RasterSource>)> {
+    let (before, rest) = layers.split_at_mut(k);
+    let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
+        return None;
+    };
+    let drape = layer.drape().and_then(|raster| {
+        before.iter().chain(after.iter()).find_map(|(id, slot)| match slot {
+            Slot::Raster(source) if *id == raster => Some(source.as_ref()),
+            _ => None,
+        })
+    });
+
+    Some((layer.as_mut(), drape))
+}

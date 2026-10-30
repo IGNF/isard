@@ -1,31 +1,57 @@
-/** A ground shader as a layer: the page's fragment shader over the ground, its uniforms and textures */
+/** A ground shader as a layer: the page's WGSL over the ground, its uniforms and textures */
 
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { toMercator } from '../util/geo.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
-/** A texture of a ground layer (see `GroundLayer`) */
+/** A texture of a ground layer (see `GroundLayer`): a global of its name in the shader, `texture_2d<f32>` (or
+ * `<u32>`, `<i32>` for the integer formats, `texture_2d_array` with `depth`), read with `textureLoad` or sampled with
+ * `isard_linear` (`r8`, `rgba8` only) or `isard_nearest` */
 export interface GroundTexture {
-  /** `r8`, `r8ui`, `r16ui`, `r16i`, `r32ui`, `r32f`, `rg16ui`, `rg32f`, `rgba8`, `rgba8ui`, `rgba16ui`, `rgba32f`:
-   * integer formats are read with `usampler2D` / `isampler2D` and `texelFetch` */
+  /** `r8`, `r8ui`, `r16ui`, `r16i`, `r32ui`, `r32f`, `rg16ui`, `rg32f`, `rgba8`, `rgba8ui`, `rgba16ui`, `rgba32f` */
   format: string;
   width: number;
   height: number;
-  /** Layers of a 2D array (`sampler2DArray`, `usampler2DArray`…); 0 or undefined: a 2D texture */
+  /** Layers of a 2D array; 0 or undefined: a 2D texture */
   depth?: number;
-  /** Linear filtering (non-integer formats); default nearest */
-  linear?: boolean;
   /** Texels row after row (layer after layer), any typed array; undefined: left empty */
   data?: ArrayBufferView;
 }
 
+/** A uniform of a ground layer: a number (`f32`), 2 to 4 numbers (`vec2f`…`vec4f`), 9 or 16 (`mat3x3f`,
+ * `mat4x4f`, column major), or its WGSL type and value (`{ type: 'u32', value: 3 }`, `vec2i`, `mat2x2f`…) */
+export type GroundUniform = number | readonly number[] | { type: string; value: number | readonly number[] };
+
+/** The WGSL type of a uniform given by its numbers */
+const typeOf = (values: readonly number[]): string => {
+  const types: Record<number, string> = { 1: 'f32', 2: 'vec2f', 3: 'vec3f', 4: 'vec4f', 9: 'mat3x3f', 16: 'mat4x4f' };
+  const type = types[values.length];
+
+  if (!type) throw new Error(`isard: a ground uniform of ${values.length} numbers needs its type`);
+
+  return type;
+};
+
+/** A uniform's WGSL type and numbers */
+const uniformOf = (uniform: GroundUniform): { type: string; values: number[] } => {
+  if (typeof uniform === 'number' || Array.isArray(uniform)) {
+    const values = [uniform].flat();
+
+    return { type: typeOf(values), values };
+  }
+  if ('type' in uniform) return { type: uniform.type, values: [uniform.value].flat() };
+
+  throw new Error('isard: a ground uniform is numbers or { type, value }');
+};
+
 export interface GroundOptions extends Placement {
   /**
-   * GLSL ES 3.0 defining `vec4 ground(vec2 offset)`: the color of the ground (premultiplied alpha, 0 for nothing) at
-   * `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact to
-   * the millimetre at any zoom. The code declares its own uniforms and samplers; also there: `u_zoom`,
-   * `u_pixel_ratio`
+   * WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at
+   * `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact
+   * to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their
+   * names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch
+   * that depends on the pixel (WGSL's uniformity)
    */
   code: string;
   /** Where the offsets are taken from */
@@ -33,7 +59,8 @@ export interface GroundOptions extends Placement {
   /** Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn again */
   bounds?: [west: number, south: number, east: number, north: number];
   textures?: Record<string, GroundTexture>;
-  uniforms?: Record<string, number | readonly number[]>;
+  /** Declared once, with their types: `setUniform` changes their values */
+  uniforms?: Record<string, GroundUniform>;
 }
 
 const bytesOf = (data: ArrayBufferView) => new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
@@ -41,7 +68,7 @@ const bytesOf = (data: ArrayBufferView) => new Uint8Array(data.buffer, data.byte
 /** The application's fragment shader run over the ground, draped on the relief (water depth, heat maps…) */
 export class GroundLayer extends Layer {
   private readonly textures = new Map<string, GroundTexture>();
-  private readonly uniforms = new Map<string, number[]>();
+  private readonly uniforms = new Map<string, { type: string; values: number[] }>();
   private visible = true;
 
   /** @internal */
@@ -53,8 +80,8 @@ export class GroundLayer extends Layer {
     Object.entries(options.textures ?? {}).forEach(([name, texture]) => {
       this.textures.set(name, texture);
     });
-    Object.entries(options.uniforms ?? {}).forEach(([name, value]) => {
-      this.uniforms.set(name, [value].flat());
+    Object.entries(options.uniforms ?? {}).forEach(([name, uniform]) => {
+      this.uniforms.set(name, uniformOf(uniform));
     });
   }
 
@@ -80,11 +107,15 @@ export class GroundLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** A uniform of the code: a number, or numbers for vectors, arrays and matrices (column major) */
+  /** A uniform declared in `uniforms`: a number, or numbers for vectors and matrices (column major) */
   setUniform(name: string, value: number | readonly number[]): void {
+    const uniform = this.uniforms.get(name);
+
+    if (!uniform) throw new Error(`isard: no uniform ${name} declared for this ground layer`);
+
     const values = [value].flat();
 
-    this.uniforms.set(name, values);
+    this.uniforms.set(name, { ...uniform, values });
     this.map.engine.setGroundUniform(this.id, name, Float64Array.from(values));
     this.map.requestRender();
   }
@@ -104,7 +135,7 @@ export class GroundLayer extends Layer {
   private sendTexture(engine: Engine, id: number, name: string, t: GroundTexture): void {
     const data = t.data && bytesOf(t.data);
 
-    engine.setGroundTexture(id, name, t.format, t.width, t.height, t.depth ?? 0, t.linear ?? false, data);
+    engine.setGroundTexture(id, name, t.format, t.width, t.height, t.depth ?? 0, data);
   }
 
   /** @internal */
@@ -112,6 +143,8 @@ export class GroundLayer extends Layer {
     const [ax, ay] = toMercator(this.options.anchor);
     const id = engine.addGround(
       this.options.code,
+      [...this.uniforms.keys()],
+      [...this.uniforms.values()].map(({ type }) => type),
       ax,
       ay,
       ...mercatorBox(this.options.bounds ?? [-180, -85.06, 180, 85.06]),
@@ -120,7 +153,7 @@ export class GroundLayer extends Layer {
     this.textures.forEach((texture, name) => {
       this.sendTexture(engine, id, name, texture);
     });
-    this.uniforms.forEach((values, name) => {
+    this.uniforms.forEach(({ values }, name) => {
       engine.setGroundUniform(id, name, Float64Array.from(values));
     });
     engine.setGroundVisible(id, this.visible);

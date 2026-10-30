@@ -15,7 +15,7 @@ import type {
   PointCloudPoint,
   PointCloudStats,
   Tiles3dStats,
-} from '../wasm/isard.js';
+} from '../wasm/isard_webgpu.js';
 import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
 
@@ -278,11 +278,6 @@ export class PointCloudLayer extends Layer {
       maxScreenSpaceError: options.maxScreenSpaceError ?? (tiles ? 16 : 1.5),
       pointBudget: options.pointBudget ?? 3_000_000,
     };
-  }
-
-  /** @internal Drawn by the engine with 3D Tiles (the point cloud module loads with the first one) */
-  override get needsFullEngine(): boolean {
-    return true;
   }
 
   /** Changes the style, the rest kept */

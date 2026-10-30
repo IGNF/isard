@@ -2,7 +2,7 @@
  * loss with the same handle; its companions, its place, its removal */
 
 import type { LayerHost } from '../types.ts';
-import type { Engine } from '../wasm/isard.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 export abstract class Layer {
   #id = -1;
@@ -22,13 +22,9 @@ export abstract class Layer {
 
   #ready: Promise<void> | undefined;
 
-  /** Resolves once the map has drawn the layer, what it shows in view loaded (the map idle after it was added; a
-   * layer waiting for the engine with 3D Tiles, once that one has drawn it) */
+  /** Resolves once the map has drawn the layer, what it shows in view loaded (the map idle after it was added) */
   get ready(): Promise<void> {
-    this.#ready ??= (async () => {
-      do await this.map.whenIdle();
-      while (this.#id < 0 && this.needsFullEngine);
-    })();
+    this.#ready ??= this.map.whenIdle();
 
     return this.#ready;
   }
@@ -49,11 +45,6 @@ export abstract class Layer {
 
   /** @internal The map's quality changed (`GeoMap.setQuality`): what it draws by it sent again */
   qualityChanged(): void {}
-
-  /** @internal Drawn by the engine with 3D Tiles only (3D Tiles, models): on the core engine, it waits for that one */
-  get needsFullEngine(): boolean {
-    return false;
-  }
 
   /** @internal The layer is removed or its map destroyed: frees what it holds outside the engine */
   dispose(): void {}

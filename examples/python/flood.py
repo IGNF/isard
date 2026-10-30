@@ -40,28 +40,27 @@ TERRAIN_URL = (
 # The water where the level stands over the ground (between the grid's points, linearly), light where shallow, deep
 # blue past 3 m, its shore drawn a pixel wide
 WATER_SHADER = """
-  uniform highp sampler2D u_terrain;
-  uniform float u_level;
-  uniform float u_cell;
-  uniform vec2 u_size;
-  vec4 ground(vec2 offset) {
-    vec2 at = offset * ISARD_CIRCUMFERENCE / u_cell - 0.5;
-    if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, u_size - 1.0))) return vec4(0.0);
-    ivec2 i = ivec2(floor(at));
-    vec2 f = fract(at);
-    float h = mix(
-      mix(texelFetch(u_terrain, i, 0).r, texelFetch(u_terrain, i + ivec2(1, 0), 0).r, f.x),
-      mix(texelFetch(u_terrain, i + ivec2(0, 1), 0).r, texelFetch(u_terrain, i + ivec2(1, 1), 0).r, f.x),
-      f.y
+  fn ground(offset: vec2f) -> vec4f {
+    // The grid's points are the centres of its cells: the ground between four of them, linearly
+    let at = offset * ISARD_CIRCUMFERENCE / u.cell - 0.5;
+    let i = clamp(vec2i(floor(at)), vec2i(0), vec2i(u.size) - 2);
+    let f = fract(at);
+    let h = mix(
+      mix(textureLoad(terrain, i, 0).r, textureLoad(terrain, i + vec2i(1, 0), 0).r, f.x),
+      mix(textureLoad(terrain, i + vec2i(0, 1), 0).r, textureLoad(terrain, i + vec2i(1, 1), 0).r, f.x),
+      f.y,
     );
-    float depth = u_level - h;
-    if (depth <= 0.0) return vec4(0.0);
-    float t = clamp(depth / 3.0, 0.0, 1.0);
-    vec3 water = mix(vec3(0.45, 0.75, 0.95), vec3(0.05, 0.25, 0.6), t);
-    float shore = 1.0 - smoothstep(0.0, fwidth(depth) * 1.5, depth);
-    float a = mix(0.55, 0.8, t);
-    vec3 c = mix(water, vec3(0.02, 0.15, 0.4), shore * 0.8);
-    return vec4(c * a, a);
+    let depth = u.level - h;
+    // The shore: darker within a pixel of no depth (the derivative before any branch)
+    let shore = 1.0 - smoothstep(0.0, fwidth(depth) * 1.5, depth);
+    if (any(at < vec2f(0.0)) || any(at >= u.size - 1.0) || depth <= 0.0) {
+      return vec4f(0.0);
+    }
+    let t = clamp(depth / 3.0, 0.0, 1.0);
+    let water = mix(vec3f(0.45, 0.75, 0.95), vec3f(0.05, 0.25, 0.6), t);
+    let a = mix(0.55, 0.8, t);
+    let c = mix(water, vec3f(0.02, 0.15, 0.4), shore * 0.8);
+    return vec4f(c * a, a);
   }"""
 
 level = SCALE_ZERO + LEVELS["June 2016"]
@@ -77,20 +76,20 @@ m = Map(
 m.vector_tiles(style=ref("PLAN_STYLES.grey")).extrusions(height=prop("hauteur", 8), color="#e4e1d8")
 
 # The terrain read in the page (raw floats, row after row from the north) as the shader's texture; the uniforms' names
-# as GLSL has them (not camelized)
+# as WGSL reads them (`u.level`, not camelized)
 water = m.add_ground(
     anchor=[WEST, NORTH],
     bounds=[WEST, SOUTH, EAST, NORTH],
     code=WATER_SHADER,
     textures=js(
         f"fetch('{TERRAIN_URL}').then((r) => r.arrayBuffer()).then((b) => ({{"
-        f"u_terrain: {{ format: 'r32f', width: {COLUMNS}, height: {ROWS}, data: new Float32Array(b) }} }}))"
+        f"terrain: {{ format: 'r32f', width: {COLUMNS}, height: {ROWS}, data: new Float32Array(b) }} }}))"
     ),
-    uniforms=js(f"({{ u_level: {level}, u_cell: {CELL}, u_size: [{COLUMNS}, {ROWS}] }})"),
+    uniforms=js(f"({{ level: {level}, cell: {CELL}, size: [{COLUMNS}, {ROWS}] }})"),
 )
 print(f"The Seine at {level - SCALE_ZERO:.2f} m on the Austerlitz scale ({level:.2f} m NGF)")
 
-# Another level: water.set_uniform("u_level", SCALE_ZERO + LEVELS["January 1910"])
+# Another level: water.set_uniform("level", SCALE_ZERO + LEVELS["January 1910"])
 
 
 def tell(ground):
