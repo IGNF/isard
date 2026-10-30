@@ -125,6 +125,8 @@ pub struct PointCloudLayer {
     /// Statistics of the last frame
     pub stats: PointCloudStats,
     redraw: Rc<dyn Fn()>,
+    /// The nodes of the last frame, in the order drawn, and the handle of their first point in the picking pass
+    picked: Vec<(usize, u32)>,
 }
 
 impl PointCloudLayer {
@@ -156,6 +158,7 @@ impl PointCloudLayer {
             selection: Selection::default(),
             stats: PointCloudStats::default(),
             redraw: redraw.clone(),
+            picked: Vec::new(),
         };
 
         if layer.loader.is_none() {
@@ -222,6 +225,28 @@ impl Layer for PointCloudLayer {
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
         self.draws.encode(pass.render(), encode, self.drawn());
+    }
+
+    fn pickable(&self) -> bool {
+        true
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.draws.encode_pick(pass, encode, self.drawn());
+    }
+
+    fn pick_bytes(&self, index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
+        let (node, i) = self.picked_point(index)?;
+        let Some(State::Ready(n)) = self.states.get(node) else {
+            return None;
+        };
+        let stride = pointcloud::points::STRIDE as u64;
+
+        Some((n.points.buffer.clone(), u64::from(i) * stride, stride))
+    }
+
+    fn describe_pick(&self, index: u32, bytes: &[u8]) -> Option<JsValue> {
+        self.point(index, bytes)
     }
 }
 

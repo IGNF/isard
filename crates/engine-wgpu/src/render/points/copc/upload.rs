@@ -81,7 +81,8 @@ impl PointCloudLayer {
         let buffer = frame.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("point cloud"),
             contents: &vertices,
-            usage: wgpu::BufferUsages::VERTEX,
+            // A point picked is copied out (`pointCloudPoint`)
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
         });
 
         self.states.replace(

@@ -393,8 +393,7 @@ pub struct TileDraw {
     reference: u32,
 }
 
-/// Handles of the picking pass (24 bits)
-const PICK_ID_MAX: u32 = 1 << 24;
+use crate::render::PICK_ID_MAX;
 
 /// The layer's draws and their groups, made by `prepare_draws`
 #[derive(Default)]

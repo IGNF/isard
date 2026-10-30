@@ -93,8 +93,9 @@ pub struct RasterPass {
     /// Over the plane or the sphere, the far side culled; in relief, depth tested and written, both faces (the skirts)
     flat: wgpu::RenderPipeline,
     lifted: wgpu::RenderPipeline,
-    /// The relief's depth alone, into a scene's depth (the sun's map, the camera's)
+    /// The relief's depth alone, into a scene's depth (the sun's map, the camera's), and into the picking pass
     depth: wgpu::RenderPipeline,
+    pick_depth: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// Bound without relief, and for the ground drawn alone
@@ -146,6 +147,16 @@ impl RasterPass {
                     ..Default::default()
                 },
                 wgpu::StencilState::default(),
+            ),
+            pick_depth: crate::render::pick_depth_pipeline(
+                device,
+                &pipeline_layout,
+                (&module, "vertex"),
+                &VERTEX_BUFFERS,
+                wgpu::PrimitiveState {
+                    front_face: wgpu::FrontFace::Cw,
+                    ..Default::default()
+                },
             ),
             layout,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -412,9 +423,26 @@ impl RasterPass {
         view_group: &wgpu::BindGroup,
         grid: &Grid,
     ) {
+        pass.set_pipeline(&self.depth);
+        self.record_relief(pass, view, view_group, grid);
+    }
+
+    /// Records the relief's depth into the picking pass, its color left: the hills hide what lies behind them
+    pub fn encode_pick_depth(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        view: &View,
+        view_group: &wgpu::BindGroup,
+        grid: &Grid,
+    ) {
+        pass.set_pipeline(&self.pick_depth);
+        self.record_relief(pass, view, view_group, grid);
+    }
+
+    /// Records the relief's tiles, the pipeline set
+    fn record_relief(&self, pass: &mut wgpu::RenderPass<'_>, view: &View, view_group: &wgpu::BindGroup, grid: &Grid) {
         let stride = (INSTANCE * 4) as u64;
 
-        pass.set_pipeline(&self.depth);
         pass.set_bind_group(0, view_group, &[]);
         pass.set_vertex_buffer(0, grid.vertices.slice(..));
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);

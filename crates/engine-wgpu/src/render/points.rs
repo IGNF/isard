@@ -66,6 +66,8 @@ pub struct Draw {
     pub up: DVec3,
     pub base: f64,
     pub spacing: f64,
+    /// The handle of its first point in the picking pass
+    pub first: u32,
 }
 
 /// A node's uniforms (`points.wgsl`'s `Node`)
@@ -96,6 +98,8 @@ pub struct Pipelines {
     frame: wgpu::RenderPipeline,
     into_edl: wgpu::RenderPipeline,
     edl: wgpu::RenderPipeline,
+    /// The picking pass's
+    pick: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -185,6 +189,11 @@ impl Pipelines {
                 "fragment_into_edl",
                 &[Some(EDL_TARGET.into()), Some(EDL_TARGET.into())],
                 (EDL_DEPTH, 1),
+            ),
+            pick: points(
+                "fragment_pick",
+                &[Some(crate::render::PICK_FORMAT.into())],
+                (crate::gpu::DEPTH, 1),
             ),
             edl,
             layout,
@@ -370,7 +379,7 @@ impl PointDraws {
             let uniforms = NodeUniforms {
                 matrix: crate::render::clip_matrix(&d.matrix),
                 up: [d.up.x as f32, d.up.y as f32, d.up.z as f32, d.base as f32],
-                spacing: [s as f32, 0.0, 0.0, 0.0],
+                spacing: [s as f32, d.first as f32, 0.0, 0.0],
             };
 
             self.bytes.extend_from_slice(bytemuck::bytes_of(&uniforms));
@@ -566,6 +575,17 @@ impl PointDraws {
 
         pass.set_pipeline(&self.pipelines.into_edl);
         self.record(&mut pass, encode.view_group, points);
+    }
+
+    /// Into the picking pass: each point its handle (`Draw::first` and its rank in its node)
+    pub fn encode_pick<'a>(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        encode: &crate::layer::Encode,
+        points: impl Iterator<Item = &'a GpuPoints>,
+    ) {
+        pass.set_pipeline(&self.pipelines.pick);
+        self.record(pass, encode.view_group, points);
     }
 
     /// Into the frame's pass: the EDL laid over it, or the points themselves

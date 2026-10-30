@@ -8,7 +8,8 @@ struct Node {
   matrix: mat4x4<f32>,
   // The vertical at the anchor (ECEF axes), the anchor's altitude (metres, the base of the elevation ramp)
   up: vec4<f32>,
-  // The spacing of its points in device pixels at a unit of distance (0: a fixed size)
+  // The spacing of its points in device pixels at a unit of distance (0: a fixed size); the handle of its first point
+  // in the picking pass
   spacing: vec4<f32>,
 }
 
@@ -31,6 +32,7 @@ struct Look {
 
 struct Point {
   @builtin(vertex_index) index: u32,
+  @builtin(instance_index) instance: u32,
   @location(0) position: vec3<f32>,
   // RGB and the class
   @location(1) color: vec4<f32>,
@@ -42,11 +44,14 @@ struct PointOut {
   @builtin(position) position: vec4<f32>,
   @location(0) color: vec3<f32>,
   @location(1) corner: vec2<f32>,
+  // Its handle in the picking pass
+  @location(2) @interpolate(flat) id: u32,
 }
 
 @vertex
 fn vertex(p: Point) -> PointOut {
   var out: PointOut;
+  out.id = u32(node.spacing.y) + p.instance;
   let kind = u32(p.color.a * 255.0 + 0.5);
   let shade = textureLoad(palette, vec2<i32>(i32(kind), 0), 0);
   let mode = u32(look.size.z);
@@ -82,6 +87,15 @@ fn fragment(in: PointOut) -> @location(0) vec4<f32> {
     discard;
   }
   return vec4<f32>(in.color, 1.0);
+}
+
+// The picking pass: the point's handle, numbered after the nodes before
+@fragment
+fn fragment_pick(in: PointOut) -> @location(0) vec4<f32> {
+  if (look.range.z > 0.5 && dot(in.corner, in.corner) > 1.0) {
+    discard;
+  }
+  return pick_color(in.id);
 }
 
 // Into the EDL's targets: the color, and the depth packed in 24 bits (`edl.wgsl` reads it; a depth texture cannot be

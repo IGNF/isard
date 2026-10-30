@@ -328,6 +328,48 @@ pub fn depth_pipeline(
     primitive: wgpu::PrimitiveState,
     stencil: wgpu::StencilState,
 ) -> wgpu::RenderPipeline {
+    depth_writing(
+        device,
+        layout,
+        (module, vertex),
+        buffers,
+        (primitive, stencil),
+        SCENE_DEPTH_FORMAT.into(),
+    )
+}
+
+/// The same depth alone into the picking pass (`engine::pick`), its color left: what stands before the layers picked
+/// (the hills) hides them
+pub fn pick_depth_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    (module, vertex): (&wgpu::ShaderModule, &str),
+    buffers: &[Option<wgpu::VertexBufferLayout>],
+    primitive: wgpu::PrimitiveState,
+) -> wgpu::RenderPipeline {
+    depth_writing(
+        device,
+        layout,
+        (module, vertex),
+        buffers,
+        (primitive, wgpu::StencilState::default()),
+        wgpu::ColorTargetState {
+            format: PICK_FORMAT,
+            blend: None,
+            write_mask: wgpu::ColorWrites::empty(),
+        },
+    )
+}
+
+/// A pipeline writing the depth of solid surfaces, single sampled, into `target` too (`fragment_depth`)
+fn depth_writing(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    (module, vertex): (&wgpu::ShaderModule, &str),
+    buffers: &[Option<wgpu::VertexBufferLayout>],
+    (primitive, stencil): (wgpu::PrimitiveState, wgpu::StencilState),
+    target: wgpu::ColorTargetState,
+) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("depth"),
         layout: Some(layout),
@@ -341,7 +383,7 @@ pub fn depth_pipeline(
             module,
             entry_point: Some("fragment_depth"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(SCENE_DEPTH_FORMAT.into())],
+            targets: &[Some(target)],
         }),
         primitive,
         depth_stencil: Some(wgpu::DepthStencilState {
@@ -396,6 +438,9 @@ pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
         operation: wgpu::BlendOperation::Add,
     },
 };
+
+/// Handles of the picking pass (24 bits)
+pub const PICK_ID_MAX: u32 = 1 << 24;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;

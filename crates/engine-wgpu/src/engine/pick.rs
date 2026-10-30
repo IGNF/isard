@@ -6,7 +6,8 @@
 //! polygons (`Layer::pick_ground`).
 //!
 //! `requestPick` draws the pass and hands out the request's number, `pollPick` its answer once there; several may be
-//! in flight (the hover's and a click's).
+//! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
+//! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudPoint` then gives at once.
 
 use super::{Engine, Slot};
 use crate::js;
@@ -55,7 +56,15 @@ struct Pending {
     mapped: Rc<Cell<Option<bool>>>,
     /// The ground position under the point when asked (Mercator)
     ground: Option<glam::DVec2>,
+    /// Once its pixels are read (`read`): the feature hit, and the data of that feature on its way back
+    /// (`Layer::pick_bytes`)
+    read: bool,
+    hit: Option<(u32, u32)>,
+    detail: Option<(wgpu::Buffer, Rc<Cell<Option<bool>>>)>,
 }
+
+/// Details of the features picked kept at most (`pointCloudPoint`)
+const DETAILS: usize = 64;
 
 /// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
 #[derive(Default)]
@@ -64,6 +73,8 @@ pub(super) struct Picking {
     views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     pending: Vec<Pending>,
     next: u32,
+    /// What the data read back says of the features picked, by layer and feature (`Layer::describe_pick`)
+    details: Vec<((u32, u32), JsValue)>,
 }
 
 #[wasm_bindgen]
@@ -106,6 +117,9 @@ impl Engine {
             drawn,
             mapped,
             ground,
+            read: false,
+            hit: None,
+            detail: None,
         });
 
         id
@@ -126,24 +140,20 @@ impl Engine {
         else {
             return JsValue::UNDEFINED;
         };
-        let pending = self.picking.pending.remove(k);
-        let hit = pending
-            .drawn
-            .as_ref()
-            .filter(|_| pending.mapped.get() == Some(true))
-            .and_then(|(layers, block, buffer, row)| {
-                let pixels = buffer
-                    .slice(..)
-                    .get_mapped_range()
-                    .ok()
-                    .map(|range| unpad(&range, *row, block));
+        let mut pending = self.picking.pending.remove(k);
+        if !pending.read {
+            pending.hit = self.hit_of(&pending);
+            pending.read = true;
+        }
 
-                buffer.unmap();
-                block.hit(&pixels?, layers)
-            })
-            // A layer removed meanwhile is no hit
-            .filter(|(layer, _)| self.layers.iter().any(|(id, _)| id == layer))
-            .or_else(|| self.fill_at(pending.ground?, pending.only.as_deref()));
+        let hit = pending.hit;
+
+        if !self.detail_read(&mut pending, hit) {
+            self.picking.pending.push(pending);
+
+            return JsValue::UNDEFINED;
+        }
+
         let (x, y) = pending.at;
 
         js::object(&[
@@ -163,6 +173,107 @@ impl Engine {
                     .map_or(JsValue::UNDEFINED, |p| js::pair(p.x, p.y)),
             ),
         ])
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The point of a point cloud picked by `pollPick` (its index there): read back with the answer; undefined for
+    /// another
+    #[wasm_bindgen(js_name = pointCloudPoint, unchecked_return_type = "PointCloudPoint | undefined")]
+    #[must_use]
+    pub fn point_cloud_point(&self, id: u32, index: u32) -> JsValue {
+        self.picking
+            .details
+            .iter()
+            .rev()
+            .find(|(key, _)| *key == (id, index))
+            .map_or(JsValue::UNDEFINED, |(_, value)| value.clone())
+    }
+}
+
+impl Engine {
+    /// The feature a request's pixels hit (else the fill under its ground position)
+    fn hit_of(&self, pending: &Pending) -> Option<(u32, u32)> {
+        pending
+            .drawn
+            .as_ref()
+            .filter(|_| pending.mapped.get() == Some(true))
+            .and_then(|(layers, block, buffer, row)| {
+                let pixels = buffer
+                    .slice(..)
+                    .get_mapped_range()
+                    .ok()
+                    .map(|range| unpad(&range, *row, block));
+
+                buffer.unmap();
+                block.hit(&pixels?, layers)
+            })
+            // A layer removed meanwhile is no hit
+            .filter(|(layer, _)| self.layers.iter().any(|(id, _)| id == layer))
+            .or_else(|| self.fill_at(pending.ground?, pending.only.as_deref()))
+    }
+
+    /// Reads back the data of the feature hit when its layer keeps it on the GPU (`Layer::pick_bytes`), its details
+    /// kept once there (`Layer::describe_pick`); whether the request can be answered now
+    fn detail_read(&mut self, pending: &mut Pending, hit: Option<(u32, u32)>) -> bool {
+        let Some((id, index)) = hit else {
+            return true;
+        };
+        let Some(layer) = self.layers.iter().find_map(|(i, slot)| match slot {
+            Slot::Layer(layer) if *i == id => Some(layer),
+            _ => None,
+        }) else {
+            return true;
+        };
+
+        match &pending.detail {
+            None => {
+                let Some((source, offset, size)) = layer.pick_bytes(index) else {
+                    return true;
+                };
+                let device = &self.gpu.device;
+                let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("pick detail"),
+                    size,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("pick detail"),
+                });
+
+                encoder.copy_buffer_to_buffer(&source, offset, &buffer, 0, size);
+                self.gpu.queue.submit([encoder.finish()]);
+
+                let mapped: Rc<Cell<Option<bool>>> = Rc::default();
+                let flag = mapped.clone();
+
+                buffer
+                    .slice(..)
+                    .map_async(wgpu::MapMode::Read, move |result| flag.set(Some(result.is_ok())));
+                pending.detail = Some((buffer, mapped));
+
+                false
+            }
+            Some((_, mapped)) if mapped.get().is_none() => false,
+            Some((buffer, mapped)) => {
+                let described = (mapped.get() == Some(true))
+                    .then(|| buffer.slice(..).get_mapped_range().ok().map(|range| range.to_vec()))
+                    .flatten()
+                    .and_then(|bytes| layer.describe_pick(index, &bytes));
+                let details = &mut self.picking.details;
+
+                if let Some(value) = described {
+                    if details.len() >= DETAILS {
+                        details.remove(0);
+                    }
+                    details.push(((id, index), value));
+                }
+
+                true
+            }
+        }
     }
 }
 
@@ -271,6 +382,12 @@ impl Engine {
                 block.width as u32,
                 block.height as u32,
             );
+            // The relief first, its depth alone: the hills hide what lies behind them
+            if self.terrain.is_some()
+                && let Some((_, group)) = self.picking.views.first()
+            {
+                self.raster_pass.encode_pick_depth(&mut pass, &view, group, &self.grid);
+            }
             for ((_, slot), (_, group)) in slots.iter().zip(&self.picking.views) {
                 if let Some((_, Slot::Layer(layer))) = self.layers.get(*slot) {
                     let encode = Encode {

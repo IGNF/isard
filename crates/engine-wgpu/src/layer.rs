@@ -7,6 +7,7 @@ use crate::render::raster::{RasterPass, RasterSource};
 use crate::render::symbols::{GlyphAtlas, IconAtlas};
 use geo::view::camera::{Camera, View};
 use std::any::Any;
+use wasm_bindgen::JsValue;
 
 /// How tiles load and show: the engine's two profiles
 #[derive(Clone, Copy, Debug)]
@@ -167,6 +168,17 @@ pub trait Layer: Any {
     /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
     /// depth the frame's format
     fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+
+    /// Where the data of its feature `index` picked lies on the GPU, to read back once picked (a point cloud's point:
+    /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)
+    fn pick_bytes(&self, _index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
+        None
+    }
+
+    /// What those bytes say of its feature `index` (a point cloud's point: `pointCloudPoint`)
+    fn describe_pick(&self, _index: u32, _bytes: &[u8]) -> Option<JsValue> {
+        None
+    }
 
     /// Its feature at a Mercator position on the ground, for those picked on the CPU (fills), at `zoom`
     fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<u32> {
