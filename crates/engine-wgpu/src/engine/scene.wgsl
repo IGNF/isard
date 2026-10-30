@@ -120,9 +120,15 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   let shadows = shade.sun.w > 0.5;
   let night = shade.eye.w;
 
-  let shaded = select(0.0, shadow(p, normal), shadows && drawn);
-  // At night without the sun: the less sky, the darker
-  let hidden = select(0.0, sky_hidden(p, normal), !shadows && night > 0.0 && drawn);
+  // Branches on the uniforms alone (their samples stay in uniform control flow): the sun's shadows, else at night
+  // the less sky, the darker
+  var shaded = 0.0;
+  var hidden = 0.0;
+  if (shadows) {
+    shaded = select(0.0, shadow(p, normal), drawn);
+  } else if (night > 0.0) {
+    hidden = select(0.0, sky_hidden(p, normal), drawn);
+  }
   // In the sun its light's color, in the shadows the sky's, as dark as the shadows' opacity
   var light = vec3<f32>(1.0);
   if (shadows && drawn) {
