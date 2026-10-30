@@ -80,7 +80,10 @@ fn vertex_bent(b: Bent) -> BentOut {
   let f = u32(entry.x);
   let c0 = piece_clip(p, lift, false, 0.0);
   let c1 = piece_clip(p, lift, false, 1.0);
-  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z + select(0.0, PICK_SLOP, picking());
+  // How near the camera the piece is (the glow narrower far away)
+  let near = clamp((view.matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 1.0);
+  // Widened by the glow (`params.z`, narrower far away) or the picking's slop
+  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z * near + select(0.0, PICK_SLOP, picking());
   var color = feature_color(f, 0u);
   color.a *= layer_opacity();
   // A pattern: the alpha of its color alone (its second color holds the pattern's place)
@@ -146,7 +149,7 @@ fn vertex_bent(b: Bent) -> BentOut {
   out.extra = vec2<f32>(max(style_texel(f, 5u).z, 0.0) * pixel_ratio(), ratio);
   out.pattern = style_texel(f, STYLE_TEXELS - 1u);
   out.feature = f;
-  out.near = clamp((view.matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 1.0);
+  out.near = near;
   return out;
 }
 
@@ -211,7 +214,8 @@ fn fragment_glow_bent(in: BentOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;
   let d = line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x;
   let alpha = clamp(half - d + 0.5, 0.0, 1.0);
-  let k = clamp(1.0 - d / max(half * 0.5, 1e-3), 0.0, 1.0);
+  // Brightest along the middle, fading out to the edge
+  let k = clamp(1.0 - d / max(half, 1e-3), 0.0, 1.0);
   if (alpha * k <= 0.0) {
     discard;
   }

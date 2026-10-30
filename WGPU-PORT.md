@@ -95,7 +95,7 @@ points as quads, Eye-Dome Lighting (the depth packed in a color target: the fall
 Marne" that `main` draws too). The sun's shadows, the night and its lights: `smithsonian` passes. The labels hidden
 behind the buildings (`occluded`: the camera's depth of the solid scene drawn whenever a layer asks for it,
 `Layer::wants_scene_depth`, read at five pixels round the anchor): `vector-3d` passes, `wind-streets` differs by its
-particles only (0.6 %), `vector-night` by its streets' glow (2.7 %).
+particles only (0.6 %); `vector-night` passes.
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -111,8 +111,7 @@ whole at creation (mapped), none and 2–3.
 1. The engine's passes: the vector tiles' fill patterns over the relief (the ground's
    depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), swipe, surface queries,
    the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
-   clouds' points and `pointCloudPoint`, asynchronous now), quality; the streets' glow at night a little narrower than
-   the WebGL2 engine's (`vector-night` 2.7 %).
+   clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
 3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
