@@ -610,13 +610,19 @@ impl ModelLayer {
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_vertex_buffer(1, instances.slice(..));
         for (k, p) in mesh.primitives.iter().enumerate() {
-            let texture = p.texture.and_then(|t| mesh.textures.get(t));
+            // An empty primitive (a buffer of no bytes cannot be bound) is left out, empty features are none
+            if p.count == 0 || p.vertices.size() == 0 || p.indices.size() == 0 {
+                continue;
+            }
 
-            pass.set_pipeline(pipeline(p.features.is_some(), texture.is_some()));
+            let texture = p.texture.and_then(|t| mesh.textures.get(t));
+            let features = p.features.as_ref().filter(|f| f.size() > 0);
+
+            pass.set_pipeline(pipeline(features.is_some(), texture.is_some()));
             pass.set_bind_group(2, group, &[(k * SLOT) as u32]);
             pass.set_bind_group(3, texture.map_or(&tiles3d.white, |(_, g)| g), &[]);
             pass.set_vertex_buffer(0, p.vertices.slice(..));
-            if let Some(features) = &p.features {
+            if let Some(features) = features {
                 pass.set_vertex_buffer(2, features.slice(..));
             }
             pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
