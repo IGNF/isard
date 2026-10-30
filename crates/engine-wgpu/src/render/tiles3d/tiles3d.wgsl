@@ -7,6 +7,8 @@
 
 struct Tile {
   matrix: mat4x4<f32>,
+  // The same seen from the sun (its depth map, `from_sun`)
+  sun: mat4x4<f32>,
   // Its anchor's up (ECEF axes, unit) and height over the ellipsoid (metres); a number of the tile's own (the windows'
   // hash), its drape's table (its level + 1, 0 without; its first cell); the drape's rows: the anchor's cells in the
   // table (w) and their change by metre along the ECEF axes (xyz), x then y
@@ -55,7 +57,11 @@ struct MeshOut {
 
 fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
   var out: MeshOut;
-  out.position = tile.matrix * vec4<f32>(m.position, 1.0);
+  var matrix = tile.matrix;
+  if (from_sun()) {
+    matrix = tile.sun;
+  }
+  out.position = matrix * vec4<f32>(m.position, 1.0);
   out.uv = m.uv;
   out.local = m.position;
   out.drape = vec2<f32>(dot(tile.frame[2].xyz, m.position) + tile.frame[2].w, dot(tile.frame[3].xyz, m.position) + tile.frame[3].w);

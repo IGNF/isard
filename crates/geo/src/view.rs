@@ -1,7 +1,9 @@
 //! What the camera sees: the camera and its projections (`camera`), the tiles in view (`tiles`), the page table of a
-//! tile pool over an extent (`page`), where the layers over the ground are anchored (`anchor`)
+//! tile pool over an extent (`page`), where the layers over the ground are anchored (`anchor`), the sun over the local
+//! frame (`sun`)
 
 pub mod anchor;
 pub mod camera;
 pub mod page;
+pub mod sun;
 pub mod tiles;

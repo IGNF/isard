@@ -232,7 +232,7 @@ impl Engine {
             self.picking.views.push(self.view_binding.pick_group(device));
         }
         for (k, (buffer, _)) in self.picking.views.iter().take(slots.len()).enumerate() {
-            view::write(&self.gpu.queue, buffer, &view, (k + 1) as u8);
+            view::write_as(&self.gpu.queue, buffer, &view, ((k + 1) as u8, false));
         }
 
         let (color, depth, texture) = self.picking.target.as_ref()?;

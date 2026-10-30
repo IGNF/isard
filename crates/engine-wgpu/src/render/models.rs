@@ -52,10 +52,16 @@ pub struct Pipelines {
     meshes: [[wgpu::RenderPipeline; 2]; 2],
     /// The picking pass's, by [with features]
     pick: [wgpu::RenderPipeline; 2],
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
+    depth: [wgpu::RenderPipeline; 2],
     tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
 }
 
 impl Pipelines {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the pipelines of the frame, the picking pass and the depth, one after the other"
+    )]
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
         let tiles3d = crate::render::tiles3d::draw::Pipelines::of(device, queue, shared);
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -151,6 +157,16 @@ impl Pipelines {
             layout,
             meshes: [false, true].map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured)))),
             pick: [pipeline(false, None), pipeline(true, None)],
+            depth: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
+                crate::render::depth_pipeline(
+                    device,
+                    &pipeline_layout,
+                    (&module, vertex),
+                    buffers,
+                    wgpu::PrimitiveState::default(),
+                    wgpu::StencilState::default(),
+                )
+            }),
             tiles3d,
         }
     }
@@ -518,6 +534,10 @@ impl Layer for ModelLayer {
 
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.record(pass, encode, |features, _| &self.pipelines.pick[usize::from(features)]);
+    }
+
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.record(pass, encode, |features, _| &self.pipelines.depth[usize::from(features)]);
     }
 }
 

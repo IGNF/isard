@@ -478,6 +478,10 @@ impl Layer for Tiles3dLayer {
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.encode_pick_draws(pass, encode);
     }
+
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.encode_depth_draws(pass, encode);
+    }
 }
 
 /// Frees what an arrival holds outside the wasm heap (decoded images)

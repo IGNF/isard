@@ -49,6 +49,7 @@ impl Engine {
         };
 
         self.drawn = Some(view.clone());
+        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(&view));
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
@@ -62,6 +63,11 @@ impl Engine {
 
         self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
         self.redraw_if_relief_arrived();
+        if let (Some(scene), Some(sun)) = (&mut self.scene, &self.sun_view) {
+            let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
+
+            scene.prepare((&self.gpu.device, &self.gpu.queue), (&view, sun), (w, h), flat);
+        }
         self.encode(&view, &steps);
         // The images the frame copied into the pools, read now
         for (_, slot) in &mut self.layers {
@@ -190,6 +196,7 @@ impl Engine {
             number: self.frame,
             loading: self.loading,
             drape: None,
+            sun: self.sun_view.as_ref(),
         }
     }
 
@@ -293,7 +300,7 @@ impl Engine {
             grid: &self.grid,
         };
 
-        // What the layers draw off the frame, before its pass
+        // What the layers draw off the frame, before its pass; the solid scene's depth from the sun and the camera
         for step in steps {
             if let Step::Layer(i) = step
                 && let Some((_, Slot::Layer(layer))) = self.layers.get(*i)
@@ -301,6 +308,7 @@ impl Engine {
                 layer.offscreen(&mut encoder, &encode);
             }
         }
+        self.encode_scene_depths(&mut encoder, &encode);
 
         let pass = encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -339,6 +347,10 @@ impl Engine {
         self.sky.draw(pass.render());
         self.globe.draw(pass.render(), &self.grid);
 
+        // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
+        // lights go over it
+        let mut above = Vec::new();
+
         for step in steps {
             match step {
                 Step::Rasters(draw) => {
@@ -347,14 +359,62 @@ impl Engine {
                 }
                 Step::Layer(i) => {
                     if let Some((_, Slot::Layer(layer))) = self.layers.get(*i) {
-                        layer.encode(&mut pass, &encode);
+                        if self.scene.is_some() && layer.above_shadows() {
+                            above.push(layer);
+                        } else {
+                            layer.encode(&mut pass, &encode);
+                        }
                     }
                 }
+            }
+        }
+        if let Some(scene) = &self.scene {
+            scene.draw(pass.render());
+            if scene.night() > 0.0 {
+                for (_, slot) in &self.layers {
+                    if let Slot::Layer(layer) = slot {
+                        layer.encode_lights(pass.render(), &encode, scene.night());
+                    }
+                }
+            }
+            for layer in above {
+                layer.encode(&mut pass, &encode);
             }
         }
         drop(pass);
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
+    }
+}
+
+impl Engine {
+    /// The solid scene's depth from the sun into its map and from the camera, before the frame's pass, with a sun or a
+    /// night (`setSun`): the relief and the layers' solid surfaces (`Layer::encode_depth`)
+    fn encode_scene_depths(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+        let (Some(scene), Some(sun)) = (&self.scene, &self.sun_view) else {
+            return;
+        };
+
+        for from_sun in [true, false] {
+            let Some(mut pass) = scene.depth_pass(encoder, from_sun) else {
+                continue;
+            };
+            let encode = Encode {
+                view: if from_sun { sun } else { encode.view },
+                view_group: if from_sun { scene.sun_group() } else { encode.view_group },
+                ..*encode
+            };
+
+            if self.terrain.is_some() {
+                self.raster_pass
+                    .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
+            }
+            for (_, slot) in &self.layers {
+                if let Slot::Layer(layer) = slot {
+                    layer.encode_depth(&mut pass, &encode);
+                }
+            }
+        }
     }
 }
 

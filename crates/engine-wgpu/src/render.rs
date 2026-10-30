@@ -314,6 +314,49 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
     })
 }
 
+/// The format of a scene's depth in a color (`view.wgsl`'s `fragment_depth`)
+pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// A pipeline drawing the depth of solid surfaces alone into a scene's depth (`engine::scene`: the sun's map, the
+/// camera's): `vertex` of `module` with its `buffers`, the depth in a color too (`fragment_depth`, after `view.wgsl`),
+/// single sampled, depth tested and written; `stencil` for the 3D Tiles' stand-ins
+pub fn depth_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    (module, vertex): (&wgpu::ShaderModule, &str),
+    buffers: &[Option<wgpu::VertexBufferLayout>],
+    primitive: wgpu::PrimitiveState,
+    stencil: wgpu::StencilState,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("depth"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some(vertex),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fragment_depth"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(SCENE_DEPTH_FORMAT.into())],
+        }),
+        primitive,
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: crate::gpu::DEPTH,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil,
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

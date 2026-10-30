@@ -81,6 +81,8 @@ pub struct Pipelines {
     color: wgpu::RenderPipeline,
     /// The picking pass's
     pick: wgpu::RenderPipeline,
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's)
+    depth_only: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -159,7 +161,21 @@ impl Pipelines {
         };
         let less_equal = wgpu::CompareFunction::LessEqual;
 
+        let depth_only = crate::render::depth_pipeline(
+            device,
+            &pipeline_layout,
+            (&module, "vertex"),
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<Block>() as u64,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &ATTRIBUTES,
+            })],
+            wgpu::PrimitiveState::default(),
+            wgpu::StencilState::default(),
+        );
+
         Self {
+            depth_only,
             solid: pipeline(true, less_equal, wgpu::ColorWrites::ALL, false),
             pick: pipeline(true, less_equal, wgpu::ColorWrites::ALL, true),
             depth: pipeline(true, less_equal, wgpu::ColorWrites::empty(), false),
@@ -518,6 +534,15 @@ impl Layer for ExtrusionLayer {
 
     fn pickable(&self) -> bool {
         self.draw
+    }
+
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_pipeline(&self.pipelines.depth_only);
+        self.draw_batches(pass);
     }
 
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {

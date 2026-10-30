@@ -34,7 +34,7 @@ impl ViewBinding {
 
     /// Writes the frame's view
     pub fn write(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
-        write(queue, &self.buffer, view, 0);
+        write_as(queue, &self.buffer, view, (0, false));
     }
 
     /// A group of the view for the layer of `ordinal` (1 to 255) in a picking pass (`pick_color`): its own buffer
@@ -58,8 +58,13 @@ impl ViewBinding {
     }
 }
 
-/// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame)
-pub fn write(queue: &wgpu::Queue, buffer: &wgpu::Buffer, view: &geo::view::camera::View, ordinal: u8) {
+/// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame), `sun`: the sun's (its depth map)
+pub fn write_as(
+    queue: &wgpu::Queue,
+    buffer: &wgpu::Buffer,
+    view: &geo::view::camera::View,
+    (ordinal, sun): (u8, bool),
+) {
     let g = &view.globe;
     let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
 
@@ -76,7 +81,7 @@ pub fn write(queue: &wgpu::Queue, buffer: &wgpu::Buffer, view: &geo::view::camer
                 view.body.circumference() as f32,
                 view.body.radius as f32,
                 f32::from(ordinal),
-                0.0,
+                if sun { 1.0 } else { 0.0 },
             ],
         }),
     );

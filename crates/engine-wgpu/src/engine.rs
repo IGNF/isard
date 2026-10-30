@@ -5,6 +5,7 @@
 mod camera;
 mod frame;
 mod pick;
+mod scene;
 mod settings;
 
 pub use frame::FramePass;
@@ -89,6 +90,9 @@ pub struct Engine {
     pub(crate) loader: Option<JsValue>,
     /// The picking pass's target, its requests (`pick`)
     picking: pick::Picking,
+    /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
+    scene: Option<scene::Scene>,
+    sun_view: Option<View>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -185,6 +189,8 @@ impl Engine {
             redraw,
             loader: None,
             picking: pick::Picking::default(),
+            scene: None,
+            sun_view: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
             preload: None,

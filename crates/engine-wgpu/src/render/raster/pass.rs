@@ -93,6 +93,8 @@ pub struct RasterPass {
     /// Over the plane or the sphere, the far side culled; in relief, depth tested and written, both faces (the skirts)
     flat: wgpu::RenderPipeline,
     lifted: wgpu::RenderPipeline,
+    /// The relief's depth alone, into a scene's depth (the sun's map, the camera's)
+    depth: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// Bound without relief, and for the ground drawn alone
@@ -134,6 +136,17 @@ impl RasterPass {
         Self {
             flat: pipeline(device, &pipeline_layout, &module, target, false),
             lifted: pipeline(device, &pipeline_layout, &module, target, true),
+            depth: crate::render::depth_pipeline(
+                device,
+                &pipeline_layout,
+                (&module, "vertex"),
+                &VERTEX_BUFFERS,
+                wgpu::PrimitiveState {
+                    front_face: wgpu::FrontFace::Cw,
+                    ..Default::default()
+                },
+                wgpu::StencilState::default(),
+            ),
             layout,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("tiles"),
@@ -389,6 +402,35 @@ impl RasterPass {
         );
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(indices(draw.lifted, view), 0, 0..draw.count);
+    }
+
+    /// The relief of the frame's draws, its depth alone (`depth`), seen with the view of `view_group`
+    pub fn encode_depth(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        view: &View,
+        view_group: &wgpu::BindGroup,
+        grid: &Grid,
+    ) {
+        let stride = (INSTANCE * 4) as u64;
+
+        pass.set_pipeline(&self.depth);
+        pass.set_bind_group(0, view_group, &[]);
+        pass.set_vertex_buffer(0, grid.vertices.slice(..));
+        pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
+        for draw in self.draws.iter().filter(|d| d.lifted) {
+            let Some(group) = &draw.group else {
+                continue;
+            };
+
+            pass.set_bind_group(1, group, &[]);
+            pass.set_vertex_buffer(
+                1,
+                self.instances
+                    .slice(u64::from(draw.first) * stride..u64::from(draw.first + draw.count) * stride),
+            );
+            pass.draw_indexed(indices(true, view), 0, 0..draw.count);
+        }
     }
 
     /// The instances of a draw added to `data`, one per tile of the base source: its rect on the plane and in

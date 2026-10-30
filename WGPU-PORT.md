@@ -44,6 +44,11 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
     takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
     (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
+- The sun's shadows and the night (`engine/scene.rs`, `scene.wgsl`): the solid scene's depth from the sun (a depth
+  map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
+  fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
+  3D Tiles' sun matrix in their uniforms); the darkening multiplied into the frame, then the lights
+  (`Layer::encode_lights`), then the labels (`Layer::above_shadows`).
 - Picking (`engine/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
@@ -90,8 +95,8 @@ ported yet.
 
 ## Next
 
-1. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
-   the buildings' and 3D Tiles' lit windows, the models' glow), the labels hidden behind the buildings (`occluded`: the
+1. The engine's passes: the night's lights (`Layer::encode_lights`: the lines' glow, the vector tiles' streets' too,
+   the buildings' and 3D Tiles' lit windows, the models' glow) and the labels' night colors, the labels hidden behind the buildings (`occluded`: the
    scene's depth at their anchor; until then they are cut pixel by pixel by the blocks drawn before them:
    `wind-streets` fails on it), the vector tiles' fill patterns over the relief (the ground's depth: their average
    shows) and block patterns, viewshed and panoramas (the scene's depth), the 3D layers' depth passes, swipe, surface
@@ -138,10 +143,13 @@ ported yet.
 - A pass cannot clear its stencil midway: a triangle over the screen draws 0 into it. Beginning the pass again
   instead would store and load every sample of a multisampled frame.
 - Clip depth from 0 to 1: WebGL's depth bias `2 × near × fraction` is `near × fraction` here.
+- naga's GLSL takes every depth texture for a comparison one: on the fallback a depth texture is read by comparison
+  only (`textureSampleCompare`, in uniform control flow: no `Level` form there); a depth to read back goes in a
+  color.
 - WGSL wants `textureSample` and `fwidth` in uniform control flow: a fragment input (flat or not) is not uniform, so
   every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).
 - WebGPU is the main renderer; a WebGL2-only limitation is acceptable, noted here.
-- `pass`, `patch` and `class` are reserved words in WGSL too.
+- `pass`, `patch`, `class` and `from` are reserved words in WGSL too.
 - A switch of a pipeline (textured or not) as an `override` constant: branching on it is uniform, the samples and
   derivatives may follow it.
 - WebGPU has no `generateMipmap` (`render::mips`); a compressed texture's first level must be a whole number of

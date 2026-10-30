@@ -350,6 +350,10 @@ impl SymbolLayer {
 }
 
 impl Layer for SymbolLayer {
+    fn above_shadows(&self) -> bool {
+        true
+    }
+
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
         let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
         let scene = Scene {

@@ -132,6 +132,8 @@ pub struct Pipelines {
     block: [wgpu::RenderPipeline; 3],
     /// The picking pass's lines, circles and blocks
     pick: [wgpu::RenderPipeline; 3],
+    /// The blocks' depth alone, into a scene's depth (the sun's map, the camera's)
+    block_depth: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -263,7 +265,17 @@ impl Pipelines {
             )
         };
 
+        let block_depth = crate::render::depth_pipeline(
+            device,
+            &pipeline_layout,
+            (&block_module, "vertex"),
+            &block_buffers,
+            wgpu::PrimitiveState::default(),
+            wgpu::StencilState::default(),
+        );
+
         Self {
+            block_depth,
             fill: [
                 fill(crate::render::no_depth(), wgpu::ColorWrites::ALL),
                 fill(count, wgpu::ColorWrites::empty()),
@@ -780,6 +792,18 @@ impl Layer for VectorLayer {
 
     fn pickable(&self) -> bool {
         self.draw
+    }
+
+    fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if sublayer.kind == Kind::Extrusion && self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                pass.set_pipeline(&self.pipelines.block_depth);
+                self.record_blocks(pass, s, encode.view_group);
+            }
+        }
     }
 
     /// Its lines (a fill sublayer's outlines), circles and blocks; its fills are picked on the CPU (`pick_ground`)

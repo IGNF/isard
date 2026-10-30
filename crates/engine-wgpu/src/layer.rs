@@ -74,6 +74,8 @@ pub struct Frame<'a> {
     pub loading: Loading,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
     pub drape: Option<&'a RasterSource>,
+    /// The sun's view, with a sun or a night (`setSun`): what its depth map is drawn with
+    pub sun: Option<&'a View>,
 }
 
 /// What a layer gets to encode its draws into the frame's pass
@@ -108,6 +110,22 @@ pub trait Layer: Any {
 
     /// The layer `id` was removed: what it held of it let go (a link to it)
     fn forget(&mut self, _id: u32) {}
+
+    /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
+    /// the camera's): the view's group of `encode` is the sun's or the camera's (`from_sun()` in WGSL), what is drawn is
+    /// what the frame selected. The pass has no color, its depth the frame's format, single sampled
+    /// (`render::depth_pipeline`)
+    fn encode_depth(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+
+    /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
+    /// layers are drawn last, in their order, over everything else darkened and lit
+    fn above_shadows(&self) -> bool {
+        false
+    }
+
+    /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
+    /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
+    fn encode_lights(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode, _night: f32) {}
 
     /// Whether it draws into the picking pass (`encode_pick`)
     fn pickable(&self) -> bool {

@@ -24,6 +24,7 @@ const BACKFILL_MAX: u32 = 254;
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct TileUniforms {
     matrix: [f32; 16],
+    sun: [f32; 16],
     frame: [[f32; 4]; 4],
     own: [f32; 4],
 }
@@ -55,6 +56,8 @@ pub struct Pipelines {
     points: wgpu::RenderPipeline,
     /// The picking pass's meshes, by [with features]
     pick: [wgpu::RenderPipeline; 2],
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
+    depth: [wgpu::RenderPipeline; 2],
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
     /// The group of an untextured primitive (a white texel), the colors of a tile without its own (one transparent
@@ -66,6 +69,10 @@ pub struct Pipelines {
 }
 
 impl Pipelines {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the pipelines of the frame, the picking pass and the depth, one after the other"
+    )]
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
         let [layer_layout, tile_layout, image_layout] = group_layouts(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -135,6 +142,16 @@ impl Pipelines {
             })
         });
         let points = pipeline("vertex_point", &[Some(point)], "fragment_point", false, true);
+        let depth = [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
+            crate::render::depth_pipeline(
+                device,
+                &layout,
+                (&module, vertex),
+                buffers,
+                wgpu::PrimitiveState::default(),
+                depth_stencil().stencil,
+            )
+        });
         let pick = [
             pipeline("vertex_plain", &plain, "fragment_pick", false, false),
             pipeline("vertex", &with, "fragment_pick", false, false),
@@ -160,6 +177,7 @@ impl Pipelines {
             meshes,
             points,
             pick,
+            depth,
             mips: Mips::new(device),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("3d tiles"),
@@ -393,6 +411,9 @@ impl Tiles3dLayer {
             let by_feature = self.feature_colors.is_some() && mesh.colors.is_some() && mesh.colors_version > 0;
             let uniforms = TileUniforms {
                 matrix: crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
+                sun: frame.sun.map_or([0.0; 16], |sun| {
+                    crate::render::clip_matrix(&(sun.view_proj * sun.ecef_matrix(mesh.anchor)))
+                }),
                 frame: tile_frame(mesh.anchor, tile, table),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
@@ -623,6 +644,16 @@ impl Tiles3dLayer {
         }
         pass.set_bind_group(0, encode.view_group, &[]);
         self.record_meshes(pass, |features, _| &self.pipelines.pick[usize::from(features)]);
+    }
+
+    /// Records the frame's meshes' depth into a scene's depth (the sun's map, the camera's: their stand-ins sorted by
+    /// the stencil the same way)
+    pub(super) fn encode_depth_draws(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.draws.group.is_none() || self.draws.tiles.is_empty() {
+            return;
+        }
+        pass.set_bind_group(0, encode.view_group, &[]);
+        self.record_meshes(pass, |features, _| &self.pipelines.depth[usize::from(features)]);
     }
 
     /// Records the meshes of the tiles drawn, a tile's groups and stencil reference set, each primitive with the

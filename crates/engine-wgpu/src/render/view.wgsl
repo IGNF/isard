@@ -11,11 +11,17 @@ struct View {
   east: vec4<f32>,
   north: vec4<f32>,
   up: vec4<f32>,
-  // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame)
+  // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame); 1
+  // in the sun's depth map
   body: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
+
+// Drawn into the sun's depth map (`engine::scene`)
+fn from_sun() -> bool {
+  return view.body.w > 0.5;
+}
 
 // Drawn in a picking pass (`engine::pick`)
 fn picking() -> bool {
@@ -46,4 +52,12 @@ fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   let local = vec3<f32>(dot(n, view.east.xyz), -dot(n, view.north.xyz), dot(n, view.up.xyz));
   let sphere = radius * (local + vec3<f32>(0.0, 0.0, -1.0)) + local * (h * radius / view.body.y);
   return mix(flat_, sphere, factor);
+}
+
+// A scene's depth (`engine::scene`) in a color, 24 bits, alpha 1 where drawn: the WebGL2 fallback cannot read a depth
+// texture back
+@fragment
+fn fragment_depth(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+  let d = u32(clamp(position.z, 0.0, 1.0) * 16777215.0);
+  return vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;
 }
