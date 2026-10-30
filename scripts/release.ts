@@ -1,5 +1,5 @@
 /**
- * Releases the packages on npm: `isard`, and `isard-react-native` with a version of its own. Raising a package's
+ * Releases the packages on npm: `isard`, and `isard-react-native` at the same version. Raising a package's
  * version (for isard: packages/isard/package.json and the crates' `[workspace.package]`, a changelog section) and
  * pushing it to main is its release. Once the checks pass on main, the Release workflow runs `--publish`: each package
  * whose version is not on npm yet is built and published with provenance through npm's trusted publishing (no token
