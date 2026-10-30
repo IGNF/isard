@@ -49,9 +49,9 @@ await $`cargo build -p isard --target wasm32-unknown-unknown --release ${timing}
 await $`wasm-bindgen --target web --out-dir ${bindings} ${target}`;
 // The engine on wgpu twice: through WebGPU, and with wgpu's WebGL2 fallback (a module of its own, much larger)
 const gpuTarget = 'target/wasm32-unknown-unknown/release/isard_wgpu.wasm';
-await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release`;
+await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release ${timing}`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgpu ${gpuTarget}`;
-await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release --features webgl`;
+await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release --features ${profile ? 'webgl,gpu-timing' : 'webgl'}`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgl2 ${gpuTarget}`;
 // The point cloud module: the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud
 // (the engines do not hold it)

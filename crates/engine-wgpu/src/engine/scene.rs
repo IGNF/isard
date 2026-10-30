@@ -363,6 +363,7 @@ impl Scene {
         &self,
         encoder: &'a mut wgpu::CommandEncoder,
         sun: bool,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) -> Option<wgpu::RenderPass<'a>> {
         let target = if sun { &self.map.0 } else { self.camera.as_ref()? };
 
@@ -393,6 +394,7 @@ impl Scene {
                     store: wgpu::StoreOp::Discard,
                 }),
             }),
+            timestamp_writes,
             ..Default::default()
         }))
     }

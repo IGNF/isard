@@ -15,6 +15,8 @@
  *   bun run profile --angle=vulkan         headless on the GPU through ANGLE's Vulkan (Linux)
  *   bun run profile --headed               in a window (the machine's GPU as a page has it)
  *   bun run profile --size=1864x943        the viewport (default 1280x800)
+ *   bun run profile --parts                the GPU's parts phase by phase too
+ *   bun run profile --before='map.setSun(undefined)'   run on the page's map before the moves (what a part costs)
  *
  * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
  */
@@ -33,6 +35,8 @@ const angle = option('angle');
 const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 /** Left to load before the moves */
 const LOAD_MS = Number(option('wait') ?? 15_000);
+/** Run on the page's map once loaded, before the moves */
+const before = option('before');
 
 // The examples folder, as scripts/serve.ts serves it
 const server = Bun.serve({
@@ -50,6 +54,8 @@ const browser = await puppeteer.launch({
   headless: !args.includes('--headed'),
   args: [
     '--ignore-gpu-blocklist',
+    // WebGPU's timestamps unquantized (100 µs steps otherwise)
+    '--enable-webgpu-developer-features',
     '--no-sandbox',
     `--window-size=${WIDTH},${HEIGHT + 90}`,
     ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
@@ -177,6 +183,10 @@ for (const target of pages) {
   });
   await page.waitForFunction('window.__isardMaps?.length > 0', { timeout: 60_000 });
   await new Promise((r) => setTimeout(r, LOAD_MS));
+  if (before) {
+    await page.evaluate(`(async (map) => { ${before} })(window.__isardMaps[0])`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
 
   const result: unknown = await page.evaluate(`(${MOVES})()`);
 
@@ -209,27 +219,33 @@ for (const target of pages) {
     );
   });
 
-  // The GPU's parts, their mean over every frame measured: the costliest first
-  const parts = new Map<string, number[]>();
+  // The GPU's parts, their mean over the frames measured: the costliest first; over every phase, and each with --parts
+  const byPart = (label: string, frames: Frame[]) => {
+    const parts = new Map<string, number[]>();
 
-  result.phases.forEach(({ frames }) => {
     frames.forEach((f) => {
       f.gpu?.parts.forEach((p) => {
         parts.set(p.name, [...(parts.get(p.name) ?? []), p.ms]);
       });
     });
-  });
-  if (parts.size) {
+    if (!parts.size) return;
+
     const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 
     console.log(
-      `  GPU by part, mean ms: ${[...parts]
+      `  ${label}: ${[...parts]
         .sort((a, b) => mean(b[1]) - mean(a[1]))
         .slice(0, 8)
         .map(([n, v]) => `${n} ${mean(v).toFixed(1)}`)
         .join(', ')}`,
     );
-  }
+  };
+
+  byPart(
+    'GPU by part, mean ms',
+    result.phases.flatMap((p) => p.frames),
+  );
+  if (args.includes('--parts')) result.phases.forEach(({ name, frames }) => byPart(`  ${name}`, frames));
   await page.close();
 }
 

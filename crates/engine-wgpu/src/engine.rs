@@ -7,6 +7,7 @@ mod frame;
 mod pick;
 mod scene;
 mod settings;
+mod timing;
 
 pub use frame::FramePass;
 
@@ -90,6 +91,8 @@ pub struct Engine {
     pub(crate) loader: Option<JsValue>,
     /// The picking pass's target, its requests (`pick`)
     picking: pick::Picking,
+    /// The GPU time of the frame's parts, when profiling (`setGpuTiming`)
+    timing: Option<timing::Timing>,
     /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
     scene: Option<scene::Scene>,
     sun_view: Option<View>,
@@ -191,6 +194,7 @@ impl Engine {
             picking: pick::Picking::default(),
             scene: None,
             sun_view: None,
+            timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
             preload: None,

@@ -3,6 +3,7 @@
 //! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
 //! pass.
 
+use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::backdrop::globe;
@@ -26,6 +27,9 @@ impl Engine {
     pub fn render(&mut self) -> bool {
         self.frame += 1;
         self.follow_relief();
+        if let Some(timing) = &mut self.timing {
+            timing.poll(self.gpu.queue.get_timestamp_period());
+        }
 
         let view = self.camera.view();
         let (w, h) = (
@@ -276,7 +280,8 @@ impl Engine {
     /// Encodes the frame: what the layers draw off it first (`Layer::offscreen`), then in one pass cleared to the
     /// background, the backdrop, the steps; presented. The pass's samples and depth are not kept past it: multisampled,
     /// only what it resolves into the canvas is (a store and a load of every sample, on a GPU drawing by tiles, would
-    /// cost more than the frame)
+    /// cost more than the frame). Timed (`setGpuTiming`), a pass a part, the samples and depth kept between them
+    #[expect(clippy::too_many_lines, reason = "the frame's passes in their order, timed or not")]
     fn encode(&self, view: &View, steps: &[Step]) {
         let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
             self.gpu.surface.get_current_texture()
@@ -290,9 +295,56 @@ impl Engine {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let [r, g, b] = self.background.map(f64::from);
         let multisampled = self.gpu.msaa.is_some();
-        let discard = wgpu::Operations {
-            load: wgpu::LoadOp::Clear(0),
-            store: wgpu::StoreOp::Discard,
+        // Timed, the frame is drawn in a pass a part: its samples and depth kept from one to the next
+        let mut parts = self.timing.as_ref().map(timing::Timing::frame);
+        let split = parts.is_some();
+        let keep = if split || !multisampled {
+            wgpu::StoreOp::Store
+        } else {
+            wgpu::StoreOp::Discard
+        };
+        let begin = |encoder: &mut wgpu::CommandEncoder,
+                     first: bool,
+                     timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>| {
+            encoder
+                .begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("frame"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: self.gpu.msaa.as_ref().unwrap_or(&target),
+                        depth_slice: None,
+                        resolve_target: self.gpu.msaa.as_ref().map(|_| &target),
+                        ops: wgpu::Operations {
+                            load: if first {
+                                wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 })
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: keep,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &self.gpu.depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: if first {
+                                wgpu::LoadOp::Clear(1.0)
+                            } else {
+                                wgpu::LoadOp::Load
+                            },
+                            store: if split {
+                                wgpu::StoreOp::Store
+                            } else {
+                                wgpu::StoreOp::Discard
+                            },
+                        }),
+                        stencil_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(0),
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                    }),
+                    timestamp_writes,
+                    ..Default::default()
+                })
+                .forget_lifetime()
         };
         let encode = Encode {
             view,
@@ -309,42 +361,20 @@ impl Engine {
                 layer.offscreen(&mut encoder, &encode);
             }
         }
-        self.encode_scene_depths(&mut encoder, &encode);
+        self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
 
-        let pass = encoder
-            .begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("frame"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: self.gpu.msaa.as_ref().unwrap_or(&target),
-                    depth_slice: None,
-                    resolve_target: self.gpu.msaa.as_ref().map(|_| &target),
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }),
-                        store: if multisampled {
-                            wgpu::StoreOp::Discard
-                        } else {
-                            wgpu::StoreOp::Store
-                        },
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.gpu.depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: Some(discard),
-                }),
-                ..Default::default()
-            })
-            .forget_lifetime();
         let mut pass = FramePass {
-            pass,
+            pass: None,
+            encoder: &mut encoder,
+            begin: &begin,
+            first: true,
+            parts,
             clear: &self.stencil_clear,
             dirty: false,
             next: 1,
         };
 
+        pass.part(Part::Backdrop);
         self.sky.draw(pass.render());
         self.globe.draw(pass.render(), &self.grid);
 
@@ -355,14 +385,16 @@ impl Engine {
         for step in steps {
             match step {
                 Step::Rasters(draw) => {
+                    pass.part(Part::Ground);
                     self.raster_pass
                         .encode(pass.render(), *draw, view, &self.view_binding.group, &self.grid);
                 }
                 Step::Layer(i) => {
-                    if let Some((_, Slot::Layer(layer))) = self.layers.get(*i) {
+                    if let Some((id, Slot::Layer(layer))) = self.layers.get(*i) {
                         if self.scene.is_some() && layer.above_shadows() {
-                            above.push(layer);
+                            above.push((*id, layer));
                         } else {
+                            pass.part(Part::Layer(*id));
                             layer.encode(&mut pass, &encode);
                         }
                     }
@@ -370,6 +402,7 @@ impl Engine {
             }
         }
         if let Some(scene) = &self.scene {
+            pass.part(Part::Shadows);
             scene.draw(pass.render());
             if scene.night() > 0.0 {
                 for (_, slot) in &self.layers {
@@ -378,12 +411,23 @@ impl Engine {
                     }
                 }
             }
-            for layer in above {
+            for (id, layer) in above {
+                pass.part(Part::Layer(id));
                 layer.encode(&mut pass, &encode);
             }
         }
-        drop(pass);
+
+        let parts = pass.finish();
+        let read = self
+            .timing
+            .as_ref()
+            .zip(parts)
+            .and_then(|(timing, parts)| timing.finish(&self.gpu.device, &mut encoder, (self.frame, parts)));
+
         self.gpu.queue.submit([encoder.finish()]);
+        if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
+            timing.map(buffer);
+        }
         self.gpu.queue.present(frame);
     }
 }
@@ -391,13 +435,19 @@ impl Engine {
 impl Engine {
     /// The solid scene's depth from the sun into its map and from the camera, before the frame's pass, with a sun or a
     /// night (`setSun`): the relief and the layers' solid surfaces (`Layer::encode_depth`)
-    fn encode_scene_depths(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+    fn encode_scene_depths(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        mut parts: Option<&mut timing::FrameParts>,
+    ) {
         let (Some(scene), Some(sun)) = (&self.scene, &self.sun_view) else {
             return;
         };
 
         for from_sun in [true, false] {
-            let Some(mut pass) = scene.depth_pass(encoder, from_sun) else {
+            let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
+            let Some(mut pass) = scene.depth_pass(encoder, from_sun, writes) else {
                 continue;
             };
             let encode = Encode {
@@ -424,7 +474,18 @@ impl Engine {
 /// volume) asks for it clear (`clear_stencil`): it is cleared by a triangle over the screen if a layer before left
 /// values there (the pass is not begun again: its samples are not kept)
 pub struct FramePass<'a> {
-    pass: wgpu::RenderPass<'static>,
+    /// The pass under way; None before the first or between two timed parts
+    pass: Option<wgpu::RenderPass<'static>>,
+    encoder: &'a mut wgpu::CommandEncoder,
+    /// Begins a pass: the first clearing the frame, the next loading it; with its timestamps
+    begin: &'a dyn Fn(
+        &mut wgpu::CommandEncoder,
+        bool,
+        Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) -> wgpu::RenderPass<'static>,
+    first: bool,
+    /// Timed: the parts drawn, a pass each (`part`)
+    parts: Option<timing::FrameParts<'a>>,
     /// Draws 0 into the stencil over the screen (`render::stencil_clear`)
     clear: &'a wgpu::RenderPipeline,
     /// The stencil holds a reference a layer left
@@ -436,7 +497,31 @@ pub struct FramePass<'a> {
 impl FramePass<'_> {
     /// The pass to record into
     pub fn render(&mut self) -> &mut wgpu::RenderPass<'static> {
-        &mut self.pass
+        let first = std::mem::replace(&mut self.first, false);
+
+        self.pass.get_or_insert_with(|| (self.begin)(self.encoder, first, None))
+    }
+
+    /// The draws of a new part of the frame: timed, in a pass of its own (its stencil clear)
+    pub(super) fn part(&mut self, part: Part) {
+        let Some(parts) = &mut self.parts else {
+            return;
+        };
+
+        self.pass = None;
+        self.dirty = false;
+        self.next = 1;
+
+        let first = std::mem::replace(&mut self.first, false);
+
+        self.pass = Some((self.begin)(self.encoder, first, parts.next(part)));
+    }
+
+    /// Ends the frame's pass: the parts timed, if timed
+    pub(super) fn finish(mut self) -> Option<Vec<Part>> {
+        self.pass = None;
+
+        self.parts.take().map(|p| p.parts)
     }
 
     /// A stencil reference no layer used since the stencil was last cleared, for a layer drawing each pixel once
@@ -468,9 +553,12 @@ impl FramePass<'_> {
 
     /// Clears the stencil by drawing 0 over the screen
     fn clear(&mut self) {
-        self.pass.set_pipeline(self.clear);
-        self.pass.set_stencil_reference(0);
-        self.pass.draw(0..3, 0..1);
+        let clear = self.clear;
+        let pass = self.render();
+
+        pass.set_pipeline(clear);
+        pass.set_stencil_reference(0);
+        pass.draw(0..3, 0..1);
         self.dirty = false;
         self.next = 1;
     }
