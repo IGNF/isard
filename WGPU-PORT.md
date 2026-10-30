@@ -145,11 +145,7 @@ whole at creation (mapped), none and 2–3.
 
 ## Next
 
-1. The network's culling on the GPU
-   (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
-   the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
-   faster there than drawn directly (the prototype's gain was on an Intel UHD).
-2. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
+1. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
    profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy and this file; `uploadVectorTile` and the
    vector layer's uploads a part at a time (`VectorLayer.flush`: the engine on wgpu uploads a tile's blocks whole); size budgets for the new
@@ -163,6 +159,9 @@ whole at creation (mapped), none and 2–3.
 - No period with both engines published: the page uses the new engine on this branch; `main` keeps the WebGL2 one.
 - Ground layers in WGSL (breaking, for 2.0): `fn ground(offset: vec2f) -> vec4f`, uniforms declared with their
   types and read as `u.<name>`, textures by name, `isard_linear` / `isard_nearest`.
+- The network's culling on the GPU (`prototypes/wgpu-network`, branch `wgpu-prototype`) left out: measured on the
+  Mac on a region's network (`zz-network-big`), the engine on wgpu zooms out at 59 fps (95th percentile 34 ms) where
+  `main`'s does 36 (84–92 ms), zooms in at 107 against 91–94; its levels of detail are enough.
 - Custom layers: drawn by the page with the engine's `GPUDevice` into the layer's targets (a color, the scene's depth
   in '3d'), laid over the frame at the layer's place; none on the WebGL2 fallback (a warning).
 
