@@ -462,6 +462,8 @@ dependencies = [
  "bytemuck",
  "glam",
  "isard-geo",
+ "isard-pointcloud",
+ "isard-tiles3d",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",

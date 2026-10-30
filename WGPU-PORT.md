@@ -29,7 +29,9 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     page table), `features` (group 2: the per-feature tables; `lines`, `circles`, `fills`), `table` (the tables read
     with `textureLoad`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
     network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms, bound
-    with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`).
+    with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`), `flow`,
+    `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of uniforms a
+    tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `mips` (mipmaps drawn on the GPU).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
@@ -61,7 +63,12 @@ their facades by day, translucent in two passes. Vector tiles: fills (patterns, 
 (joins, offsets, blur, patterns), circles, blocks. Network: the lines (values per pixel, contours, fade), the halo as
 a heat map (flat; drawn directly in relief or without half-float targets), levels of detail (its lines simplified at
 zooms 11, 9…, a level kept where it halves the segments), the extrusions colored by its values. Flows: the particles
-(`geo::flow`, shared) and their trails, on the globe and the relief. `basic`, `globe`,
+(`geo::flow`, shared) and their trails, on the globe and the relief. 3D Tiles: meshes (textured, mipmapped; KTX2
+compressed where the device has the format), the stand-in parents through the stencil, the untextured faces lit, their
+facades, the features' colors, a raster draped on the roofs or every face, the points (`.pnts`, quads); the decoding
+workers on the 3D Tiles module. Checked by hand (`tiles3d` is an opt-in test without a baseline): the Lille photomesh
+at 120 fps on the Mac (0.4 ms of CPU a frame), the Cesium samples (features colored by height, facades, a drape,
+points), the same on WebGL2. `basic`, `globe`,
 `relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network`,
 `wind`, `wind-france` pass their visual tests; `geojson`, `buildings`, `mall`,
 `vector-3d` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline is
@@ -69,8 +76,9 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
-   with 3D Tiles loaded later (one module now).
+1. 3D: models, trees, point clouds (COPC, Eye-Dome Lighting), panoramas; then rewrite the 7 unit tests of the engine
+   with 3D Tiles loaded later (one module now). 3D Tiles' picking (`tiles3dFeature`), lit windows and depth passes go
+   with the engine's passes (2).
 2. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
    the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor;
    until then they are cut pixel by pixel by the blocks drawn before them: `wind-streets` fails on it), the vector
@@ -107,7 +115,7 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 - WGSL wants derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel; `patch` is a
   reserved word.
 - WGSL errors come as GPU errors: reported in the console (`on_uncaptured_error`, error scopes), never a panic.
-- Unit tests: 10 fail, all about the engine with 3D Tiles loaded later; expected until the 3D port.
+- Unit tests: 7 fail, all about the engine with 3D Tiles loaded later; expected until they are rewritten.
 - WebGL2 binds a buffer as vertices or as indices, never both: one usage per buffer. Its misuses come as console
   warnings (`WebGL: INVALID_OPERATION…`), which `bun run port` reports.
 - No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
@@ -117,5 +125,9 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
   every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).
 - WebGPU is the main renderer; a WebGL2-only limitation is acceptable, noted here.
 - `pass` is a reserved word in WGSL too.
+- A switch of a pipeline (textured or not) as an `override` constant: branching on it is uniform, the samples and
+  derivatives may follow it.
+- WebGPU has no `generateMipmap` (`render::mips`); a compressed texture's first level must be a whole number of
+  blocks, its copies of whole blocks (`physical_size`).
 - One WGSL file for two pipeline layouts (`extrusions.wgsl`: the extrusion layer's, the vector tiles' blocks): what
   only one binds comes in a function each layer prepends (`block_value`).

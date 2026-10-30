@@ -6,11 +6,13 @@ pub mod features;
 pub mod flow;
 pub mod grid;
 pub mod ground;
+pub mod mips;
 pub mod network;
 pub mod overlay;
 pub mod raster;
 pub mod symbols;
 pub mod table;
+pub mod tiles3d;
 pub mod vectors;
 pub mod view;
 
@@ -47,6 +49,7 @@ pub struct Shared {
     pub vectors: OnceCell<Rc<vectors::Pipelines>>,
     pub network: OnceCell<Rc<network::Pipelines>>,
     pub flow: OnceCell<Rc<flow::Pipelines>>,
+    pub tiles3d: OnceCell<Rc<tiles3d::draw::Pipelines>>,
 }
 
 impl Shared {
@@ -113,6 +116,7 @@ impl Shared {
             vectors: OnceCell::new(),
             network: OnceCell::new(),
             flow: OnceCell::new(),
+            tiles3d: OnceCell::new(),
         }
     }
 

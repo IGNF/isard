@@ -80,8 +80,8 @@ pub fn look(origin: DVec2, view: &View, exaggeration: Option<f32>, margin: f64) 
     )
 }
 
-/// The page table of one layer over the relief's pool
-struct Drape {
+/// The page table of a pool over an extent: the relief's under a layer, a raster's draped on a 3D Tiles tile
+pub struct Drape {
     texture: Option<wgpu::Texture>,
     /// Pool generation the table was built from (0: never), and its extent
     generation: u64,
@@ -91,11 +91,44 @@ struct Drape {
     level: u8,
 }
 
+impl Default for Drape {
+    fn default() -> Self {
+        Self {
+            texture: None,
+            generation: 0,
+            extent: (DVec2::ZERO, DVec2::ZERO),
+            first: (0, 0),
+            level: 0,
+        }
+    }
+}
+
 impl Drape {
+    /// The table, once an `update` built it
+    pub fn texture(&self) -> Option<&wgpu::Texture> {
+        self.texture.as_ref()
+    }
+
+    /// The pool's generation the table was built from (0: never)
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The first cell (tile x and y at its level) and the level of the table, once an `update` built it
+    pub fn table(&self) -> Option<((u32, u32), u8)> {
+        self.texture.as_ref().map(|_| (self.first, self.level))
+    }
+
+    /// Position in cells of the table from its first cell, of a Mercator point (worked out in f64: a layer adds its
+    /// vertices' offsets in f32, small numbers)
+    pub fn cells(&self, m: DVec2) -> DVec2 {
+        m * f64::from(1u32 << self.level) - DVec2::new(f64::from(self.first.0), f64::from(self.first.1))
+    }
+
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
     /// the extent changed. Not on every change of the pool: each elevation tile arriving anywhere rebuilt every draped
     /// layer's table, frame after frame while the relief streamed in
-    fn update(
+    pub fn update(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -182,13 +215,7 @@ impl Overlay {
 
         Self {
             uniforms,
-            drape: Drape {
-                texture: None,
-                generation: 0,
-                extent: (DVec2::ZERO, DVec2::ZERO),
-                first: (0, 0),
-                level: 0,
-            },
+            drape: Drape::default(),
             group,
             bound: (None, None),
             heights: (0.0, 0.0),

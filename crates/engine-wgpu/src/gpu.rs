@@ -61,6 +61,11 @@ impl Gpu {
                 .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE | wgpu::TextureFormatFeatureFlags::FILTERABLE);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
+                // The compressed formats the adapter has: the KTX2 textures of 3D Tiles transcoded to one of them
+                required_features: adapter.features()
+                    & (wgpu::Features::TEXTURE_COMPRESSION_BC
+                        | wgpu::Features::TEXTURE_COMPRESSION_ETC2
+                        | wgpu::Features::TEXTURE_COMPRESSION_ASTC),
                 required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
                 ..Default::default()
             })

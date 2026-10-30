@@ -1,0 +1,609 @@
+//! The drawing half of a 3D Tiles layer: its pipelines, the frame's draws (a slot of uniforms a tile, its matrix
+//! worked out in f64; the finest tiles, then their stand-in parents sorted by the stencil) and their encoding, the
+//! meshes then their points
+
+use super::gpu::GpuMesh;
+use super::state::State;
+use super::{DrapeStyle, Tiles3dLayer};
+use crate::layer::{Encode, Frame, FramePass};
+use crate::render::mips::Mips;
+use crate::render::overlay::Drape;
+use crate::render::{Shared, table, view};
+use glam::DVec3;
+use pointcloud::points::{COLOR, INTENSITY, STRIDE};
+use std::rc::Rc;
+
+/// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
+const SLOT: usize = 256;
+/// The stencil of the finest tiles drawn; a stand-in parent's is its depth + 1, at most `BACKFILL_MAX`
+const FINEST: u32 = 255;
+const BACKFILL_MAX: u32 = 254;
+
+/// A tile's uniforms (`tiles3d.wgsl`'s `Tile`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct TileUniforms {
+    matrix: [f32; 16],
+    frame: [[f32; 4]; 4],
+    own: [f32; 4],
+}
+
+/// The layer's uniforms (`tiles3d.wgsl`'s `Layer`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct LayerUniforms {
+    color: [f32; 4],
+    style: [f32; 4],
+    drape: [f32; 4],
+}
+
+/// What a tile's group (2) binds: the version of its features' colors (0: none) and its drape table's generation (0:
+/// none). Made again when either changes
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct TileKey(u32, u64);
+
+/// The pipelines of the engine's 3D Tiles layers, made with the first, and what they bind where a tile has nothing
+pub struct Pipelines {
+    /// Group 1: the tiles' uniforms (a dynamic offset), the layer's, the drape's pool, the sampler
+    layer_layout: wgpu::BindGroupLayout,
+    /// Group 2: a tile's features' colors and drape table
+    tile_layout: wgpu::BindGroupLayout,
+    /// Group 3: a primitive's texture
+    pub image_layout: wgpu::BindGroupLayout,
+    /// The meshes by [with features][textured]
+    meshes: [[wgpu::RenderPipeline; 2]; 2],
+    points: wgpu::RenderPipeline,
+    pub mips: Mips,
+    sampler: wgpu::Sampler,
+    /// The group of an untextured primitive (a white texel), the colors of a tile without its own (one transparent
+    /// texel), the drape's pool and table without a drape (empty)
+    white: wgpu::BindGroup,
+    no_colors: wgpu::TextureView,
+    no_pool: wgpu::TextureView,
+    no_page: wgpu::TextureView,
+}
+
+impl Pipelines {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
+        let [layer_layout, tile_layout, image_layout] = group_layouts(device);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("3d tiles"),
+            source: wgpu::ShaderSource::Wgsl(
+                format!("{}\n{}\n{}", view::WGSL, table::WGSL, include_str!("tiles3d.wgsl")).into(),
+            ),
+        });
+        let layout = shared.pipeline_layout(device, "3d tiles", &[&layer_layout, &tile_layout, &image_layout]);
+        let vertices = |array_stride, attributes| wgpu::VertexBufferLayout {
+            array_stride,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes,
+        };
+        let (mesh, features) = (vertices(20, &MESH[..]), vertices(4, &FEATURE[..]));
+        let point = wgpu::VertexBufferLayout {
+            array_stride: STRIDE as u64,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &POINT,
+        };
+        let pipeline = |vertex: &str, buffers: &[Option<wgpu::VertexBufferLayout>], fragment, textured: bool, strip| {
+            let constants = [("TEXTURED", if textured { 1.0 } else { 0.0 })];
+
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("3d tiles"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some(vertex),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers,
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(fragment),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &constants,
+                        ..Default::default()
+                    },
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: shared.format,
+                        blend: Some(crate::render::BLEND),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: if strip {
+                        wgpu::PrimitiveTopology::TriangleStrip
+                    } else {
+                        wgpu::PrimitiveTopology::TriangleList
+                    },
+                    ..Default::default()
+                },
+                depth_stencil: Some(depth_stencil()),
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let with = [Some(mesh.clone()), Some(features)];
+        let plain = [Some(mesh)];
+        let meshes = [false, true].map(|featured| {
+            [false, true].map(|textured| {
+                if featured {
+                    pipeline("vertex", &with, "fragment", textured, false)
+                } else {
+                    pipeline("vertex_plain", &plain, "fragment", textured, false)
+                }
+            })
+        });
+        let points = pipeline("vertex_point", &[Some(point)], "fragment_point", false, true);
+        let texel = |label, rgba, dimension| texel(device, queue, label, rgba, dimension);
+        let white_view = texel("white", [255; 4], wgpu::TextureViewDimension::D2);
+
+        Self {
+            white: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("white"),
+                layout: &image_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&white_view),
+                }],
+            }),
+            no_colors: texel("no colors", [0; 4], wgpu::TextureViewDimension::D2),
+            no_pool: texel("no drape", [0; 4], wgpu::TextureViewDimension::D2Array),
+            no_page: shared.empty_page.clone(),
+            layer_layout,
+            tile_layout,
+            image_layout,
+            meshes,
+            points,
+            mips: Mips::new(device),
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("3d tiles"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            }),
+        }
+    }
+
+    /// The pipelines of the engine's 3D Tiles layers, made with the first
+    pub fn of(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Rc<Self> {
+        shared
+            .tiles3d
+            .get_or_init(|| Rc::new(Self::new(device, queue, shared)))
+            .clone()
+    }
+}
+
+/// A mesh's attributes (position, uv), the feature of its vertices
+const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
+const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
+
+/// A point's attributes: its position, its color, its intensity (a 3D Tiles point's normal) and returns (whether it has
+/// one)
+const POINT: [wgpu::VertexAttribute; 3] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x3,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Unorm8x4,
+        offset: COLOR as u64,
+        shader_location: 1,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Uint16x2,
+        offset: INTENSITY as u64,
+        shader_location: 2,
+    },
+];
+
+/// The layouts of the layer's group (1: the tiles' uniforms with a dynamic offset, the layer's, the drape's pool, the
+/// sampler), a tile's (2: its features' colors and drape table) and a primitive's (3: its texture)
+fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 3] {
+    let texture = |binding, sample_type, view_dimension| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let uniform = |binding, dynamic| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: dynamic,
+            min_binding_size: wgpu::BufferSize::new(if dynamic { size_of::<TileUniforms>() as u64 } else { 0 }),
+        },
+        count: None,
+    };
+    let filterable = wgpu::TextureSampleType::Float { filterable: true };
+    let layer_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("3d tiles"),
+        entries: &[
+            uniform(0, true),
+            uniform(1, false),
+            texture(2, filterable, wgpu::TextureViewDimension::D2Array),
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let tile_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("3d tiles tile"),
+        entries: &[
+            texture(
+                0,
+                wgpu::TextureSampleType::Float { filterable: false },
+                wgpu::TextureViewDimension::D2,
+            ),
+            texture(1, wgpu::TextureSampleType::Uint, wgpu::TextureViewDimension::D2),
+        ],
+    });
+    let image_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("3d tiles image"),
+        entries: &[texture(0, filterable, wgpu::TextureViewDimension::D2)],
+    });
+
+    [layer_layout, tile_layout, image_layout]
+}
+
+/// A texture of one RGBA8 texel, 2D or an array of one layer
+fn texel(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    rgba: [u8; 4],
+    dimension: wgpu::TextureViewDimension,
+) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d::default(),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+
+    queue.write_texture(
+        texture.as_image_copy(),
+        &rgba,
+        wgpu::TexelCopyBufferLayout::default(),
+        wgpu::Extent3d::default(),
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(dimension),
+        ..Default::default()
+    })
+}
+
+/// Depth tested and written; the stencil holding the finest level drawn at each pixel: a tile passes where its
+/// reference is at least what is there (`FINEST` for the selected tiles, a parent's depth + 1 for a stand-in, which
+/// passes only over coarser values, its own fragments included: its surface still sorts by depth), and leaves it
+fn depth_stencil() -> wgpu::DepthStencilState {
+    let face = wgpu::StencilFaceState {
+        compare: wgpu::CompareFunction::GreaterEqual,
+        fail_op: wgpu::StencilOperation::Keep,
+        depth_fail_op: wgpu::StencilOperation::Keep,
+        pass_op: wgpu::StencilOperation::Replace,
+    };
+
+    wgpu::DepthStencilState {
+        format: crate::gpu::DEPTH,
+        depth_write_enabled: Some(true),
+        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+        stencil: wgpu::StencilState {
+            front: face,
+            back: face,
+            read_mask: 0xff,
+            write_mask: 0xff,
+        },
+        bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// A tile's frame (`TileUniforms::frame`): its anchor's up and height over the ellipsoid, a number of the tile's own
+/// (`tile`: its index in the tree, the same from frame to frame), its drape (`table`: its table, once built)
+fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4] {
+    let g = geo::body::geodesy::from_ecef(anchor);
+    let [_, _, up] = geo::body::geodesy::enu(g.x, g.y);
+    let drape = table.and_then(|t| Some((t.table()?, t)));
+    let ((first, level), rows) = drape.map_or((((0, 0), 0.0), [0.0; 8]), |(((x, y), level), t)| {
+        (
+            ((x, y), f32::from(level) + 1.0),
+            geo::view::page::drape_rows(|m| t.cells(m), anchor),
+        )
+    });
+
+    [
+        [up.x as f32, up.y as f32, up.z as f32, g.z as f32],
+        [(tile % 4096) as f32, level, first.0 as f32, first.1 as f32],
+        [rows[0], rows[1], rows[2], rows[3]],
+        [rows[4], rows[5], rows[6], rows[7]],
+    ]
+}
+
+/// A tile drawn this frame: its index in the tree and its stencil reference
+pub struct TileDraw {
+    tile: usize,
+    reference: u32,
+}
+
+/// The layer's draws and their groups, made by `prepare_draws`
+#[derive(Default)]
+pub struct Draws {
+    tiles: Vec<TileDraw>,
+    /// The tiles' uniforms, a slot each, and the buffer holding them
+    bytes: Vec<u8>,
+    buffer: Option<wgpu::Buffer>,
+    uniforms: Option<wgpu::Buffer>,
+    /// The layer's group (1), and the drape's pool it binds
+    group: Option<(Option<wgpu::TextureView>, wgpu::BindGroup)>,
+}
+
+impl Tiles3dLayer {
+    /// The tiles of the frame to draw (the selected ones, then their stand-ins), their uniforms written, their groups
+    /// and the layer's made where what they bind changed; `drape`: the raster draped on the layer
+    pub(super) fn prepare_draws(
+        &mut self,
+        frame: &Frame,
+        drape: Option<(&crate::render::raster::RasterSource, DrapeStyle)>,
+    ) {
+        let view = frame.view;
+        let mut draws = std::mem::take(&mut self.draws);
+        let levels = self
+            .selection
+            .backfill
+            .iter()
+            .map(|&i| (i, (self.tree.nodes[i].depth + 1).min(BACKFILL_MAX)));
+        let order = self.selection.draw.iter().map(|&i| (i, FINEST)).chain(levels);
+
+        draws.tiles.clear();
+        draws.bytes.clear();
+        for (tile, reference) in order {
+            let Some(State::Ready(mesh)) = self.states.get(tile) else {
+                continue;
+            };
+            let table = drape.and_then(|_| self.tables.get(tile)?.as_ref());
+            let by_feature = self.feature_colors.is_some() && mesh.colors.is_some() && mesh.colors_version > 0;
+            let uniforms = TileUniforms {
+                matrix: crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
+                frame: tile_frame(mesh.anchor, tile, table),
+                own: [if by_feature { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+            };
+
+            draws.bytes.extend_from_slice(bytemuck::bytes_of(&uniforms));
+            draws.bytes.resize(draws.tiles.len() * SLOT + SLOT, 0);
+            draws.tiles.push(TileDraw { tile, reference });
+        }
+        self.tile_groups(frame.device, &draws.tiles, drape.is_some());
+        self.write_draws(frame, &mut draws, drape);
+        self.draws = draws;
+    }
+
+    /// The group (2) of each tile drawn: made again when its features' colors or its drape table changed
+    fn tile_groups(&mut self, device: &wgpu::Device, tiles: &[TileDraw], draped: bool) {
+        let pipelines = &self.pipelines;
+
+        for d in tiles {
+            let table = self.tables.get(d.tile).and_then(Option::as_ref).filter(|_| draped);
+            let Some(State::Ready(mesh)) = self.states.get_mut(d.tile) else {
+                continue;
+            };
+            let colors = mesh.colors.as_ref().filter(|_| mesh.colors_version > 0);
+            let page = table.and_then(Drape::texture);
+            let key = TileKey(
+                colors.map_or(0, |_| mesh.colors_version),
+                page.map_or(0, |_| table.map_or(0, Drape::generation)),
+            );
+
+            if mesh.group.as_ref().is_some_and(|(k, _)| *k == key) {
+                continue;
+            }
+
+            let colors = colors.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+            let page = page.map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("3d tiles tile"),
+                layout: &pipelines.tile_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(colors.as_ref().unwrap_or(&pipelines.no_colors)),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(page.as_ref().unwrap_or(&pipelines.no_page)),
+                    },
+                ],
+            });
+
+            mesh.group = Some((key, group));
+        }
+    }
+
+    /// Writes the tiles' uniforms (their buffer grown as needed) and the layer's; its group made again when the buffer
+    /// or the drape's pool changed
+    fn write_draws(
+        &self,
+        frame: &Frame,
+        draws: &mut Draws,
+        drape: Option<(&crate::render::raster::RasterSource, DrapeStyle)>,
+    ) {
+        let device = frame.device;
+        let size = draws.bytes.len().max(SLOT) as u64;
+
+        if draws.buffer.as_ref().is_none_or(|b| b.size() < size) {
+            draws.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("3d tiles"),
+                size: size.next_power_of_two(),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            draws.group = None;
+        }
+
+        let uniforms = draws.uniforms.get_or_insert_with(|| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("3d tiles layer"),
+                size: size_of::<LayerUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        let [r, g, b] = self.color.unwrap_or([1.0; 3]);
+        let (drape_opacity, saturation) = drape.map_or((0.0, 1.0), |(source, style)| {
+            (
+                style.opacity * self.opacity * source.options.opacity,
+                source.options.saturation,
+            )
+        });
+        let ratio = frame.pixel_ratio;
+
+        frame.queue.write_buffer(
+            uniforms,
+            0,
+            bytemuck::bytes_of(&LayerUniforms {
+                color: [r, g, b, if self.color.is_some() { 1.0 } else { 0.0 }],
+                style: [
+                    self.opacity,
+                    if self.facades { 1.0 } else { 0.0 },
+                    if drape.is_some_and(|(_, style)| style.all_faces) {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                    (self.point_size * ratio) as f32,
+                ],
+                drape: [
+                    drape_opacity,
+                    saturation,
+                    (frame.camera.width * ratio / 2.0) as f32,
+                    (frame.camera.height * ratio / 2.0) as f32,
+                ],
+            }),
+        );
+
+        let Some(buffer) = &draws.buffer else {
+            return;
+        };
+
+        if !draws.bytes.is_empty() {
+            frame.queue.write_buffer(buffer, 0, &draws.bytes);
+        }
+
+        let pool = drape.map(|(source, _)| source.pool().clone());
+
+        if draws.group.as_ref().is_none_or(|(bound, _)| *bound != pool) {
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("3d tiles"),
+                layout: &self.pipelines.layer_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer,
+                            offset: 0,
+                            size: wgpu::BufferSize::new(size_of::<TileUniforms>() as u64),
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: uniforms.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(pool.as_ref().unwrap_or(&self.pipelines.no_pool)),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::Sampler(&self.pipelines.sampler),
+                    },
+                ],
+            });
+
+            draws.group = Some((pool, group));
+        }
+    }
+
+    /// Records the frame's meshes, then their points: the stencil cleared first, each tile with its reference
+    pub(super) fn encode_draws(&self, frame: &mut FramePass<'_>, encode: &Encode) {
+        let draws = &self.draws;
+        let Some((_, group)) = &draws.group else {
+            return;
+        };
+
+        if draws.tiles.is_empty() {
+            return;
+        }
+        frame.own_stencil();
+
+        let pass = frame.render();
+        let meshes = || {
+            draws
+                .tiles
+                .iter()
+                .enumerate()
+                .filter_map(|(k, d)| match self.states.get(d.tile) {
+                    Some(State::Ready(mesh)) => Some((k, d, mesh)),
+                    _ => None,
+                })
+        };
+        let bind = |pass: &mut wgpu::RenderPass<'static>, k: usize, d: &TileDraw, mesh: &GpuMesh| {
+            let Some((_, tile_group)) = &mesh.group else {
+                return false;
+            };
+
+            pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
+            pass.set_bind_group(2, tile_group, &[]);
+            pass.set_stencil_reference(d.reference);
+
+            true
+        };
+
+        pass.set_bind_group(0, encode.view_group, &[]);
+        for (k, d, mesh) in meshes() {
+            if !bind(pass, k, d, mesh) {
+                continue;
+            }
+            for p in &mesh.primitives {
+                let texture = p.texture.and_then(|t| mesh.textures.get(t));
+
+                pass.set_pipeline(
+                    &self.pipelines.meshes[usize::from(p.features.is_some())][usize::from(texture.is_some())],
+                );
+                pass.set_bind_group(3, texture.map_or(&self.pipelines.white, |(_, g)| g), &[]);
+                pass.set_vertex_buffer(0, p.vertices.slice(..));
+                if let Some(features) = &p.features {
+                    pass.set_vertex_buffer(1, features.slice(..));
+                }
+                pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..p.count, 0, 0..1);
+            }
+        }
+        if meshes().all(|(_, _, mesh)| mesh.points.is_empty()) {
+            return;
+        }
+        pass.set_pipeline(&self.pipelines.points);
+        pass.set_bind_group(3, &self.pipelines.white, &[]);
+        for (k, d, mesh) in meshes() {
+            if mesh.points.is_empty() || !bind(pass, k, d, mesh) {
+                continue;
+            }
+            for points in &mesh.points {
+                pass.set_vertex_buffer(0, points.buffer.slice(..));
+                pass.draw(0..4, 0..points.count);
+            }
+        }
+    }
+}

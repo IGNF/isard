@@ -10,8 +10,8 @@ use crate::render::gl;
 use crate::render::overlay::PICK_ID_MAX;
 use crate::render::points::{ColorBy, Draw, Look};
 use crate::render::raster::RasterSource;
-use geo::view::camera::{self, View};
-use glam::{DVec2, DVec3};
+use geo::view::camera::View;
+use glam::DVec3;
 use glow::HasContext;
 
 /// The tile's frame to the program in use (`shaders::FACE`), in one call: its anchor's up and height over the
@@ -29,7 +29,10 @@ fn set_anchor(
     let [_, _, up] = geo::body::geodesy::enu(g.x, g.y);
     let drape = table.and_then(|t| Some((t.table()?, t)));
     let ((first, level), rows) = drape.map_or((((0, 0), 0.0), [0.0; 8]), |(((x, y), level), t)| {
-        (((x, y), f32::from(level) + 1.0), drape_rows(|m| t.cells(m), anchor))
+        (
+            ((x, y), f32::from(level) + 1.0),
+            geo::view::page::drape_rows(|m| t.cells(m), anchor),
+        )
     });
     let mut values = [0.0; 16];
 
@@ -47,23 +50,6 @@ fn set_anchor(
 
     // SAFETY: a uniform of the program in use
     unsafe { gl.uniform_4_f32_slice(frame, &values) };
-}
-
-/// The drape's rows of a tile's frame (`shaders::VERTEX`'s `v_drape`): the anchor's cells in the table (`cells` of a
-/// Mercator point) and their change by metre along the ECEF axes (central differences over a metre), x then y, the
-/// mesh's offsets added in f32 as small numbers. Linear over the tile: Mercator's curvature puts a point 500 m from
-/// the anchor some 2 cm off, 1 km away 9 cm
-fn drape_rows(cells: impl Fn(DVec2) -> DVec2, anchor: DVec3) -> [f32; 8] {
-    let at = |p: DVec3| {
-        let g = geo::body::geodesy::from_ecef(p);
-
-        cells(camera::mercator(g.x, g.y))
-    };
-    let d = |axis: DVec3| (at(anchor + axis) - at(anchor - axis)) / 2.0;
-    let (dx, dy, dz) = (d(DVec3::X), d(DVec3::Y), d(DVec3::Z));
-    let a = at(anchor);
-
-    [dx.x, dy.x, dz.x, a.x, dx.y, dy.y, dz.y, a.y].map(|v| v as f32)
 }
 
 /// The state the last tile set in `draw_meshes`: whether it read its features' colors, its last primitive's texture
@@ -378,39 +364,5 @@ impl Tiles3dLayer {
             }
             gl.bind_vertex_array(None);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_drape_rows_follow_mercator_within_centimetres_over_a_tile() {
-        // A table at level 20 over Paris; points 500 m from the anchor (30 m up: a roof) and 1 km
-        let n = f64::from(1u32 << 20);
-        let anchor_m = camera::mercator(2.3522, 48.8566);
-        let first = (anchor_m * n).floor() - DVec2::splat(8.0);
-        let cells = |m: DVec2| m * n - first;
-        let anchor = geo::body::geodesy::to_ecef(2.3522, 48.8566, 35.0);
-        let rows = drape_rows(cells, anchor);
-        let [east, north, up] = geo::body::geodesy::enu(2.3522, 48.8566);
-        // Metres of a cell there
-        let metres = 40_075_016.686 * 48.8566_f64.to_radians().cos() / n;
-        let off = |offset: DVec3| {
-            let p = offset.as_vec3();
-            let linear = DVec2::new(
-                f64::from(rows[0] * p.x + rows[1] * p.y + rows[2] * p.z + rows[3]),
-                f64::from(rows[4] * p.x + rows[5] * p.y + rows[6] * p.z + rows[7]),
-            );
-            let g = geo::body::geodesy::from_ecef(anchor + offset);
-
-            (linear - cells(camera::mercator(g.x, g.y))).length() * metres
-        };
-
-        assert!(off(north * 500.0 + up * 30.0) < 0.03);
-        assert!(off(east * 500.0) < 0.03);
-        assert!(off(north * 1000.0) < 0.1);
-        assert!(off(DVec3::ZERO) < 1e-3);
     }
 }

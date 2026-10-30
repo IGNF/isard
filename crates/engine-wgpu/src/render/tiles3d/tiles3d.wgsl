@@ -1,0 +1,246 @@
+// A 3D Tiles layer's meshes and points (after `view.wgsl` and `table.rs`'s WGSL): positions around the tile's anchor,
+// in f32, the matrix worked out in f64 (`Tile`, a slot of uniforms a tile, bound with a dynamic offset). An untextured
+// face lit as the blocks are (`extrusions.wgsl`), its walls' windows by day when the layer has facades; a raster layer
+// draped on the roofs or on every face, read through the tile's page table. An untextured mesh tells nothing of its
+// buildings (no foot, no top): its walls are its faces near vertical, their bays counted along the wall in the tile
+// anchor's frame, their floors up from the ellipsoid
+
+struct Tile {
+  matrix: mat4x4<f32>,
+  // Its anchor's up (ECEF axes, unit) and height over the ellipsoid (metres); a number of the tile's own (the windows'
+  // hash), its drape's table (its level + 1, 0 without; its first cell); the drape's rows: the anchor's cells in the
+  // table (w) and their change by metre along the ECEF axes (xyz), x then y
+  frame: array<vec4<f32>, 4>,
+  // 1 when it reads its features' colors
+  own: vec4<f32>,
+}
+
+// The pipeline of the textured primitives (else the untextured ones)
+override TEXTURED: bool = true;
+
+struct Layer {
+  // The layer's color (alpha 1 when it has one): it tints the textures and is the color of the untextured meshes
+  color: vec4<f32>,
+  // Opacity, 1 with facades, 1 with the drape on every face (else the roofs only), the points' size (device pixels)
+  style: vec4<f32>,
+  // The draped raster's opacity (times the layer's) and saturation; half the viewport (device pixels)
+  drape: vec4<f32>,
+}
+
+@group(1) @binding(0) var<uniform> tile: Tile;
+@group(1) @binding(1) var<uniform> layer: Layer;
+// The draped raster's pool, and the sampler of the textures and the drape (linear, mipmapped)
+@group(1) @binding(2) var drape_pool: texture_2d_array<f32>;
+@group(1) @binding(3) var linear: sampler;
+// The tile's features' colors (RGBA8 by feature, alpha 0: the layer's color) and its drape's page table
+@group(2) @binding(0) var feature_colors: texture_2d<f32>;
+@group(2) @binding(1) var drape_page: texture_2d<u32>;
+// The primitive's texture (white for an untextured one)
+@group(3) @binding(0) var image: texture_2d<f32>;
+
+struct Mesh {
+  @location(0) position: vec3<f32>,
+  @location(1) uv: vec2<f32>,
+}
+
+struct MeshOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+  @location(1) local: vec3<f32>,
+  @location(2) drape: vec2<f32>,
+  // The same over a face: never a blend of two features' numbers
+  @location(3) @interpolate(flat) feature: f32,
+}
+
+fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
+  var out: MeshOut;
+  out.position = tile.matrix * vec4<f32>(m.position, 1.0);
+  out.uv = m.uv;
+  out.local = m.position;
+  out.drape = vec2<f32>(dot(tile.frame[2].xyz, m.position) + tile.frame[2].w, dot(tile.frame[3].xyz, m.position) + tile.frame[3].w);
+  out.feature = feature;
+  return out;
+}
+
+@vertex
+fn vertex(m: Mesh, @location(2) feature: f32) -> MeshOut {
+  return mesh_out(m, feature);
+}
+
+// A primitive without features: its vertices the tile's first feature
+@vertex
+fn vertex_plain(m: Mesh) -> MeshOut {
+  return mesh_out(m, 0.0);
+}
+
+// The anchor's east, north and up (ECEF axes): east and north follow from up, east level (`geodesy::enu`)
+fn anchor_axes() -> mat3x3<f32> {
+  let up = tile.frame[0].xyz;
+  let level = vec3<f32>(-up.y, up.x, 0.0);
+  let east = select(vec3<f32>(1.0, 0.0, 0.0), normalize(level), length(level) > 1e-6);
+  return mat3x3<f32>(east, cross(up, east), up);
+}
+
+fn hash(q: vec3<f32>) -> f32 {
+  var p = fract(q * vec3<f32>(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+
+// A face near vertical: a wall
+fn is_wall(n: vec3<f32>) -> bool {
+  return abs(n.z) < 0.35;
+}
+
+// The light on a face as on the blocks: a wall 0.72 to 0.92, the brightest facing the north-west; a roof 0.6 to 1
+fn face_shade(n: vec3<f32>) -> f32 {
+  let light = vec2<f32>(-0.7071, 0.7071);
+  let h = n.xy / max(length(n.xy), 1e-6);
+  if (is_wall(n)) {
+    return 0.72 + 0.2 * max(dot(h, light), 0.0);
+  }
+  return clamp(0.8 + 0.2 * abs(n.z) + 0.15 * dot(n.xy, light), 0.6, 1.0);
+}
+
+// A wall's windows at a point: bays of 3 m along the wall, floors of 3.2 m; `cell` its place in them, `edge` half
+// their change over a pixel (worked out before any branch: the derivatives need every pixel of the quad)
+struct Window {
+  // How much of a window covers the point, its edges smoothed over a pixel
+  cover: f32,
+  // Its bay and floor, its wall (its plane, for the hash), how near (0 as the windows shrink to `fade.y` of a bay a
+  // pixel, from `fade.x`, where they would shimmer)
+  id: vec2<f32>,
+  wall: f32,
+  near: f32,
+}
+
+fn window_cell(n: vec3<f32>, local: vec3<f32>) -> vec2<f32> {
+  let p = local * anchor_axes();
+  let h = n.xy / max(length(n.xy), 1e-6);
+  return vec2<f32>(dot(p.xy, vec2<f32>(-h.y, h.x)) / 3.0, (p.z + tile.frame[0].w) / 3.2);
+}
+
+fn window_at(n: vec3<f32>, local: vec3<f32>, cell: vec2<f32>, edge: f32, fade: vec2<f32>) -> Window {
+  let p = local * anchor_axes();
+  let h = n.xy / max(length(n.xy), 1e-6);
+  var w: Window;
+  w.id = floor(cell);
+  w.wall = floor(dot(p.xy, h) + 0.5) + tile.frame[1].x;
+  let f = fract(cell);
+  w.near = 1.0 - smoothstep(fade.x, fade.y, edge);
+  w.cover = smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
+    * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
+  return w;
+}
+
+// The color of the raster draped on the tile at `at` (cells of its table from its first cell, `first`, at `level`;
+// straight alpha, its saturation and opacity applied; transparent off the table or before any tile). The tile's texel
+// found in integers, exact at any level
+fn drape_color(at: vec2<f32>, first: vec2<u32>, level: u32) -> vec4<f32> {
+  let cell = vec2<i32>(floor(at));
+  let size = vec2<i32>(textureDimensions(drape_page));
+  if (any(cell < vec2<i32>(0)) || any(cell >= size)) {
+    return vec4<f32>(0.0);
+  }
+  let entry = textureLoad(drape_page, cell, 0);
+  if (entry.b == 0u) {
+    return vec4<f32>(0.0);
+  }
+  // The cell within its tile, `entry.g` levels up: the low bits of its number
+  let shift = level - entry.g;
+  let within = (first + vec2<u32>(cell)) & vec2<u32>((1u << shift) - 1u);
+  let uv = (vec2<f32>(within) + fract(at)) / f32(1u << shift);
+  // Half a texel inside the tile: the next one in the pool is another place
+  let half_texel = 0.5 / f32(textureDimensions(drape_pool).x);
+  let c = textureSampleLevel(drape_pool, linear, clamp(uv, vec2<f32>(half_texel), vec2<f32>(1.0 - half_texel)), i32(entry.r), 0.0);
+  let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
+  return vec4<f32>(mix(vec3<f32>(grey), c.rgb, layer.drape.y), c.a * layer.drape.x);
+}
+
+// Textured or tinted, by the layer or by its feature; the untextured faces lit as the blocks are, their walls'
+// windows by day when the layer has facades; the drape over them
+@fragment
+fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+  // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
+  let sampled = textureSample(image, linear, in.uv);
+  // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces)
+  let n = normalize(cross(dpdx(in.local), dpdy(in.local))) * anchor_axes();
+  let cell = window_cell(n, in.local);
+  let fw = fwidth(cell);
+  let edge = 0.5 * max(fw.x, fw.y);
+  let textured = TEXTURED;
+
+  var tint = select(vec3<f32>(1.0), layer.color.rgb, layer.color.a > 0.5);
+  var plain = select(vec4<f32>(0.8, 0.8, 0.8, 1.0), vec4<f32>(layer.color.rgb, 1.0), layer.color.a > 0.5);
+  if (tile.own.x > 0.5) {
+    let own = textureLoad(feature_colors, table_texel(u32(max(in.feature, 0.0) + 0.5)), 0);
+    if (own.a > 0.0) {
+      tint = own.rgb;
+      plain = vec4<f32>(own.rgb, 1.0);
+    }
+  }
+  var c = select(plain, sampled * vec4<f32>(tint, 1.0), textured);
+  // Untextured (buildings without their photos): each face lit as the blocks are; a textured mesh has its light in
+  // its photos
+  if (!textured) {
+    let shade = face_shade(n);
+    c = vec4<f32>(c.rgb * shade, c.a);
+    if (layer.style.y > 0.5 && is_wall(n)) {
+      let w = window_at(n, in.local, cell, edge, vec2<f32>(0.25, 0.5));
+      // Glass, some panes lighter (the sky in them) or darker (blinds); far away, the quarter of the wall the windows
+      // cover as an even tone
+      let glass = mix(vec3<f32>(0.2, 0.25, 0.32), vec3<f32>(0.45, 0.52, 0.62), hash(vec3<f32>(w.id.yx + 3.0, w.wall)));
+      c = vec4<f32>(mix(c.rgb, glass * (0.55 + 0.45 * shade), 0.8 * mix(0.25, w.cover, w.near)), c.a);
+    }
+  }
+  // The raster layer draped on the tile, over its faces looking up (the roofs) or all of them: its light in its pixels
+  let level = tile.frame[1].y;
+  if (level > 0.5 && (layer.style.z > 0.5 || !is_wall(n))) {
+    let d = drape_color(in.drape, vec2<u32>(tile.frame[1].zw), u32(level - 1.0));
+    c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
+  }
+  return vec4<f32>(c.rgb, c.a * layer.style.x);
+}
+
+struct Point {
+  @builtin(vertex_index) index: u32,
+  @location(0) position: vec3<f32>,
+  @location(1) color: vec4<f32>,
+  // The normal oct-encoded (two bytes), and whether it has one (the returns' first byte)
+  @location(2) normal: vec2<u32>,
+}
+
+struct PointOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) color: vec3<f32>,
+  @location(1) corner: vec2<f32>,
+}
+
+// A point, a quad facing the screen `style.w` device pixels across: its color, lit from above by its normal when it
+// has one
+@vertex
+fn vertex_point(p: Point) -> PointOut {
+  var out: PointOut;
+  let c = tile.matrix * vec4<f32>(p.position, 1.0);
+  out.corner = vec2<f32>(f32(p.index & 1u), f32(p.index >> 1u)) * 2.0 - 1.0;
+  out.position = c + vec4<f32>(out.corner * layer.style.w * 0.5 / layer.drape.zw * c.w, 0.0, 0.0);
+  var rgb = p.color.rgb;
+  if ((p.normal.y & 0xffu) > 0u) {
+    let o = vec2<f32>(f32(p.normal.x & 0xffu), f32(p.normal.x >> 8u)) / 255.0 * 2.0 - 1.0;
+    var n = vec3<f32>(o, 1.0 - abs(o.x) - abs(o.y));
+    if (n.z < 0.0) {
+      n = vec3<f32>((1.0 - abs(n.yx)) * sign(n.xy), n.z);
+    }
+    rgb *= 0.55 + 0.45 * max(dot(normalize(n), tile.frame[0].xyz), 0.0);
+  }
+  out.color = rgb;
+  return out;
+}
+
+@fragment
+fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
+  if (dot(in.corner, in.corner) > 1.0) {
+    discard;
+  }
+  return vec4<f32>(in.color, layer.style.x);
+}

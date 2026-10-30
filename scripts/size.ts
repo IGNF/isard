@@ -150,8 +150,8 @@ const BUDGETS = {
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
   // 16  extrusion layers' roofs                                                                   +0.1
-  // 4.5 the 3D Tiles module's bindings in place of the engine's                                  -12
-  'decoder.worker.js': 4.5,
+  // 5.5 the 3D Tiles module's bindings in place of the engine's                                  -11
+  'decoder.worker.js': 5.5,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3

@@ -84,6 +84,8 @@ pub struct Engine {
     pixel_ratio: f64,
     /// Asks the page for a new frame (the `redraw` callback of `create`)
     pub(crate) redraw: Rc<dyn Fn()>,
+    /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
+    pub(crate) loader: Option<JsValue>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -176,6 +178,7 @@ impl Engine {
             camera: Camera::new(2.424_573, 48.845_726, 13.0),
             pixel_ratio: 1.0,
             redraw,
+            loader: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
             preload: None,

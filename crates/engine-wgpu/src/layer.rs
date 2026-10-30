@@ -21,6 +21,8 @@ pub struct Loading {
     pub upload_budget_ms: f64,
     /// Requests in flight per raster layer at most
     pub raster_requests: usize,
+    /// Requests in flight per 3D Tiles layer at most
+    pub mesh_requests: usize,
 }
 
 impl Loading {
@@ -31,6 +33,7 @@ impl Loading {
         defer_off_center: false,
         upload_budget_ms: 8.0,
         raster_requests: 24,
+        mesh_requests: 20,
     };
     /// Fewer downloads while moving, tiles fading in: smoother on slow networks and GPUs
     pub const SMOOTH: Self = Self {
@@ -39,6 +42,7 @@ impl Loading {
         defer_off_center: true,
         upload_budget_ms: 3.0,
         raster_requests: 16,
+        mesh_requests: 12,
     };
 }
 
@@ -67,6 +71,11 @@ pub struct Frame<'a> {
     pub icons: Option<&'a IconAtlas>,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
+    /// The frame's number, and how tiles load and show
+    pub number: u64,
+    pub loading: Loading,
+    /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
+    pub drape: Option<&'a RasterSource>,
 }
 
 /// What a layer gets to encode its draws into the frame's pass
@@ -107,6 +116,11 @@ pub trait Layer: Any {
 
     /// The layer `id` was removed: what it held of it let go (a link to it)
     fn forget(&mut self, _id: u32) {}
+
+    /// The raster layer draped on its faces (its id), given to its `prepare` as `Frame::drape`
+    fn drape(&self) -> Option<u32> {
+        None
+    }
 
     /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
     /// with no raster layer nor relief under it

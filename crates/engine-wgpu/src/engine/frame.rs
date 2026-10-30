@@ -4,7 +4,7 @@
 //! pass.
 
 use super::{Engine, Slot};
-use crate::layer::{Encode, Frame};
+use crate::layer::{Encode, Frame, Layer};
 use crate::render::backdrop::globe;
 use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
 use geo::symbols::FADE_MS;
@@ -110,8 +110,11 @@ impl Engine {
         let mut i = 0;
 
         while i < layers.len() {
-            if let Slot::Layer(layer) = &mut layers[i].1 {
-                loading |= layer.prepare(&self.frame_state(ctx.view));
+            if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
+                loading |= layer.prepare(&Frame {
+                    drape,
+                    ..self.frame_state(ctx.view)
+                });
                 steps.push(Step::Layer(i));
                 i += 1;
                 continue;
@@ -185,6 +188,9 @@ impl Engine {
             glyphs: self.glyphs.as_ref(),
             icons: self.icons.as_ref(),
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
+            number: self.frame,
+            loading: self.loading,
+            drape: None,
         }
     }
 
@@ -413,6 +419,14 @@ impl FramePass<'_> {
         }
     }
 
+    /// A clear stencil for a layer leaving its own values in it (the finest level of 3D Tiles drawn at each pixel): the
+    /// next layer asking for the stencil gets a new pass
+    pub fn own_stencil(&mut self) {
+        self.clear_stencil();
+        self.dirty = true;
+        self.next = 256;
+    }
+
     /// Ends the pass: the next `render` begins another, its stencil cleared
     fn restart(&mut self) {
         self.pass = None;
@@ -432,4 +446,21 @@ fn first_rasters_on_ground(layers: &[(u32, Slot)]) -> bool {
             Slot::Layer(_) => None,
         })
         .any(|ground| ground)
+}
+
+/// Layer `k` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when that one is
+/// on the map
+fn layer_and_drape(layers: &mut [(u32, Slot)], k: usize) -> Option<(&mut dyn Layer, Option<&RasterSource>)> {
+    let (before, rest) = layers.split_at_mut(k);
+    let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
+        return None;
+    };
+    let drape = layer.drape().and_then(|raster| {
+        before.iter().chain(after.iter()).find_map(|(id, slot)| match slot {
+            Slot::Raster(source) if *id == raster => Some(source.as_ref()),
+            _ => None,
+        })
+    });
+
+    Some((layer.as_mut(), drape))
 }

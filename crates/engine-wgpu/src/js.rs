@@ -4,6 +4,16 @@
 use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::JsValue;
 
+/// A warning in the browser's console
+pub fn warn(message: &str) {
+    web_sys::console::warn_1(&JsValue::from_str(message));
+}
+
+/// An error in the browser's console
+pub fn error(message: &str) {
+    web_sys::console::error_1(&JsValue::from_str(message));
+}
+
 /// A plain object from key-value pairs
 pub fn object(entries: &[(&str, JsValue)]) -> JsValue {
     let out = Object::new();
