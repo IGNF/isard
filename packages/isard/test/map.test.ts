@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Feature, Position } from '../src/layers/features.ts';
 import type { GeoMapOptions, Point } from '../src/types.ts';
-import type { PickResult } from '../src/wasm/isard.js';
+import type { PickResult } from '../src/wasm/isard_webgpu.js';
 import {
   domGlobals,
   EMPTY_WASM,

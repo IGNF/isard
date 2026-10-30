@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parseTileKey, tileKey, tilesAround, wrapColumn } from '../../src/basemap/vectortiles/tiles.ts';
 import type { GeoMap } from '../../src/map.ts';
-import type { Camera } from '../../src/wasm/isard.js';
+import type { Camera } from '../../src/wasm/isard_webgpu.js';
 
 /** A map that only knows its bounds, and a camera at a center */
 const view = (bounds: [number, number, number, number], center: [number, number], zoom: number) => ({

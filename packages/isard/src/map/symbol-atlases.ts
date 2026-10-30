@@ -1,8 +1,8 @@
 /** The atlases of a map's symbol layers, the glyphs and the icons: created on first use, moved to each new engine. */
 
-import type { Engine } from '../engine-type.ts';
 import { Glyphs } from '../layers/glyphs.ts';
 import { Icons, type ImageOptions, type Pixels, readPixels } from '../layers/icons.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** The glyphs and icons of a map */
 export class SymbolAtlases {

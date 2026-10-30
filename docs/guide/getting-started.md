@@ -23,12 +23,14 @@ pnpm add isard
 :::
 
 The package is ES modules with their types (your bundler keeps what you use), the engine in two builds
-(`isard_core_bg.wasm`, 278 KB gzipped, and `isard_bg.wasm`, 452 KB with 3D Tiles and point clouds), the point cloud
+(`isard_webgpu_bg.wasm`, 567 KB gzipped, through WebGPU, and `isard_webgl2_bg.wasm`, its WebGL2 fallback, loaded only
+where a browser has no WebGPU), the 3D Tiles module (`isard_tiles3d_bg.wasm`, loaded by the workers with the first
+tile), the point cloud
 module (`isard_points_bg.wasm`, 43 KB, the LAZ decoder, loaded with the first COPC point cloud), the tessellation
 module (`isard_tess_bg.wasm`, 37 KB, loaded with the first vector tile drawn as geometry), the grid module
 (`isard_grid_bg.wasm`, 68 KB, GRIB2 and NetCDF files, loaded with the first file `map.readGrids` reads or the first streets' wind) and two workers:
-`decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It needs WebGL2, and runs in every
-current browser.
+`decoder.worker.js` decodes 3D Tiles and point clouds, `basemap.worker.js` draws vector basemaps. It draws through
+WebGPU, or WebGL2 where a browser has no WebGPU: it runs in every current browser.
 
 ## A first map
 
@@ -68,7 +70,7 @@ the screen center).
 
 ## With a bundler
 
-By default the engines and the workers are looked up next to the module (`new URL('./isard_core_bg.wasm',
+By default the engines and the workers are looked up next to the module (`new URL('./isard_webgpu_bg.wasm',
 import.meta.url)`). A bundler that moves files around needs to be told where they are. With Vite, the plugin does it:
 
 ```ts [vite.config.ts]
@@ -78,11 +80,11 @@ export default defineConfig({ plugins: [isard()] });
 ```
 
 In development it keeps the package out of Vite's dependency pre-bundling (its files are found next to it, linked
-outside the project too); in a build it copies the seven files (the engines `isard_core_bg.wasm`, `isard_bg.wasm`,
-the modules `isard_points_bg.wasm`, `isard_tess_bg.wasm`, `isard_grid_bg.wasm` and the workers `decoder.worker.js`, `basemap.worker.js`) to `dist/isard/` and tells the maps
-of the page (`isard({ folder })` for another folder).
+outside the project too); in a build it copies its files (the engine `isard_webgpu_bg.wasm` and its fallback `isard_webgl2_bg.wasm`, the
+modules `isard_points_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_tess_bg.wasm`, `isard_grid_bg.wasm` and the workers
+`decoder.worker.js`, `basemap.worker.js`) to `dist/isard/` and tells the maps of the page (`isard({ folder })` for another folder).
 
-Elsewhere, serve those seven files from one folder and give it:
+Elsewhere, serve those files from one folder and give it:
 
 ```ts
 const map = await GeoMap.create(container, { assetsUrl: '/static/isard/' });

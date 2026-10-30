@@ -61,7 +61,7 @@ const tokens: Record<string, string> = {};
 
 beforeAll(async () => {
   await Bun.write(join(root, 'index.html'), '<!doctype html><title>viewer</title>');
-  await Bun.write(join(root, 'isard_bg.wasm'), new Uint8Array([0, 97, 115, 109]));
+  await Bun.write(join(root, 'isard_webgpu_bg.wasm'), new Uint8Array([0, 97, 115, 109]));
   writeFileSync(join(dir, 'data.bin'), bytes);
   writeFileSync(join(dir, 'cloud.copc.laz'), bytes);
   writeFileSync(
@@ -127,7 +127,7 @@ afterAll(() => viewer.stop());
 describe('static files', () => {
   test('the viewer page and its wasm', async () => {
     expect(await (await fetch(base)).text()).toContain('viewer');
-    expect((await fetch(`${base}isard_bg.wasm`)).headers.get('Content-Type')).toBe('application/wasm');
+    expect((await fetch(`${base}isard_webgpu_bg.wasm`)).headers.get('Content-Type')).toBe('application/wasm');
     expect((await fetch(`${base}nothing.js`)).status).toBe(404);
   });
 });

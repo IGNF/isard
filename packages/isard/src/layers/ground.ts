@@ -1,8 +1,8 @@
 /** A ground shader as a layer: the page's WGSL over the ground, its uniforms and textures */
 
-import type { Engine } from '../engine-type.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { toMercator } from '../util/geo.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 /** A texture of a ground layer (see `GroundLayer`): a global of its name in the shader, `texture_2d<f32>` (or

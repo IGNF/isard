@@ -19,7 +19,6 @@ import {
   rendererKind,
   tessUrl,
 } from './engine-loader.ts';
-import type { Engine } from './engine-type.ts';
 import { IGN_PRESETS } from './geoplateforme.ts';
 import type { Grid } from './grids.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
@@ -104,7 +103,7 @@ import { RAD } from './util/geo.ts';
 import { clamp } from './util/math.ts';
 import { onHeaderRules } from './util/requests.ts';
 import { sunPosition } from './util/sun.ts';
-import type { Camera, PickHit, RasterLayerStats } from './wasm/isard.js';
+import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 
 export type { LayerSpec } from './map/layer-spec.ts';
 

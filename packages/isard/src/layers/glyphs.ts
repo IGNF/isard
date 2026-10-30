@@ -9,11 +9,11 @@
  * the coordinates of the glyphs placed so far stay valid as the atlas grows.
  */
 
-import type { Engine } from '../engine-type.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { httpError } from '../util/fetch.ts';
 import { clamp } from '../util/math.ts';
 import { withHeaders } from '../util/requests.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
 export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';

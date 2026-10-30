@@ -537,7 +537,7 @@ describe('custom layers', () => {
     const warn = mock((..._args: unknown[]) => undefined);
     const original = console.warn;
 
-    engine.hidden.add('gpuDevice');
+    engine.webgl2 = true;
     console.warn = warn;
     try {
       const first = custom();

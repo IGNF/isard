@@ -548,7 +548,6 @@ export const METHODS = [
   'updateGroundTexture',
   'updateIconAtlas',
   'updateTexture',
-  'uploadVectorTile',
   'useMap',
   'useMapEvent',
   'useRank',

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { keyAction, keyCamera } from '../../src/ui/interaction.ts';
-import type { Camera } from '../../src/wasm/isard.js';
+import type { Camera } from '../../src/wasm/isard_webgpu.js';
 
 const camera = (c: Partial<Camera> = {}) => ({ center: [2, 48], zoom: 10, pitch: 0, bearing: 0, ...c }) as Camera;
 

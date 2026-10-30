@@ -154,7 +154,7 @@ The wind through a city's streets belongs to its vector tiles: under a `<VectorT
 
 ## Custom layers
 
-`<CustomLayer>` draws your WebGL code or a three.js scene in the map's frame and depth (see
+`<CustomLayer>` draws your WebGPU code or a three.js scene in the map's frame, tested against its depth (see
 [custom layers](../layers/custom)), among the layers of the components (`order`); another `layer` object makes it
 anew, so keep it in a memo:
 

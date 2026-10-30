@@ -1,6 +1,5 @@
-//! The engine exported to JavaScript, as the WebGL2 engine's (`crates/engine`): made asynchronously (the device), then
-//! the camera and its interactions, the settings and the frame loop; its methods ported one by one. Grouped by
-//! concern: the camera in `camera`, the settings in `settings`, the frame loop in `frame`; here the engine itself.
+//! The engine exported to JavaScript: made asynchronously (the device), then the camera and its interactions, the
+//! settings and the frame loop. Grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop in `frame`; here the engine itself.
 
 mod camera;
 mod frame;

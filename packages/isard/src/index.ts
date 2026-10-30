@@ -222,4 +222,4 @@ export type {
   PointCloudStats,
   RasterLayerStats,
   Tiles3dStats,
-} from './wasm/isard.js';
+} from './wasm/isard_webgpu.js';

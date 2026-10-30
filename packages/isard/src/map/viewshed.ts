@@ -1,8 +1,8 @@
 /** The viewshed's observers given to the engine, in the arrays it reads. */
 
-import type { Engine } from '../engine-type.ts';
 import { rgb } from '../settings.ts';
 import type { ViewshedOptions } from '../types.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** The observers of a viewshed option: none, one, or several */
 const observersOf = (options: ViewshedOptions | readonly ViewshedOptions[] | undefined): readonly ViewshedOptions[] => {

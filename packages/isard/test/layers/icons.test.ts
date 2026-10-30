@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { Engine } from '../../src/engine-type.ts';
 import {
   type Icon,
   Icons,
@@ -10,6 +9,7 @@ import {
   spriteSources,
   stretch,
 } from '../../src/layers/icons.ts';
+import type { Engine } from '../../src/wasm/isard_webgpu.js';
 
 /** An image of `w` × `h` pixels, each of one color */
 const pixels = (w: number, h: number, rgba: [number, number, number, number]): Pixels => {

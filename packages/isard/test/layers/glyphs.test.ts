@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { Engine } from '../../src/engine-type.ts';
 import { codes, type Glyph, Glyphs, shape } from '../../src/layers/glyphs.ts';
+import type { Engine } from '../../src/wasm/isard_webgpu.js';
 
 const glyph = (x: number): Glyph => ({ width: 10, height: 12, left: 1, top: 10, advance: 12, x, y: 0 });
 const glyphs = new Map<number, Glyph>([...'abc'].map((ch, i) => [ch.codePointAt(0) ?? 0, glyph(i * 20)]));

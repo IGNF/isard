@@ -245,7 +245,11 @@ for (const target of pages) {
     'GPU by part, mean ms',
     result.phases.flatMap((p) => p.frames),
   );
-  if (args.includes('--parts')) result.phases.forEach(({ name, frames }) => byPart(`  ${name}`, frames));
+  if (args.includes('--parts')) {
+    result.phases.forEach(({ name, frames }) => {
+      byPart(`  ${name}`, frames);
+    });
+  }
   await page.close();
 }
 

@@ -14,6 +14,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The engine on wgpu (#146): the map draws through WebGPU, or through wgpu's WebGL2 fallback where a browser has no
+  WebGPU (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, the 3D Tiles module `isard_tiles3d_bg.wasm` for the workers),
+  in place of the WebGL2 engine (`isard_bg.wasm`, `isard_core_bg.wasm` gone, from the package's files and exports and
+  from `isard/vite` too). Its shaders in WGSL; the same layers, passes and picking. Measured on a Mac: as fast or
+  faster on every example (a region's network zooming out at 59 fps where the WebGL2 engine did 36).
 - `map.pick` and `map.pickFeature` answer with a Promise, a frame or two later: the picking pass's pixels are read back
   once the GPU is done (WebGPU reads nothing back at once), the main thread no longer waiting for it (#146).
 - One engine, 3D Tiles, models, point clouds and panoramas included from the start, through WebGPU or its WebGL2

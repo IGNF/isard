@@ -3,8 +3,8 @@
  * in the order but not in the engine yet, and the order recreates the layers in a new engine after a context loss.
  */
 
-import type { Engine } from '../engine-type.ts';
 import type { Layer } from '../layers/layers.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { report } from './checks.ts';
 
 /** A map's layers in drawing order, bottom first, and those kept on top */

@@ -1,6 +1,6 @@
 /**
- * Builds everything: the Rust engine to WebAssembly (cargo) and the point cloud module (the LAZ decoder of the
- * workers), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/isard/dist: module, workers, type declarations), the
+ * Builds everything: the Rust engine to WebAssembly (cargo: through WebGPU, and its WebGL2 fallback) and the workers'
+ * modules (point clouds, 3D Tiles, tessellation, grids), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/isard/dist: module, workers, type declarations), the
  * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js, MapLibre).
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,9 +16,7 @@ $.cwd(root);
 
 const pkg = 'packages/isard';
 const bindings = `${pkg}/src/wasm`;
-const wasm = `${bindings}/isard_bg.wasm`;
-const coreWasm = `${bindings}/isard_core_bg.wasm`;
-// The engine on wgpu (#146): through WebGPU, and wgpu's WebGL2 fallback where a device has none
+// The engine: through WebGPU, and wgpu's WebGL2 fallback where a device has none
 const webgpuWasm = `${bindings}/isard_webgpu_bg.wasm`;
 const webgl2Wasm = `${bindings}/isard_webgl2_bg.wasm`;
 const pointsWasm = `${bindings}/isard_points_bg.wasm`;
@@ -36,18 +34,12 @@ if (!installed || installed !== locked) {
   process.exit(1);
 }
 
-// The engine twice: without 3D Tiles (isard_core, a third smaller), which every map loads first, and with them (isard),
-// loaded once a 3D Tiles layer is added. The same output file: built and bound in turn
-const target = 'target/wasm32-unknown-unknown/release/isard.wasm';
 // PROFILE=1: a build to profile, not to ship: the engines time their frames' parts on the GPU (`setGpuTiming`) and keep
 // their functions' names (a profile of the browser names them), the sizes not checked
 const profile = Boolean(process.env.PROFILE);
 const timing = profile ? ['--features', 'gpu-timing'] : [];
-await $`cargo build -p isard --target wasm32-unknown-unknown --release --no-default-features ${timing}`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_core ${target}`;
-await $`cargo build -p isard --target wasm32-unknown-unknown --release ${timing}`;
-await $`wasm-bindgen --target web --out-dir ${bindings} ${target}`;
-// The engine on wgpu twice: through WebGPU, and with wgpu's WebGL2 fallback (a module of its own, much larger)
+// The engine twice: through WebGPU, and with wgpu's WebGL2 fallback (a module of its own, much larger). The same output
+// file: built and bound in turn
 const gpuTarget = 'target/wasm32-unknown-unknown/release/isard_wgpu.wasm';
 await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release ${timing}`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgpu ${gpuTarget}`;
@@ -79,7 +71,7 @@ const features = [
 const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 await Promise.all(
-  [wasm, coreWasm, webgpuWasm, webgl2Wasm, pointsWasm, tiles3dWasm, tessWasm, gridWasm].map(
+  [webgpuWasm, webgl2Wasm, pointsWasm, tiles3dWasm, tessWasm, gridWasm].map(
     (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
   ),
 );
@@ -125,8 +117,6 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
 
   if (failed) throw new AggregateError(failed.logs, `bundling ${entries.join(', ')} failed`);
   mkdirSync(join(root, outdir), { recursive: true });
-  copyFileSync(join(root, wasm), join(root, outdir, 'isard_bg.wasm'));
-  copyFileSync(join(root, coreWasm), join(root, outdir, 'isard_core_bg.wasm'));
   copyFileSync(join(root, webgpuWasm), join(root, outdir, 'isard_webgpu_bg.wasm'));
   copyFileSync(join(root, webgl2Wasm), join(root, outdir, 'isard_webgl2_bg.wasm'));
   copyFileSync(join(root, pointsWasm), join(root, outdir, 'isard_points_bg.wasm'));
@@ -179,16 +169,7 @@ const buildPackage = async (): Promise<void> => {
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
   mkdirSync(join(dist, 'wasm'), { recursive: true });
-  [
-    'isard',
-    'isard_core',
-    'isard_points',
-    'isard_tiles3d',
-    'isard_tess',
-    'isard_grid',
-    'isard_webgpu',
-    'isard_webgl2',
-  ].forEach((name) => {
+  ['isard_webgpu', 'isard_webgl2', 'isard_points', 'isard_tiles3d', 'isard_tess', 'isard_grid'].forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib

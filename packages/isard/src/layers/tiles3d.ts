@@ -1,10 +1,9 @@
 /** A 3D Tiles tileset as a layer: its style, its features picked */
 
-import type { Engine } from '../engine-type.ts';
 import { rgb } from '../settings.ts';
 import type { FeatureColor, LayerHost, Tiles3dDrape, Tiles3dStyle } from '../types.ts';
 import { parseColor } from '../util/color.ts';
-import type { Tiles3dStats } from '../wasm/isard.js';
+import type { Engine, Tiles3dStats } from '../wasm/isard_webgpu.js';
 import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
 

@@ -5,11 +5,11 @@
  * basemap's sprite), beside their text or stretched around it.
  */
 
-import type { Engine } from '../engine-type.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { toMercator } from '../util/geo.ts';
 import { clamp } from '../util/math.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   evaluate,
   type Feature,

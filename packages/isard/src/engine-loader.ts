@@ -6,10 +6,9 @@
 import { defaultWorkerCount } from './basemap/workerpool.ts';
 import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
-import type { Engine } from './engine-type.ts';
 import { QUALITY, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
-import type { Camera, Engine as WebGl2Engine } from './wasm/isard.js';
+import type { Camera, Engine, Engine as WebGl2Engine } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof WebGl2Engine, 'customMatrix' | 'geoidHeight'> & {

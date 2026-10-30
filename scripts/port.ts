@@ -1,7 +1,6 @@
 /**
- * Where the engine on wgpu stands on the examples (#146), while it is ported: per example and renderer, the page's
- * errors, the methods of the WebGL2 engine it does not have yet (`window.__isardMissing`) and a screenshot
- * (`port-<example>-<renderer>.png` in the working directory). `bun run build` first.
+ * The examples on both renderers of the engine, WebGPU and its WebGL2 fallback: per example and renderer, the page's
+ * errors and a screenshot (`port-<example>-<renderer>.png` in the working directory). `bun run build` first.
  *
  *   bun run port basic relief flood              WebGPU, then the WebGL2 fallback (WebGPU hidden from the page)
  *   bun run port globe --renderer=webgpu         one renderer only
@@ -73,12 +72,10 @@ for (const example of examples) {
       await new Promise((r) => setTimeout(r, 1500));
     }
 
-    const missing: unknown = await page.evaluate('window.__isardMissing ?? []');
     const shot: `${string}.png` = `port-${example}-${kind}.png`;
 
     await page.screenshot({ path: shot });
     console.log(`${example} ${kind}: ${shot}`);
-    console.log(`  missing: ${Array.isArray(missing) && missing.length ? missing.join(', ') : 'none'}`);
     // The same error once, the network's left out (a tile not served is the page's)
     [...new Set(errors.filter((e) => !e.startsWith('Failed to load resource')))].forEach((e) => {
       console.log(`  error: ${e.slice(0, 300)}`);

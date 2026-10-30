@@ -4,10 +4,9 @@
  * frame, so the values computed for it are drawn in the same frame), 'render', and 'idle' once everything is loaded.
  */
 
-import type { Engine } from '../engine-type.ts';
 import type { Point } from '../types.ts';
 import type { Step } from '../util/animation.ts';
-import type { Camera } from '../wasm/isard.js';
+import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import type { MapListeners } from './events.ts';
 
 /** What the frame loop needs of its map */

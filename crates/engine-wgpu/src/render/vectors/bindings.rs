@@ -412,14 +412,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Nothing left of a tile's blocks to upload: they are all at `setVectorTileMesh` (the WebGL2 engine uploads a
-    /// large tile's a part at a time, which its layers' uploads go through until the switch)
-    #[wasm_bindgen(js_name = uploadVectorTile)]
-    #[must_use]
-    pub fn upload_vector_tile(&self, _id: u32, _key: u32) -> bool {
-        false
-    }
-
     /// Removes tile `key` of a vector tile layer (nothing if there is none)
     #[wasm_bindgen(js_name = removeVectorTile)]
     pub fn remove_vector_tile(&mut self, id: u32, key: u32) {

@@ -3,9 +3,8 @@
  * camera of the engine in use at that frame (it may be replaced during a flight).
  */
 
-import type { Engine } from '../engine-type.ts';
 import type { AnimationOptions, FlyToOptions } from '../types.ts';
-import type { Camera } from '../wasm/isard.js';
+import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import { fromMercator, toMercator } from './geo.ts';
 import { clamp } from './math.ts';
 

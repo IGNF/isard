@@ -12,8 +12,8 @@ crates/geo/        camera and projections, geodesy (WGS 84, Moon, Mars), RAF20 g
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
-crates/engine/     the WebAssembly core: the engine, the ground, the layers (render/), picking; built twice, with and
-                   without the 3D Tiles (its `tiles3d` feature)
+crates/engine-wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
+                   through WebGPU and through wgpu's WebGL2 fallback (its `webgl` feature)
 crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
 crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
 packages/isard/    the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
@@ -64,8 +64,8 @@ packages/isard/test/   the same folders, mostly a test per module (fakes.ts: the
 packages/isard/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/geo`, `crates/tiles3d` and `crates/pointcloud` have no WebGL and no I/O; `crates/engine` keeps its WebGL and
-browser calls apart from its logic (raster cache, 3D Tiles state, styles, placement): all four are tested natively. The package's pure
+`crates/geo`, `crates/tiles3d` and `crates/pointcloud` have no GPU and no I/O: tested natively (the raster cache,
+the 3D Tiles state, the styles, the labels' placement are there); `crates/engine-wgpu` is built for WebAssembly only. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
 ## Commands
@@ -98,8 +98,8 @@ Native for Web) are drawn too and compared with the TypeScript version's picture
 version only fails, naming the version that drifted (`<slug>.python`, `<slug>.react-native`). The animated ones (the
 wind's, drawn at a fixed time in TypeScript only) are left out of that comparison.
 
-`bun run build` ends with the sizes of what the package ships, gzipped: the two engines (`isard_core_bg.wasm`
-without 3D Tiles, `isard_bg.wasm` with them), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
+`bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`, and
+`isard_webgl2_bg.wasm` its WebGL2 fallback), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
 budget about 5 % above its size when it was set, in `scripts/size.ts`: over one, the build fails, and so do the
 checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/size.ts`
 checks the last build again).

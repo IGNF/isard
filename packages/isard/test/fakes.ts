@@ -4,7 +4,7 @@
  * loads the engine (`../src/wasm/isard_webgpu.js`, `../src/wasm/isard_webgl2.js`).
  */
 import { mock } from 'bun:test';
-import type { Camera, PickResult } from '../src/wasm/isard.js';
+import type { Camera, PickResult } from '../src/wasm/isard_webgpu.js';
 
 type Call = [name: string, args: unknown[]];
 
@@ -28,14 +28,13 @@ export class FakeEngine {
   polls: (PickResult | undefined)[] = [];
   boundsValue = Float64Array.of(1, 2, 3, 4);
   freed = false;
-  /** Methods this build does not have (the engine without 3D Tiles) */
-  hidden = new Set<string>();
   /** Methods that throw, to test failures */
   failing = new Set<string>();
   /** Runs while a frame is drawn (the custom layers' callbacks) */
   onRender: (() => void) | undefined;
-  /** Its `GPUDevice` (`gpuDevice`): one per engine, never lost */
+  /** Its `GPUDevice` (`gpuDevice`): one per engine, never lost; none on the WebGL2 fallback (`webgl2`) */
   readonly device = { lost: new Promise<never>(() => undefined) };
+  webgl2 = false;
   private nextId = 1;
   private nextPick = 0;
 
@@ -52,7 +51,7 @@ export class FakeEngine {
     FakeEngine.failNext.clear();
 
     const own: Record<string, (...args: never[]) => unknown> = {
-      gpuDevice: () => this.device,
+      gpuDevice: () => (this.webgl2 ? undefined : this.device),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
       setCamera: (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
         // As the engine's camera clamp: longitude and bearing wrapped to [-180, 180)
@@ -85,7 +84,6 @@ export class FakeEngine {
       get: (target, name, receiver) => {
         // Not a promise: an engine made asynchronously is awaited
         if (typeof name === 'symbol' || name === 'then' || name in target) return Reflect.get(target, name, receiver);
-        if (target.hidden.has(name)) return undefined;
 
         return (...args: unknown[]) => {
           target.calls.push([name, args]);

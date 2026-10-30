@@ -4,10 +4,10 @@
  * currents. The engine moves them (`stepFlow`), one step per animation frame while the layer plays.
  */
 
-import type { Engine } from '../engine-type.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 /**
