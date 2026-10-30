@@ -58,12 +58,13 @@ impl ViewBinding {
     }
 }
 
-/// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame), `sun`: the sun's (its depth map)
+/// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame), `off_camera`: another view than
+/// the camera's sharing its local frame (the sun's, a probe's, a viewshed's face: `off_camera()` in WGSL)
 pub fn write_as(
     queue: &wgpu::Queue,
     buffer: &wgpu::Buffer,
     view: &geo::view::camera::View,
-    (ordinal, sun): (u8, bool),
+    (ordinal, off_camera): (u8, bool),
 ) {
     let g = &view.globe;
     let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
@@ -81,7 +82,7 @@ pub fn write_as(
                 view.body.circumference() as f32,
                 view.body.radius as f32,
                 f32::from(ordinal),
-                if sun { 1.0 } else { 0.0 },
+                if off_camera { 1.0 } else { 0.0 },
             ],
         }),
     );

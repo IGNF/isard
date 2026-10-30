@@ -74,8 +74,6 @@ pub struct Frame<'a> {
     pub loading: Loading,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
     pub drape: Option<&'a RasterSource>,
-    /// The sun's view, with a sun or a night (`setSun`): what its depth map is drawn with
-    pub sun: Option<&'a View>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
     pub night: f32,
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
@@ -117,7 +115,8 @@ pub trait Layer: Any {
     fn forget(&mut self, _id: u32) {}
 
     /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
-    /// the camera's): the view's group of `encode` is the sun's or the camera's (`from_sun()` in WGSL), what is drawn is
+    /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
+    /// local frame (`off_camera()` in WGSL), what is drawn is
     /// what the frame selected. The pass has no color, its depth the frame's format, single sampled
     /// (`render::depth_pipeline`)
     fn encode_depth(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
@@ -139,10 +138,6 @@ pub trait Layer: Any {
     fn carries_ground(&self) -> bool {
         false
     }
-
-    /// Writes what its depth needs to be drawn from `view` instead of the sun (`from_sun()`, a probe of the scene: the
-    /// 3D Tiles' matrices, computed on the CPU per tile); the next frame writes the sun's again
-    fn aim_depth(&self, _queue: &wgpu::Queue, _view: &View) {}
 
     /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
     /// behind the buildings

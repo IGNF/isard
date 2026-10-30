@@ -593,7 +593,6 @@ impl Engine {
                 if let LayerSlot::Layer(layer) = slot
                     && (!floor || layer.carries_ground())
                 {
-                    layer.aim_depth(queue, &down);
                     layer.encode_depth(&mut pass, &encode);
                 }
             }

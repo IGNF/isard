@@ -12,14 +12,15 @@ struct View {
   north: vec4<f32>,
   up: vec4<f32>,
   // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame); 1
-  // in the sun's depth map
+  // for a view other than the camera's (the sun's depth map, a probe's, a viewshed's cube)
   body: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
 
-// Drawn into the sun's depth map (`engine::scene`)
-fn from_sun() -> bool {
+// Drawn from a view other than the camera's (`engine::scene`'s sun, `engine::surface`'s probe, a viewshed's cube):
+// what works out its matrix in f64 for the camera (3D Tiles) multiplies its own by the view's
+fn off_camera() -> bool {
   return view.body.w > 0.5;
 }
 

@@ -24,7 +24,7 @@ const BACKFILL_MAX: u32 = 254;
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct TileUniforms {
     matrix: [f32; 16],
-    sun: [f32; 16],
+    local: [f32; 16],
     frame: [[f32; 4]; 4],
     own: [f32; 4],
 }
@@ -442,9 +442,7 @@ impl Tiles3dLayer {
             let by_feature = self.feature_colors.is_some() && mesh.colors.is_some() && mesh.colors_version > 0;
             let uniforms = TileUniforms {
                 matrix: crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
-                sun: frame.sun.map_or([0.0; 16], |sun| {
-                    crate::render::clip_matrix(&(sun.view_proj * sun.ecef_matrix(mesh.anchor)))
-                }),
+                local: crate::render::matrix(&view.ecef_matrix(mesh.anchor)),
                 frame: tile_frame(mesh.anchor, tile, table),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
@@ -676,25 +674,6 @@ impl Tiles3dLayer {
         }
         pass.set_bind_group(0, encode.view_group, &[]);
         self.record_meshes(pass, |features, _| Some(&self.pipelines.pick[usize::from(features)]));
-    }
-
-    /// Writes the sun's matrices of the frame's tiles for `view` instead (a probe of the scene drawn from it,
-    /// `from_sun()`); the next frame's `prepare_draws` writes the sun's again
-    pub(super) fn aim_draws(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
-        let Some(buffer) = &self.draws.buffer else {
-            return;
-        };
-        let mut bytes = self.draws.bytes.clone();
-        let at = std::mem::offset_of!(TileUniforms, sun);
-
-        for (k, d) in self.draws.tiles.iter().enumerate() {
-            if let Some(State::Ready(mesh)) = self.states.get(d.tile) {
-                let matrix = crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor)));
-
-                bytes[k * SLOT + at..k * SLOT + at + 64].copy_from_slice(bytemuck::cast_slice(&matrix));
-            }
-        }
-        queue.write_buffer(buffer, 0, &bytes);
     }
 
     /// Records the frame's meshes' depth into a scene's depth (the sun's map, the camera's: their stand-ins sorted by

@@ -225,7 +225,6 @@ impl Engine {
             number: self.frame,
             loading: self.loading,
             drape: None,
-            sun: self.sun_view.as_ref(),
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
         }

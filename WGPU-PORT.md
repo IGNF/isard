@@ -102,7 +102,8 @@ solid scene, drawn whenever a layer stands on the ground (`Layer::solid`), copie
 pixels and read back a frame or two later (`engine::surface`): the last copy answers at once (decided: no Promise). What
 stands at a position (`surfaceAt`) and the floor a camera without relief settles on (the meshes' streets under the
 center): a probe looking down drawn after the frame, one at a time, read back a frame or two later, its answer kept
-and measured again every 250 ms at most (the 3D Tiles' matrices for it written in their sun's slot, `Layer::aim_depth`);
+and measured again every 250 ms at most (the 3D Tiles keep their anchor's frame in the local frame, which a view other
+than the camera's multiplies by its own: `off_camera()`);
 `swipe-mesh` checked on WebGPU.
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
