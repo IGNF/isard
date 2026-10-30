@@ -40,10 +40,8 @@ pub(super) struct Tile {
     pub(super) line_ranges: Vec<(u32, u32)>,
     pub(super) blocks: wgpu::Buffer,
     pub(super) block_indices: wgpu::Buffer,
-    /// Per sublayer: its blocks' triangles (none while its blocks are still uploading: `pending`)
+    /// Per sublayer: its blocks' triangles
     pub(super) block_ranges: Vec<(u32, u32)>,
-    /// The blocks of a large tile still to upload, over several frames (`VectorLayer::upload`)
-    pub(super) pending: Option<PendingBlocks>,
     /// Its points (`geo::mesh::points::Point`), drawn as the circle sublayers' circles; per sublayer, its points
     pub(super) points: wgpu::Buffer,
     pub(super) circle_ranges: Vec<(u32, u32)>,
@@ -57,13 +55,6 @@ pub(super) struct Tile {
     pub(super) shown: (bool, bool, bool),
     /// Its group (2), and the generation of the layer's uniforms it binds
     pub(super) group: Option<(u64, wgpu::BindGroup)>,
-}
-
-/// A tile's blocks partly uploaded: their bytes, how many are uploaded, and the ranges drawn once they all are
-pub(super) struct PendingBlocks {
-    pub(super) bytes: Vec<u8>,
-    pub(super) done: usize,
-    pub(super) ranges: Vec<(u32, u32)>,
 }
 
 impl Tile {

@@ -1,7 +1,7 @@
 //! The JavaScript API of the vector layers, and the tiles installed: as the page cuts them (made ready for the GPU
 //! here) or as the tessellation module made them ready
 
-use super::tile::{PendingBlocks, Tile};
+use super::tile::Tile;
 use super::{VectorLayer, tile_grid};
 use crate::engine::Engine;
 use crate::gpu::js;
@@ -16,9 +16,6 @@ use geo::mesh::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ran
 use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
 use glam::DVec2;
 use wasm_bindgen::prelude::*;
-
-/// The bytes of a large tile's blocks uploaded at a time, a part at install then one more each `uploadVectorTile`
-const BLOCK_PART: usize = 1 << 21;
 
 /// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
 /// the basemap workers (the tessellation module), its vertices and pieces as the bytes the buffers take
@@ -80,29 +77,10 @@ impl VectorLayer {
             .iter()
             .map(|&r| clamp_range(r, block_count))
             .collect();
-        // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) a part at a time: at once, they
-        // held the page for tens of milliseconds and the GPU after. None drawn until all are there
-        let first = ready.blocks.len().min(BLOCK_PART);
-        let blocks = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("vector blocks"),
-            size: ready.blocks.len().max(4) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        queue.write_buffer(&blocks, 0, &ready.blocks[..first]);
-
-        let (block_ranges, pending) = if first == ready.blocks.len() {
-            (block_ranges, None)
-        } else {
-            let pending = PendingBlocks {
-                bytes: ready.blocks.to_vec(),
-                done: first,
-                ranges: block_ranges,
-            };
-
-            (Vec::new(), Some(pending))
-        };
+        // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at creation: a
+        // copy into memory of their own. Written into the queue (`write_buffer`), even a part a frame, they filled the
+        // page's transfer buffer and held it until the GPU process caught up
+        let blocks = buffer(device, wgpu::BufferUsages::VERTEX, ready.blocks);
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
         let (min, max) = (ready.min, ready.max);
         let mut tile = Tile {
@@ -133,7 +111,6 @@ impl VectorLayer {
                 bytemuck::cast_slice(ready.block_indices),
             ),
             block_ranges,
-            pending,
             points: buffer(device, wgpu::BufferUsages::VERTEX, &[]),
             circle_ranges: Vec::new(),
             raised: self.raised(),
@@ -147,29 +124,6 @@ impl VectorLayer {
         self.tiles.insert(key, tile);
 
         Ok(())
-    }
-
-    /// Uploads `BLOCK_PART` more bytes of tile `key`'s blocks; its blocks drawn once they are all there. Whether some
-    /// are left
-    fn upload(&mut self, queue: &wgpu::Queue, key: u32) -> bool {
-        let Some(tile) = self.tiles.get_mut(&key) else {
-            return false;
-        };
-        let Some(pending) = tile.pending.as_mut() else {
-            return false;
-        };
-        let end = (pending.done + BLOCK_PART).min(pending.bytes.len());
-
-        queue.write_buffer(&tile.blocks, pending.done as u64, &pending.bytes[pending.done..end]);
-        pending.done = end;
-        if end < pending.bytes.len() {
-            return true;
-        }
-        if let Some(done) = tile.pending.take() {
-            tile.block_ranges = done.ranges;
-        }
-
-        false
     }
 
     /// The points of tile `key` (Mercator, interleaved), each with its feature, `start` the first of each sublayer
@@ -458,14 +412,12 @@ impl Engine {
         Ok(())
     }
 
-    /// Uploads a part more of the blocks of tile `key` of a vector tile layer (a large tile's, a part at a time over
-    /// several frames); whether some are left. Its blocks are drawn once they are all there
+    /// Nothing left of a tile's blocks to upload: they are all at `setVectorTileMesh` (the WebGL2 engine uploads a
+    /// large tile's a part at a time, which its layers' uploads go through until the switch)
     #[wasm_bindgen(js_name = uploadVectorTile)]
-    pub fn upload_vector_tile(&mut self, id: u32, key: u32) -> bool {
-        let queue = self.gpu.queue.clone();
-
-        self.layer_mut::<VectorLayer>(id)
-            .is_some_and(|layer| layer.upload(&queue, key))
+    #[must_use]
+    pub fn upload_vector_tile(&self, _id: u32, _key: u32) -> bool {
+        false
     }
 
     /// Removes tile `key` of a vector tile layer (nothing if there is none)

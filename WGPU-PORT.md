@@ -95,6 +95,15 @@ points as quads, Eye-Dome Lighting (the depth packed in a color target: the fall
 Marne" that `main` draws too); `vector-3d`, `smithsonian`, `vector-night` by the sun's shadows and the night, not
 ported yet.
 
+GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
+the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
+move to another, not to the frame. `--before='…'` runs code on the page's map first (a layer removed, the sun off).
+`vector-3d`'s zoom out at 70 fps on the native screen is no regression: `main`'s engine measures 69–74 there too
+(62–82 zooming in, 89–99 here). It is bound by the pixels (115 fps at 640×400), and by the outlines of the style's
+`building` fill (zooms 13–14) above all: 116 fps without them. The large tiles' blocks a part a frame through
+`write_buffer` filled the page's transfer buffer (`WaitForToken`, 0.35–0.47 s of the 2 s zoom out, 18–26 long tasks);
+whole at creation (mapped), none and 2–3.
+
 ## Next
 
 1. The engine's passes: the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor, the
@@ -108,13 +117,14 @@ ported yet.
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
 3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
-4. The GPU's time (`gpuTimings` through timestamp queries), then the network's culling on the GPU
+4. The network's culling on the GPU
    (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
    the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
    faster there than drawn directly (the prototype's gain was on an Intel UHD).
 5. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
    profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
-   `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; size budgets for the new
+   `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; `uploadVectorTile` and the
+   vector layer's uploads a part at a time (`VectorLayer.flush`: the engine on wgpu uploads a tile's blocks whole); size budgets for the new
    modules in `scripts/size.ts`; the new modules (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`,
    `isard_tiles3d_bg.wasm`) in `vite.js`, the package's exports and the guides; `cargo clippy -p isard-tiles3d
    --target wasm32-unknown-unknown --features module` in the root `package.json`'s `lint` (the user's file).
@@ -156,5 +166,8 @@ ported yet.
   derivatives may follow it.
 - WebGPU has no `generateMipmap` (`render::mips`); a compressed texture's first level must be a whole number of
   blocks, its copies of whole blocks (`physical_size`).
+- `queue.write_buffer` goes through the page's transfer buffer to the GPU process: megabytes of it hold the main
+  thread (`CommandBufferProxyImpl::WaitForToken` in a trace). A buffer's first content goes in at its creation
+  (`create_buffer_init`, mapped: memory of its own).
 - One WGSL file for two pipeline layouts (`extrusions.wgsl`: the extrusion layer's, the vector tiles' blocks): what
   only one binds comes in a function each layer prepends (`block_value`).
