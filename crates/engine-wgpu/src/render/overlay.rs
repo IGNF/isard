@@ -201,6 +201,8 @@ pub struct Overlay {
     bound: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
     /// The bottom and top of a vector tile's prisms (metres), written with the anchor
     pub heights: (f64, f64),
+    /// The first handle of its features in the picking pass (the features of a layer's batches or tiles before)
+    pub pick_base: u32,
 }
 
 impl Overlay {
@@ -219,6 +221,7 @@ impl Overlay {
             group,
             bound: (None, None),
             heights: (0.0, 0.0),
+            pick_base: 0,
         }
     }
 
@@ -279,7 +282,12 @@ impl Overlay {
                     n as f32,
                     relief.map_or(0.0, |(_, e)| e),
                 ],
-                bias: [bias as f32, 0.0, self.heights.0 as f32, self.heights.1 as f32],
+                bias: [
+                    bias as f32,
+                    self.pick_base as f32,
+                    self.heights.0 as f32,
+                    self.heights.1 as f32,
+                ],
             }),
         );
     }

@@ -22,7 +22,7 @@ export class FakeEngine {
   cam: Camera = { center: [0, 0], zoom: 0, pitch: 0, bearing: 0 };
   /** What `render` returns: true while tiles load */
   loading = false;
-  /** What `requestPick` returns */
+  /** Whether `requestPick` takes a request (its number), else 0 */
   canPick = true;
   /** Answers of `pollPick`, one per call (undefined: not ready yet) */
   polls: (PickResult | undefined)[] = [];
@@ -35,6 +35,7 @@ export class FakeEngine {
   /** Runs while a frame is drawn (the custom layers' callbacks) */
   onRender: (() => void) | undefined;
   private nextId = 1;
+  private nextPick = 0;
 
   constructor(
     readonly canvas: unknown,
@@ -63,7 +64,11 @@ export class FakeEngine {
 
         return this.loading;
       },
-      requestPick: () => this.canPick,
+      requestPick: () => {
+        this.nextPick += 1;
+
+        return this.canPick ? this.nextPick : 0;
+      },
       pollPick: () => this.polls.shift(),
       ground: (x: number, y: number) => [x / 10, y / 10],
       textureFormats: () => ({ astc: false, bptc: false, etc: false, s3tc: false }),

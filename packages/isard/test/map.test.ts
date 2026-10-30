@@ -914,6 +914,35 @@ describe('hover', () => {
     expect(hover).toHaveBeenCalledTimes(1);
   });
 
+  test('pickFeature: the pass asked at once, its answer polled frame after frame, the feature resolved', async () => {
+    const { map, engine } = await create();
+    const line = map.addLines({
+      data: {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+        properties: { n: 1 },
+      },
+    });
+
+    engine.polls = [undefined, { ...hit, hit: { layer: line.id, index: 0 } }];
+
+    const picked = map.pickFeature([10, 20], { radius: 3, layers: [line] });
+
+    expect(engine.last('requestPick')).toEqual([10, 20, 3, Uint32Array.of(line.id)]);
+    frames.run();
+    frames.run();
+    expect((await picked)?.feature?.properties).toEqual({ n: 1 });
+    // The engine refusing: undefined at once
+    engine.canPick = false;
+    expect(await map.pick([1, 1])).toBeUndefined();
+  });
+
   test('no picking while nobody listens to hoverfeature', async () => {
     const { map, engine } = await create();
 

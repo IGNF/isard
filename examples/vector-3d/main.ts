@@ -40,8 +40,8 @@ tiles.labels();
 // What is under a click: the feature's style layer and its name or height
 const popup = new Popup();
 
-map.on('click', ({ point, lonLat }) => {
-  const feature = map.pickFeature(point, { layers: [city] })?.feature;
+map.on('click', async ({ point, lonLat }) => {
+  const feature = (await map.pickFeature(point, { layers: [city] }))?.feature;
 
   if (!lonLat || !feature || !('layer' in feature)) {
     popup.remove();

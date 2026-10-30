@@ -109,6 +109,21 @@ pub trait Layer: Any {
     /// The layer `id` was removed: what it held of it let go (a link to it)
     fn forget(&mut self, _id: u32) {}
 
+    /// Whether it draws into the picking pass (`encode_pick`)
+    fn pickable(&self) -> bool {
+        false
+    }
+
+    /// Records its draws into a picking pass: each feature in `pick_color` of its number (`view.wgsl`; the view's
+    /// group of `encode` carries the layer's ordinal). The pass's target is `render::PICK_FORMAT`, single sampled, its
+    /// depth the frame's format
+    fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
+
+    /// Its feature at a Mercator position on the ground, for those picked on the CPU (fills), at `zoom`
+    fn pick_ground(&self, _m: glam::DVec2, _zoom: f64) -> Option<u32> {
+        None
+    }
+
     /// The raster layer draped on its faces (its id), given to its `prepare` as `Frame::drape`
     fn drape(&self) -> Option<u32> {
         None

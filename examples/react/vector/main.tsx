@@ -84,8 +84,9 @@ const Water = ({ shown }: { shown: boolean }) => {
     },
     [popup],
   );
-  useMapEvent('click', ({ point, lonLat }) => {
-    const name = water.current && map?.pickFeature(point, { layers: [water.current] })?.feature?.properties?.name;
+  useMapEvent('click', async ({ point, lonLat }) => {
+    const name =
+      water.current && (await map?.pickFeature(point, { layers: [water.current] }))?.feature?.properties?.name;
 
     if (!map || !lonLat || typeof name !== 'string') {
       popup.remove();

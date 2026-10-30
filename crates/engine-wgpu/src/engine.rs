@@ -4,6 +4,7 @@
 
 mod camera;
 mod frame;
+mod pick;
 mod settings;
 
 pub use frame::FramePass;
@@ -86,6 +87,8 @@ pub struct Engine {
     pub(crate) redraw: Rc<dyn Fn()>,
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     pub(crate) loader: Option<JsValue>,
+    /// The picking pass's target, its requests (`pick`)
+    picking: pick::Picking,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -181,6 +184,7 @@ impl Engine {
             pixel_ratio: 1.0,
             redraw,
             loader: None,
+            picking: pick::Picking::default(),
             frame: 0,
             background: [0.95, 0.95, 0.94],
             preload: None,

@@ -130,6 +130,8 @@ pub struct Pipelines {
     line: [wgpu::RenderPipeline; 2],
     circle: wgpu::RenderPipeline,
     block: [wgpu::RenderPipeline; 3],
+    /// The picking pass's lines, circles and blocks
+    pick: [wgpu::RenderPipeline; 3],
 }
 
 impl Pipelines {
@@ -184,6 +186,7 @@ impl Pipelines {
                 attributes,
             })]
         };
+        // `picking`: into the picking pass, else the frame
         let make = |module: &wgpu::ShaderModule, parts| {
             crate::render::pipeline(device, &pipeline_layout, module, shared.target(), parts)
         };
@@ -199,34 +202,36 @@ impl Pipelines {
                     topology: wgpu::PrimitiveTopology::TriangleList,
                     depth_stencil,
                     write_mask,
+                    pick: false,
                 },
             )
         };
         let (count, color) = fills::volume();
         let line_buffers = instances(size_of::<TilePiece>(), &PIECE_ATTRIBUTES);
-        let line = |stencil| {
+        let line = |stencil, picking: bool| {
             make(
                 &line_module,
                 PipelineParts {
                     label: "vector lines",
                     vertex: "vertex_bent",
                     buffers: &line_buffers,
-                    fragment: "fragment_bent",
+                    fragment: if picking { "fragment_pick_bent" } else { "fragment_bent" },
                     topology: wgpu::PrimitiveTopology::TriangleStrip,
                     depth_stencil: crate::render::occluded(stencil),
                     write_mask: wgpu::ColorWrites::ALL,
+                    pick: picking,
                 },
             )
         };
         let block_buffers = vertices(size_of::<Block>(), &BLOCK_ATTRIBUTES);
-        let block = |write: bool, compare, write_mask| {
+        let block = |write: bool, compare, write_mask, picking: bool| {
             make(
                 &block_module,
                 PipelineParts {
                     label: "vector blocks",
                     vertex: "vertex",
                     buffers: &block_buffers,
-                    fragment: "fragment",
+                    fragment: if picking { "fragment_pick" } else { "fragment" },
                     topology: wgpu::PrimitiveTopology::TriangleList,
                     depth_stencil: wgpu::DepthStencilState {
                         format: crate::gpu::DEPTH,
@@ -236,10 +241,27 @@ impl Pipelines {
                         bias: wgpu::DepthBiasState::default(),
                     },
                     write_mask,
+                    pick: picking,
                 },
             )
         };
         let less_equal = wgpu::CompareFunction::LessEqual;
+        let circle_buffers = instances(size_of::<Point>(), &POINT_ATTRIBUTES);
+        let circle = |picking: bool| {
+            make(
+                &circle_module,
+                PipelineParts {
+                    label: "vector circles",
+                    vertex: "vertex",
+                    buffers: &circle_buffers,
+                    fragment: if picking { "fragment_pick" } else { "fragment" },
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    depth_stencil: crate::render::occluded(wgpu::StencilState::default()),
+                    write_mask: wgpu::ColorWrites::ALL,
+                    pick: picking,
+                },
+            )
+        };
 
         Self {
             fill: [
@@ -247,23 +269,17 @@ impl Pipelines {
                 fill(count, wgpu::ColorWrites::empty()),
                 fill(color, wgpu::ColorWrites::ALL),
             ],
-            line: [line(wgpu::StencilState::default()), line(lines::once())],
-            circle: make(
-                &circle_module,
-                PipelineParts {
-                    label: "vector circles",
-                    vertex: "vertex",
-                    buffers: &instances(size_of::<Point>(), &POINT_ATTRIBUTES),
-                    fragment: "fragment",
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    depth_stencil: crate::render::occluded(wgpu::StencilState::default()),
-                    write_mask: wgpu::ColorWrites::ALL,
-                },
-            ),
+            line: [line(wgpu::StencilState::default(), false), line(lines::once(), false)],
+            circle: circle(false),
             block: [
-                block(true, less_equal, wgpu::ColorWrites::ALL),
-                block(true, less_equal, wgpu::ColorWrites::empty()),
-                block(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL),
+                block(true, less_equal, wgpu::ColorWrites::ALL, false),
+                block(true, less_equal, wgpu::ColorWrites::empty(), false),
+                block(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
+            ],
+            pick: [
+                line(wgpu::StencilState::default(), true),
+                circle(true),
+                block(true, less_equal, wgpu::ColorWrites::ALL, true),
             ],
             layout,
         }
@@ -296,6 +312,8 @@ pub struct VectorLayer {
     group: Option<(Option<wgpu::TextureView>, wgpu::BindGroup)>,
     /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
     draw: bool,
+    /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations on the screen
+    bearing: f64,
     relief: bool,
     shows: Vec<(bool, bool)>,
 }
@@ -336,6 +354,7 @@ impl VectorLayer {
             generation: 1,
             group: None,
             draw: false,
+            bearing: 0.0,
             relief: false,
             shows: Vec::new(),
         }
@@ -478,7 +497,12 @@ impl VectorLayer {
             heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
         );
 
+        // The picking pass numbers the layer's features in turn, tile after tile (in view or not)
+        let mut base = 0u32;
+
         for tile in self.tiles.values_mut() {
+            tile.overlay.pick_base = base;
+            base = base.wrapping_add(tile.features.count as u32);
             if volume && !tile.prism {
                 tile.build_prisms(frame.device);
             }
@@ -601,11 +625,18 @@ impl VectorLayer {
         let translucent = self.shows.get(s).is_some_and(|&(_, t)| t);
         let reference = if translucent { frame.stencil_reference() } else { 0 };
         let pass = frame.render();
-        let parts = if self.relief { RELIEF_SEGMENTS } else { 1 };
-        let stride = size_of::<TilePiece>() as u64;
 
         pass.set_pipeline(&self.pipelines.line[usize::from(translucent)]);
         pass.set_stencil_reference(reference);
+        self.record_lines(pass, (s, outline), view);
+    }
+
+    /// Records the lines of sublayer `s` (`outline`: a fill sublayer's outlines), the pipeline set
+    fn record_lines(&self, pass: &mut wgpu::RenderPass<'_>, (s, outline): (usize, bool), view: &wgpu::BindGroup) {
+        let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
+        let parts = if self.relief { RELIEF_SEGMENTS } else { 1 };
+        let stride = size_of::<TilePiece>() as u64;
+
         self.each_tile(
             pass,
             (s, outline, view),
@@ -628,9 +659,16 @@ impl VectorLayer {
         }
 
         let pass = frame.render();
-        let stride = size_of::<Point>() as u64;
 
         pass.set_pipeline(&self.pipelines.circle);
+        self.record_circles(pass, s, view);
+    }
+
+    /// Records the circles of sublayer `s`, the pipeline set
+    fn record_circles(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
+        let stride = size_of::<Point>() as u64;
+
         self.each_tile(
             pass,
             (s, false, view),
@@ -655,23 +693,33 @@ impl VectorLayer {
 
         let translucent = self.shows.get(s).is_some_and(|&(_, t)| t);
         let pass = frame.render();
-        let wants = |tile: &Tile| range(tile).is_some();
-        let draw = |pass: &mut wgpu::RenderPass<'_>, tile: &Tile| {
-            if let Some((first, end)) = range(tile) {
-                pass.set_vertex_buffer(0, tile.blocks.slice(..));
-                pass.set_index_buffer(tile.block_indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(first..end, 0, 0..1);
-            }
-        };
 
         if translucent {
             pass.set_pipeline(&self.pipelines.block[1]);
-            self.each_tile(pass, (s, false, view), wants, draw);
+            self.record_blocks(pass, s, view);
             pass.set_pipeline(&self.pipelines.block[2]);
         } else {
             pass.set_pipeline(&self.pipelines.block[0]);
         }
-        self.each_tile(pass, (s, false, view), wants, draw);
+        self.record_blocks(pass, s, view);
+    }
+
+    /// Records the blocks of a raised sublayer `s`, the pipeline set
+    fn record_blocks(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, view: &wgpu::BindGroup) {
+        let range = |t: &Tile| t.block_ranges.get(s).copied().filter(|r| t.shown.2 && r.1 > r.0);
+
+        self.each_tile(
+            pass,
+            (s, false, view),
+            |tile| range(tile).is_some(),
+            |pass, tile| {
+                if let Some((first, end)) = range(tile) {
+                    pass.set_vertex_buffer(0, tile.blocks.slice(..));
+                    pass.set_index_buffer(tile.block_indices.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(first..end, 0, 0..1);
+                }
+            },
+        );
     }
 }
 
@@ -684,6 +732,7 @@ impl Layer for VectorLayer {
             return false;
         }
         self.relief = frame.relief.is_some();
+        self.bearing = frame.camera.bearing;
         self.reserve(frame.device);
         self.bind(frame);
         self.prepare_tiles(frame);
@@ -727,6 +776,70 @@ impl Layer for VectorLayer {
                 Kind::Circle => self.encode_circles(frame, s, view),
             }
         }
+    }
+
+    fn pickable(&self) -> bool {
+        self.draw
+    }
+
+    /// Its lines (a fill sublayer's outlines), circles and blocks; its fills are picked on the CPU (`pick_ground`)
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        let view = encode.view_group;
+
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Fill | Kind::Line => {
+                    pass.set_pipeline(&self.pipelines.pick[0]);
+                    self.record_lines(pass, (s, sublayer.kind == Kind::Fill), view);
+                }
+                Kind::Circle => {
+                    pass.set_pipeline(&self.pipelines.pick[1]);
+                    self.record_circles(pass, s, view);
+                }
+                Kind::Extrusion => {
+                    pass.set_pipeline(&self.pipelines.pick[2]);
+                    self.record_blocks(pass, s, view);
+                }
+            }
+        }
+    }
+
+    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
+        // The highest sublayer first, the last polygon drawn in it on top
+        for (s, sublayer) in self.sublayers.iter().enumerate().rev() {
+            if sublayer.kind != Kind::Fill || !sublayer.style.shows(zoom) {
+                continue;
+            }
+
+            let at = sublayer.untranslated(m, zoom, self.bearing);
+            let mut first = 0u32;
+
+            for tile in self.tiles.values() {
+                let base = first;
+
+                first = first.wrapping_add(tile.features.count as u32);
+
+                let Some(part) = tile.fill_parts.get(s) else {
+                    continue;
+                };
+                let polygons = tile.polygons.as_polygons();
+                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
+
+                if let Some(p) = hit
+                    && (p.feature as usize) < tile.features.count
+                {
+                    return Some(base.wrapping_add(p.feature));
+                }
+            }
+        }
+
+        None
     }
 }
 

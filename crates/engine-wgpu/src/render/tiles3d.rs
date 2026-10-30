@@ -157,7 +157,7 @@ pub struct Tiles3dLayer {
     loader: Option<JsValue>,
     pipelines: Rc<Pipelines>,
     /// The frame's draws, their uniforms and groups
-    draws: Draws,
+    pub(crate) draws: Draws,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
     /// A raster layer draped on its meshes (`setTiles3dDrape`)
@@ -469,6 +469,14 @@ impl Layer for Tiles3dLayer {
 
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        !self.draws.picked.is_empty()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.encode_pick_draws(pass, encode);
     }
 }
 

@@ -11,7 +11,8 @@ struct Tile {
   // hash), its drape's table (its level + 1, 0 without; its first cell); the drape's rows: the anchor's cells in the
   // table (w) and their change by metre along the ECEF axes (xyz), x then y
   frame: array<vec4<f32>, 4>,
-  // 1 when it reads its features' colors
+  // 1 when it reads its features' colors; its first handle in the picking pass (the features of the tiles before), its
+  // features (at least 1)
   own: vec4<f32>,
 }
 
@@ -243,4 +244,11 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
     discard;
   }
   return vec4<f32>(in.color, layer.style.x);
+}
+
+// The picking pass: each feature of a tile its handle, the tile's first one plus the feature (24 bits in all)
+@fragment
+fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {
+  let feature = u32(clamp(floor(in.feature + 0.5), 0.0, max(tile.own.z - 1.0, 0.0)));
+  return pick_color(u32(tile.own.y) + feature);
 }

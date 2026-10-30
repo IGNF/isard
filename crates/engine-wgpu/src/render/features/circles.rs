@@ -42,6 +42,8 @@ pub struct Pipelines {
     /// Group 3: the layer's uniforms
     layout: wgpu::BindGroupLayout,
     render: wgpu::RenderPipeline,
+    /// The picking pass's
+    pick: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -65,41 +67,44 @@ impl Pipelines {
             "circles",
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
-        let render = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("circles"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: STRIDE,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &ATTRIBUTES,
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: shared.format,
-                    blend: Some(crate::render::BLEND),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            // Hidden by the hills, in relief
-            depth_stencil: Some(crate::render::occluded(wgpu::StencilState::default())),
-            multisample: crate::render::multisample(shared.samples),
-            multiview_mask: None,
-            cache: None,
-        });
+        // `pick`: into the picking pass, else the frame
+        let pipeline = |pick: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("circles"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vertex"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: STRIDE,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &ATTRIBUTES,
+                    })],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(shared.color_target(pick))],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                // Hidden by the hills, in relief
+                depth_stencil: Some(crate::render::occluded(wgpu::StencilState::default())),
+                multisample: shared.multisample(pick),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
 
-        Self { layout, render }
+        Self {
+            layout,
+            render: pipeline(false),
+            pick: pipeline(true),
+        }
     }
 
     /// The pipeline of the engine's circle layers, made with the first
@@ -236,12 +241,32 @@ impl Layer for CircleLayer {
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
-        let pass = frame.render();
-
         if self.ranges.is_empty() {
             return;
         }
+
+        let pass = frame.render();
+
         pass.set_pipeline(&self.pipelines.render);
+        self.record(pass, encode);
+    }
+
+    fn pickable(&self) -> bool {
+        !self.ranges.is_empty()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.ranges.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.pipelines.pick);
+        self.record(pass, encode);
+    }
+}
+
+impl CircleLayer {
+    /// Records the draws of its points in view, the pipeline set
+    fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_bind_group(2, &self.features.group, &[]);

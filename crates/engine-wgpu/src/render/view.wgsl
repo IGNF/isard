@@ -11,11 +11,22 @@ struct View {
   east: vec4<f32>,
   north: vec4<f32>,
   up: vec4<f32>,
-  // The body's circumference and radius (metres)
+  // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame)
   body: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
+
+// Drawn in a picking pass (`engine::pick`)
+fn picking() -> bool {
+  return view.body.z > 0.0;
+}
+
+// The picking pass's color of a feature: its number + 1 (24 bits, little end in red), the layer's ordinal in alpha
+fn pick_color(feature: u32) -> vec4<f32> {
+  let n = feature + 1u;
+  return vec4<f32>(f32(n & 255u), f32((n >> 8u) & 255u), f32((n >> 16u) & 255u), view.body.z) / 255.0;
+}
 
 fn latitude(merc: vec2<f32>) -> f32 {
   return atan(sinh(3.1415927 * (1.0 - 2.0 * merc.y)));

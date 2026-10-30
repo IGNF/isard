@@ -235,8 +235,8 @@ export const start = (link: Transport = transport(), container?: HTMLElement): (
     state.layers = layers;
     state.invoker = new Invoker(map, (callback, args) => link.send({ kind: 'event', callback, args }));
     layers.set(initial);
-    map.on('click', ({ point, lonLat }) => {
-      const hit = map.pickFeature(point, { layers: layers.all });
+    map.on('click', async ({ point, lonLat }) => {
+      const hit = await map.pickFeature(point, { layers: layers.all });
       const layer = hit && layers.idOf(hit.layer);
       const click: MapClick = {
         point,

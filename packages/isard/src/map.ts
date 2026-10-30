@@ -59,7 +59,7 @@ import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import { FrameLoop } from './map/frame-loop.ts';
-import { HoverPick, type HoverPicking } from './map/hover-pick.ts';
+import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import { addSpec, type LayerSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
@@ -814,14 +814,14 @@ export class GeoMap {
   }
 
   /**
-   * The feature under a screen point (CSS pixels), undefined if none: its layer id and index. Reads one pixel of an
-   * offscreen picking pass, whatever the number of features, but waits for the GPU to finish the frame (a stall): for
-   * clicks and one-off queries. On hover, listen to 'hoverfeature' instead, which picks without waiting.
+   * The feature under a screen point (CSS pixels), undefined if none: its layer id and index. Reads the pixels around
+   * the point of an offscreen picking pass, whatever the number of features, once the GPU is done (a frame or two
+   * later: the GPU is not waited for). On hover, listen to 'hoverfeature' instead.
    */
-  pick(point: Point, { radius = 0, layers }: PickOptions = {}): PickHit | undefined {
+  async pick(point: Point, { radius = 0, layers }: PickOptions = {}): Promise<PickHit | undefined> {
     const only = layers && Uint32Array.from(layers.map((l) => l.id));
 
-    return this.engine.pick(point[0], point[1], radius, only);
+    return (await pickOnce(() => this.engine, point, radius, only))?.hit;
   }
 
   /**
@@ -829,8 +829,8 @@ export class GeoMap {
    * index there and, for line, circle and fill layers, the feature itself; undefined if none. `layers` restricts the
    * search to some layers (the others hide nothing).
    */
-  pickFeature(point: Point, options: PickOptions = {}): FeatureHit | undefined {
-    const hit = this.pick(point, options);
+  async pickFeature(point: Point, options: PickOptions = {}): Promise<FeatureHit | undefined> {
+    const hit = await this.pick(point, options);
 
     return hit && this.featureHit(hit);
   }

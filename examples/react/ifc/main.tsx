@@ -85,8 +85,8 @@ const Models = ({ placed, level, onPick }: { placed: Placed[]; level: number; on
   const layers = useRef(new Map<ModelLayer, Placed>());
   const highlighted = useRef<ModelLayer>(undefined);
 
-  useMapEvent('click', ({ point }) => {
-    const hit = map?.pickFeature(point, { layers: [...layers.current.keys()] });
+  useMapEvent('click', async ({ point }) => {
+    const hit = await map?.pickFeature(point, { layers: [...layers.current.keys()] });
     const layer = hit?.layer as ModelLayer | undefined;
     const owner = layer && layers.current.get(layer);
 

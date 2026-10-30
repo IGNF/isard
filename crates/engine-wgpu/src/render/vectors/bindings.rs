@@ -115,6 +115,7 @@ impl VectorLayer {
             fill_indices: buffer(device, wgpu::BufferUsages::INDEX, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),
+            picks: geo::mesh::shapes::picks_of(&fills.polygons, fills.feature),
             fill_parts: vector_tiles::parts(fills.start, polygon_count),
             fill_ranges: ready
                 .fill_ranges

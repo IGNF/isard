@@ -34,6 +34,11 @@ With `isard-react-native` 0.5.0 and `isard-map` 0.5.0 (Python).
   keep theirs, where two fronts meet), and is drawn at half the resolution then laid over the frame (without relief
   nor swipe; its blur hides the coarser grid): a quarter of its pixels to blend.
 
+### Changed
+
+- `map.pick` and `map.pickFeature` answer with a Promise, a frame or two later: the picking pass's pixels are read back
+  once the GPU is done (WebGPU reads nothing back at once), the main thread no longer waiting for it (#146).
+
 ## [1.15.0] - 2026-10-29
 
 With `isard-react-native` 0.4.0 and `isard-map` 0.4.0 (Python).

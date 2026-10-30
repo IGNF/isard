@@ -43,7 +43,12 @@ struct NetworkOut {
   @location(2) across: f32,
   @location(3) @interpolate(flat) half_width: f32,
   @location(4) halo_value: f32,
+  // Its edge (the picking pass)
+  @location(5) @interpolate(flat) edge: u32,
 }
+
+// Device pixels the lines are widened by in the picking pass: thin ones stay easy to hover
+const PICK_SLOP: f32 = 8.0;
 
 fn max_value() -> f32 { return network.style.x; }
 fn with_costs() -> bool { return network.style.w > 0.5; }
@@ -108,7 +113,7 @@ fn vertex(p: Piece) -> NetworkOut {
     return out;
   }
 
-  let width = network.draw.x * textureLoad(edge_scales, table_texel(p.edge), 0).r;
+  let width = network.draw.x * textureLoad(edge_scales, table_texel(p.edge), 0).r + select(0.0, PICK_SLOP, picking());
   let segments = u32(network.draw.w);
   let k = p.index >> 1u;
   let side = f32(p.index & 1u) * 2.0 - 1.0;
@@ -128,6 +133,7 @@ fn vertex(p: Piece) -> NetworkOut {
   out.across = side * half_width;
   out.half_width = half_width;
   out.halo_value = select(0.0, value_at(out.fraction, ends), halo);
+  out.edge = p.edge;
   return out;
 }
 
@@ -173,4 +179,13 @@ fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
   }
   let w = clamp((in.half_width - abs(in.across)) * HEAT_SCALE, 0.0, 1.0) * fade(v);
   return vec4<f32>(ramp_rgb(v / max_value()) * w, w);
+}
+
+// The picking pass: the edge's color over its line, widened
+@fragment
+fn fragment_pick(in: NetworkOut) -> @location(0) vec4<f32> {
+  if (abs(in.across) > in.half_width) {
+    discard;
+  }
+  return pick_color(pick_base() + in.edge);
 }

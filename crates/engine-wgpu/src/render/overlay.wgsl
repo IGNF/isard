@@ -16,8 +16,8 @@ struct Anchor {
   // The page table: its first cell (x, y), cells per world (2^level), the vertical exaggeration (0: flat)
   page: vec4<f32>,
   // The near plane's distance (clip space): a layer pulls what it draws towards the camera by `DEPTH_BIAS` (its
-  // shader's) times it, so that it wins over the ground it lies on in relief; in zw, the bottom and top of a vector
-  // tile's prisms (metres)
+  // shader's) times it, so that it wins over the ground it lies on in relief; in y, the first handle of its features
+  // in the picking pass (`pick_base`); in zw, the bottom and top of a vector tile's prisms (metres)
   bias: vec4<f32>,
 }
 
@@ -41,6 +41,11 @@ fn plane_of_parts(hi: vec2<f32>, lo: vec2<f32>) -> vec2<f32> {
 // A ground position (`project_up` at 0) past the horizon of the globe, hidden by the body
 fn behind_globe(ground: vec3<f32>) -> bool {
   return dot(ground - vec3<f32>(0.0, 0.0, -view.north.w), anchor.horizon.xyz) <= anchor.horizon.w;
+}
+
+// The first handle of the features in the picking pass: those of a layer's batches or tiles before
+fn pick_base() -> u32 {
+  return u32(anchor.bias.y);
 }
 
 // Device pixels from the center of the screen of a clip position

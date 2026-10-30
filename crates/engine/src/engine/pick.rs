@@ -11,6 +11,7 @@ use super::{Engine, Slot};
 use crate::js;
 use crate::render::gl::{self, Objects};
 use crate::render::raster::unpack_depth;
+use geo::pick::Block;
 use geo::view::camera::{self, Camera, View};
 use glam::DVec2;
 use glow::HasContext;
@@ -46,66 +47,19 @@ struct FeaturePass {
     pickable: Vec<u32>,
     /// Their indices in the engine's layers
     slots: Vec<usize>,
-    /// The cursor in device pixels (y up), the block around it (x0, y0, w, h) and the radius
-    cursor: (i32, i32),
-    block: (i32, i32, i32, i32),
-    radius: i32,
+    /// The cursor in device pixels (y up), the block around it and the radius
+    block: Block,
 }
 
 impl FeaturePass {
     fn bytes(&self) -> usize {
-        (self.block.2 * self.block.3 * 4) as usize
+        self.block.bytes()
     }
 
     /// The hit in the pixels read back: layer id and feature index
     fn hit(&self, pixels: &[u8]) -> Option<(u32, u32)> {
-        let [r, g, b, layer] = nearest(pixels, self.block, self.cursor, self.radius)?;
-        let id = u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16;
-
-        if layer == 0 || id == 0 {
-            return None;
-        }
-
-        let layer_id = self.pickable.get(usize::from(layer) - 1)?;
-
-        Some((*layer_id, id - 1))
+        self.block.hit(pixels, &self.pickable)
     }
-}
-
-/// The pixel nearest to the cursor within `radius` that holds a feature (alpha not 0); `block`: x0, y0, width,
-/// height of the pixels (RGBA rows, from the bottom)
-fn nearest(pixels: &[u8], block: (i32, i32, i32, i32), cursor: (i32, i32), radius: i32) -> Option<[u8; 4]> {
-    let (x0, y0, w, _) = block;
-    let w = i64::from(w.max(1));
-    // Squared distances in i64: a radius of 50 000 pixels squared is past i32
-    let radius = i64::from(radius);
-    let mut best: Option<(i64, [u8; 4])> = None;
-
-    for (k, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
-        let (i, j) = (k as i64 % w + i64::from(x0), k as i64 / w + i64::from(y0));
-        let d = (i - i64::from(cursor.0)).pow(2) + (j - i64::from(cursor.1)).pow(2);
-
-        if pixel[3] != 0 && d <= radius * radius && best.is_none_or(|(b, _)| d < b) {
-            best = Some((d, *pixel));
-        }
-    }
-
-    best.map(|(_, pixel)| pixel)
-}
-
-/// The block of pixels around the cursor (device pixels, y up) inside a canvas of `size`, and the radius in device
-/// pixels: `radius` (device pixels) no larger than the canvas's diagonal, 0 if not a number
-fn block_around(cursor: (i32, i32), radius: f64, size: (i32, i32)) -> ((i32, i32, i32, i32), i32) {
-    let diagonal = f64::from(size.0).hypot(f64::from(size.1)).ceil();
-    let r = radius.max(0.0).min(diagonal).round() as i32;
-    let (px, py) = cursor;
-    let (x0, y0) = (px.saturating_sub(r).max(0), py.saturating_sub(r).max(0));
-    let (x1, y1) = (
-        px.saturating_add(r).min(size.0 - 1),
-        py.saturating_add(r).min(size.1 - 1),
-    );
-
-    ((x0, y0, x1 - x0 + 1, y1 - y0 + 1), r)
 }
 
 /// A picking request waiting for the GPU (`requestPick`)
@@ -420,16 +374,13 @@ impl Engine {
         }
 
         let size = self.canvas_size();
-        let (px, py) = self.device_point(x, y, size)?;
-        // The block of pixels around the cursor, inside the canvas
-        let (block, radius) = block_around((px, py), radius * self.pixel_ratio, size);
+        let cursor = self.device_point(x, y, size)?;
 
         Some(FeaturePass {
             pickable,
             slots,
-            cursor: (px, py),
-            block,
-            radius,
+            // The block of pixels around the cursor, inside the canvas
+            block: Block::around(cursor, radius * self.pixel_ratio, size),
         })
     }
 
@@ -447,7 +398,13 @@ impl Engine {
             (Some(_), Some(drawn)) => drawn.clone(),
             _ => self.camera.view(),
         };
-        let (x0, y0, w, h) = pass.block;
+        let Block {
+            x0,
+            y0,
+            width: w,
+            height: h,
+            ..
+        } = pass.block;
         let gl = &self.gl;
 
         gl::reset_state(gl);
@@ -485,7 +442,13 @@ impl Engine {
         let size = self.canvas_size();
         let target = self.pick_target(size).ok()?;
         let mut pixels = vec![0u8; pass.bytes()];
-        let (x0, y0, w, h) = pass.block;
+        let Block {
+            x0,
+            y0,
+            width: w,
+            height: h,
+            ..
+        } = pass.block;
 
         // SAFETY: offscreen pass on the live context, default framebuffer restored after
         unsafe {
@@ -545,7 +508,13 @@ impl Engine {
             if let Some(pass) = &pending.feature {
                 self.draw_feature_pass(pass);
 
-                let (x0, y0, w, h) = pass.block;
+                let Block {
+                    x0,
+                    y0,
+                    width: w,
+                    height: h,
+                    ..
+                } = pass.block;
 
                 gl.read_pixels(
                     x0,
@@ -694,64 +663,4 @@ fn altitude_of_depth(camera: &Camera, view: &View, x: f64, y: f64, pixel: [u8; 4
     let p = view.inverse * ndc;
 
     Some(Camera::altitude_of(view, p.truncate() / p.w))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_nearest_hit_within_the_radius_wins() {
-        // A 3 × 3 block from (10, 20), the cursor in its middle
-        let mut pixels = vec![0u8; 9 * 4];
-
-        // A corner (distance² 2) and the pixel right of the cursor (distance² 1)
-        pixels[0..4].copy_from_slice(&[1, 0, 0, 1]);
-        pixels[5 * 4..6 * 4].copy_from_slice(&[2, 0, 0, 1]);
-        assert_eq!(nearest(&pixels, (10, 20, 3, 3), (11, 21), 1), Some([2, 0, 0, 1]));
-        // Radius 0: the cursor's pixel only, empty
-        assert_eq!(nearest(&pixels, (10, 20, 3, 3), (11, 21), 0), None);
-
-        let pass = FeaturePass {
-            pickable: vec![7, 9],
-            slots: vec![0, 1],
-            cursor: (11, 21),
-            block: (10, 20, 3, 3),
-            radius: 1,
-        };
-
-        // Feature 2 (id 2 = index 1) of the first layer drawn
-        assert_eq!(pass.hit(&pixels), Some((7, 1)));
-        assert_eq!(pass.bytes(), 36);
-        // An ordinal past the layers drawn: no hit
-        pixels[5 * 4 + 3] = 5;
-        assert_eq!(pass.hit(&pixels), None);
-    }
-
-    #[test]
-    fn the_radius_stays_within_the_canvas() {
-        let size = (300, 200);
-
-        assert_eq!(block_around((10, 20), 2.0, size), ((8, 18, 5, 5), 2));
-        // Clipped at the edges of the canvas
-        assert_eq!(block_around((0, 199), 3.0, size), ((0, 196, 4, 4), 3));
-        // Infinite, huge, negative or not a number: at most the diagonal, the block the canvas at most
-        for radius in [f64::INFINITY, 1e12, 50_000.0] {
-            let ((x0, y0, w, h), r) = block_around((150, 100), radius, size);
-
-            assert_eq!((x0, y0, w, h, r), (0, 0, 300, 200, 361), "{radius}");
-        }
-        assert_eq!(block_around((10, 20), f64::NAN, size), ((10, 20, 1, 1), 0));
-        assert_eq!(block_around((10, 20), -4.0, size), ((10, 20, 1, 1), 0));
-
-        // A radius whose square is past i32 still finds the pixel
-        let mut pixels = vec![0u8; 4];
-
-        pixels[3] = 1;
-        assert_eq!(
-            nearest(&pixels, (0, 0, 1, 1), (40_000, 40_000), 60_000),
-            Some([0, 0, 0, 1])
-        );
-        assert_eq!(nearest(&pixels, (0, 0, 1, 1), (40_000, 40_000), 50_000), None);
-    }
 }

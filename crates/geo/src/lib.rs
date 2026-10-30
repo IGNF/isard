@@ -10,6 +10,7 @@
 //! - `collision`: label placement
 //! - `flow`: the particles of the flow layers, carried by a field of velocities
 //! - `models`: the instances of the model layers, as the vertex shaders read them
+//! - `pick`: what a picking pass's pixels say is under a screen point
 
 #![forbid(unsafe_code)]
 
@@ -18,6 +19,7 @@ pub mod collision;
 pub mod flow;
 pub mod mesh;
 pub mod models;
+pub mod pick;
 pub mod raster;
 pub mod style;
 pub mod symbols;

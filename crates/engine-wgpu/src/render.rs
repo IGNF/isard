@@ -133,6 +133,21 @@ impl Shared {
         (self.format, self.samples)
     }
 
+    /// The color target of a pipeline drawing into the frame (blended as `BLEND`), or into the picking pass
+    /// (`PICK_FORMAT`, not blended)
+    pub fn color_target(&self, pick: bool) -> wgpu::ColorTargetState {
+        wgpu::ColorTargetState {
+            format: if pick { PICK_FORMAT } else { self.format },
+            blend: (!pick).then_some(BLEND),
+            write_mask: wgpu::ColorWrites::ALL,
+        }
+    }
+
+    /// The samples a pixel of a pipeline drawing into the frame, or into the picking pass (1)
+    pub fn multisample(&self, pick: bool) -> wgpu::MultisampleState {
+        multisample(if pick { 1 } else { self.samples })
+    }
+
     /// A pipeline layout of these groups, after the view's
     pub fn pipeline_layout(
         &self,
@@ -195,16 +210,21 @@ pub struct PipelineParts<'a> {
     pub topology: wgpu::PrimitiveTopology,
     pub depth_stencil: wgpu::DepthStencilState,
     pub write_mask: wgpu::ColorWrites,
+    /// Into the picking pass (`PICK_FORMAT`, single sampled, not blended), else the frame
+    pub pick: bool,
 }
 
-/// A pipeline of `module` drawing into the frame (its format and samples a pixel), blended as `BLEND`
+/// A pipeline of `module` drawing into the frame (its format and samples a pixel), blended as `BLEND`, or into the
+/// picking pass (`PipelineParts::pick`)
 pub fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    (format, samples): (wgpu::TextureFormat, u32),
+    target: (wgpu::TextureFormat, u32),
     parts: PipelineParts,
 ) -> wgpu::RenderPipeline {
+    let (format, samples) = if parts.pick { (PICK_FORMAT, 1) } else { target };
+
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(parts.label),
         layout: Some(layout),
@@ -218,9 +238,10 @@ pub fn pipeline(
             module,
             entry_point: Some(parts.fragment),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
+            // The picking pass's colors not blended: a feature's number and the layer's ordinal
             targets: &[Some(wgpu::ColorTargetState {
                 format,
-                blend: Some(BLEND),
+                blend: (!parts.pick).then_some(BLEND),
                 write_mask: parts.write_mask,
             })],
         }),
@@ -292,6 +313,9 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
         cache: None,
     })
 }
+
+/// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
+pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Drawn with `samples` a pixel (the frame's, or 1 off it)
 pub fn multisample(samples: u32) -> wgpu::MultisampleState {

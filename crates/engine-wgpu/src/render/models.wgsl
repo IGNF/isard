@@ -10,6 +10,8 @@ struct Primitive {
   color: vec4<f32>,
   // The feature highlighted (-1: none) and its color
   highlight: vec4<f32>,
+  // 1 when picked by feature (a model with features: its elements), else by instance
+  pick: vec4<f32>,
 }
 
 // The pipeline of the textured primitives (else the untextured ones)
@@ -42,6 +44,8 @@ struct ModelOut {
   @location(1) local: vec3<f32>,
   // The vertex's feature, for the feature highlighted
   @location(2) @interpolate(flat) feature: f32,
+  // Its handle in the picking pass: its feature or its instance
+  @location(3) @interpolate(flat) id: u32,
 }
 
 fn local_of(v: vec3<f32>) -> vec3<f32> {
@@ -68,8 +72,9 @@ fn enu_at(trig: vec4<f32>) -> mat3x3<f32> {
   return mat3x3<f32>(e * k, n * k, u * k);
 }
 
-fn model_out(v: Vertex, i: Instance, feature: f32) -> ModelOut {
+fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
   var out: ModelOut;
+  out.id = select(instance, u32(max(feature, 0.0) + 0.5), primitive.pick.x > 0.5);
   let merc = anchor.origin + i.at.xy;
   let ground = project_up(plane_of_parts(i.at.xy, i.lo), merc, 0.0);
   out.uv = v.uv;
@@ -87,14 +92,14 @@ fn model_out(v: Vertex, i: Instance, feature: f32) -> ModelOut {
 }
 
 @vertex
-fn vertex(v: Vertex, i: Instance, @location(2) feature: f32) -> ModelOut {
-  return model_out(v, i, feature);
+fn vertex(v: Vertex, i: Instance, @location(2) feature: f32, @builtin(instance_index) instance: u32) -> ModelOut {
+  return model_out(v, i, feature, instance);
 }
 
 // A primitive without features: its vertices the feature 0
 @vertex
-fn vertex_plain(v: Vertex, i: Instance) -> ModelOut {
-  return model_out(v, i, 0.0);
+fn vertex_plain(v: Vertex, i: Instance, @builtin(instance_index) instance: u32) -> ModelOut {
+  return model_out(v, i, 0.0, instance);
 }
 
 @fragment
@@ -111,4 +116,10 @@ fn fragment(in: ModelOut) -> @location(0) vec4<f32> {
     c = vec4<f32>(mix(c.rgb, primitive.highlight.yzw, 0.6), 1.0);
   }
   return c;
+}
+
+// The picking pass: the feature's or the instance's handle
+@fragment
+fn fragment_pick(in: ModelOut) -> @location(0) vec4<f32> {
+  return pick_color(in.id);
 }

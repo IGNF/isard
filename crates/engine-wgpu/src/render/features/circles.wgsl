@@ -27,7 +27,12 @@ struct CircleOut {
   // Radius and outer radius (with the stroke), device pixels
   @location(2) @interpolate(flat) radii: vec2<f32>,
   @location(3) offset: vec2<f32>,
+  // Its feature (the picking pass)
+  @location(4) @interpolate(flat) feature: u32,
 }
+
+// Device pixels a circle is widened by in the picking pass: a small one is easy to hit
+const PICK_SLOP: f32 = 8.0;
 
 @vertex
 fn vertex(p: Point) -> CircleOut {
@@ -36,7 +41,7 @@ fn vertex(p: Point) -> CircleOut {
   let f = p.feature;
   let radius = feature_size(f, 0u) * pixel_ratio();
   let stroke = max(feature_size(f, 1u), 0.0) * pixel_ratio();
-  let outer = radius + stroke + circles.params.y;
+  let outer = radius + stroke + circles.params.y + select(0.0, PICK_SLOP, picking());
   let opacity = layer_opacity();
   out.fill = feature_color(f, 0u);
   out.stroke = feature_color(f, 1u);
@@ -68,6 +73,7 @@ fn vertex(p: Point) -> CircleOut {
   out.position = c;
   out.offset = corner * extent;
   out.radii = vec2<f32>(radius, radius + stroke);
+  out.feature = f;
   return out;
 }
 
@@ -83,4 +89,13 @@ fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
   let stroked = select(0.0, smoothstep(in.radii.x - w * 0.5, in.radii.x + w * 0.5, d), in.radii.y > in.radii.x);
   let c = mix(in.fill, in.stroke, stroked);
   return vec4<f32>(c.rgb, c.a * (1.0 - outside));
+}
+
+// The picking pass: the feature's color over its disc, widened
+@fragment
+fn fragment_pick(in: CircleOut) -> @location(0) vec4<f32> {
+  if (length(in.offset) > in.radii.y + PICK_SLOP) {
+    discard;
+  }
+  return pick_color(pick_base() + in.feature);
 }

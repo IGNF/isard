@@ -347,6 +347,21 @@ impl Layer for FillLayer {
         false
     }
 
+    fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
+        if !self.features.layer.shows(zoom) {
+            return None;
+        }
+
+        // The last polygon drawn is on top
+        let polygons = self.polygons.as_polygons();
+
+        self.picks
+            .iter()
+            .rev()
+            .find(|p| p.holds(&polygons, m))
+            .map(|p| p.feature)
+    }
+
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
         if self.top.is_empty() {
             return;

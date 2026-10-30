@@ -153,13 +153,7 @@ impl Engine {
     /// Position under a screen point (CSS pixels), undefined above the horizon
     #[wasm_bindgen(unchecked_return_type = "[lon: number, lat: number] | undefined")]
     pub fn ground(&mut self, x: f64, y: f64) -> JsValue {
-        let altitude = self
-            .cpu_altitude(x, y)
-            .or_else(|| self.surface_point(x, y).map(|(_, altitude, _)| altitude))
-            .unwrap_or(self.camera.elevation);
-
-        self.camera
-            .ground_at(&self.camera.view(), x, y, altitude)
+        self.ground_mercator(x, y)
             .map(camera::lon_lat)
             .map_or(JsValue::UNDEFINED, |p| js::pair(p.x, p.y))
     }
@@ -323,4 +317,16 @@ impl Engine {
 /// The camera's key: its center, zoom, pitch and bearing, bit for bit (a frame whose camera has not moved)
 fn key_of(c: &Camera) -> [u64; 5] {
     [c.center.x, c.center.y, c.zoom, c.pitch, c.bearing].map(f64::to_bits)
+}
+
+impl Engine {
+    /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
+    pub(super) fn ground_mercator(&mut self, x: f64, y: f64) -> Option<glam::DVec2> {
+        let altitude = self
+            .cpu_altitude(x, y)
+            .or_else(|| self.surface_point(x, y).map(|(_, altitude, _)| altitude))
+            .unwrap_or(self.camera.elevation);
+
+        self.camera.ground_at(&self.camera.view(), x, y, altitude)
+    }
 }

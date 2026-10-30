@@ -74,6 +74,7 @@ impl Pipelines {
                 // Hidden by the relief, and by the buildings in front of the particles of a street
                 depth_stencil: crate::render::occluded(wgpu::StencilState::default()),
                 write_mask: wgpu::ColorWrites::ALL,
+                pick: false,
             },
         );
 

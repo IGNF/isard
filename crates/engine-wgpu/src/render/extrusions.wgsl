@@ -39,6 +39,8 @@ struct BlockOut {
   @location(5) @interpolate(flat) heights: vec2<f32>,
   // The distance along its wall (metres)
   @location(6) along: f32,
+  // Its feature (the picking pass)
+  @location(7) @interpolate(flat) feature: u32,
 }
 
 @vertex
@@ -72,6 +74,7 @@ fn vertex(v: Block) -> BlockOut {
   out.heights = vec2<f32>(base, top);
   // Mercator to metres at its latitude
   out.along = v.along * view.body.x * cos(latitude(merc));
+  out.feature = f;
   return out;
 }
 
@@ -110,4 +113,10 @@ fn fragment(in: BlockOut) -> @location(0) vec4<f32> {
     rgb = mix(rgb, glass * (0.55 + 0.45 * in.shade), 0.8 * mix(0.25, window, near));
   }
   return vec4<f32>(rgb, in.color.a);
+}
+
+// The picking pass: the feature's color, numbered after the batches or tiles before
+@fragment
+fn fragment_pick(in: BlockOut) -> @location(0) vec4<f32> {
+  return pick_color(pick_base() + in.feature);
 }

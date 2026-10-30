@@ -34,20 +34,50 @@ impl ViewBinding {
 
     /// Writes the frame's view
     pub fn write(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
-        let g = &view.globe;
-        let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
-
-        queue.write_buffer(
-            &self.buffer,
-            0,
-            bytemuck::bytes_of(&ViewUniforms {
-                matrix: clip_matrix(&view.view_proj),
-                eye: axis(view.eye, 0.0),
-                east: axis(g.east, g.factor),
-                north: axis(g.north, g.radius),
-                up: axis(g.up, view.world_size),
-                body: [view.body.circumference() as f32, view.body.radius as f32, 0.0, 0.0],
-            }),
-        );
+        write(queue, &self.buffer, view, 0);
     }
+
+    /// A group of the view for the layer of `ordinal` (1 to 255) in a picking pass (`pick_color`): its own buffer
+    pub fn pick_group(&self, device: &wgpu::Device) -> (wgpu::Buffer, wgpu::BindGroup) {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("pick view"),
+            size: size_of::<ViewUniforms>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pick view"),
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
+
+        (buffer, group)
+    }
+}
+
+/// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame)
+pub fn write(queue: &wgpu::Queue, buffer: &wgpu::Buffer, view: &geo::view::camera::View, ordinal: u8) {
+    let g = &view.globe;
+    let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
+
+    queue.write_buffer(
+        buffer,
+        0,
+        bytemuck::bytes_of(&ViewUniforms {
+            matrix: clip_matrix(&view.view_proj),
+            eye: axis(view.eye, 0.0),
+            east: axis(g.east, g.factor),
+            north: axis(g.north, g.radius),
+            up: axis(g.up, view.world_size),
+            body: [
+                view.body.circumference() as f32,
+                view.body.radius as f32,
+                f32::from(ordinal),
+                0.0,
+            ],
+        }),
+    );
 }

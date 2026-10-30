@@ -112,8 +112,8 @@ element('legend').append(
 // What a click hits: a shop, a way between floors, a facility
 const popup = new Popup();
 
-map.on('click', ({ point, lonLat }) => {
-  const hit = map.pickFeature(point, { layers: [indoor] });
+map.on('click', async ({ point, lonLat }) => {
+  const hit = await map.pickFeature(point, { layers: [indoor] });
   const p = hit && indoor.featureAt(hit.index)?.properties;
   const text = p && describe(p);
 

@@ -79,6 +79,8 @@ pub struct Pipelines {
     depth: wgpu::RenderPipeline,
     /// Then its colors, only where the depth just drawn is
     color: wgpu::RenderPipeline,
+    /// The picking pass's
+    pick: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -118,7 +120,8 @@ impl Pipelines {
             "extrusions",
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
-        let pipeline = |write: bool, compare, write_mask| {
+        // `pick`: into the picking pass, its depth tested and written, else the frame
+        let pipeline = |write: bool, compare, write_mask, pick: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("extrusions"),
                 layout: Some(&pipeline_layout),
@@ -134,12 +137,11 @@ impl Pipelines {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some("fragment"),
+                    entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: shared.format,
-                        blend: Some(crate::render::BLEND),
                         write_mask,
+                        ..shared.color_target(pick)
                     })],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
@@ -150,7 +152,7 @@ impl Pipelines {
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
-                multisample: crate::render::multisample(shared.samples),
+                multisample: shared.multisample(pick),
                 multiview_mask: None,
                 cache: None,
             })
@@ -158,9 +160,10 @@ impl Pipelines {
         let less_equal = wgpu::CompareFunction::LessEqual;
 
         Self {
-            solid: pipeline(true, less_equal, wgpu::ColorWrites::ALL),
-            depth: pipeline(true, less_equal, wgpu::ColorWrites::empty()),
-            color: pipeline(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL),
+            solid: pipeline(true, less_equal, wgpu::ColorWrites::ALL, false),
+            pick: pipeline(true, less_equal, wgpu::ColorWrites::ALL, true),
+            depth: pipeline(true, less_equal, wgpu::ColorWrites::empty(), false),
+            color: pipeline(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
             layout,
         }
     }
@@ -435,7 +438,14 @@ impl Layer for ExtrusionLayer {
         }
         let mut batches = std::mem::take(&mut self.batches);
 
+        // The picking pass numbers the layer's features in turn, batch after batch (out of view or not)
+        let mut base = 0u32;
+
         for batch in batches.values_mut() {
+            let first = base;
+
+            base = base.wrapping_add(batch.features.count as u32);
+
             let look = Self::look(frame, batch);
 
             batch.ranges.clear();
@@ -452,6 +462,7 @@ impl Layer for ExtrusionLayer {
             batch
                 .features
                 .prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
+            batch.overlay.pick_base = first;
             batch
                 .overlay
                 .prepare(frame, batch.origin, (batch.min - pad, batch.max + pad));
@@ -502,6 +513,19 @@ impl Layer for ExtrusionLayer {
         } else {
             pass.set_pipeline(&self.pipelines.solid);
         }
+        self.draw_batches(pass);
+    }
+
+    fn pickable(&self) -> bool {
+        self.draw
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if !self.draw {
+            return;
+        }
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_pipeline(&self.pipelines.pick);
         self.draw_batches(pass);
     }
 }

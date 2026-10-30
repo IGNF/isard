@@ -116,8 +116,8 @@ const describe = async (s: Shown, index: number) => {
 const highlighted: { layer: ModelLayer | undefined } = { layer: undefined };
 
 // An element clicked: highlighted, its properties shown
-map.on('click', ({ point }) => {
-  const hit = map.pickFeature(point, { layers: shown.flatMap((s) => s.layers) });
+map.on('click', async ({ point }) => {
+  const hit = await map.pickFeature(point, { layers: shown.flatMap((s) => s.layers) });
   const layer = hit?.layer as ModelLayer | undefined;
   const s = layer && shown.find((m) => m.layers.includes(layer));
 

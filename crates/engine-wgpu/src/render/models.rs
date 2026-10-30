@@ -41,6 +41,7 @@ const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float3
 struct PrimitiveUniforms {
     color: [f32; 4],
     highlight: [f32; 4],
+    pick: [f32; 4],
 }
 
 /// The pipelines of the engine's model layers, made with the first: by [with features][textured]; the 3D Tiles' for
@@ -49,6 +50,8 @@ pub struct Pipelines {
     /// Group 2: a primitive's uniforms (a dynamic offset), the sampler
     layout: wgpu::BindGroupLayout,
     meshes: [[wgpu::RenderPipeline; 2]; 2],
+    /// The picking pass's, by [with features]
+    pick: [wgpu::RenderPipeline; 2],
     tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
 }
 
@@ -101,56 +104,53 @@ impl Pipelines {
         let features = buffer(4, wgpu::VertexStepMode::Vertex, &FEATURE[..]);
         let with = [Some(mesh.clone()), Some(instances.clone()), Some(features)];
         let plain = [Some(mesh), Some(instances)];
-        let meshes = [false, true].map(|featured| {
-            [false, true].map(|textured| {
-                let (vertex, buffers): (_, &[_]) = if featured {
-                    ("vertex", &with)
-                } else {
-                    ("vertex_plain", &plain)
-                };
-                let constants = [("TEXTURED", if textured { 1.0 } else { 0.0 })];
+        // `textured` None: into the picking pass, else the frame
+        let pipeline = |featured: bool, textured: Option<bool>| {
+            let (vertex, buffers): (_, &[_]) = if featured {
+                ("vertex", &with)
+            } else {
+                ("vertex_plain", &plain)
+            };
+            let pick = textured.is_none();
+            let constants = [("TEXTURED", if textured == Some(true) { 1.0 } else { 0.0 })];
 
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("models"),
-                    layout: Some(&pipeline_layout),
-                    vertex: wgpu::VertexState {
-                        module: &module,
-                        entry_point: Some(vertex),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
-                        buffers,
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("models"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some(vertex),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers,
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &constants,
+                        ..Default::default()
                     },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &module,
-                        entry_point: Some("fragment"),
-                        compilation_options: wgpu::PipelineCompilationOptions {
-                            constants: &constants,
-                            ..Default::default()
-                        },
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format: shared.format,
-                            blend: Some(crate::render::BLEND),
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                    }),
-                    primitive: wgpu::PrimitiveState::default(),
-                    // The models hide one another and what is drawn after them, and are hidden by the hills
-                    depth_stencil: Some(wgpu::DepthStencilState {
-                        format: crate::gpu::DEPTH,
-                        depth_write_enabled: Some(true),
-                        depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                        stencil: wgpu::StencilState::default(),
-                        bias: wgpu::DepthBiasState::default(),
-                    }),
-                    multisample: crate::render::multisample(shared.samples),
-                    multiview_mask: None,
-                    cache: None,
-                })
+                    targets: &[Some(shared.color_target(pick))],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                // The models hide one another and what is drawn after them, and are hidden by the hills
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: crate::gpu::DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                    stencil: wgpu::StencilState::default(),
+                    bias: wgpu::DepthBiasState::default(),
+                }),
+                multisample: shared.multisample(pick),
+                multiview_mask: None,
+                cache: None,
             })
-        });
+        };
 
         Self {
             layout,
-            meshes,
+            meshes: [false, true].map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured)))),
+            pick: [pipeline(false, None), pipeline(true, None)],
             tiles3d,
         }
     }
@@ -477,6 +477,7 @@ impl ModelLayer {
             let uniforms = PrimitiveUniforms {
                 color: p.color,
                 highlight: [feature, r, g, b],
+                pick: [if mesh.feature_count > 0 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
             };
 
             bytes[k * SLOT..k * SLOT + size_of::<PrimitiveUniforms>()].copy_from_slice(bytemuck::bytes_of(&uniforms));
@@ -506,6 +507,28 @@ impl Layer for ModelLayer {
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
+        self.record(pass.render(), encode, |features, textured| {
+            &self.pipelines.meshes[usize::from(features)][usize::from(textured)]
+        });
+    }
+
+    fn pickable(&self) -> bool {
+        matches!(self.model, Model::Ready(_)) && !self.instances.is_empty()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.record(pass, encode, |features, _| &self.pipelines.pick[usize::from(features)]);
+    }
+}
+
+impl ModelLayer {
+    /// Records its primitives at every instance, each with the pipeline `pipeline` gives (with features, textured)
+    fn record<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'_>,
+        encode: &Encode,
+        pipeline: impl Fn(bool, bool) -> &'a wgpu::RenderPipeline,
+    ) {
         let (Model::Ready(mesh), Some(instances), Some((_, group))) = (&self.model, &self.buffer, &self.uniforms)
         else {
             return;
@@ -515,7 +538,6 @@ impl Layer for ModelLayer {
             return;
         }
 
-        let pass = pass.render();
         let tiles3d = &self.pipelines.tiles3d;
         let count = self.instances.len() as u32;
 
@@ -525,9 +547,7 @@ impl Layer for ModelLayer {
         for (k, p) in mesh.primitives.iter().enumerate() {
             let texture = p.texture.and_then(|t| mesh.textures.get(t));
 
-            pass.set_pipeline(
-                &self.pipelines.meshes[usize::from(p.features.is_some())][usize::from(texture.is_some())],
-            );
+            pass.set_pipeline(pipeline(p.features.is_some(), texture.is_some()));
             pass.set_bind_group(2, group, &[(k * SLOT) as u32]);
             pass.set_bind_group(3, texture.map_or(&tiles3d.white, |(_, g)| g), &[]);
             pass.set_vertex_buffer(0, p.vertices.slice(..));

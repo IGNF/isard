@@ -27,6 +27,8 @@ pub(super) struct Tile {
     pub(super) polygons: OwnedPolygons,
     /// Feature of each polygon, and the polygons of each sublayer
     pub(super) polygon_feature: Vec<u32>,
+    /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_ground`)
+    pub(super) picks: Vec<geo::mesh::shapes::Pick>,
     pub(super) fill_parts: Vec<Range<usize>>,
     /// Per sublayer: its top cap, then the rest of its prism (indices)
     pub(super) fill_ranges: Vec<[(u32, u32); 2]>,

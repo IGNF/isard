@@ -28,8 +28,8 @@ const City = () => {
     },
     [popup],
   );
-  useMapEvent('click', ({ point, lonLat }) => {
-    const feature = city.current && map?.pickFeature(point, { layers: [city.current] })?.feature;
+  useMapEvent('click', async ({ point, lonLat }) => {
+    const feature = city.current && (await map?.pickFeature(point, { layers: [city.current] }))?.feature;
 
     if (!map || !lonLat || !feature || !('layer' in feature)) {
       popup.remove();

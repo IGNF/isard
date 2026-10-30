@@ -1,7 +1,8 @@
 //! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, the GPU's texture formats, the layer
-//! added and styled, the layer's counters.
+//! added and styled, a picked feature and the layer's counters.
 
 use super::Tiles3dLayer;
+use super::state::State;
 use crate::engine::Engine;
 use crate::js;
 use wasm_bindgen::JsCast;
@@ -105,6 +106,39 @@ impl Engine {
                 opacity: opacity.clamp(0.0, 1.0),
             });
         }
+    }
+
+    /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer): `[properties, feature]`, its properties
+    /// (undefined when its tile has none) and its index in its tile; undefined if the handle is not of the last picking
+    /// pass
+    #[wasm_bindgen(js_name = tiles3dFeature, unchecked_return_type = "[properties: Record<string, unknown> | undefined, feature: number] | undefined")]
+    #[must_use]
+    pub fn tiles3d_feature(&self, id: u32, index: u32) -> JsValue {
+        let Some(layer) = self.layer::<Tiles3dLayer>(id) else {
+            return JsValue::UNDEFINED;
+        };
+        let found = layer
+            .draws
+            .picked
+            .iter()
+            .rev()
+            .find(|(base, _)| *base <= index)
+            .and_then(|&(base, tile)| match layer.states.get(tile) {
+                Some(State::Ready(mesh)) if index - base < mesh.feature_count.max(1) => Some((mesh, index - base)),
+                _ => None,
+            });
+        let Some((mesh, feature)) = found else {
+            return JsValue::UNDEFINED;
+        };
+        let out = js_sys::Array::new();
+        let properties = mesh.properties.as_ref().map_or(JsValue::UNDEFINED, |list| {
+            js_sys::Reflect::get_u32(list, feature).unwrap_or(JsValue::UNDEFINED)
+        });
+
+        out.push(&properties);
+        out.push(&JsValue::from(feature));
+
+        out.into()
     }
 
     /// Counters of a 3D Tiles layer, undefined if there is none with this id

@@ -149,8 +149,8 @@ map.on('moveend', () => {
   }, 150);
 });
 
-map.on('click', ({ point, lonLat }) => {
-  const picked = map.pickFeature(point, { radius: 4 });
+map.on('click', async ({ point, lonLat }) => {
+  const picked = await map.pickFeature(point, { radius: 4 });
   const entry = picked && layers.find(picked.layer);
   const hitOf = (): Extract<ViewerMessage, { type: 'click' }>['hit'] => {
     if (!picked || !entry) return null;

@@ -25,6 +25,8 @@ struct BentOut {
   @location(5) @interpolate(flat) extra: vec2<f32>,
   // Its pattern's place in the icon atlas (texels)
   @location(6) @interpolate(flat) pattern: vec4<f32>,
+  // Its feature (the picking pass)
+  @location(7) @interpolate(flat) feature: u32,
 }
 
 // The direction of a diamond angle (not of unit length)
@@ -73,7 +75,7 @@ fn vertex_bent(b: Bent) -> BentOut {
   let f = u32(entry.x);
   let c0 = piece_clip(p, lift, false, 0.0);
   let c1 = piece_clip(p, lift, false, 1.0);
-  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z;
+  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z + select(0.0, PICK_SLOP, picking());
   var color = feature_color(f, 0u);
   color.a *= layer_opacity();
   // A pattern: the alpha of its color alone (its second color holds the pattern's place)
@@ -138,6 +140,7 @@ fn vertex_bent(b: Bent) -> BentOut {
   out.miters = miters;
   out.extra = vec2<f32>(max(style_texel(f, 5u).z, 0.0) * pixel_ratio(), ratio);
   out.pattern = style_texel(f, STYLE_TEXELS - 1u);
+  out.feature = f;
   return out;
 }
 
@@ -183,4 +186,14 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
     return vec4<f32>(c.rgb / max(c.a, 1e-4), c.a * in.color.a * alpha);
   }
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
+}
+
+// The picking pass: the feature's color where the line (widened) covers the pixel, its joins round
+@fragment
+fn fragment_pick_bent(in: BentOut) -> @location(0) vec4<f32> {
+  let half = in.shape.x * 0.5;
+  if (line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x > half) {
+    discard;
+  }
+  return pick_color(pick_base() + in.feature);
 }

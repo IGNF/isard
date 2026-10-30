@@ -53,6 +53,8 @@ pub struct Pipelines {
     /// The meshes by [with features][textured]
     meshes: [[wgpu::RenderPipeline; 2]; 2],
     points: wgpu::RenderPipeline,
+    /// The picking pass's meshes, by [with features]
+    pick: [wgpu::RenderPipeline; 2],
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
     /// The group of an untextured primitive (a white texel), the colors of a tile without its own (one transparent
@@ -84,7 +86,9 @@ impl Pipelines {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &POINT,
         };
+        // `fragment_pick`: into the picking pass, else the frame
         let pipeline = |vertex: &str, buffers: &[Option<wgpu::VertexBufferLayout>], fragment, textured: bool, strip| {
+            let pick = fragment == "fragment_pick";
             let constants = [("TEXTURED", if textured { 1.0 } else { 0.0 })];
 
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -103,11 +107,7 @@ impl Pipelines {
                         constants: &constants,
                         ..Default::default()
                     },
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: shared.format,
-                        blend: Some(crate::render::BLEND),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets: &[Some(shared.color_target(pick))],
                 }),
                 primitive: wgpu::PrimitiveState {
                     topology: if strip {
@@ -118,7 +118,7 @@ impl Pipelines {
                     ..Default::default()
                 },
                 depth_stencil: Some(depth_stencil()),
-                multisample: crate::render::multisample(shared.samples),
+                multisample: shared.multisample(pick),
                 multiview_mask: None,
                 cache: None,
             })
@@ -135,6 +135,10 @@ impl Pipelines {
             })
         });
         let points = pipeline("vertex_point", &[Some(point)], "fragment_point", false, true);
+        let pick = [
+            pipeline("vertex_plain", &plain, "fragment_pick", false, false),
+            pipeline("vertex", &with, "fragment_pick", false, false),
+        ];
         let texel = |label, rgba, dimension| texel(device, queue, label, rgba, dimension);
         let white_view = texel("white", [255; 4], wgpu::TextureViewDimension::D2);
 
@@ -155,6 +159,7 @@ impl Pipelines {
             image_layout,
             meshes,
             points,
+            pick,
             mips: Mips::new(device),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("3d tiles"),
@@ -339,10 +344,15 @@ pub struct TileDraw {
     reference: u32,
 }
 
+/// Handles of the picking pass (24 bits)
+const PICK_ID_MAX: u32 = 1 << 24;
+
 /// The layer's draws and their groups, made by `prepare_draws`
 #[derive(Default)]
 pub struct Draws {
     tiles: Vec<TileDraw>,
+    /// The tiles' first handles in the picking pass, and the tiles (`tiles3dFeature`)
+    pub picked: Vec<(u32, usize)>,
     /// The tiles' uniforms, a slot each, and the buffer holding them
     bytes: Vec<u8>,
     buffer: Option<wgpu::Buffer>,
@@ -370,6 +380,11 @@ impl Tiles3dLayer {
 
         draws.tiles.clear();
         draws.bytes.clear();
+        draws.picked.clear();
+
+        // The tiles' first handles in the picking pass, 24 bits in all
+        let mut base = 0u32;
+
         for (tile, reference) in order {
             let Some(State::Ready(mesh)) = self.states.get(tile) else {
                 continue;
@@ -379,8 +394,18 @@ impl Tiles3dLayer {
             let uniforms = TileUniforms {
                 matrix: crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
                 frame: tile_frame(mesh.anchor, tile, table),
-                own: [if by_feature { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+                own: [
+                    if by_feature { 1.0 } else { 0.0 },
+                    base as f32,
+                    mesh.feature_count.max(1) as f32,
+                    0.0,
+                ],
             };
+
+            if base.saturating_add(mesh.feature_count.max(1)) < PICK_ID_MAX {
+                draws.picked.push((base, tile));
+                base += mesh.feature_count.max(1);
+            }
 
             draws.bytes.extend_from_slice(bytemuck::bytes_of(&uniforms));
             draws.bytes.resize(draws.tiles.len() * SLOT + SLOT, 0);
@@ -572,25 +597,9 @@ impl Tiles3dLayer {
         };
 
         pass.set_bind_group(0, encode.view_group, &[]);
-        for (k, d, mesh) in meshes() {
-            if !bind(pass, k, d, mesh) {
-                continue;
-            }
-            for p in &mesh.primitives {
-                let texture = p.texture.and_then(|t| mesh.textures.get(t));
-
-                pass.set_pipeline(
-                    &self.pipelines.meshes[usize::from(p.features.is_some())][usize::from(texture.is_some())],
-                );
-                pass.set_bind_group(3, texture.map_or(&self.pipelines.white, |(_, g)| g), &[]);
-                pass.set_vertex_buffer(0, p.vertices.slice(..));
-                if let Some(features) = &p.features {
-                    pass.set_vertex_buffer(1, features.slice(..));
-                }
-                pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..p.count, 0, 0..1);
-            }
-        }
+        self.record_meshes(pass, |features, textured| {
+            &self.pipelines.meshes[usize::from(features)][usize::from(textured)]
+        });
         if meshes().all(|(_, _, mesh)| mesh.points.is_empty()) {
             return;
         }
@@ -603,6 +612,53 @@ impl Tiles3dLayer {
             for points in &mesh.points {
                 pass.set_vertex_buffer(0, points.buffer.slice(..));
                 pass.draw(0..4, 0..points.count);
+            }
+        }
+    }
+
+    /// Records the frame's meshes into a picking pass: each feature its handle, the stencil cleared first
+    pub(super) fn encode_pick_draws(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.draws.group.is_none() || self.draws.tiles.is_empty() {
+            return;
+        }
+        pass.set_bind_group(0, encode.view_group, &[]);
+        self.record_meshes(pass, |features, _| &self.pipelines.pick[usize::from(features)]);
+    }
+
+    /// Records the meshes of the tiles drawn, a tile's groups and stencil reference set, each primitive with the
+    /// pipeline `pipeline` gives (with features, textured)
+    fn record_meshes<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'_>,
+        pipeline: impl Fn(bool, bool) -> &'a wgpu::RenderPipeline,
+    ) {
+        let draws = &self.draws;
+        let Some((_, group)) = &draws.group else {
+            return;
+        };
+
+        for (k, d) in draws.tiles.iter().enumerate() {
+            let Some(State::Ready(mesh)) = self.states.get(d.tile) else {
+                continue;
+            };
+            let Some((_, tile_group)) = &mesh.group else {
+                continue;
+            };
+
+            pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
+            pass.set_bind_group(2, tile_group, &[]);
+            pass.set_stencil_reference(d.reference);
+            for p in &mesh.primitives {
+                let texture = p.texture.and_then(|t| mesh.textures.get(t));
+
+                pass.set_pipeline(pipeline(p.features.is_some(), texture.is_some()));
+                pass.set_bind_group(3, texture.map_or(&self.pipelines.white, |(_, g)| g), &[]);
+                pass.set_vertex_buffer(0, p.vertices.slice(..));
+                if let Some(features) = &p.features {
+                    pass.set_vertex_buffer(1, features.slice(..));
+                }
+                pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..p.count, 0, 0..1);
             }
         }
     }

@@ -82,6 +82,8 @@ pub struct Pipelines {
     layout: wgpu::BindGroupLayout,
     /// [on the ground, in space] × [opaque, translucent]
     render: [[wgpu::RenderPipeline; 2]; 2],
+    /// The picking pass's, [on the ground, in space]
+    pick: [wgpu::RenderPipeline; 2],
 }
 
 impl Pipelines {
@@ -119,7 +121,8 @@ impl Pipelines {
             "lines",
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
-        let pipeline = |lifted: bool, translucent: bool| {
+        // `pick`: into the picking pass (its target, no blending), else the frame
+        let pipeline = |lifted: bool, translucent: bool, pick: bool| {
             let pieces = wgpu::VertexBufferLayout {
                 array_stride: STRIDE,
                 step_mode: wgpu::VertexStepMode::Instance,
@@ -149,13 +152,9 @@ impl Pipelines {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some("fragment"),
+                    entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: shared.format,
-                        blend: Some(crate::render::BLEND),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
+                    targets: &[Some(shared.color_target(pick))],
                 }),
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleStrip,
@@ -163,7 +162,7 @@ impl Pipelines {
                 },
                 // Hidden by the hills, in relief
                 depth_stencil: Some(crate::render::occluded(stencil)),
-                multisample: crate::render::multisample(shared.samples),
+                multisample: shared.multisample(pick),
                 multiview_mask: None,
                 cache: None,
             })
@@ -171,9 +170,10 @@ impl Pipelines {
 
         Self {
             render: [
-                [pipeline(false, false), pipeline(false, true)],
-                [pipeline(true, false), pipeline(true, true)],
+                [pipeline(false, false, false), pipeline(false, true, false)],
+                [pipeline(true, false, false), pipeline(true, true, false)],
             ],
+            pick: [pipeline(false, false, true), pipeline(true, false, true)],
             layout,
         }
     }
@@ -387,13 +387,33 @@ impl Layer for LineLayer {
         }
 
         let lifted = self.heights.is_some();
-        let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
         // Translucent: a stencil reference of its own, each pixel drawn once
         let reference = if self.translucent { frame.stencil_reference() } else { 0 };
         let pass = frame.render();
 
         pass.set_pipeline(&self.pipelines.render[usize::from(lifted)][usize::from(self.translucent)]);
         pass.set_stencil_reference(reference);
+        self.record(pass, encode);
+    }
+
+    fn pickable(&self) -> bool {
+        !self.ranges.is_empty()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.ranges.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.pipelines.pick[usize::from(self.heights.is_some())]);
+        self.record(pass, encode);
+    }
+}
+
+impl LineLayer {
+    /// Records the draws of its pieces in view, the pipeline set
+    fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
+
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_bind_group(2, &self.features.group, &[]);

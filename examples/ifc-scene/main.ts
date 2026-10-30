@@ -100,7 +100,7 @@ const highlighted: { layer: ModelLayer | undefined } = { layer: undefined };
 
 // An element clicked: highlighted, its properties shown
 map.on('click', async ({ point }) => {
-  const hit = map.pickFeature(point, { layers: files.flatMap((f) => f.layers) });
+  const hit = await map.pickFeature(point, { layers: files.flatMap((f) => f.layers) });
   const layer = hit?.layer as ModelLayer | undefined;
   const file = layer && files.find((f) => f.layers.includes(layer));
 

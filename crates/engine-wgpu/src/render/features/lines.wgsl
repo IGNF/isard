@@ -23,7 +23,12 @@ struct LineOut {
   @location(1) @interpolate(flat) shape: vec4<f32>,
   // Across the piece and along it (device pixels), along its line in line widths (the dashes)
   @location(2) at: vec3<f32>,
+  // Its feature (the picking pass)
+  @location(3) @interpolate(flat) feature: u32,
 }
+
+// Device pixels a line is widened by in the picking pass: a thin line is easy to hit
+const PICK_SLOP: f32 = 8.0;
 
 // Clip position of the point at `t` along the piece, standing on the ground in relief (lifted to its heights in space:
 // `lift`, metres at its ends)
@@ -48,7 +53,7 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   let f = u32(entry.x);
   let c0 = piece_clip(p, lift, lifted, 0.0);
   let c1 = piece_clip(p, lift, lifted, 1.0);
-  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z;
+  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z + select(0.0, PICK_SLOP, picking());
   var color = feature_color(f, 0u);
   color.a *= layer_opacity();
   if (!feature_visible(f) || width <= 0.0 || color.a <= 0.0 || c0.w <= 0.0 || c1.w <= 0.0) {
@@ -78,6 +83,7 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   out.color = color;
   out.shape = vec4<f32>(width, len, select(0.0, 1.0, p.fractions.x <= 0.0), select(0.0, 1.0, p.fractions.y >= 1.0));
   out.at = vec3<f32>(side * half_width, along, dash);
+  out.feature = f;
   return out;
 }
 
@@ -136,4 +142,14 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
     discard;
   }
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
+}
+
+// The picking pass: the feature's color where the line (widened) covers the pixel, dashes or not
+@fragment
+fn fragment_pick(in: LineOut) -> @location(0) vec4<f32> {
+  let half = in.shape.x * 0.5;
+  if (line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x > half) {
+    discard;
+  }
+  return pick_color(pick_base() + in.feature);
 }

@@ -44,6 +44,10 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
     takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
     (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
+- Picking (`engine/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
+  in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
+  pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
+  the CPU (`Layer::pick_ground`). Pure parts in `geo::pick`.
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not an
   engine's: both engines take what they decode. The tiles' loading state (`tiles3d::state`) and vertices
   (`tiles3d::vertices`) are shared there too.
@@ -91,8 +95,8 @@ ported yet.
    scene's depth at their anchor; until then they are cut pixel by pixel by the blocks drawn before them:
    `wind-streets` fails on it), the vector tiles' fill patterns over the relief (the ground's depth: their average
    shows) and block patterns, viewshed and panoramas (the scene's depth), the 3D layers' depth passes, swipe, surface
-   queries, picking (the lines', circles' and networks' pick pass, the vector tiles' too, the fills' `Pick` on the
-   CPU, 3D Tiles' `tiles3dFeature`, the models', the point clouds' `pointCloudPoint`), quality.
+   queries, the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is
+   picked; the point clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
 3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU

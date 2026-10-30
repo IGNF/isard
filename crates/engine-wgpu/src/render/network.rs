@@ -50,6 +50,8 @@ pub struct Pipelines {
     /// Group 2: a pass's uniforms, the values, the edges' nodes, costs and scales, the ramp
     layout: wgpu::BindGroupLayout,
     lines: wgpu::RenderPipeline,
+    /// The picking pass's lines
+    pick: wgpu::RenderPipeline,
     halo: wgpu::RenderPipeline,
     heat_lines: wgpu::RenderPipeline,
     heat: heat::Pipelines,
@@ -117,6 +119,12 @@ impl Pipelines {
 
         Self {
             lines: pipeline("fragment", shared.target(), crate::render::BLEND, occluded.clone()),
+            pick: pipeline(
+                "fragment_pick",
+                (crate::render::PICK_FORMAT, 1),
+                wgpu::BlendState::REPLACE,
+                occluded.clone(),
+            ),
             halo: pipeline("fragment_halo", shared.target(), crate::render::BLEND, occluded),
             // Off the frame, into the heat map
             heat_lines: pipeline(
@@ -551,6 +559,18 @@ impl Layer for NetworkLayer {
             Halo::Heat => self.heat.lay(pass, &self.pipelines.heat),
         }
         pass.set_pipeline(&self.pipelines.lines);
+        self.draw(pass, encode.view_group, 0, self.segments);
+    }
+
+    fn pickable(&self) -> bool {
+        !self.ranges.is_empty()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.ranges.is_empty() {
+            return;
+        }
+        pass.set_pipeline(&self.pipelines.pick);
         self.draw(pass, encode.view_group, 0, self.segments);
     }
 }

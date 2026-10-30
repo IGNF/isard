@@ -38,8 +38,8 @@ const App = () => {
         basemap="osm-positron"
         projection="mercator"
         tiles3d
-        onClick={({ point, lonLat }) => {
-          const hit = city.current && map.current?.pickFeature(point, { layers: [city.current] });
+        onClick={async ({ point, lonLat }) => {
+          const hit = city.current && (await map.current?.pickFeature(point, { layers: [city.current] }));
 
           setPicked(hit?.feature && lonLat ? { lonLat, properties: hit.feature.properties ?? {} } : undefined);
         }}
