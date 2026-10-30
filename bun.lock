@@ -111,7 +111,7 @@
     },
     "packages/react-native": {
       "name": "isard-react-native",
-      "version": "0.6.0",
+      "version": "2.0.0",
       "devDependencies": {
         "@types/react": "^19.1.0",
         "isard": "workspace:*",

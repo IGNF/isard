@@ -7,7 +7,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [2.0.0] - 2026-10-30
 
-With `isard-react-native` 0.6.0 and `isard-map` 0.6.0 (Python).
+With `isard-react-native` and `isard-map` (Python) 2.0.0: the three now share their version.
 
 The engine on WebGPU (#146), with breaking changes. From 1.x:
 
