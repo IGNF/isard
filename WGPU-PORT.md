@@ -114,7 +114,9 @@ seen), the probe drawing them right: not found, left (WebGPU first). The panoram
 screen sampling the cameras' images (a layer each, copied from the `ImageBitmap`s the engine takes and closes once
 the frame is submitted, `Engine::copied_images`; the page no longer closes them), before the viewshed (`geo::panorama`
 shared). `panoramas` and `panoramax-360` checked on WebGPU; on the fallback `panoramas` too, `panoramax-360` black
-(no error): left.
+(no error): left. The vector tiles' fill patterns over the relief: the
+relief's ground alone drawn from the camera when a layer asks for it (`Layer::wants_ground_depth`, a flat view), a
+prism's face taking the pattern at the ground under its pixel (the Liberty style's pedestrian areas as `main`'s).
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -127,8 +129,7 @@ whole at creation (mapped), none and 2–3.
 
 ## Next
 
-1. The engine's passes: the vector tiles' fill patterns over the relief (the ground's depth: their average shows) and
-   block patterns, the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
+1. The engine's passes: the vector tiles' block patterns (`fill-extrusion-pattern`), the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
    clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).

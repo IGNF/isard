@@ -79,6 +79,9 @@ pub struct Frame<'a> {
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
     /// shadows draw it
     pub scene_depth: Option<&'a wgpu::TextureView>,
+    /// The relief's ground alone from the camera in a color (`engine::scene`), on a flat view in relief when a layer
+    /// asks for it (`Layer::wants_ground_depth`)
+    pub ground_depth: Option<&'a wgpu::TextureView>,
 }
 
 /// What a layer gets to encode its draws into the frame's pass
@@ -136,6 +139,12 @@ pub trait Layer: Any {
     /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
     /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
     fn carries_ground(&self) -> bool {
+        false
+    }
+
+    /// Whether it needs the depth of the relief's ground to draw at this zoom (`Frame::ground_depth`: the patterns of
+    /// fills over the relief, the ground under each pixel)
+    fn wants_ground_depth(&self, _zoom: f64) -> bool {
         false
     }
 

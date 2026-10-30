@@ -111,6 +111,8 @@ pub struct Engine {
     /// The solid scene's depth from the camera, drawn before the frame's pass for the shadows and for the layers
     /// asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
+    /// The relief's ground alone from the camera, for the layers asking for it (`Layer::wants_ground_depth`)
+    ground_depth: Option<scene::SceneDepth>,
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
@@ -222,6 +224,7 @@ impl Engine {
             scene: None,
             sun_view: None,
             scene_depth: None,
+            ground_depth: None,
             swipe: None,
             depth_copy: std::cell::RefCell::default(),
             probe: None,

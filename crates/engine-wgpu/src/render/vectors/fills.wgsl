@@ -13,14 +13,20 @@ struct Fill {
   // The camera center in CSS pixels of the world at the whole zoom under the camera's and at the next (modulo 65536:
   // the patterns anchored to the world, exact around the view)
   pattern: vec4<f32>,
-  // The whole zoom, the fraction past it, 1 when drawn as a volume
+  // The whole zoom, the fraction past it, 1 when drawn as a volume, 1 with the relief's depth (`ground_depth`)
   zoom: vec4<f32>,
   // The translation (clip units, times w), the icon atlas's size (0: no pattern)
   translate: vec4<f32>,
+  // Clip space (WebGL's, z from -1 to 1) to the local frame, the canvas (device pixels): a pixel's ground from the
+  // relief's depth
+  inverse: mat4x4<f32>,
+  screen: vec4<f32>,
 }
 
 @group(3) @binding(0) var<uniform> fill: Fill;
 @group(3) @binding(1) var icon_atlas: texture_2d<f32>;
+// The relief's ground alone from the camera in a color (24 bits, alpha 0 where nothing was drawn: `fragment_depth`)
+@group(3) @binding(2) var ground_depth: texture_2d<f32>;
 
 struct Vertex {
   @location(0) hi: vec2<f32>,
@@ -94,11 +100,24 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
   if (in.ratio <= 0.0) {
     return in.color;
   }
-  // The prism's face drawn is not the ground: its pattern's average over the relief
+  var at = in.at;
   if (fill.zoom.z > 0.5) {
-    return vec4<f32>(in.average.rgb, in.average.a * in.color.a);
+    // The prism's face drawn is not the ground: the ground under the pixel from the relief's depth, else its pattern's
+    // average
+    let packed = textureLoad(ground_depth, vec2<i32>(in.position.xy), 0);
+    if (fill.zoom.w < 0.5 || packed.a < 0.5) {
+      return vec4<f32>(in.average.rgb, in.average.a * in.color.a);
+    }
+    let bytes = vec3<u32>(round(packed.rgb * 255.0));
+    let depth = f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
+    let uv = in.position.xy / fill.screen.xy;
+    let p = fill.inverse * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
+    // Its offset from the camera center (Mercator), on the plane
+    let d = p.xy / p.w / view.up.w;
+    let world = 512.0 * exp2(fill.zoom.x);
+    at = vec4<f32>(d * world, d * world * 2.0) + fill.pattern;
   }
   // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine
-  let p = mix(pattern_at(in.at.xy, in.pattern, in.ratio), pattern_at(in.at.zw, in.pattern, in.ratio), fill.zoom.y);
+  let p = mix(pattern_at(at.xy, in.pattern, in.ratio), pattern_at(at.zw, in.pattern, in.ratio), fill.zoom.y);
   return vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);
 }

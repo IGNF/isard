@@ -69,6 +69,16 @@ impl Engine {
                 .iter()
                 .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth() || layer.solid()));
 
+        // The relief's ground alone, on a flat view, for the fills' patterns over it
+        let wants_ground = self.terrain.is_some()
+            && view.globe.factor <= 0.0
+            && self
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_ground_depth(self.camera.zoom)));
+
+        self.ground_depth =
+            wants_ground.then(|| scene::SceneDepth::camera(&self.gpu.device, self.ground_depth.take(), (w, h)));
         if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
             copy.forget();
         }
@@ -242,6 +252,7 @@ impl Engine {
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
+            ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
         }
     }
 
@@ -530,6 +541,15 @@ impl Engine {
         mut parts: Option<&mut timing::FrameParts>,
     ) {
         let sun = self.scene.as_ref().zip(self.sun_view.as_ref());
+
+        // The relief's ground alone (`Frame::ground_depth`)
+        if let Some(ground) = &self.ground_depth {
+            let writes = parts.as_mut().and_then(|p| p.next(Part::Ground));
+            let mut pass = ground.pass(encoder, true, writes);
+
+            self.raster_pass
+                .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
+        }
 
         for from_sun in [true, false] {
             let wanted = if from_sun {

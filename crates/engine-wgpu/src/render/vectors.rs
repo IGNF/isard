@@ -71,6 +71,9 @@ struct LineSlot {
     atlas: [f32; 4],
 }
 
+/// What a vector tile layer's group (3) binds: the icon atlas, the relief's ground depth
+type Bound = (Option<wgpu::TextureView>, Option<wgpu::TextureView>);
+
 /// A fill sublayer's slot, as `vectors/fills.wgsl` reads it
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -80,6 +83,8 @@ struct FillSlot {
     pattern: [f32; 4],
     zoom: [f32; 4],
     translate: [f32; 4],
+    inverse: [f32; 16],
+    screen: [f32; 4],
 }
 
 /// The attributes of a line piece: a piece's, then its bends
@@ -95,7 +100,8 @@ const BLOCK_ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32, 4 => Float32, 5 => Float32, 6 => Float32x2
 ];
 
-/// The layout of a vector tile layer's group (3): a sublayer's uniforms (dynamic offset), the icon atlas
+/// The layout of a vector tile layer's group (3): a sublayer's uniforms (dynamic offset), the icon atlas, the relief's
+/// ground depth (`Frame::ground_depth`)
 fn sublayer_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("vector sublayer"),
@@ -115,6 +121,16 @@ fn sublayer_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
                     view_dimension: wgpu::TextureViewDimension::D2,
                     multisampled: false,
                 },
@@ -385,8 +401,8 @@ pub struct VectorLayer {
     /// Sublayers the slots hold, and their generation (the groups binding them made again when it changes)
     capacity: usize,
     generation: u64,
-    /// Group 3, and the icon atlas it binds
-    group: Option<(Option<wgpu::TextureView>, wgpu::BindGroup)>,
+    /// Group 3, and the icon atlas and the relief's ground depth it binds
+    group: Option<(Bound, wgpu::BindGroup)>,
     /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
     draw: bool,
     /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations on the screen
@@ -468,11 +484,17 @@ impl VectorLayer {
         self.group = None;
     }
 
-    /// Group 3: the sublayers' slots and the icon atlas (the empty one without), made again when the atlas changes
+    /// Group 3: the sublayers' slots, the icon atlas and the relief's ground depth (empty ones without), made again
+    /// when they change
     fn bind(&mut self, frame: &Frame) {
         let atlas = frame.icons.map(|i| i.view().clone());
+        let ground = frame.ground_depth.cloned();
 
-        if self.group.as_ref().is_some_and(|(bound, _)| *bound == atlas) {
+        if self
+            .group
+            .as_ref()
+            .is_some_and(|(bound, _)| *bound == (atlas.clone(), ground.clone()))
+        {
             return;
         }
 
@@ -492,10 +514,14 @@ impl VectorLayer {
                     binding: 1,
                     resource: wgpu::BindingResource::TextureView(atlas.as_ref().unwrap_or(&frame.shared.empty_icons)),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(ground.as_ref().unwrap_or(&frame.shared.empty_icons)),
+                },
             ],
         });
 
-        self.group = Some((atlas, group));
+        self.group = Some(((atlas, ground), group));
     }
 
     /// Writes the sublayers' slots for this frame
@@ -540,9 +566,16 @@ impl VectorLayer {
                         whole as f32,
                         (camera.zoom - whole) as f32,
                         f32::from(u8::from(self.relief)),
-                        0.0,
+                        f32::from(u8::from(frame.ground_depth.is_some())),
                     ],
                     translate: [tx, ty, atlas[0], atlas[1]],
+                    inverse: crate::render::matrix(&frame.view.inverse),
+                    screen: [
+                        (width * frame.pixel_ratio) as f32,
+                        (height * frame.pixel_ratio) as f32,
+                        0.0,
+                        0.0,
+                    ],
                 }),
                 // Facing the screen, no extra radius
                 Kind::Circle => slot(&[0f32; 4]),
@@ -893,6 +926,12 @@ impl Layer for VectorLayer {
 
     fn solid(&self) -> bool {
         self.sublayers.iter().any(|s| s.kind == Kind::Extrusion)
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        self.sublayers
+            .iter()
+            .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
     }
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
