@@ -45,7 +45,7 @@ pub struct GlobeBase {
 
 impl GlobeBase {
     /// Its pipeline and patches; the mesh is the ground's `Grid`
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> Self {
         let pi = std::f32::consts::PI;
         let lon = |i: usize| -pi + 2.0 * pi * i as f32 / LON as f32;
         let lat = |j: usize| pi / 2.0 - pi * j as f32 / LAT as f32;
@@ -95,7 +95,7 @@ impl GlobeBase {
                 ..Default::default()
             },
             depth_stencil: Some(render::no_depth()),
-            multisample: wgpu::MultisampleState::default(),
+            multisample: render::multisample(samples),
             multiview_mask: None,
             cache: None,
         });

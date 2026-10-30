@@ -140,7 +140,7 @@ impl Pipelines {
                 // Both faces: the volume counts them apart
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(depth_stencil),
-                multisample: wgpu::MultisampleState::default(),
+                multisample: crate::render::multisample(shared.samples),
                 multiview_mask: None,
                 cache: None,
             })
@@ -345,10 +345,6 @@ impl Layer for FillLayer {
         );
 
         false
-    }
-
-    fn stencil(&self) -> bool {
-        self.volume && !self.top.is_empty()
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {

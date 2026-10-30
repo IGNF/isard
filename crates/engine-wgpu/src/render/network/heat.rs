@@ -88,7 +88,7 @@ impl Pipelines {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = |fragment: &str, format, blend, depth_stencil| {
+        let pipeline = |fragment: &str, (format, samples), blend, depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment),
                 layout: Some(&pipeline_layout),
@@ -110,18 +110,18 @@ impl Pipelines {
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil,
-                multisample: wgpu::MultisampleState::default(),
+                multisample: crate::render::multisample(samples),
                 multiview_mask: None,
                 cache: None,
             })
         };
 
         Self {
-            blur: pipeline("fragment_blur", HEAT_FORMAT, wgpu::BlendState::REPLACE, None),
+            blur: pipeline("fragment_blur", (HEAT_FORMAT, 1), wgpu::BlendState::REPLACE, None),
             // Over the frame, premultiplied, in its pass (its depth neither tested nor written)
             lay: pipeline(
                 "fragment_lay",
-                shared.format,
+                shared.target(),
                 wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING,
                 Some(crate::render::no_depth()),
             ),

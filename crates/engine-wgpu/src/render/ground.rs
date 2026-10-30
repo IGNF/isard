@@ -569,7 +569,7 @@ impl GroundLayer {
             bind_group_layouts: &[Some(frame.view_layout), Some(frame.ground.layout()), Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = pipeline(device, &pipeline_layout, &module, frame.format, lifted);
+        let pipeline = pipeline(device, &pipeline_layout, &module, frame.shared.target(), lifted);
         let group_entries: Vec<wgpu::BindGroupEntry> = [
             wgpu::BindGroupEntry {
                 binding: 0,
@@ -663,7 +663,7 @@ fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    format: wgpu::TextureFormat,
+    (format, samples): (wgpu::TextureFormat, u32),
     lifted: bool,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -701,7 +701,7 @@ fn pipeline(
         } else {
             crate::render::no_depth()
         }),
-        multisample: wgpu::MultisampleState::default(),
+        multisample: crate::render::multisample(samples),
         multiview_mask: None,
         cache: None,
     })

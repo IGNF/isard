@@ -163,7 +163,7 @@ impl Pipelines {
                 },
                 // Hidden by the hills, in relief
                 depth_stencil: Some(crate::render::occluded(stencil)),
-                multisample: wgpu::MultisampleState::default(),
+                multisample: crate::render::multisample(shared.samples),
                 multiview_mask: None,
                 cache: None,
             })
@@ -379,10 +379,6 @@ impl Layer for LineLayer {
         );
 
         false
-    }
-
-    fn stencil(&self) -> bool {
-        self.translucent && !self.ranges.is_empty()
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {

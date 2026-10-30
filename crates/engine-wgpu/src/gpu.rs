@@ -15,6 +15,9 @@ pub struct Gpu {
     pub backend: String,
     /// Half floats can be drawn into, blended and filtered (a network's halo summed as a heat map)
     pub float_targets: bool,
+    /// Samples a pixel of the frame (4 multisampled, 1 not), and the multisampled color resolved into the canvas
+    pub samples: u32,
+    pub msaa: Option<wgpu::TextureView>,
 }
 
 /// A JavaScript error of any error
@@ -28,7 +31,7 @@ impl Gpu {
     /// # Errors
     ///
     /// No adapter (the browser has neither), or the device or the surface refused
-    pub async fn new(canvas: web_sys::HtmlCanvasElement) -> Result<Self, JsValue> {
+    pub async fn new(canvas: web_sys::HtmlCanvasElement, antialias: bool) -> Result<Self, JsValue> {
         let (width, height) = (canvas.width().max(1), canvas.height().max(1));
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
 
@@ -103,8 +106,19 @@ impl Gpu {
 
         surface.configure(&device, &config);
 
+        // Multisampled where the canvas's format and the depth's take 4 samples
+        let four = |format| {
+            adapter
+                .get_texture_format_features(format)
+                .flags
+                .contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_X4)
+        };
+        let samples = if antialias && four(format) && four(DEPTH) { 4 } else { 1 };
+
         Ok(Self {
-            depth: depth_target(&device, width, height),
+            depth: depth_target(&device, (width, height), samples),
+            msaa: msaa_target(&device, &config, samples),
+            samples,
             device,
             queue,
             surface,
@@ -120,7 +134,8 @@ impl Gpu {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            self.depth = depth_target(&self.device, width, height);
+            self.depth = depth_target(&self.device, (width, height), self.samples);
+            self.msaa = msaa_target(&self.device, &self.config, self.samples);
         }
     }
 }
@@ -128,8 +143,30 @@ impl Gpu {
 /// The format of the frame's depth and stencil
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
+/// The frame's multisampled color at the canvas's size, None without multisampling
+fn msaa_target(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, samples: u32) -> Option<wgpu::TextureView> {
+    (samples > 1).then(|| {
+        device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("msaa"),
+                size: wgpu::Extent3d {
+                    width: config.width,
+                    height: config.height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: samples,
+                dimension: wgpu::TextureDimension::D2,
+                format: config.format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default())
+    })
+}
+
 /// The frame's depth and stencil at a size
-fn depth_target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
+fn depth_target(device: &wgpu::Device, (width, height): (u32, u32), samples: u32) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
             label: Some("depth"),
@@ -139,7 +176,7 @@ fn depth_target(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture
                 depth_or_array_layers: 1,
             },
             mip_level_count: 1,
-            sample_count: 1,
+            sample_count: samples,
             dimension: wgpu::TextureDimension::D2,
             format: DEPTH,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,

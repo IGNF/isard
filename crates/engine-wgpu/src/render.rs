@@ -24,8 +24,9 @@ use std::rc::Rc;
 /// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
 /// there is nothing to read, their pipelines (made with the first layer of each kind)
 pub struct Shared {
-    /// The canvas's format, which the pipelines draw into
+    /// The canvas's format, which the pipelines draw into, and the samples a pixel of the frame
     pub format: wgpu::TextureFormat,
+    pub samples: u32,
     /// Half floats can be drawn into, blended and filtered
     pub float_targets: bool,
     /// The view's group (0)
@@ -57,10 +58,10 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// For a canvas of `format`, half floats drawn into or not (`float_targets`)
+    /// For a canvas of `format` drawn with `samples` a pixel, half floats drawn into or not (`float_targets`)
     pub fn new(
         device: &wgpu::Device,
-        (format, float_targets): (wgpu::TextureFormat, bool),
+        ((format, samples), float_targets): ((wgpu::TextureFormat, u32), bool),
         view_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         let empty_page = device
@@ -82,6 +83,7 @@ impl Shared {
 
         Self {
             format,
+            samples,
             float_targets,
             view_layout: view_layout.clone(),
             overlay_layout: overlay::bind_group_layout(device),
@@ -124,6 +126,11 @@ impl Shared {
             models: OnceCell::new(),
             points: OnceCell::new(),
         }
+    }
+
+    /// What the pipelines of the frame draw into: the canvas's format and the samples a pixel
+    pub fn target(&self) -> (wgpu::TextureFormat, u32) {
+        (self.format, self.samples)
     }
 
     /// A pipeline layout of these groups, after the view's
@@ -190,12 +197,12 @@ pub struct PipelineParts<'a> {
     pub write_mask: wgpu::ColorWrites,
 }
 
-/// A pipeline of `module` drawing into `format` over the frame (blended as `BLEND`)
+/// A pipeline of `module` drawing into the frame (its format and samples a pixel), blended as `BLEND`
 pub fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    format: wgpu::TextureFormat,
+    (format, samples): (wgpu::TextureFormat, u32),
     parts: PipelineParts,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -222,10 +229,76 @@ pub fn pipeline(
             ..Default::default()
         },
         depth_stencil: Some(parts.depth_stencil),
-        multisample: wgpu::MultisampleState::default(),
+        multisample: multisample(samples),
         multiview_mask: None,
         cache: None,
     })
+}
+
+/// The pipeline clearing the frame's stencil (0 over the screen, nothing else written): the frame's pass is not begun
+/// again for it (`FramePass`)
+pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("stencil clear"),
+        source: wgpu::ShaderSource::Wgsl(
+            "@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}
+@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }"
+                .into(),
+        ),
+    });
+    let zero = wgpu::StencilFaceState {
+        compare: wgpu::CompareFunction::Always,
+        fail_op: wgpu::StencilOperation::Zero,
+        depth_fail_op: wgpu::StencilOperation::Zero,
+        pass_op: wgpu::StencilOperation::Zero,
+    };
+
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("stencil clear"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &module,
+            entry_point: Some("vertex"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &module,
+            entry_point: Some("fragment"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: None,
+                write_mask: wgpu::ColorWrites::empty(),
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: crate::gpu::DEPTH,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: wgpu::StencilState {
+                front: zero,
+                back: zero,
+                read_mask: 0xff,
+                write_mask: 0xff,
+            },
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: multisample(samples),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// Drawn with `samples` a pixel (the frame's, or 1 off it)
+pub fn multisample(samples: u32) -> wgpu::MultisampleState {
+    wgpu::MultisampleState {
+        count: samples,
+        ..Default::default()
+    }
 }
 
 /// The layout of a group of one uniform buffer (binding 0, both stages)

@@ -141,7 +141,7 @@ impl Pipelines {
                         stencil: wgpu::StencilState::default(),
                         bias: wgpu::DepthBiasState::default(),
                     }),
-                    multisample: wgpu::MultisampleState::default(),
+                    multisample: crate::render::multisample(shared.samples),
                     multiview_mask: None,
                     cache: None,
                 })

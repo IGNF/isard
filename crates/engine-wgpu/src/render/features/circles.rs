@@ -94,7 +94,7 @@ impl Pipelines {
             },
             // Hidden by the hills, in relief
             depth_stencil: Some(crate::render::occluded(wgpu::StencilState::default())),
-            multisample: wgpu::MultisampleState::default(),
+            multisample: crate::render::multisample(shared.samples),
             multiview_mask: None,
             cache: None,
         });

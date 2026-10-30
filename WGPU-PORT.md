@@ -40,10 +40,10 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
     before the frame's pass: the network's heat map) then `Layer::encode` (into the frame's pass); `Layer::forget` (a
-    layer removed: the links to it). The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent
-    lines) takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
-    (`clear_stencil`: the pass begun again only if a reference was used since); `Layer::stencil` says the depth must be
-    kept between passes.
+    layer removed: the links to it). The frame is one pass, multisampled (4 samples, `antialias`), its samples and
+    depth not kept past it. The stencil (`engine::FramePass`): a layer drawing each pixel once (translucent lines)
+    takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
+    (`clear_stencil`: 0 drawn over the screen, `render::stencil_clear`, only if a reference was used since).
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not an
   engine's: both engines take what they decode. The tiles' loading state (`tiles3d::state`) and vertices
   (`tiles3d::vertices`) are shared there too.
@@ -78,10 +78,11 @@ passes its visual test, `trees` differs by the edges' antialiasing (12.6 %: thou
 clouds: COPC by range requests (the style, the requests' rate, the nodes' grids in `pointcloud::stream`, shared), their
 points as quads, Eye-Dome Lighting (the depth packed in a color target: the fallback cannot read a depth texture);
 `pointcloud` passes its visual test. `basic`, `globe`,
-`relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network`,
-`wind`, `wind-france` pass their visual tests; `geojson`, `buildings`, `mall`,
-`vector-3d` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline is
-behind `main` (two curved labels "La Marne" that `main` draws too).
+`relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `network`,
+`wind`, `wind-france`, `buildings` pass their visual tests. Multisampled (4 samples), `mall` (0.9 %) and `trees`
+(6 %) differ by their edges' samples only; `geojson` because its baseline is behind `main` (two curved labels "La
+Marne" that `main` draws too); `vector-3d`, `smithsonian`, `vector-night` by the sun's shadows and the night, not
+ported yet.
 
 ## Next
 
@@ -91,8 +92,7 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
    `wind-streets` fails on it), the vector tiles' fill patterns over the relief (the ground's depth: their average
    shows) and block patterns, viewshed and panoramas (the scene's depth), the 3D layers' depth passes, swipe, surface
    queries, picking (the lines', circles' and networks' pick pass, the vector tiles' too, the fills' `Pick` on the
-   CPU, 3D Tiles' `tiles3dFeature`, the models', the point clouds' `pointCloudPoint`), quality, multisampling for the
-   3D (`trees`, `buildings`, `mall`, `vector-3d` differ by their edges).
+   CPU, 3D Tiles' `tiles3dFeature`, the models', the point clouds' `pointCloudPoint`), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
 3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
@@ -131,7 +131,8 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 - WebGL2 binds a buffer as vertices or as indices, never both: one usage per buffer. Its misuses come as console
   warnings (`WebGL: INVALID_OPERATION…`), which `bun run port` reports.
 - No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
-- A pass cannot clear its stencil midway: a layer counting from a clear stencil (`Layer::stencil`) gets a new pass.
+- A pass cannot clear its stencil midway: a triangle over the screen draws 0 into it. Beginning the pass again
+  instead would store and load every sample of a multisampled frame.
 - Clip depth from 0 to 1: WebGL's depth bias `2 × near × fraction` is `near × fraction` here.
 - WGSL wants `textureSample` and `fwidth` in uniform control flow: a fragment input (flat or not) is not uniform, so
   every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).

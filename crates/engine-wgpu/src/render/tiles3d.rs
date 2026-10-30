@@ -467,10 +467,6 @@ impl Layer for Tiles3dLayer {
         self.encode_draws(pass, encode);
     }
 
-    fn stencil(&self) -> bool {
-        true
-    }
-
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
     }

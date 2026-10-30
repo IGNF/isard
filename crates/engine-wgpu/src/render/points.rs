@@ -113,7 +113,7 @@ impl Pipelines {
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         };
-        let points = |fragment, targets: &[Option<wgpu::ColorTargetState>], depth_format| {
+        let points = |fragment, targets: &[Option<wgpu::ColorTargetState>], (depth_format, samples)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("points"),
                 layout: Some(&points_layout),
@@ -138,7 +138,7 @@ impl Pipelines {
                     ..Default::default()
                 },
                 depth_stencil: Some(depth(depth_format)),
-                multisample: wgpu::MultisampleState::default(),
+                multisample: crate::render::multisample(samples),
                 multiview_mask: None,
                 cache: None,
             })
@@ -170,17 +170,21 @@ impl Pipelines {
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(depth(crate::gpu::DEPTH)),
-            multisample: wgpu::MultisampleState::default(),
+            multisample: crate::render::multisample(shared.samples),
             multiview_mask: None,
             cache: None,
         });
 
         Self {
-            frame: points("fragment", &[Some(shared.format.into())], crate::gpu::DEPTH),
+            frame: points(
+                "fragment",
+                &[Some(shared.format.into())],
+                (crate::gpu::DEPTH, shared.samples),
+            ),
             into_edl: points(
                 "fragment_into_edl",
                 &[Some(EDL_TARGET.into()), Some(EDL_TARGET.into())],
-                EDL_DEPTH,
+                (EDL_DEPTH, 1),
             ),
             edl,
             layout,

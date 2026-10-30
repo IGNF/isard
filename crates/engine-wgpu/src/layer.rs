@@ -50,8 +50,6 @@ impl Loading {
 pub struct Frame<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
-    /// The canvas's format, which its pipelines draw into
-    pub format: wgpu::TextureFormat,
     /// The layout of the view's group (0), shared by the pipelines
     pub view_layout: &'a wgpu::BindGroupLayout,
     /// The engine's camera (its size in CSS pixels)
@@ -107,12 +105,6 @@ pub trait Layer: Any {
 
     /// Records its draws into the frame's pass
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode);
-
-    /// Whether it may draw through the stencil this frame (after `prepare`): the frame's pass may then be begun again
-    /// (`FramePass`), the depth kept from one to the next
-    fn stencil(&self) -> bool {
-        false
-    }
 
     /// The layer `id` was removed: what it held of it let go (a link to it)
     fn forget(&mut self, _id: u32) {}

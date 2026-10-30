@@ -84,7 +84,13 @@ struct Pass {
 
 impl Pass {
     /// A full-screen triangle drawn by `fragment` of `source` (after `screen.wgsl`), blended over the target
-    fn new(device: &wgpu::Device, format: wgpu::TextureFormat, label: &str, source: &str, size: u64) -> Self {
+    fn new(
+        device: &wgpu::Device,
+        (format, samples): (wgpu::TextureFormat, u32),
+        label: &str,
+        source: &str,
+        size: u64,
+    ) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(label),
             source: wgpu::ShaderSource::Wgsl(format!("{SCREEN}\n{source}").into()),
@@ -116,7 +122,7 @@ impl Pass {
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(render::no_depth()),
-            multisample: wgpu::MultisampleState::default(),
+            multisample: render::multisample(samples),
             multiview_mask: None,
             cache: None,
         });
@@ -152,17 +158,17 @@ pub struct Sky {
 
 impl Sky {
     /// Both pipelines; enabled, the Earth's halo, no atmosphere
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &wgpu::Device, target: (wgpu::TextureFormat, u32)) -> Self {
         let atmosphere = format!(
             "const FOV: f32 = {FOV:?};\nconst HALF_FOV: f32 = {:?};\n{ATMOSPHERE}",
             FOV / 2.0
         );
 
         Self {
-            space: Pass::new(device, format, "space", SPACE, size_of::<SpaceUniforms>() as u64),
+            space: Pass::new(device, target, "space", SPACE, size_of::<SpaceUniforms>() as u64),
             atmosphere_pass: Pass::new(
                 device,
-                format,
+                target,
                 "atmosphere",
                 &atmosphere,
                 size_of::<AtmosphereUniforms>() as u64,

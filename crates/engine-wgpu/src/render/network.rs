@@ -73,7 +73,7 @@ impl Pipelines {
             ),
         });
         let pipeline_layout = shared.pipeline_layout(device, "network", &[&shared.overlay_layout, &layout]);
-        let pipeline = |fragment: &str, format, blend, depth_stencil| {
+        let pipeline = |fragment: &str, (format, samples), blend, depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fragment),
                 layout: Some(&pipeline_layout),
@@ -102,7 +102,7 @@ impl Pipelines {
                     ..Default::default()
                 },
                 depth_stencil,
-                multisample: wgpu::MultisampleState::default(),
+                multisample: crate::render::multisample(samples),
                 multiview_mask: None,
                 cache: None,
             })
@@ -116,11 +116,12 @@ impl Pipelines {
         };
 
         Self {
-            lines: pipeline("fragment", shared.format, crate::render::BLEND, occluded.clone()),
-            halo: pipeline("fragment_halo", shared.format, crate::render::BLEND, occluded),
+            lines: pipeline("fragment", shared.target(), crate::render::BLEND, occluded.clone()),
+            halo: pipeline("fragment_halo", shared.target(), crate::render::BLEND, occluded),
+            // Off the frame, into the heat map
             heat_lines: pipeline(
                 "fragment_heat",
-                heat::HEAT_FORMAT,
+                (heat::HEAT_FORMAT, 1),
                 wgpu::BlendState { color: add, alpha: add },
                 None,
             ),

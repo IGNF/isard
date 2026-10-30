@@ -116,8 +116,8 @@ pub struct Clock {
 }
 
 impl RasterPass {
-    /// Both pipelines, drawing into `format`, the view read from `view_layout`
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, view_layout: &wgpu::BindGroupLayout) -> Self {
+    /// Both pipelines, drawing into the frame (its format and samples a pixel), the view read from `view_layout`
+    pub fn new(device: &wgpu::Device, target: (wgpu::TextureFormat, u32), view_layout: &wgpu::BindGroupLayout) -> Self {
         let layout = bind_group_layout(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ground"),
@@ -132,8 +132,8 @@ impl RasterPass {
         });
 
         Self {
-            flat: pipeline(device, &pipeline_layout, &module, format, false),
-            lifted: pipeline(device, &pipeline_layout, &module, format, true),
+            flat: pipeline(device, &pipeline_layout, &module, target, false),
+            lifted: pipeline(device, &pipeline_layout, &module, target, true),
             layout,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("tiles"),
@@ -481,7 +481,7 @@ fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,
-    format: wgpu::TextureFormat,
+    (format, samples): (wgpu::TextureFormat, u32),
     lifted: bool,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -521,7 +521,7 @@ fn pipeline(
         } else {
             crate::render::no_depth()
         }),
-        multisample: wgpu::MultisampleState::default(),
+        multisample: crate::render::multisample(samples),
         multiview_mask: None,
         cache: None,
     })

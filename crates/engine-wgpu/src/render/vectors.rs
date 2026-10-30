@@ -185,7 +185,7 @@ impl Pipelines {
             })]
         };
         let make = |module: &wgpu::ShaderModule, parts| {
-            crate::render::pipeline(device, &pipeline_layout, module, shared.format, parts)
+            crate::render::pipeline(device, &pipeline_layout, module, shared.target(), parts)
         };
         let fill_buffers = vertices(size_of::<Vertex>(), &VERTEX_ATTRIBUTES);
         let fill = |depth_stencil, write_mask| {
@@ -704,10 +704,6 @@ impl Layer for VectorLayer {
         self.write_slots(frame);
 
         false
-    }
-
-    fn stencil(&self) -> bool {
-        self.draw
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {

@@ -118,7 +118,7 @@ impl Pipelines {
                     ..Default::default()
                 },
                 depth_stencil: Some(depth_stencil()),
-                multisample: wgpu::MultisampleState::default(),
+                multisample: crate::render::multisample(shared.samples),
                 multiview_mask: None,
                 cache: None,
             })

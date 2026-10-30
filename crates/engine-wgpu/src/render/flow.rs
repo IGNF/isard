@@ -64,7 +64,7 @@ impl Pipelines {
             device,
             &pipeline_layout,
             &module,
-            shared.format,
+            shared.target(),
             crate::render::PipelineParts {
                 label: "flow",
                 vertex: "vertex",

@@ -90,6 +90,8 @@ pub struct Engine {
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
+    /// Clears the frame's stencil (`FramePass`)
+    stencil_clear: wgpu::RenderPipeline,
     globe: GlobeBase,
     sky: Sky,
     /// The frame's view as the ground and the layers read it
@@ -143,24 +145,24 @@ impl Engine {
         #[wasm_bindgen(unchecked_param_type = "() => void")] redraw: js_sys::Function,
         antialias: Option<bool>,
     ) -> Result<Engine, JsValue> {
-        let _ = antialias;
-        let gpu = Gpu::new(canvas)
+        let gpu = Gpu::new(canvas, antialias.unwrap_or(true))
             .await
             .map_err(|e| js(format!("{}: {}", "no device", e.as_string().unwrap_or_default())))?;
         let redraw: Rc<dyn Fn()> = Rc::new(move || {
             let _ = redraw.call0(&JsValue::NULL);
         });
-        let format = gpu.config.format;
+        let target = (gpu.config.format, gpu.samples);
         let view_binding = ViewBinding::new(&gpu.device);
 
         Ok(Self {
             grid: Grid::new(&gpu.device),
-            globe: GlobeBase::new(&gpu.device, format),
-            sky: Sky::new(&gpu.device, format),
-            raster_pass: RasterPass::new(&gpu.device, format, &view_binding.layout),
+            stencil_clear: crate::render::stencil_clear(&gpu.device, target),
+            globe: GlobeBase::new(&gpu.device, target),
+            sky: Sky::new(&gpu.device, target),
+            raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
             shared: Rc::new(Shared::new(
                 &gpu.device,
-                (format, gpu.float_targets),
+                (target, gpu.float_targets),
                 &view_binding.layout,
             )),
             glyphs: None,
