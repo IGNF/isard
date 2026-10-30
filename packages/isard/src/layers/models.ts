@@ -73,11 +73,6 @@ export class ModelLayer extends Layer {
     this.ground = options.altitudeReference !== 'sea';
   }
 
-  /** @internal The engine with 3D Tiles decodes and draws the models */
-  override get needsFullEngine(): boolean {
-    return true;
-  }
-
   /** Replaces the instances (and what their altitudes are above, kept if not given) */
   setInstances(instances: readonly ModelInstance[], altitudeReference?: 'ground' | 'sea'): void {
     this.instances = instanceNumbers(instances);

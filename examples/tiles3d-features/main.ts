@@ -15,7 +15,6 @@ const map = await GeoMap.create(element('map'), {
   bearing: 30,
   basemap: 'osm-positron',
   projection: 'mercator',
-  tiles3d: true,
 });
 const color = element('color', HTMLInputElement);
 const city = map.addTiles3d({

@@ -14,7 +14,6 @@ const OPTIONS = {
   basemap: 'ign-ortho',
   terrain: 'ign',
   projection: 'mercator',
-  tiles3d: true,
 };
 
 const LAYERS: MapLayer[] = [

@@ -14,8 +14,6 @@ m = Map(
     bearing=70,
     # The meshes alone: no relief nor imagery under them (at their ground's height, they would show through)
     basemap="none",
-    # 3D Tiles at once: the engine that draws them from the start, not after the one without them
-    tiles3d=True,
 )
 
 # The layers as objects of the page, to swipe them: the map's own `addTiles3d` (Map.add_tiles3d makes a layer of data)

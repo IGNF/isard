@@ -59,8 +59,8 @@ leaves COPC point clouds out. A server that turns requests away for their number
 pause; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
 (`requestsPerSecond`).
 
-Point clouds are drawn by the engine with 3D Tiles: the first one loads it (`tiles3d: true` to start with it,
-`'preload'` to load it ahead, see [3D Tiles](./tiles3d#the-engine-with-3d-tiles)); the layer shows once it is there.
+Point clouds are decoded in the decoding workers (see [3D Tiles](./tiles3d#the-engine-with-3d-tiles)), the LAZ
+decoder (`isard_points_bg.wasm`) loaded with the first chunk.
 
 ## CRS and heights
 

@@ -16,6 +16,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `map.pick` and `map.pickFeature` answer with a Promise, a frame or two later: the picking pass's pixels are read back
   once the GPU is done (WebGPU reads nothing back at once), the main thread no longer waiting for it (#146).
+- One engine, 3D Tiles, models, point clouds and panoramas included from the start, through WebGPU or its WebGL2
+  fallback (#146): the map no longer moves onto an engine with 3D Tiles for its first 3D layer. The options
+  `tiles3d`, `wasmUrl` and `coreWasmUrl` are gone (`webgpuWasmUrl` and `webgl2WasmUrl` for the engine's files).
 - `map.surfaceAt` answers undefined until the position is measured: the scene is drawn looking down at it after a
   frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (#146).
   `map.pickSurface` answers at once from the last copy of the scene's depth, a frame or two old, without waiting for the

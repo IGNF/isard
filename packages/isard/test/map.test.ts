@@ -123,13 +123,13 @@ describe('loading the engine', () => {
     expect(urls().slice(before)).toEqual(['gpu.wasm']);
   });
 
-  test('decoding workers: a tile loader given to the full engine, unless turned off', async () => {
+  test('decoding workers: a tile loader given to the engine, unless turned off', async () => {
     const off = await create({ workers: false });
 
     expect(off.engine.args('setTileLoader')).toEqual([]);
 
-    // Only the full engine decodes 3D Tiles, in the workers
-    const on = await create({ tiles3d: true, workers: 2 });
+    // The engine's 3D Tiles decoded in the workers
+    const on = await create({ workers: 2 });
 
     expect(on.engine.last('setTileLoader')?.[0]).toBeInstanceOf(TileLoader);
 
@@ -1235,7 +1235,7 @@ describe('layers', () => {
   });
 
   test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {
-    const { map, engine } = await create({ tiles3d: true });
+    const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
 
     expect(engine.last('addRaster')?.[7]).toBe(false);

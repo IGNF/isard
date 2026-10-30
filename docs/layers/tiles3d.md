@@ -152,23 +152,8 @@ the street.
 
 ## The engine with 3D Tiles
 
-The 3D Tiles code is a third of the engine: maps load the engine without it, and the first 3D Tiles layer (or
-[model](./models), which shares its decoders, or [point cloud](./pointclouds)) loads the full one (the layer shows once it is there, `stats()` is
-undefined until then). The map then moves onto it: a
-new engine on the same canvas, the camera, settings and every layer created again in it, in order, with the same
-handles. That costs a download (some 446 KB gzipped, compiled off the main thread) and, once it is there, a stall
-of a frame or two while the map is rebuilt (shaders, the layers' buffers, the raster tiles fetched again): the
-view may hold or flash once. The rebuild runs in a task of its own, after the one that instantiated the engine.
-
-- `tiles3d: true` loads the full engine from the start, for a map that shows 3D Tiles at once: one engine
-  downloaded instead of two, no move.
-- `tiles3d: 'preload'` starts on the engine without 3D Tiles and downloads and compiles the full one once the map
-  is idle, without running it: the first 3D Tiles layer does not wait for the download, only for the rebuild. For a
-  map that offers 3D Tiles later, on demand.
-- A map that never adds a 3D Tiles layer never downloads the full engine (`false`, the default).
-
-A failed download is reported (the console shows it as an uncaught error); the 3D Tiles layers stay empty and the
-next one added tries again.
+The engine draws 3D Tiles from the start: the first layer starts the decoding workers, which load the 3D Tiles
+module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as they are decoded.
 
 Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the RAF20 geoid height so
 that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on the mesh

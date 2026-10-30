@@ -22,11 +22,9 @@ Isard is built for maps where everything changes at every mouse move. What makes
   page, 289 points projected, then sampled in a worker from the source tiles each worker keeps); with `workers:
   false`, both run in the page. The basemap's labels are shaped in the page, each vector tile's once
   while it is kept: as the view moves, only the labels of the tiles that come into view are shaped.
-- **Less WebAssembly for most maps.** The engine comes in two builds: without 3D Tiles (`isard_core_bg.wasm`, 278 KB
-  gzipped), loaded by every map, and with them (`isard_bg.wasm`, 452 KB), loaded for the first 3D Tiles layer,
-  model or point cloud (that move costs a download and a stall of a frame or two, the map being rebuilt on the new
-  engine; `tiles3d: true` avoids it for a map that shows 3D Tiles at once, `tiles3d: 'preload'` downloads and compiles the full engine once
-  the map is idle: see [3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)). The other modules are loaded by the
+- **Less WebAssembly for most maps.** The engine is one module, 3D Tiles included: through WebGPU
+  (`isard_webgpu_bg.wasm`), or its WebGL2 fallback (`isard_webgl2_bg.wasm`), downloaded only where a browser has no
+  WebGPU. The other modules are loaded by the
   workers when first needed: the LAZ decoder of COPC point clouds (`isard_points_bg.wasm`, 43 KB) with the first COPC
   chunk, the tessellation of the vector tiles drawn as geometry (`isard_tess_bg.wasm`, 37 KB) with the first of them,
   the grid module (`isard_grid_bg.wasm`, 68 KB) with the first GRIB2 or NetCDF file or the first streets' wind. The

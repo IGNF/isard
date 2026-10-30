@@ -11,7 +11,6 @@ m = Map(
     basemap="ign-ortho",
     terrain="ign",
     projection="mercator",
-    tiles3d=True,
 )
 cloud = m.add(
     "pointcloud",

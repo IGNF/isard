@@ -124,7 +124,10 @@ picked point's vertex read back before `pollPick` answers (`Layer::pick_bytes`, 
 `pointCloudPoint` then gives at once (its API unchanged); `pointcloud`'s points picked on WebGPU and the fallback. The quality
 (`setQuality`: the pixel ratio, the shadows, the 3D Tiles' error, the vector tiles' reach) goes through methods
 ported: checked on `vector-3d` from low to high. Every example swept on WebGPU (`bun run port`): no method missing;
-`threejs` waits for the custom layers, the Bâtiments 3D server refuses `localhost` (CORS).
+`threejs` waits for the custom layers, the Bâtiments 3D server refuses `localhost` (CORS). The WebGL2 engine's
+way to 3D Tiles gone from the page: one engine, made asynchronously (`MapEngines`), no upgrade nor preload, no
+`needsFullEngine`; the options `tiles3d`, `wasmUrl`, `coreWasmUrl` removed (CHANGELOG), the examples and guides with
+them; the atlases' size from the engine (`maxTextureSize`).
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -137,20 +140,19 @@ whole at creation (mapped), none and 2–3.
 
 ## Next
 
-1. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
-   'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
-2. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
+1. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
-3. The network's culling on the GPU
+2. The network's culling on the GPU
    (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
    the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
    faster there than drawn directly (the prototype's gain was on an Intel UHD).
-4. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
+3. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
    profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
-   `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; `uploadVectorTile` and the
+   `porting` proxy and this file; `uploadVectorTile` and the
    vector layer's uploads a part at a time (`VectorLayer.flush`: the engine on wgpu uploads a tile's blocks whole); size budgets for the new
    modules in `scripts/size.ts`; the new modules (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`,
-   `isard_tiles3d_bg.wasm`) in `vite.js`, the package's exports and the guides; `cargo clippy -p isard-tiles3d
+   `isard_tiles3d_bg.wasm`) in `vite.js` and the package's exports, the old ones out (`isard_bg.wasm`, `isard_core_bg.wasm`,
+   their bindings); `docs/architecture.md`'s modules; `cargo clippy -p isard-tiles3d
    --target wasm32-unknown-unknown --features module` in the root `package.json`'s `lint` (the user's file).
 
 ## Decided

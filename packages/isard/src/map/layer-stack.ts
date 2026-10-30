@@ -70,13 +70,12 @@ export class LayerStack {
 
   /** Creates the layers in a new engine, in order, but those still `waiting` (for the engine with 3D Tiles); a layer
    * that fails is reported and left out */
-  reattach(engine: Engine, waiting: (layer: Layer) => boolean): void {
+  reattach(engine: Engine): void {
     // No layer refers to an id of the old engine while the others are created
     this.layers.forEach((layer) => {
       layer.forgetEngine();
     });
     this.layers.forEach((layer) => {
-      if (waiting(layer)) return;
       try {
         layer.attach(engine);
       } catch (error) {

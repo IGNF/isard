@@ -58,15 +58,8 @@ The basemap is OpenFreeMap's Positron by default (OpenStreetMap data, worldwide,
 ([basemaps](./basemaps)), and the attribution control credits the data shown.
 
 `GeoMap.create` loads the engine once per page (it is compiled once), creates a canvas filling the container and
-returns the map. The engine it loads has no 3D Tiles, a third smaller: the first 3D Tiles layer loads the full one
-(shared with the decoding workers), and the map moves its camera and layers onto it: the view may hold or flash
-for a frame or two while the map is rebuilt on it. A map that shows 3D Tiles at once asks for it from the start, to
-download one engine instead of two and skip that move (`'preload'` downloads it once the map is idle, see
-[3D Tiles](../layers/tiles3d#the-engine-with-3d-tiles)):
-
-```ts
-const map = await GeoMap.create(container, { tiles3d: true });
-```
+returns the map. The engine draws through WebGPU where the browser has it, else through its WebGL2 fallback (a module
+of its own, loaded only then); 3D Tiles, models and point clouds are in it from the start.
 
 Nothing more is needed: the map follows the container's size, and drag,
 wheel, double click, right drag (turn and tilt) and two-finger gestures move the camera. A right drag turns around what
@@ -95,9 +88,8 @@ Elsewhere, serve those seven files from one folder and give it:
 const map = await GeoMap.create(container, { assetsUrl: '/static/isard/' });
 ```
 
-Each file also has its own option (`coreWasmUrl`, `wasmUrl`, `pointsWasmUrl`, `tessWasmUrl`, `gridWasmUrl`,
-`workerUrl`, `basemapWorkerUrl`),
-which wins over `assetsUrl`; given `wasmUrl` without `coreWasmUrl`, the map loads the full engine from the start.
+Each file also has its own option (`webgpuWasmUrl`, `webgl2WasmUrl`, `pointsWasmUrl`, `tiles3dWasmUrl`, `tessWasmUrl`,
+`gridWasmUrl`, `workerUrl`, `basemapWorkerUrl`), which wins over `assetsUrl`.
 
 ## In React
 

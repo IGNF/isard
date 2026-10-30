@@ -4,14 +4,6 @@ import type { Engine } from '../engine-type.ts';
 import { Glyphs } from '../layers/glyphs.ts';
 import { Icons, type ImageOptions, type Pixels, readPixels } from '../layers/icons.ts';
 
-/** The largest texture the canvas's WebGL context takes, undefined if unknown: the atlases stay within it */
-export const maxTextureSize = (canvas: HTMLCanvasElement): number | undefined => {
-  const gl = canvas.getContext('webgl2');
-  const max = gl?.getParameter(gl.MAX_TEXTURE_SIZE);
-
-  return typeof max === 'number' ? max : undefined;
-};
-
 /** The glyphs and icons of a map */
 export class SymbolAtlases {
   private readonly maxSize: () => number | undefined;
@@ -31,7 +23,7 @@ export class SymbolAtlases {
   /** The glyphs of the symbol layers, loaded on first use */
   get glyphs(): Glyphs {
     if (!this.#glyphs) {
-      // The engine's context: the atlas stays within its texture size limit
+      // The engine's device: the atlas stays within its texture size limit
       this.#glyphs = new Glyphs(this.glyphsUrl, this.maxSize());
       this.#glyphs.attach(this.engine());
     }

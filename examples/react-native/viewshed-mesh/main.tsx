@@ -17,8 +17,6 @@ const OPTIONS = {
   pitch: 60,
   bearing: 70,
   preset: 'ign-ortho-3d',
-  // 3D Tiles at once: the engine that draws them from the start, not after the one without them
-  tiles3d: true,
 };
 
 const LAYERS: MapLayer[] = [

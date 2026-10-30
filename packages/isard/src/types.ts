@@ -137,18 +137,11 @@ export interface GeoMapOptions extends Partial<Camera> {
   ariaLabel?: string;
   /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
   preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
-  /** The folder isard's files are served from (its engines, `isard_bg.wasm`, `isard_core_bg.wasm`,
-   * `isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, `isard_points_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_tess_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that
-   * moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the
-   * module */
+  /** The folder isard's files are served from (its engines, `isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, its
+   * modules, `isard_points_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_tess_bg.wasm`, `isard_grid_bg.wasm`, and its
+   * workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
+   * below for each one. `isard/vite` sets it for the whole page; default next to the module */
   assetsUrl?: string | URL;
-  /** Where to load the engine with 3D Tiles from (`isard_bg.wasm`), when a bundler does not resolve the default URL.
-   * Given without `coreWasmUrl`, maps load this engine from the start */
-  wasmUrl?: string | URL;
-  /** Where to load the engine without 3D Tiles from (`isard_core_bg.wasm`, a third smaller), when a bundler does not
-   * resolve the default URL. Maps load it first, and the engine with 3D Tiles (`wasmUrl`) for their first 3D Tiles
-   * layer only */
-  coreWasmUrl?: string | URL;
   /** Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL */
   webgpuWasmUrl?: string | URL;
   /** Where to load the engine's WebGL2 fallback from (`isard_webgl2_bg.wasm`, for a browser without WebGPU), when a
@@ -167,12 +160,6 @@ export interface GeoMapOptions extends Partial<Camera> {
   /** Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read by
    * `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file */
   gridWasmUrl?: string | URL;
-  /** Load the engine with 3D Tiles from the start (default false: it is loaded when the first 3D Tiles layer or glTF
-   * model is added, the map then moving its camera and layers onto it, a stall of about a frame or two). For a map that shows 3D Tiles
-   * at once: one engine downloaded instead of two. `'preload'`: the map starts on the engine without 3D Tiles and
-   * downloads and compiles the other once idle, without running it: its first 3D Tiles layer does not wait for the
-   * download (for a map that will show 3D Tiles later, on demand) */
-  tiles3d?: boolean | 'preload';
   /** Where to load the vector basemap worker from, when a bundler does not resolve the default URL */
   basemapWorkerUrl?: string | URL;
   /** Texture size of the vector basemap's tiles, pixels (default 512: lines and edges sharp at every zoom on a screen

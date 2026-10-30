@@ -12,7 +12,6 @@ m = Map(
     bearing=30,
     basemap="osm-positron",
     projection="mercator",
-    tiles3d=True,
 )
 city = m.js.add_tiles3d(
     url="https://raw.githubusercontent.com/CesiumGS/3d-tiles-samples/main/1.0/TilesetWithRequestVolume/city/tileset.json",

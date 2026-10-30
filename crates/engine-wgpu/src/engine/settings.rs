@@ -150,6 +150,13 @@ impl Engine {
         self.globe.color = [r, g, b];
     }
 
+    /// The largest texture the device takes (pixels a side): the symbol layers' atlases stay within it
+    #[wasm_bindgen(js_name = maxTextureSize)]
+    #[must_use]
+    pub fn max_texture_size(&self) -> u32 {
+        self.gpu.device.limits().max_texture_dimension_2d
+    }
+
     /// Shows `layers` left of `x` (CSS pixels from the left of the canvas; right of it if `right`), `others` on the
     /// other side only; `x` not a number, or no layer: no swipe
     #[wasm_bindgen(js_name = setSwipe)]

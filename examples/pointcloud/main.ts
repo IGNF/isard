@@ -18,8 +18,6 @@ const map = await GeoMap.create(element('map'), {
   basemap: 'ign-ortho',
   terrain: 'ign',
   projection: 'mercator',
-  // The point cloud at once: the engine that draws it from the start
-  tiles3d: true,
 });
 
 // A tile of LiDAR HD: its URL from the Géoplateforme's WFS (IGNF_LIDAR-HD_METADONNEE:metadata, url_npl)

@@ -17,8 +17,6 @@ const map = await GeoMap.create(element('map'), {
   // The meshes alone: no relief nor imagery under them (at their ground's height, they would show through); the
   // camera settles on the meshes
   basemap: 'none',
-  // 3D Tiles at once: the engine that draws them from the start, not after the one without them
-  tiles3d: true,
 });
 
 // Two heavy meshes drawn at once: the 2022 one coarser than the Lille example's. The 2018 one is ContextCapture's (its

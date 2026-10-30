@@ -1,6 +1,6 @@
 /**
- * The two builds of the engine, downloaded, compiled and instantiated once per page; the decoding workers of 3D Tiles;
- * the engine of a destroyed map.
+ * The two builds of the engine (WebGPU, its WebGL2 fallback), downloaded, compiled and instantiated once per page; the
+ * decoding workers of 3D Tiles; the engine of a destroyed map.
  */
 
 import { defaultWorkerCount } from './basemap/workerpool.ts';
@@ -11,16 +11,10 @@ import { QUALITY, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
 import type { Camera, Engine as WebGl2Engine } from './wasm/isard.js';
 
-/** The class of an engine build: its constructor and its static `customMatrix` (custom layers) */
-export type EngineClass = (new (
-  canvas: HTMLCanvasElement,
-  redraw: () => void,
-  antialias?: boolean,
-) => Engine) &
-  Pick<typeof WebGl2Engine, 'customMatrix' | 'geoidHeight'> & {
-    /** The engine on wgpu (#146): made asynchronously, its device asked for (it has no constructor) */
-    create?: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
-  };
+/** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
+export type EngineClass = Pick<typeof WebGl2Engine, 'customMatrix' | 'geoidHeight'> & {
+  create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
+};
 
 /** An engine loaded: its compiled module and its class */
 export interface Bindings {
@@ -28,9 +22,8 @@ export interface Bindings {
   Engine: EngineClass;
 }
 
-/** `core`: the engine without 3D Tiles; `full`: with them; `gpu`: the engine on wgpu through WebGPU, `gpu-gl` through
- * wgpu's WebGL2 fallback (#146) */
-export type EngineKind = 'core' | 'full' | 'webgpu' | 'webgl2';
+/** The engine on wgpu through WebGPU, or through wgpu's WebGL2 fallback */
+export type EngineKind = 'webgpu' | 'webgl2';
 
 /** The engine on wgpu a map runs (#146): WebGPU where the browser gives an adapter, else wgpu's WebGL2 fallback;
  * `renderer` forces one */
@@ -48,17 +41,15 @@ export const rendererKind = async (renderer: 'auto' | 'webgpu' | 'webgl2' = 'aut
   }
 };
 
-/** The two builds of the engine, each compiled once per page: `core` without 3D Tiles (a third smaller), loaded by
- * every map; `full` with them, loaded for the first 3D Tiles layer, its module shared with the decoding workers. The
- * core engine has the same API but the 3D Tiles methods: its class is typed as the full one. */
+/** The two builds of the engine, each compiled once per page: through WebGPU, or through its WebGL2 fallback (a module
+ * of its own, loaded where a browser has no WebGPU) */
 const engines: Partial<Record<EngineKind, Promise<Bindings>>> = {};
-/** The modules compiled (downloaded and compiled off the main thread, not instantiated): `tiles3d: 'preload'`
- * compiles the full engine ahead, its first 3D Tiles layer then only instantiates it */
+/** Their modules compiled */
 const modules: Partial<Record<EngineKind, Promise<WebAssembly.Module>>> = {};
 
 /** @internal Forgets the engines loaded (tests) */
 export const forgetEngines = (): void => {
-  (['core', 'full', 'webgpu', 'webgl2'] as const).forEach((kind) => {
+  (['webgpu', 'webgl2'] as const).forEach((kind) => {
     delete engines[kind];
     delete modules[kind];
   });
@@ -66,8 +57,6 @@ export const forgetEngines = (): void => {
 
 /** The files a map loads at run time, next to the module unless given elsewhere */
 export type AssetFile =
-  | 'isard_bg.wasm'
-  | 'isard_core_bg.wasm'
   | 'isard_webgpu_bg.wasm'
   | 'isard_webgl2_bg.wasm'
   | 'isard_points_bg.wasm'
@@ -104,10 +93,6 @@ export const assetUrl = (
     return new URL(file, base ? new URL(dir, base) : dir);
   }
   switch (file) {
-    case 'isard_bg.wasm':
-      return new URL('./isard_bg.wasm', import.meta.url);
-    case 'isard_core_bg.wasm':
-      return new URL('./isard_core_bg.wasm', import.meta.url);
     case 'isard_webgpu_bg.wasm':
       return new URL('./isard_webgpu_bg.wasm', import.meta.url);
     case 'isard_webgl2_bg.wasm':
@@ -130,19 +115,11 @@ export const assetUrl = (
 /** Where a build of the engine is loaded from: the option, the assets' folder, or next to the module */
 export const engineUrl = (
   kind: EngineKind,
-  options: Pick<GeoMapOptions, 'wasmUrl' | 'coreWasmUrl' | 'webgpuWasmUrl' | 'webgl2WasmUrl' | 'assetsUrl'>,
-): string | URL => {
-  switch (kind) {
-    case 'full':
-      return assetUrl('isard_bg.wasm', options.wasmUrl, options.assetsUrl);
-    case 'webgpu':
-      return assetUrl('isard_webgpu_bg.wasm', options.webgpuWasmUrl, options.assetsUrl);
-    case 'webgl2':
-      return assetUrl('isard_webgl2_bg.wasm', options.webgl2WasmUrl, options.assetsUrl);
-    default:
-      return assetUrl('isard_core_bg.wasm', options.coreWasmUrl, options.assetsUrl);
-  }
-};
+  options: Pick<GeoMapOptions, 'webgpuWasmUrl' | 'webgl2WasmUrl' | 'assetsUrl'>,
+): string | URL =>
+  kind === 'webgpu'
+    ? assetUrl('isard_webgpu_bg.wasm', options.webgpuWasmUrl, options.assetsUrl)
+    : assetUrl('isard_webgl2_bg.wasm', options.webgl2WasmUrl, options.assetsUrl);
 
 /** Downloads and compiles a build (once per page, unless it failed: a later call tries again) */
 const compileEngine = (kind: EngineKind, url: string | URL): Promise<WebAssembly.Module> => {
@@ -162,18 +139,8 @@ const compileEngine = (kind: EngineKind, url: string | URL): Promise<WebAssembly
 };
 
 /** The bindings of a build, by dynamic import: an application bundles the ones it loads only */
-const bindingsOf = (kind: EngineKind) => {
-  switch (kind) {
-    case 'core':
-      return import('./wasm/isard_core.js');
-    case 'webgpu':
-      return import('./wasm/isard_webgpu.js');
-    case 'webgl2':
-      return import('./wasm/isard_webgl2.js');
-    default:
-      return import('./wasm/isard.js');
-  }
-};
+const bindingsOf = (kind: EngineKind) =>
+  kind === 'webgpu' ? import('./wasm/isard_webgpu.js') : import('./wasm/isard_webgl2.js');
 
 /** A build compiled and instantiated with its bindings (once per page, unless it failed) */
 export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Bindings> => {
@@ -196,25 +163,6 @@ export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Binding
   engines[kind] = loading;
 
   return loading;
-};
-
-/** The full engine for a map on the core one, resolved in a task of its own, not in the one that instantiated it:
- * the map rebuilt on it there, two shorter tasks */
-export const loadFullEngineLater = (url: string | URL): Promise<Bindings> => {
-  return loadEngine('full', url).then(
-    (bindings) => new Promise<Bindings>((resolve) => setTimeout(() => resolve(bindings), 0)),
-  );
-};
-
-/** Downloads and compiles the full engine when the page is idle, without running it; a failure is left to the first
- * 3D Tiles layer, which tries again */
-export const preloadFullEngine = (url: string | URL, wanted: () => boolean): void => {
-  const start = () => {
-    if (wanted()) compileEngine('full', url).catch(() => undefined);
-  };
-
-  if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 2000 });
-  else setTimeout(start, 0);
 };
 
 const compile = async (url: string | URL): Promise<WebAssembly.Module> => {

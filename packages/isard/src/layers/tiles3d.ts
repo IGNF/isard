@@ -82,11 +82,6 @@ export class Tiles3dLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** @internal */
-  override get needsFullEngine(): boolean {
-    return true;
-  }
-
   /** @internal The feature picked (`pickFeature`, 'hoverfeature'): the properties of its feature in the tile
    * (`EXT_structural_metadata`, a b3dm batch table), none for a mesh without features; its index in the tile as id */
   featureAt(index: number): Feature<Record<string, unknown>> | undefined {

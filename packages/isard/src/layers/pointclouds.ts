@@ -274,11 +274,6 @@ export class PointCloudLayer extends Layer {
     };
   }
 
-  /** @internal Drawn by the engine with 3D Tiles (the point cloud module loads with the first one) */
-  override get needsFullEngine(): boolean {
-    return true;
-  }
-
   /** Changes the style, the rest kept */
   setStyle(style: Partial<PointCloudStyle>): void {
     this.style = { ...this.style, ...style };

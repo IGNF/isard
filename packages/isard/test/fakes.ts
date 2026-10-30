@@ -1,7 +1,7 @@
 /**
  * Test doubles: the WebAssembly engine module (mocked once for the whole test run, configured per test through
  * `wasm`), a minimal DOM and a manual frame scheduler. Import this file before importing (dynamically) a module that
- * imports `../src/wasm/isard.js`.
+ * loads the engine (`../src/wasm/isard_webgpu.js`, `../src/wasm/isard_webgl2.js`).
  */
 import { mock } from 'bun:test';
 import type { Camera, PickResult } from '../src/wasm/isard.js';
@@ -109,29 +109,6 @@ export class FakeEngine {
   }
 }
 
-/** The engine without 3D Tiles (`isard_core.js`): the same, without its 3D Tiles methods */
-export class CoreFakeEngine extends FakeEngine {
-  static readonly TILES3D = [
-    'addTiles3d',
-    'setTiles3dStyle',
-    'setTiles3dDrape',
-    'tiles3dStats',
-    'addModels',
-    'setModelInstances',
-    'addPointCloud',
-    'setPointCloudStyle',
-    'pointCloudStats',
-    'pointCloudInfo',
-    'pointCloudPoint',
-  ];
-  constructor(canvas: unknown, onRequest: () => void, antialias?: boolean) {
-    super(canvas, onRequest, antialias);
-    CoreFakeEngine.TILES3D.forEach((name) => {
-      this.hidden.add(name);
-    });
-  }
-}
-
 /** The engine on wgpu (`isard_webgpu.js`, `isard_webgl2.js`): the same, made asynchronously */
 export class GpuFakeEngine extends FakeEngine {
   static create = async (canvas: unknown, onRequest: () => void, antialias?: boolean): Promise<GpuFakeEngine> =>
@@ -162,9 +139,6 @@ mock.module('../src/wasm/isard_tiles3d.js', () => ({
   decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
 }));
-// The full engine, and the one without 3D Tiles (loaded by default): the same fake without the 3D Tiles methods
-mock.module('../src/wasm/isard.js', bindings(FakeEngine));
-mock.module('../src/wasm/isard_core.js', bindings(CoreFakeEngine));
 mock.module('../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 mock.module('../src/wasm/isard_webgl2.js', bindings(GpuFakeEngine));
 

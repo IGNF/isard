@@ -10,8 +10,8 @@ import { domGlobals, EMPTY_WASM, FakeElement, FakeEngine, Frames, GpuFakeEngine,
 const frames = new Frames();
 const reported: unknown[] = [];
 const fetchMock = mock(async (_url: unknown) => new Response(EMPTY_WASM));
-/** Downloads of the WebGL2 engine with 3D Tiles (`wasmUrl`), which the engine on wgpu does without */
-const fullFetches = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('full')).length;
+/** Downloads of an engine: the one on wgpu alone */
+const engineFetches = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('.wasm')).length;
 
 /** Lets the pending promises and timers run (the engine instantiated, the map rebuilt in a task of its own) */
 const settle = async (): Promise<void> => {
@@ -54,8 +54,6 @@ const create = async (options: GeoMapOptions = {}): Promise<Map> => {
     basemap: 'none',
     attributionControl: false,
     workers: false,
-    coreWasmUrl: 'core.wasm',
-    wasmUrl: 'full.wasm',
     ...options,
   });
 
@@ -95,7 +93,7 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     tiles.setStyle({ opacity: 0.5 });
     expect(engine.last('setTiles3dStyle')).toEqual([tiles.id, 16, 0.5, undefined, new Float32Array()]);
     await settle();
-    expect(fullFetches()).toBe(0);
+    expect(engineFetches()).toBe(1);
     expect(reported).toEqual([]);
   });
 
@@ -305,7 +303,7 @@ describe('models, on the engine with 3D Tiles', () => {
 
     URL.revokeObjectURL = (url: string) => revoked.push(url);
     try {
-      const map = await create({ tiles3d: true });
+      const map = await create();
       const models = map.addModels({ data: new Uint8Array([1, 2, 3]), instances: [] });
       const [url] = engineOf(map).last('addModels') ?? [];
 
@@ -324,7 +322,7 @@ describe('models, on the engine with 3D Tiles', () => {
   });
 
   test('a model and a context loss: created again in the new engine', async () => {
-    const map = await create({ tiles3d: true });
+    const map = await create();
 
     map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }] });
     canvasOf(map).dispatch('webglcontextlost');
@@ -374,7 +372,7 @@ describe('point clouds, on the engine with 3D Tiles', () => {
   });
 
   test('the Géoplateforme is asked 8 times a second at most; a tileset.json is 3D Tiles', async () => {
-    const map = await create({ tiles3d: true });
+    const map = await create();
     const lidar = map.addPointCloud({ url: 'https://data.geopf.fr/telechargement/download/x.copc.laz' });
 
     expect(engineOf(map).last('setPointCloudStyle')?.[1]).toSatisfy((n) => (n as Float64Array)[13] === 8);
@@ -390,7 +388,7 @@ describe('point clouds, on the engine with 3D Tiles', () => {
   });
 
   test('a picked point becomes a feature: its position and attributes; a context loss creates the layer again', async () => {
-    const map = await create({ tiles3d: true });
+    const map = await create();
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });
     const engine = engineOf(map) as unknown as Record<string, unknown>;
 
