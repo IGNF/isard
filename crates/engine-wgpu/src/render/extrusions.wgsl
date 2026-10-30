@@ -1,8 +1,10 @@
 // An extrusion layer's blocks (after `view.wgsl`, `overlay.wgsl`, the feature styles, `block_value`: the value a
-// block is colored by, `extrusions::LINKED` or the vector tiles' own, and `block_landmark`: 1 for a landmark, a
-// vector tile's building holding a theatre, a museum, a church…, floodlit at night): polygons raised into blocks, lit by the side
-// they face and darker towards their foot; their walls' windows by day (`facades`). In relief a wall's foot stands on
-// the ground under it, the roof at its height over the ground at the block's centroid
+// block is colored by, `extrusions::LINKED` or the vector tiles' own, `block_landmark`: 1 for a landmark, a vector
+// tile's building holding a theatre, a museum, a church…, floodlit at night, and `block_pattern_texel`: a texel of the
+// patterns' atlas, the vector tiles' icons): polygons raised into blocks, lit by the side they face and darker towards
+// their foot; their walls' windows by day (`facades`); a vector tile's block's pattern (`fill-extrusion-pattern`) on
+// its roof as on the ground, on its walls along them and up. In relief a wall's foot stands on the ground under it, the
+// roof at its height over the ground at the block's centroid
 
 // The blocks are not pulled towards the camera
 const DEPTH_BIAS: f32 = 0.0;
@@ -11,6 +13,11 @@ struct Blocks {
   // 1 when the walls show their windows; 1 when colored by a linked network's values, its highest value shown; how
   // dark the night is (0 to 1: the lit windows, `fragment_lights`)
   params: vec4<f32>,
+  // The camera center in CSS pixels of the world at the whole zoom under the camera's and at the next (modulo 65536:
+  // the patterns anchored to the world)
+  pattern: vec4<f32>,
+  // The whole zoom, the fraction past it, the patterns' atlas's size (0: no pattern)
+  zoom: vec4<f32>,
 }
 
 @group(3) @binding(0) var<uniform> blocks: Blocks;
@@ -45,6 +52,19 @@ struct BlockOut {
   @location(7) @interpolate(flat) feature: u32,
   // 1 for a landmark: no office windows, floodlit at night
   @location(8) @interpolate(flat) landmark: f32,
+  // Its pattern's place in the atlas (texels: x, y, width, height), its image pixels per CSS pixel (0: none)
+  @location(9) @interpolate(flat) pattern: vec4<f32>,
+  @location(10) @interpolate(flat) ratio: f32,
+  // Where the pixel lies in CSS pixels of the world at the two zooms: on the ground (the roofs), along the wall and up
+  @location(11) at: vec4<f32>,
+  @location(12) wall_at: vec4<f32>,
+}
+
+// The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
+fn pattern_at(at: vec2<f32>, pattern: vec4<f32>, ratio: f32) -> vec4<f32> {
+  let p = at * ratio;
+  let texel = p - pattern.zw * floor(p / pattern.zw);
+  return block_pattern_texel(vec2<i32>(pattern.xy + texel));
 }
 
 @vertex
@@ -58,6 +78,12 @@ fn vertex(v: Block) -> BlockOut {
   let own = select(feature_color(f, 0u), style_texel(f, 0u), feature_layer.ramp.z > 0.5);
   out.color = ramp_color(own, block_value(f, textureLoad(feature_values, table_texel(f), 0).r));
   out.color.a *= layer_opacity();
+  // A pattern: the alpha of its color alone
+  out.ratio = select(0.0, style_texel(f, 5u).w, blocks.zoom.z > 0.0);
+  out.pattern = style_texel(f, STYLE_TEXELS - 1u);
+  if (out.ratio > 0.0) {
+    out.color = vec4<f32>(1.0, 1.0, 1.0, style_texel(f, 0u).a * layer_opacity());
+  }
   if (!feature_visible(f) || height <= 0.0) {
     return out;
   }
@@ -77,7 +103,15 @@ fn vertex(v: Block) -> BlockOut {
   out.place = cell - 4096.0 * floor(cell / 4096.0);
   out.heights = vec2<f32>(base, top);
   // Mercator to metres at its latitude
-  out.along = v.along * view.body.x * cos(latitude(merc));
+  let metres = view.body.x * cos(latitude(merc));
+  out.along = v.along * metres;
+  // The pattern: on the roof where the ground's would be (the offset from the camera center), on a wall along it and
+  // up from its foot, in the same pixels
+  let world = 512.0 * exp2(blocks.zoom.x);
+  let d = plane_of(v.offset) / view.up.w;
+  out.at = vec4<f32>(d * world, d * world * 2.0) + blocks.pattern;
+  let wall = vec2<f32>(v.along, (over - base) / metres) * world;
+  out.wall_at = vec4<f32>(wall, wall * 2.0);
   out.feature = f;
   out.landmark = block_landmark(f);
   return out;
@@ -108,16 +142,23 @@ fn fragment(in: BlockOut) -> @location(0) vec4<f32> {
     0.0,
     metres > in.heights.y - in.heights.x - 0.5
   );
+  var color = in.color;
+  if (in.ratio > 0.0) {
+    // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine
+    let at = select(in.wall_at, in.at, in.roof > 0.5);
+    let p = mix(pattern_at(at.xy, in.pattern, in.ratio), pattern_at(at.zw, in.pattern, in.ratio), blocks.zoom.y);
+    color = vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);
+  }
   // Darker towards the foot of the walls (the roofs, at level 1 all over, are not)
   let gradient = mix(0.82, 1.0, clamp(in.level, 0.0, 1.0));
-  var rgb = in.color.rgb * in.shade * gradient;
+  var rgb = color.rgb * in.shade * gradient;
   if (blocks.params.x > 0.5 && in.landmark < 0.5 && in.roof < 0.5 && in.level < 0.999) {
     // Glass, some panes lighter (the sky in them) or darker (blinds), lit by the side the wall faces; far away, the
     // quarter of the wall the windows cover as an even tone
     let glass = mix(vec3<f32>(0.2, 0.25, 0.32), vec3<f32>(0.45, 0.52, 0.62), hash(vec3<f32>(id.yx + 3.0, in.place.x + in.place.y)));
     rgb = mix(rgb, glass * (0.55 + 0.45 * in.shade), 0.8 * mix(0.25, window, near));
   }
-  return vec4<f32>(rgb, in.color.a);
+  return vec4<f32>(rgb, color.a);
 }
 
 // The picking pass: the feature's color, numbered after the batches or tiles before

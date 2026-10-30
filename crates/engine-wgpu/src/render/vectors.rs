@@ -19,6 +19,7 @@ mod bindings;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::extrusions::BlockUniforms;
 use crate::render::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::features::{self, FeatureUniforms, fills};
 use crate::render::{PipelineParts, Shared, overlay, view};
@@ -193,8 +194,10 @@ impl Pipelines {
         let block_module = module(
             "vector blocks",
             &format!(
-                "fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n\
-                 fn block_landmark(f: u32) -> f32 {{ return style_texel(f, 5u).z; }}\n{}",
+                "@group(3) @binding(1) var icon_atlas: texture_2d<f32>;\n\
+                 fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n\
+                 fn block_landmark(f: u32) -> f32 {{ return style_texel(f, 5u).z; }}\n\
+                 fn block_pattern_texel(t: vec2<i32>) -> vec4<f32> {{ return textureLoad(icon_atlas, t, 0); }}\n{}",
                 include_str!("extrusions.wgsl")
             ),
         );
@@ -579,7 +582,11 @@ impl VectorLayer {
                 }),
                 // Facing the screen, no extra radius
                 Kind::Circle => slot(&[0f32; 4]),
-                Kind::Extrusion => slot(&[f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night]),
+                Kind::Extrusion => slot(&BlockUniforms {
+                    params: [f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night],
+                    pattern: pattern_origin(camera.center, whole),
+                    zoom: [whole as f32, (camera.zoom - whole) as f32, atlas[0], atlas[1]],
+                }),
             });
             // Its fills' outlines, as lines of the sublayer; a lit line sublayer's glow at night (its spread, its
             // strength)

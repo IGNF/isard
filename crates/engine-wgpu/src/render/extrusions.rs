@@ -56,6 +56,10 @@ fn block_landmark(f: u32) -> f32 {
   return 0.0;
 }
 
+fn block_pattern_texel(texel: vec2<i32>) -> vec4<f32> {
+  return vec4<f32>(0.0);
+}
+
 fn block_value(f: u32, own: f32) -> f32 {
   if (blocks.params.y < 0.5) {
     return own;
@@ -66,11 +70,14 @@ fn block_value(f: u32, own: f32) -> f32 {
 }
 ";
 
-/// A batch's own uniforms, as `extrusions.wgsl` reads them
+/// A batch's own uniforms, as `extrusions.wgsl` reads them (the vector tiles' blocks' too)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct BlockUniforms {
-    params: [f32; 4],
+pub struct BlockUniforms {
+    pub params: [f32; 4],
+    /// The patterns' origin, the zoom and the atlas's size (the vector tiles' blocks; none here)
+    pub pattern: [f32; 4],
+    pub zoom: [f32; 4],
 }
 
 /// The pipelines of the extrusion layers, made with the first: solid, or translucent in two passes
@@ -536,6 +543,7 @@ impl Layer for ExtrusionLayer {
                         linked.map_or(0.0, |(_, _, max)| *max),
                         frame.night,
                     ],
+                    ..bytemuck::Zeroable::zeroed()
                 }),
             );
             if batch.group.as_ref().is_none_or(|(g, _)| *g != self.generation) {
