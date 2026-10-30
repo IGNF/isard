@@ -9,7 +9,7 @@
  *   bun run test:visual basic globe     only these (an example and its views: mars, mars-olympus-mons)
  *   bun run test:visual --record        fetch the real URLs once and store them as fixtures (rewrites the set)
  *   bun run test:visual --update        rewrite the baselines
- *   bun run test:visual --shard=2/3     the second third of them (the CI draws them on three runners at once)
+ *   bun run test:visual --shard=2/3     the second third of them (the CI draws them on five runners at once)
  *
  * Each example's Python and React Native versions are drawn too (`<name>.python`, `<name>.react-native`) and compared
  * with the TypeScript version's baseline: the four versions of an example draw the same map, one that drifts fails. The

@@ -1,4 +1,6 @@
-# Format, lint, types and tests on every push and pull request; on main, the documentation is deployed once they pass
+# Format, lint, types and tests on every push and pull request; on main, the documentation is deployed once they pass.
+# A push to main whose code a pull request's run tested already (a squash merged with main unchanged since: the same
+# tree as the merge commit tested) is not tested again: the documentation and the release follow at once
 name: Checks
 
 on:
@@ -12,7 +14,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # On a push to main: whether its pull request's last run, passed, tested this very tree (`tested-tree`, below)
+  tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      tree: ${{ steps.compare.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Any answer missing (an API error included): the checks run, this job never failing the workflow
+          tree=$(git rev-parse 'HEAD^{tree}')
+          pr=$(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty') || pr=
+          head=${pr:+$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha)} || head=
+          run=${head:+$(gh run list -R "$REPO" --workflow checks.yml --event pull_request --commit "$head" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')} || run=
+          if [ -n "$run" ] && gh run download "$run" -R "$REPO" -n tested-tree -D tested && [ "$(cat tested/tree)" = "$tree" ]; then
+            echo "Tested by #$pr's run $run: $tree"
+            echo "tree=tested" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not tested as it is (pull request ${pr:-none}, run ${run:-none}): the checks run"
+          fi
+
   checks:
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tree != 'tested' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -45,23 +79,37 @@ jobs:
       - run: bun run docs:check
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
+      # The tree a pull request's run tested (its merge commit's): main skips the checks of a push with that tree
+      - if: github.event_name == 'pull_request'
+        run: git rev-parse 'HEAD^{tree}' > tree
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-tree
+          path: tree
+          retention-days: 7
 
   # Visual regression tests: the examples rendered by headless Chrome (SwiftShader), the network answered from
   # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome of puppeteer-core's revision, pinned.
   visual-shard:
-    name: visual (${{ matrix.shard }}/3)
+    name: visual (${{ matrix.shard }}/5)
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.tree != 'tested' }}
     # The system pinned as Chrome is: the baselines depend on its rendering libraries
     runs-on: ubuntu-24.04
-    # The examples and their Python and React Native versions drawn on three runners at once
+    # The examples and their Python and React Native versions drawn on five runners at once
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
+      # The build's cache, shared with the documentation's (pages.yml), which builds the same on every push to main
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: build
       - id: versions
         run: echo "wasm-bindgen=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@v2
@@ -82,18 +130,19 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: packages/python/uv.lock
-      - run: bun run test:visual --shard=${{ matrix.shard }}/3
+      - run: bun run test:visual --shard=${{ matrix.shard }}/5
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: visual-diffs-${{ matrix.shard }}
           path: tests/visual/out
 
-  # The check the branch's rules ask for: the three parts of the visual tests passed
+  # The check the branch's rules ask for: the five parts of the visual tests passed (or a pull request's run tested
+  # the same tree)
   visual:
-    needs: visual-shard
+    needs: [tested, visual-shard]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.visual-shard.result }}" = success
+      - run: test "${{ needs.visual-shard.result }}" = success || test "${{ needs.tested.outputs.tree }}" = tested
