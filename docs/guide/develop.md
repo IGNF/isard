@@ -110,8 +110,8 @@ Raising the version is the release: set it in `packages/isard/package.json` and 
 describe it in `CHANGELOG.md`, check it, then push it to `main`. One command prepares the three packages at once:
 
 ```sh
-bun run release:prepare 1.15.0   # isard at 1.15.0 (its package, the crates, the QGIS plugin), isard-react-native and
-                                 # isard-map a minor version up, their page's script and widget made for it, the
+bun run release:prepare 2.1.0    # the three at 2.1.0: isard (its package, the crates, the QGIS plugin),
+                                 # isard-react-native and isard-map, their page's script and widget made for it, the
                                  # changelog's [Unreleased] made the version's section, then release:dry
 ```
 
@@ -130,8 +130,8 @@ refusing it from a private one), then tags the commit
 version npm does not have. Trusted publishing is set up once on npmjs.com, in each package's settings (publisher:
 GitHub Actions, this repository, workflow `release.yml`, no environment, `npm publish` allowed).
 
-`isard-react-native` has a version of its own (`packages/react-native/package.json`): raised and pushed, the same
-workflow publishes it, after isard when both are new (its page loads isard, by default the version of
+`isard-react-native` takes isard's version (`packages/react-native/package.json`, since 2.0.0): one number says which
+go together. Raised and pushed, the same workflow publishes it, after isard when both are new (its page loads isard, by default the version of
 `packages/isard/package.json` when its page's script was made: `bun run build` in the package, checked by the tests).
 Its manifest is published without its scripts and its `workspace:` development dependencies. npm has no settings for a
 package before its first version: that one is published from a machine logged in to npm, then the workflow is added
@@ -142,7 +142,7 @@ npm login
 bun scripts/release.ts --first   # isard-react-native's first version, published as the workflow publishes the next ones
 ```
 
-`isard-map`, the Python package, has a version of its own too (`packages/python/pyproject.toml`): raised and pushed,
+`isard-map`, the Python package, takes isard's version too (`packages/python/pyproject.toml`): raised and pushed,
 the Release workflow builds it (`uv build`) and publishes it on PyPI through PyPI's trusted publishing (a pending
 publisher before its first version: this repository, workflow `release.yml`). Its widget loads isard at the version
 of `packages/isard/package.json` when its script was made: a release of isard makes it again

@@ -5,6 +5,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-10-30
+
+With `isard-react-native` and `isard-map` (Python) 2.0.0: the three now share their version.
+
+The engine on WebGPU (#146), with breaking changes. From 1.x:
+
+- `await` the answers of `map.pick` and `map.pickFeature` (a Promise now).
+- Remove the options `tiles3d`, `wasmUrl` and `coreWasmUrl`; give the engine's files, if you serve them yourself, with
+  `webgpuWasmUrl` and `webgl2WasmUrl`.
+- Serve the new files (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`, `isard_tiles3d_bg.wasm`) in place of
+  `isard_bg.wasm` and `isard_core_bg.wasm` (`isard/vite` copies them).
+- Rewrite custom layers for WebGPU: `onAdd(device, map)`, `render(device, frame)`, `onRemove(device, map)`, drawing
+  into `frame.color` (and `frame.depth`); see the guide's Custom layers page.
+- `map.surfaceAt` may answer undefined at first: the height is measured a frame or two later.
+
 ### Added
 
 - Profiling: `bun run profile` plays camera moves on a page (an example, or any page using isard) and gives per move the
@@ -32,6 +47,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (#146).
   `map.pickSurface` answers at once from the last copy of the scene's depth, a frame or two old, without waiting for the
   GPU.
+
+### Fixed
+
+- The trees and street furniture placed over a vector basemap are the same whether the relief under the view's center
+  came before or after them (chosen from the camera's scale, not the ground's).
 
 ## [1.16.0] - 2026-10-29
 

@@ -1,7 +1,7 @@
 # Publishes the packages on npm once the checks pass on a push to main, each one whose version is not on npm yet:
 # isard (raising packages/isard/package.json, the crates and a changelog section is its release; its commit is then
-# tagged v<version> with a GitHub release of that section) and isard-react-native (packages/react-native, a version of
-# its own). With provenance: npm's trusted publishing authenticates this workflow (configured once on npmjs.com, in
+# tagged v<version> with a GitHub release of that section) and isard-react-native (packages/react-native, at isard's
+# version). With provenance: npm's trusted publishing authenticates this workflow (configured once on npmjs.com, in
 # the settings of each package: publisher GitHub Actions, the repository that publishes, workflow release.yml), no
 # token is stored anywhere. A package's first version is published by hand: npm has no settings for it before
 name: Release
