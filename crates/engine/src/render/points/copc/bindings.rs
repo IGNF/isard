@@ -1,9 +1,9 @@
 //! The JavaScript API of the point clouds (COPC): the cloud added, styled and measured
 
 use super::PointCloudLayer;
-use super::style::Style;
 use crate::engine::Engine;
 use crate::js;
+use pointcloud::stream::Style;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -72,7 +72,7 @@ impl Engine {
             ("center", js::pair(root.x, root.y)),
             (
                 "altitudes",
-                js::pair(h.min[2] * cloud.crs.vertical, h.max[2] * cloud.crs.vertical),
+                js::pair(h.min[2] * cloud.crs.units.vertical, h.max[2] * cloud.crs.units.vertical),
             ),
         ];
 

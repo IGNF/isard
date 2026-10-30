@@ -7,6 +7,7 @@
 //! - `traversal`: the nodes to draw and to load for a view, by screen-space error within a point budget
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
+//! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes' grids
 //! - `laz` (feature `laz`): the LAZ decompression of a chunk, by the `laz` crate
 //! - `module` (feature `module`): the entry point of the point cloud module, run by the decoding workers
 //!
@@ -26,4 +27,5 @@ pub mod laz;
 #[cfg(feature = "module")]
 mod module;
 pub mod points;
+pub mod stream;
 pub mod traversal;

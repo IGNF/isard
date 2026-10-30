@@ -6,10 +6,10 @@ use super::{Arrival, Cloud, PointCloudLayer};
 use crate::js;
 use crate::render::tiles3d::fetch::{fetch_range, js_get};
 use crate::render::tiles3d::state::{COOLDOWN_MS, State, root_retry_delay};
-use geo::body::{geodesy, geoid};
-use glam::DVec3;
+use geo::body::geodesy;
 use pointcloud::copc::{Content, Copc, Head, Hierarchy, MAX_PAGE, parse_page};
 use pointcloud::points::Layout;
+use pointcloud::stream::{Units, place};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -22,11 +22,8 @@ const MAX_HEAD: usize = 16 << 20;
 pub(super) struct Crs {
     /// x, y pairs of the CRS to longitudes, latitudes (degrees): `(xy: Float64Array) => Float64Array`
     inverse: js_sys::Function,
-    /// Altitudes above the geoid (IGN69): raised by the RAF20 geoid height to ellipsoidal heights
-    geoid: bool,
-    /// Metres of a unit of z, and of x and y (measured on the projection at the center)
-    pub(super) vertical: f64,
-    pub(super) metres: f64,
+    /// Its ground, the metres of its units
+    pub(super) units: Units,
 }
 
 impl Crs {
@@ -44,11 +41,6 @@ impl Crs {
         }
 
         Ok(out)
-    }
-
-    /// The ground (the geoid, or the ellipsoid) under a longitude and latitude
-    pub(super) fn ground(&self, lon: f64, lat: f64) -> f64 {
-        if self.geoid { geoid::height(lon, lat) } else { 0.0 }
     }
 }
 
@@ -109,9 +101,11 @@ impl PointCloudLayer {
             .filter(|v| v.is_finite() && *v > 0.0);
         let mut crs = Crs {
             inverse,
-            geoid: js_get(&resolved, "geoid").is_truthy(),
-            vertical: vertical.unwrap_or(1.0),
-            metres: 1.0,
+            units: Units {
+                geoid: js_get(&resolved, "geoid").is_truthy(),
+                vertical: vertical.unwrap_or(1.0),
+                metres: 1.0,
+            },
         };
         // Metres of a unit of the CRS: the distance between the center and a point a half-side east of it
         let info = copc.info;
@@ -120,8 +114,8 @@ impl PointCloudLayer {
         let a = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
         let b = geodesy::to_ecef(lonlat[2], lonlat[3], 0.0);
 
-        crs.metres = a.distance(b) / info.halfsize;
-        if !(crs.metres.is_finite() && crs.metres > 0.0) {
+        crs.units.metres = a.distance(b) / info.halfsize;
+        if !(crs.units.metres.is_finite() && crs.units.metres > 0.0) {
             return Err("the CRS does not place the points".into());
         }
 
@@ -139,7 +133,7 @@ impl PointCloudLayer {
             layout,
         };
 
-        place(&mut cloud, &[0])?;
+        place(&mut cloud.hierarchy, &[0], &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
         self.states.grow(1, |_| true);
         self.cloud = Some(cloud);
 
@@ -153,7 +147,9 @@ impl PointCloudLayer {
         };
         let added = cloud.hierarchy.add_page(node, parse_page(bytes)?)?;
 
-        place(cloud, &added)?;
+        place(&mut cloud.hierarchy, &added, &cloud.crs.units, |xy| {
+            cloud.crs.inverse(xy)
+        })?;
 
         let nodes = &cloud.hierarchy.nodes;
 
@@ -233,25 +229,4 @@ impl PointCloudLayer {
 
         held
     }
-}
-
-/// Places nodes: the longitude, latitude and ellipsoidal height of their centers, from the page's CRS
-fn place(cloud: &mut Cloud, nodes: &[usize]) -> Result<(), String> {
-    if nodes.is_empty() {
-        return Ok(());
-    }
-
-    let centers: Vec<[f64; 3]> = nodes.iter().map(|&i| cloud.hierarchy.center(i)).collect();
-    let xy: Vec<f64> = centers.iter().flat_map(|c| [c[0], c[1]]).collect();
-    let lonlat = cloud.crs.inverse(&xy)?;
-
-    for ((&i, c), ll) in nodes.iter().zip(&centers).zip(lonlat.as_chunks::<2>().0) {
-        let h = cloud.crs.ground(ll[0], ll[1]) + c[2] * cloud.crs.vertical;
-
-        cloud
-            .hierarchy
-            .place(i, DVec3::new(ll[0], ll[1], h), cloud.crs.metres, cloud.crs.vertical);
-    }
-
-    Ok(())
 }

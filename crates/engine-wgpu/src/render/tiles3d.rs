@@ -40,7 +40,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 /// The loading state of the tiles (`tiles3d::state`), their downloads on this thread cancelled by an abort controller
-mod state {
+pub(crate) mod state {
     pub use tiles3d::state::{COOLDOWN_MS, Resident, root_retry_delay};
 
     pub type State<M> = tiles3d::state::State<M, web_sys::AbortController>;

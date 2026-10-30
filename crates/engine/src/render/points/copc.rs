@@ -12,17 +12,15 @@
 //! - `upload`: what arrived taken in, the nodes' vertices put on the GPU
 //! - `selection`: the nodes selected for the view, the GPU memory budget, the counters of a frame
 //! - `draw`: the look and the draws, Eye-Dome Lighting, the picking pass
-//! - `style`: the style the page sets
+//!
+//! The style, the requests' rate and the nodes' grids are `pointcloud::stream`'s, shared with the engine on wgpu
 
 mod bindings;
 mod draw;
 mod hierarchy;
 mod nodes;
 mod selection;
-mod style;
 mod upload;
-
-use style::Style;
 
 use super::{Edl, GpuPoints, PointProgram};
 use crate::js;
@@ -30,11 +28,10 @@ use crate::layer::{Frame, Layer};
 use crate::render::tiles3d::state::{Resident, State, States};
 use glam::DVec3;
 use hierarchy::{Crs, HEAD_BYTES};
-use nodes::Bucket;
 use pointcloud::copc::{Copc, Hierarchy};
 use pointcloud::points::Layout;
+use pointcloud::stream::{Bucket, Style, gpu_budget};
 use pointcloud::traversal::Selection;
-use selection::gpu_budget;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;

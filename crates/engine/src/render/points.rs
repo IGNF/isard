@@ -15,6 +15,7 @@ pub(crate) mod copc;
 use crate::render::gl::{self, Objects, RAMP_TEXELS, unit};
 use glow::HasContext;
 use pointcloud::points::{COLOR, INTENSITY, RETURNS, STRIDE};
+pub use pointcloud::stream::ColorBy;
 use wasm_bindgen::JsValue;
 
 const VERTEX: &str = "uniform mat4 u_matrix;
@@ -125,32 +126,6 @@ void main() {
   color = vec4(texelFetch(u_color, p, 0).rgb * shade, 1.0);
   gl_FragDepth = d;
 }";
-
-/// What a point cloud is colored by
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ColorBy {
-    /// The points' own colors
-    Rgb = 0,
-    /// The class palette (ASPRS classes)
-    Classification = 1,
-    /// The altitude through the ramp
-    Elevation = 2,
-    /// The intensity, in grey (within the style's range)
-    Intensity = 3,
-}
-
-impl ColorBy {
-    /// From the page's number (1 class, 2 elevation, 3 intensity); anything else: RGB
-    #[must_use]
-    pub fn from_number(n: f64) -> Self {
-        match n as i32 {
-            1 => Self::Classification,
-            2 => Self::Elevation,
-            3 => Self::Intensity,
-            _ => Self::Rgb,
-        }
-    }
-}
 
 /// How the points of a draw look
 #[derive(Clone, Copy, Debug)]

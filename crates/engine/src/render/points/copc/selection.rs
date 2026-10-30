@@ -5,7 +5,6 @@ use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
 use crate::render::tiles3d::state::State;
 use geo::view::camera::View;
-use pointcloud::points::STRIDE;
 use pointcloud::traversal::{Readiness, select};
 
 impl PointCloudLayer {
@@ -75,21 +74,5 @@ impl PointCloudLayer {
         };
 
         in_flight
-    }
-}
-
-/// The GPU memory the nodes may take: twice the point budget's vertices, 64 MB at least
-pub(super) fn gpu_budget(points: u64) -> usize {
-    ((points as usize).saturating_mul(STRIDE * 2)).max(64 << 20)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn gpu_budgets_follow_the_point_budget() {
-        assert_eq!(gpu_budget(3_000_000), 120_000_000);
-        assert_eq!(gpu_budget(10), 64 << 20);
     }
 }

@@ -6,6 +6,7 @@
  *   bun run port basic relief flood              WebGPU, then the WebGL2 fallback (WebGPU hidden from the page)
  *   bun run port globe --renderer=webgpu         one renderer only
  *   bun run port basic --camera='{"zoom":1.5}'   the camera set once loaded (map.setCamera)
+ *   bun run port pointcloud --query='?budget=250000' --size=480x300   a query, a viewport (as `bun run test:visual`)
  *   bun run port relief --angle=vulkan           headless on the GPU through ANGLE's Vulkan (Linux)
  *
  * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
@@ -21,6 +22,8 @@ const renderer = option('renderer');
 const renderers = renderer ? [renderer] : ['webgpu', 'webgl2'];
 const camera = option('camera');
 const angle = option('angle');
+const query = option('query') ?? '';
+const [width, height] = (option('size') ?? '1024x640').split('x').map(Number);
 const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 /** Left to load before the screenshot */
 const LOAD_MS = Number(option('wait') ?? 8000);
@@ -45,7 +48,7 @@ const browser = await puppeteer.launch({
     ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
     ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
   ],
-  defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
+  defaultViewport: { width: width ?? 1024, height: height ?? 640, deviceScaleFactor: 1 },
 });
 
 for (const example of examples) {
@@ -63,7 +66,7 @@ for (const example of examples) {
     page.on('console', (message) => {
       if (message.type() === 'error' || message.text().startsWith('WebGL:')) errors.push(message.text());
     });
-    await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/`);
+    await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/${query}`);
     await new Promise((r) => setTimeout(r, LOAD_MS));
     if (camera) {
       await page.evaluate(`window.__isardMaps?.[0]?.setCamera(${camera})`);

@@ -33,7 +33,7 @@ impl PointCloudLayer {
                 let z = self.cloud.as_ref().map_or([0.0, 100.0], |c| {
                     let h = &c.copc.header;
 
-                    [h.min[2] * c.crs.vertical, h.max[2] * c.crs.vertical]
+                    [h.min[2] * c.crs.units.vertical, h.max[2] * c.crs.units.vertical]
                 });
 
                 file(s.elevation, z)
@@ -69,7 +69,7 @@ impl PointCloudLayer {
                     return None;
                 };
                 let lat = cloud.hierarchy.nodes[i].geodetic.y;
-                let spacing = info.spacing * cloud.crs.metres / f64::from(1u32 << level.min(31));
+                let spacing = info.spacing * cloud.crs.units.metres / f64::from(1u32 << level.min(31));
 
                 Some((
                     i,

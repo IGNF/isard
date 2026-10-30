@@ -13,7 +13,9 @@ bun run build                              # builds isard_webgpu and isard_webgl
 bun run port basic relief flood globe      # where the port stands
 ```
 
-`bun run port <examples>` opens each example on WebGPU, then on the WebGL2 fallback (WebGPU hidden from the page),
+`bun run test:visual` runs headless Chrome on SwiftShader: no WebGPU there, the visual tests check the WebGL2 fallback
+only; WebGPU is checked by hand with `bun run port` (`--query`, `--size` as a visual test's). `bun run port <examples>`
+opens each example on WebGPU, then on the WebGL2 fallback (WebGPU hidden from the page),
 and prints the page's errors and the WebGL2 engine's methods not ported yet (`window.__isardMissing`); screenshots in
 `port-<example>-<renderer>.png` (ignored by git). Options: `--renderer=webgpu|webgl2`, `--camera='{"zoom":1.5}'`,
 `--wait=ms`; on Linux `CHROME_PATH=…` and `--angle=vulkan` (headless on the GPU), `https_proxy` behind a proxy.
@@ -32,7 +34,8 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`), `flow`,
     `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of uniforms a
     tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `mips` (mipmaps drawn on the GPU),
-    `models` (glTF models instanced, their meshes uploaded by `tiles3d::gpu`).
+    `models` (glTF models instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the
+    Eye-Dome Lighting drawn off the frame then laid over it; `points/copc` the COPC layer).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
@@ -71,7 +74,10 @@ facades, the features' colors, a raster draped on the roofs or every face, the p
 workers on the 3D Tiles module. Checked by hand (`tiles3d` is an opt-in test without a baseline): the Lille photomesh
 at 120 fps on the Mac (0.4 ms of CPU a frame), the Cesium samples (features colored by height, facades, a drape,
 points), the same on WebGL2. Models: instanced, on the relief, textured or lit (`geo::models`, shared); `models`
-passes its visual test, `trees` differs by the edges' antialiasing (12.6 %: thousands of small trees far away). `basic`, `globe`,
+passes its visual test, `trees` differs by the edges' antialiasing (12.6 %: thousands of small trees far away). Point
+clouds: COPC by range requests (the style, the requests' rate, the nodes' grids in `pointcloud::stream`, shared), their
+points as quads, Eye-Dome Lighting (the depth packed in a color target: the fallback cannot read a depth texture);
+`pointcloud` passes its visual test. `basic`, `globe`,
 `relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network`,
 `wind`, `wind-france` pass their visual tests; `geojson`, `buildings`, `mall`,
 `vector-3d` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline is
@@ -79,9 +85,10 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. 3D: point clouds (COPC, Eye-Dome Lighting), panoramas; then rewrite the 7 unit tests of the engine
+1. 3D: panoramas; then rewrite the 7 unit tests of the engine
    with 3D Tiles loaded later (one module now). 3D Tiles' picking (`tiles3dFeature`), lit windows and depth passes go
-   with the engine's passes (2), the models' glow at night and picking too.
+   with the engine's passes (2), the models' glow at night and picking, the point clouds' picking (`pointCloudPoint`)
+   too.
 2. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
    the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor;
    until then they are cut pixel by pixel by the blocks drawn before them: `wind-streets` fails on it), the vector
@@ -94,7 +101,8 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
    (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
    the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
    faster there than drawn directly (the prototype's gain was on an Intel UHD).
-5. The switch: every visual test passing, the profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
+5. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
+   profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; size budgets for the new
    modules in `scripts/size.ts`; the new modules (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`,
    `isard_tiles3d_bg.wasm`) in `vite.js`, the package's exports and the guides; `cargo clippy -p isard-tiles3d
@@ -127,7 +135,7 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 - WGSL wants `textureSample` and `fwidth` in uniform control flow: a fragment input (flat or not) is not uniform, so
   every sample and derivative comes first, then the branches (`symbols.wgsl`, `extrusions.wgsl`).
 - WebGPU is the main renderer; a WebGL2-only limitation is acceptable, noted here.
-- `pass` is a reserved word in WGSL too.
+- `pass`, `patch` and `class` are reserved words in WGSL too.
 - A switch of a pipeline (textured or not) as an `override` constant: branching on it is uniform, the samples and
   derivatives may follow it.
 - WebGPU has no `generateMipmap` (`render::mips`); a compressed texture's first level must be a whole number of

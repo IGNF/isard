@@ -2,59 +2,20 @@
 //! here from the page's CRS), the nearest first, held to the server's rate by a token bucket; aborted when they leave
 //! the selection
 
-use super::{Arrival, Cloud, PointCloudLayer};
+use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::layer::Frame;
 use crate::render::tiles3d::fetch::js_get;
 use crate::render::tiles3d::next_request;
 use crate::render::tiles3d::state::{COOLDOWN_MS, Loading, State};
-use geo::body::geodesy;
-use glam::DVec3;
 use pointcloud::copc::Content;
-use pointcloud::frame::Grid;
+use pointcloud::stream::node_grid;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 /// Requests of a frame fetched with a high priority
 const URGENT_REQUESTS: usize = 4;
-
-/// A token bucket: `rate` requests a second at most, a second's worth at once
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Bucket {
-    tokens: f64,
-    /// When the tokens were last counted (ms)
-    at: f64,
-}
-
-impl Bucket {
-    /// Takes a token at `now` (ms), false if there is none left; no limit when `rate` is 0
-    pub(super) fn take(&mut self, rate: f64, now: f64) -> bool {
-        if rate <= 0.0 {
-            return true;
-        }
-
-        let elapsed = (now - self.at).max(0.0) / 1000.0;
-
-        self.tokens = (self.tokens + elapsed * rate).min(rate.max(1.0));
-        self.at = now;
-
-        if self.tokens >= 1.0 {
-            self.tokens -= 1.0;
-
-            true
-        } else {
-            false
-        }
-    }
-}
-
-/// Nodes along a side of the grid of a square of `side` metres: a node every 125 m at most (the interpolation then
-/// within a millimetre), 2 to 9
-#[must_use]
-fn grid_side(side: f64) -> usize {
-    ((side / 125.0).ceil() as usize + 1).clamp(2, 9)
-}
 
 impl PointCloudLayer {
     pub(super) fn abort(&self, loading: &Loading) {
@@ -73,7 +34,7 @@ impl PointCloudLayer {
         let Content::Points { offset, size, count } = cloud.hierarchy.nodes[node].content else {
             return Ok(());
         };
-        let (grid, anchor, up, base) = node_grid(cloud, node)?;
+        let (grid, anchor, up, base) = node_grid(&cloud.hierarchy, node, &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
         let load: js_sys::Function = js_get(loader, "loadPoints")
             .dyn_into()
             .map_err(|_| "the decoding workers do not decode point clouds")?;
@@ -152,64 +113,5 @@ impl PointCloudLayer {
         }
 
         false
-    }
-}
-
-/// The grid positioning a node's points, its anchor (the center of its cube), the vertical there and the altitude of
-/// the anchor
-fn node_grid(cloud: &Cloud, node: usize) -> Result<(Grid, DVec3, DVec3, f64), String> {
-    let (min, side) = cloud.hierarchy.nodes[node].key.cube(&cloud.hierarchy.info);
-    let k = grid_side(side * cloud.crs.metres);
-    let (lo, hi) = ([min[0], min[1]], [min[0] + side, min[1] + side]);
-    let nodes = Grid::nodes(lo, hi, k);
-    let mut xy: Vec<f64> = nodes.iter().flatten().copied().collect();
-
-    xy.extend([min[0] + side / 2.0, min[1] + side / 2.0]);
-
-    let lonlat = cloud.crs.inverse(&xy)?;
-    let (pairs, center) = lonlat.as_chunks::<2>().0.split_at(k * k);
-    let [lon, lat] = center[0];
-    let base = (min[2] + side / 2.0) * cloud.crs.vertical;
-    let anchor = geodesy::to_ecef(lon, lat, cloud.crs.ground(lon, lat) + base);
-    let up = geodesy::enu(lon, lat)[2];
-    let grid = Grid {
-        min: lo,
-        max: hi,
-        side: k,
-        vertical_scale: cloud.crs.vertical,
-        base: pairs
-            .iter()
-            .map(|&[lon, lat]| geodesy::to_ecef(lon, lat, cloud.crs.ground(lon, lat)) - anchor)
-            .collect(),
-        up: pairs.iter().map(|&[lon, lat]| geodesy::enu(lon, lat)[2]).collect(),
-    };
-
-    Ok((grid, anchor, up, base))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_bucket_holds_requests_to_their_rate() {
-        let mut b = Bucket::default();
-        // A second's worth at once, then one every 125 ms at 8 a second
-        let first: usize = (0..20).filter(|_| b.take(8.0, 1000.0)).count();
-
-        assert_eq!(first, 8);
-        assert!(!b.take(8.0, 1100.0));
-        assert!(b.take(8.0, 1130.0));
-        assert!(!b.take(8.0, 1130.0));
-        // No limit
-        assert!((0..100).all(|_| b.take(0.0, 0.0)));
-    }
-
-    #[test]
-    fn grids_get_a_node_every_125_metres() {
-        assert_eq!(grid_side(10.0), 2);
-        assert_eq!(grid_side(250.0), 3);
-        assert_eq!(grid_side(1000.0), 9);
-        assert_eq!(grid_side(50_000.0), 9);
     }
 }

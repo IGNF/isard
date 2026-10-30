@@ -5,39 +5,9 @@ use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::js;
 use crate::render::points::GpuPoints;
 use crate::render::tiles3d::state::{COOLDOWN_MS, State};
-use pointcloud::points::{INTENSITY, STRIDE};
+use pointcloud::stream::intensity_range;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-
-/// The 2nd and 98th percentiles of the intensities of vertices (to 16 units): the range the intensities are mapped on
-#[must_use]
-fn intensity_range(vertices: &[u8]) -> Option<[f64; 2]> {
-    let mut histogram = vec![0u32; 4096];
-    let mut count = 0u32;
-
-    for v in vertices.as_chunks::<STRIDE>().0 {
-        histogram[usize::from(u16::from_le_bytes([v[INTENSITY], v[INTENSITY + 1]]) >> 4)] += 1;
-        count += 1;
-    }
-    if count == 0 {
-        return None;
-    }
-
-    let at = |q: f64| {
-        let target = (f64::from(count - 1) * q).round() as u32;
-        let mut seen = 0;
-        let bin = histogram.iter().position(|&n| {
-            seen += n;
-
-            seen > target
-        });
-
-        f64::from(bin.unwrap_or(0) as u32 * 16)
-    };
-    let (lo, hi) = (at(0.02), at(0.98));
-
-    Some([lo, if hi > lo { hi } else { lo + 16.0 }])
-}
 
 impl PointCloudLayer {
     /// Takes in what arrived (the head, hierarchy pages, nodes' points), then uploads the nodes queued within
@@ -136,28 +106,5 @@ impl PointCloudLayer {
                 self.states.replace(node, State::Failed(now + COOLDOWN_MS));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn intensities_range_over_their_bulk() {
-        let mut v = Vec::new();
-
-        for i in 0..1000u16 {
-            let mut vertex = [0u8; STRIDE];
-
-            vertex[INTENSITY..INTENSITY + 2].copy_from_slice(&(if i == 999 { 60_000 } else { i }).to_le_bytes());
-            v.extend(vertex);
-        }
-
-        let [lo, hi] = intensity_range(&v).unwrap();
-
-        assert!((lo - 16.0).abs() < 1.0 && (hi - 976.0).abs() < 1.0, "{lo} {hi}");
-        assert_eq!(intensity_range(&[]), None);
-        assert_eq!(intensity_range(&[0; STRIDE]), Some([0.0, 16.0]));
     }
 }
