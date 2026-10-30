@@ -208,7 +208,7 @@ impl Engine {
 impl Engine {
     /// `bounds` with its longitudes on the copy of the world of the camera's center, past ±180° across the antimeridian
     /// (a view of more than the world: the whole world, -180° to 180°)
-    fn view_bounds(&self) -> [f64; 4] {
+    pub(crate) fn view_bounds(&self) -> [f64; 4] {
         const STEPS: u32 = 8;
         let view = self.camera.view();
         let (w, h) = (self.camera.width, self.camera.height);

@@ -43,7 +43,7 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
   pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
   placement and fading (`symbols::Labels`: the engines upload what it holds), the vector tiles' sublayers, prisms
   and patterns' origin (`mesh::vector_layer`), the network's style, costs, default ramp and levels of detail
-  (`mesh::network`).
+  (`mesh::network`), the flows' field and particles (`flow`).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (`createAsync`; the `porting` proxy
   lists the missing methods), `src/engine-type.ts` (the map typed with both engines' methods while porting).
 
@@ -57,26 +57,29 @@ collision grid (`Layer::place`, from the top layer down) and fading, the glyph a
 their facades by day, translucent in two passes. Vector tiles: fills (patterns, translation, shadow volumes), lines
 (joins, offsets, blur, patterns), circles, blocks. Network: the lines (values per pixel, contours, fade), the halo as
 a heat map (flat; drawn directly in relief or without half-float targets), levels of detail (its lines simplified at
-zooms 11, 9…, a level kept where it halves the segments), the extrusions colored by its values. `basic`, `globe`,
-`relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network` pass
-their visual tests; `geojson`, `buildings`, `mall`,
+zooms 11, 9…, a level kept where it halves the segments), the extrusions colored by its values. Flows: the particles
+(`geo::flow`, shared) and their trails, on the globe and the relief. `basic`, `globe`,
+`relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network`,
+`wind`, `wind-france` pass their visual tests; `geojson`, `buildings`, `mall`,
 `vector-3d` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline is
 behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. Flows. The network's culling on the GPU (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers,
-   WebGPU only) once the GPU's time can be measured (the engine's `gpuTimings` through timestamp queries): measured
-   on the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without).
-2. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
+1. 3D: 3D Tiles and their drape, models, trees, point clouds, panoramas; then rewrite the 10 unit tests of the engine
    with 3D Tiles loaded later (one module now).
-3. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
-   the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth), the vector
+2. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
+   the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor;
+   until then they are cut pixel by pixel by the blocks drawn before them: `wind-streets` fails on it), the vector
    tiles' fill patterns over the relief (the ground's depth: their average shows) and block patterns, viewshed,
    swipe, surface queries, picking (the lines', circles' and networks' pick pass, the vector tiles' too, the fills'
    `Pick` on the CPU), quality, multisampling for the 3D.
-4. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
+3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
+4. The GPU's time (`gpuTimings` through timestamp queries), then the network's culling on the GPU
+   (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
+   the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
+   faster there than drawn directly (the prototype's gain was on an Intel UHD).
 5. The switch: every visual test passing, the profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; size budgets for the new
    modules in `scripts/size.ts`.

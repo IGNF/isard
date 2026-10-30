@@ -3,6 +3,7 @@
 pub mod backdrop;
 pub mod extrusions;
 pub mod features;
+pub mod flow;
 pub mod grid;
 pub mod ground;
 pub mod network;
@@ -45,6 +46,7 @@ pub struct Shared {
     pub symbols: OnceCell<Rc<symbols::Pipelines>>,
     pub vectors: OnceCell<Rc<vectors::Pipelines>>,
     pub network: OnceCell<Rc<network::Pipelines>>,
+    pub flow: OnceCell<Rc<flow::Pipelines>>,
 }
 
 impl Shared {
@@ -110,6 +112,7 @@ impl Shared {
             symbols: OnceCell::new(),
             vectors: OnceCell::new(),
             network: OnceCell::new(),
+            flow: OnceCell::new(),
         }
     }
 

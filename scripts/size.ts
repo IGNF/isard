@@ -53,7 +53,8 @@ const BUDGETS = {
   // 311  a network's halo at half the resolution (its target, the pass laying it over the frame)  +1
   // 311.5 the raster tiles' bookkeeping moved to the crate shared with the engine on wgpu (inlined otherwise) +0.5
   // 312.5 the feature styles and the labels' placement moved to the crate shared with the engine on wgpu      +0.1
-  'isard_core_bg.wasm': 312.5,
+  // 313  the network's style and the flows' particles moved to the crate shared with the engine on wgpu        +0.1
+  'isard_core_bg.wasm': 313,
   /** The engine with 3D Tiles, loaded for the first 3D Tiles layer */
   // 341  icons of the symbol layers                                                               +1.9
   // 348  custom layers, glTF models (one draw for their instances, picked)                        +7.5
@@ -96,7 +97,8 @@ const BUDGETS = {
   // 495.5 a network's halo at half the resolution                                                +1
   // 496  the raster tiles' bookkeeping moved to the crate shared with the engine on wgpu         +2
   // 498.5 the feature styles and the labels' placement moved to the crate shared with the engine on wgpu  +0.1
-  'isard_bg.wasm': 498.5,
+  // 499  the network's style and the flows' particles moved to the crate shared with the engine on wgpu    +0.4
+  'isard_bg.wasm': 499,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on

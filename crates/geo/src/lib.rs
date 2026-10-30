@@ -8,11 +8,13 @@
 //! - `style`: the styles of the feature layers, as the GPU reads them
 //! - `symbols`: the labels of the symbol layers, their placement and fading
 //! - `collision`: label placement
+//! - `flow`: the particles of the flow layers, carried by a field of velocities
 
 #![forbid(unsafe_code)]
 
 pub mod body;
 pub mod collision;
+pub mod flow;
 pub mod mesh;
 pub mod raster;
 pub mod style;

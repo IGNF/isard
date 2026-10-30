@@ -103,7 +103,7 @@ pub struct Engine {
         expect(dead_code, reason = "read by the 3D Tiles layers only")
     )]
     pub(crate) loader: Option<JsValue>,
-    camera: Camera,
+    pub(crate) camera: Camera,
     pixel_ratio: f64,
     layers: Vec<(u32, Slot)>,
     next_id: u32,
