@@ -78,6 +78,9 @@ pub struct Frame<'a> {
     pub sun: Option<&'a View>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
     pub night: f32,
+    /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
+    /// shadows draw it
+    pub scene_depth: Option<&'a wgpu::TextureView>,
 }
 
 /// What a layer gets to encode its draws into the frame's pass
@@ -122,6 +125,12 @@ pub trait Layer: Any {
     /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
     /// layers are drawn last, in their order, over everything else darkened and lit
     fn above_shadows(&self) -> bool {
+        false
+    }
+
+    /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
+    /// behind the buildings
+    fn wants_scene_depth(&self) -> bool {
         false
     }
 

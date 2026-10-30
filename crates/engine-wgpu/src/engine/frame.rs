@@ -55,6 +55,15 @@ impl Engine {
         self.drawn = Some(view.clone());
         self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(&view));
 
+        let wants_depth = self.scene.is_some()
+            || self
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth()));
+
+        self.scene_depth =
+            wants_depth.then(|| scene::SceneDepth::camera(&self.gpu.device, self.scene_depth.take(), (w, h)));
+
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
         let depth = globe::depth(&view, self.terrain.as_ref().map(|(_, e)| *e));
@@ -67,10 +76,15 @@ impl Engine {
 
         self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
         self.redraw_if_relief_arrived();
-        if let (Some(scene), Some(sun)) = (&mut self.scene, &self.sun_view) {
+        if let (Some(scene), Some(sun), Some(depth)) = (&mut self.scene, &self.sun_view, &self.scene_depth) {
             let flat = self.terrain.is_none() && view.globe.factor <= 0.0;
 
-            scene.prepare((&self.gpu.device, &self.gpu.queue), (&view, sun), (w, h), flat);
+            scene.prepare(
+                (&self.gpu.device, &self.gpu.queue),
+                (&view, sun),
+                (&depth.color, (w, h)),
+                flat,
+            );
         }
         self.encode(&view, &steps);
         // The images the frame copied into the pools, read now
@@ -202,6 +216,7 @@ impl Engine {
             drape: None,
             sun: self.sun_view.as_ref(),
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
+            scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
         }
     }
 
@@ -433,26 +448,37 @@ impl Engine {
 }
 
 impl Engine {
-    /// The solid scene's depth from the sun into its map and from the camera, before the frame's pass, with a sun or a
-    /// night (`setSun`): the relief and the layers' solid surfaces (`Layer::encode_depth`)
+    /// The solid scene's depth from the sun into its map, with a sun or a night (`setSun`), and from the camera, with
+    /// them or for a layer asking for it (`Layer::wants_scene_depth`), before the frame's pass: the relief and the
+    /// layers' solid surfaces (`Layer::encode_depth`)
     fn encode_scene_depths(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         mut parts: Option<&mut timing::FrameParts>,
     ) {
-        let (Some(scene), Some(sun)) = (&self.scene, &self.sun_view) else {
-            return;
-        };
+        let sun = self.scene.as_ref().zip(self.sun_view.as_ref());
 
         for from_sun in [true, false] {
-            let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
-            let Some(mut pass) = scene.depth_pass(encoder, from_sun, writes) else {
+            let wanted = if from_sun {
+                sun.is_some()
+            } else {
+                self.scene_depth.is_some()
+            };
+
+            if !wanted {
                 continue;
+            }
+
+            let writes = parts.as_mut().and_then(|p| p.next(Part::Shadows));
+            let (mut pass, (view, view_group)) = match (from_sun, sun, &self.scene_depth) {
+                (true, Some((scene, sun)), _) => (scene.sun_pass(encoder, writes), (sun, scene.sun_group())),
+                (false, _, Some(depth)) => (depth.pass(encoder, true, writes), (encode.view, encode.view_group)),
+                _ => continue,
             };
             let encode = Encode {
-                view: if from_sun { sun } else { encode.view },
-                view_group: if from_sun { scene.sun_group() } else { encode.view_group },
+                view,
+                view_group,
                 ..*encode
             };
 

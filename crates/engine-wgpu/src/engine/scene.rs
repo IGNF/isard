@@ -51,14 +51,60 @@ struct ShadeUniforms {
 }
 
 /// A scene's depth: its depth buffer, and its depth in a color (`render::SCENE_DEPTH_FORMAT`), which the camera's is
-/// read from
-struct SceneDepth {
+/// read from (by the darkening pass, and by the labels hidden behind the buildings: `Layer::wants_scene_depth`)
+pub(super) struct SceneDepth {
     depth: wgpu::TextureView,
-    color: wgpu::TextureView,
+    pub(super) color: wgpu::TextureView,
     size: (u32, u32),
 }
 
 impl SceneDepth {
+    /// The camera's at the canvas's `size`: `depth` kept if it is that size already
+    pub(super) fn camera(device: &wgpu::Device, depth: Option<Self>, size: (u32, u32)) -> Self {
+        depth
+            .filter(|d| d.size == size)
+            .unwrap_or_else(|| Self::new(device, "camera depth", size).0)
+    }
+
+    /// A pass drawing the solid scene's depth into it (`keep`: its color kept after the pass, the camera's)
+    pub(super) fn pass<'a>(
+        &self,
+        encoder: &'a mut wgpu::CommandEncoder,
+        keep: bool,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) -> wgpu::RenderPass<'a> {
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("scene depth"),
+            // Alpha 0 where nothing is drawn
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &self.color,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: if keep {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    },
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &self.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Store,
+                }),
+                stencil_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+            }),
+            timestamp_writes,
+            ..Default::default()
+        })
+    }
+
     /// At `size`; with the depth buffer's depth to read
     fn new(device: &wgpu::Device, label: &str, size: (u32, u32)) -> (Self, wgpu::TextureView) {
         let (depth, read) = depth_texture(device, label, size);
@@ -83,12 +129,13 @@ impl SceneDepth {
     }
 }
 
-/// The sun, its depth map and the camera's, the darkening pass
+/// The sun, its depth map, the darkening pass (reading the camera's depth: the engine's `scene_depth`)
 pub(super) struct Scene {
     sun: Sun,
     /// The sun's map, and its depth to read (compared)
     map: (SceneDepth, wgpu::TextureView),
-    camera: Option<SceneDepth>,
+    /// The camera's depth the darkening pass's group binds
+    camera: Option<wgpu::TextureView>,
     /// The view of the sun, as the layers read it (group 0)
     sun_view: (wgpu::Buffer, wgpu::BindGroup),
     pipeline: wgpu::RenderPipeline,
@@ -276,18 +323,18 @@ impl Scene {
         )
     }
 
-    /// Writes the frame's uniforms (the sun's view into its group too) and makes the camera's depth at the canvas's
-    /// `size`; `flat`: the ground the plane z = 0 where nothing was drawn
+    /// Writes the frame's uniforms (the sun's view into its group too), the camera's depth (`camera`) bound, the
+    /// canvas's `size`; `flat`: the ground the plane z = 0 where nothing was drawn
     pub(super) fn prepare(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         (view, sun): (&View, &View),
-        size: (u32, u32),
+        (camera, size): (&wgpu::TextureView, (u32, u32)),
         flat: bool,
     ) {
         view::write_as(queue, &self.sun_view.0, sun, (0, true));
-        if self.camera.as_ref().is_none_or(|c| c.size != size) {
-            self.camera = Some(SceneDepth::new(device, "camera depth", size).0);
+        if self.camera.as_ref() != Some(camera) {
+            self.camera = Some(camera.clone());
             self.group = None;
         }
 
@@ -334,7 +381,7 @@ impl Scene {
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&camera.color),
+                        resource: wgpu::BindingResource::TextureView(camera),
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
@@ -358,45 +405,13 @@ impl Scene {
         &self.sun_view.1
     }
 
-    /// A pass drawing the solid scene's depth into the sun's map (`sun`) or the camera's
-    pub(super) fn depth_pass<'a>(
+    /// A pass drawing the solid scene's depth into the sun's map
+    pub(super) fn sun_pass<'a>(
         &self,
         encoder: &'a mut wgpu::CommandEncoder,
-        sun: bool,
         timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
-    ) -> Option<wgpu::RenderPass<'a>> {
-        let target = if sun { &self.map.0 } else { self.camera.as_ref()? };
-
-        Some(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(if sun { "sun map" } else { "camera depth" }),
-            // Alpha 0 where nothing is drawn
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.color,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                    store: if sun {
-                        wgpu::StoreOp::Discard
-                    } else {
-                        wgpu::StoreOp::Store
-                    },
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-            }),
-            timestamp_writes,
-            ..Default::default()
-        }))
+    ) -> wgpu::RenderPass<'a> {
+        self.map.0.pass(encoder, false, timestamp_writes)
     }
 
     /// Darkens the frame drawn so far where the sun does not reach, tints it at night

@@ -10,6 +10,9 @@ struct Symbols {
   sizes: vec4<f32>,
   // The pixel ratio, the layer's opacity, how dark the night is (0 to 1)
   misc: vec4<f32>,
+  // What puts the scene's depths back into distances (near and far planes, local units per metre), 1 to hide a
+  // label behind the solid scene
+  depths: vec4<f32>,
 }
 
 @group(2) @binding(0) var<uniform> symbols: Symbols;
@@ -24,6 +27,8 @@ struct Symbols {
 @group(2) @binding(5) var glyph_atlas: texture_2d_array<f32>;
 @group(2) @binding(6) var icon_atlas: texture_2d<f32>;
 @group(2) @binding(7) var atlas_sampler: sampler;
+// The solid scene's depth from the camera in a color (24 bits, alpha 0 where nothing was drawn: `fragment_depth`)
+@group(3) @binding(0) var scene_depth: texture_2d<f32>;
 
 struct Quad {
   @builtin(vertex_index) index: u32,
@@ -48,6 +53,48 @@ struct SymbolOut {
   @location(4) @interpolate(flat) edges: vec2<f32>,
   // 0: a glyph, 1: an icon, 2: a signed distance field icon
   @location(5) @interpolate(flat) kind: f32,
+}
+
+// The distance along the view of a depth of the scene (0 to 1; WebGL's perspective, its depth from -1 to 1)
+fn distance_of(depth: f32) -> f32 {
+  let z = depth * 2.0 - 1.0;
+  let near = symbols.depths.x;
+  let far = symbols.depths.y;
+  return 2.0 * near * far / (far + near - z * (far - near));
+}
+
+// The scene's depth at a pixel (1 where nothing was drawn)
+fn scene_depth_at(p: vec2<i32>) -> f32 {
+  let size = vec2<i32>(textureDimensions(scene_depth)) - 1;
+  let packed = textureLoad(scene_depth, clamp(p, vec2<i32>(0), size), 0);
+  let bytes = vec3<u32>(round(packed.rgb * 255.0));
+  return select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
+}
+
+// Whether something solid stands before a label's anchor (its clip position): the scene's depth read at five pixels
+// around it, hidden where three stand nearer than the label by more than some metres, so that a label on a roof, or
+// between walls a pixel away, does not waver from frame to frame
+fn behind_scene(c: vec4<f32>) -> bool {
+  if (c.w <= 0.0) {
+    return false;
+  }
+  let ndc = c.xy / c.w;
+  if (any(abs(ndc) > vec2<f32>(1.0))) {
+    return false;
+  }
+  // Pixels from the top left, as the texture's rows
+  let size = vec2<f32>(textureDimensions(scene_depth));
+  let at = vec2<i32>(floor(vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * size));
+  let margin = max(3.0 * symbols.depths.z, 0.02 * c.w);
+  // The anchor and two pixels around it
+  var taps = array<vec2<i32>, 5>(vec2<i32>(0), vec2<i32>(2, 0), vec2<i32>(-2, 0), vec2<i32>(0, 2), vec2<i32>(0, -2));
+  var nearer = 0;
+  for (var k = 0; k < 5; k += 1) {
+    if (distance_of(scene_depth_at(at + taps[k])) < c.w - margin) {
+      nearer += 1;
+    }
+  }
+  return nearer >= 3;
 }
 
 @vertex
@@ -75,6 +122,11 @@ fn vertex(q: Quad) -> SymbolOut {
   let halo_width = textureLoad(labels, table_texel(row + 3u), 0).x;
   let merc = anchor.origin + offset;
   var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
+  // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text overlaps
+  // a wall
+  if (symbols.depths.w > 0.5 && behind_scene(c)) {
+    return out;
+  }
   c.z -= depth_bias();
   let corner = vec2<f32>(f32(q.index & 1u), f32(q.index >> 1u));
   var p = (q.rect.xy + corner * q.rect.zw) * scale;

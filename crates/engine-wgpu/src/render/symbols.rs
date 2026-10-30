@@ -65,12 +65,15 @@ impl IconAtlas {
 struct SymbolUniforms {
     sizes: [f32; 4],
     misc: [f32; 4],
+    depths: [f32; 4],
 }
 
 /// The pipelines of the symbol layers, made with the first: over the ground, or tested against its depth (in relief)
 pub struct Pipelines {
     /// Group 2: the uniforms, the tables, the atlases
     layout: wgpu::BindGroupLayout,
+    /// Group 3: the solid scene's depth from the camera (`Frame::scene_depth`)
+    scene_layout: wgpu::BindGroupLayout,
     /// [over the ground, tested against the depth]
     render: [wgpu::RenderPipeline; 2],
 }
@@ -128,7 +131,9 @@ impl Pipelines {
                 .into(),
             ),
         });
-        let pipeline_layout = shared.pipeline_layout(device, "symbols", &[&shared.overlay_layout, &layout]);
+        let scene_layout = scene_depth_layout(device);
+        let pipeline_layout =
+            shared.pipeline_layout(device, "symbols", &[&shared.overlay_layout, &layout, &scene_layout]);
         let pipeline = |depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("symbols"),
@@ -170,6 +175,7 @@ impl Pipelines {
                 pipeline(crate::render::occluded(wgpu::StencilState::default())),
             ],
             layout,
+            scene_layout,
         }
     }
 
@@ -202,6 +208,8 @@ pub struct SymbolLayer {
     /// Group 2, and the atlases it binds; made again when they or the tables change
     group: Option<wgpu::BindGroup>,
     bound: (Option<wgpu::TextureView>, Option<wgpu::TextureView>),
+    /// Group 3, and the scene's depth it binds (an empty texture without)
+    scene_group: Option<(Option<wgpu::TextureView>, wgpu::BindGroup)>,
     redraw: Rc<dyn Fn()>,
     origin: DVec2,
     min: DVec2,
@@ -239,6 +247,7 @@ impl SymbolLayer {
             fade_table: Table::new(device, "label fades", float4, 0)?,
             group: None,
             bound: (None, None),
+            scene_group: None,
             redraw: engine.redraw.clone(),
             origin: DVec2::ZERO,
             min: DVec2::ZERO,
@@ -354,6 +363,10 @@ impl Layer for SymbolLayer {
         true
     }
 
+    fn wants_scene_depth(&self) -> bool {
+        self.labels.style.occluded
+    }
+
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
         let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
         let scene = Scene {
@@ -403,6 +416,9 @@ impl Layer for SymbolLayer {
         let atlas = glyphs.map_or((1, 1), |g| g.size);
         let icon = icons.map_or((1, 1), |i| i.size);
 
+        // Hidden whole behind the solid scene when its depth is there, else cut by the depth test
+        let behind = frame.scene_depth.filter(|_| labels.style.occluded);
+
         frame.queue.write_buffer(
             &self.uniforms,
             0,
@@ -414,11 +430,33 @@ impl Layer for SymbolLayer {
                     frame.night,
                     0.0,
                 ],
+                depths: [
+                    frame.view.near as f32,
+                    frame.view.far as f32,
+                    frame.view.vertical as f32,
+                    if behind.is_some() { 1.0 } else { 0.0 },
+                ],
             }),
         );
 
-        // Cut by the depth in relief (the hills), or hidden by the buildings
-        self.tested = frame.relief.is_some() || labels.style.occluded;
+        // Cut by the depth in relief (the hills), and by the buildings when the scene's depth is not there
+        self.tested = frame.relief.is_some() || (labels.style.occluded && behind.is_none());
+        if self
+            .scene_group
+            .as_ref()
+            .is_none_or(|(bound, _)| bound.as_ref() != behind)
+        {
+            let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("symbols scene depth"),
+                layout: &self.pipelines.scene_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(behind.unwrap_or(&frame.shared.empty_icons)),
+                }],
+            });
+
+            self.scene_group = Some((behind.cloned(), group));
+        }
 
         let bound = (glyphs.map(|g| g.view.clone()), icons.map(|i| i.view.clone()));
 
@@ -436,14 +474,35 @@ impl Layer for SymbolLayer {
         let Some(group) = self.group.as_ref().filter(|_| self.draw && self.quad_count > 0) else {
             return;
         };
+        let Some((_, scene_group)) = &self.scene_group else {
+            return;
+        };
 
         pass.set_pipeline(&self.pipelines.render[usize::from(self.tested)]);
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_bind_group(2, group, &[]);
+        pass.set_bind_group(3, scene_group, &[]);
         pass.set_vertex_buffer(0, self.quads.slice(..));
         pass.draw(0..4, 0..self.quad_count);
     }
+}
+
+/// The layout of group 3: the solid scene's depth in a color, read by the vertices
+fn scene_depth_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("symbols scene depth"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        }],
+    })
 }
 
 /// Whether a region of `width` × `height` at (`x`, `y`) lies in an image of `size`

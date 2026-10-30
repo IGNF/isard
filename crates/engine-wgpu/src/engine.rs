@@ -96,6 +96,9 @@ pub struct Engine {
     /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
     scene: Option<scene::Scene>,
     sun_view: Option<View>,
+    /// The solid scene's depth from the camera, drawn before the frame's pass for the shadows and for the layers
+    /// asking for it (`Layer::wants_scene_depth`)
+    scene_depth: Option<scene::SceneDepth>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -194,6 +197,7 @@ impl Engine {
             picking: pick::Picking::default(),
             scene: None,
             sun_view: None,
+            scene_depth: None,
             timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
