@@ -1,6 +1,7 @@
 //! What the engine draws, each part with its pipelines and buffers
 
 pub mod backdrop;
+pub mod custom;
 pub mod extrusions;
 pub mod features;
 pub mod flow;

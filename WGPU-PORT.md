@@ -127,7 +127,12 @@ ported: checked on `vector-3d` from low to high. Every example swept on WebGPU (
 `threejs` waits for the custom layers, the Bâtiments 3D server refuses `localhost` (CORS). The WebGL2 engine's
 way to 3D Tiles gone from the page: one engine, made asynchronously (`MapEngines`), no upgrade nor preload, no
 `needsFullEngine`; the options `tiles3d`, `wasmUrl`, `coreWasmUrl` removed (CHANGELOG), the examples and guides with
-them; the atlases' size from the engine (`maxTextureSize`).
+them; the atlases' size from the engine (`maxTextureSize`). Custom layers (`render::custom`): the engine's encoding so far
+submitted, the layer's color cleared and its depth filled from the scene's (`depth32float`, copyable into a library's
+target), the page's callback encoding and submitting into them (`device`, `color`, `depth`), laid over the frame
+(premultiplied); `customMatrix` in WebGPU's clip depth. `threejs` on three's WebGPU renderer as `main`'s, the buildings
+hiding what passes behind them; on the fallback an empty layer (`Absent`), yet the page logs "WebGL: too many errors"
+from no call of the page's context (a worker's?): left.
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -140,13 +145,11 @@ whole at creation (mapped), none and 2–3.
 
 ## Next
 
-1. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
-   renderer.
-2. The network's culling on the GPU
+1. The network's culling on the GPU
    (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
    the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
    faster there than drawn directly (the prototype's gain was on an Intel UHD).
-3. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
+2. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
    profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy and this file; `uploadVectorTile` and the
    vector layer's uploads a part at a time (`VectorLayer.flush`: the engine on wgpu uploads a tile's blocks whole); size budgets for the new
@@ -160,7 +163,8 @@ whole at creation (mapped), none and 2–3.
 - No period with both engines published: the page uses the new engine on this branch; `main` keeps the WebGL2 one.
 - Ground layers in WGSL (breaking, for 2.0): `fn ground(offset: vec2f) -> vec4f`, uniforms declared with their
   types and read as `u.<name>`, textures by name, `isard_linear` / `isard_nearest`.
-- Custom layers both ways (see Next, 6).
+- Custom layers: drawn by the page with the engine's `GPUDevice` into the layer's targets (a color, the scene's depth
+  in '3d'), laid over the frame at the layer's place; none on the WebGL2 fallback (a warning).
 
 ## Pitfalls met
 

@@ -1211,7 +1211,6 @@ export class GeoMap {
     const custom = new CustomLayer(
       this,
       layer,
-      this.canvas,
       this,
       (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude),
       () => this.getCamera(),

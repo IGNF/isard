@@ -416,6 +416,28 @@ impl Engine {
 
         self.encode_viewshed(&mut encoder, &encode, parts.as_mut());
 
+        // The custom layers: what the engine encoded so far submitted (the scene's depth they test against), then the
+        // page draws them and submits its own work, laid over the frame at their places in the frame's pass
+        if self
+            .layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.draws_page()))
+        {
+            let done = std::mem::replace(
+                &mut encoder,
+                self.gpu
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") }),
+            );
+
+            self.gpu.queue.submit([done.finish()]);
+            for (_, slot) in &self.layers {
+                if let Slot::Layer(layer) = slot {
+                    layer.draw_page((&self.gpu.device, &self.gpu.queue), view);
+                }
+            }
+        }
+
         // Copied for what is under a screen point (`surface`), read back a frame or two later
         let copied = self.scene_depth.as_ref().and_then(|depth| {
             self.depth_copy

@@ -37,7 +37,6 @@ const App = () => {
         bearing={30}
         basemap="osm-positron"
         projection="mercator"
-        tiles3d
         onClick={async ({ point, lonLat }) => {
           const hit = city.current && (await map.current?.pickFeature(point, { layers: [city.current] }));
 

@@ -34,6 +34,8 @@ export class FakeEngine {
   failing = new Set<string>();
   /** Runs while a frame is drawn (the custom layers' callbacks) */
   onRender: (() => void) | undefined;
+  /** Its `GPUDevice` (`gpuDevice`): one per engine, never lost */
+  readonly device = { lost: new Promise<never>(() => undefined) };
   private nextId = 1;
   private nextPick = 0;
 
@@ -50,6 +52,7 @@ export class FakeEngine {
     FakeEngine.failNext.clear();
 
     const own: Record<string, (...args: never[]) => unknown> = {
+      gpuDevice: () => this.device,
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
       setCamera: (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
         // As the engine's camera clamp: longitude and bearing wrapped to [-180, 180)

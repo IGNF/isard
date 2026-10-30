@@ -19,6 +19,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - One engine, 3D Tiles, models, point clouds and panoramas included from the start, through WebGPU or its WebGL2
   fallback (#146): the map no longer moves onto an engine with 3D Tiles for its first 3D layer. The options
   `tiles3d`, `wasmUrl` and `coreWasmUrl` are gone (`webgpuWasmUrl` and `webgl2WasmUrl` for the engine's files).
+- Custom layers draw with WebGPU (#146): `onAdd(device, map)`, `render(device, frame)` and `onRemove(device, map)` get the
+  map's `GPUDevice`; `render` draws into the layer's targets (`frame.color`, and `frame.depth` in the '3d' mode, the
+  scene's depth to test against), laid over the frame at the layer's place; `frame.matrixAt` is in WebGPU's clip depth.
+  On the WebGL2 fallback, custom layers are not drawn. The three.js example on three's WebGPU renderer.
 - `map.surfaceAt` answers undefined until the position is measured: the scene is drawn looking down at it after a
   frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (#146).
   `map.pickSurface` answers at once from the last copy of the scene's depth, a frame or two old, without waiting for the

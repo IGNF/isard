@@ -170,6 +170,7 @@ export const METHODS = [
   'glb',
   'glbOf',
   'go',
+  'gpuDevice',
   'gpuTimings',
   'gridLoader',
   'gridOf',

@@ -100,7 +100,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addFlow({ field \| fields, time, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setFields`, `setTime`, `setStyle`; particles carried by a wind or a current, animated, a model's hours mixed at a time ([flows](./layers/flows), and below) |
 | `addPhoto({ url \| data, lonLat, heading, projection, fov, span, height, distance })` | `Promise<ModelLayer>` | a photo standing where it was taken, facing its way: flat on a frame across its field of view, a 360° one (`'equirectangular'`) on a band round its camera; `panoramaxPicture(id)`, `panoramaxPhoto` give Panoramax's ([Panoramax](./guide/streetview#panoramax)) |
 | `addModels({ url \| data, instances, altitudeReference })` | `ModelLayer` | `setInstances`, `setGlow`, `setHighlight` (a feature tinted: an IFC element); instances `{ lonLat, altitude, heading, pitch, roll, scale }`, picked by index ([models](./layers/models)) |
-| `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGL drawing in every frame, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
+| `addCustomLayer({ renderingMode, onAdd, render, onRemove }, { before })` | `CustomLayer` | your WebGPU drawing in every frame, into the layer's targets on the map's `GPUDevice`, `frame.matrixAt(lonLat, altitude)` its matrices ([custom layers](./layers/custom)) |
 
 Every handle: `setVisible(b)` (feature layers), `moveBefore(layer)`, `remove()`, `ready` (resolves once drawn).
 Every `add…` takes `before`; `add({ type, ...options })` takes any of them from a configuration ([from a

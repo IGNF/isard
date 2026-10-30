@@ -137,6 +137,15 @@ pub trait Layer: Any {
         false
     }
 
+    /// Whether the page draws it (a custom layer: `draw_page` before the frame's pass)
+    fn draws_page(&self) -> bool {
+        false
+    }
+
+    /// The page draws it, into targets of its own, with the frame's `view` (the engine's work so far submitted, the
+    /// page submitting its own)
+    fn draw_page(&self, _gpu: (&wgpu::Device, &wgpu::Queue), _view: &View) {}
+
     /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
     /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
     fn carries_ground(&self) -> bool {

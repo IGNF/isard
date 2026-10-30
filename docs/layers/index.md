@@ -12,7 +12,7 @@
 | [glTF models](./models) | `addModels` | a glTF model at many positions: wind turbines, vehicles, street furniture |
 | [Point clouds](./pointclouds) | `addPointCloud` | LiDAR in COPC (IGN's LiDAR HD), 3D Tiles points |
 | [Flows](./flows) | `addFlow` | particles carried by a wind or a current, animated: wind maps |
-| [Custom layers](./custom) | `addCustomLayer` | your WebGL code or a three.js scene, in the map's frame and depth |
+| [Custom layers](./custom) | `addCustomLayer` | your WebGPU code or a three.js scene, in the map's frame and depth |
 
 Every `add…` returns a handle: `layer.setStyle(…)`, `layer.setVisible(b)`, `layer.moveBefore(other)`,
 `layer.remove()`, and what is specific to the layer (`setValues`, `setData`…). Each takes `before` to go under

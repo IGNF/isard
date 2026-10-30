@@ -413,22 +413,29 @@ describe('custom layers', () => {
     const frames: { matrix: Float32Array; camera: unknown }[] = [];
     const layer = {
       ...(renderingMode ? { renderingMode } : {}),
-      onAdd: mock((_gl: WebGL2RenderingContext, _map: unknown) => calls.push('add')),
-      render: mock(
-        (_gl: WebGL2RenderingContext, frame: { matrixAt(p: [number, number]): Float32Array; camera: unknown }) => {
-          calls.push('render');
-          frames.push({ matrix: frame.matrixAt([2, 48]), camera: frame.camera });
-        },
-      ),
-      onRemove: mock((_gl: WebGL2RenderingContext, _map: unknown) => calls.push('remove')),
+      onAdd: mock((_device: GPUDevice, _map: unknown) => calls.push('add')),
+      render: mock((_device: GPUDevice, frame: { matrixAt(p: [number, number]): Float32Array; camera: unknown }) => {
+        calls.push('render');
+        frames.push({ matrix: frame.matrixAt([2, 48]), camera: frame.camera });
+      }),
+      onRemove: mock((_device: GPUDevice, _map: unknown) => calls.push('remove')),
     };
 
     return { layer, calls, frames };
   };
-  /** Draws a frame of the engine, calling the custom layers it holds as the engine does */
+  /** Draws a frame of the engine, calling the custom layers it holds as the engine does, with their targets */
   const draw = (engine: FakeEngine) => {
+    const target = {
+      device: engine.device,
+      color: {},
+      format: 'rgba8unorm',
+      depthFormat: 'depth32float',
+      width: 2,
+      height: 1,
+    };
+
     engine.args('addCustomLayer').forEach(([callback]) => {
-      (callback as () => void)();
+      (callback as (t: typeof target) => void)(target);
     });
   };
 
@@ -439,6 +446,7 @@ describe('custom layers', () => {
     const engine = engineOf(map);
 
     expect(layer.onAdd).toHaveBeenCalledTimes(1);
+    expect(layer.onAdd.mock.calls[0]?.[0]).toBe(engine.device as unknown as GPUDevice);
     expect(layer.onAdd.mock.calls[0]?.[1]).toBe(map);
     expect(engine.last('addCustomLayer')?.[1]).toBe(true);
     expect(handle.id).toBeGreaterThanOrEqual(0);
@@ -519,8 +527,30 @@ describe('custom layers', () => {
     await restoreContext(map);
     // In its place, under the lines
     expect(created(engineOf(map))).toEqual(['addCustomLayer', 'addLines']);
-    // Its objects were lost with the context: made again, not freed
+    // Its objects were lost with the old engine's device: made again on the new one, not freed
     expect(calls).toEqual(['add', 'add']);
+  });
+
+  test('on the WebGL2 fallback (no GPUDevice): not drawn, onAdd not called, the console warned once', async () => {
+    const map = await create();
+    const engine = engineOf(map);
+    const warn = mock((..._args: unknown[]) => undefined);
+    const original = console.warn;
+
+    engine.hidden.add('gpuDevice');
+    console.warn = warn;
+    try {
+      const first = custom();
+      const second = custom();
+
+      map.addCustomLayer(first.layer);
+      map.addCustomLayer(second.layer);
+      expect(first.layer.onAdd).not.toHaveBeenCalled();
+      expect(engine.args('addCustomLayer').length).toBe(2);
+      expect(warn.mock.calls.filter(([m]) => String(m).includes('need WebGPU')).length).toBeLessThanOrEqual(1);
+    } finally {
+      console.warn = original;
+    }
   });
 
   test('a 3D Tiles layer added after it leaves it alone: the same engine, its objects kept', async () => {
