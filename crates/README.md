@@ -18,15 +18,16 @@ the two sides work together.
 
 `grid` depends on nothing of the others. Nothing depends on `engine`.
 
-## The five modules
+## The six modules
 
-`bun run build` (`scripts/build.ts`) compiles the crates to five WebAssembly modules, each loaded only when needed:
+`bun run build` (`scripts/build.ts`) compiles the crates to six WebAssembly modules, each loaded only when needed:
 
 | Module | Built from | Loaded |
 |---|---|---|
 | `isard_core_bg.wasm` | `engine` without its `tiles3d` feature | first, by every map |
 | `isard_bg.wasm` | `engine` with `tiles3d` | when a 3D Tiles layer, a model, a point cloud or panoramas are added |
 | `isard_points_bg.wasm` | `pointcloud` with `module` | by the decoding workers, with the first point cloud |
+| `isard_tiles3d_bg.wasm` | `tiles3d` with `module` | by the decoding workers, with the first tile of a 3D Tiles layer or a model |
 | `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
 | `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
 

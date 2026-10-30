@@ -19,7 +19,15 @@ import { applySettings } from './engine-settings.ts';
 /** What loading the engine with 3D Tiles and its workers needs */
 export type Tiles3dEngineOptions = Pick<
   GeoMapOptions,
-  'wasmUrl' | 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
+  | 'wasmUrl'
+  | 'workers'
+  | 'workerUrl'
+  | 'decoders'
+  | 'pointsWasmUrl'
+  | 'tiles3dWasmUrl'
+  | 'assetsUrl'
+  | 'quality'
+  | 'antialias'
 >;
 
 /** The methods of the WebGL2 engine the engine on wgpu does not have yet, by name, as the pages call them (#146: the
@@ -73,9 +81,9 @@ export class MapEngines {
     this.gone = gone;
   }
 
-  /** The engine with 3D Tiles runs the map */
+  /** The engine with 3D Tiles runs the map: the full one, or the engine on wgpu (one module) */
   get tiles3d(): boolean {
-    return this.module !== undefined;
+    return this.module !== undefined || this.asynchronous;
   }
 
   /** The engine with 3D Tiles is loading, for the 3D Tiles layers added on the core engine */
@@ -97,6 +105,8 @@ export class MapEngines {
     const engine = porting(await make(canvas, redraw, this.options.antialias));
 
     applySettings(engine, settings);
+    this.loader ??= startTileLoader(this.options, engine);
+    if (this.loader) engine.setTileLoader(this.loader);
 
     return engine;
   }
@@ -106,8 +116,8 @@ export class MapEngines {
     const engine = new this.engineClass(canvas, redraw, this.options.antialias);
 
     applySettings(engine, settings);
-    // The decoding workers of 3D Tiles, with the engine that has them (they run its module) and unless turned off
-    this.loader ??= this.module && startTileLoader(this.module, this.options, engine);
+    // The decoding workers of 3D Tiles, with the engine that has them and unless turned off
+    this.loader ??= this.module && startTileLoader(this.options, engine);
     if (this.loader) engine.setTileLoader(this.loader);
 
     return engine;

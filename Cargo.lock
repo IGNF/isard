@@ -448,8 +448,11 @@ dependencies = [
  "criterion",
  "glam",
  "isard-geo",
+ "isard-pointcloud",
+ "js-sys",
  "serde",
  "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -11,10 +11,10 @@
 //! - `layer`: the `Layer` trait of what is drawn over the ground, and the frame state it gets
 //! - `render`: the WebGL2 layers (raster stack, network, 3D Tiles, globe base, sky) and their helpers; each layer
 //!   over the ground exports its own methods of `Engine`
-//! - `worker`: the entry points of the 3D Tiles decoding workers
 //!
-//! The 3D Tiles layer and the workers' entry points are behind the `tiles3d` feature (on by default): without it, the
-//! module is a third smaller, and the package loads that one first (see scripts/build.ts).
+//! The 3D Tiles layer is behind the `tiles3d` feature (on by default): without it, the module is a third smaller, and
+//! the package loads that one first (see scripts/build.ts). The decoding workers run the 3D Tiles module
+//! (`tiles3d`'s feature `module`), not the engine.
 //!
 //! The crate also compiles natively, for the unit tests of its pure logic: what needs the browser (the WebGL2
 //! context, image uploads) is behind `cfg(target_arch = "wasm32")` in `render::gl`.
@@ -23,8 +23,6 @@ mod engine;
 mod js;
 mod layer;
 mod render;
-#[cfg(feature = "tiles3d")]
-mod worker;
 
 pub use engine::Engine;
 

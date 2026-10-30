@@ -17,7 +17,7 @@ bytemuck = "1"
 geo = { package = "isard-geo", path = "../geo" }
 glam = { workspace = true, features = ["bytemuck"] }
 glow = "0.18"
-tiles3d = { package = "isard-tiles3d", path = "../tiles3d", optional = true }
+tiles3d = { package = "isard-tiles3d", path = "../tiles3d", features = ["js"], optional = true }
 pointcloud = { package = "isard-pointcloud", path = "../pointcloud", optional = true }
 js-sys.workspace = true
 wasm-bindgen.workspace = true

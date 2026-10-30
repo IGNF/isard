@@ -38,6 +38,9 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     lines) takes a reference of its own (`stencil_reference`: no clear needed), a shadow volume asks for a clear stencil
     (`clear_stencil`: the pass begun again only if a reference was used since); `Layer::stencil` says the depth must be
     kept between passes.
+- The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not an
+  engine's: both engines take what they decode. The tiles' loading state (`tiles3d::state`) and vertices
+  (`tiles3d::vertices`) are shared there too.
 - Shared by both engines in `crates/geo`: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
   styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'
   pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
@@ -82,7 +85,9 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
    faster there than drawn directly (the prototype's gain was on an Intel UHD).
 5. The switch: every visual test passing, the profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; size budgets for the new
-   modules in `scripts/size.ts`.
+   modules in `scripts/size.ts`; the new modules (`isard_webgpu_bg.wasm`, `isard_webgl2_bg.wasm`,
+   `isard_tiles3d_bg.wasm`) in `vite.js`, the package's exports and the guides; `cargo clippy -p isard-tiles3d
+   --target wasm32-unknown-unknown --features module` in the root `package.json`'s `lint` (the user's file).
 
 ## Decided
 

@@ -98,9 +98,13 @@ const BUDGETS = {
   // 496  the raster tiles' bookkeeping moved to the crate shared with the engine on wgpu         +2
   // 498.5 the feature styles and the labels' placement moved to the crate shared with the engine on wgpu  +0.1
   // 499  the network's style and the flows' particles moved to the crate shared with the engine on wgpu    +0.4
-  'isard_bg.wasm': 499,
+  // 493.5 the decoding workers' entry points moved to the 3D Tiles module                         -5.5
+  'isard_bg.wasm': 493.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
+  /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
+   * workers with the first tile */
+  'isard_tiles3d_bg.wasm': 66,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -142,11 +146,12 @@ const BUDGETS = {
   // 57    vector tiles' reach toward the horizon (the map's quality)                              +0.05
   // 57.5  the canvas's antialias, a network's halo at half the resolution (isEnabled)              +0.1
   bindings: 57.6,
-  /** The decoding worker (3D Tiles, glTF, COPC), with the engine's bindings it bundles */
+  /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
   // 16  extrusion layers' roofs                                                                   +0.1
-  'decoder.worker.js': 16.5,
+  // 4.5 the 3D Tiles module's bindings in place of the engine's                                  -12
+  'decoder.worker.js': 4.5,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -189,6 +194,7 @@ export const checkSizes = (): boolean => {
     'isard_core_bg.wasm': ['isard_core_bg.wasm'],
     'isard_bg.wasm': ['isard_bg.wasm'],
     'isard_points_bg.wasm': ['isard_points_bg.wasm'],
+    'isard_tiles3d_bg.wasm': ['isard_tiles3d_bg.wasm'],
     'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     modules,

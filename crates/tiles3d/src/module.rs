@@ -1,11 +1,10 @@
-//! Entry points for the decoding workers: the same WebAssembly module runs in a pool of Web Workers (compiled once,
-//! shared), which fetch and decode the 3D Tiles content off the main thread. The results are typed arrays ready for
-//! the GPU, transferred to the main thread without copy.
+//! The 3D Tiles module (`isard_tiles3d_bg.wasm`): what the decoding workers run on a tile's content, apart from the
+//! engines. The tile decoded into typed arrays ready for the GPU, transferred to the main thread without a copy; its
+//! Draco primitives listed for the Draco module first.
 
-use crate::render::tiles3d::gpu::interleaved_vertices;
+use crate::decode;
 use glam::DMat4;
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint32Array};
-use tiles3d::decode;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -237,7 +236,7 @@ pub fn decode_tile(
     let primitives = Array::new();
 
     for p in &mesh.primitives {
-        let vertices = interleaved_vertices(p);
+        let vertices = crate::vertices::interleaved(p);
         let primitive = Object::new();
 
         set(&primitive, "vertices", &Float32Array::from(&vertices[..]))?;
@@ -259,15 +258,11 @@ pub fn decode_tile(
     let points = Array::new();
 
     for p in &mesh.points {
-        points.push(&Uint8Array::from(&crate::render::points::tile_vertices(p)[..]));
+        points.push(&Uint8Array::from(&crate::vertices::points(p)[..]));
     }
     set(&out, "points", &points)?;
     if let Some(properties) = &mesh.properties {
-        set(
-            &out,
-            "properties",
-            &crate::render::tiles3d::gpu::feature_properties(properties),
-        )?;
+        set(&out, "properties", &crate::js::feature_properties(properties))?;
     }
 
     Ok(out)

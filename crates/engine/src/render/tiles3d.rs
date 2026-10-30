@@ -21,7 +21,14 @@ pub(crate) mod fetch;
 pub(crate) mod gpu;
 mod load;
 mod shaders;
-pub(crate) mod state;
+/// The loading state of the tiles (`tiles3d::state`), their downloads on this thread cancelled by an abort controller
+pub(crate) mod state {
+    pub use tiles3d::state::{COOLDOWN_MS, Resident, root_retry_delay};
+
+    pub type State<M> = tiles3d::state::State<M, web_sys::AbortController>;
+    pub type States<M> = tiles3d::state::States<M, web_sys::AbortController>;
+    pub type Loading = tiles3d::state::Loading<web_sys::AbortController>;
+}
 
 use crate::layer::{Frame, Layer, Loading as Profile};
 use crate::render::drape::{self, ColorUniforms, Drape};

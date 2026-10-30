@@ -1,6 +1,6 @@
 /**
- * The two builds of the engine, downloaded, compiled and instantiated once per page; the decoding workers of 3D Tiles
- * that run the full one; the engine of a destroyed map.
+ * The two builds of the engine, downloaded, compiled and instantiated once per page; the decoding workers of 3D Tiles;
+ * the engine of a destroyed map.
  */
 
 import { defaultWorkerCount } from './basemap/workerpool.ts';
@@ -71,6 +71,7 @@ export type AssetFile =
   | 'isard_webgpu_bg.wasm'
   | 'isard_webgl2_bg.wasm'
   | 'isard_points_bg.wasm'
+  | 'isard_tiles3d_bg.wasm'
   | 'isard_tess_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'decoder.worker.js'
@@ -113,6 +114,8 @@ export const assetUrl = (
       return new URL('./isard_webgl2_bg.wasm', import.meta.url);
     case 'isard_points_bg.wasm':
       return new URL('./isard_points_bg.wasm', import.meta.url);
+    case 'isard_tiles3d_bg.wasm':
+      return new URL('./isard_tiles3d_bg.wasm', import.meta.url);
     case 'isard_tess_bg.wasm':
       return new URL('./isard_tess_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
@@ -236,6 +239,15 @@ export const pointsUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assets
   return base ? new URL(url, base).href : String(url);
 };
 
+/** Where the decoding workers load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a tile's content decoded for
+ * the GPU): the option, or next to the module; absolute, the workers being elsewhere */
+export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>): string => {
+  const url = assetUrl('isard_tiles3d_bg.wasm', options.tiles3dWasmUrl, options.assetsUrl);
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : String(url);
+};
+
 /** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles of `vectors()`
  * made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers being
  * elsewhere */
@@ -255,11 +267,13 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
   return base ? new URL(url, base).href : String(url);
 };
 
-/** The decoding workers of 3D Tiles and point clouds, running the full engine's module, unless turned off (`workers:
- * false` or 0, or no workers in this environment); without a count, as many as the map's starting quality allows */
+/** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
+ * environment); without a count, as many as the map's starting quality allows */
 export const startTileLoader = (
-  module: WebAssembly.Module,
-  options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'assetsUrl' | 'quality'>,
+  options: Pick<
+    GeoMapOptions,
+    'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality'
+  >,
   engine: Engine,
 ): TileLoader | undefined => {
   const { workers: count, workerUrl, decoders } = options;
@@ -268,7 +282,7 @@ export const startTileLoader = (
   if (workers === false || workers <= 0 || typeof Worker === 'undefined') return undefined;
 
   return new TileLoader(
-    module,
+    tiles3dUrl(options),
     assetUrl('decoder.worker.js', workerUrl, options.assetsUrl),
     workers,
     { ...DEFAULT_DECODERS, ...decoders },

@@ -4,7 +4,7 @@
 use super::fetch::{get_array, js_get};
 use super::state::Resident;
 use crate::render::gl::{self, Objects, bytes};
-use crate::render::points::{GpuPoints, tile_vertices};
+use crate::render::points::GpuPoints;
 use glow::HasContext;
 use tiles3d::decode::Mesh;
 use wasm_bindgen::{JsCast, JsValue};
@@ -111,31 +111,6 @@ fn primitive_arrays(
     Ok((vao, [vbo, ibo], features))
 }
 
-/// The properties of a tile's features as JavaScript: an array of one object per feature
-pub fn feature_properties(properties: &tiles3d::decode::Properties) -> JsValue {
-    use js_sys::{Array, Object, Reflect};
-    use tiles3d::decode::Property;
-    let out = Array::new();
-
-    for feature in &properties.features {
-        let object = Object::new();
-
-        for (name, value) in properties.names.iter().zip(feature) {
-            let value = match value {
-                Property::Null => JsValue::NULL,
-                Property::Bool(b) => JsValue::from_bool(*b),
-                Property::Number(n) => JsValue::from_f64(*n),
-                Property::Text(s) => JsValue::from_str(s),
-            };
-            // Setting a property on a fresh plain object cannot fail
-            let _ = Reflect::set(&object, &JsValue::from_str(name), &value);
-        }
-        out.push(&object);
-    }
-
-    out.into()
-}
-
 /// One past the highest feature of a primitive's vertices
 fn feature_bound(features: impl IntoIterator<Item = f32>) -> u32 {
     features
@@ -199,11 +174,11 @@ pub fn upload(
         }
     }
     if let Some(properties) = &mesh.properties {
-        gpu.properties = Some(feature_properties(properties));
+        gpu.properties = Some(tiles3d::js::feature_properties(properties));
         gpu.feature_count = gpu.feature_count.max(properties.features.len() as u32);
     }
     for p in &mesh.points {
-        match GpuPoints::upload(gl, &tile_vertices(p)) {
+        match GpuPoints::upload(gl, &tiles3d::vertices::points(p)) {
             Ok(points) => {
                 gpu.bytes += points.bytes;
                 gpu.points.push(points);
@@ -219,24 +194,13 @@ pub fn upload(
     Ok(gpu)
 }
 
-/// The vertices of a primitive as the GPU and the workers take them: x, y, z, u, v
-pub(crate) fn interleaved_vertices(p: &tiles3d::decode::Primitive) -> Vec<f32> {
-    p.positions
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .zip(p.uvs.as_chunks::<2>().0)
-        .flat_map(|(&[x, y, z], &[u, v])| [x, y, z, u, v])
-        .collect()
-}
-
 fn upload_primitive(
     gl: &glow::Context,
     p: &tiles3d::decode::Primitive,
     texture: Option<glow::Texture>,
     gpu: &mut GpuMesh,
 ) -> Result<(), String> {
-    let vertices = interleaved_vertices(p);
+    let vertices = tiles3d::vertices::interleaved(p);
     let (vao, buffers, features_buffer) = primitive_arrays(
         gl,
         |target| {

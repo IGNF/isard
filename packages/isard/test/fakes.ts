@@ -133,8 +133,13 @@ export class GpuFakeEngine extends FakeEngine {
     new GpuFakeEngine(canvas, onRequest, antialias);
 }
 
-/** The module's free functions and init, configurable per test */
+/** The engines' init, configurable per test */
 export const wasm = {
+  init: mock(async (_input?: unknown) => ({})),
+};
+
+/** The 3D Tiles module of the workers (`isard_tiles3d.js`), configurable per test */
+export const tiles3dWasm = {
   init: mock(async (_input?: unknown) => ({})),
   decodeTile: mock(
     (_bytes: Uint8Array, _transform: Float64Array, _yUp: boolean, _draco: unknown) =>
@@ -146,9 +151,12 @@ export const wasm = {
 const bindings = (Engine: typeof FakeEngine) => () => ({
   default: (input?: unknown) => wasm.init(input),
   Engine,
-  decodeTile: (...args: Parameters<typeof wasm.decodeTile>) => wasm.decodeTile(...args),
-  dracoRequests: (bytes: Uint8Array) => wasm.dracoRequests(bytes),
 });
+mock.module('../src/wasm/isard_tiles3d.js', () => ({
+  default: (input?: unknown) => tiles3dWasm.init(input),
+  decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
+  dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
+}));
 // The full engine, and the one without 3D Tiles (loaded by default): the same fake without the 3D Tiles methods
 mock.module('../src/wasm/isard.js', bindings(FakeEngine));
 mock.module('../src/wasm/isard_core.js', bindings(CoreFakeEngine));

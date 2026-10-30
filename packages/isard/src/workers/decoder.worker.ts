@@ -1,6 +1,6 @@
 /**
- * Decoding worker: fetches 3D Tiles content, decodes it with the engine's WebAssembly module (compiled once on the
- * main thread and shared), its Draco geometry and KTX2 textures with the optional decoders (loaded on first use), its
+ * Decoding worker: fetches 3D Tiles content, decodes it with the 3D Tiles module (loaded with the first tile), its
+ * Draco geometry and KTX2 textures with the optional decoders (loaded on first use), its
  * other images with createImageBitmap, then transfers GPU-ready arrays back. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one.
  */
@@ -9,10 +9,12 @@ import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
 import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
-import type { DecodedPrimitive, TextureFormats } from '../wasm/isard.js';
-import init, { decodeTile, dracoRequests } from '../wasm/isard.js';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';
+import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
+import initTiles3d, { decodeTile, dracoRequests } from '../wasm/isard_tiles3d.js';
 
+/** The 3D Tiles module: its URL, and its instance once loaded */
+let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
 let decoders: DecoderUrls = DEFAULT_DECODERS;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
@@ -31,7 +33,7 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       setHeaderRules(message.rules);
       break;
     case 'init':
-      ready = init({ module_or_path: message.module });
+      tiles3dUrl = message.tiles3d;
       decoders = message.decoders;
       formats = message.formats;
       pointsUrl = message.points;
@@ -60,6 +62,7 @@ const load = async (
 
   controllers.set(id, controller);
   try {
+    ready ??= initTiles3d({ module_or_path: tiles3dUrl });
     await ready;
 
     // A retried tile bypasses the HTTP cache: it may hold the error

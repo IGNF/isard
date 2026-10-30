@@ -4,7 +4,7 @@
  * transcoded to the best compressed format the GPU supports.
  */
 import { isRecord } from '../util/guards.ts';
-import type { CompressedTexture, DracoGeometry, DracoRequest, TextureFormats } from '../wasm/isard.js';
+import type { CompressedTexture, DracoGeometry, DracoRequest, TextureFormats } from '../wasm/isard_tiles3d.js';
 
 /**
  * Base URLs of the decoders (each ending with `/`).

@@ -1,9 +1,9 @@
 //! The loading state of each tile of a 3D Tiles layer, with the counts kept as the states change (no pass over every
-//! tile per frame for them), and the choice of the requests of a frame. Pure logic, the GPU meshes given as a type
-//! parameter and the time by the caller: tested natively.
+//! tile per frame for them), and the choice of the requests of a frame. Pure logic, the GPU meshes and the way to
+//! cancel a download given as type parameters, the time by the caller: tested natively, shared by the engines.
 
+use crate::tileset::Readiness;
 use std::collections::HashSet;
-use tiles3d::tileset::Readiness;
 
 /// After an error, a tile is asked again after this delay (ms)
 pub const COOLDOWN_MS: f64 = 5_000.0;
@@ -28,12 +28,13 @@ pub trait Resident {
     fn touch(&mut self, frame: u64);
 }
 
-/// Where a tile's content is: not asked, in flight, on the GPU (`M`), empty for good, or failed for a while
-pub enum State<M> {
+/// Where a tile's content is: not asked, in flight (cancelled through a `C`), on the GPU (`M`), empty for good, or
+/// failed for a while
+pub enum State<M, C> {
     /// Not asked yet, or unloaded (out of view, over the budget)
     Unloaded,
     /// A request in flight
-    Loading(Loading),
+    Loading(Loading<C>),
     /// Its content on the GPU
     Ready(M),
     /// No drawable content, for good (none, unsupported, grafted external tileset)
@@ -43,16 +44,16 @@ pub enum State<M> {
 }
 
 /// A request in flight: its number (arrivals of an older request are ignored) and how to cancel it
-pub struct Loading {
-    /// The request number (`next_request`)
+pub struct Loading<C> {
+    /// The request number (unique across the layers sharing the decoding workers)
     pub id: u32,
-    /// Fetched on this thread; None when a worker of the loader has it
-    pub controller: Option<web_sys::AbortController>,
+    /// Fetched on this thread (its abort controller); None when a decoding worker has it
+    pub controller: Option<C>,
 }
 
 /// The states of the tiles of a tree, by node
-pub struct States<M> {
-    tiles: Vec<State<M>>,
+pub struct States<M, C> {
+    tiles: Vec<State<M, C>>,
     /// Tiles loading
     loading: HashSet<usize>,
     /// Tiles on the GPU, and their memory
@@ -62,7 +63,7 @@ pub struct States<M> {
     visible: HashSet<usize>,
 }
 
-impl<M> Default for States<M> {
+impl<M, C> Default for States<M, C> {
     fn default() -> Self {
         Self {
             tiles: Vec::new(),
@@ -74,23 +75,32 @@ impl<M> Default for States<M> {
     }
 }
 
-impl<M: Resident> States<M> {
+impl<M: Resident, C> States<M, C> {
     /// Tiles of the tree (the nodes known so far)
+    #[must_use]
     pub fn len(&self) -> usize {
         self.tiles.len()
     }
 
+    /// No tile known yet (before the root tileset)
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.tiles.is_empty()
+    }
+
     /// The state of a tile, None past the tiles known
-    pub fn get(&self, tile: usize) -> Option<&State<M>> {
+    #[must_use]
+    pub fn get(&self, tile: usize) -> Option<&State<M, C>> {
         self.tiles.get(tile)
     }
 
     /// The state of a tile to change in place (not its kind: `replace` keeps the counts), None past the tiles known
-    pub fn get_mut(&mut self, tile: usize) -> Option<&mut State<M>> {
+    pub fn get_mut(&mut self, tile: usize) -> Option<&mut State<M, C>> {
         self.tiles.get_mut(tile)
     }
 
     /// Tiles loading, tiles on the GPU, their memory (bytes)
+    #[must_use]
     pub fn counts(&self) -> (usize, usize, usize) {
         (self.loading.len(), self.ready.len(), self.gpu_bytes)
     }
@@ -105,7 +115,7 @@ impl<M: Resident> States<M> {
     }
 
     /// Sets the state of a tile, the counts following; the previous state
-    pub fn replace(&mut self, tile: usize, state: State<M>) -> Option<State<M>> {
+    pub fn replace(&mut self, tile: usize, state: State<M, C>) -> Option<State<M, C>> {
         let slot = self.tiles.get_mut(tile)?;
 
         match &state {
@@ -140,26 +150,31 @@ impl<M: Resident> States<M> {
     }
 
     /// Whether `id` is the request a tile waits for (not one aborted, then asked again)
+    #[must_use]
     pub fn is_current(&self, tile: usize, id: u32) -> bool {
         matches!(self.tiles.get(tile), Some(State::Loading(l)) if l.id == id)
     }
 
     /// Whether a request for the tile is in flight
+    #[must_use]
     pub fn is_loading(&self, tile: usize) -> bool {
         self.loading.contains(&tile)
     }
 
     /// Unloaded, or failed (asked again once its cooldown is over: the traversal says when)
+    #[must_use]
     pub fn requestable(&self, tile: usize) -> bool {
         matches!(self.tiles.get(tile), Some(State::Unloaded | State::Failed(_)))
     }
 
     /// Whether the tile failed before (its next request bypasses the HTTP cache)
+    #[must_use]
     pub fn failed_before(&self, tile: usize) -> bool {
         matches!(self.tiles.get(tile), Some(State::Failed(_)))
     }
 
     /// What the traversal needs of a tile: ready, empty, unavailable (in its cooldown at `now`, ms) or pending
+    #[must_use]
     pub fn readiness(&self, tile: usize, now: f64) -> Readiness {
         match self.tiles.get(tile) {
             Some(State::Ready(_)) => Readiness::Ready,
@@ -179,7 +194,7 @@ impl<M: Resident> States<M> {
     }
 
     /// The requests of tiles that left the view, to abort: their tiles are unloaded again
-    pub fn take_stale(&mut self, visible: &[usize], out: &mut Vec<Loading>) {
+    pub fn take_stale(&mut self, visible: &[usize], out: &mut Vec<Loading<C>>) {
         self.visible.clear();
         self.visible.extend(visible.iter().copied());
 
@@ -253,6 +268,7 @@ impl<M: Resident> States<M> {
 
     /// Tiles to unload to bring the GPU memory back under 90 % of `budget`, least recently drawn first (never one
     /// drawn in `frame`); empty while under the budget
+    #[must_use]
     pub fn over_budget(&self, budget: usize, frame: u64) -> Vec<usize> {
         if self.gpu_bytes <= budget {
             return Vec::new();
@@ -289,7 +305,7 @@ impl<M: Resident> States<M> {
     }
 
     /// Takes every state out (the layer is deleted), leaving the tiles empty
-    pub fn drain(&mut self) -> Vec<State<M>> {
+    pub fn drain(&mut self) -> Vec<State<M, C>> {
         self.loading.clear();
         self.ready.clear();
         self.gpu_bytes = 0;
@@ -325,11 +341,11 @@ mod tests {
         }
     }
 
-    fn loading(id: u32) -> State<Mesh> {
+    fn loading(id: u32) -> State<Mesh, ()> {
         State::Loading(Loading { id, controller: None })
     }
 
-    fn states(n: usize) -> States<Mesh> {
+    fn states(n: usize) -> States<Mesh, ()> {
         let mut s = States::default();
 
         s.grow(n, |_| false);

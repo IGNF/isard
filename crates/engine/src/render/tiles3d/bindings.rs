@@ -14,12 +14,15 @@ impl Engine {
     /// `load(id, url, transform, yUp, reload, priority) → Promise<{ anchor, primitives }>` and `abort(id)`. Without
     /// it, tiles are decoded on the main thread. Set it before adding 3D Tiles layers.
     #[wasm_bindgen(js_name = setTileLoader)]
-    pub fn set_tile_loader(&mut self, #[wasm_bindgen(unchecked_param_type = "TileLoaderLike | null")] loader: JsValue) {
+    pub fn set_tile_loader(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "import('./isard_tiles3d.js').TileLoaderLike | null")] loader: JsValue,
+    ) {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
     }
 
     /// Compressed texture formats of the GPU (their WebGL extensions get enabled), for the KTX2 transcoding
-    #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "TextureFormats")]
+    #[wasm_bindgen(js_name = textureFormats, unchecked_return_type = "import('./isard_tiles3d.js').TextureFormats")]
     #[must_use]
     pub fn texture_formats(&self) -> JsValue {
         let has = |names: &[&str]| names.iter().any(|n| self.raw.get_extension(n).ok().flatten().is_some());

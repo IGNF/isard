@@ -1,7 +1,7 @@
 /** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import { pointsWasm, setGlobals, wasm } from '../fakes.ts';
+import { pointsWasm, setGlobals, tiles3dWasm } from '../fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
 
@@ -46,24 +46,25 @@ beforeEach(() => {
   replies.length = 0;
   fetches.length = 0;
   respond = async () => new Response(new Uint8Array([1, 2, 3]));
-  wasm.decodeTile.mockClear();
-  wasm.decodeTile.mockImplementation(() => ({ anchor: [0, 0, 0], primitives: [] }));
+  tiles3dWasm.decodeTile.mockClear();
+  tiles3dWasm.decodeTile.mockImplementation(() => ({ anchor: [0, 0, 0], primitives: [] }));
 });
 
 describe('decoding worker', () => {
-  test('listens to messages; init starts the engine with the shared module', () => {
+  test('listens to messages; the 3D Tiles module loads with the first tile', async () => {
     expect(handler).toBeFunction();
-
-    const module = {} as WebAssembly.Module;
 
     send({
       type: 'init',
-      module,
+      tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
       decoders: { draco: 'd.js', basis: 'b.js' } as never,
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       points: 'https://example.org/isard_points_bg.wasm',
     });
-    expect(wasm.init).toHaveBeenLastCalledWith({ module_or_path: module });
+    expect(tiles3dWasm.init).not.toHaveBeenCalled();
+    load(1);
+    await answered(1);
+    expect(tiles3dWasm.init).toHaveBeenLastCalledWith({ module_or_path: 'https://example.org/isard_tiles3d_bg.wasm' });
     // The point cloud module waits for the first point cloud
     expect(pointsWasm.init).not.toHaveBeenCalled();
   });
@@ -89,13 +90,13 @@ describe('decoding worker', () => {
     const vertices = new Float32Array(6);
     const indices = new Uint32Array(3);
 
-    wasm.decodeTile.mockImplementation(() => ({ anchor: [1, 2, 3], primitives: [{ vertices, indices }] }));
+    tiles3dWasm.decodeTile.mockImplementation(() => ({ anchor: [1, 2, 3], primitives: [{ vertices, indices }] }));
     load(4, { yUp: false });
 
     const [answer] = await answered(1);
 
-    expect(wasm.decodeTile.mock.calls[0]?.[1]).toBe(transform);
-    expect(wasm.decodeTile.mock.calls[0]?.[2]).toBe(false);
+    expect(tiles3dWasm.decodeTile.mock.calls[0]?.[1]).toBe(transform);
+    expect(tiles3dWasm.decodeTile.mock.calls[0]?.[2]).toBe(false);
     expect(answer?.message).toEqual({
       type: 'tile',
       id: 4,
@@ -109,7 +110,7 @@ describe('decoding worker', () => {
     const indices = new Uint32Array(3);
     const image = new Uint8Array([9]);
 
-    wasm.decodeTile.mockImplementation(() => ({
+    tiles3dWasm.decodeTile.mockImplementation(() => ({
       anchor: [0, 0, 0],
       primitives: [{ vertices, indices, image, mime: 'image/png' }],
     }));
@@ -130,7 +131,7 @@ describe('decoding worker', () => {
     // The URL and the status said, as every request of isard that fails
     expect(answer?.message).toMatchObject({ type: 'error', id: 6, aborted: false });
     expect(answer?.message.type === 'error' && answer.message.error).toMatch(/^Error: isard: .+: HTTP 404$/);
-    expect(wasm.decodeTile).not.toHaveBeenCalled();
+    expect(tiles3dWasm.decodeTile).not.toHaveBeenCalled();
   });
 
   test('an abort cancels the fetch of that tile only, answered as aborted', async () => {
@@ -154,7 +155,7 @@ describe('decoding worker', () => {
   });
 
   test('a decoding failure is answered as an error', async () => {
-    wasm.decodeTile.mockImplementation(() => {
+    tiles3dWasm.decodeTile.mockImplementation(() => {
       throw new Error('bad glb');
     });
     load(9);

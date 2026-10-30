@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { TileLoader } from '../../src/decoding/loader.ts';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import type { DecodedTile } from '../../src/wasm/isard.js';
+import type { DecodedTile } from '../../src/wasm/isard_tiles3d.js';
 import { setGlobals } from '../fakes.ts';
 
 /** A worker stand-in that keeps the messages it gets */
@@ -49,13 +49,13 @@ class FakeWorker {
 const restore = setGlobals({ Worker: FakeWorker });
 afterAll(restore);
 
-const module = {} as WebAssembly.Module;
+const tiles3d = 'tiles3d.wasm';
 const decoders = { draco: 'd.js', basis: 'b.js' } as never;
 const formats = { astc: true, bptc: false, etc: false, s3tc: true };
 const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 const tile = { anchor: [1, 2, 3], primitives: [] } as unknown as DecodedTile;
 
-const loader = (size = 2) => new TileLoader(module, 'decoder.js', size, decoders, formats, 'points.wasm');
+const loader = (size = 2) => new TileLoader(tiles3d, 'decoder.js', size, decoders, formats, 'points.wasm');
 /** Keeps a request whose outcome the test ignores from failing it as unhandled */
 const quiet = (p: Promise<unknown>) => void p.catch(() => {});
 const worker = (i: number) => FakeWorker.all[i] as FakeWorker;
@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 describe('workers', () => {
-  test('start with the first tile, each initialized with the module, decoders and texture formats', () => {
+  test('start with the first tile, each initialized with the modules, decoders and texture formats', () => {
     const l = loader(3);
 
     expect(FakeWorker.all.length).toBe(0);
@@ -74,7 +74,7 @@ describe('workers', () => {
     FakeWorker.all.forEach((w) => {
       expect(w.url).toBe('decoder.js');
       expect(w.options).toEqual({ type: 'module' });
-      expect(w.messages[0]).toEqual({ type: 'init', module, decoders, formats, points: 'points.wasm' });
+      expect(w.messages[0]).toEqual({ type: 'init', tiles3d, decoders, formats, points: 'points.wasm' });
     });
     quiet(l.load(2, 'b.glb', transform, true, false));
     expect(FakeWorker.all.length).toBe(3);

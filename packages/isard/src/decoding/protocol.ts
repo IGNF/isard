@@ -1,7 +1,7 @@
 /** Messages between the main thread and the decoding workers */
 
 import type { HeaderRules } from '../util/requests.ts';
-import type { DecodedTile, TextureFormats } from '../wasm/isard.js';
+import type { DecodedTile, TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { DecoderUrls } from './decoders.ts';
 
 export type WorkerRequest =
@@ -9,7 +9,8 @@ export type WorkerRequest =
   | { type: 'headers'; rules: HeaderRules }
   | {
       type: 'init';
-      module: WebAssembly.Module;
+      /** URL of the 3D Tiles module (`isard_tiles3d_bg.wasm`), loaded with the first tile */
+      tiles3d: string;
       decoders: DecoderUrls;
       formats: TextureFormats;
       /** URL of the point cloud module (`isard_points_bg.wasm`), loaded with the first COPC chunk */
