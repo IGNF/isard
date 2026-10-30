@@ -4,7 +4,7 @@
 //! pass.
 
 use super::timing::{self, Part};
-use super::{Engine, Slot, scene};
+use super::{Engine, Slot, scene, surface};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::backdrop::globe;
 use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
@@ -29,6 +29,9 @@ impl Engine {
         self.follow_relief();
         if let Some(timing) = &mut self.timing {
             timing.poll(self.gpu.queue.get_timestamp_period());
+        }
+        if let Some(copy) = self.depth_copy.get_mut() {
+            copy.poll();
         }
 
         let view = self.camera.view();
@@ -55,11 +58,17 @@ impl Engine {
         self.drawn = Some(view.clone());
         self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(&view));
 
+        // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
+        // (`surface`) once something solid stands on the ground
         let wants_depth = self.scene.is_some()
             || self
                 .layers
                 .iter()
-                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth()));
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth() || layer.solid()));
+
+        if !wants_depth && let Some(copy) = self.depth_copy.get_mut() {
+            copy.forget();
+        }
 
         self.scene_depth =
             wants_depth.then(|| scene::SceneDepth::camera(&self.gpu.device, self.scene_depth.take(), (w, h)));
@@ -378,6 +387,19 @@ impl Engine {
         }
         self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
 
+        // Copied for what is under a screen point (`surface`), read back a frame or two later
+        let copied = self.scene_depth.as_ref().and_then(|depth| {
+            self.depth_copy
+                .borrow_mut()
+                .get_or_insert_with(|| surface::DepthCopy::new(&self.gpu.device))
+                .encode(
+                    (&self.gpu.device, &self.gpu.queue),
+                    &mut encoder,
+                    (&depth.color, (self.gpu.config.width, self.gpu.config.height)),
+                    (view, self.pixel_ratio),
+                )
+        });
+
         let mut pass = FramePass {
             pass: None,
             encoder: &mut encoder,
@@ -445,6 +467,9 @@ impl Engine {
         self.gpu.queue.submit([encoder.finish()]);
         if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
             timing.map(buffer);
+        }
+        if let (Some(k), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
+            copy.map(k);
         }
         self.gpu.queue.present(frame);
     }

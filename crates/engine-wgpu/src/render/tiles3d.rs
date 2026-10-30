@@ -479,6 +479,10 @@ impl Layer for Tiles3dLayer {
         self.encode_pick_draws(pass, encode);
     }
 
+    fn solid(&self) -> bool {
+        true
+    }
+
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.encode_depth_draws(pass, encode);
     }

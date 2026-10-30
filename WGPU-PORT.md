@@ -97,6 +97,9 @@ behind the buildings (`occluded`: the camera's depth of the solid scene drawn wh
 `Layer::wants_scene_depth`, read at five pixels round the anchor): `vector-3d` passes, `wind-streets` differs by its
 particles only (0.6 %); `vector-night` passes. The swipe (`setSwipe`): the rasters in their columns, the other layers and their lights
 under a scissor; `swipe` checked on WebGPU (no baseline).
+What is under a screen point (`surface`, `map.pickSurface`, the camera's pivot and grab): the camera's depth of the
+solid scene, drawn whenever a layer stands on the ground (`Layer::solid`), copied at every frame one pixel in 4 CSS
+pixels and read back a frame or two later (`engine::surface`): the last copy answers at once (decided: no Promise).
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -110,7 +113,8 @@ whole at creation (mapped), none and 2–3.
 ## Next
 
 1. The engine's passes: the vector tiles' fill patterns over the relief (the ground's
-   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), surface queries,
+   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), `surfaceAt` and the camera settling on the meshes without relief (a probe
+   looking down, read back asynchronously, its last result kept: `swipe-mesh` stays empty until then),
    the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
    clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:

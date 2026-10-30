@@ -7,6 +7,7 @@ mod frame;
 mod pick;
 mod scene;
 mod settings;
+mod surface;
 mod timing;
 
 pub use frame::FramePass;
@@ -110,6 +111,8 @@ pub struct Engine {
     scene_depth: Option<scene::SceneDepth>,
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
+    /// The copies of the scene's depth read back, what is under a screen point (`surface`)
+    depth_copy: std::cell::RefCell<Option<surface::DepthCopy>>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -210,6 +213,7 @@ impl Engine {
             sun_view: None,
             scene_depth: None,
             swipe: None,
+            depth_copy: std::cell::RefCell::default(),
             timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
@@ -450,12 +454,5 @@ impl Engine {
         let (source, exaggeration) = self.terrain.as_ref()?;
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-
-    /// What the last frame drew under a screen point (CSS pixels): its Mercator point, its altitude and its normal;
-    /// None over nothing
-    #[expect(clippy::unused_self, reason = "the picking, ported with the layers")]
-    fn surface_point(&self, _x: f64, _y: f64) -> Option<(DVec2, f64, glam::DVec3)> {
-        None
     }
 }

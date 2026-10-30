@@ -891,6 +891,10 @@ impl Layer for VectorLayer {
         }
     }
 
+    fn solid(&self) -> bool {
+        self.sublayers.iter().any(|s| s.kind == Kind::Extrusion)
+    }
+
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         if !self.draw {
             return;

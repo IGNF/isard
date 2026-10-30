@@ -128,6 +128,12 @@ pub trait Layer: Any {
         false
     }
 
+    /// Whether it draws a solid surface into the scene's depth (`encode_depth`): what is under a screen point
+    /// (`Engine::surface`) is read from that depth
+    fn solid(&self) -> bool {
+        false
+    }
+
     /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
     /// behind the buildings
     fn wants_scene_depth(&self) -> bool {

@@ -569,6 +569,10 @@ impl Layer for ModelLayer {
         self.record(pass, encode, |features, _| &self.pipelines.pick[usize::from(features)]);
     }
 
+    fn solid(&self) -> bool {
+        true
+    }
+
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.record(pass, encode, |features, _| &self.pipelines.depth[usize::from(features)]);
     }

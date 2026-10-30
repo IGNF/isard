@@ -577,6 +577,10 @@ impl Layer for ExtrusionLayer {
         self.draw
     }
 
+    fn solid(&self) -> bool {
+        true
+    }
+
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         if !self.draw {
             return;

@@ -918,8 +918,8 @@ export class GeoMap {
   }
 
   /** What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh): its
-   * position and its height above the relief, in metres; undefined where nothing was drawn. The last frame's scene is
-   * drawn again and read back, waiting for the GPU (a stall): for clicks and drags */
+   * position and its height above the relief, in metres; undefined where nothing was drawn. Read from the last copy of
+   * the scene's depth (a frame or two old, a pixel every 4 CSS pixels): at once, without waiting for the GPU */
   pickSurface(point: Point): { lonLat: LonLat; height: number } | undefined {
     const hit = this.engine.surface(point[0], point[1]);
 
