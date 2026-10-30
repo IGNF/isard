@@ -104,7 +104,13 @@ stands at a position (`surfaceAt`) and the floor a camera without relief settles
 center): a probe looking down drawn after the frame, one at a time, read back a frame or two later, its answer kept
 and measured again every 250 ms at most (the 3D Tiles keep their anchor's frame in the local frame, which a view other
 than the camera's multiplies by its own: `off_camera()`);
-`swipe-mesh` checked on WebGPU.
+`swipe-mesh` checked on WebGPU. The viewshed (`setViewshed`): each observer's cube drawn
+into six layers of depths in colors (`fragment_depth`), the face chosen and the point projected with its matrix, four
+texels compared by hand (no comparison sampler: on the fallback a depth array sampled by comparison is a
+`GL_INVALID_OPERATION`); the observers' comparisons by maximum into an accumulation, the tint and the cones' outline
+at the end of the frame (`geo::viewshed` shared with the WebGL2 engine). `viewshed` and `viewshed-mesh` as `main`'s on
+WebGPU (no baselines); on the fallback `viewshed` too, but the 3D Tiles are missing from the cube (`viewshed-mesh` all
+seen), the probe drawing them right: not found, left (WebGPU first).
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -118,7 +124,7 @@ whole at creation (mapped), none and 2–3.
 ## Next
 
 1. The engine's passes: the vector tiles' fill patterns over the relief (the ground's
-   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth; `geo::view::cube::face_view` shared),
+   depth: their average shows) and block patterns, the panoramas (the scene's depth; `geo::view::cube::face_view` shared),
    the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
    clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:

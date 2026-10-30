@@ -242,19 +242,6 @@ impl Scene {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        // Multiplied into the frame, its alpha kept
-        let multiply = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Dst,
-                dst_factor: wgpu::BlendFactor::Zero,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Zero,
-                dst_factor: wgpu::BlendFactor::One,
-                operation: wgpu::BlendOperation::Add,
-            },
-        };
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("shade"),
             layout: Some(&pipeline_layout),
@@ -270,7 +257,7 @@ impl Scene {
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: engine.gpu.config.format,
-                    blend: Some(multiply),
+                    blend: Some(crate::render::MULTIPLY),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),

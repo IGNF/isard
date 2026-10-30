@@ -62,6 +62,7 @@ impl Engine {
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
         // (`surface`) once something solid stands on the ground
         let wants_depth = self.scene.is_some()
+            || self.wants_viewshed()
             || self
                 .layers
                 .iter()
@@ -95,6 +96,11 @@ impl Engine {
                 (&depth.color, (w, h)),
                 flat,
             );
+        }
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
+            && self.wants_viewshed()
+        {
+            self.prepare_viewshed(&view, (w, h), &depth);
         }
         self.encode(&view, &steps);
         self.run_probe();
@@ -388,6 +394,8 @@ impl Engine {
         }
         self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
 
+        self.encode_viewshed(&mut encoder, &encode, parts.as_mut());
+
         // Copied for what is under a screen point (`surface`), read back a frame or two later
         let copied = self.scene_depth.as_ref().and_then(|depth| {
             self.depth_copy
@@ -456,6 +464,12 @@ impl Engine {
                 pass.part(Part::Layer(id));
                 self.in_columns(&mut pass, id, |pass| layer.encode(pass, &encode));
             }
+        }
+
+        // What can be seen from the viewshed's observers, over everything
+        if self.wants_viewshed() {
+            pass.part(Part::Viewshed);
+            self.draw_viewshed(pass.render());
         }
 
         let parts = pass.finish();
@@ -527,14 +541,23 @@ impl Engine {
                 ..*encode
             };
 
-            if self.terrain.is_some() {
-                self.raster_pass
-                    .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
-            }
-            for (_, slot) in &self.layers {
-                if let Slot::Layer(layer) = slot {
-                    layer.encode_depth(&mut pass, &encode);
-                }
+            self.encode_solid_depth(&mut pass, &encode, false);
+        }
+    }
+
+    /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a
+    /// probe's, a viewshed's cube): the relief and the layers' solid surfaces (`Layer::encode_depth`); `ground_only`:
+    /// the layers carrying their own ground alone (`Layer::carries_ground`), the relief left out
+    pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, ground_only: bool) {
+        if !ground_only && self.terrain.is_some() {
+            self.raster_pass
+                .encode_depth(pass, encode.view, encode.view_group, &self.grid);
+        }
+        for (_, slot) in &self.layers {
+            if let Slot::Layer(layer) = slot
+                && (!ground_only || layer.carries_ground())
+            {
+                layer.encode_depth(pass, encode);
             }
         }
     }

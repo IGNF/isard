@@ -9,6 +9,7 @@ mod scene;
 mod settings;
 mod surface;
 mod timing;
+mod viewshed;
 
 pub use frame::FramePass;
 
@@ -113,6 +114,8 @@ pub struct Engine {
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
     depth_copy: std::cell::RefCell<Option<surface::DepthCopy>>,
+    /// What can be seen from points (`setViewshed`)
+    viewshed: Option<viewshed::Viewshed>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<surface::Probe>,
     frame: u64,
@@ -217,6 +220,7 @@ impl Engine {
             swipe: None,
             depth_copy: std::cell::RefCell::default(),
             probe: None,
+            viewshed: None,
             timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],

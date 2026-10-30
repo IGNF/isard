@@ -24,3 +24,4 @@ pub mod raster;
 pub mod style;
 pub mod symbols;
 pub mod view;
+pub mod viewshed;

@@ -4,7 +4,6 @@
 //! width, the range, the height and the tilt. Each segment is a band of a few pixels, widened on screen; drawn twice
 //! over the frame's depth, solid where nothing hides it and faint behind the scene, so that the cone reads in depth.
 
-use super::Cone;
 use crate::render::gl::{self, Objects};
 use geo::view::camera::View;
 use glam::DVec3;
@@ -46,8 +45,6 @@ void main() {
   color = u_color;
 }";
 
-/// Steps of the arc at the range
-const STEPS: usize = 24;
 /// Floats per vertex: from, to, corner
 const STRIDE: usize = 8;
 
@@ -175,23 +172,5 @@ impl Outline {
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
         }
         gl::reset_state(gl);
-    }
-}
-
-/// The segments of a cone's fan from `eye`, `range` long (units of the local frame): its left and right edges and its
-/// axis, then the arc at the range between the edges
-pub(super) fn segments(eye: DVec3, cone: &Cone, range: f64, out: &mut Vec<[DVec3; 2]>) {
-    let [right, _, forward] = cone.axes();
-    let (tx, _) = cone.tangents();
-    let at = |x: f64| eye + (right * x * tx + forward).normalize() * range;
-
-    for x in [-1.0, 0.0, 1.0] {
-        out.push([eye, at(x)]);
-    }
-
-    for step in 0..STEPS {
-        let (s, t) = (step as f64 / STEPS as f64, (step + 1) as f64 / STEPS as f64);
-
-        out.push([at(2.0 * s - 1.0), at(2.0 * t - 1.0)]);
     }
 }

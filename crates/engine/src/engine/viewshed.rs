@@ -20,15 +20,13 @@ use super::{Engine, Slot};
 use crate::render::gl::{self, Objects};
 use geo::view::camera::View;
 use geo::view::cube::face_view;
-use glam::{DVec2, DVec3};
+use geo::viewshed::{Observer, Settings};
+use glam::DVec3;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a face of the cube
 const CUBE: i32 = 1024;
-
-/// Observers at most
-const OBSERVERS: usize = 16;
 
 /// The comparing pass, after the cube's size
 fn fragment() -> String {
@@ -125,58 +123,6 @@ void main() {
   vec3 tint = mix(bright(u_hidden), bright(u_visible), clamp(a.r / a.g, 0.0, 1.0));
   color = vec4(mix(vec3(1.0), tint, u_opacity * a.g), 1.0);
 }";
-
-/// What the page set: the observers and the look of the result
-#[derive(Clone, Debug)]
-pub(super) struct Settings {
-    observers: Vec<Observer>,
-    visible: [f32; 3],
-    hidden: [f32; 3],
-    opacity: f32,
-    /// The color of the cones' edges drawn in 3D, if they are
-    outline: Option<[f32; 3]>,
-}
-
-/// A point the view is taken from
-#[derive(Clone, Copy, Debug)]
-struct Observer {
-    /// Longitude, latitude (degrees)
-    position: DVec2,
-    /// Metres above the ground
-    height: f64,
-    /// Metres around the observer
-    range: f64,
-    cone: Option<Cone>,
-}
-
-/// One way only: heading (degrees clockwise from north), tilt (degrees above the horizon), angles of view across and
-/// up (degrees)
-#[derive(Clone, Copy, Debug)]
-struct Cone {
-    heading: f64,
-    tilt: f64,
-    across: f64,
-    up: f64,
-}
-
-impl Cone {
-    /// Its axes in the local frame (x east, y south, z up): right, up, forward
-    fn axes(&self) -> [DVec3; 3] {
-        let (b, t) = (self.heading.to_radians(), self.tilt.to_radians());
-        let forward = DVec3::new(b.sin() * t.cos(), -b.cos() * t.cos(), t.sin());
-        let right = DVec3::new(b.cos(), b.sin(), 0.0);
-
-        [right, forward.cross(right), forward]
-    }
-
-    /// Tangents of its half angles, across and up
-    fn tangents(&self) -> (f64, f64) {
-        (
-            (self.across / 2.0).to_radians().tan(),
-            (self.up / 2.0).to_radians().tan(),
-        )
-    }
-}
 
 /// The screen-sized target of the observers' accumulation, with the scene's depth from the camera (the frame's,
 /// `Engine::camera_depth`)
@@ -459,9 +405,9 @@ impl Engine {
 
             for observer in &s.observers {
                 if let Some(cone) = &observer.cone {
-                    let (eye, k) = self.eye(view, observer);
+                    let eye = self.eye(view, observer);
 
-                    outline::segments(eye, cone, observer.range * k, &mut segments);
+                    cone.outline(eye.eye, eye.range, &mut segments);
                 }
             }
             viewshed
@@ -470,21 +416,22 @@ impl Engine {
         }
     }
 
-    /// An observer's eye in the local frame of `view`, and the pixels of that frame per metre there
-    fn eye(&self, view: &View, s: &Observer) -> (DVec3, f64) {
+    /// An observer in the local frame of `view`
+    fn eye(&self, view: &View, s: &Observer) -> geo::viewshed::Eye {
         let m = geo::view::camera::mercator(s.position.x, s.position.y);
-        let ground = super::ground_elevation(self.terrain.as_ref(), m).unwrap_or(0.0);
-        let eye = view.geodetic(DVec3::new(s.position.x, s.position.y, ground + s.height));
 
-        (eye, view.pixels_per_metre(s.position.y))
+        s.eye(view, super::ground_elevation(self.terrain.as_ref(), m).unwrap_or(0.0))
     }
 
     /// One observer: its cube, then its comparison into the accumulation, by maximum with the other observers'
     fn draw_observer(&self, viewshed: &Viewshed, view: &View, s: &Observer, screen: Screen) {
-        let (eye, k) = self.eye(view, s);
-        let range = s.range * k;
-        let near = (0.2 * k).max(range / 20_000.0);
-        let far = range * 1.05;
+        let geo::viewshed::Eye {
+            eye,
+            per_metre: k,
+            range,
+            near,
+            far,
+        } = self.eye(view, s);
         let gl = &self.gl;
 
         // SAFETY: offscreen passes on the live context, the state set back after
@@ -575,36 +522,7 @@ impl Engine {
         opacity: f32,
         outline: &[f32],
     ) -> Result<(), JsValue> {
-        let rgb = |c: &[f32]| [0, 1, 2].map(|i| c.get(i).copied().unwrap_or(0.0).clamp(0.0, 1.0));
-        let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
-        let observers = observers
-            .as_chunks::<8>()
-            .0
-            .iter()
-            .take(OBSERVERS)
-            .map(|o| Observer {
-                position: DVec2::new(finite(o[0], 0.0), finite(o[1], 0.0).clamp(-85.0, 85.0)),
-                height: finite(o[2], 1.7).clamp(0.0, 10_000.0),
-                range: finite(o[3], 1000.0).clamp(1.0, 100_000.0),
-                cone: o[4].is_finite().then(|| Cone {
-                    heading: o[4],
-                    tilt: finite(o[5], 0.0).clamp(-89.0, 89.0),
-                    across: finite(o[6], 60.0).clamp(1.0, 179.0),
-                    up: finite(o[7], 40.0).clamp(1.0, 179.0),
-                }),
-            })
-            .collect();
-        let settings = Settings {
-            observers,
-            visible: rgb(visible),
-            hidden: rgb(hidden),
-            opacity: if opacity.is_finite() {
-                opacity.clamp(0.0, 1.0)
-            } else {
-                0.5
-            },
-            outline: (outline.len() >= 3).then(|| rgb(outline)),
-        };
+        let settings = Settings::new(observers, visible, hidden, opacity, outline);
 
         match &mut self.viewshed {
             Some(viewshed) => viewshed.settings = settings,

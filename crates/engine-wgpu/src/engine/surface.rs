@@ -585,17 +585,7 @@ impl Engine {
             let mut pass = probe.target.pass(&mut encoder, true, None);
 
             // The floor: the meshes carrying their own ground alone, the relief left out
-            if !floor && self.terrain.is_some() {
-                self.raster_pass
-                    .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
-            }
-            for (_, slot) in &self.layers {
-                if let LayerSlot::Layer(layer) = slot
-                    && (!floor || layer.carries_ground())
-                {
-                    layer.encode_depth(&mut pass, &encode);
-                }
-            }
+            self.encode_solid_depth(&mut pass, &encode, floor);
         }
 
         let corner = SIDE / 2 - AROUND;
