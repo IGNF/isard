@@ -134,6 +134,16 @@ pub trait Layer: Any {
         false
     }
 
+    /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
+    /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
+    fn carries_ground(&self) -> bool {
+        false
+    }
+
+    /// Writes what its depth needs to be drawn from `view` instead of the sun (`from_sun()`, a probe of the scene: the
+    /// 3D Tiles' matrices, computed on the CPU per tile); the next frame writes the sun's again
+    fn aim_depth(&self, _queue: &wgpu::Queue, _view: &View) {}
+
     /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
     /// behind the buildings
     fn wants_scene_depth(&self) -> bool {

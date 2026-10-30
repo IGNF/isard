@@ -261,11 +261,17 @@ impl Engine {
         })
     }
 
-    /// The camera onto the relief under its center, at sea level without relief (and before its tiles)
+    /// The camera onto the relief under its center; without relief, onto the meshes' floor there
+    /// (`surface_under_center`), at sea level over nothing (and before the relief's tiles)
     pub(super) fn follow_relief(&mut self) {
         self.relief_followed = self.terrain.as_ref().map_or(0, |(source, _)| source.generation());
 
-        let Some(h) = self.relief_at(self.camera.center) else {
+        let ground = if self.terrain.is_some() {
+            self.relief_at(self.camera.center)
+        } else {
+            self.surface_under_center()
+        };
+        let Some(h) = ground else {
             if self.terrain.is_none() {
                 self.camera.elevation = 0.0;
             }

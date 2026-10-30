@@ -33,6 +33,7 @@ impl Engine {
         if let Some(copy) = self.depth_copy.get_mut() {
             copy.poll();
         }
+        self.poll_probe();
 
         let view = self.camera.view();
         let (w, h) = (
@@ -96,6 +97,7 @@ impl Engine {
             );
         }
         self.encode(&view, &steps);
+        self.run_probe();
         // The images the frame copied into the pools, read now
         for (_, slot) in &mut self.layers {
             if let Slot::Raster(source) = slot {

@@ -678,6 +678,25 @@ impl Tiles3dLayer {
         self.record_meshes(pass, |features, _| Some(&self.pipelines.pick[usize::from(features)]));
     }
 
+    /// Writes the sun's matrices of the frame's tiles for `view` instead (a probe of the scene drawn from it,
+    /// `from_sun()`); the next frame's `prepare_draws` writes the sun's again
+    pub(super) fn aim_draws(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
+        let Some(buffer) = &self.draws.buffer else {
+            return;
+        };
+        let mut bytes = self.draws.bytes.clone();
+        let at = std::mem::offset_of!(TileUniforms, sun);
+
+        for (k, d) in self.draws.tiles.iter().enumerate() {
+            if let Some(State::Ready(mesh)) = self.states.get(d.tile) {
+                let matrix = crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor)));
+
+                bytes[k * SLOT + at..k * SLOT + at + 64].copy_from_slice(bytemuck::cast_slice(&matrix));
+            }
+        }
+        queue.write_buffer(buffer, 0, &bytes);
+    }
+
     /// Records the frame's meshes' depth into a scene's depth (the sun's map, the camera's: their stand-ins sorted by
     /// the stencil the same way)
     pub(super) fn encode_depth_draws(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {

@@ -12,6 +12,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `map.setGpuTiming(true)` and `map.gpuTimings()` time a frame's parts on the GPU with an engine built to profile
   (`PROFILE=1 bun run build`: timer queries, the functions' names kept); the engines published are unchanged.
 
+### Changed
+
+- `map.pick` and `map.pickFeature` answer with a Promise, a frame or two later: the picking pass's pixels are read back
+  once the GPU is done (WebGPU reads nothing back at once), the main thread no longer waiting for it (#146).
+- `map.surfaceAt` answers undefined until the position is measured: the scene is drawn looking down at it after a
+  frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (#146).
+  `map.pickSurface` answers at once from the last copy of the scene's depth, a frame or two old, without waiting for the
+  GPU.
+
 ## [1.16.0] - 2026-10-29
 
 With `isard-react-native` 0.5.0 and `isard-map` 0.5.0 (Python).
@@ -33,11 +42,6 @@ With `isard-react-native` 0.5.0 and `isard-map` 0.5.0 (Python).
   A network's halo works out its values at its vertices, interpolated, rather than at each of its pixels (the lines
   keep theirs, where two fronts meet), and is drawn at half the resolution then laid over the frame (without relief
   nor swipe; its blur hides the coarser grid): a quarter of its pixels to blend.
-
-### Changed
-
-- `map.pick` and `map.pickFeature` answer with a Promise, a frame or two later: the picking pass's pixels are read back
-  once the GPU is done (WebGPU reads nothing back at once), the main thread no longer waiting for it (#146).
 
 ## [1.15.0] - 2026-10-29
 

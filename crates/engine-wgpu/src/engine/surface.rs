@@ -1,12 +1,19 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models). WebGPU
 //! reads nothing back without waiting for the GPU, so the camera's depth of the solid scene (`scene::SceneDepth`) is
 //! copied at every frame that draws it, one pixel in `STEP` CSS pixels each way, into a buffer read a frame or two
-//! later: the last copy, with the view it was drawn with, answers at once (`surface`, the camera's pivot and grab)
+//! later: the last copy, with the view it was drawn with, answers at once (`surface`, the camera's pivot and grab).
+//!
+//! What stands at a position (`surfaceAt`), and the ground a camera without relief settles on (the streets of a mesh
+//! under the center) are measured looking straight down at it: a probe drawn after the frame, one at a time, read back
+//! a frame or two later, its last answer kept and measured again every `PROBE_MS` at most
 
-use super::Engine;
+use super::{Engine, Slot as LayerSlot, scene};
+use crate::layer::Encode;
 use geo::view::camera::{self, Camera, View};
-use glam::{DVec2, DVec4};
+use geo::view::cube::{DOWN, face_view};
+use glam::{DVec2, DVec3, DVec4};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -14,6 +21,18 @@ use wasm_bindgen::prelude::*;
 const STEP: f64 = 4.0;
 /// Copies on their way back at most: past them, a frame copies nothing
 const BUFFERS: usize = 3;
+
+/// A probe looks down from this high over the ground (metres)
+const ABOVE: f64 = 2000.0;
+/// Pixels across a probe's face (90°): some 30 m each at a city's height; an odd number, a middle pixel
+const SIDE: u32 = 125;
+/// The pixels read each side of the middle one: the lowest of them is the floor (the street between roofs, not the
+/// spire that happens to stand under the center)
+const AROUND: u32 = 2;
+/// A probe's answer measured again after this long (ms)
+const PROBE_MS: f64 = 250.0;
+/// Positions of `surfaceAt` kept at most
+const KEPT: usize = 256;
 
 /// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
 const WGSL: &str = r"
@@ -348,6 +367,11 @@ impl Engine {
     /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
     /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
     pub(super) fn surface_point(&self, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
+        // The copies mapped since the last frame read first (the frame that stopped the camera)
+        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
+            copy.poll();
+        }
+
         let copy = self.depth_copy.borrow();
         let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
         let ndc = DVec4::new(
@@ -378,5 +402,310 @@ impl Engine {
         let at = camera::lon_lat(m);
 
         js_sys::Array::of3(&at.x.into(), &at.y.into(), &(altitude - ground).into()).into()
+    }
+}
+
+/// What a probe measures: the floor of the meshes carrying their own ground round the camera's center, or the top of
+/// what stands at a position (its longitude's and latitude's bits)
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Ask {
+    Floor,
+    At([u64; 2]),
+}
+
+/// A probe on its way back: what it measures, the view it looked down with and the camera's, its buffer, mapped or
+/// not yet
+struct Pending {
+    ask: Ask,
+    views: (View, View),
+    buffer: wgpu::Buffer,
+    mapped: Rc<Cell<Option<bool>>>,
+}
+
+/// The probes: their target and view, those asked for, the one on its way back, the answers kept
+pub(super) struct Probe {
+    target: scene::SceneDepth,
+    view: (wgpu::Buffer, wgpu::BindGroup),
+    asked: Vec<Ask>,
+    pending: Option<Pending>,
+    spare: Option<wgpu::Buffer>,
+    /// The floor under the center: where and when it was asked, the last altitude measured
+    floor: Option<(DVec2, f64)>,
+    floor_altitude: Option<f64>,
+    /// Per position of `surfaceAt`: when it was measured, the altitude of its top (None: nothing there)
+    tops: HashMap<[u64; 2], (f64, Option<f64>)>,
+}
+
+/// Row length (bytes) of a probe's block in its buffer
+const BLOCK_ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+
+impl Probe {
+    fn new(device: &wgpu::Device, views: &crate::render::view::ViewBinding) -> Self {
+        Self {
+            target: scene::SceneDepth::probe(device, SIDE),
+            view: views.pick_group(device),
+            asked: Vec::new(),
+            pending: None,
+            spare: None,
+            floor: None,
+            floor_altitude: None,
+            tops: HashMap::new(),
+        }
+    }
+
+    fn ask(&mut self, ask: Ask) {
+        if !self.asked.contains(&ask) && self.pending.as_ref().is_none_or(|p| p.ask != ask) {
+            self.asked.push(ask);
+        }
+    }
+
+    /// Reads the probe back once mapped: its answer kept; whether it changed
+    fn poll(&mut self) -> bool {
+        let Some(pending) = self.pending.take_if(|p| p.mapped.get().is_some()) else {
+            return false;
+        };
+        let (down, view) = &pending.views;
+        let block = 2 * AROUND + 1;
+        let altitudes: Vec<Option<f64>> = if pending.mapped.get() == Some(true)
+            && let Ok(range) = pending.buffer.slice(..).get_mapped_range()
+        {
+            (0..block * block)
+                .map(|k| {
+                    let (i, j) = (k % block, k / block);
+                    let at = (j * BLOCK_ROW + 4 * i) as usize;
+                    let [r, g, b, a] = [range[at], range[at + 1], range[at + 2], range[at + 3]];
+                    let depth = f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0;
+                    // The block's pixel in the face (rows from the top)
+                    let (x, y) = (SIDE / 2 - AROUND + i, SIDE / 2 - AROUND + j);
+                    let ndc = |p: u32| 2.0 * (f64::from(p) + 0.5) / f64::from(SIDE) - 1.0;
+                    let p = down.inverse * DVec4::new(ndc(x), -ndc(y), 2.0 * depth - 1.0, 1.0);
+
+                    (a > 127).then(|| Camera::altitude_of(view, p.truncate() / p.w))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        if pending.mapped.get() == Some(true) {
+            pending.buffer.unmap();
+        }
+        self.spare = Some(pending.buffer);
+
+        match pending.ask {
+            Ask::Floor => {
+                let floor = altitudes.into_iter().flatten().reduce(f64::min);
+                // Over nothing, the last floor is kept
+                let changed = floor.is_some() && floor != self.floor_altitude;
+
+                self.floor_altitude = floor.or(self.floor_altitude);
+
+                changed
+            }
+            Ask::At(key) => {
+                let top = altitudes.get((block * block / 2) as usize).copied().flatten();
+
+                if self.tops.len() >= KEPT {
+                    self.tops.clear();
+                }
+                self.tops.insert(key, (crate::js::now(), top));
+
+                true
+            }
+        }
+    }
+}
+
+impl Engine {
+    /// Reads the probe back once mapped, a frame asked for if its answer changed, or while it is on its way back
+    /// (the next frame reads it)
+    pub(super) fn poll_probe(&mut self) {
+        let Some(probe) = &mut self.probe else {
+            return;
+        };
+
+        if probe.poll() || probe.pending.is_some() {
+            (self.redraw)();
+        }
+    }
+
+    /// Draws the next probe asked for, after the frame (none while one is on its way back): the solid scene seen
+    /// straight down at its position, the 3D Tiles' matrices aimed at it, a block round the middle copied out
+    pub(super) fn run_probe(&mut self) {
+        let Some(mut probe) = self.probe.take() else {
+            return;
+        };
+
+        if probe.pending.is_none()
+            && !probe.asked.is_empty()
+            && let Some(view) = self.drawn.clone()
+        {
+            let ask = probe.asked.remove(0);
+            let at = match ask {
+                Ask::Floor => camera::lon_lat(self.camera.center),
+                Ask::At([lon, lat]) => DVec2::new(f64::from_bits(lon), f64::from_bits(lat)),
+            };
+
+            probe.pending = Some(self.probe_down(&mut probe, ask, (at, view)));
+        }
+        self.probe = Some(probe);
+    }
+
+    /// Draws and copies out the probe of `ask` at `at` (degrees), seen from the camera's `view`
+    fn probe_down(&self, probe: &mut Probe, ask: Ask, (at, view): (DVec2, View)) -> Pending {
+        let (device, queue) = (&self.gpu.device, &self.gpu.queue);
+        let ground = self.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
+        let k = view.pixels_per_metre(at.y);
+        let top = view.geodetic(DVec3::new(at.x, at.y, ground + ABOVE));
+        let down = face_view(&view, top, DOWN, k, (ABOVE + 1000.0) * k);
+        let floor = ask == Ask::Floor;
+        let block = 2 * AROUND + 1;
+        let buffer = probe.spare.take().unwrap_or_else(|| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("surface probe"),
+                size: u64::from(BLOCK_ROW * block),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            })
+        });
+
+        crate::render::view::write_as(queue, &probe.view.0, &down, (0, true));
+
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("surface probe"),
+        });
+        let encode = Encode {
+            view: &down,
+            view_group: &probe.view.1,
+            ground: &self.raster_pass,
+            grid: &self.grid,
+        };
+
+        {
+            let mut pass = probe.target.pass(&mut encoder, true, None);
+
+            // The floor: the meshes carrying their own ground alone, the relief left out
+            if !floor && self.terrain.is_some() {
+                self.raster_pass
+                    .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
+            }
+            for (_, slot) in &self.layers {
+                if let LayerSlot::Layer(layer) = slot
+                    && (!floor || layer.carries_ground())
+                {
+                    layer.aim_depth(queue, &down);
+                    layer.encode_depth(&mut pass, &encode);
+                }
+            }
+        }
+
+        let corner = SIDE / 2 - AROUND;
+
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: probe.target.color.texture(),
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: corner,
+                    y: corner,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(BLOCK_ROW),
+                    rows_per_image: None,
+                },
+            },
+            wgpu::Extent3d {
+                width: block,
+                height: block,
+                depth_or_array_layers: 1,
+            },
+        );
+        queue.submit([encoder.finish()]);
+
+        let mapped: Rc<Cell<Option<bool>>> = Rc::default();
+        let done = mapped.clone();
+
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| done.set(Some(result.is_ok())));
+
+        Pending {
+            ask,
+            views: (down, view),
+            buffer,
+            mapped,
+        }
+    }
+
+    /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
+    /// roofs), the ground the camera settles on: asked again when the center moved or while none was found, every
+    /// `PROBE_MS` at most (the probe drawn after this frame), the last one kept over nothing; None without a layer
+    /// carrying its own ground (3D Tiles) or before a first answer
+    pub(super) fn surface_under_center(&mut self) -> Option<f64> {
+        if !self
+            .layers
+            .iter()
+            .any(|(_, slot)| matches!(slot, LayerSlot::Layer(layer) if layer.carries_ground()))
+        {
+            return None;
+        }
+
+        let now = crate::js::now();
+        let center = self.camera.center;
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+
+        // Again once the center moved, or while nothing was found (the meshes' tiles still loading)
+        let due = probe.floor.is_none_or(|(at, when)| {
+            now - when >= PROBE_MS && (probe.floor_altitude.is_none() || (at - center).length() >= 1e-10)
+        });
+
+        if due {
+            probe.floor = Some((center, now));
+            probe.ask(Ask::Floor);
+        }
+
+        probe.floor_altitude
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The height above the relief (metres) of the top of what stands at a position (degrees): a roof, a mesh, 0 on
+    /// the bare ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn
+    /// looking down at it after a frame and read back a frame or two later (a frame is asked for), the answer kept and
+    /// measured again every 250 ms at most
+    #[wasm_bindgen(js_name = surfaceAt)]
+    pub fn surface_at(&mut self, lon: f64, lat: f64) -> JsValue {
+        if !lon.is_finite() || !lat.is_finite() {
+            return JsValue::UNDEFINED;
+        }
+
+        let key = [lon.to_bits(), lat.to_bits()];
+        let now = crate::js::now();
+
+        self.poll_probe();
+
+        let ground = self.relief_at(camera::mercator(lon, lat)).unwrap_or(0.0);
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+        let known = probe.tops.get(&key).copied();
+
+        if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
+            probe.ask(Ask::At(key));
+            (self.redraw)();
+        }
+
+        known
+            .and_then(|(_, top)| top)
+            .map_or(JsValue::UNDEFINED, |top| JsValue::from_f64(top - ground))
     }
 }

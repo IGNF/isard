@@ -99,7 +99,11 @@ particles only (0.6 %); `vector-night` passes. The swipe (`setSwipe`): the raste
 under a scissor; `swipe` checked on WebGPU (no baseline).
 What is under a screen point (`surface`, `map.pickSurface`, the camera's pivot and grab): the camera's depth of the
 solid scene, drawn whenever a layer stands on the ground (`Layer::solid`), copied at every frame one pixel in 4 CSS
-pixels and read back a frame or two later (`engine::surface`): the last copy answers at once (decided: no Promise).
+pixels and read back a frame or two later (`engine::surface`): the last copy answers at once (decided: no Promise). What
+stands at a position (`surfaceAt`) and the floor a camera without relief settles on (the meshes' streets under the
+center): a probe looking down drawn after the frame, one at a time, read back a frame or two later, its answer kept
+and measured again every 250 ms at most (the 3D Tiles' matrices for it written in their sun's slot, `Layer::aim_depth`);
+`swipe-mesh` checked on WebGPU.
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -113,8 +117,7 @@ whole at creation (mapped), none and 2–3.
 ## Next
 
 1. The engine's passes: the vector tiles' fill patterns over the relief (the ground's
-   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), `surfaceAt` and the camera settling on the meshes without relief (a probe
-   looking down, read back asynchronously, its last result kept: `swipe-mesh` stays empty until then),
+   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth; `geo::view::cube::face_view` shared),
    the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
    clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:

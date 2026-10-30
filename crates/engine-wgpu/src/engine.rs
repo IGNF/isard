@@ -113,6 +113,8 @@ pub struct Engine {
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
     depth_copy: std::cell::RefCell<Option<surface::DepthCopy>>,
+    /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
+    probe: Option<surface::Probe>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -214,6 +216,7 @@ impl Engine {
             scene_depth: None,
             swipe: None,
             depth_copy: std::cell::RefCell::default(),
+            probe: None,
             timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],

@@ -120,12 +120,20 @@ impl SceneDepth {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: crate::render::SCENE_DEPTH_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                // A probe's block copied out (`engine::surface`)
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             })
             .create_view(&wgpu::TextureViewDescriptor::default());
 
         (Self { depth, color, size }, read)
+    }
+
+    /// A probe's, `side` pixels square
+    pub(super) fn probe(device: &wgpu::Device, side: u32) -> Self {
+        Self::new(device, "surface probe", (side, side)).0
     }
 }
 

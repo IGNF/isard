@@ -4,6 +4,7 @@
 
 pub mod anchor;
 pub mod camera;
+pub mod cube;
 pub mod page;
 pub mod sun;
 pub mod tiles;

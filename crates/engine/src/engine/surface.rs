@@ -4,11 +4,12 @@
 //! position is then on the camera's ray at that depth; at a position, the scene is drawn from above into a single
 //! pixel, looking straight down, and the depth there is the top of what stands at that position.
 
-use super::{Engine, viewshed};
+use super::Engine;
 use crate::js;
 use crate::render::gl::{self, Objects};
 use crate::render::raster::unpack_depth;
 use geo::view::camera::{self, Camera, View};
+use geo::view::cube::{DOWN, face_view};
 use glam::DVec3;
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
@@ -211,7 +212,7 @@ impl Engine {
         let k = view.pixels_per_metre(lat);
         let top = view.geodetic(DVec3::new(lon, lat, ground + ABOVE));
         // The face of the cube looking down
-        let down = viewshed::face_view(&view, top, 5, k, (ABOVE + 1000.0) * k);
+        let down = face_view(&view, top, DOWN, k, (ABOVE + 1000.0) * k);
         let depth = self.surface_depth(&down, (0, 0), (1, 1))?;
         let p = down.inverse * glam::DVec4::new(0.0, 0.0, 2.0 * depth - 1.0, 1.0);
 
@@ -236,7 +237,7 @@ impl Engine {
 
         let k = view.pixels_per_metre(lat);
         let top = view.geodetic(DVec3::new(lon, lat, ABOVE));
-        let down = viewshed::face_view(&view, top, 5, k, (ABOVE + 1000.0) * k);
+        let down = face_view(&view, top, DOWN, k, (ABOVE + 1000.0) * k);
         // The depth target has the canvas' size: a face as wide at most (odd, a middle pixel)
         let (width, height) = self.canvas_size();
         let side = (SIDE.min(width).min(height) - 1) | 1;

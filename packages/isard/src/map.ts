@@ -927,8 +927,9 @@ export class GeoMap {
   }
 
   /** The height above the relief, in metres, of the top of what stands at a position: a roof, a mesh, 0 on the bare
-   * ground; undefined where nothing of the last frame is there. The scene is drawn from above into a single pixel and
-   * read back: cheap, but it waits for the GPU */
+   * ground; undefined where nothing of the last frame is there, or until measured: the scene is drawn looking down at
+   * it after a frame and read back a frame or two later, the answer kept and measured again every 250 ms at most (ask
+   * again on the next `render` event) */
   surfaceAt(lonLat: LonLat): number | undefined {
     return this.engine.surfaceAt(lonLat[0], lonLat[1]);
   }

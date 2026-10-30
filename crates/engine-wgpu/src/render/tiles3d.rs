@@ -483,6 +483,14 @@ impl Layer for Tiles3dLayer {
         true
     }
 
+    fn carries_ground(&self) -> bool {
+        true
+    }
+
+    fn aim_depth(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
+        self.aim_draws(queue, view);
+    }
+
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.encode_depth_draws(pass, encode);
     }
