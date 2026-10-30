@@ -235,9 +235,9 @@ impl Engine {
         let mut loading = false;
         let mut stack: Vec<&mut RasterSource> = slots
             .iter_mut()
-            .filter_map(|(_, slot)| match slot {
+            .filter_map(|(id, slot)| match slot {
                 Slot::Raster(source) => {
-                    source.clip = UNCLIPPED;
+                    source.clip = swipe_columns(self.swipe.as_ref(), *id, self.pixel_ratio).unwrap_or(UNCLIPPED);
 
                     Some(source.as_mut())
                 }
@@ -410,7 +410,7 @@ impl Engine {
                             above.push((*id, layer));
                         } else {
                             pass.part(Part::Layer(*id));
-                            layer.encode(&mut pass, &encode);
+                            self.in_columns(&mut pass, *id, |pass| layer.encode(pass, &encode));
                         }
                     }
                 }
@@ -420,15 +420,18 @@ impl Engine {
             pass.part(Part::Shadows);
             scene.draw(pass.render());
             if scene.night() > 0.0 {
-                for (_, slot) in &self.layers {
+                // Each in its columns of the swipe, as the layer itself
+                for (id, slot) in &self.layers {
                     if let Slot::Layer(layer) = slot {
-                        layer.encode_lights(pass.render(), &encode, scene.night());
+                        self.in_columns(&mut pass, *id, |pass| {
+                            layer.encode_lights(pass.render(), &encode, scene.night());
+                        });
                     }
                 }
             }
             for (id, layer) in above {
                 pass.part(Part::Layer(id));
-                layer.encode(&mut pass, &encode);
+                self.in_columns(&mut pass, id, |pass| layer.encode(pass, &encode));
             }
         }
 
@@ -448,6 +451,22 @@ impl Engine {
 }
 
 impl Engine {
+    /// Runs `encode` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over
+    /// all of it
+    fn in_columns(&self, pass: &mut FramePass<'_>, id: u32, encode: impl FnOnce(&mut FramePass<'_>)) {
+        let Some([from, to]) = swipe_columns(self.swipe.as_ref(), id, self.pixel_ratio) else {
+            encode(pass);
+            return;
+        };
+        let (width, height) = (self.gpu.config.width, self.gpu.config.height);
+        let from = (from.max(0.0) as u32).min(width);
+        let to = (to.max(0.0) as u32).clamp(from, width);
+
+        pass.render().set_scissor_rect(from, 0, to - from, height);
+        encode(pass);
+        pass.render().set_scissor_rect(0, 0, width, height);
+    }
+
     /// The solid scene's depth from the sun into its map, with a sun or a night (`setSun`), and from the camera, with
     /// them or for a layer asking for it (`Layer::wants_scene_depth`), before the frame's pass: the relief and the
     /// layers' solid surfaces (`Layer::encode_depth`)
@@ -588,6 +607,22 @@ impl FramePass<'_> {
         self.dirty = false;
         self.next = 1;
     }
+}
+
+/// The columns of the canvas layer `id` shows in if it is a layer of the swipe (device pixels from the left), None
+/// for the others
+fn swipe_columns(swipe: Option<&super::Swipe>, id: u32, pixel_ratio: f64) -> Option<[f32; 2]> {
+    let swipe = swipe?;
+    let x = (swipe.x * pixel_ratio) as f32;
+    let right = if swipe.layers.contains(&id) {
+        swipe.right
+    } else if swipe.others.contains(&id) {
+        !swipe.right
+    } else {
+        return None;
+    };
+
+    Some(if right { [x, 1e9] } else { [-1e9, x] })
 }
 
 /// Whether the first slots (up to `STACK`) are raster layers of which one draws on the ground: the ground is then drawn

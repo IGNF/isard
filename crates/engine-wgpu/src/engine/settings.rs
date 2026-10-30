@@ -150,6 +150,19 @@ impl Engine {
         self.globe.color = [r, g, b];
     }
 
+    /// Shows `layers` left of `x` (CSS pixels from the left of the canvas; right of it if `right`), `others` on the
+    /// other side only; `x` not a number, or no layer: no swipe
+    #[wasm_bindgen(js_name = setSwipe)]
+    pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32], others: &[u32]) {
+        self.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| super::Swipe {
+            x,
+            right,
+            layers: layers.to_vec(),
+            others: others.to_vec(),
+        });
+        (self.redraw)();
+    }
+
     /// The headers added to the engine's requests by URL prefix (`setRequestHeaders`, the same for every map of the
     /// page): `prefixes[i]` with `counts[i]` name and value pairs, in order, flattened into `pairs`
     #[wasm_bindgen(js_name = setRequestHeaders)]

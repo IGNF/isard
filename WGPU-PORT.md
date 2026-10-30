@@ -95,7 +95,8 @@ points as quads, Eye-Dome Lighting (the depth packed in a color target: the fall
 Marne" that `main` draws too). The sun's shadows, the night and its lights: `smithsonian` passes. The labels hidden
 behind the buildings (`occluded`: the camera's depth of the solid scene drawn whenever a layer asks for it,
 `Layer::wants_scene_depth`, read at five pixels round the anchor): `vector-3d` passes, `wind-streets` differs by its
-particles only (0.6 %); `vector-night` passes.
+particles only (0.6 %); `vector-night` passes. The swipe (`setSwipe`): the rasters in their columns, the other layers and their lights
+under a scissor; `swipe` checked on WebGPU (no baseline).
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -109,7 +110,7 @@ whole at creation (mapped), none and 2–3.
 ## Next
 
 1. The engine's passes: the vector tiles' fill patterns over the relief (the ground's
-   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), swipe, surface queries,
+   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), surface queries,
    the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
    clouds' points and `pointCloudPoint`, asynchronous now), quality.
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:

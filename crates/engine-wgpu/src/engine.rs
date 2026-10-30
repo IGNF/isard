@@ -58,6 +58,15 @@ export interface RasterLayerStats {
 }
 "#;
 
+/// A swipe: `layers` shown left of `x` (CSS pixels from the left of the canvas), or right of it; `others` on the
+/// other side only
+struct Swipe {
+    x: f64,
+    right: bool,
+    layers: Vec<u32>,
+    others: Vec<u32>,
+}
+
 /// What the engine draws, bottom to top
 enum Slot {
     /// The ground: consecutive raster layers are composited in one pass over the relief
@@ -99,6 +108,8 @@ pub struct Engine {
     /// The solid scene's depth from the camera, drawn before the frame's pass for the shadows and for the layers
     /// asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
+    /// Layers shown on one side of a vertical line only (`setSwipe`)
+    swipe: Option<Swipe>,
     frame: u64,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -198,6 +209,7 @@ impl Engine {
             scene: None,
             sun_view: None,
             scene_depth: None,
+            swipe: None,
             timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
