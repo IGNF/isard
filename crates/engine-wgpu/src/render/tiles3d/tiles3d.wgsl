@@ -144,30 +144,6 @@ fn window_at(n: vec3<f32>, local: vec3<f32>, cell: vec2<f32>, edge: f32, fade: v
   return w;
 }
 
-// The color of the raster draped on the tile at `at` (cells of its table from its first cell, `first`, at `level`;
-// straight alpha, its saturation and opacity applied; transparent off the table or before any tile). The tile's texel
-// found in integers, exact at any level
-fn drape_color(at: vec2<f32>, first: vec2<u32>, level: u32) -> vec4<f32> {
-  let cell = vec2<i32>(floor(at));
-  let size = vec2<i32>(textureDimensions(drape_page));
-  if (any(cell < vec2<i32>(0)) || any(cell >= size)) {
-    return vec4<f32>(0.0);
-  }
-  let entry = textureLoad(drape_page, cell, 0);
-  if (entry.b == 0u) {
-    return vec4<f32>(0.0);
-  }
-  // The cell within its tile, `entry.g` levels up: the low bits of its number
-  let shift = level - entry.g;
-  let within = (first + vec2<u32>(cell)) & vec2<u32>((1u << shift) - 1u);
-  let uv = (vec2<f32>(within) + fract(at)) / f32(1u << shift);
-  // Half a texel inside the tile: the next one in the pool is another place
-  let half_texel = 0.5 / f32(textureDimensions(drape_pool).x);
-  let c = textureSampleLevel(drape_pool, linear, clamp(uv, vec2<f32>(half_texel), vec2<f32>(1.0 - half_texel)), i32(entry.r), 0.0);
-  let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
-  return vec4<f32>(mix(vec3<f32>(grey), c.rgb, layer.drape.y), c.a * layer.drape.x);
-}
-
 // Textured or tinted, by the layer or by its feature; the untextured faces lit as the blocks are, their walls'
 // windows by day when the layer has facades; the drape over them
 @fragment
@@ -207,7 +183,7 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   // The raster layer draped on the tile, over its faces looking up (the roofs) or all of them: its light in its pixels
   let level = tile.frame[1].y;
   if (level > 0.5 && (layer.style.z > 0.5 || !is_wall(n))) {
-    let d = drape_color(in.drape, vec2<u32>(tile.frame[1].zw), u32(level - 1.0));
+    let d = draped_color(in.drape, vec2<u32>(tile.frame[1].zw), u32(level - 1.0), layer.drape.xy);
     c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
   }
   return vec4<f32>(c.rgb, c.a * layer.style.x);

@@ -146,7 +146,7 @@ export class GeoMap {
   private gpuTiming = false;
   /** The work the map waits on before it is idle (`track`) */
   #working = 0;
-  /** The engine class (core, or with 3D Tiles) and the engine with 3D Tiles loaded when needed */
+  /** The engine, made asynchronously, and the workers decoding its 3D Tiles */
   private readonly engines: MapEngines;
   /** The layers in drawing order and those kept on top */
   private readonly stack = new LayerStack(() => this.#engine);
@@ -1047,7 +1047,10 @@ export class GeoMap {
 
   /** Polygons raised into blocks with depth (buildings), styled per feature; tiles of them come with `setTile` */
   addExtrusions<P = Record<string, unknown>>(options: ExtrusionOptions<P> = {}): ExtrusionLayer<P> {
-    return this.place(new ExtrusionLayer<P>(this, options.data, extrusionStyle(options)), options.before);
+    return this.place(
+      new ExtrusionLayer<P>(this, options.data, extrusionStyle(options), options.drape),
+      options.before,
+    );
   }
 
   /** Text labels from GeoJSON (points, the middle of lines, the center of polygons), placed without overlaps */
@@ -1163,7 +1166,7 @@ export class GeoMap {
 
   /**
    * A point cloud (see `PointCloudOptions`): a COPC file read by range requests (IGN's LiDAR HD…), or 3D Tiles
-   * points; with depth, on the engine with 3D Tiles; under `before` if given
+   * points; with depth; under `before` if given
    */
   addPointCloud(options: PointCloudOptions): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
@@ -1185,7 +1188,7 @@ export class GeoMap {
     return this.place(new FlowLayer(this, options), options.before);
   }
 
-  /** A glTF model drawn at positions (see `ModelOptions`), with depth; on the engine with 3D Tiles, as they are */
+  /** A glTF model drawn at positions (see `ModelOptions`), with depth */
   addModels(options: ModelOptions): ModelLayer {
     return this.place(new ModelLayer(this, options), options.before);
   }
@@ -1203,8 +1206,9 @@ export class GeoMap {
   }
 
   /**
-   * The page's own WebGL drawing at its place among the layers, in every frame (see `CustomLayerInterface`): raw
-   * WebGL, three.js… with the matrices of the frame (`frame.matrixAt`); under `before` if given
+   * The page's own WebGPU drawing at its place among the layers, in every frame (see `CustomLayerInterface`): raw
+   * WebGPU, three.js's WebGPU renderer… with the map's device and the matrices of the frame (`frame.matrixAt`); under
+   * `before` if given. Not drawn on the WebGL2 fallback
    */
   addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
     const custom = new CustomLayer(
@@ -1280,7 +1284,7 @@ export class GeoMap {
     this.resizeObserver.disconnect();
     this.interaction?.destroy();
     this.engines.destroy();
-    // Custom layers free their WebGL objects, models their data, while the context is there
+    // Custom layers free their GPU objects, models their data, while the device is there
     this.stack.dispose();
     this.engine.free();
     // Work still under way (labels being shaped, tiles arriving, timers) may call the engine after this: it finds one

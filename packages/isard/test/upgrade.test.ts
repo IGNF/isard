@@ -1,5 +1,5 @@
 /**
- * The map's engine replaced under its layers (a WebGL context lost and restored, a map destroyed meanwhile), and the 3D
+ * The map's engine replaced under its layers (the GPU lost and given back, a map destroyed meanwhile), and the 3D
  * layers on the engine on wgpu, which has them from the start
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
@@ -139,6 +139,20 @@ describe('context loss', () => {
     expect(fresh.args('linkExtrusionNetwork').every(([, id]) => id === network.id)).toBe(true);
   });
 
+  test('buildings draped with a raster above them get its new id', async () => {
+    const map = await create();
+    const buildings = map.addExtrusions();
+    const ortho = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
+
+    buildings.setDrape({ raster: ortho });
+    canvasOf(map).dispatch('webglcontextlost');
+    await restoreContext(map);
+
+    const fresh = engineOf(map);
+
+    expect(fresh.last('setDrape')).toEqual([buildings.id, ortho.id, false, 1]);
+  });
+
   test('a layer that fails to be created again is reported; the others are created', async () => {
     const map = await create();
     const first = map.addLines({ data: point });
@@ -272,7 +286,7 @@ describe('hover', () => {
   });
 });
 
-describe('models, on the engine with 3D Tiles', () => {
+describe('models', () => {
   test('a model is created at once; its instances sent as they change', async () => {
     const map = await create();
     const below = map.addLines({ data: point });
@@ -331,7 +345,7 @@ describe('models, on the engine with 3D Tiles', () => {
   });
 });
 
-describe('point clouds, on the engine with 3D Tiles', () => {
+describe('point clouds', () => {
   test('a point cloud is created at once with its style; the engine asks the page for its CRS', async () => {
     const map = await create();
     const below = map.addLines({ data: point });

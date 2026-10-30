@@ -5,12 +5,13 @@
  * style's layers in their order, each over its zoom range.
  */
 
-import type { LayerHost } from '../types.ts';
+import type { Drape, LayerHost } from '../types.ts';
 import { FLOATS } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { TileVectors } from '../workers/basemap/protocol.ts';
 import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
+import { sendDrape } from './raster.ts';
 import type { Tiles3dLayer } from './tiles3d.ts';
 
 /** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
@@ -70,6 +71,8 @@ export class VectorLayer extends Layer {
   private shown = true;
   /** Its buildings' walls show their windows (`setFacades`) */
   private facades = false;
+  /** A raster layer draped on its buildings (`setDrape`) */
+  private drape: Drape | undefined = undefined;
   /** @internal Resolved once the style is loaded and its layers drawn known (set by its `VectorTiles`) */
   styled: Promise<void> = Promise.resolve();
   /** @internal Changes a property of a style layer drawn (set by its `VectorTiles`) */
@@ -261,6 +264,15 @@ export class VectorLayer extends Layer {
     this.map.requestRender();
   }
 
+  /** A raster layer draped on its buildings, their roofs by default (see `Drape`); undefined: none. Its 3D buildings'
+   * too */
+  setDrape(drape: Drape | undefined): void {
+    this.drape = drape;
+    sendDrape(this.map.engine, this.id, drape);
+    this.buildings3d?.setDrape(drape);
+    this.map.requestRender();
+  }
+
   setVisible(visible: boolean): void {
     this.shown = visible;
     this.sendSublayers(this.map.engine, this.id);
@@ -344,11 +356,17 @@ export class VectorLayer extends Layer {
 
     this.sendSublayers(engine, id);
     engine.setFacades(id, this.facades);
-    // An engine made anew (after a context loss, or the one with 3D Tiles): its tiles cut again by the workers, once
+    // A raster created before (on a new engine, the map relinks once every layer is there)
+    sendDrape(engine, id, this.drape);
+    // An engine made anew (after a context loss): its tiles cut again by the workers, once
     // the layer has its id there. Keeping their geometry here would double the memory they take
     this.dispose();
     queueMicrotask(() => this.recut?.());
 
     return id;
+  }
+  /** @internal On a new engine, the raster may come after the layer: draped once both are there */
+  override relink(engine: Engine): void {
+    sendDrape(engine, this.id, this.drape);
   }
 }

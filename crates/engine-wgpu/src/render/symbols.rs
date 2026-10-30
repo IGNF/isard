@@ -124,7 +124,7 @@ impl Pipelines {
                 format!(
                     "{}\n{}\n{}{}",
                     view::WGSL,
-                    overlay::WGSL,
+                    overlay::wgsl(),
                     table::WGSL,
                     include_str!("symbols.wgsl")
                 )

@@ -4,7 +4,7 @@
  * only), its handle from `onLayer` in a state, the buildings' `drape` by the button chosen (kept the same object from
  * one render to the next: `useMemo`).
  */
-import { batiments3d, geoplateformeWmts, type RasterLayer, type Tiles3dDrape } from 'isard';
+import { batiments3d, type Drape, geoplateformeWmts, type RasterLayer } from 'isard';
 import { IsardMap, Layer } from 'isard/react';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -29,7 +29,7 @@ const BUTTONS: [Faces, string][] = [
 const App = () => {
   const [ortho, setOrtho] = useState<RasterLayer>();
   const [faces, setFaces] = useState<Faces>('roofs');
-  const drape = useMemo<Tiles3dDrape | undefined>(
+  const drape = useMemo<Drape | undefined>(
     () => (ortho && faces !== 'none' ? { raster: ortho, faces: faces === 'all' ? 'all' : 'up' } : undefined),
     [ortho, faces],
   );

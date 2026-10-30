@@ -115,7 +115,8 @@ the tiles.
 
 `<Geometry>` stands among the layers of the components (`order`). `paint` is compared by value and only what changed
 is sent (`setPaintProperty`, the tiles not cut again), by style layer id or as a function of each style layer drawn;
-`facades` shows the walls' windows without cutting the tiles again; `visible` shows or hides it. The ref gives its
+`facades` shows the walls' windows and `drape` lays a raster on the roofs, without cutting the tiles again (keep the
+same `drape` object from one render to the next); `visible` shows or hides it. The ref gives its
 `VectorLayer`, for `map.pickFeature`:
 
 ```tsx

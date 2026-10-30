@@ -91,7 +91,7 @@ impl Pipelines {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("models"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}\n{}", view::WGSL, overlay::WGSL, include_str!("models.wgsl")).into(),
+                format!("{}\n{}\n{}", view::WGSL, overlay::wgsl(), include_str!("models.wgsl")).into(),
             ),
         });
         let pipeline_layout = shared.pipeline_layout(

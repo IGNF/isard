@@ -77,7 +77,7 @@ export class ModelLayer extends Layer {
   setInstances(instances: readonly ModelInstance[], altitudeReference?: 'ground' | 'sea'): void {
     this.instances = instanceNumbers(instances);
     if (altitudeReference) this.ground = altitudeReference === 'ground';
-    // Kept for its creation while the engine with 3D Tiles loads
+    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
     if (this.id < 0) return;
     this.map.engine.setModelInstances(this.id, this.instances, this.ground);
     this.map.requestRender();

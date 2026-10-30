@@ -1242,11 +1242,37 @@ describe('layers', () => {
 
     const tiles = map.addTiles3d({ url: 't.json', drape: { raster, opacity: 0.5 } });
 
-    expect(engine.last('setTiles3dDrape')).toEqual([tiles.id, raster.id, false, 0.5]);
+    expect(engine.last('setDrape')).toEqual([tiles.id, raster.id, false, 0.5]);
     tiles.setDrape({ raster, faces: 'all' });
-    expect(engine.last('setTiles3dDrape')).toEqual([tiles.id, raster.id, true, 1]);
+    expect(engine.last('setDrape')).toEqual([tiles.id, raster.id, true, 1]);
     tiles.setDrape(undefined);
-    expect(engine.last('setTiles3dDrape')).toEqual([tiles.id, undefined, false, 1]);
+    expect(engine.last('setDrape')).toEqual([tiles.id, undefined, false, 1]);
+  });
+
+  test('a raster draped on extrusions: on the roofs by default, every face, none; not in the style', async () => {
+    const { map, engine } = await create();
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
+    const blocks = map.addExtrusions({ data: [], drape: { raster } });
+
+    expect(engine.last('setDrape')).toEqual([blocks.id, raster.id, false, 1]);
+    blocks.setDrape({ raster, faces: 'all', opacity: 0.4 });
+    expect(engine.last('setDrape')).toEqual([blocks.id, raster.id, true, 0.4]);
+    blocks.setDrape(undefined);
+    expect(engine.last('setDrape')).toEqual([blocks.id, undefined, false, 1]);
+  });
+
+  test("a raster draped on a vector tiles layer's buildings: on its 3D buildings too", async () => {
+    const { map, engine } = await create();
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
+    const city = map.addVectorLayer();
+    const buildings3d = map.addTiles3d({ url: 't.json' });
+
+    city.buildings3d = buildings3d;
+    city.setDrape({ raster });
+    expect(engine.args('setDrape').slice(-2)).toEqual([
+      [city.id, raster.id, false, 1],
+      [buildings3d.id, raster.id, false, 1],
+    ]);
   });
 
   test('map.add: a layer by its type and options, the same as its add… method; an unknown type throws', async () => {

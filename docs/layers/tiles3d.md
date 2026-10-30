@@ -150,7 +150,7 @@ centimetres off a kilometre from the anchor. An ortho that is not a true ortho (
 shows the tall buildings' roofs leaning away from the centre of its photos: their edges catch some of the walls and
 the street.
 
-## The engine with 3D Tiles
+## Decoding and heights
 
 The engine draws 3D Tiles from the start: the first layer starts the decoding workers, which load the 3D Tiles
 module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as they are decoded.

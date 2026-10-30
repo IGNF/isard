@@ -13,7 +13,7 @@ import {
 } from 'react';
 import type { Style, StyleLayer } from '../basemap/vectorstyle.ts';
 import type { VectorLayer, VectorSublayer } from '../layers/vectors.ts';
-import type { Tiles3dOptions } from '../types.ts';
+import type { Drape, Tiles3dOptions } from '../types.ts';
 import type { RoofMode } from '../util/roofs.ts';
 import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';
@@ -32,6 +32,9 @@ export interface GeometryProps {
   buildings3d?: Tiles3dOptions;
   /** The buildings' walls show their windows (default false: `setFacades`, the tiles not cut again) */
   facades?: boolean;
+  /** A raster layer draped on the buildings' roofs (`setDrape`, the tiles not cut again); keep the same object from one
+   * render to the next (`useMemo`) */
+  drape?: Drape | undefined;
   /** Paint properties over the style's (`setPaintProperty`), by style layer id, or by style layer drawn once the style
    * is loaded (a function of its id, kind, source layer): compared by value, only those changed sent; one taken out
    * keeps its last value */
@@ -62,7 +65,7 @@ const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: stri
   );
 
 const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps, 'ref'>>(function Geometry(
-  { layers, streets, roofs, buildings3d, facades = false, paint, visible = true, order = 0, onLayer },
+  { layers, streets, roofs, buildings3d, facades = false, drape, paint, visible = true, order = 0, onLayer },
   ref,
 ) {
   const binding = useContext(MapContext);
@@ -151,6 +154,11 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
   useEffect(() => {
     layer?.setFacades(facades);
   }, [layer, facades]);
+
+  // The raster draped on the buildings, or none
+  useEffect(() => {
+    layer?.setDrape(drape);
+  }, [layer, drape]);
 
   // Shown or hidden
   useEffect(() => {

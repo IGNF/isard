@@ -414,12 +414,12 @@ export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   /** The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false) */
   facades?: boolean;
   /** A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs */
-  drape?: Tiles3dDrape | undefined;
+  drape?: Drape | undefined;
 }
 
-/** A raster layer draped on a 3D Tiles layer's meshes, as Cesium's imagery on 3D Tiles: each point of a face takes the
- * raster's color where it stands (its longitude and latitude, whatever its height) */
-export interface Tiles3dDrape {
+/** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions), as Cesium's imagery on 3D Tiles: each point of
+ * a face takes the raster's color where it stands (its longitude and latitude, whatever its height) */
+export interface Drape {
   /** The raster layer, on the same map (with `ground: false`, on the 3D layers only) */
   raster: RasterLayer;
   /** 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them */

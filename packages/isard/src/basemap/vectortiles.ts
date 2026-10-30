@@ -303,8 +303,7 @@ export class VectorTiles {
    * tile comes back; the engine draws them all in one instanced draw, on the relief. A low-poly tree by default (its
    * `colors`), or your own glTF (`url`, `data`, about 10 metres high, standing on its origin). Dense around the
    * view's center, fewer and fewer away from it (as the camera moves too), at most `maxInstances` drawn (default
-   * 25000); at most `maxTiles` tiles (default 9) and `maxTrees` trees in each (default 30000). The models load the
-   * engine with 3D Tiles.
+   * 25000); at most `maxTiles` tiles (default 9) and `maxTrees` trees in each (default 30000).
    */
   trees(options: TreesOptions = {}): ModelLayer {
     return trees(this.context, options);
@@ -315,7 +314,6 @@ export class VectorTiles {
    * level (`minZoom`, default 16): the workers place them `spacing` metres apart (default 30) along each street, every
    * other one on its other side, as far from its middle as its class says; their heads lit at night (`light`). All of
    * them near the ground under the camera, fewer and fewer away from it, at most `maxInstances` drawn (default 15000).
-   * The models load the engine with 3D Tiles.
    */
   lamps(options: LampsOptions = {}): ModelLayer {
     return lamps(this.context, options);

@@ -66,7 +66,7 @@ impl Pipelines {
                 format!(
                     "{}\n{}\n{}\nconst HEAT_SCALE: f32 = {:?};\n{}",
                     view::WGSL,
-                    overlay::WGSL,
+                    overlay::wgsl(),
                     table::WGSL,
                     heat::HEAT_SCALE as f32,
                     include_str!("network/network.wgsl"),

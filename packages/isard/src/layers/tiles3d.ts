@@ -1,11 +1,12 @@
 /** A 3D Tiles tileset as a layer: its style, its features picked */
 
 import { rgb } from '../settings.ts';
-import type { FeatureColor, LayerHost, Tiles3dDrape, Tiles3dStyle } from '../types.ts';
+import type { Drape, FeatureColor, LayerHost, Tiles3dStyle } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine, Tiles3dStats } from '../wasm/isard_webgpu.js';
 import type { Feature } from './features.ts';
 import { Layer } from './layers.ts';
+import { sendDrape } from './raster.ts';
 
 /**
  * The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color),
@@ -46,7 +47,7 @@ export class Tiles3dLayer extends Layer {
     private readonly geoid: boolean,
     private style: Tiles3dStyle,
     private facades = false,
-    private drape: Tiles3dDrape | undefined = undefined,
+    private drape: Drape | undefined = undefined,
   ) {
     super(map);
   }
@@ -56,24 +57,24 @@ export class Tiles3dLayer extends Layer {
    * bays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top) */
   setFacades(facades: boolean): void {
     this.facades = facades;
-    // Kept for its creation while the engine with 3D Tiles loads
+    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
     if (this.id < 0) return;
     this.map.engine.setTiles3dFacades(this.id, facades);
     this.map.requestRender();
   }
 
-  /** A raster layer draped on its meshes, its roofs by default (see `Tiles3dDrape`); undefined: none */
-  setDrape(drape: Tiles3dDrape | undefined): void {
+  /** A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none */
+  setDrape(drape: Drape | undefined): void {
     this.drape = drape;
-    // Kept for its creation while the engine with 3D Tiles loads
+    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
     if (this.id < 0) return;
-    this.sendDrape(this.map.engine, this.id);
+    sendDrape(this.map.engine, this.id, drape);
     this.map.requestRender();
   }
 
   setStyle(style: Partial<Tiles3dStyle>): void {
     this.style = { ...this.style, ...style };
-    // Kept for its creation while the engine with 3D Tiles loads
+    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
     if (this.id < 0) return;
     this.applyStyle(this.map.engine, this.id);
     // The features colored again only when their function changed: every tile asks for its colors then
@@ -95,8 +96,7 @@ export class Tiles3dLayer extends Layer {
     return { type: 'Feature', id: feature, properties: properties ?? {}, geometry: null };
   }
 
-  /** Loading counters; undefined once the layer is removed, and while the engine with 3D Tiles loads (see
-   * `GeoMapOptions.tiles3d`) */
+  /** Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost) */
   stats(): Tiles3dStats | undefined {
     return this.id < 0 ? undefined : this.map.engine.tiles3dStats(this.id);
   }
@@ -109,21 +109,14 @@ export class Tiles3dLayer extends Layer {
     this.applyFeatureColor(engine, id);
     engine.setTiles3dFacades(id, this.facades);
     // A raster created before (on a new engine, the map relinks once every layer is there)
-    this.sendDrape(engine, id);
+    sendDrape(engine, id, this.drape);
 
     return id;
   }
 
   /** @internal On a new engine, the raster may come after the tiles: draped once both are there */
   override relink(engine: Engine): void {
-    this.sendDrape(engine, this.id);
-  }
-
-  private sendDrape(engine: Engine, id: number): void {
-    const { raster, faces = 'up', opacity = 1 } = this.drape ?? {};
-    const rasterId = raster && raster.id >= 0 ? raster.id : undefined;
-
-    engine.setTiles3dDrape(id, rasterId, faces === 'all', opacity);
+    sendDrape(engine, this.id, this.drape);
   }
 
   /** @internal */

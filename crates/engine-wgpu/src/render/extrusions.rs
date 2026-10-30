@@ -14,10 +14,14 @@
 //! Linked to a network layer (`linkExtrusionNetwork`), each block takes the travel time to it from the network's node
 //! values (two nodes and the cost from each, per block: `setExtrusionAnchors`), so that the buildings recolor with the
 //! network in the same frame, at no cost.
+//!
+//! A raster layer draped on it (`setDrape`) colors its roofs, or every face: each batch reads the raster's tiles
+//! through its overlay (`Overlay::prepare_draped`).
 
 use crate::engine::Engine;
 use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draped::DrapeStyle;
 use crate::render::features::lines::buffer;
 use crate::render::features::{self, Features};
 use crate::render::network::NetworkLayer;
@@ -127,7 +131,7 @@ impl Pipelines {
                 format!(
                     "{}\n{}\n{}\n{LINKED}{}",
                     view::WGSL,
-                    overlay::WGSL,
+                    overlay::wgsl(),
                     features::wgsl(Layout::EXTRUSION),
                     include_str!("extrusions.wgsl")
                 )
@@ -274,6 +278,8 @@ pub struct ExtrusionLayer {
     ramp: Option<(Vec<u8>, f32, f32)>,
     /// Its walls show their windows (`setFacades`)
     pub facades: bool,
+    /// A raster layer draped on its roofs, or every face (`setDrape`)
+    pub drape: Option<DrapeStyle>,
     pipelines: Rc<Pipelines>,
     /// The network whose node values color the blocks: its id, its values, the highest value shown; the generation of
     /// the link (the batches' groups made again when it changes)
@@ -303,6 +309,7 @@ impl ExtrusionLayer {
             layer: LayerStyle::default(),
             ramp: None,
             facades: false,
+            drape: None,
             pipelines: Pipelines::of(device, shared),
             link: None,
             generation: 0,
@@ -501,6 +508,7 @@ impl Layer for ExtrusionLayer {
             return false;
         }
         let mut batches = std::mem::take(&mut self.batches);
+        let drape = frame.drape.zip(self.drape);
 
         // The picking pass numbers the layer's features in turn, batch after batch (out of view or not)
         let mut base = 0u32;
@@ -529,7 +537,7 @@ impl Layer for ExtrusionLayer {
             batch.overlay.pick_base = first;
             batch
                 .overlay
-                .prepare(frame, batch.origin, (batch.min - pad, batch.max + pad));
+                .prepare_draped(frame, batch.origin, (batch.min - pad, batch.max + pad), drape);
 
             let linked = self.link.as_ref().filter(|_| batch.anchors.is_some());
 
@@ -561,6 +569,10 @@ impl Layer for ExtrusionLayer {
         if self.link.as_ref().is_some_and(|(network, _, _)| *network == id) {
             self.link(None);
         }
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {

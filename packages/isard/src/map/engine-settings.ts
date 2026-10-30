@@ -1,6 +1,6 @@
 /**
  * The settings of the map's engine: made from the options, given to each new engine (at creation, and again after a
- * context loss or once the engine with 3D Tiles is loaded), with the page's request headers.
+ * context loss), with the page's request headers.
  */
 
 import { SEA } from '../basemap/basemaps.ts';

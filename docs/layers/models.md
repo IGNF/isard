@@ -31,7 +31,7 @@ m.pick_feature(point, {"layers": [turbines]}, then=print)  # { layer, index, fea
 A glTF binary (`.glb`) drawn at positions: its meshes uploaded once, every instance drawn in one instanced draw per
 primitive, with depth (the relief and the buildings hide them, they hide what is behind them). The file is decoded as
 3D Tiles content is, by the same decoders: meshopt and mesh quantization in Rust, Draco geometry and KTX2 textures in
-the decoding workers (see [3D Tiles](./tiles3d#the-engine-with-3d-tiles) for the decoders and the Content Security
+the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights) for the decoders and the Content Security
 Policy). Its scene's node transforms apply; skins, morph targets and animations do not.
 
 Each instance:
@@ -53,7 +53,7 @@ above the ground drawn; a finer relief (its `maxZoom`) makes it closer.
 Textured surfaces are drawn unlit, as the 3D Tiles are, their texture times their material's base color factor;
 surfaces without texture take that base color, lit from above so that their shape reads.
 
-Like the 3D Tiles, models are decoded in the decoding workers (see [3D Tiles](./tiles3d#the-engine-with-3d-tiles)): the
+Like the 3D Tiles, models are decoded in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights)): the
 layer shows once its file is there. A file that cannot be loaded is reported in the console and the layer stays empty.
 
 <LiveExample slug="models" height="480px" />

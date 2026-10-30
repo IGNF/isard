@@ -200,8 +200,6 @@ map.addTrees({ data: streetTrees, height: (p) => p.hauteurenm ?? 10 });
 | `minZoom` | trees from this zoom on (default 15) |
 | `maxTiles`, `maxTrees`, `maxInstances` | tiles around the view (9), trees in each (30000), trees drawn in full (25000; three times as many simplified) |
 
-The trees are glTF models: they load the engine with 3D Tiles.
-
 ### Street lamps
 
 `tiles.lamps()` lines the style's streets with street lamps from street level (zoom 16 on): the workers place them

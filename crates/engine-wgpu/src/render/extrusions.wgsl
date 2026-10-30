@@ -3,8 +3,9 @@
 // tile's building holding a theatre, a museum, a church…, floodlit at night, and `block_pattern_texel`: a texel of the
 // patterns' atlas, the vector tiles' icons): polygons raised into blocks, lit by the side they face and darker towards
 // their foot; their walls' windows by day (`facades`); a vector tile's block's pattern (`fill-extrusion-pattern`) on
-// its roof as on the ground, on its walls along them and up. In relief a wall's foot stands on the ground under it, the
-// roof at its height over the ground at the block's centroid
+// its roof as on the ground, on its walls along them and up; a raster draped on the roofs, or every face
+// (`raster_drape`). In relief a wall's foot stands on the ground under it, the roof at its height over the ground at
+// the block's centroid
 
 // The blocks are not pulled towards the camera
 const DEPTH_BIAS: f32 = 0.0;
@@ -58,6 +59,8 @@ struct BlockOut {
   // Where the pixel lies in CSS pixels of the world at the two zooms: on the ground (the roofs), along the wall and up
   @location(11) at: vec4<f32>,
   @location(12) wall_at: vec4<f32>,
+  // Where it stands in cells of the draped raster's table
+  @location(13) drape: vec2<f32>,
 }
 
 // The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
@@ -112,6 +115,7 @@ fn vertex(v: Block) -> BlockOut {
   out.at = vec4<f32>(d * world, d * world * 2.0) + blocks.pattern;
   let wall = vec2<f32>(v.along, (over - base) / metres) * world;
   out.wall_at = vec4<f32>(wall, wall * 2.0);
+  out.drape = raster_cells(v.offset);
   out.feature = f;
   out.landmark = block_landmark(f);
   return out;
@@ -157,6 +161,11 @@ fn fragment(in: BlockOut) -> @location(0) vec4<f32> {
     // quarter of the wall the windows cover as an even tone
     let glass = mix(vec3<f32>(0.2, 0.25, 0.32), vec3<f32>(0.45, 0.52, 0.62), hash(vec3<f32>(id.yx + 3.0, in.place.x + in.place.y)));
     rgb = mix(rgb, glass * (0.55 + 0.45 * in.shade), 0.8 * mix(0.25, window, near));
+  }
+  // The raster draped on the roofs, or on every face (stretched down the walls): its light in its pixels
+  if (raster_draped() && (in.roof > 0.5 || raster_on_all_faces())) {
+    let d = raster_drape(in.drape);
+    rgb = mix(rgb, d.rgb, d.a);
   }
   return vec4<f32>(rgb, color.a);
 }
