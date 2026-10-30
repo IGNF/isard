@@ -121,7 +121,10 @@ on the ground, on the walls along them and up (`block_pattern_texel` prepended t
 on `vector-3d`'s buildings as `main`'s. The picking's rest: the relief's depth first in the picking pass (its color
 left: the hills hide what lies behind them); the point clouds' points (a handle each, after their node's first), the
 picked point's vertex read back before `pollPick` answers (`Layer::pick_bytes`, `Layer::describe_pick`), which
-`pointCloudPoint` then gives at once (its API unchanged); `pointcloud`'s points picked on WebGPU and the fallback.
+`pointCloudPoint` then gives at once (its API unchanged); `pointcloud`'s points picked on WebGPU and the fallback. The quality
+(`setQuality`: the pixel ratio, the shadows, the 3D Tiles' error, the vector tiles' reach) goes through methods
+ported: checked on `vector-3d` from low to high. Every example swept on WebGPU (`bun run port`): no method missing;
+`threejs` waits for the custom layers, the Bâtiments 3D server refuses `localhost` (CORS).
 
 GPU timings (`PROFILE=1 bun run build`, `bun run profile --parts`): a pass a part, timestamps at their ends. On the Mac
 the passes overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a
@@ -134,16 +137,15 @@ whole at creation (mapped), none and 2–3.
 
 ## Next
 
-1. The engine's passes: quality.
-2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
+1. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
-3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
+2. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
-4. The network's culling on the GPU
+3. The network's culling on the GPU
    (`prototypes/wgpu-network` on branch `wgpu-prototype`: storage buffers, WebGPU only) if it still pays: measured on
    the Mac, the levels of detail alone keep the zoom out of a region at 95 fps (52 without), the halo as a heat map no
    faster there than drawn directly (the prototype's gain was on an Intel UHD).
-5. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
+4. The switch: every visual test passing (on WebGPU too: SwiftShader's WebGPU adapter, or a machine's GPU), the
    profiler checked; remove `crates/engine`, `src/engine-type.ts`, the
    `porting` proxy, the old engine's options (`wasmUrl`, `coreWasmUrl`) and this file; `uploadVectorTile` and the
    vector layer's uploads a part at a time (`VectorLayer.flush`: the engine on wgpu uploads a tile's blocks whole); size budgets for the new
