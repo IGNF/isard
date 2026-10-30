@@ -22,6 +22,8 @@ pub struct GpuPrimitive {
     pub count: u32,
     /// One of the mesh's `textures`
     pub texture: Option<usize>,
+    /// Base color factor of its material (the models multiply their color by it; the 3D Tiles leave it)
+    pub color: [f32; 4],
 }
 
 /// A tile's points (`.pnts`, glTF points): their vertices (`pointcloud::points::STRIDE` bytes each), a quad each
@@ -163,6 +165,7 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
             }),
             count: p.indices.len() as u32,
             texture: p.image.and_then(|i| textures.get(i).copied().flatten()),
+            color: p.color,
         });
     }
     if let Some(properties) = &mesh.properties {
@@ -315,8 +318,22 @@ impl GpuMesh {
             features: feature_buffer,
             count: indices.byte_length() / 4,
             texture: None,
+            color: color_of(p),
         })
     }
+}
+
+/// The base color of a primitive a worker decoded: white when it has none
+fn color_of(p: &JsValue) -> [f32; 4] {
+    let mut color = [1.0; 4];
+
+    if let Ok(given) = js_get(p, "color").dyn_into::<js_sys::Float32Array>()
+        && given.length() == 4
+    {
+        given.copy_to(&mut color);
+    }
+
+    color
 }
 
 /// A mipmapped texture of a decoded image (no shimmering when the mesh is seen from afar), and its GPU size; the

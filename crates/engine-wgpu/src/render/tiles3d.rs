@@ -18,8 +18,8 @@
 
 mod bindings;
 pub mod draw;
-mod fetch;
-mod gpu;
+pub(crate) mod fetch;
+pub(crate) mod gpu;
 mod load;
 
 use crate::layer::{Encode, Frame, FramePass, Layer};

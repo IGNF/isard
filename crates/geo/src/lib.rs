@@ -9,6 +9,7 @@
 //! - `symbols`: the labels of the symbol layers, their placement and fading
 //! - `collision`: label placement
 //! - `flow`: the particles of the flow layers, carried by a field of velocities
+//! - `models`: the instances of the model layers, as the vertex shaders read them
 
 #![forbid(unsafe_code)]
 
@@ -16,6 +17,7 @@ pub mod body;
 pub mod collision;
 pub mod flow;
 pub mod mesh;
+pub mod models;
 pub mod raster;
 pub mod style;
 pub mod symbols;

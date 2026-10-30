@@ -54,10 +54,10 @@ pub struct Pipelines {
     meshes: [[wgpu::RenderPipeline; 2]; 2],
     points: wgpu::RenderPipeline,
     pub mips: Mips,
-    sampler: wgpu::Sampler,
+    pub sampler: wgpu::Sampler,
     /// The group of an untextured primitive (a white texel), the colors of a tile without its own (one transparent
     /// texel), the drape's pool and table without a drape (empty)
-    white: wgpu::BindGroup,
+    pub white: wgpu::BindGroup,
     no_colors: wgpu::TextureView,
     no_pool: wgpu::TextureView,
     no_page: wgpu::TextureView,

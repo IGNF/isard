@@ -31,7 +31,8 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
     network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms, bound
     with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`), `flow`,
     `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of uniforms a
-    tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `mips` (mipmaps drawn on the GPU).
+    tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `mips` (mipmaps drawn on the GPU),
+    `models` (glTF models instanced, their meshes uploaded by `tiles3d::gpu`).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
@@ -48,7 +49,8 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
   pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
   placement and fading (`symbols::Labels`: the engines upload what it holds), the vector tiles' sublayers, prisms
   and patterns' origin (`mesh::vector_layer`), the network's style, costs, default ramp and levels of detail
-  (`mesh::network`), the flows' field and particles (`flow`).
+  (`mesh::network`), the flows' field and particles (`flow`), the models' instances (`models`), a 3D tile's drape rows
+  (`view::page::drape_rows`).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (`createAsync`; the `porting` proxy
   lists the missing methods), `src/engine-type.ts` (the map typed with both engines' methods while porting).
 
@@ -68,7 +70,8 @@ compressed where the device has the format), the stand-in parents through the st
 facades, the features' colors, a raster draped on the roofs or every face, the points (`.pnts`, quads); the decoding
 workers on the 3D Tiles module. Checked by hand (`tiles3d` is an opt-in test without a baseline): the Lille photomesh
 at 120 fps on the Mac (0.4 ms of CPU a frame), the Cesium samples (features colored by height, facades, a drape,
-points), the same on WebGL2. `basic`, `globe`,
+points), the same on WebGL2. Models: instanced, on the relief, textured or lit (`geo::models`, shared); `models`
+passes its visual test, `trees` differs by the edges' antialiasing (12.6 %: thousands of small trees far away). `basic`, `globe`,
 `relief`, `lambert93`, `mars`, `moon`, `vector`, `vector-geometry`, `vector-relief`, `vector-night`, `network`,
 `wind`, `wind-france` pass their visual tests; `geojson`, `buildings`, `mall`,
 `vector-3d` differ by the edges' antialiasing only (no multisampling yet), `geojson` also because its baseline is
@@ -76,9 +79,9 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. 3D: models, trees, point clouds (COPC, Eye-Dome Lighting), panoramas; then rewrite the 7 unit tests of the engine
+1. 3D: point clouds (COPC, Eye-Dome Lighting), panoramas; then rewrite the 7 unit tests of the engine
    with 3D Tiles loaded later (one module now). 3D Tiles' picking (`tiles3dFeature`), lit windows and depth passes go
-   with the engine's passes (2).
+   with the engine's passes (2), the models' glow at night and picking too.
 2. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
    the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor;
    until then they are cut pixel by pixel by the blocks drawn before them: `wind-streets` fails on it), the vector

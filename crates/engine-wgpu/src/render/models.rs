@@ -1,0 +1,637 @@
+//! Models: a glTF / GLB mesh drawn at many positions, in one instanced draw per primitive. The file is fetched and
+//! decoded like a 3D Tiles tile (in the decoding workers' 3D Tiles module: meshopt, quantization, Draco and KTX2),
+//! uploaded once (`tiles3d::gpu`). The instances are uploaded once too (until they or the relief under them change):
+//! each one's Mercator offset from the layer's origin, its altitude and its model matrix (`geo::models`); the vertex
+//! shader puts each in its east-north-up frame where the view shows it (`models.wgsl`), so a moving view costs the CPU
+//! nothing per instance. The glow at night and the picking go with the engine's passes.
+
+use crate::engine::Engine;
+use crate::js;
+use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::overlay::{self, Overlay};
+use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
+use crate::render::tiles3d::gpu::{GpuMesh, Upload, upload, upload_decoded};
+use crate::render::tiles3d::next_request;
+use crate::render::{Shared, view};
+use geo::models::{INSTANCE_FLOATS, Instance, instance_data, origin_of};
+use glam::{DMat4, DVec2, DVec3};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use tiles3d::decode::{self, Mesh};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+
+/// Bytes between the slots of the primitives' uniforms (WebGPU's offset alignment)
+const SLOT: usize = 256;
+/// An instance's attributes (`INSTANCE_FLOATS`): its offset and altitude, the columns of its model matrix, its offset's
+/// low part, its latitude's and longitude's cosine and sine
+const INSTANCE: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
+    3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x3, 8 => Float32x2, 9 => Float32x4
+];
+const _: () = assert!(INSTANCE_FLOATS == 21);
+/// A mesh's attributes (position, uv), the feature of its vertices
+const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
+const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
+
+/// A primitive's uniforms (`models.wgsl`'s `Primitive`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct PrimitiveUniforms {
+    color: [f32; 4],
+    highlight: [f32; 4],
+}
+
+/// The pipelines of the engine's model layers, made with the first: by [with features][textured]; the 3D Tiles' for
+/// the textures (their group's layout, the white texel, the sampler)
+pub struct Pipelines {
+    /// Group 2: a primitive's uniforms (a dynamic offset), the sampler
+    layout: wgpu::BindGroupLayout,
+    meshes: [[wgpu::RenderPipeline; 2]; 2],
+    tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
+}
+
+impl Pipelines {
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
+        let tiles3d = crate::render::tiles3d::draw::Pipelines::of(device, queue, shared);
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("models"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<PrimitiveUniforms>() as u64),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("models"),
+            source: wgpu::ShaderSource::Wgsl(
+                format!("{}\n{}\n{}", view::WGSL, overlay::WGSL, include_str!("models.wgsl")).into(),
+            ),
+        });
+        let pipeline_layout = shared.pipeline_layout(
+            device,
+            "models",
+            &[&shared.overlay_layout, &layout, &tiles3d.image_layout],
+        );
+        let buffer = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
+            array_stride,
+            step_mode,
+            attributes,
+        };
+        let mesh = buffer(20, wgpu::VertexStepMode::Vertex, &MESH[..]);
+        let instances = buffer(
+            (INSTANCE_FLOATS * 4) as u64,
+            wgpu::VertexStepMode::Instance,
+            &INSTANCE[..],
+        );
+        let features = buffer(4, wgpu::VertexStepMode::Vertex, &FEATURE[..]);
+        let with = [Some(mesh.clone()), Some(instances.clone()), Some(features)];
+        let plain = [Some(mesh), Some(instances)];
+        let meshes = [false, true].map(|featured| {
+            [false, true].map(|textured| {
+                let (vertex, buffers): (_, &[_]) = if featured {
+                    ("vertex", &with)
+                } else {
+                    ("vertex_plain", &plain)
+                };
+                let constants = [("TEXTURED", if textured { 1.0 } else { 0.0 })];
+
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("models"),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some(vertex),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers,
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fragment"),
+                        compilation_options: wgpu::PipelineCompilationOptions {
+                            constants: &constants,
+                            ..Default::default()
+                        },
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: shared.format,
+                            blend: Some(crate::render::BLEND),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState::default(),
+                    // The models hide one another and what is drawn after them, and are hidden by the hills
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: crate::gpu::DEPTH,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    }),
+                    multisample: wgpu::MultisampleState::default(),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            })
+        });
+
+        Self {
+            layout,
+            meshes,
+            tiles3d,
+        }
+    }
+
+    /// The pipelines of the engine's model layers, made with the first
+    fn of(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Rc<Self> {
+        shared
+            .models
+            .get_or_init(|| Rc::new(Self::new(device, queue, shared)))
+            .clone()
+    }
+}
+
+enum Arrival {
+    /// Decoded on this thread (no loader)
+    Mesh(Mesh, Vec<Option<web_sys::ImageBitmap>>),
+    /// Decoded by a worker: `{ anchor, primitives }`
+    Decoded(JsValue),
+    Failed(String),
+}
+
+enum Model {
+    /// The request number, and the controller of a download on this thread
+    Loading(u32, Option<web_sys::AbortController>),
+    Ready(GpuMesh),
+    Failed,
+}
+
+/// What the instances' buffer was made for: the instances (their version), the relief under them (its altitudes'
+/// generation and exaggeration) and the mesh's anchor
+type DataKey = [u64; 6];
+
+/// Altitudes by position (longitude, latitude bits), metres before exaggeration (None: no relief there)
+type KnownAltitudes = HashMap<[u64; 2], Option<f64>>;
+
+/// A model layer: one glTF / GLB file (loading, ready or failed) drawn at every instance
+pub struct ModelLayer {
+    url: String,
+    model: Model,
+    inbox: Rc<RefCell<Option<Arrival>>>,
+    /// The decoding workers' pool (`load`, `abort`), if any
+    loader: Option<JsValue>,
+    /// Where the model stands
+    pub instances: Vec<Instance>,
+    /// Altitudes above the relief (else above the ellipsoid)
+    pub ground: bool,
+    /// The glow at night: the part of the model it lights, metres from its foot up, and its light (none: no glow,
+    /// `setModelGlow`; drawn with the engine's passes)
+    pub glow: Option<(f32, [f32; 3])>,
+    /// The feature highlighted and its color (`setModelHighlight`)
+    pub highlight: Option<(f32, [f32; 3])>,
+    pipelines: Rc<Pipelines>,
+    overlay: Overlay,
+    /// The instances (`instance_data`), their origin, and what they were made for
+    buffer: Option<wgpu::Buffer>,
+    origin: DVec2,
+    uploaded: Option<DataKey>,
+    /// Bumped when the instances change: the buffer made before is no longer theirs
+    version: u64,
+    /// The relief's altitude under each instance (metres, before exaggeration), read again when the relief loads more
+    /// (its generation) or the instances change: looked up once, not at every frame
+    heights: Option<(u64, Vec<Option<f64>>)>,
+    /// The altitudes looked up so far by position, for the relief's generation they were read at: instances set again
+    /// (trees following the camera) keep those of the positions still there
+    known: (u64, KnownAltitudes),
+    /// The primitives' uniforms, a slot each, and their group (2)
+    uniforms: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    redraw: Rc<dyn Fn()>,
+}
+
+impl ModelLayer {
+    /// Starts loading `url` (in the decoding workers of `loader` if any); `redraw` is called when the model arrives
+    pub fn new(
+        (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &Shared),
+        url: String,
+        (instances, ground): (Vec<Instance>, bool),
+        loader: Option<JsValue>,
+        redraw: &Rc<dyn Fn()>,
+    ) -> Self {
+        let mut layer = Self {
+            url,
+            model: Model::Failed,
+            inbox: Rc::default(),
+            loader,
+            instances,
+            ground,
+            glow: None,
+            highlight: None,
+            pipelines: Pipelines::of(device, queue, shared),
+            overlay: Overlay::new(device, shared),
+            buffer: None,
+            origin: DVec2::splat(0.5),
+            uploaded: None,
+            version: 0,
+            heights: None,
+            known: (0, HashMap::new()),
+            uniforms: None,
+            redraw: redraw.clone(),
+        };
+
+        layer.model = layer.load();
+
+        layer
+    }
+
+    /// Starts loading the file: in a worker when there is a pool (Draco and KTX2 decoded there), else here
+    fn load(&self) -> Model {
+        let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
+        let id = next_request();
+        let deliver = move |arrival| {
+            *inbox.borrow_mut() = Some(arrival);
+            redraw();
+        };
+
+        if let Some(promise) = self
+            .loader
+            .as_ref()
+            .and_then(|l| load_in_worker(l, id, &url, &DMat4::IDENTITY, (true, false), "high"))
+        {
+            wasm_bindgen_futures::spawn_local(async move {
+                deliver(match JsFuture::from(promise).await {
+                    Ok(decoded) => Arrival::Decoded(decoded),
+                    Err(e) => Arrival::Failed(format!("{e:?}")),
+                });
+            });
+
+            return Model::Loading(id, None);
+        }
+
+        let Ok(controller) = web_sys::AbortController::new() else {
+            return Model::Failed;
+        };
+        let signal = controller.signal();
+
+        wasm_bindgen_futures::spawn_local(async move {
+            let arrival = match fetch_bytes(&url, Some(&signal), false, "high").await {
+                Ok(bytes) => match decode::decode(&bytes, &DMat4::IDENTITY, true, &[]) {
+                    Ok(mesh) => {
+                        let images = decode_images(&mesh).await;
+
+                        Arrival::Mesh(mesh, images)
+                    }
+                    Err(e) => Arrival::Failed(e),
+                },
+                Err(e) => Arrival::Failed(format!("{e:?}")),
+            };
+
+            if signal.aborted() {
+                discard(arrival);
+            } else {
+                deliver(arrival);
+            }
+        });
+
+        Model::Loading(id, Some(controller))
+    }
+
+    /// Uploads the file once it has arrived (its mipmaps drawn, the bitmaps closed once submitted)
+    fn receive(&mut self, frame: &Frame) {
+        let Some(arrival) = self.inbox.borrow_mut().take() else {
+            return;
+        };
+        let mut encoder = frame
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("models") });
+        let (mut scratch, mut copied) = (Vec::new(), Vec::new());
+        let tiles3d = &self.pipelines.tiles3d;
+        let mut up = Upload {
+            device: frame.device,
+            queue: frame.queue,
+            mips: &tiles3d.mips,
+            image_layout: &tiles3d.image_layout,
+            encoder: &mut encoder,
+            scratch: &mut scratch,
+            copied: &mut copied,
+        };
+        let uploaded = match arrival {
+            Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number)),
+            Arrival::Decoded(tile) => upload_decoded(&mut up, &tile, frame.number).map_err(|e| {
+                discard(Arrival::Decoded(tile));
+
+                format!("{e:?}")
+            }),
+            Arrival::Failed(e) => Err(e),
+        };
+
+        frame.queue.submit([encoder.finish()]);
+        for bitmap in copied {
+            bitmap.close();
+        }
+        self.model = match uploaded {
+            Ok(mesh) => Model::Ready(mesh),
+            Err(e) => {
+                js::error(&format!("Model {}: {e}", self.url));
+
+                Model::Failed
+            }
+        };
+    }
+
+    /// The relief's altitude under each instance, looked up again when the relief loaded more: of the positions seen at
+    /// this generation, those still there kept
+    fn ground_heights(&mut self, source: &crate::render::raster::RasterSource) {
+        let generation = source.generation();
+
+        if self.heights.as_ref().is_some_and(|(g, _)| *g == generation) {
+            return;
+        }
+        if self.known.0 != generation {
+            self.known = (generation, HashMap::new());
+        }
+
+        let known = &mut self.known.1;
+        let under: Vec<Option<f64>> = self
+            .instances
+            .iter()
+            .map(|i| {
+                *known
+                    .entry([i.lon.to_bits(), i.lat.to_bits()])
+                    .or_insert_with(|| source.altitude(geo::view::camera::mercator(i.lon, i.lat)))
+            })
+            .collect();
+
+        // Bounded: past twice the instances, the positions no longer there are let go
+        if known.len() > 2 * self.instances.len() + 1024 {
+            let here: HashSet<[u64; 2]> = self
+                .instances
+                .iter()
+                .map(|i| [i.lon.to_bits(), i.lat.to_bits()])
+                .collect();
+
+            known.retain(|k, _| here.contains(k));
+        }
+        self.heights = Some((generation, under));
+    }
+
+    /// The instances uploaded for this frame, made again when they, the relief under them or the mesh's anchor changed
+    fn upload_instances(&mut self, frame: &Frame, anchor: DVec3) {
+        let relief = frame.relief.filter(|_| self.ground);
+
+        if let Some((source, _)) = relief {
+            self.ground_heights(source);
+        }
+
+        let key = [
+            self.version,
+            self.heights.as_ref().map_or(0, |(g, _)| *g),
+            relief.map_or(0, |(_, e)| u64::from(e.to_bits())),
+            anchor.x.to_bits(),
+            anchor.y.to_bits(),
+            anchor.z.to_bits(),
+        ];
+
+        if self.uploaded == Some(key) {
+            return;
+        }
+
+        let heights = &self.heights;
+        let ground = |i: usize| {
+            let (_, exaggeration) = relief?;
+            let (_, under) = heights.as_ref()?;
+
+            under.get(i).copied().flatten().map(|h| h * f64::from(exaggeration))
+        };
+        let origin = origin_of(&self.instances);
+        let data = instance_data(&self.instances, anchor, origin, ground);
+        let bytes: &[u8] = bytemuck::cast_slice(&data);
+
+        if self.buffer.as_ref().is_none_or(|b| b.size() < bytes.len() as u64) {
+            self.buffer = Some(frame.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("models instances"),
+                size: (bytes.len() as u64).next_power_of_two().max(256),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        if let Some(buffer) = &self.buffer {
+            frame.queue.write_buffer(buffer, 0, bytes);
+        }
+        self.origin = origin;
+        self.uploaded = Some(key);
+    }
+
+    /// The primitives' uniforms written (their base colors, the feature highlighted), their buffer made with the mesh
+    fn write_uniforms(&mut self, frame: &Frame, primitives: usize) {
+        let size = (primitives.max(1) * SLOT) as u64;
+
+        if self.uniforms.as_ref().is_none_or(|(b, _)| b.size() < size) {
+            let buffer = frame.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("models"),
+                size,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("models"),
+                layout: &self.pipelines.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                            buffer: &buffer,
+                            offset: 0,
+                            size: wgpu::BufferSize::new(size_of::<PrimitiveUniforms>() as u64),
+                        }),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.pipelines.tiles3d.sampler),
+                    },
+                ],
+            });
+
+            self.uniforms = Some((buffer, group));
+        }
+
+        let (Model::Ready(mesh), Some((buffer, _))) = (&self.model, &self.uniforms) else {
+            return;
+        };
+        let (feature, [r, g, b]) = self.highlight.unwrap_or((-1.0, [0.0; 3]));
+        let mut bytes = vec![0u8; mesh.primitives.len() * SLOT];
+
+        for (k, p) in mesh.primitives.iter().enumerate() {
+            let uniforms = PrimitiveUniforms {
+                color: p.color,
+                highlight: [feature, r, g, b],
+            };
+
+            bytes[k * SLOT..k * SLOT + size_of::<PrimitiveUniforms>()].copy_from_slice(bytemuck::bytes_of(&uniforms));
+        }
+        frame.queue.write_buffer(buffer, 0, &bytes);
+    }
+}
+
+impl Layer for ModelLayer {
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        self.receive(frame);
+
+        let (anchor, primitives) = match &self.model {
+            Model::Ready(mesh) => (mesh.anchor, mesh.primitives.len()),
+            Model::Loading(..) => return true,
+            Model::Failed => return false,
+        };
+
+        if self.instances.is_empty() {
+            return false;
+        }
+        self.upload_instances(frame, anchor);
+        self.overlay.prepare(frame, self.origin, (self.origin, self.origin));
+        self.write_uniforms(frame, primitives);
+
+        false
+    }
+
+    fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
+        let (Model::Ready(mesh), Some(instances), Some((_, group))) = (&self.model, &self.buffer, &self.uniforms)
+        else {
+            return;
+        };
+
+        if self.instances.is_empty() {
+            return;
+        }
+
+        let pass = pass.render();
+        let tiles3d = &self.pipelines.tiles3d;
+        let count = self.instances.len() as u32;
+
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(1, self.overlay.group(), &[]);
+        pass.set_vertex_buffer(1, instances.slice(..));
+        for (k, p) in mesh.primitives.iter().enumerate() {
+            let texture = p.texture.and_then(|t| mesh.textures.get(t));
+
+            pass.set_pipeline(
+                &self.pipelines.meshes[usize::from(p.features.is_some())][usize::from(texture.is_some())],
+            );
+            pass.set_bind_group(2, group, &[(k * SLOT) as u32]);
+            pass.set_bind_group(3, texture.map_or(&tiles3d.white, |(_, g)| g), &[]);
+            pass.set_vertex_buffer(0, p.vertices.slice(..));
+            if let Some(features) = &p.features {
+                pass.set_vertex_buffer(2, features.slice(..));
+            }
+            pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..p.count, 0, 0..count);
+        }
+    }
+}
+
+impl ModelLayer {
+    /// Stops the download under way
+    fn abort(&self) {
+        match &self.model {
+            Model::Loading(_, Some(controller)) => controller.abort(),
+            Model::Loading(id, None) => {
+                if let Some(loader) = &self.loader
+                    && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
+                {
+                    let _ = abort.call1(loader, &JsValue::from(*id));
+                }
+            }
+            Model::Ready(_) | Model::Failed => {}
+        }
+    }
+}
+
+impl Drop for ModelLayer {
+    /// Stops the download and frees the decoded images still waiting
+    fn drop(&mut self) {
+        self.abort();
+
+        if let Some(arrival) = self.inbox.borrow_mut().take() {
+            discard(arrival);
+        }
+    }
+}
+
+/// Frees what an arrival holds outside the wasm heap (decoded images)
+fn discard(arrival: Arrival) {
+    match arrival {
+        Arrival::Mesh(_, images) => images.into_iter().flatten().for_each(|i| i.close()),
+        Arrival::Decoded(tile) => {
+            for p in get_array(&tile, "primitives").iter() {
+                if let Ok(bitmap) = js_get(&p, "bitmap").dyn_into::<web_sys::ImageBitmap>() {
+                    bitmap.close();
+                }
+            }
+        }
+        Arrival::Failed(_) => {}
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// A glTF / GLB model (its URL, a `blob:` one for data of the page) drawn at each instance of `instances`
+    /// (`geo::models::INSTANCE_NUMBERS` numbers each: longitude, latitude, altitude, heading, pitch, roll in degrees,
+    /// scale); `ground`: altitudes above the relief, else above the ellipsoid. A model that fails to load or decode
+    /// leaves the layer empty
+    #[wasm_bindgen(js_name = addModels)]
+    pub fn add_models(&mut self, url: String, instances: &[f64], ground: bool) -> u32 {
+        let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
+        let layer = ModelLayer::new(
+            gpu,
+            url,
+            (Instance::parse(instances), ground),
+            self.loader.clone(),
+            &self.redraw,
+        );
+
+        self.add_layer(Box::new(layer))
+    }
+
+    /// Lights at night the part of a model layer's model from `from` metres up (a street lamp's head) in `r, g, b`;
+    /// `from` not a number: none
+    #[wasm_bindgen(js_name = setModelGlow)]
+    pub fn set_model_glow(&mut self, id: u32, from: f32, r: f32, g: f32, b: f32) {
+        if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
+            layer.glow = (!from.is_nan()).then_some((from, [r, g, b]));
+            (self.redraw)();
+        }
+    }
+
+    /// Highlights the feature `feature` of a model layer's model (an IFC model's element) in `r, g, b`; `feature` not a
+    /// number: none
+    #[wasm_bindgen(js_name = setModelHighlight)]
+    pub fn set_model_highlight(&mut self, id: u32, feature: f32, r: f32, g: f32, b: f32) {
+        if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
+            layer.highlight = (!feature.is_nan()).then_some((feature, [r, g, b]));
+            (self.redraw)();
+        }
+    }
+
+    /// Replaces the instances of a model layer (as for `addModels`) and the reference of their altitudes
+    #[wasm_bindgen(js_name = setModelInstances)]
+    pub fn set_model_instances(&mut self, id: u32, instances: &[f64], ground: bool) {
+        if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
+            layer.instances = Instance::parse(instances);
+            layer.ground = ground;
+            layer.heights = None;
+            layer.version += 1;
+            (self.redraw)();
+        }
+    }
+}

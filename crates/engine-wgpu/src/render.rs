@@ -7,6 +7,7 @@ pub mod flow;
 pub mod grid;
 pub mod ground;
 pub mod mips;
+pub mod models;
 pub mod network;
 pub mod overlay;
 pub mod raster;
@@ -50,6 +51,7 @@ pub struct Shared {
     pub network: OnceCell<Rc<network::Pipelines>>,
     pub flow: OnceCell<Rc<flow::Pipelines>>,
     pub tiles3d: OnceCell<Rc<tiles3d::draw::Pipelines>>,
+    pub models: OnceCell<Rc<models::Pipelines>>,
 }
 
 impl Shared {
@@ -117,6 +119,7 @@ impl Shared {
             network: OnceCell::new(),
             flow: OnceCell::new(),
             tiles3d: OnceCell::new(),
+            models: OnceCell::new(),
         }
     }
 
