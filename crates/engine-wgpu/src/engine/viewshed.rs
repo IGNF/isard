@@ -161,7 +161,8 @@ fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModul
     })
 }
 
-/// The cube's textures: six layers of depths in colors, and the depth buffer each face is drawn with in turn
+/// The cube's textures: six layers of depths in colors (one more unused: `array_layers`), and the depth buffer each
+/// face is drawn with in turn
 fn cube(device: &wgpu::Device) -> Cube {
     let texture = |label, format, layers, usage| {
         device.create_texture(&wgpu::TextureDescriptor {
@@ -182,7 +183,7 @@ fn cube(device: &wgpu::Device) -> Cube {
     let colors = texture(
         "viewshed cube",
         crate::render::SCENE_DEPTH_FORMAT,
-        6,
+        crate::render::array_layers(6),
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let layers = (0..6)

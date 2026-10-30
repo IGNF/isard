@@ -318,9 +318,17 @@ fn texel(
     rgba: [u8; 4],
     dimension: wgpu::TextureViewDimension,
 ) -> wgpu::TextureView {
+    let size = wgpu::Extent3d {
+        depth_or_array_layers: if dimension == wgpu::TextureViewDimension::D2Array {
+            crate::render::array_layers(1)
+        } else {
+            1
+        },
+        ..Default::default()
+    };
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
-        size: wgpu::Extent3d::default(),
+        size,
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,

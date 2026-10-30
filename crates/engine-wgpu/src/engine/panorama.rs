@@ -288,7 +288,7 @@ impl Engine {
                 size: wgpu::Extent3d {
                     width: width.max(1),
                     height: height.max(1),
-                    depth_or_array_layers: panorama.loaded.len().max(1) as u32,
+                    depth_or_array_layers: crate::render::array_layers(panorama.loaded.len() as u32),
                 },
                 mip_level_count: 1,
                 sample_count: 1,
