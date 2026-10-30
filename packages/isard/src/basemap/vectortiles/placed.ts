@@ -7,7 +7,7 @@
 import type { Layer } from '../../layers/layers.ts';
 import type { ModelLayer, ModelOptions } from '../../layers/models.ts';
 import type { GeoMap } from '../../map.ts';
-import { METRES_PER_DEGREE, RAD } from '../../util/geo.ts';
+import { EARTH_METRES, METRES_PER_DEGREE, RAD } from '../../util/geo.ts';
 import type { BasemapResponse, BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
 import { PLACED_KIND, PLACED_NUMBERS, PLACED_RANK } from '../placed.ts';
 import type { StyleLayer } from '../vectorstyle.ts';
@@ -46,11 +46,13 @@ interface PlacedOptions {
 }
 
 /** The ground under the camera: east and north metres from the view's center, and its distance from it (the camera
- * stands behind the center of a tilted view, `FOV` its field of view) */
+ * stands behind the center of a tilted view, `FOV` its field of view). The camera's own scale at the center (512
+ * pixels a tile), not the ground's under it (`metersPerPixel`): the things chosen the same before and after the relief
+ * there has come */
 const groundUnderCamera = (map: GeoMap): [east: number, north: number, distance: number] => {
-  const { pitch, bearing } = map.getCamera();
-  const back =
-    ((0.5 * map.getCanvas().clientHeight) / Math.tan(FOV / 2)) * Math.sin(pitch * RAD) * (map.metersPerPixel() ?? 0);
+  const { center, zoom, pitch, bearing } = map.getCamera();
+  const metresPerPixel = (EARTH_METRES * Math.cos(center[1] * RAD)) / (512 * 2 ** zoom);
+  const back = ((0.5 * map.getCanvas().clientHeight) / Math.tan(FOV / 2)) * Math.sin(pitch * RAD) * metresPerPixel;
 
   return [-back * Math.sin(bearing * RAD), -back * Math.cos(bearing * RAD), back];
 };
