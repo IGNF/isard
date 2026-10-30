@@ -85,16 +85,16 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 
 ## Next
 
-1. 3D: panoramas; then rewrite the 7 unit tests of the engine
-   with 3D Tiles loaded later (one module now). 3D Tiles' picking (`tiles3dFeature`), lit windows and depth passes go
-   with the engine's passes (2), the models' glow at night and picking, the point clouds' picking (`pointCloudPoint`)
-   too.
-2. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
-   the buildings' lit windows), the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor;
-   until then they are cut pixel by pixel by the blocks drawn before them: `wind-streets` fails on it), the vector
-   tiles' fill patterns over the relief (the ground's depth: their average shows) and block patterns, viewshed,
-   swipe, surface queries, picking (the lines', circles' and networks' pick pass, the vector tiles' too, the fills'
-   `Pick` on the CPU), quality, multisampling for the 3D.
+1. The engine's passes: shadows, night (the lines' glow, the vector tiles' streets' too, the labels' night colors,
+   the buildings' and 3D Tiles' lit windows, the models' glow), the labels hidden behind the buildings (`occluded`: the
+   scene's depth at their anchor; until then they are cut pixel by pixel by the blocks drawn before them:
+   `wind-streets` fails on it), the vector tiles' fill patterns over the relief (the ground's depth: their average
+   shows) and block patterns, viewshed and panoramas (the scene's depth), the 3D layers' depth passes, swipe, surface
+   queries, picking (the lines', circles' and networks' pick pass, the vector tiles' too, the fills' `Pick` on the
+   CPU, 3D Tiles' `tiles3dFeature`, the models', the point clouds' `pointCloudPoint`), quality, multisampling for the
+   3D (`trees`, `buildings`, `mall`, `vector-3d` differ by their edges).
+2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
+   'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
 3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
    renderer.
 4. The GPU's time (`gpuTimings` through timestamp queries), then the network's culling on the GPU
@@ -126,7 +126,7 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 - WGSL wants derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel; `patch` is a
   reserved word.
 - WGSL errors come as GPU errors: reported in the console (`on_uncaptured_error`, error scopes), never a panic.
-- Unit tests: 7 fail, all about the engine with 3D Tiles loaded later; expected until they are rewritten.
+- Unit tests: the WebGL2 engine with 3D Tiles loaded later is unreachable on this branch; its tests are rewritten for the engine on wgpu.
 - WebGL2 binds a buffer as vertices or as indices, never both: one usage per buffer. Its misuses come as console
   warnings (`WebGL: INVALID_OPERATION…`), which `bun run port` reports.
 - No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
