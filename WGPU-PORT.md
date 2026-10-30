@@ -126,7 +126,8 @@ behind `main` (two curved labels "La Marne" that `main` draws too).
 - WGSL wants derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel; `patch` is a
   reserved word.
 - WGSL errors come as GPU errors: reported in the console (`on_uncaptured_error`, error scopes), never a panic.
-- Unit tests: the WebGL2 engine with 3D Tiles loaded later is unreachable on this branch; its tests are rewritten for the engine on wgpu.
+- Unit tests: the WebGL2 engine with 3D Tiles loaded later is unreachable on this branch; its tests are rewritten for
+  the engine on wgpu.
 - WebGL2 binds a buffer as vertices or as indices, never both: one usage per buffer. Its misuses come as console
   warnings (`WebGL: INVALID_OPERATION…`), which `bun run port` reports.
 - No `first_instance` on WebGL2: a range of instances is drawn from a slice of its buffer (`set_vertex_buffer`).
