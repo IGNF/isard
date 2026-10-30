@@ -10,8 +10,10 @@ struct Primitive {
   color: vec4<f32>,
   // The feature highlighted (-1: none) and its color
   highlight: vec4<f32>,
-  // 1 when picked by feature (a model with features: its elements), else by instance
+  // 1 when picked by feature (a model with features: its elements), else by instance; how dark the night is
   pick: vec4<f32>,
+  // The glow at night (`setModelGlow`): its light, and the height (metres above the model's foot) it lights from
+  glow: vec4<f32>,
 }
 
 // The pipeline of the textured primitives (else the untextured ones)
@@ -39,13 +41,16 @@ struct Instance {
 }
 
 struct ModelOut {
-  @builtin(position) position: vec4<f32>,
+  // The same depth in the lights' pass (added on the very faces drawn)
+  @invariant @builtin(position) position: vec4<f32>,
   @location(0) uv: vec2<f32>,
   @location(1) local: vec3<f32>,
   // The vertex's feature, for the feature highlighted
   @location(2) @interpolate(flat) feature: f32,
   // Its handle in the picking pass: its feature or its instance
   @location(3) @interpolate(flat) id: u32,
+  // Metres above the instance's foot (the glow's part of the model)
+  @location(4) up: f32,
 }
 
 fn local_of(v: vec3<f32>) -> vec3<f32> {
@@ -85,6 +90,7 @@ fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
     return out;
   }
   let model = mat3x3<f32>(i.model_x, i.model_y, i.model_z) * v.position + i.model_t;
+  out.up = model.z;
   let p = ground + enu_at(i.trig) * (model + vec3<f32>(0.0, 0.0, i.at.z));
   out.local = p;
   out.position = view.matrix * vec4<f32>(p, 1.0);
@@ -122,4 +128,13 @@ fn fragment(in: ModelOut) -> @location(0) vec4<f32> {
 @fragment
 fn fragment_pick(in: ModelOut) -> @location(0) vec4<f32> {
   return pick_color(in.id);
+}
+
+// The glow at night: the part of the model from a height up, added in its light (a street lamp's head)
+@fragment
+fn fragment_lights(in: ModelOut) -> @location(0) vec4<f32> {
+  if (primitive.pick.y <= 0.0 || in.up < primitive.glow.w) {
+    discard;
+  }
+  return vec4<f32>(primitive.glow.rgb * primitive.pick.y, 0.0);
 }

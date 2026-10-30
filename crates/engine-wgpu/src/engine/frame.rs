@@ -3,7 +3,7 @@
 //! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
 //! pass.
 
-use super::{Engine, Slot};
+use super::{Engine, Slot, scene};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::backdrop::globe;
 use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
@@ -197,6 +197,7 @@ impl Engine {
             loading: self.loading,
             drape: None,
             sun: self.sun_view.as_ref(),
+            night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
         }
     }
 

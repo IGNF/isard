@@ -28,6 +28,8 @@ struct Layer {
   style: vec4<f32>,
   // The draped raster's opacity (times the layer's) and saturation; half the viewport (device pixels)
   drape: vec4<f32>,
+  // How dark the night is (0 to 1: the lit windows, `fragment_lights`)
+  night: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> tile: Tile;
@@ -47,7 +49,8 @@ struct Mesh {
 }
 
 struct MeshOut {
-  @builtin(position) position: vec4<f32>,
+  // The same depth in the lights' pass (added on the very faces drawn)
+  @invariant @builtin(position) position: vec4<f32>,
   @location(0) uv: vec2<f32>,
   @location(1) local: vec3<f32>,
   @location(2) drape: vec2<f32>,
@@ -207,6 +210,31 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
     c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
   }
   return vec4<f32>(c.rgb, c.a * layer.style.x);
+}
+
+// The lit windows at night, added over the untextured meshes' walls once the night has darkened the frame: about one
+// in three lit, the same ones from frame to frame, warm, some bluer (screens); far away, a faint even glow where they
+// are (thousands of windows would add up into a glare)
+@fragment
+fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
+  // Before any branch: the derivatives need every pixel of the quad
+  let n = normalize(cross(dpdx(in.local), dpdy(in.local))) * anchor_axes();
+  let cell = window_cell(n, in.local);
+  let fw = fwidth(cell);
+  let night = layer.night.x;
+  if (night <= 0.0 || !is_wall(n)) {
+    discard;
+  }
+  let w = window_at(n, in.local, cell, 0.5 * max(fw.x, fw.y), vec2<f32>(0.08, 0.25));
+  let lit = step(0.66, hash(vec3<f32>(w.id.x + 0.37 * w.wall, w.id.y, w.wall + 11.0)));
+  let a = w.cover * lit * w.near * night;
+  let glow = 0.035 * (1.0 - w.near) * night;
+  if (a + glow <= 0.01) {
+    discard;
+  }
+  let warm = vec3<f32>(1.0, 0.78, 0.45);
+  let tint = mix(warm, vec3<f32>(0.75, 0.85, 1.0), step(0.85, hash(vec3<f32>(w.id.yx, w.wall + 7.0))));
+  return vec4<f32>((tint * a + warm * glow) * 0.85, 0.0);
 }
 
 struct Point {

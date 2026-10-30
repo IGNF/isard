@@ -357,6 +357,32 @@ pub fn depth_pipeline(
     })
 }
 
+/// The depth of a layer's lights at night: added on the very surfaces drawn before them (the same vertex shader, an
+/// `@invariant` position), not written
+pub fn lights_depth() -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: crate::gpu::DEPTH,
+        depth_write_enabled: Some(false),
+        depth_compare: Some(wgpu::CompareFunction::Equal),
+        stencil: wgpu::StencilState::default(),
+        bias: wgpu::DepthBiasState::default(),
+    }
+}
+
+/// Adding a layer's lights at night (`Layer::encode_lights`): over what is drawn, the alpha kept
+pub const ADD: wgpu::BlendState = wgpu::BlendState {
+    color: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::One,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    },
+    alpha: wgpu::BlendComponent {
+        src_factor: wgpu::BlendFactor::Zero,
+        dst_factor: wgpu::BlendFactor::One,
+        operation: wgpu::BlendOperation::Add,
+    },
+};
+
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

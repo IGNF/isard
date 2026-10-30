@@ -42,6 +42,7 @@ struct PrimitiveUniforms {
     color: [f32; 4],
     highlight: [f32; 4],
     pick: [f32; 4],
+    glow: [f32; 4],
 }
 
 /// The pipelines of the engine's model layers, made with the first: by [with features][textured]; the 3D Tiles' for
@@ -54,6 +55,8 @@ pub struct Pipelines {
     pick: [wgpu::RenderPipeline; 2],
     /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
     depth: [wgpu::RenderPipeline; 2],
+    /// Their glow at night, added on the faces drawn, by [with features]
+    lights: [wgpu::RenderPipeline; 2],
     tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
 }
 
@@ -157,6 +160,33 @@ impl Pipelines {
             layout,
             meshes: [false, true].map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured)))),
             pick: [pipeline(false, None), pipeline(true, None)],
+            lights: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("model lights"),
+                    layout: Some(&pipeline_layout),
+                    vertex: wgpu::VertexState {
+                        module: &module,
+                        entry_point: Some(vertex),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        buffers,
+                    },
+                    fragment: Some(wgpu::FragmentState {
+                        module: &module,
+                        entry_point: Some("fragment_lights"),
+                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format: shared.format,
+                            blend: Some(crate::render::ADD),
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    primitive: wgpu::PrimitiveState::default(),
+                    depth_stencil: Some(crate::render::lights_depth()),
+                    multisample: shared.multisample(false),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            }),
             depth: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
                 crate::render::depth_pipeline(
                     device,
@@ -487,13 +517,16 @@ impl ModelLayer {
             return;
         };
         let (feature, [r, g, b]) = self.highlight.unwrap_or((-1.0, [0.0; 3]));
+        let (from, glow) = self.glow.unwrap_or((f32::INFINITY, [0.0; 3]));
+        let night = frame.night;
         let mut bytes = vec![0u8; mesh.primitives.len() * SLOT];
 
         for (k, p) in mesh.primitives.iter().enumerate() {
             let uniforms = PrimitiveUniforms {
                 color: p.color,
                 highlight: [feature, r, g, b],
-                pick: [if mesh.feature_count > 0 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+                pick: [if mesh.feature_count > 0 { 1.0 } else { 0.0 }, night, 0.0, 0.0],
+                glow: [glow[0], glow[1], glow[2], from],
             };
 
             bytes[k * SLOT..k * SLOT + size_of::<PrimitiveUniforms>()].copy_from_slice(bytemuck::bytes_of(&uniforms));
@@ -538,6 +571,14 @@ impl Layer for ModelLayer {
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.record(pass, encode, |features, _| &self.pipelines.depth[usize::from(features)]);
+    }
+
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if self.glow.is_some() {
+            self.record(pass, encode, |features, _| {
+                &self.pipelines.lights[usize::from(features)]
+            });
+        }
     }
 }
 

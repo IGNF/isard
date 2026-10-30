@@ -1,5 +1,6 @@
-// An extrusion layer's blocks (after `view.wgsl`, `overlay.wgsl`, the feature styles and `block_value`: the value a
-// block is colored by, `extrusions::LINKED` or the vector tiles' own): polygons raised into blocks, lit by the side
+// An extrusion layer's blocks (after `view.wgsl`, `overlay.wgsl`, the feature styles, `block_value`: the value a
+// block is colored by, `extrusions::LINKED` or the vector tiles' own, and `block_landmark`: 1 for a landmark, a
+// vector tile's building holding a theatre, a museum, a church…, floodlit at night): polygons raised into blocks, lit by the side
 // they face and darker towards their foot; their walls' windows by day (`facades`). In relief a wall's foot stands on
 // the ground under it, the roof at its height over the ground at the block's centroid
 
@@ -7,7 +8,8 @@
 const DEPTH_BIAS: f32 = 0.0;
 
 struct Blocks {
-  // 1 when the walls show their windows; 1 when colored by a linked network's values, its highest value shown
+  // 1 when the walls show their windows; 1 when colored by a linked network's values, its highest value shown; how
+  // dark the night is (0 to 1: the lit windows, `fragment_lights`)
   params: vec4<f32>,
 }
 
@@ -41,6 +43,8 @@ struct BlockOut {
   @location(6) along: f32,
   // Its feature (the picking pass)
   @location(7) @interpolate(flat) feature: u32,
+  // 1 for a landmark: no office windows, floodlit at night
+  @location(8) @interpolate(flat) landmark: f32,
 }
 
 @vertex
@@ -75,6 +79,7 @@ fn vertex(v: Block) -> BlockOut {
   // Mercator to metres at its latitude
   out.along = v.along * view.body.x * cos(latitude(merc));
   out.feature = f;
+  out.landmark = block_landmark(f);
   return out;
 }
 
@@ -106,7 +111,7 @@ fn fragment(in: BlockOut) -> @location(0) vec4<f32> {
   // Darker towards the foot of the walls (the roofs, at level 1 all over, are not)
   let gradient = mix(0.82, 1.0, clamp(in.level, 0.0, 1.0));
   var rgb = in.color.rgb * in.shade * gradient;
-  if (blocks.params.x > 0.5 && in.roof < 0.5 && in.level < 0.999) {
+  if (blocks.params.x > 0.5 && in.landmark < 0.5 && in.roof < 0.5 && in.level < 0.999) {
     // Glass, some panes lighter (the sky in them) or darker (blinds), lit by the side the wall faces; far away, the
     // quarter of the wall the windows cover as an even tone
     let glass = mix(vec3<f32>(0.2, 0.25, 0.32), vec3<f32>(0.45, 0.52, 0.62), hash(vec3<f32>(id.yx + 3.0, in.place.x + in.place.y)));
@@ -119,4 +124,53 @@ fn fragment(in: BlockOut) -> @location(0) vec4<f32> {
 @fragment
 fn fragment_pick(in: BlockOut) -> @location(0) vec4<f32> {
   return pick_color(pick_base() + in.feature);
+}
+
+// The lit windows at night, added over the very faces drawn once the night has darkened the frame: floors of 3.2 m,
+// bays of 3 m along each wall, about one window in three lit, the same ones from frame to frame (a hash of the floor,
+// the bay and where the building stands); a landmark floodlit
+@fragment
+fn fragment_lights(in: BlockOut) -> @location(0) vec4<f32> {
+  // Before any branch: the derivatives need every pixel of the quad. Bright points on the dark walls, faded sooner than
+  // the glass by day (from bays of 6 pixels to 2): smaller they would sparkle as the view moves; farther, a faint even
+  // glow where they are (thousands of windows would add up into a glare)
+  let night = blocks.params.w;
+  let metres = mix(in.heights.x, in.heights.y, in.level) - in.heights.x;
+  let cell = vec2<f32>(in.along / 3.0, metres / 3.2);
+  let id = floor(cell);
+  let f = fract(cell);
+  let edge = 0.5 * max(fwidth(cell.x), fwidth(cell.y));
+  let near = 1.0 - smoothstep(0.08, 0.25, edge);
+  let window = select(
+    smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
+      * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y),
+    0.0,
+    metres > in.heights.y - in.heights.x - 0.5
+  );
+  if (night <= 0.0) {
+    discard;
+  }
+  // A landmark floodlit: warm light from the foot of its walls fading up them, each face as lit as it faces the
+  // lights (its shade), its roof in their glow
+  if (in.landmark > 0.5) {
+    let up = clamp(in.level, 0.0, 1.0);
+    let light = select(mix(1.5, 0.35, sqrt(up)) * (0.55 + (in.shade - 0.72) * 2.5), 0.2, in.roof > 0.5);
+    return vec4<f32>(vec3<f32>(1.0, 0.74, 0.4) * light * night, 0.0);
+  }
+  // The roofs and the gables have none
+  if (in.roof > 0.5 || in.level > 0.999) {
+    discard;
+  }
+  let lit = step(0.66, hash(vec3<f32>(id.x + 0.37 * in.place.y, id.y, in.place.x)));
+  // Not the ground floor's shop fronts, none past the top of the wall
+  let floors = step(3.2, metres) * step(metres, in.heights.y - in.heights.x - 0.5);
+  let a = window * lit * step(1.0, id.y) * near * night;
+  let glow = 0.035 * floors * (1.0 - near) * night;
+  if (a + glow <= 0.01) {
+    discard;
+  }
+  // Warm light, some windows bluer (screens), drawn with additive blending
+  let warm = vec3<f32>(1.0, 0.78, 0.45);
+  let tint = mix(warm, vec3<f32>(0.75, 0.85, 1.0), step(0.85, hash(vec3<f32>(id.yx, in.place.x + 7.0 * in.place.y))));
+  return vec4<f32>((tint * a + warm * glow) * 0.85, 0.0);
 }

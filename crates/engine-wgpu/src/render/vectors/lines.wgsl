@@ -27,7 +27,12 @@ struct BentOut {
   @location(6) @interpolate(flat) pattern: vec4<f32>,
   // Its feature (the picking pass)
   @location(7) @interpolate(flat) feature: u32,
+  // How near the eye the piece is against the view's center (1 there or nearer, toward 0 far away): the glow at night
+  @location(8) @interpolate(flat) near: f32,
 }
+
+// The light of the streets at night: warm, as sodium and LED lamps mixed
+const STREET_LIGHT: vec3<f32> = vec3<f32>(1.0, 0.72, 0.38);
 
 // The direction of a diamond angle (not of unit length)
 fn diamond(t: f32) -> vec2<f32> {
@@ -141,6 +146,7 @@ fn vertex_bent(b: Bent) -> BentOut {
   out.extra = vec2<f32>(max(style_texel(f, 5u).z, 0.0) * pixel_ratio(), ratio);
   out.pattern = style_texel(f, STYLE_TEXELS - 1u);
   out.feature = f;
+  out.near = clamp((view.matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 1.0);
   return out;
 }
 
@@ -196,4 +202,18 @@ fn fragment_pick_bent(in: BentOut) -> @location(0) vec4<f32> {
     discard;
   }
   return pick_color(pick_base() + in.feature);
+}
+
+// The glow of a lit street at night (`line.atlas.z`: its strength; the line widened by its spread, `line.params.z`):
+// the street light, brightest along the middle, fading far away, added to the frame
+@fragment
+fn fragment_glow_bent(in: BentOut) -> @location(0) vec4<f32> {
+  let half = in.shape.x * 0.5;
+  let d = line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x;
+  let alpha = clamp(half - d + 0.5, 0.0, 1.0);
+  let k = clamp(1.0 - d / max(half * 0.5, 1e-3), 0.0, 1.0);
+  if (alpha * k <= 0.0) {
+    discard;
+  }
+  return vec4<f32>(STREET_LIGHT * line.atlas.z * alpha * k * k * in.near, 0.0);
 }

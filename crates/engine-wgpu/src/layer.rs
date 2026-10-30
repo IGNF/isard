@@ -76,6 +76,8 @@ pub struct Frame<'a> {
     pub drape: Option<&'a RasterSource>,
     /// The sun's view, with a sun or a night (`setSun`): what its depth map is drawn with
     pub sun: Option<&'a View>,
+    /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
+    pub night: f32,
 }
 
 /// What a layer gets to encode its draws into the frame's pass

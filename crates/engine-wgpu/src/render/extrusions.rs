@@ -52,6 +52,10 @@ fn node_value(i: f32) -> f32 {
   return select(1e30, t, t >= 0.0 && t < 1e29);
 }
 
+fn block_landmark(f: u32) -> f32 {
+  return 0.0;
+}
+
 fn block_value(f: u32, own: f32) -> f32 {
   if (blocks.params.y < 0.5) {
     return own;
@@ -83,9 +87,15 @@ pub struct Pipelines {
     pick: wgpu::RenderPipeline,
     /// Their depth alone, into a scene's depth (the sun's map, the camera's)
     depth_only: wgpu::RenderPipeline,
+    /// The lit windows at night, added on the faces drawn
+    lights: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the pipelines of the frame, the picking pass, the depth and the lights"
+    )]
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("extrusions"),
@@ -174,8 +184,39 @@ impl Pipelines {
             wgpu::StencilState::default(),
         );
 
+        let lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("extrusion lights"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: size_of::<Block>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &ATTRIBUTES,
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fragment_lights"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: shared.format,
+                    blend: Some(crate::render::ADD),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(crate::render::lights_depth()),
+            multisample: shared.multisample(false),
+            multiview_mask: None,
+            cache: None,
+        });
+
         Self {
             depth_only,
+            lights,
             solid: pipeline(true, less_equal, wgpu::ColorWrites::ALL, false),
             pick: pipeline(true, less_equal, wgpu::ColorWrites::ALL, true),
             depth: pipeline(true, less_equal, wgpu::ColorWrites::empty(), false),
@@ -493,7 +534,7 @@ impl Layer for ExtrusionLayer {
                         if self.facades { 1.0 } else { 0.0 },
                         if linked.is_some() { 1.0 } else { 0.0 },
                         linked.map_or(0.0, |(_, _, max)| *max),
-                        0.0,
+                        frame.night,
                     ],
                 }),
             );
@@ -542,6 +583,15 @@ impl Layer for ExtrusionLayer {
         }
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_pipeline(&self.pipelines.depth_only);
+        self.draw_batches(pass);
+    }
+
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if !self.draw {
+            return;
+        }
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_pipeline(&self.pipelines.lights);
         self.draw_batches(pass);
     }
 

@@ -482,6 +482,12 @@ impl Layer for Tiles3dLayer {
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         self.encode_depth_draws(pass, encode);
     }
+
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if self.facades {
+            self.encode_lights_draws(pass, encode);
+        }
+    }
 }
 
 /// Frees what an arrival holds outside the wasm heap (decoded images)

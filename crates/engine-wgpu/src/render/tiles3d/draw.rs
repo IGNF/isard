@@ -36,6 +36,7 @@ struct LayerUniforms {
     color: [f32; 4],
     style: [f32; 4],
     drape: [f32; 4],
+    night: [f32; 4],
 }
 
 /// What a tile's group (2) binds: the version of its features' colors (0: none) and its drape table's generation (0:
@@ -58,6 +59,8 @@ pub struct Pipelines {
     pick: [wgpu::RenderPipeline; 2],
     /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
     depth: [wgpu::RenderPipeline; 2],
+    /// The lit windows at night, added on the faces drawn, by [with features]
+    lights: [wgpu::RenderPipeline; 2],
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
     /// The group of an untextured primitive (a white texel), the colors of a tile without its own (one transparent
@@ -152,6 +155,33 @@ impl Pipelines {
                 depth_stencil().stencil,
             )
         });
+        let lights = [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("3d tiles lights"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some(vertex),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers,
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fragment_lights"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: shared.format,
+                        blend: Some(crate::render::ADD),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(crate::render::lights_depth()),
+                multisample: shared.multisample(false),
+                multiview_mask: None,
+                cache: None,
+            })
+        });
         let pick = [
             pipeline("vertex_plain", &plain, "fragment_pick", false, false),
             pipeline("vertex", &with, "fragment_pick", false, false),
@@ -178,6 +208,7 @@ impl Pipelines {
             points,
             pick,
             depth,
+            lights,
             mips: Mips::new(device),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("3d tiles"),
@@ -537,6 +568,7 @@ impl Tiles3dLayer {
                     (frame.camera.width * ratio / 2.0) as f32,
                     (frame.camera.height * ratio / 2.0) as f32,
                 ],
+                night: [frame.night, 0.0, 0.0, 0.0],
             }),
         );
 
@@ -619,7 +651,7 @@ impl Tiles3dLayer {
 
         pass.set_bind_group(0, encode.view_group, &[]);
         self.record_meshes(pass, |features, textured| {
-            &self.pipelines.meshes[usize::from(features)][usize::from(textured)]
+            Some(&self.pipelines.meshes[usize::from(features)][usize::from(textured)])
         });
         if meshes().all(|(_, _, mesh)| mesh.points.is_empty()) {
             return;
@@ -643,7 +675,7 @@ impl Tiles3dLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        self.record_meshes(pass, |features, _| &self.pipelines.pick[usize::from(features)]);
+        self.record_meshes(pass, |features, _| Some(&self.pipelines.pick[usize::from(features)]));
     }
 
     /// Records the frame's meshes' depth into a scene's depth (the sun's map, the camera's: their stand-ins sorted by
@@ -653,15 +685,27 @@ impl Tiles3dLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        self.record_meshes(pass, |features, _| &self.pipelines.depth[usize::from(features)]);
+        self.record_meshes(pass, |features, _| Some(&self.pipelines.depth[usize::from(features)]));
+    }
+
+    /// Records the lit windows at night of the untextured meshes' walls, on the very faces drawn
+    pub(super) fn encode_lights_draws(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.draws.group.is_none() || self.draws.tiles.is_empty() {
+            return;
+        }
+        pass.set_bind_group(0, encode.view_group, &[]);
+        // A textured mesh has its lights in its photos
+        self.record_meshes(pass, |features, textured| {
+            (!textured).then(|| &self.pipelines.lights[usize::from(features)])
+        });
     }
 
     /// Records the meshes of the tiles drawn, a tile's groups and stencil reference set, each primitive with the
-    /// pipeline `pipeline` gives (with features, textured)
+    /// pipeline `pipeline` gives (with features, textured), none: left out
     fn record_meshes<'a>(
         &'a self,
         pass: &mut wgpu::RenderPass<'_>,
-        pipeline: impl Fn(bool, bool) -> &'a wgpu::RenderPipeline,
+        pipeline: impl Fn(bool, bool) -> Option<&'a wgpu::RenderPipeline>,
     ) {
         let draws = &self.draws;
         let Some((_, group)) = &draws.group else {
@@ -682,7 +726,11 @@ impl Tiles3dLayer {
             for p in &mesh.primitives {
                 let texture = p.texture.and_then(|t| mesh.textures.get(t));
 
-                pass.set_pipeline(pipeline(p.features.is_some(), texture.is_some()));
+                let Some(pipeline) = pipeline(p.features.is_some(), texture.is_some()) else {
+                    continue;
+                };
+
+                pass.set_pipeline(pipeline);
                 pass.set_bind_group(3, texture.map_or(&self.pipelines.white, |(_, g)| g), &[]);
                 pass.set_vertex_buffer(0, p.vertices.slice(..));
                 if let Some(features) = &p.features {

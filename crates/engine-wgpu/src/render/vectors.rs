@@ -38,6 +38,9 @@ use tile::Tile;
 const SLOT: u64 = 256;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
+/// How far the light of a lit street spreads past its width at night (CSS pixels)
+const STREET_GLOW_PX: f64 = 10.0;
+
 /// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the
 /// zoom range it shows over, then the color at the last zoom of the tile's range
 const LAYOUT: Layout = Layout::VECTOR;
@@ -134,6 +137,10 @@ pub struct Pipelines {
     pick: [wgpu::RenderPipeline; 3],
     /// The blocks' depth alone, into a scene's depth (the sun's map, the camera's)
     block_depth: wgpu::RenderPipeline,
+    /// The blocks' lit windows at night, added on the faces drawn
+    block_lights: wgpu::RenderPipeline,
+    /// The lit streets' glow at night, added
+    glow: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -170,7 +177,8 @@ impl Pipelines {
         let block_module = module(
             "vector blocks",
             &format!(
-                "fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n{}",
+                "fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n\
+                 fn block_landmark(f: u32) -> f32 {{ return style_texel(f, 5u).z; }}\n{}",
                 include_str!("extrusions.wgsl")
             ),
         );
@@ -274,8 +282,65 @@ impl Pipelines {
             wgpu::StencilState::default(),
         );
 
+        let block_lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vector block lights"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &block_module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &block_buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &block_module,
+                entry_point: Some("fragment_lights"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: shared.format,
+                    blend: Some(crate::render::ADD),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(crate::render::lights_depth()),
+            multisample: shared.multisample(false),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        let glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vector glow"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &line_module,
+                entry_point: Some("vertex_bent"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &line_buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &line_module,
+                entry_point: Some("fragment_glow_bent"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: shared.format,
+                    blend: Some(crate::render::ADD),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: Some(crate::render::occluded(wgpu::StencilState::default())),
+            multisample: shared.multisample(false),
+            multiview_mask: None,
+            cache: None,
+        });
+
         Self {
+            glow,
             block_depth,
+            block_lights,
             fill: [
                 fill(crate::render::no_depth(), wgpu::ColorWrites::ALL),
                 fill(count, wgpu::ColorWrites::empty()),
@@ -481,10 +546,19 @@ impl VectorLayer {
                 }),
                 // Facing the screen, no extra radius
                 Kind::Circle => slot(&[0f32; 4]),
-                Kind::Extrusion => slot(&[f32::from(u8::from(self.facades)), 0.0, 0.0, 0.0]),
+                Kind::Extrusion => slot(&[f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night]),
             });
-            // Its fills' outlines, as lines of the sublayer
-            own.extend(slot(&line));
+            // Its fills' outlines, as lines of the sublayer; a lit line sublayer's glow at night (its spread, its
+            // strength)
+            own.extend(slot(&if sublayer.kind == Kind::Line && sublayer.lit {
+                LineSlot {
+                    params: [parts, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
+                    atlas: [atlas[0], atlas[1], 0.55 * frame.night, 0.0],
+                    ..line
+                }
+            } else {
+                line
+            }));
         }
         frame.queue.write_buffer(&self.feature_slots, 0, &features);
         frame.queue.write_buffer(&self.sublayer_slots, 0, &own);
@@ -792,6 +866,29 @@ impl Layer for VectorLayer {
 
     fn pickable(&self) -> bool {
         self.draw
+    }
+
+    fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
+        if !self.draw {
+            return;
+        }
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
+            if !self.shows.get(s).is_some_and(|&(shows, _)| shows) {
+                continue;
+            }
+            match sublayer.kind {
+                Kind::Extrusion => {
+                    pass.set_pipeline(&self.pipelines.block_lights);
+                    self.record_blocks(pass, s, encode.view_group);
+                }
+                // Its glow's slot is its outlines'
+                Kind::Line if sublayer.lit => {
+                    pass.set_pipeline(&self.pipelines.glow);
+                    self.record_lines(pass, (s, true), encode.view_group);
+                }
+                _ => {}
+            }
+        }
     }
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {

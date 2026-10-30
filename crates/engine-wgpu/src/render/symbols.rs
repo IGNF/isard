@@ -411,7 +411,7 @@ impl Layer for SymbolLayer {
                 misc: [
                     frame.pixel_ratio as f32,
                     stops(&labels.style.opacity, frame.camera.zoom) as f32,
-                    0.0,
+                    frame.night,
                     0.0,
                 ],
             }),
