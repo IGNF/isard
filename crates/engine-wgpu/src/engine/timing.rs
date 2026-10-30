@@ -28,13 +28,15 @@ pub(super) enum Part {
     Layer(u32),
     /// The scene's depths, the sun's shadows, the night and the lights
     Shadows,
+    /// A panorama's images
+    Panorama,
     /// A viewshed's cubes, comparisons and tint
     Viewshed,
 }
 
 impl Part {
     /// Its code and its layer's id (-1 for none), as `gpuTimings` gives them: backdrop 0, ground 1, layer 2, shadows 3,
-    /// viewshed 5
+    /// panorama 4, viewshed 5
     #[cfg_attr(not(feature = "gpu-timing"), expect(dead_code, reason = "read by `gpuTimings` only"))]
     fn code(self) -> [f64; 2] {
         match self {
@@ -42,6 +44,7 @@ impl Part {
             Self::Ground => [1.0, -1.0],
             Self::Layer(id) => [2.0, f64::from(id)],
             Self::Shadows => [3.0, -1.0],
+            Self::Panorama => [4.0, -1.0],
             Self::Viewshed => [5.0, -1.0],
         }
     }

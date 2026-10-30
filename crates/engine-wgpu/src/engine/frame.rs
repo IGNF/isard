@@ -63,6 +63,7 @@ impl Engine {
         // (`surface`) once something solid stands on the ground
         let wants_depth = self.scene.is_some()
             || self.wants_viewshed()
+            || self.wants_panorama()
             || self
                 .layers
                 .iter()
@@ -102,7 +103,15 @@ impl Engine {
         {
             self.prepare_viewshed(&view, (w, h), &depth);
         }
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
+            && self.wants_panorama()
+        {
+            self.prepare_panorama(&view, (w, h), &depth);
+        }
         self.encode(&view, &steps);
+        for image in self.copied_images.drain(..) {
+            image.close();
+        }
         self.run_probe();
         // The images the frame copied into the pools, read now
         for (_, slot) in &mut self.layers {
@@ -466,7 +475,11 @@ impl Engine {
             }
         }
 
-        // What can be seen from the viewshed's observers, over everything
+        // A panorama's images over the scene, then what can be seen from the viewshed's observers, over everything
+        if self.wants_panorama() {
+            pass.part(Part::Panorama);
+            self.draw_panorama(pass.render());
+        }
         if self.wants_viewshed() {
             pass.part(Part::Viewshed);
             self.draw_viewshed(pass.render());

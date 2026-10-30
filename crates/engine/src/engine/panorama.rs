@@ -8,18 +8,11 @@
 use super::Engine;
 use super::viewshed::UNPROJECT;
 use crate::render::gl::{self, Objects};
+use geo::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
 use geo::view::camera::View;
-use glam::{DMat3, DMat4, DVec3};
+use glam::{DMat4, DVec3};
 use glow::HasContext;
 use wasm_bindgen::prelude::*;
-
-/// Cameras of a panorama at most
-const CAMERAS: usize = 8;
-/// Metres around the panorama its images color, seen from above (the street it was taken in)
-const REACH_FROM_ABOVE: f64 = 40.0;
-/// Numbers per camera given to `setPanorama`: rotation (9, row-major), position (3), focal x and y, center x and y,
-/// skew, image width and height, principal point of the distortion x and y, its three coefficients, its limit
-const CAMERA_NUMBERS: usize = 25;
 
 /// The pass over the screen: its uniforms, `unproject` (the viewshed's), its main
 fn fragment() -> String {
@@ -102,35 +95,6 @@ void main() {
   if (sum.a <= 0.0) discard;
   color = vec4(sum.rgb / sum.a, u_opacity * min(sum.a, 1.0));
 }";
-
-/// A camera of the panorama, as given
-#[derive(Clone, Copy)]
-struct Camera {
-    /// Panorama frame to camera (x right, y down, z forward)
-    rotation: DMat3,
-    /// In the panorama frame, metres
-    position: DVec3,
-    /// Focal x, y, center x, y (pixels)
-    intrinsics: [f32; 4],
-    /// Skew, width, height
-    size: [f32; 3],
-    /// Principal point of the distortion x, y, its r³ and r⁵ coefficients
-    distortion: [f32; 4],
-    /// The r⁷ coefficient and the square of the distortion's limit (`f32::MAX`: none)
-    limits: [f32; 2],
-}
-
-/// What the page set: where the panorama is, how it is turned, its cameras
-struct Settings {
-    /// Longitude, latitude (degrees), ellipsoidal height (metres)
-    position: DVec3,
-    /// Panorama frame to east, north, up
-    rotation: DMat3,
-    cameras: Vec<Camera>,
-    /// Metres of the backdrop sphere
-    radius: f64,
-    opacity: f32,
-}
 
 gl::uniform_struct! {
     /// Uniforms of the panorama's pass
@@ -309,15 +273,13 @@ fn camera_uniforms(panorama: &Panorama, to_enu: &DMat4) -> CameraUniforms {
         limits: Vec::new(),
     };
 
-    for (layer, c) in s.cameras.iter().enumerate().take(CAMERAS) {
-        let rotation = c.rotation * s.rotation.transpose();
-        let offset = DMat4::from_mat3(DMat3::from_cols(
-            to_enu.x_axis.truncate(),
-            to_enu.y_axis.truncate(),
-            to_enu.z_axis.truncate(),
-        ));
-        let m = DMat4::from_mat3(rotation) * DMat4::from_translation(-(s.rotation * c.position)) * offset;
-
+    for (layer, (c, m)) in s
+        .cameras
+        .iter()
+        .zip(s.camera_matrices(to_enu))
+        .enumerate()
+        .take(CAMERAS)
+    {
         u.cameras.extend(m.to_cols_array().map(|v| v as f32));
         u.intrinsics.extend(c.intrinsics);
 
@@ -363,41 +325,7 @@ impl Engine {
         radius: f64,
         opacity: f32,
     ) -> Result<(), JsValue> {
-        let matrix = |m: &[f64]| DMat3::from_cols_array(&[m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]]);
-
-        if rotation.len() < 9 {
-            return Err("setPanorama: a rotation of 9 numbers expected".into());
-        }
-
-        let cameras: Vec<Camera> = cameras
-            .as_chunks::<CAMERA_NUMBERS>()
-            .0
-            .iter()
-            .take(CAMERAS)
-            .map(|c| Camera {
-                rotation: matrix(&c[..9]),
-                position: DVec3::new(c[9], c[10], c[11]),
-                intrinsics: [c[12], c[13], c[14], c[15]].map(|v| v as f32),
-                size: [c[16], c[17], c[18]].map(|v| v as f32),
-                distortion: [c[19], c[20], c[21], c[22]].map(|v| v as f32),
-                // The r⁷ coefficient, the square of the limit (none: no limit)
-                limits: [
-                    c[23] as f32,
-                    if c[24] > 0.0 { (c[24] * c[24]) as f32 } else { f32::MAX },
-                ],
-            })
-            .collect();
-        let settings = Settings {
-            position: DVec3::new(lon, lat, height),
-            rotation: matrix(rotation),
-            cameras,
-            radius: if radius.is_finite() && radius > 0.0 {
-                radius
-            } else {
-                1000.0
-            },
-            opacity: opacity.clamp(0.0, 1.0),
-        };
+        let settings = Settings::new((lon, lat, height), rotation, cameras, radius, opacity)?;
 
         if let Some(mut old) = self.panorama.take() {
             old.delete(&self.gl);
@@ -408,7 +336,8 @@ impl Engine {
         Ok(())
     }
 
-    /// The image of camera `index` of the panorama (the images sharing the size of the first)
+    /// The image of camera `index` of the panorama (the images sharing the size of the first), which the engine takes
+    /// (closes once copied)
     ///
     /// # Errors
     ///
@@ -470,6 +399,8 @@ impl Engine {
             )?;
             self.gl.bind_texture(glow::TEXTURE_2D_ARRAY, None);
         }
+        // Uploaded at once: let go (the engine takes the image)
+        image.close();
         panorama.loaded[index] = true;
         (self.redraw)();
 

@@ -19,6 +19,7 @@ pub mod collision;
 pub mod flow;
 pub mod mesh;
 pub mod models;
+pub mod panorama;
 pub mod pick;
 pub mod raster;
 pub mod style;

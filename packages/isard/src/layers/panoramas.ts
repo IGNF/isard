@@ -83,6 +83,7 @@ export interface PanoramaHost {
     radius: number,
     opacity: number,
   ): void;
+  /** Takes `image`: the engine closes it once copied */
   setPanoramaImage(index: number, image: ImageBitmap): void;
   clearPanorama(): void;
   geoidHeight(lon: number, lat: number): number;
@@ -283,9 +284,9 @@ export class Panoramas {
 
         const image = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
 
-        // Another panorama shown since: this image is not its
+        // Another panorama shown since: this image is not its. The engine takes it (closes it once copied)
         if (shown === this.shown) this.host.setPanoramaImage(k, image);
-        image.close();
+        else image.close();
       }),
     );
 

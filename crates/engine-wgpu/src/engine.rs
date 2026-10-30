@@ -4,6 +4,7 @@
 
 mod camera;
 mod frame;
+mod panorama;
 mod pick;
 mod scene;
 mod settings;
@@ -116,6 +117,10 @@ pub struct Engine {
     depth_copy: std::cell::RefCell<Option<surface::DepthCopy>>,
     /// What can be seen from points (`setViewshed`)
     viewshed: Option<viewshed::Viewshed>,
+    /// A panorama's images projected onto the scene (`setPanorama`)
+    panorama: Option<panorama::Panorama>,
+    /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
+    copied_images: Vec<web_sys::ImageBitmap>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<surface::Probe>,
     frame: u64,
@@ -221,6 +226,8 @@ impl Engine {
             depth_copy: std::cell::RefCell::default(),
             probe: None,
             viewshed: None,
+            panorama: None,
+            copied_images: Vec::new(),
             timing: None,
             frame: 0,
             background: [0.95, 0.95, 0.94],
