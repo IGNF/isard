@@ -48,7 +48,9 @@ and prints the page's errors and the WebGL2 engine's methods not ported yet (`wi
   map read by comparison) and from the camera (its depth packed in a color, `view.wgsl`'s `fragment_depth`: the
   fallback reads no depth texture back) before the frame's pass (`Layer::encode_depth`, `render::depth_pipeline`; the
   3D Tiles' sun matrix in their uniforms); the darkening multiplied into the frame, then the lights
-  (`Layer::encode_lights`), then the labels (`Layer::above_shadows`).
+  (`Layer::encode_lights`: the buildings' and 3D Tiles' lit windows, the landmarks floodlit, the lit streets' glow, the
+  models' glow; added on the very faces drawn, `@invariant` positions, `render::lights_depth`), then the labels
+  (`Layer::above_shadows`, in their night colors).
 - Picking (`engine/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
@@ -95,13 +97,13 @@ ported yet.
 
 ## Next
 
-1. The engine's passes: the night's lights (`Layer::encode_lights`: the lines' glow, the vector tiles' streets' too,
-   the buildings' and 3D Tiles' lit windows, the models' glow) and the labels' night colors, the labels hidden behind the buildings (`occluded`: the
-   scene's depth at their anchor; until then they are cut pixel by pixel by the blocks drawn before them:
-   `wind-streets` fails on it), the vector tiles' fill patterns over the relief (the ground's depth: their average
-   shows) and block patterns, viewshed and panoramas (the scene's depth), the 3D layers' depth passes, swipe, surface
-   queries, the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is
-   picked; the point clouds' points and `pointCloudPoint`, asynchronous now), quality.
+1. The engine's passes: the labels hidden behind the buildings (`occluded`: the scene's depth at their anchor, the
+   camera's depth of `engine::scene` drawn for them too; until then they are cut pixel by pixel by the blocks drawn
+   before them: `wind-streets`, `vector-3d` fail on it), the vector tiles' fill patterns over the relief (the ground's
+   depth: their average shows) and block patterns, viewshed and panoramas (the scene's depth), swipe, surface queries,
+   the picking's rest (the ground's depth in the picking pass, in relief: what lies behind a hill is picked; the point
+   clouds' points and `pointCloudPoint`, asynchronous now), quality; the streets' glow at night a little narrower than
+   the WebGL2 engine's (`vector-night` 3.3 %).
 2. Remove the WebGL2 engine's way to 3D Tiles from the page (the map moved onto the engine with them, `tiles3d:
    'preload'`): unreachable on this branch, its tests rewritten for the engine on wgpu (`test/upgrade.test.ts`).
 3. Custom layers: the `GPUDevice` on WebGPU, the WebGL2 API on the fallback; the three.js example on three's WebGPU
