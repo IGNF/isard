@@ -62,7 +62,9 @@ Positions are given in degrees. Everything is computed in f64 on the CPU; the GP
 camera, in pixels at the current zoom, so f32 keeps centimetres at any zoom. Fills are split into high and low f32
 parts: a veil as large as the world keeps its edges exact.
 
-## A WebGL context loss
+## The GPU lost
 
-The browser may take the GPU away (a driver reset, a background tab on mobile). The map waits for it, then rebuilds
-its engine and every layer in their order, with the same handles: nothing to do on the application's side.
+The browser may take the GPU away (a driver reset, a phone taking its memory back, a background tab on mobile). The map
+rebuilds its engine and every layer in their order, with the same handles: nothing to do on the application's side.
+On WebGPU, the device lost, it asks for a new one at once and says so in the console; on the WebGL2 fallback, it waits
+for the context to be given back. Custom layers get `onAdd` again, on the new device.

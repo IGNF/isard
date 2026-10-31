@@ -164,7 +164,7 @@ export class GeoMap {
   readonly tessUrl: string;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
-  /** The WebGL context is lost: nothing is drawn until it is restored */
+  /** The GPU is lost (the WebGL context, the WebGPU device): nothing is drawn until a new engine is there */
   private lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
@@ -276,14 +276,11 @@ export class GeoMap {
     this.#engine = destroyedEngine(EARTH_START);
     // Once it has an engine: a map whose creation failed before is not left following them
     this.unwatchHeaders = onHeaderRules((rules) => sendHeaders(this.#engine, rules));
-    // The browser may take the GPU away (driver reset, background tab on mobile): the map waits, then rebuilds
+    // The browser may take the GPU away (driver reset, background tab on mobile): the map waits, then rebuilds. A
+    // WebGPU device lost is watched with each engine (`adopt`)
     this.unwatchContext = watchContext(
       this.canvas,
-      () => {
-        this.lost = true;
-        this.frames.cancel();
-        this.dropLostEngine();
-      },
+      () => this.gpuLost(),
       () => this.restore(),
     );
 
@@ -345,6 +342,28 @@ export class GeoMap {
     return this.stack.onTop;
   }
 
+  /** The GPU is lost: nothing drawn, the engine dropped (`dropLostEngine`) */
+  private gpuLost(): void {
+    this.lost = true;
+    this.frames.cancel();
+    this.dropLostEngine();
+  }
+
+  /**
+   * Follows the loss of `engine`'s WebGPU device (a phone taking its memory back, a driver reset, the GPU process
+   * gone): while it is the map's, the map drops it and makes a new one at once, WebGPU having no event for the GPU
+   * given back. The device of an engine the map freed itself (replaced, the map destroyed) is lost too: not the map's
+   * any more, left be
+   */
+  private watchDevice(engine: Engine): void {
+    void engine.gpuDevice()?.lost.then((info) => {
+      if (this.gone || this.#engine !== engine) return;
+      console.warn(`isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again`);
+      this.gpuLost();
+      this.restore();
+    });
+  }
+
   /**
    * The context is lost: its engine freed at once, the map's calls going to one that does nothing until `restore`
    * builds the next. The old engine's GPU objects went with the context: deleted now, it is silent (on the context
@@ -362,8 +381,8 @@ export class GeoMap {
     this.atlases.attach(this.#engine);
   }
 
-  /** After a context loss: a new engine with the same camera, settings and layers (same handles, same order); the
-   * engine made asynchronously, adopted once there */
+  /** After the GPU lost: a new engine with the same camera, settings and layers (same handles, same order); the engine
+   * made asynchronously, adopted once there */
   private restore(): void {
     if (this.gone) return;
     this.engines
@@ -387,6 +406,7 @@ export class GeoMap {
     this.#engine.free();
     this.#engine = engine;
     this.lost = false;
+    this.watchDevice(engine);
     // Still timed (profiling)
     if (this.gpuTiming) engineGpuTiming(engine, true);
     this.setCamera(camera);

@@ -2,7 +2,7 @@
  * The map's engine replaced under its layers (the GPU lost and given back, a map destroyed meanwhile), and the 3D
  * layers on the engine on wgpu, which has them from the start
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { Feature } from '../src/layers/features.ts';
 import type { GeoMapOptions } from '../src/types.ts';
 import { domGlobals, EMPTY_WASM, FakeElement, FakeEngine, Frames, GpuFakeEngine, setGlobals } from './fakes.ts';
@@ -547,6 +547,48 @@ describe('custom layers', () => {
     expect(created(engineOf(map))).toEqual(['addCustomLayer', 'addLines']);
     // Its objects were lost with the old engine's device: made again on the new one, not freed
     expect(calls).toEqual(['add', 'add']);
+  });
+
+  test('the WebGPU device lost: the map made again at once, onAdd again on the new device', async () => {
+    const map = await create();
+    const below = map.addLines({ data: point });
+    const { layer, calls } = custom('3d');
+
+    map.addCustomLayer(layer, { before: below });
+
+    const lost = engineOf(map);
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    lost.loseDevice();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    warn.mockRestore();
+
+    const fresh = engineOf(map);
+
+    expect(fresh).not.toBe(lost);
+    expect(lost.freed).toBe(true);
+    expect(created(fresh)).toEqual(['addCustomLayer', 'addLines']);
+    expect(calls).toEqual(['add', 'add']);
+    expect(layer.onAdd.mock.calls[1]?.[0]).toBe(fresh.device as unknown as GPUDevice);
+  });
+
+  test("an engine the map freed itself: its device's loss leaves the map be", async () => {
+    const map = await create();
+
+    map.addLines({ data: point });
+
+    const first = engineOf(map);
+
+    // Replaced (the WebGL2 context restored): the first engine freed, its device destroyed
+    canvasOf(map).dispatch('webglcontextlost');
+    await restoreContext(map);
+
+    const second = engineOf(map);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(first.freed).toBe(true);
+    expect(engineOf(map)).toBe(second);
+    expect(second.freed).toBe(false);
   });
 
   test('on the WebGL2 fallback (no GPUDevice): not drawn, onAdd not called, the console warned once', async () => {

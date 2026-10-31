@@ -32,8 +32,14 @@ export class FakeEngine {
   failing = new Set<string>();
   /** Runs while a frame is drawn (the custom layers' callbacks) */
   onRender: (() => void) | undefined;
-  /** Its `GPUDevice` (`gpuDevice`): one per engine, never lost; none on the WebGL2 fallback (`webgl2`) */
-  readonly device = { lost: new Promise<never>(() => undefined) };
+  /** Its `GPUDevice` (`gpuDevice`): one per engine, lost by `loseDevice` or once freed (destroyed, as wgpu drops it);
+   * none on the WebGL2 fallback (`webgl2`) */
+  private resolveLost: (info: { reason: string; message: string }) => void = () => undefined;
+  readonly device = {
+    lost: new Promise<{ reason: string; message: string }>((resolve) => {
+      this.resolveLost = resolve;
+    }),
+  };
   webgl2 = false;
   private nextId = 1;
   private nextPick = 0;
@@ -76,6 +82,7 @@ export class FakeEngine {
       textureFormats: () => ({ astc: false, bptc: false, etc: false, s3tc: false }),
       free: () => {
         this.freed = true;
+        this.loseDevice('destroyed');
       },
     };
 
@@ -97,6 +104,11 @@ export class FakeEngine {
         };
       },
     });
+  }
+
+  /** Its device lost (`reason`: 'unknown' as a driver reset, 'destroyed' as a device dropped) */
+  loseDevice(reason = 'unknown'): void {
+    this.resolveLost({ reason, message: '' });
   }
 
   /** The arguments of each call to `name` */
