@@ -22,3 +22,8 @@ fn draped_color(at: vec2<f32>, first: vec2<u32>, level: u32, style: vec2<f32>) -
   let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
   return vec4<f32>(mix(vec3<f32>(grey), c.rgb, style.y), c.a * style.x);
 }
+
+// A face near vertical (`n` its normal, up its z): a wall, which a raster draped on the roofs leaves
+fn is_wall(n: vec3<f32>) -> bool {
+  return abs(n.z) < 0.35;
+}

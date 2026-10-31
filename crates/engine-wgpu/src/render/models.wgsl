@@ -1,7 +1,8 @@
 // A model layer (after `view.wgsl` and `overlay.wgsl`): a vertex of the mesh at an instance, in the instance's
 // east-north-up frame where the view shows it (`View::enu_matrix` on the GPU, the instance's offset taken relative to
 // the camera: exact at street level, on the plane and the globe). Textured surfaces drawn unlit as the 3D Tiles are;
-// surfaces without texture take their material's base color, lit from above so that their shape reads
+// surfaces without texture take their material's base color, lit from above so that their shape reads; a raster draped
+// on the faces looking up, or every face (`raster_drape`)
 
 const DEPTH_BIAS: f32 = 0.0;
 
@@ -51,6 +52,8 @@ struct ModelOut {
   @location(3) @interpolate(flat) id: u32,
   // Metres above the instance's foot (the glow's part of the model)
   @location(4) up: f32,
+  // Where it stands in cells of the draped raster's table
+  @location(5) drape: vec2<f32>,
 }
 
 fn local_of(v: vec3<f32>) -> vec3<f32> {
@@ -91,6 +94,8 @@ fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
   }
   let model = mat3x3<f32>(i.model_x, i.model_y, i.model_z) * v.position + i.model_t;
   out.up = model.z;
+  // Metres east and north to Mercator (y down) at the instance's latitude
+  out.drape = raster_cells(i.at.xy + vec2<f32>(model.x, -model.y) / (view.body.x * i.trig.x));
   let p = ground + enu_at(i.trig) * (model + vec3<f32>(0.0, 0.0, i.at.z));
   out.local = p;
   out.position = view.matrix * vec4<f32>(p, 1.0);
@@ -117,6 +122,12 @@ fn fragment(in: ModelOut) -> @location(0) vec4<f32> {
   n = select(n, -n, dot(n, view.eye.xyz - in.local) < 0.0);
   let light = 0.55 + 0.45 * max(dot(n, normalize(vec3<f32>(0.4, 0.5, 1.0))), 0.0);
   var c = select(vec4<f32>(primitive.color.rgb * light, primitive.color.a), sampled * primitive.color, TEXTURED);
+  // The raster draped on the faces looking up (their normal along the vertical), or every face: its light in its
+  // pixels
+  if (raster_draped() && (raster_on_all_faces() || !is_wall(vec3<f32>(0.0, 0.0, dot(n, vertical_at(in.local)))))) {
+    let d = raster_drape(in.drape);
+    c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
+  }
   // The feature highlighted: tinted, opaque
   if (abs(in.feature - primitive.highlight.x) < 0.5) {
     c = vec4<f32>(mix(c.rgb, primitive.highlight.yzw, 0.6), 1.0);

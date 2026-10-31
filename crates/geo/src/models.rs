@@ -78,6 +78,27 @@ impl Instance {
     }
 }
 
+/// The instances' footprint (Mercator, its corners): `reach` metres (a model's, at scale 1) times each one's scale
+/// around it, on a body of `circumference` metres; the center of the world without any
+#[must_use]
+pub fn footprint(instances: &[Instance], reach: f64, circumference: f64) -> (DVec2, DVec2) {
+    let (min, max) = instances.iter().filter(|i| i.valid()).fold(
+        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+        |(min, max), i| {
+            let at = mercator(i.lon, i.lat);
+            let r = reach * i.scale.abs() / (circumference * i.lat.to_radians().cos());
+
+            (min.min(at - r), max.max(at + r))
+        },
+    );
+
+    if min.x <= max.x {
+        (min, max)
+    } else {
+        (DVec2::splat(0.5), DVec2::splat(0.5))
+    }
+}
+
 /// Floats per instance in the GPU's buffer: its Mercator offset from the layer's origin, its altitude (metres, the relief
 /// under it included), its model matrix (`Instance::matrix`: three columns, then the translation), the offset's low part
 /// (`overlay::split`), the cosine and sine of its latitude and longitude
@@ -185,6 +206,21 @@ mod tests {
         let m = instance(0.0, 0.0, 90.0, 1.0).matrix(DVec3::ZERO);
 
         assert!(close(m.transform_vector3(UP), DVec3::X));
+    }
+
+    #[test]
+    fn the_footprint_spans_the_instances_and_their_reach() {
+        // At the equator on a body of 1000 m, 10 m at scale 2 is 0.02 of the world each side
+        let at = |lon: f64, scale: f64| Instance {
+            lat: 0.0,
+            lon,
+            ..instance(0.0, 0.0, 0.0, scale)
+        };
+        let (min, max) = footprint(&[at(0.0, 2.0), at(90.0, 1.0)], 10.0, 1000.0);
+
+        assert!((min.x - 0.48).abs() < 1e-12 && (max.x - 0.76).abs() < 1e-12);
+        assert!((min.y - 0.48).abs() < 1e-12 && (max.y - 0.52).abs() < 1e-12);
+        assert_eq!(footprint(&[], 10.0, 1000.0), (DVec2::splat(0.5), DVec2::splat(0.5)));
     }
 
     #[test]

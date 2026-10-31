@@ -186,7 +186,6 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 By priority:
 
-- **P1**, next: rasters draped on the models (on 3D Tiles, extrusions and a basemap's buildings today).
 - **P2**, then: rasters draped within an area; a clipping volume; a performance report.
 - **P3**, later: objects moving along paths; video in the scene.
 - **P4**, when time allows: the whole MapLibre style drawn as vectors, a 3D vector map to walk through, Panoramax's

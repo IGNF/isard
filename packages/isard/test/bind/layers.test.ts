@@ -53,6 +53,11 @@ describe('layerChange', () => {
     const blocks: LayerSpec = { type: 'extrusions', data: [] };
 
     expect(layerChange(blocks, { ...blocks, drape })).toEqual({ rebuild: false, style: {}, own: { drape } });
+
+    // And on models
+    const models: LayerSpec = { type: 'models', url: 'm.glb', instances: [] };
+
+    expect(layerChange(models, { ...models, drape })).toEqual({ rebuild: false, style: {}, own: { drape } });
   });
 
   test('the instances of models and the uniforms of a ground shader: their own setters', () => {

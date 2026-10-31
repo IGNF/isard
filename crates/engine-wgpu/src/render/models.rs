@@ -4,16 +4,20 @@
 //! each one's Mercator offset from the layer's origin, its altitude and its model matrix (`geo::models`); the vertex
 //! shader puts each in its east-north-up frame where the view shows it (`models.wgsl`), so a moving view costs the CPU
 //! nothing per instance. The glow at night and the picking go with the engine's passes.
+//!
+//! A raster layer draped on it (`setDrape`) colors the faces looking up, or every face, as on the 3D Tiles: read
+//! through the overlay's page table over the instances' footprint (`Overlay::prepare_draped`).
 
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::overlay::{self, Overlay};
+use crate::render::draped::DrapeStyle;
+use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
 use crate::render::tiles3d::gpu::{GpuMesh, Upload, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
 use crate::render::{Shared, view};
-use geo::models::{INSTANCE_FLOATS, Instance, instance_data, origin_of};
+use geo::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of};
 use glam::{DMat4, DVec2, DVec3};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -248,11 +252,18 @@ pub struct ModelLayer {
     pub glow: Option<(f32, [f32; 3])>,
     /// The feature highlighted and its color (`setModelHighlight`)
     pub highlight: Option<(f32, [f32; 3])>,
+    /// The raster layer draped on its faces (`setDrape`)
+    pub drape: Option<DrapeStyle>,
+    /// How far the model's vertices reach from its foot (metres at scale 1): the instances' footprint, which the
+    /// drape's table covers
+    reach: f64,
     pipelines: Rc<Pipelines>,
     overlay: Overlay,
     /// The instances (`instance_data`), their origin, and what they were made for
     buffer: Option<wgpu::Buffer>,
     origin: DVec2,
+    /// The instances' footprint (Mercator, `reach` around each)
+    extent: (DVec2, DVec2),
     uploaded: Option<DataKey>,
     /// Bumped when the instances change: the buffer made before is no longer theirs
     version: u64,
@@ -285,10 +296,13 @@ impl ModelLayer {
             ground,
             glow: None,
             highlight: None,
+            drape: None,
+            reach: 0.0,
             pipelines: Pipelines::of(device, queue, shared),
             overlay: Overlay::new(device, shared),
             buffer: None,
             origin: DVec2::splat(0.5),
+            extent: (DVec2::splat(0.5), DVec2::splat(0.5)),
             uploaded: None,
             version: 0,
             heights: None,
@@ -374,12 +388,25 @@ impl ModelLayer {
             copied: &mut copied,
         };
         let uploaded = match arrival {
-            Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number)),
-            Arrival::Decoded(tile) => upload_decoded(&mut up, &tile, frame.number).map_err(|e| {
-                discard(Arrival::Decoded(tile));
+            Arrival::Mesh(mesh, images) => {
+                let positions = mesh.primitives.iter().map(|p| p.positions.as_slice());
 
-                format!("{e:?}")
-            }),
+                self.reach = reach(
+                    mesh.anchor,
+                    positions.flat_map(|p| p.as_chunks::<3>().0.iter().copied()),
+                );
+
+                Ok(upload(&mut up, &mesh, images, frame.number))
+            }
+            Arrival::Decoded(tile) => {
+                self.reach = decoded_reach(&tile);
+
+                upload_decoded(&mut up, &tile, frame.number).map_err(|e| {
+                    discard(Arrival::Decoded(tile));
+
+                    format!("{e:?}")
+                })
+            }
             Arrival::Failed(e) => Err(e),
         };
 
@@ -478,6 +505,11 @@ impl ModelLayer {
         }
         self.origin = origin;
         self.uploaded = Some(key);
+
+        let (min, max) = footprint(&self.instances, self.reach, frame.camera.body.circumference());
+        let pad = DVec2::splat(DRAPE_MARGIN);
+
+        self.extent = (min - pad, max + pad);
     }
 
     /// The primitives' uniforms written (their base colors, the feature highlighted), their buffer made with the mesh
@@ -549,7 +581,16 @@ impl Layer for ModelLayer {
             return false;
         }
         self.upload_instances(frame, anchor);
-        self.overlay.prepare(frame, self.origin, (self.origin, self.origin));
+
+        let drape = frame.drape.zip(self.drape);
+        // The relief under the instances is read on the CPU: a table only for the drape
+        let extent = if drape.is_some() {
+            self.extent
+        } else {
+            (self.origin, self.origin)
+        };
+
+        self.overlay.prepare_draped(frame, self.origin, extent, drape);
         self.write_uniforms(frame, primitives);
 
         false
@@ -559,6 +600,10 @@ impl Layer for ModelLayer {
         self.record(pass.render(), encode, |features, textured| {
             &self.pipelines.meshes[usize::from(features)][usize::from(textured)]
         });
+    }
+
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
     }
 
     fn pickable(&self) -> bool {
@@ -657,6 +702,35 @@ impl Drop for ModelLayer {
             discard(arrival);
         }
     }
+}
+
+/// The farthest a model's vertices (`positions`, from `anchor`) reach from its foot, metres at scale 1
+fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
+    positions
+        .map(|[x, y, z]| (anchor + DVec3::new(f64::from(x), f64::from(y), f64::from(z))).length())
+        .filter(|d| d.is_finite())
+        .fold(0.0, f64::max)
+}
+
+/// `reach` of a model a worker decoded: its primitives' interleaved vertices (x, y, z, u, v)
+fn decoded_reach(tile: &JsValue) -> f64 {
+    let Ok(anchor) = js_get(tile, "anchor").dyn_into::<js_sys::Float64Array>() else {
+        return 0.0;
+    };
+    let anchor = DVec3::new(anchor.get_index(0), anchor.get_index(1), anchor.get_index(2));
+
+    get_array(tile, "primitives")
+        .iter()
+        .filter_map(|p| js_get(&p, "vertices").dyn_into::<js_sys::Float32Array>().ok())
+        .map(|vertices| {
+            let vertices = vertices.to_vec();
+
+            reach(
+                anchor,
+                vertices.as_chunks::<5>().0.iter().map(|&[x, y, z, ..]| [x, y, z]),
+            )
+        })
+        .fold(0.0, f64::max)
 }
 
 /// Frees what an arrival holds outside the wasm heap (decoded images)

@@ -6,7 +6,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [Rasters draped on the models](#first-what-digital-twin-applications-need) (the 3D Tiles, extrusions and a basemap's buildings have them) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
 | <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
 | <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
@@ -32,16 +31,13 @@ loading it again (`setInstances`); an element of the page stands in 3D (`Panel`:
 count what they hold and the frames their time (`stats`, the `render` event), and the benchmark compares engines. 3D Tiles are colored by
 their features' properties (`featureColor`: a thematic map of the buildings, read by the feature's number on the GPU). Lines
 stand in space (`addLines` with `altitudeReference`: each point at its height, hidden by what stands in front of it),
-as the Measure example draws its line. A raster layer is draped on the roofs, or every face, of 3D Tiles, extrusions and
-a vector basemap's buildings (`drape`: an ortho on the city, a solar potential on the roofs).
+as the Measure example draws its line. A raster layer is draped on the roofs, or every face, of 3D Tiles, extrusions,
+a vector basemap's buildings and glTF models (`drape`: an ortho on the city, a solar potential on the roofs).
 
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
 
-- <Badge type="danger" text="P1" /> **Rasters draped on the models**: as on 3D Tiles, extrusions and a basemap's buildings
-  today (`drape`), an image projected onto glTF models (all their faces, or the faces looking up), as Cesium's
-  classification does.
 - <Badge type="warning" text="P2" /> **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
   and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
   `addGround` or a tile `loader`).

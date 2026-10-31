@@ -12,10 +12,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the roofs, or every face, as on 3D Tiles: an ortho on the city, a solar potential on the roofs. In React,
   `<Geometry drape>` and `<Layer type="extrusions" drape>`. The An ortho on the city's roofs example (TypeScript,
   React, Python, React Native).
+- Rasters draped on glTF models: `drape` in `addModels` (or `setDrape`), on the faces looking up or every face, read
+  over the instances' footprint; in React, `<Layer type="models" drape>`. The A BIM building example drapes the
+  orthophotos on its building by buttons (TypeScript, React, Python, React Native).
+- `bun run port` loads isard from the local build where a page loads it from jsDelivr (the React Native examples), as
+  the visual tests do.
 
 ### Changed
 
-- `Tiles3dDrape` is `Drape`: the same raster draped on 3D Tiles, extrusions and a basemap's buildings.
+- `Tiles3dDrape` is `Drape`: the same raster draped on 3D Tiles, extrusions, a basemap's buildings and models.
 
 ## [2.0.0] - 2026-10-30
 

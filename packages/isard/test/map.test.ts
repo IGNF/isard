@@ -1261,6 +1261,18 @@ describe('layers', () => {
     expect(engine.last('setDrape')).toEqual([blocks.id, undefined, false, 1]);
   });
 
+  test('a raster draped on models: on the faces looking up by default, every face, none', async () => {
+    const { map, engine } = await create();
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
+    const models = map.addModels({ url: 'm.glb', instances: [{ lonLat: [2.35, 48.85] }], drape: { raster } });
+
+    expect(engine.last('setDrape')).toEqual([models.id, raster.id, false, 1]);
+    models.setDrape({ raster, faces: 'all', opacity: 0.6 });
+    expect(engine.last('setDrape')).toEqual([models.id, raster.id, true, 0.6]);
+    models.setDrape(undefined);
+    expect(engine.last('setDrape')).toEqual([models.id, undefined, false, 1]);
+  });
+
   test("a raster draped on a vector tiles layer's buildings: on its 3D buildings too", async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });

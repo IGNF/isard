@@ -90,7 +90,8 @@ Tiles](./tiles3d#rasters-draped-on-them): each point of a face takes the raster'
 and latitude whatever its height. By default on the roofs (`faces: 'all'`: the walls too, the raster stretched down
 them); `opacity` times the raster layer's. An ortho on the city, a solar potential or a heat map on the roofs only, with
 `ground: false` on the raster (its tiles load as the ground's would, drawn on the buildings alone). The buildings of a
-basemap take it too: `vectors({ drape })` (and their 3D buildings, `buildings3d`), `vectorTiles().extrusions({ drape })`.
+basemap take it too: `vectors({ drape })` (and their 3D buildings, `buildings3d`), `vectorTiles().extrusions({ drape })`;
+glTF models as well ([models](./models#rasters-draped-on-them)).
 
 ::: code-group
 

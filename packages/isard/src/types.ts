@@ -417,8 +417,9 @@ export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   drape?: Drape | undefined;
 }
 
-/** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions), as Cesium's imagery on 3D Tiles: each point of
- * a face takes the raster's color where it stands (its longitude and latitude, whatever its height) */
+/** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
+ * Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
+ * latitude, whatever its height) */
 export interface Drape {
   /** The raster layer, on the same map (with `ground: false`, on the 3D layers only) */
   raster: RasterLayer;

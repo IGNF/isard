@@ -58,6 +58,35 @@ layer shows once its file is there. A file that cannot be loaded is reported in 
 
 <LiveExample slug="models" height="480px" />
 
+## Rasters draped on them
+
+`drape` (in `addModels`, or `setDrape`) lays a raster layer on the models, as on [3D
+Tiles](./tiles3d#rasters-draped-on-them) and [buildings](./buildings#rasters-draped-on-the-roofs): each point of a face
+takes the raster's color where it stands, its longitude and latitude whatever its height. By default on the faces
+looking up, a city model's roofs (`faces: 'all'`: the walls too, the raster stretched down them); `opacity` times the
+raster layer's. With `ground: false` on the raster, its tiles load as the ground's would, drawn on the models alone.
+
+::: code-group
+
+```ts [TypeScript]
+const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg', ground: false }));
+const city = map.addModels({ url: 'city.glb', instances: [{ lonLat: [2.3376, 48.8606] }], drape: { raster: ortho } });
+city.setDrape({ raster: ortho, faces: 'all' }); // the walls too
+```
+
+```python [Python]
+isard = m.module("isard")
+ortho = m.add_raster(isard.geoplateforme_wmts("ORTHOIMAGERY.ORTHOPHOTOS", format="image/jpeg", ground=False))
+city = m.add_models(url="city.glb", instances=[{"lon_lat": [2.3376, 48.8606]}], drape={"raster": ortho})
+city.set_drape(None)  # none again
+```
+
+:::
+
+The layer reads the raster's tiles through a page table of its own over its instances' footprint (each one's farthest
+vertex from its foot, times its scale), at the raster's finest level there: instances spread over a region share a
+coarser level than those of a city block. Without a drape, it costs nothing.
+
 ## COLLADA and BIM models
 
 COLLADA (`.dae`), the format BIM and CAD tools export (SketchUp, Revit and ArchiCAD through their exporters,
@@ -84,7 +113,7 @@ scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z
 its materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left out.
 `parseCollada(text, images)` reads a document already fetched (`colladaImages(text)` lists the textures it needs). The
 reading is quick (iTowns' sample building, 120 KB, in 6 ms) but on the page's thread: a large export is better
-converted once to `.glb` ahead.
+converted once to `.glb` ahead. The [A BIM building](../examples/bim) example drapes the orthophotos on its building.
 
 <LiveExample slug="bim" height="480px" />
 
