@@ -15,12 +15,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Rasters draped on glTF models: `drape` in `addModels` (or `setDrape`), on the faces looking up or every face, read
   over the instances' footprint; in React, `<Layer type="models" drape>`. The A BIM building example drapes the
   orthophotos on its building by buttons (TypeScript, React, Python, React Native).
+- A GPU memory budget for the map: `memory` (megabytes; `'auto'`, the default, 256 on a touch screen and 1024
+  elsewhere) shared by the 3D Tiles' meshes, the point clouds' nodes and the rasters' pools; past it the tiles drawn
+  least recently are unloaded, whichever their layer. `map.memory()` says what each layer holds.
 - `bun run port` loads isard from the local build where a page loads it from jsDelivr (the React Native examples), as
   the visual tests do.
 
 ### Changed
 
 - `Tiles3dDrape` is `Drape`: the same raster draped on 3D Tiles, extrusions, a basemap's buildings and models.
+- A 3D Tiles layer no longer keeps 512 MB of meshes of its own, nor a point cloud twice its point budget's vertices:
+  they share the map's `memory`, as the rasters' pools do.
 
 ### Fixed
 

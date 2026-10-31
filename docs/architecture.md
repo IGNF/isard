@@ -147,7 +147,8 @@ reads), keeping its opacity when a tile brings it again.
   tile; a building cut at a tile's edge rises no wall there.
 - **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/decoding/loader.ts`)
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
-  and drops what fell out of view (budgets in GPU memory and points).
+  and drops what fell out of view (a budget of points; the map's GPU memory budget, shared by every layer's tiles,
+  unloads the tiles drawn least recently past it).
 
 ## Building and packaging
 

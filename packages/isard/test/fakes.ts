@@ -27,6 +27,8 @@ export class FakeEngine {
   /** Answers of `pollPick`, one per call (undefined: not ready yet) */
   polls: (PickResult | undefined)[] = [];
   boundsValue = Float64Array.of(1, 2, 3, 4);
+  /** What `memory` answers: two numbers a layer, its id and its bytes */
+  memoryValue = new Float64Array();
   freed = false;
   /** Methods that throw, to test failures */
   failing = new Set<string>();
@@ -67,6 +69,7 @@ export class FakeEngine {
         this.cam = { center: [wrap(lon), lat], zoom, pitch, bearing: wrap(bearing) };
       },
       bounds: () => this.boundsValue,
+      memory: () => this.memoryValue,
       render: () => {
         this.onRender?.();
 

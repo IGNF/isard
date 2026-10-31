@@ -166,6 +166,7 @@ export type {
   MapEvents,
   MapGpuTimings,
   MapHoverFeatureEvent,
+  MapMemory,
   MapPointerEvent,
   NetworkOptions,
   NetworkStyle,

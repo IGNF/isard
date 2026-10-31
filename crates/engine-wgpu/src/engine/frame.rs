@@ -8,9 +8,14 @@ use super::{Engine, Slot, scene, surface};
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::backdrop::globe;
 use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
+use crate::render::tiles3d::state::{Memory, over_budget};
 use geo::symbols::FADE_MS;
 use geo::view::camera::View;
 use wasm_bindgen::prelude::*;
+
+/// What the layers' tiles may hold at least, the rasters' pools taking the map's budget (bytes): a 3D Tiles layer
+/// shows its coarsest levels
+const MIN_TILES_BUDGET: usize = 64 << 20;
 
 /// What the frame's pass draws after the backdrop, in order
 enum Step {
@@ -95,6 +100,8 @@ impl Engine {
         self.view_binding.write(&self.gpu.queue, &view);
 
         let (steps, loading) = self.prepare_slots(&ctx);
+
+        self.keep_to_budget();
 
         self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
         self.redraw_if_relief_arrived();
@@ -232,6 +239,57 @@ impl Engine {
         self.label_grid = Some(grid);
     }
 
+    /// What the layers' tiles may hold: the map's budget less the rasters' pools (held from their creation), never
+    /// under `MIN_TILES_BUDGET`
+    fn tiles_budget(&self) -> usize {
+        let pools: usize = self
+            .layers
+            .iter()
+            .filter_map(|(_, slot)| match slot {
+                Slot::Raster(source) => Some(source.pool_bytes()),
+                Slot::Layer(_) => None,
+            })
+            .chain(self.terrain.as_ref().map(|(source, _)| source.pool_bytes()))
+            .sum();
+
+        self.memory_budget.saturating_sub(pools).max(MIN_TILES_BUDGET)
+    }
+
+    /// Past their budget, unloads the tiles drawn least recently (never this frame's), whichever their layer: the
+    /// 3D Tiles' meshes, the point clouds' nodes
+    fn keep_to_budget(&mut self) {
+        let held = self
+            .layers
+            .iter()
+            .map(|(_, slot)| match slot {
+                Slot::Layer(layer) => layer.held(),
+                Slot::Raster(_) => 0,
+            })
+            .sum();
+        let memory = Memory {
+            held,
+            budget: self.tiles_budget(),
+        };
+        let mut candidates = Vec::new();
+
+        if held > memory.budget {
+            for (index, (_, slot)) in self.layers.iter().enumerate() {
+                if let Slot::Layer(layer) = slot {
+                    layer.unloadable(self.frame, index, &mut candidates);
+                }
+            }
+        }
+
+        let unload = over_budget(memory, candidates);
+
+        self.tiles_held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
+        for (_, _, (index, tile)) in unload {
+            if let Slot::Layer(layer) = &mut self.layers[index].1 {
+                layer.unload(tile);
+            }
+        }
+    }
+
     /// What a layer gets to prepare this frame
     fn frame_state<'a>(&'a self, view: &'a View) -> Frame<'a> {
         Frame {
@@ -249,6 +307,10 @@ impl Engine {
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
             number: self.frame,
             loading: self.loading,
+            memory: Memory {
+                held: self.tiles_held,
+                budget: self.tiles_budget(),
+            },
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),

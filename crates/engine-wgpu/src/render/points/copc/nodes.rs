@@ -93,14 +93,14 @@ impl PointCloudLayer {
         });
     }
 
-    /// Requests the nodes selected, the nearest first and as many as the frame allows within the GPU `budget`
-    /// (bytes); whether some were held back by the rate
-    pub(super) fn request_nodes(&mut self, frame: &Frame, rate: f64, budget: usize, now: f64) -> bool {
+    /// Requests the nodes selected, the nearest first and as many as the frame allows within the map's GPU budget;
+    /// whether some were held back by the rate
+    pub(super) fn request_nodes(&mut self, frame: &Frame, rate: f64, now: f64) -> bool {
         let mut requests = Vec::new();
         let max_requests = (frame.loading.mesh_requests / 2).max(2);
 
         self.states
-            .plan_requests(&self.selection.request, &[], max_requests, budget, &mut requests);
+            .plan_requests(&self.selection.request, &[], max_requests, frame.memory, &mut requests);
         for (rank, &node) in requests.iter().enumerate() {
             if !self.bucket.take(rate, now) {
                 return true;

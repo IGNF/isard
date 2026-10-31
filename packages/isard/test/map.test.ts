@@ -35,6 +35,7 @@ afterAll(restore);
 
 const { GeoMap } = await import('../src/map.ts');
 const { defaultEasing } = await import('../src/util/animation.ts');
+const { memoryBudget } = await import('../src/map/engine-settings.ts');
 const { TileLoader } = await import('../src/decoding/loader.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../src/geoplateforme.ts');
 const {
@@ -166,6 +167,38 @@ describe('options', () => {
   test("antialias: given to the engine at its creation, the engine's default without it", async () => {
     expect((await create()).engine.antialias).toBeUndefined();
     expect((await create({ antialias: false })).engine.antialias).toBe(false);
+  });
+
+  test('memory: its budget given to each engine before its layers, what each layer holds by its handle', async () => {
+    const { engine, map } = await create({ memory: 300 });
+    const ortho = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
+    const lines = map.addLines({ data: [] });
+
+    expect(engine.last('setMemoryBudget')).toEqual([300 * 2 ** 20]);
+    expect(engine.calls.findIndex(([name]) => name === 'setMemoryBudget')).toBeLessThan(
+      engine.calls.findIndex(([name]) => name.startsWith('add')),
+    );
+    // The raster's pool, the relief's (id 0): the lines hold no tiles
+    engine.memoryValue = Float64Array.of(ortho.id, 64 << 20, 0, 64 << 20);
+    expect(map.memory()).toEqual({
+      budget: 300 * 2 ** 20,
+      held: 128 << 20,
+      layers: [{ layer: ortho, bytes: 64 << 20 }],
+    });
+    expect(map.memory().layers.some(({ layer }) => layer === lines)).toBe(false);
+    // 'auto': 1024 MB elsewhere
+    expect((await create()).engine.last('setMemoryBudget')).toEqual([1024 * 2 ** 20]);
+
+    // 256 on a touch screen
+    const media = globalThis.matchMedia;
+
+    globalThis.matchMedia = ((query: string) => ({ matches: query === '(pointer: coarse)' })) as typeof matchMedia;
+    try {
+      expect(memoryBudget('auto')).toBe(256 * 2 ** 20);
+      expect(memoryBudget(512)).toBe(512 * 2 ** 20);
+    } finally {
+      globalThis.matchMedia = media;
+    }
   });
 
   test('defaults reach the engine', async () => {

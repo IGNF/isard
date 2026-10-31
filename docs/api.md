@@ -133,6 +133,7 @@ configuration](./layers/#from-a-configuration)).
 | `pickSurface(point)`, `surfaceAt(lonLat)` | what is drawn under a point, or the top of what stands at a position (a roof, a mesh), and its height above the relief ([surfaces](./guide/events#surfaces)) |
 | `hoverPicking = { radius, layers }` | what the `hoverfeature` event looks for under the pointer, picked without waiting for the GPU |
 | `stats()` | tile counters of the raster layers |
+| `memory()` | `{ budget, held, layers }`: the GPU memory the layers' tiles hold (bytes), each layer's, within `memory` ([GPU memory](./guide/devices#gpu-memory)) |
 
 ## Overlays
 

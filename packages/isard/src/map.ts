@@ -82,6 +82,7 @@ import type {
   LonLat,
   MapEvents,
   MapGpuTimings,
+  MapMemory,
   NetworkOptions,
   PickOptions,
   Point,
@@ -755,6 +756,25 @@ export class GeoMap {
     this.settings.background = rgb(color);
     this.engine.setBackground(...this.settings.background);
     this.requestRender();
+  }
+
+  /** The GPU memory its layers hold (bytes): the tiles of the 3D Tiles and point clouds, kept within the budget
+   * (`GeoMapOptions.memory`), the rasters' pools */
+  memory(): MapMemory {
+    // Two numbers a layer, its id and its bytes, the relief's (id 0) last
+    const pairs = this.engine.memory();
+    const byId = new Map(Array.from({ length: pairs.length / 2 }, (_, i) => [pairs[2 * i], pairs[2 * i + 1] ?? 0]));
+    const layers = this.layers.flatMap((layer) => {
+      const bytes = layer.id >= 0 ? byId.get(layer.id) : undefined;
+
+      return bytes === undefined ? [] : [{ layer, bytes }];
+    });
+
+    return {
+      budget: this.settings.memory,
+      held: [...byId.values()].reduce((sum, bytes) => sum + bytes, 0),
+      layers,
+    };
   }
 
   /** Tile counters of the raster layers, for diagnostics */

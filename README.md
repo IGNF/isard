@@ -186,7 +186,7 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 By priority:
 
-- **P1**, next: a memory budget for the map (a phone closes a page past about a gigabyte).
+- **P1**, next: the memory budget measured on a phone (a phone closes a page past about a gigabyte).
 - **P2**, then: rasters draped within an area; a clipping volume; a performance report.
 - **P3**, later: objects moving along paths; video in the scene.
 - **P4**, when time allows: the whole MapLibre style drawn as vectors, a 3D vector map to walk through, Panoramax's

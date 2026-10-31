@@ -55,7 +55,7 @@ pub struct Style {
     pub intensity: [f64; 2],
     /// Spacing of the points (CSS pixels) above which a node is refined
     pub max_error: f64,
-    /// Points selected at most; the GPU memory kept follows it (`gpu_budget`)
+    /// Points selected at most (the GPU memory kept: the map's budget)
     pub budget: u64,
     /// Requests a second at most, 0 for no limit
     pub rate: f64,
@@ -235,12 +235,6 @@ pub fn place(
     Ok(())
 }
 
-/// The GPU memory the nodes may take: twice the point budget's vertices, 64 MB at least
-#[must_use]
-pub fn gpu_budget(points: u64) -> usize {
-    ((points as usize).saturating_mul(STRIDE * 2)).max(64 << 20)
-}
-
 /// The 2nd and 98th percentiles of the intensities of vertices (to 16 units): the range the intensities are mapped on
 #[must_use]
 pub fn intensity_range(vertices: &[u8]) -> Option<[f64; 2]> {
@@ -365,11 +359,5 @@ mod tests {
         assert!((lo - 16.0).abs() < 1.0 && (hi - 976.0).abs() < 1.0, "{lo} {hi}");
         assert_eq!(intensity_range(&[]), None);
         assert_eq!(intensity_range(&[0; STRIDE]), Some([0.0, 16.0]));
-    }
-
-    #[test]
-    fn gpu_budgets_follow_the_point_budget() {
-        assert_eq!(gpu_budget(3_000_000), 120_000_000);
-        assert_eq!(gpu_budget(10), 64 << 20);
     }
 }

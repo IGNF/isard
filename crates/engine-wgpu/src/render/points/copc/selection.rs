@@ -1,5 +1,5 @@
 //! The nodes of a frame: those selected for the view (`pointcloud::traversal`), the requests of the others aborted,
-//! the GPU memory kept within its budget (least recently drawn unloaded first), the counters of the frame
+//! those drawn marked (the map unloads the least recently drawn past its budget), the counters of the frame
 
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
@@ -40,14 +40,11 @@ impl PointCloudLayer {
         self.selection = selection;
     }
 
-    /// Marks the nodes drawn this frame, then unloads the least recently drawn ones past the GPU `budget` (bytes)
-    pub(super) fn unload_over_budget(&mut self, frame: &Frame, budget: usize) {
+    /// Marks the nodes drawn this frame: the last the map unloads past its budget (`Engine::keep_to_budget`)
+    pub(super) fn touch_drawn(&mut self, frame: &Frame) {
         let drawn: Vec<usize> = self.selection.draw.iter().map(|&(i, _)| i).collect();
 
         self.states.touch(&drawn, frame.number);
-        for i in self.states.over_budget(budget, frame.number) {
-            self.states.replace(i, State::Unloaded);
-        }
     }
 
     /// The counters of this frame (`stats`); the requests in flight

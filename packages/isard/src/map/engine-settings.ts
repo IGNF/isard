@@ -35,9 +35,20 @@ export const mapSettings = (
     atmosphere: atmosphereSettings(options.atmosphere),
     terrain: terrainSettings(options.terrain, options.body, body.radius, terrainLoader),
     loading: options.loading ?? 'immediate',
+    memory: memoryBudget(options.memory),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),
     globeColor: earth ? SEA['osm-positron'] : rgb(body.color),
   };
+};
+
+/** A map's GPU memory budget in bytes (`GeoMapOptions.memory`): `'auto'` lower on a touch screen, a phone's or a
+ * tablet's */
+export const memoryBudget = (memory: number | 'auto' | undefined): number => {
+  if (typeof memory === 'number' && memory > 0) return memory * 2 ** 20;
+
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+  return (touch ? 256 : 1024) * 2 ** 20;
 };
 
 /** Gives a new engine the settings and the page's request headers */
@@ -48,8 +59,10 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendHeaders(engine, headerRules());
 
-  const { zoomRange, maxPitch, globe, sky, atmosphere, terrain, loading, background, globeColor } = settings;
+  const { zoomRange, maxPitch, globe, sky, atmosphere, terrain, loading, memory, background, globeColor } = settings;
 
+  // Before the layers: a raster's pool takes the budget as it is when the raster is made
+  engine.setMemoryBudget(memory);
   engine.setZoomRange(...zoomRange);
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);

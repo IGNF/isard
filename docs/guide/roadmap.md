@@ -6,7 +6,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [A memory budget for the map](#on-phones-a-memory-budget) | engine |
+| <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
 | <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
 | <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
@@ -23,18 +23,16 @@ iOS closes a page past about a gigabyte, its workers and what it holds on the GP
 without anything rare: Paris tilted 65° on a phone holds 640 to 715 MB at `'medium'`, over a gigabyte at `'high'`
 ([Devices](./devices)).
 
-**Today.** Each layer keeps to a budget of its own, which the map never adds up: 512 MB of meshes for each 3D Tiles
-layer, a pool of 64 to 96 MB for each raster layer (a raster draped off the ground is one more), the point clouds'
-own. `quality` lowers the pixels, the workers and the vector tiles kept, not these. Two photomeshes reach the limit on
-their own. A phone taking its memory back makes the map again ([The GPU lost](./concepts#the-gpu-lost)), with all it
-had to load again.
+**Today.** The layers' tiles share one budget, `memory` (256 MB on a touch screen, 1024 elsewhere): the 3D Tiles'
+meshes, the point clouds' nodes, the rasters' pools; past it the tiles drawn least recently go, whichever their layer
+([GPU memory](./devices#gpu-memory)), `map.memory()` saying what each holds. `quality` lowers the pixels, the workers
+and the vector tiles kept. A phone taking its memory back makes the map again ([The GPU lost](./concepts#the-gpu-lost)),
+with all it had to load again.
 
 **Next:**
 
-- <Badge type="danger" text="P1" /> **A memory budget for the map**: one budget (`memory: 'auto'` or megabytes,
-  lower on a phone), shared out among the layers that keep tiles (3D Tiles, point clouds, raster pools) as they are in
-  view, rather than a budget each; what the map holds counted in megabytes (`stats`, and the performance report).
-  Measured on a phone: the page kept under its limit through long moves over a city with its 3D Tiles.
+- <Badge type="danger" text="P1" /> **The budget measured on a phone**: the page kept under its limit through long
+  moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it; the vector tiles' meshes counted too.
 ## First: what digital twin applications need
 
 Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,

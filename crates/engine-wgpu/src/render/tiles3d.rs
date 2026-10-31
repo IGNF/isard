@@ -3,8 +3,8 @@
 //!
 //! The tree and its traversal live in `tiles3d::tileset`, the decoding in `tiles3d::decode` (in the decoding workers'
 //! 3D Tiles module, or here without them), the tiles' loading state in `tiles3d::state`; this module fetches, uploads
-//! and draws. Tiles are fetched and decoded asynchronously, uploaded within a time budget a frame, kept within a GPU
-//! memory budget (least recently drawn unloaded first), and their requests aborted when they leave the view. Each mesh
+//! and draws. Tiles are fetched and decoded asynchronously, uploaded within a time budget a frame, kept within the map's
+//! GPU memory budget (least recently drawn unloaded first), and their requests aborted when they leave the view. Each mesh
 //! is drawn with a matrix computed in f64 (`View::ecef_matrix`), its vertices in f32 around the tile's center: exact at
 //! any zoom, on the plane and on the globe.
 //!
@@ -31,7 +31,7 @@ use fetch::{close, get_array, js_get};
 use geo::body::geodesy;
 use geo::view::camera;
 use gpu::GpuMesh;
-use state::{Loading, State, States};
+use state::{Loading, Memory, State, States, Unloadable};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
@@ -42,7 +42,7 @@ use wasm_bindgen::prelude::*;
 
 /// The loading state of the tiles (`tiles3d::state`), their downloads on this thread cancelled by an abort controller
 pub(crate) mod state {
-    pub use tiles3d::state::{COOLDOWN_MS, Resident, root_retry_delay};
+    pub use tiles3d::state::{COOLDOWN_MS, Memory, Resident, Unloadable, over_budget, root_retry_delay};
 
     pub type State<M> = tiles3d::state::State<M, web_sys::AbortController>;
     pub type States<M> = tiles3d::state::States<M, web_sys::AbortController>;
@@ -169,8 +169,6 @@ pub struct Tiles3dLayer {
     pub geoid: bool,
     /// Size of the points (CSS pixels)
     pub point_size: f64,
-    /// GPU memory budget for the meshes (bytes)
-    pub budget: usize,
     /// Counters of the last frame
     pub stats: Tiles3dStats,
     /// Buffers of `prepare`, kept from frame to frame
@@ -216,7 +214,6 @@ impl Tiles3dLayer {
             colors_version: 0,
             geoid: false,
             point_size: 2.0,
-            budget: 512 << 20,
             stats: Tiles3dStats::default(),
             stale: Vec::new(),
             requests: Vec::new(),
@@ -359,15 +356,16 @@ impl Tiles3dLayer {
         self.stale = stale;
     }
 
-    /// Requests the tiles to load, as many as the frame allows within the GPU budget, then the siblings to prefetch
-    fn request_tiles(&mut self, max_requests: usize) {
+    /// Requests the tiles to load, as many as the frame allows within the map's GPU budget, then the siblings to
+    /// prefetch
+    fn request_tiles(&mut self, max_requests: usize, memory: Memory) {
         let mut requests = std::mem::take(&mut self.requests);
 
         self.states.plan_requests(
             &self.selection.request,
             &self.selection.prefetch,
             max_requests,
-            self.budget,
+            memory,
             &mut requests,
         );
         // The first visible tiles of the frame (largest error first: the most visible gaps) are urgent; the others
@@ -401,13 +399,6 @@ impl Tiles3dLayer {
 
         (in_flight, prefetching)
     }
-
-    /// Frees the least recently drawn meshes beyond the budget
-    fn evict(&mut self, frame: u64) {
-        for i in self.states.over_budget(self.budget, frame) {
-            self.states.replace(i, State::Unloaded);
-        }
-    }
 }
 
 impl Layer for Tiles3dLayer {
@@ -423,16 +414,16 @@ impl Layer for Tiles3dLayer {
         };
 
         self.select_tiles(frame.view, root);
-        self.request_tiles(frame.loading.mesh_requests);
+        self.request_tiles(frame.loading.mesh_requests, frame.memory);
 
         // Every tile of the view is kept, those loaded and waiting for their siblings too (a parent stands in until all
-        // its children are ready): unloaded past the budget, they would be asked again, and so on
+        // its children are ready): unloaded past the budget (`Engine::keep_to_budget`), they would be asked again, and
+        // so on
         let selection = std::mem::take(&mut self.selection);
 
         self.states.touch(&selection.visible, frame.number);
         self.states.touch(&selection.draw, frame.number);
         self.states.touch(&selection.backfill, frame.number);
-        self.evict(frame.number);
 
         let colors_left =
             self.color_features(frame, &selection.draw) || self.color_features(frame, &selection.backfill);
@@ -459,6 +450,18 @@ impl Layer for Tiles3dLayer {
 
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
+    }
+
+    fn held(&self) -> usize {
+        self.states.counts().2
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        self.states.unloadable(frame, |i| (layer, i), out);
+    }
+
+    fn unload(&mut self, tile: usize) {
+        self.states.replace(tile, State::Unloaded);
     }
 
     fn pickable(&self) -> bool {
