@@ -6,8 +6,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [A memory budget for the map](#on-phones-a-memory-budget-and-the-gpu-lost) | engine |
-| <Badge type="danger" text="P1" /> | next | [The map made again when WebGPU loses its device](#on-phones-a-memory-budget-and-the-gpu-lost) | engine |
+| <Badge type="danger" text="P1" /> | next | [A memory budget for the map](#on-phones-a-memory-budget) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
 | <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
 | <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
@@ -18,7 +17,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 **P1**: the next work. **P2**: once P1 is done, in this order. **P3**: later. **P4**: when the others leave time. A
 priority changes as needs do; within a priority, the order of the table.
 
-## On phones: a memory budget, and the GPU lost <Badge type="danger" text="P1" />
+## On phones: a memory budget <Badge type="danger" text="P1" />
 
 iOS closes a page past about a gigabyte, its workers and what it holds on the GPU included. A map is already near it
 without anything rare: Paris tilted 65° on a phone holds 640 to 715 MB at `'medium'`, over a gigabyte at `'high'`
@@ -27,8 +26,8 @@ without anything rare: Paris tilted 65° on a phone holds 640 to 715 MB at `'med
 **Today.** Each layer keeps to a budget of its own, which the map never adds up: 512 MB of meshes for each 3D Tiles
 layer, a pool of 64 to 96 MB for each raster layer (a raster draped off the ground is one more), the point clouds'
 own. `quality` lowers the pixels, the workers and the vector tiles kept, not these. Two photomeshes reach the limit on
-their own. A lost WebGL2 context makes the map again (`webglcontextlost`); a lost WebGPU device does not: the map stays
-still, and custom layers do not get the `onAdd` their documentation promises.
+their own. A phone taking its memory back makes the map again ([The GPU lost](./concepts#the-gpu-lost)), with all it
+had to load again.
 
 **Next:**
 
@@ -36,10 +35,6 @@ still, and custom layers do not get the `onAdd` their documentation promises.
   lower on a phone), shared out among the layers that keep tiles (3D Tiles, point clouds, raster pools) as they are in
   view, rather than a budget each; what the map holds counted in megabytes (`stats`, and the performance report).
   Measured on a phone: the page kept under its limit through long moves over a city with its 3D Tiles.
-- <Badge type="danger" text="P1" /> **The map made again when WebGPU loses its device**: `device.lost` watched as the
-  WebGL2 context is, the engine and its layers made again (a phone taking its memory back, a driver reset), the custom
-  layers' `onAdd` called again.
-
 ## First: what digital twin applications need
 
 Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,
