@@ -151,6 +151,9 @@ centimetres off a kilometre from the anchor. An ortho that is not a true ortho (
 shows the tall buildings' roofs leaning away from the centre of its photos: their edges catch some of the walls and
 the street.
 
+Examples: [An ortho on the roofs](../examples/ortho-roofs) (3D Tiles), [An ortho on the city's
+roofs](../examples/ortho-city) (a vector basemap's buildings), [A BIM building](../examples/bim) (a glTF model).
+
 ## Decoding and heights
 
 The engine draws 3D Tiles from the start: the first layer starts the decoding workers, which load the 3D Tiles

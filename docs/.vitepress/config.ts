@@ -96,6 +96,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['A 3D vector map', 'vector-3d'],
       ['Paris by night', 'vector-night'],
       ['Trees', 'trees'],
+      ["An ortho on the city's roofs", 'ortho-city'],
     ],
   ],
   [
@@ -105,7 +106,6 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['3D Tiles features', 'tiles3d-features'],
       ['Bâtiments 3D', 'batiments-3d'],
       ['An ortho on the roofs', 'ortho-roofs'],
-      ["An ortho on the city's roofs", 'ortho-city'],
       ['Point clouds', 'pointcloud'],
     ],
   ],

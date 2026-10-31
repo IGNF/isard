@@ -40,7 +40,6 @@ Mars's come from NASA, no key needed.
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [An ortho on the roofs](./ortho-roofs) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
-| [An ortho on the city's roofs](./ortho-city) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 
@@ -64,6 +63,7 @@ as geometry, trees, the sun's shadows, the night.
 | [Paris by night](./vector-night) | the 3D vector map once the sun has set: lit windows, glowing streets |
 | [Inside a shopping mall](./mall) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 | [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
+| [An ortho on the city's roofs](./ortho-city) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
 
 ## Simulations
 
