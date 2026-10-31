@@ -134,13 +134,34 @@ twelve moves held 640 MB at `'medium'` against over a gigabyte at `'high'`.
 them); `workers: false` decodes on the main thread, the relief and the reprojected rasters too (a page that cannot run
 workers).
 
+## GPU memory
+
+The tiles the layers keep share one budget, `memory` (megabytes): the meshes of the 3D Tiles, the nodes of the point
+clouds, and the pools of the rasters' tiles (the relief's included), which hold their memory from their creation (64 MB
+for tiles of 256 pixels, up to 96 MB for larger ones). Past it, the tiles drawn least recently are unloaded, whichever
+their layer, never those of the frame; a view wanting more than the budget keeps what it has, coarser parents
+standing in. The pools leave the tiles 64 MB at least.
+
+`'auto'`, the default, gives 256 MB on a touch screen (a phone, a tablet: iOS closes a page past about a gigabyte, the
+page's workers and vector tiles included) and 1024 MB elsewhere. `map.memory()` says what each layer holds:
+
+```ts
+const map = await GeoMap.create(element, { memory: 384 });
+
+const { budget, held, layers } = map.memory();
+console.log(`${(held / 2 ** 20).toFixed(0)} of ${(budget / 2 ** 20).toFixed(0)} MB`);
+```
+
+The vector tiles are not in the budget: `quality` sets how far toward the horizon they go and how many the workers
+keep.
+
 ## Which settings, by device
 
 | Device | Settings | Why |
 |---|---|---|
 | Desktop, a graphics card of its own | the defaults | the bandwidth for every pixel and sample |
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
-| Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory | three times the pixels a CSS pixel; a page closed at about a gigabyte |
+| Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory; `memory: 'auto'` (256 MB) | three times the pixels a CSS pixel; a page closed at about a gigabyte |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a

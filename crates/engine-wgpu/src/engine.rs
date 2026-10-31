@@ -28,6 +28,9 @@ use std::any::Any;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+/// The GPU memory budget of a map until the page sets it (`setMemoryBudget`, bytes)
+const MEMORY_BUDGET: usize = 1 << 30;
+
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
 /** Camera, with the conventions of MapLibre */
@@ -125,6 +128,10 @@ pub struct Engine {
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<surface::Probe>,
     frame: u64,
+    /// The GPU memory the layers' tiles and the rasters' pools may hold all together (`setMemoryBudget`), and what
+    /// the tiles held after the last frame (`keep_to_budget`), bytes
+    memory_budget: usize,
+    tiles_held: usize,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
     grid: Grid,
@@ -232,6 +239,8 @@ impl Engine {
             copied_images: Vec::new(),
             timing: None,
             frame: 0,
+            memory_budget: MEMORY_BUDGET,
+            tiles_held: 0,
             background: [0.95, 0.95, 0.94],
             preload: None,
             preload_generation: 0,
@@ -259,6 +268,35 @@ impl Engine {
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
         }
+    }
+
+    /// The GPU memory the layers' tiles (3D Tiles, point clouds) and the rasters' pools may hold all together (bytes):
+    /// past it the tiles drawn least recently are unloaded, whichever their layer. A raster's pool takes its memory
+    /// when it is made: one made later takes the budget as it is then
+    #[wasm_bindgen(js_name = setMemoryBudget)]
+    pub fn set_memory_budget(&mut self, bytes: f64) {
+        if bytes.is_finite() && bytes > 0.0 {
+            self.memory_budget = bytes as usize;
+            (self.redraw)();
+        }
+    }
+
+    /// The GPU memory of the layers the budget counts (`setMemoryBudget`): two numbers a layer, its id and its bytes
+    /// (a raster's pool, the tiles of a 3D Tiles layer or a point cloud), the relief last with id 0
+    #[must_use]
+    pub fn memory(&self) -> Vec<f64> {
+        let terrain = self.terrain.as_ref().map(|(source, _)| (0, source.pool_bytes()));
+
+        self.layers
+            .iter()
+            .map(|(id, slot)| match slot {
+                Slot::Raster(source) => (*id, source.pool_bytes()),
+                Slot::Layer(layer) => (*id, layer.held()),
+            })
+            .filter(|&(_, bytes)| bytes > 0)
+            .chain(terrain)
+            .flat_map(|(id, bytes)| [f64::from(id), bytes as f64])
+            .collect()
     }
 
     /// Tile counters of the raster layers, for diagnostics

@@ -5,6 +5,7 @@ use crate::render::Shared;
 use crate::render::grid::Grid;
 use crate::render::raster::{RasterPass, RasterSource};
 use crate::render::symbols::{GlyphAtlas, IconAtlas};
+use crate::render::tiles3d::state::{Memory, Unloadable};
 use geo::view::camera::{Camera, View};
 use std::any::Any;
 use wasm_bindgen::JsValue;
@@ -73,6 +74,8 @@ pub struct Frame<'a> {
     /// The frame's number, and how tiles load and show
     pub number: u64,
     pub loading: Loading,
+    /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
+    pub memory: Memory,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
     pub drape: Option<&'a RasterSource>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
@@ -167,6 +170,18 @@ pub trait Layer: Any {
     /// Its lights at night (`night`: how dark, 0 to 1), added to the frame once the night has darkened it, before the
     /// labels: lit windows, glowing streets; depth tested against the frame, blended additively
     fn encode_lights(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode, _night: f32) {}
+
+    /// GPU memory of its tiles (bytes): what the map's budget counts (`Engine::keep_to_budget`)
+    fn held(&self) -> usize {
+        0
+    }
+
+    /// Its tiles not drawn in `frame`, into `out` with its index among the layers (`layer`): what the map may unload
+    /// past its budget
+    fn unloadable(&self, _frame: u64, _layer: usize, _out: &mut Vec<Unloadable<(usize, usize)>>) {}
+
+    /// Unloads one of its tiles (`unloadable`'s)
+    fn unload(&mut self, _tile: usize) {}
 
     /// Whether it draws into the picking pass (`encode_pick`)
     fn pickable(&self) -> bool {

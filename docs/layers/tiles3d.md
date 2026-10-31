@@ -18,7 +18,8 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles }
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
 Draco geometry and KTX2 (Basis Universal) textures decoded in workers by the official modules, loaded on first use;
 KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). Traversal by screen-space error, children
-replacing their parent only once all are ready, downloads aborted when they leave the view, a GPU memory budget.
+replacing their parent only once all are ready, downloads aborted when they leave the view, the meshes kept within the
+map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other layers' tiles.
 
 ## Picking and properties
 

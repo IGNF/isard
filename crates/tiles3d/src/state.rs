@@ -18,6 +18,52 @@ pub const ROOT_ATTEMPTS: u32 = 4;
 /// The pause before the first retry of the root tileset (ms), doubled at each attempt
 pub const ROOT_RETRY_MS: f64 = 2_000.0;
 
+/// The GPU memory of the tiles of every layer of a map (3D Tiles, point clouds): what they hold all together, and the
+/// budget they share (bytes)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Memory {
+    /// What the tiles hold, at the frame's start
+    pub held: usize,
+    /// What they may hold
+    pub budget: usize,
+}
+
+impl Memory {
+    /// No budget (a layer on its own, the tests)
+    pub const UNLIMITED: Self = Self {
+        held: 0,
+        budget: usize::MAX,
+    };
+}
+
+/// A tile that can be unloaded (`States::unloadable`): the last frame it was drawn, its GPU memory, which tile of which
+/// layer (`T`)
+pub type Unloadable<T> = (u64, usize, T);
+
+/// What to unload to bring `memory` back under 90 % of its budget: the least recently drawn of `candidates` (those of
+/// every layer sharing the budget, `States::unloadable`), first. None while under the budget
+#[must_use]
+pub fn over_budget<T: Ord>(memory: Memory, mut candidates: Vec<Unloadable<T>>) -> Vec<Unloadable<T>> {
+    if memory.held <= memory.budget {
+        return Vec::new();
+    }
+    candidates.sort_unstable();
+
+    let mut held = memory.held;
+    let count = candidates
+        .iter()
+        .take_while(|(_, bytes, _)| {
+            let past = held > memory.budget / 10 * 9;
+
+            held = held.saturating_sub(*bytes);
+            past
+        })
+        .count();
+
+    candidates.truncate(count);
+    candidates
+}
+
 /// What the state keeps of a tile on the GPU
 pub trait Resident {
     /// GPU memory (bytes)
@@ -213,20 +259,20 @@ impl<M: Resident, C> States<M, C> {
     }
 
     /// The tiles to request this frame, in order, into `out`: those of `request` while fewer than `max_requests`
-    /// load, then, once every tile in view is asked, a few siblings out of view (`prefetch`) while the GPU memory is
-    /// well under `budget` (`PREFETCH_TENTHS`). Nothing past the budget: the tiles of the view are kept (`touch`), so
-    /// a view wanting more than the budget stays with what it has, its parents standing in, instead of unloading
-    /// and loading again without end
+    /// load, then, once every tile in view is asked, a few siblings out of view (`prefetch`) while the map's GPU
+    /// memory is well under its budget (`PREFETCH_TENTHS`). Nothing past the budget: the tiles of the view are kept
+    /// (`touch`), so a view wanting more than the budget stays with what it has, its parents standing in, instead of
+    /// unloading and loading again without end
     pub fn plan_requests(
         &self,
         request: &[usize],
         prefetch: &[usize],
         max_requests: usize,
-        budget: usize,
+        memory: Memory,
         out: &mut Vec<usize>,
     ) {
         out.clear();
-        if self.gpu_bytes >= budget {
+        if memory.held >= memory.budget {
             return;
         }
 
@@ -245,7 +291,7 @@ impl<M: Resident, C> States<M, C> {
 
         // Siblings out of view: only with the visible tiles all requested, a few at a time (bandwidth stays for what
         // is on screen)
-        let room = self.gpu_bytes < budget / 10 * PREFETCH_TENTHS;
+        let room = memory.held < memory.budget / 10 * PREFETCH_TENTHS;
 
         if room && request.iter().all(|i| !self.requestable(*i) || out.contains(i)) {
             let prefetching = prefetch.iter().filter(|&&i| self.is_loading(i)).count();
@@ -266,42 +312,13 @@ impl<M: Resident, C> States<M, C> {
         }
     }
 
-    /// Tiles to unload to bring the GPU memory back under 90 % of `budget`, least recently drawn first (never one
-    /// drawn in `frame`); empty while under the budget
-    #[must_use]
-    pub fn over_budget(&self, budget: usize, frame: u64) -> Vec<usize> {
-        if self.gpu_bytes <= budget {
-            return Vec::new();
-        }
-
-        // Only the tiles on the GPU are looked at, not every node of the tree
-        let mut candidates: Vec<(u64, usize, usize)> = self
-            .ready
-            .iter()
-            .filter_map(|&i| match &self.tiles[i] {
-                State::Ready(mesh) if mesh.used() < frame => Some((mesh.used(), i, mesh.bytes())),
-                _ => None,
-            })
-            .collect();
-
-        if candidates.is_empty() {
-            // Everything on the GPU is on screen: nothing to unload
-            return Vec::new();
-        }
-        candidates.sort_unstable();
-
-        let mut bytes = self.gpu_bytes;
-        let mut out = Vec::new();
-
-        for (_, i, size) in candidates {
-            if bytes <= budget * 9 / 10 {
-                break;
-            }
-            bytes -= size;
-            out.push(i);
-        }
-
-        out
+    /// Its tiles on the GPU not drawn in `frame`, into `out`, each told by `key` (its layer's and its own): what the
+    /// map may unload past its budget (`over_budget`). Only the tiles on the GPU are looked at, not every node
+    pub fn unloadable<T>(&self, frame: u64, key: impl Fn(usize) -> T, out: &mut Vec<Unloadable<T>>) {
+        out.extend(self.ready.iter().filter_map(|&i| match &self.tiles[i] {
+            State::Ready(mesh) if mesh.used() < frame => Some((mesh.used(), mesh.bytes(), key(i))),
+            _ => None,
+        }));
     }
 
     /// Takes every state out (the layer is deleted), leaving the tiles empty
@@ -408,15 +425,29 @@ mod tests {
         let mut out = Vec::new();
 
         // One loading, three more allowed: tiles 1 to 3; tile 4 waits, so no prefetch
-        s.plan_requests(&[1, 2, 3, 4], &[8, 9], 4, usize::MAX, &mut out);
+        s.plan_requests(&[1, 2, 3, 4], &[8, 9], 4, Memory::UNLIMITED, &mut out);
         assert_eq!(out, [1, 2, 3]);
         // Everything in view asked: siblings fill the room left
-        s.plan_requests(&[0, 1], &[7, 8, 9], 4, usize::MAX, &mut out);
+        s.plan_requests(&[0, 1], &[7, 8, 9], 4, Memory::UNLIMITED, &mut out);
         assert_eq!(out, [1, 7, 8]);
         // A ready tile is not asked again
         s.replace(1, State::Ready(Mesh { bytes: 1, used: 0 }));
-        s.plan_requests(&[1], &[], 4, usize::MAX, &mut out);
+        s.plan_requests(&[1], &[], 4, Memory::UNLIMITED, &mut out);
         assert_eq!(out, [] as [usize; 0]);
+    }
+
+    /// The tiles of `s` over a budget of `budget` (`over_budget`), alone on the map
+    fn over(s: &States<Mesh, ()>, budget: usize, frame: u64) -> Vec<usize> {
+        let mut candidates = Vec::new();
+
+        s.unloadable(frame, |i| i, &mut candidates);
+
+        let memory = Memory {
+            held: s.counts().2,
+            budget,
+        };
+
+        over_budget(memory, candidates).into_iter().map(|(_, _, i)| i).collect()
     }
 
     #[test]
@@ -426,12 +457,23 @@ mod tests {
         for (i, used) in [(0, 5), (1, 2), (2, 9), (3, 1)] {
             s.replace(i, State::Ready(Mesh { bytes: 100, used }));
         }
-        assert_eq!(s.over_budget(400, 10), [] as [usize; 0]);
+        assert_eq!(over(&s, 400, 10), [] as [usize; 0]);
         // 400 bytes over a budget of 300: down to 270, the two oldest go
-        assert_eq!(s.over_budget(300, 10), [3, 1]);
+        assert_eq!(over(&s, 300, 10), [3, 1]);
         // Tiles drawn this frame stay
         s.touch(&[3, 1], 10);
-        assert_eq!(s.over_budget(300, 10), [0, 2]);
+        assert_eq!(over(&s, 300, 10), [0, 2]);
+    }
+
+    #[test]
+    fn layers_sharing_a_budget_give_up_their_oldest_tiles_first() {
+        // Two layers of 300 bytes over a budget of 400: down to 360, the tiles drawn least recently whichever their
+        // layer
+        let candidates = vec![(4, 100, (0, 0)), (1, 100, (0, 1)), (3, 100, (1, 0)), (2, 100, (1, 1))];
+        let memory = Memory { held: 600, budget: 400 };
+        let out: Vec<_> = over_budget(memory, candidates).into_iter().map(|(_, _, k)| k).collect();
+
+        assert_eq!(out, [(0, 1), (1, 1), (1, 0)]);
     }
 
     #[test]
@@ -450,9 +492,9 @@ mod tests {
 
         let mut out = Vec::new();
 
-        s.plan_requests(&[1, 2], &[7], 4, 100, &mut out);
+        s.plan_requests(&[1, 2], &[7], 4, Memory { held: 100, budget: 100 }, &mut out);
         assert_eq!(out, [] as [usize; 0]);
-        s.plan_requests(&[1, 2], &[7], 4, 101, &mut out);
+        s.plan_requests(&[1, 2], &[7], 4, Memory { held: 100, budget: 101 }, &mut out);
         assert_eq!(out, [1, 2]);
     }
 
@@ -465,9 +507,9 @@ mod tests {
         let mut out = Vec::new();
 
         // 85 bytes of 100: past the share for prefetching; the tiles in view are still asked
-        s.plan_requests(&[1], &[7, 8], 4, 100, &mut out);
+        s.plan_requests(&[1], &[7, 8], 4, Memory { held: 85, budget: 100 }, &mut out);
         assert_eq!(out, [1]);
-        s.plan_requests(&[1], &[7, 8], 4, 1000, &mut out);
+        s.plan_requests(&[1], &[7, 8], 4, Memory { held: 85, budget: 1000 }, &mut out);
         assert_eq!(out, [1, 7, 8]);
     }
 
@@ -499,7 +541,7 @@ mod tests {
                 3 => drop(s.replace(tile, State::Failed(0.0))),
                 _ => s.touch(&[tile], frame),
             }
-            for i in s.over_budget(500, frame) {
+            for i in over(&s, 500, frame) {
                 assert!(matches!(s.replace(i, State::Unloaded), Some(State::Ready(_))));
             }
 
@@ -518,7 +560,7 @@ mod tests {
             }
             assert_eq!((loading, ready, bytes), (l, r, b), "frame {frame}");
             // Under the budget after the evictions, unless what is left was drawn this frame
-            assert!(bytes <= 500 || s.over_budget(500, frame).is_empty());
+            assert!(bytes <= 500 || over(&s, 500, frame).is_empty());
         }
     }
 }

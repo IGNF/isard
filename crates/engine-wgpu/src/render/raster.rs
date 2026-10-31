@@ -217,6 +217,15 @@ fn next_generation() -> u64 {
 }
 
 impl RasterSource {
+    /// The GPU memory of its pool (bytes), held from its creation
+    #[must_use]
+    pub fn pool_bytes(&self) -> usize {
+        let size = self.pool.size();
+
+        // Four bytes a texel: RGBA8 or R32Float
+        size.width as usize * size.height as usize * size.depth_or_array_layers as usize * 4
+    }
+
     /// Makes the pool (an empty texture array of `slots` tiles) and the cache; nothing is requested before the first frame
     pub fn new(device: &wgpu::Device, mut options: RasterOptions) -> Self {
         options.max_z = options.max_z.min(MAX_Z);

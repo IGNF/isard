@@ -50,8 +50,8 @@ The octree is traversed by screen-space error, as Potree does: nodes taken by pr
 those near the middle of the screen first), each refined while the spacing of its points covers more than
 `maxScreenSpaceError` pixels (1.5), until `pointBudget` points are selected (3 000 000). Points refine additively: a
 node's points stay under its children's. The nodes in view are requested in that order, their downloads aborted when
-they leave the selection; past a GPU memory budget (twice the budget's vertices), the nodes least recently drawn are
-unloaded.
+they leave the selection; past the map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the
+other layers' tiles, the nodes least recently drawn are unloaded.
 
 The chunks are fetched and decoded in the decoding workers, by the point cloud module: the LAZ decoder (the `laz`
 crate, Apache-2.0), 43 KB gzipped, downloaded with the first COPC chunk; the engines do not hold it. `workers: false`

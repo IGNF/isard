@@ -46,6 +46,8 @@ export interface Settings {
       }
     | undefined;
   loading: LoadingMode;
+  /** The GPU memory budget (bytes) */
+  memory: number;
   background: [r: number, g: number, b: number];
   globeColor: [r: number, g: number, b: number];
 }

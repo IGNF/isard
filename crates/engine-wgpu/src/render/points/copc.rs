@@ -3,14 +3,14 @@
 //! chunks of the nodes in view go to the decoding workers, which decompress them with the point cloud module and
 //! position their points through the grid made here (`pointcloud::frame`), and come back as vertices, uploaded a few
 //! per frame. The CRS is the page's (`resolve`: the WKT of the file to the inverse projection, from proj4 or built in),
-//! the altitudes raised by the RAF20 geoid where they are above it (IGN69). Nodes are kept within a GPU memory
-//! budget (least recently drawn unloaded first), their downloads aborted when they leave the selection; requests are
+//! the altitudes raised by the RAF20 geoid where they are above it (IGN69). Nodes are kept within the map's GPU
+//! memory budget (least recently drawn unloaded first), their downloads aborted when they leave the selection; requests are
 //! held to a rate when the server limits it (the Géoplateforme: 10 a second).
 //!
 //! - `hierarchy`: the head and the hierarchy pages, the CRS of the file and the nodes placed by it
 //! - `nodes`: the nodes' requests to the decoding workers, their grids, the rate of the requests
 //! - `upload`: what arrived taken in, the nodes' vertices put on the GPU
-//! - `selection`: the nodes selected for the view, the GPU memory budget, the counters of a frame
+//! - `selection`: the nodes selected for the view and drawn, the counters of a frame
 //! - `draw`: the look and the draws, Eye-Dome Lighting (the picking pass goes with the engine's passes)
 //!
 //! The style, the requests' rate and the nodes' grids are `pointcloud::stream`'s, shared with the engine on wgpu
@@ -26,12 +26,12 @@ use super::PointDraws;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::tiles3d::gpu::GpuPoints;
-use crate::render::tiles3d::state::{Resident, State, States};
+use crate::render::tiles3d::state::{Resident, State, States, Unloadable};
 use glam::DVec3;
 use hierarchy::{Crs, HEAD_BYTES};
 use pointcloud::copc::{Copc, Hierarchy};
 use pointcloud::points::Layout;
-use pointcloud::stream::{Bucket, Style, gpu_budget};
+use pointcloud::stream::{Bucket, Style};
 use pointcloud::traversal::Selection;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -177,7 +177,7 @@ impl PointCloudLayer {
     }
 
     /// A frame of the cloud: what arrived taken in, the nodes selected, pages then nodes requested (within the rate),
-    /// the GPU memory kept within the budget, the nodes drawn. Whether more frames are needed (loading, held back)
+    /// the nodes drawn marked (the map keeps its GPU memory within its budget). Whether more frames are needed (loading, held back)
     fn prepare_cloud(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
 
@@ -193,12 +193,11 @@ impl PointCloudLayer {
 
         // Pages first: the nodes under them wait for them
         let rate = self.style.rate;
-        let budget = gpu_budget(self.style.budget);
         let pages_held = self.request_pages(rate, now);
-        let nodes_held = self.request_nodes(frame, rate, budget, now);
+        let nodes_held = self.request_nodes(frame, rate, now);
         let held = pages_held || nodes_held;
 
-        self.unload_over_budget(frame, budget);
+        self.touch_drawn(frame);
         self.prepare_nodes(frame);
 
         let in_flight = self.update_stats();
@@ -225,6 +224,18 @@ impl Layer for PointCloudLayer {
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
         self.draws.encode(pass.render(), encode, self.drawn());
+    }
+
+    fn held(&self) -> usize {
+        self.states.counts().2
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        self.states.unloadable(frame, |i| (layer, i), out);
+    }
+
+    fn unload(&mut self, node: usize) {
+        self.states.replace(node, State::Unloaded);
     }
 
     fn pickable(&self) -> bool {
