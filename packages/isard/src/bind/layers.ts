@@ -55,7 +55,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   extrusions: new Set(['data', 'filter', 'values', 'drape']),
   network: new Set(['costs', 'edgeWidths', 'values']),
   tiles3d: new Set(['facades', 'drape']),
-  models: new Set(['instances', 'altitudeReference']),
+  models: new Set(['instances', 'altitudeReference', 'drape']),
   ground: new Set(['uniforms', 'textures']),
   flow: new Set(['field', 'fields', 'time', 'playing']),
 };

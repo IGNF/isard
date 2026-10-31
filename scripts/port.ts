@@ -1,6 +1,8 @@
 /**
  * The examples on both renderers of the engine, WebGPU and its WebGL2 fallback: per example and renderer, the page's
- * errors and a screenshot (`port-<example>-<renderer>.png` in the working directory). `bun run build` first.
+ * errors and a screenshot (`port-<example>-<renderer>.png` in the working directory, a version's `/` as `-`). `bun run
+ * build` first: isard where a version loads it from jsDelivr (the React Native pages) is the local build, as in
+ * `bun run test:visual`.
  *
  *   bun run port basic relief flood              WebGPU, then the WebGL2 fallback (WebGPU hidden from the page)
  *   bun run port globe --renderer=webgpu         one renderer only
@@ -10,8 +12,9 @@
  *
  * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
  */
+import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
-import puppeteer from 'puppeteer-core';
+import puppeteer, { type Protocol } from 'puppeteer-core';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -49,6 +52,28 @@ const browser = await puppeteer.launch({
   ],
   defaultViewport: { width: width ?? 1024, height: height ?? 640, deviceScaleFactor: 1 },
 });
+// isard from jsDelivr, in every target (pages and their workers): the local build
+const session = await browser.target().createCDPSession();
+const CDN = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/([^?]+)/;
+
+session.on('Fetch.requestPaused', ({ requestId, request }: Protocol.Fetch.RequestPausedEvent) => {
+  const name = CDN.exec(request.url)?.[1];
+  const file = name ? join(root, 'packages/isard/dist', name) : '';
+  const found = file !== '' && existsSync(file);
+
+  session
+    .send('Fetch.fulfillRequest', {
+      requestId,
+      responseCode: found ? 200 : 404,
+      responseHeaders: [
+        { name: 'Access-Control-Allow-Origin', value: '*' },
+        { name: 'Content-Type', value: file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' },
+      ],
+      body: found ? readFileSync(file).toString('base64') : '',
+    })
+    .catch(() => {});
+});
+await session.send('Fetch.enable', { patterns: [{ urlPattern: 'https://cdn.jsdelivr.net/npm/isard@*' }] });
 
 for (const example of examples) {
   for (const kind of renderers) {
@@ -72,7 +97,7 @@ for (const example of examples) {
       await new Promise((r) => setTimeout(r, 1500));
     }
 
-    const shot: `${string}.png` = `port-${example}-${kind}.png`;
+    const shot: `${string}.png` = `port-${example.replaceAll('/', '-')}-${kind}.png`;
 
     await page.screenshot({ path: shot });
     console.log(`${example} ${kind}: ${shot}`);

@@ -139,18 +139,22 @@ describe('context loss', () => {
     expect(fresh.args('linkExtrusionNetwork').every(([, id]) => id === network.id)).toBe(true);
   });
 
-  test('buildings draped with a raster above them get its new id', async () => {
+  test('buildings and models draped with a raster above them get its new id', async () => {
     const map = await create();
     const buildings = map.addExtrusions();
+    const models = map.addModels({ url: 'm.glb', instances: [] });
     const ortho = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
 
     buildings.setDrape({ raster: ortho });
+    models.setDrape({ raster: ortho, faces: 'all' });
     canvasOf(map).dispatch('webglcontextlost');
     await restoreContext(map);
 
     const fresh = engineOf(map);
+    const sent = fresh.args('setDrape');
 
-    expect(fresh.last('setDrape')).toEqual([buildings.id, ortho.id, false, 1]);
+    expect(sent).toContainEqual([buildings.id, ortho.id, false, 1]);
+    expect(sent).toContainEqual([models.id, ortho.id, true, 1]);
   });
 
   test('a layer that fails to be created again is reported; the others are created', async () => {

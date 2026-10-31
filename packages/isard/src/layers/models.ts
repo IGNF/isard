@@ -1,9 +1,10 @@
 /** glTF models drawn at many positions as a layer: their instances, their glow, their highlight */
 
-import type { LayerHost, LonLat, Placement } from '../types.ts';
+import type { Drape, LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
+import { sendDrape } from './raster.ts';
 
 /** Where and how a model stands */
 export interface ModelInstance {
@@ -27,6 +28,8 @@ export interface ModelOptions extends Placement {
   instances: readonly ModelInstance[];
   /** What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid) */
   altitudeReference?: 'ground' | 'sea';
+  /** A raster layer draped on the faces looking up (`setDrape`): an ortho on the roofs of a city's models */
+  drape?: Drape | undefined;
 }
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
@@ -51,6 +54,8 @@ export class ModelLayer extends Layer {
   /** Its feature highlighted (`setHighlight`) */
   private highlight: { feature: number; color: string } | undefined;
   private ground: boolean;
+  /** The raster layer draped on it (`setDrape`) */
+  private drape: Drape | undefined;
 
   /** @internal */
   constructor(map: LayerHost, options: ModelOptions) {
@@ -71,6 +76,7 @@ export class ModelLayer extends Layer {
     }
     this.instances = instanceNumbers(options.instances);
     this.ground = options.altitudeReference !== 'sea';
+    this.drape = options.drape;
   }
 
   /** Replaces the instances (and what their altitudes are above, kept if not given) */
@@ -98,6 +104,14 @@ export class ModelLayer extends Layer {
     this.highlight = feature === undefined ? undefined : { feature, color };
     if (this.id < 0) return;
     this.sendHighlight(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /** A raster layer draped on its faces looking up by default (see `Drape`); undefined: none */
+  setDrape(drape: Drape | undefined): void {
+    this.drape = drape;
+    if (this.id < 0) return;
+    sendDrape(this.map.engine, this.id, drape);
     this.map.requestRender();
   }
 
@@ -138,7 +152,14 @@ export class ModelLayer extends Layer {
 
     if (this.glow) this.sendGlow(engine, id);
     if (this.highlight) this.sendHighlight(engine, id);
+    // A raster created before (on a new engine, the map relinks once every layer is there)
+    sendDrape(engine, id, this.drape);
 
     return id;
+  }
+
+  /** @internal On a new engine, the raster may come after the models: draped once both are there */
+  override relink(engine: Engine): void {
+    sendDrape(engine, this.id, this.drape);
   }
 }

@@ -55,6 +55,15 @@ fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   return mix(flat_, sphere, factor);
 }
 
+// The vertical at a point of the local frame: up on the plane, from the sphere's center (0, 0, -radius) on the globe
+fn vertical_at(p: vec3<f32>) -> vec3<f32> {
+  let factor = view.east.w;
+  if (factor <= 0.0) {
+    return vec3<f32>(0.0, 0.0, 1.0);
+  }
+  return normalize(mix(vec3<f32>(0.0, 0.0, 1.0), normalize(p + vec3<f32>(0.0, 0.0, view.north.w)), factor));
+}
+
 // A scene's depth (`engine::scene`) in a color, 24 bits, alpha 1 where drawn: the WebGL2 fallback cannot read a depth
 // texture back
 @fragment

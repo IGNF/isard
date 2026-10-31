@@ -98,11 +98,6 @@ fn hash(q: vec3<f32>) -> f32 {
   return fract((p.x + p.y) * p.z);
 }
 
-// A face near vertical: a wall
-fn is_wall(n: vec3<f32>) -> bool {
-  return abs(n.z) < 0.35;
-}
-
 // The light on a face as on the blocks: a wall 0.72 to 0.92, the brightest facing the north-west; a roof 0.6 to 1
 fn face_shade(n: vec3<f32>) -> f32 {
   let light = vec2<f32>(-0.7071, 0.7071);

@@ -82,11 +82,11 @@ const PROBE = `
  * the GPU time of the last frame measured and its parts */
 const MOVES = `async () => {
   const map = window.__isardMaps[0];
-  // A layer's kind by its methods, the first it has (a bundle minifies the classes' names): the vector tiles and the
-  // extrusions have a drape as the 3D Tiles do
+  // A layer's kind by its methods, the first it has (a bundle minifies the classes' names): the vector tiles, the
+  // extrusions and the models have a drape as the 3D Tiles do
   const KINDS = [
-    ['setCosts', 'network'], ['setSublayers', 'vector tiles'], ['setAnchors', 'extrusions'], ['setDrape', 'tiles3d'],
-    ['setInstances', 'models'], ['setUniform', 'ground'], ['setField', 'flow'], ['setGroups', 'symbols'],
+    ['setCosts', 'network'], ['setSublayers', 'vector tiles'], ['setAnchors', 'extrusions'], ['setInstances', 'models'],
+    ['setDrape', 'tiles3d'], ['setUniform', 'ground'], ['setField', 'flow'], ['setGroups', 'symbols'],
     ['setValues', 'features'],
   ];
   const kind = (layer) => KINDS.find(([method]) => typeof layer[method] === 'function')?.[1] ?? layer.constructor.name;

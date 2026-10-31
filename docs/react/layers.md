@@ -22,7 +22,7 @@ by the least it needs:
 | `values` (a `Float32Array`, one per feature or node) | `setValues`: the layer colored by its `ramp` |
 | `filter` | `setFilter`: the features shown, nothing else sent again |
 | its style (`color`, `width`, `opacity`, `visible`…) | `setStyle`, the changed keys only |
-| `instances` of models, `uniforms` and `textures` of a ground shader, `costs` and `edgeWidths` of a network, `field`, `fields`, `time` and `playing` of a flow | their own setters |
+| `instances` of models, `drape` of 3D Tiles, extrusions and models, `uniforms` and `textures` of a ground shader, `costs` and `edgeWidths` of a network, `field`, `fields`, `time` and `playing` of a flow | their own setters |
 | what is set at creation (`url`, `grid`, `geoid`, `nodes`, `code`…), a key taken away, the `type` | the layer made anew, in its place |
 
 Props are compared by identity: data, arrays and functions made anew at each render are sent again at each render.
