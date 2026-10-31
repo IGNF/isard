@@ -22,6 +22,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `Tiles3dDrape` is `Drape`: the same raster draped on 3D Tiles, extrusions, a basemap's buildings and models.
 
+### Fixed
+
+- The map is made again when its WebGPU device is lost (a phone taking its memory back, a driver reset, the GPU process
+  gone), as it was on a WebGL2 context lost: a new device asked for at once, its layers in their order with the same
+  handles, custom layers' `onAdd` again. A lost device left the map still.
+
 ## [2.0.0] - 2026-10-30
 
 With `isard-react-native` and `isard-map` (Python) 2.0.0: the three now share their version.

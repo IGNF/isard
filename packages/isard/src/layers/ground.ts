@@ -94,7 +94,7 @@ export class GroundLayer extends Layer {
 
   /**
    * Replaces a region of a texture: `data` holds `width` × `height` texels for (`x`, `y`) of `layer` (2D arrays).
-   * Keep the texture's own `data` up to date too if it must survive a WebGL context loss.
+   * Keep the texture's own `data` up to date too if it must survive the GPU lost (`GeoMap`'s engine made again).
    */
   updateTexture(
     name: string,
