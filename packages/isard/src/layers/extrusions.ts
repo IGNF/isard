@@ -5,7 +5,7 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
-import type { LayerHost, Placement } from '../types.ts';
+import type { Drape, LayerHost, Placement } from '../types.ts';
 import { metresAt } from '../util/geo.ts';
 import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
@@ -25,6 +25,7 @@ import {
 } from './features.ts';
 import { Layer } from './layers.ts';
 import type { NetworkLayer } from './network.ts';
+import { sendDrape } from './raster.ts';
 
 export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
   /** CSS color (default `#e4e1dc`) */
@@ -46,6 +47,8 @@ export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
 export interface ExtrusionOptions<P = Properties> extends Partial<ExtrusionStyle<P>>, Placement {
   /** Polygon and MultiPolygon features, as one set (tiles come with `setTile`) */
   data?: FeatureData<P>;
+  /** A raster layer draped on the roofs (`setDrape`): an ortho or a solar potential */
+  drape?: Drape | undefined;
 }
 
 /** Key of a tile of extrusions (see `ExtrusionLayer.setTile`) */
@@ -87,6 +90,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     map: LayerHost,
     data: FeatureData<P> | undefined,
     private style: ExtrusionStyle<P>,
+    private drape: Drape | undefined = undefined,
   ) {
     super(map);
     if (data) {
@@ -102,6 +106,13 @@ export class ExtrusionLayer<P = Properties> extends Layer {
         anchors: undefined,
       });
     }
+  }
+
+  /** A raster layer draped on its roofs by default (see `Drape`); undefined: none */
+  setDrape(drape: Drape | undefined): void {
+    this.drape = drape;
+    sendDrape(this.map.engine, this.id, drape);
+    this.map.requestRender();
   }
 
   /** Replaces the set given as `data` */
@@ -363,20 +374,22 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.tiles.forEach((tile) => {
       this.sendTile(engine, id, tile);
     });
-    // A network created before (on a new engine, the map relinks once every layer is there)
+    // A network or a raster created before (on a new engine, the map relinks once every layer is there)
     if (!this.network || this.network.layer.id >= 0) this.sendLink(engine, id);
+    sendDrape(engine, id, this.drape);
 
     return id;
   }
 
-  /** @internal On a new engine, the network may come after the buildings: linked once both are there */
+  /** @internal On a new engine, the network and the raster may come after the buildings: linked once all are there */
   override relink(engine: Engine): void {
     if (this.network) this.sendLink(engine, this.id);
+    sendDrape(engine, this.id, this.drape);
   }
 }
 
 export const extrusionStyle = <P>(options: ExtrusionOptions<P>): ExtrusionStyle<P> => {
-  const { data: _, before: __, ...rest } = options;
+  const { data: _, before: __, drape: ___, ...rest } = options;
 
   return {
     opacity: 1,

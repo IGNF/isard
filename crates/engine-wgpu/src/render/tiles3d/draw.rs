@@ -2,10 +2,11 @@
 //! worked out in f64; the finest tiles, then their stand-in parents sorted by the stencil) and their encoding, the
 //! meshes then their points
 
+use super::Tiles3dLayer;
 use super::gpu::GpuMesh;
 use super::state::State;
-use super::{DrapeStyle, Tiles3dLayer};
 use crate::layer::{Encode, Frame, FramePass};
+use crate::render::draped::{self, DrapeStyle};
 use crate::render::mips::Mips;
 use crate::render::overlay::Drape;
 use crate::render::{Shared, table, view};
@@ -81,7 +82,14 @@ impl Pipelines {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("3d tiles"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}\n{}", view::WGSL, table::WGSL, include_str!("tiles3d.wgsl")).into(),
+                format!(
+                    "{}\n{}\n{}\n{}",
+                    view::WGSL,
+                    table::WGSL,
+                    include_str!("tiles3d.wgsl"),
+                    draped::wgsl("drape_page", "drape_pool", "linear")
+                )
+                .into(),
             ),
         });
         let layout = shared.pipeline_layout(device, "3d tiles", &[&layer_layout, &tile_layout, &image_layout]);
@@ -186,8 +194,8 @@ impl Pipelines {
             pipeline("vertex_plain", &plain, "fragment_pick", false, false),
             pipeline("vertex", &with, "fragment_pick", false, false),
         ];
-        let texel = |label, rgba, dimension| texel(device, queue, label, rgba, dimension);
-        let white_view = texel("white", [255; 4], wgpu::TextureViewDimension::D2);
+        let texel = |label, rgba| texel(device, queue, label, rgba);
+        let white_view = texel("white", [255; 4]);
 
         Self {
             white: device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -198,8 +206,8 @@ impl Pipelines {
                     resource: wgpu::BindingResource::TextureView(&white_view),
                 }],
             }),
-            no_colors: texel("no colors", [0; 4], wgpu::TextureViewDimension::D2),
-            no_pool: texel("no drape", [0; 4], wgpu::TextureViewDimension::D2Array),
+            no_colors: texel("no colors", [0; 4]),
+            no_pool: shared.empty_pool.clone(),
             no_page: shared.empty_page.clone(),
             layer_layout,
             tile_layout,
@@ -310,25 +318,11 @@ fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 3] {
     [layer_layout, tile_layout, image_layout]
 }
 
-/// A texture of one RGBA8 texel, 2D or an array of one layer
-fn texel(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    label: &str,
-    rgba: [u8; 4],
-    dimension: wgpu::TextureViewDimension,
-) -> wgpu::TextureView {
-    let size = wgpu::Extent3d {
-        depth_or_array_layers: if dimension == wgpu::TextureViewDimension::D2Array {
-            crate::render::array_layers(1)
-        } else {
-            1
-        },
-        ..Default::default()
-    };
+/// A texture of one RGBA8 texel
+fn texel(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, rgba: [u8; 4]) -> wgpu::TextureView {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
-        size,
+        size: wgpu::Extent3d::default(),
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -343,10 +337,7 @@ fn texel(
         wgpu::TexelCopyBufferLayout::default(),
         wgpu::Extent3d::default(),
     );
-    texture.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(dimension),
-        ..Default::default()
-    })
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
 /// Depth tested and written; the stencil holding the finest level drawn at each pixel: a tile passes where its
@@ -544,12 +535,8 @@ impl Tiles3dLayer {
             })
         });
         let [r, g, b] = self.color.unwrap_or([1.0; 3]);
-        let (drape_opacity, saturation) = drape.map_or((0.0, 1.0), |(source, style)| {
-            (
-                style.opacity * self.opacity * source.options.opacity,
-                source.options.saturation,
-            )
-        });
+        let [drape_opacity, saturation] =
+            drape.map_or([0.0, 1.0], |(source, style)| style.strength(source, self.opacity));
         let ratio = frame.pixel_ratio;
 
         frame.queue.write_buffer(

@@ -96,18 +96,6 @@ impl Engine {
         }
     }
 
-    /// A raster layer draped on a 3D Tiles layer's roofs, or all its faces (`raster` undefined: none)
-    #[wasm_bindgen(js_name = setTiles3dDrape)]
-    pub fn set_tiles3d_drape(&mut self, id: u32, raster: Option<u32>, all_faces: bool, opacity: f32) {
-        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.drape = raster.map(|raster| super::DrapeStyle {
-                raster,
-                all_faces,
-                opacity: opacity.clamp(0.0, 1.0),
-            });
-        }
-    }
-
     /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer): `[properties, feature]`, its properties
     /// (undefined when its tile has none) and its index in its tile; undefined if the handle is not of the last picking
     /// pass

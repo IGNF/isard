@@ -19,6 +19,7 @@ mod bindings;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draped::DrapeStyle;
 use crate::render::extrusions::BlockUniforms;
 use crate::render::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::features::{self, FeatureUniforms, fills};
@@ -176,7 +177,7 @@ impl Pipelines {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
                 source: wgpu::ShaderSource::Wgsl(
-                    format!("{}\n{}\n{}\n{own}", view::WGSL, overlay::WGSL, features::wgsl(LAYOUT)).into(),
+                    format!("{}\n{}\n{}\n{own}", view::WGSL, overlay::wgsl(), features::wgsl(LAYOUT)).into(),
                 ),
             })
         };
@@ -396,6 +397,8 @@ pub struct VectorLayer {
     tiles: BTreeMap<u32, Tile>,
     /// Its buildings' walls show their windows (`setFacades`)
     pub facades: bool,
+    /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
+    pub drape: Option<DrapeStyle>,
     pipelines: Rc<Pipelines>,
     /// Per sublayer, a slot: its feature uniforms (`FeatureUniforms`)
     feature_slots: wgpu::Buffer,
@@ -443,6 +446,7 @@ impl VectorLayer {
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
             facades: false,
+            drape: None,
             pipelines: Pipelines::of(device, shared),
             feature_slots: slots(device, "vector features", capacity),
             sublayer_slots: slots(device, "vector sublayers", 2 * capacity),
@@ -608,6 +612,8 @@ impl VectorLayer {
     /// in relief, writes the tiles' anchors
     fn prepare_tiles(&mut self, frame: &Frame) {
         let view = frame.view;
+        // On the tiles whose buildings show
+        let drape = frame.drape.zip(self.drape);
         let relief = frame.relief;
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, e)| {
@@ -665,8 +671,12 @@ impl VectorLayer {
                 let max = tile.grid.min + DVec2::splat(tile.grid.size);
 
                 tile.overlay.heights = tile.heights;
-                tile.overlay
-                    .prepare(frame, tile.origin, (tile.grid.min - pad, max + pad));
+                tile.overlay.prepare_draped(
+                    frame,
+                    tile.origin,
+                    (tile.grid.min - pad, max + pad),
+                    drape.filter(|_| blocks),
+                );
                 tile.bind(frame.device, frame.shared, &self.feature_slots, self.generation);
             }
         }
@@ -850,6 +860,10 @@ impl VectorLayer {
 }
 
 impl Layer for VectorLayer {
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
     fn prepare(&mut self, frame: &Frame) -> bool {
         let zoom = frame.camera.zoom;
 

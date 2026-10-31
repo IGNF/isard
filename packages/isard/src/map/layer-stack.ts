@@ -1,6 +1,6 @@
 /**
- * The drawing order of a map's layers, kept beside the engine's: the layers waiting for the engine with 3D Tiles are
- * in the order but not in the engine yet, and the order recreates the layers in a new engine after a context loss.
+ * The drawing order of a map's layers, kept beside the engine's: it recreates the layers in a new engine after a
+ * context loss; a layer whose creation failed stays in the order, not in the engine.
  */
 
 import type { Layer } from '../layers/layers.ts';
@@ -68,8 +68,7 @@ export class LayerStack {
     this.layers.unshift(layer);
   }
 
-  /** Creates the layers in a new engine, in order, but those still `waiting` (for the engine with 3D Tiles); a layer
-   * that fails is reported and left out */
+  /** Creates the layers in a new engine, in order; a layer that fails is reported and left out */
   reattach(engine: Engine): void {
     // No layer refers to an id of the old engine while the others are created
     this.layers.forEach((layer) => {
@@ -93,7 +92,7 @@ export class LayerStack {
     });
   }
 
-  /** Frees what the layers hold beside the engine (custom layers' WebGL objects, models' data) */
+  /** Frees what the layers hold beside the engine (custom layers' GPU objects, models' data) */
   dispose(): void {
     this.layers.forEach((layer) => {
       layer.dispose();
@@ -107,7 +106,7 @@ export class LayerStack {
     if (index >= 0) this.layers.splice(index, 1);
   }
 
-  /** Index in the engine of the layer at `index`: the layers waiting for the engine with 3D Tiles are not in it yet */
+  /** Index in the engine of the layer at `index`: the layers without an id (their creation failed) are not in it */
   private engineIndex(index: number): number {
     return this.layers.slice(0, index).filter((layer) => layer.id >= 0).length;
   }

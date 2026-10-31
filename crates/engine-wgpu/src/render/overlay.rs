@@ -2,17 +2,28 @@
 //! to the camera (exact at any zoom, `geo::view::anchor`), the horizon of the globe, the depth bias in relief, and the
 //! relief under them: a page table over their extent (one texel per tile of a fixed level) gives the slot and level of
 //! the deepest loaded elevation tile at each place, so a vertex finds its altitude with two fetches and a bilinear read,
-//! as the ground does. The table is rebuilt only when the pool changes over the extent.
+//! as the ground does. The table is rebuilt only when the pool changes over the extent. A raster layer draped on the
+//! layer (`prepare_draped`: the roofs of extrusions, of a vector tile's buildings) is read through a page table of
+//! its own over the same extent.
 
 use crate::layer::Frame;
+use crate::render::draped::{self, DrapeStyle};
 use crate::render::raster::RasterSource;
 use geo::mesh::pieces::Look;
 use geo::view::anchor;
 use geo::view::camera::View;
 use glam::DVec2;
 
-/// WGSL of the overlays, after `view.wgsl`: `anchor`, `plane_of`, `plane_of_parts`, `behind_globe`, `altitude`, `HIDDEN`
-pub const WGSL: &str = include_str!("overlay.wgsl");
+/// WGSL of the overlays, after `view.wgsl`: `anchor`, `plane_of`, `plane_of_parts`, `behind_globe`, `altitude`,
+/// `HIDDEN`, the raster draped (`raster_cells`, `raster_drape`)
+#[must_use]
+pub fn wgsl() -> String {
+    format!(
+        "{}\n{}",
+        include_str!("overlay.wgsl"),
+        draped::wgsl("raster_page", "raster_pool", "raster_sampler")
+    )
+}
 
 /// A margin (Mercator) around the extent of a page table: what lies on the very edge of a layer's extent (a circle's
 /// center, a label's anchor) still falls in a cell of the table
@@ -29,13 +40,17 @@ struct AnchorUniforms {
     horizon: [f32; 4],
     page: [f32; 4],
     bias: [f32; 4],
+    raster: [f32; 4],
+    raster_first: [f32; 4],
+    raster_style: [f32; 4],
 }
 
-/// The layout of the overlays' group (1): the anchor, the page table, the relief's pool
+/// The layout of the overlays' group (1): the anchor, the page table, the relief's pool; the draped raster's page
+/// table, its pool and its sampler
 pub fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let texture = |binding, sample_type, view_dimension| wgpu::BindGroupLayoutEntry {
+    let texture = |binding, visibility, sample_type, view_dimension| wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::VERTEX,
+        visibility,
         ty: wgpu::BindingType::Texture {
             sample_type,
             view_dimension,
@@ -57,12 +72,36 @@ pub fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 },
                 count: None,
             },
-            texture(1, wgpu::TextureSampleType::Uint, wgpu::TextureViewDimension::D2),
+            texture(
+                1,
+                wgpu::ShaderStages::VERTEX,
+                wgpu::TextureSampleType::Uint,
+                wgpu::TextureViewDimension::D2,
+            ),
             texture(
                 2,
+                wgpu::ShaderStages::VERTEX,
                 wgpu::TextureSampleType::Float { filterable: false },
                 wgpu::TextureViewDimension::D2Array,
             ),
+            texture(
+                3,
+                wgpu::ShaderStages::FRAGMENT,
+                wgpu::TextureSampleType::Uint,
+                wgpu::TextureViewDimension::D2,
+            ),
+            texture(
+                4,
+                wgpu::ShaderStages::FRAGMENT,
+                wgpu::TextureSampleType::Float { filterable: true },
+                wgpu::TextureViewDimension::D2Array,
+            ),
+            wgpu::BindGroupLayoutEntry {
+                binding: 5,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
         ],
     })
 }
@@ -192,13 +231,21 @@ impl Drape {
     }
 }
 
-/// The group (1) of a layer drawn over the ground: its anchor's uniforms and its drape over the relief
+/// What an overlay's group binds: the relief's page table and pool, the draped raster's (None: the empty ones)
+#[derive(Default, PartialEq)]
+struct Bound {
+    relief: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
+    raster: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
+}
+
+/// The group (1) of a layer drawn over the ground: its anchor's uniforms, its drape over the relief and the page table
+/// of the raster draped on it
 pub struct Overlay {
     uniforms: wgpu::Buffer,
     drape: Drape,
+    raster: Drape,
     group: wgpu::BindGroup,
-    /// What the group binds: the page table and the relief's pool (None: the empty ones)
-    bound: (Option<wgpu::Texture>, Option<wgpu::TextureView>),
+    bound: Bound,
     /// The bottom and top of a vector tile's prisms (metres), written with the anchor
     pub heights: (f64, f64),
     /// The first handle of its features in the picking pass (the features of a layer's batches or tiles before)
@@ -213,46 +260,64 @@ impl Overlay {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = group(device, shared, &uniforms, None, None);
+        let bound = Bound::default();
+        let group = group(device, shared, &uniforms, &bound);
 
         Self {
             uniforms,
             drape: Drape::default(),
+            raster: Drape::default(),
             group,
-            bound: (None, None),
+            bound,
             heights: (0.0, 0.0),
             pick_base: 0,
         }
     }
 
-    /// The layer's extent changed: a new page table
+    /// The layer's extent changed: new page tables
     pub fn invalidate(&mut self) {
-        self.drape.texture = None;
-        self.drape.generation = 0;
+        self.drape = Drape::default();
+        self.raster = Drape::default();
     }
 
     /// Writes the frame's anchor: the layer's `origin`, its `extent` (Mercator) over which the relief is read
     pub fn prepare(&mut self, frame: &Frame, origin: DVec2, extent: (DVec2, DVec2)) {
+        self.prepare_draped(frame, origin, extent, None);
+    }
+
+    /// The same, with a raster layer draped on the layer (`drape`: its tiles and its style), read over `extent` too
+    pub fn prepare_draped(
+        &mut self,
+        frame: &Frame,
+        origin: DVec2,
+        extent: (DVec2, DVec2),
+        drape: Option<(&RasterSource, DrapeStyle)>,
+    ) {
         let view = frame.view;
 
         if let Some((source, _)) = frame.relief {
             self.drape.update(frame.device, frame.queue, extent, source);
         }
+        match drape {
+            Some((source, _)) => self.raster.update(frame.device, frame.queue, extent, source),
+            None => self.raster = Drape::default(),
+        }
 
         let relief = frame.relief.filter(|_| self.drape.texture.is_some());
-        let bound = (
-            relief.and(self.drape.texture.clone()),
-            relief.map(|(source, _)| source.pool().clone()),
-        );
+        let raster = drape.filter(|_| self.raster.texture.is_some());
+        let bound = Bound {
+            relief: (
+                relief.and(self.drape.texture.clone()),
+                relief.map(|(source, _)| source.pool().clone()),
+            ),
+            raster: (
+                raster.and(self.raster.texture.clone()),
+                raster.map(|(source, _)| source.pool().clone()),
+            ),
+        };
 
         if bound != self.bound {
-            self.group = group(
-                frame.device,
-                frame.shared,
-                &self.uniforms,
-                bound.0.as_ref(),
-                bound.1.as_ref(),
-            );
+            self.group = group(frame.device, frame.shared, &self.uniforms, &bound);
             self.bound = bound;
         }
 
@@ -266,6 +331,7 @@ impl Overlay {
         // A shader's bias is its `DEPTH_BIAS` times this: WebGL's 2 × near × fraction, in WebGPU's clip depth (half as
         // deep)
         let bias = view.near;
+        let [raster, raster_first, raster_style] = raster_uniforms(&self.raster, origin, raster);
 
         frame.queue.write_buffer(
             &self.uniforms,
@@ -288,6 +354,9 @@ impl Overlay {
                     self.heights.0 as f32,
                     self.heights.1 as f32,
                 ],
+                raster,
+                raster_first,
+                raster_style,
             }),
         );
     }
@@ -298,18 +367,40 @@ impl Overlay {
     }
 }
 
-/// The overlay's group: its uniforms, the page table and the relief's pool, else the empty ones
+/// The draped raster's uniforms (`Anchor::raster`, `raster_first`, `raster_style`) from its page `table`, once built:
+/// its first cell's corner from the layer's `origin` (small, exact in f32), cells per Mercator unit and its level + 1;
+/// the first cell, on every face or not; the opacity and the saturation. Zeros without a drape
+fn raster_uniforms(table: &Drape, origin: DVec2, drape: Option<(&RasterSource, DrapeStyle)>) -> [[f32; 4]; 3] {
+    match (drape, table.table()) {
+        (Some((source, style)), Some(((x, y), level))) => {
+            let cells = f64::from(1u32 << level);
+            let first = DVec2::new(f64::from(x), f64::from(y)) / cells - origin;
+            let [opacity, saturation] = style.strength(source, 1.0);
+
+            [
+                [first.x as f32, first.y as f32, cells as f32, f32::from(level) + 1.0],
+                [x as f32, y as f32, f32::from(u8::from(style.all_faces)), 0.0],
+                [opacity, saturation, 0.0, 0.0],
+            ]
+        }
+        _ => [[0.0; 4]; 3],
+    }
+}
+
+/// The overlay's group: its uniforms, the relief's page table and pool, the draped raster's, else the empty ones
 fn group(
     device: &wgpu::Device,
     shared: &crate::render::Shared,
     uniforms: &wgpu::Buffer,
-    page: Option<&wgpu::Texture>,
-    heights: Option<&wgpu::TextureView>,
+    bound: &Bound,
 ) -> wgpu::BindGroup {
-    let page = page.map_or_else(
-        || shared.empty_page.clone(),
-        |t| t.create_view(&wgpu::TextureViewDescriptor::default()),
-    );
+    let page = |texture: &Option<wgpu::Texture>| {
+        texture.as_ref().map_or_else(
+            || shared.empty_page.clone(),
+            |t| t.create_view(&wgpu::TextureViewDescriptor::default()),
+        )
+    };
+    let (relief_page, raster_page) = (page(&bound.relief.0), page(&bound.raster.0));
 
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("overlay"),
@@ -319,14 +410,22 @@ fn group(
                 binding: 0,
                 resource: uniforms.as_entire_binding(),
             },
+            view(1, &relief_page),
+            view(2, bound.relief.1.as_ref().unwrap_or(&shared.empty_heights)),
+            view(3, &raster_page),
+            view(4, bound.raster.1.as_ref().unwrap_or(&shared.empty_pool)),
             wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&page),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(heights.unwrap_or(&shared.empty_heights)),
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&shared.linear),
             },
         ],
     })
+}
+
+/// A texture of the overlay's group
+fn view(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: wgpu::BindingResource::TextureView(view),
+    }
 }

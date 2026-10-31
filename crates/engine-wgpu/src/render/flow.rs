@@ -52,7 +52,7 @@ impl Pipelines {
                 format!(
                     "{}\n{}\n{}\n{}",
                     view::WGSL,
-                    overlay::WGSL,
+                    overlay::wgsl(),
                     table::WGSL,
                     include_str!("flow.wgsl")
                 )

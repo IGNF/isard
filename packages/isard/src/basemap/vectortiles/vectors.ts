@@ -6,7 +6,7 @@
 import { tilesetCoverage } from '../../data/tileset.ts';
 import type { Icons } from '../../layers/icons.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
-import type { Placement, Tiles3dOptions } from '../../types.ts';
+import type { Drape, Placement, Tiles3dOptions } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { RoofMode } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
@@ -121,6 +121,8 @@ export interface VectorsOptions extends Placement {
   roofs?: RoofMode;
   /** The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones) */
   facades?: boolean;
+  /** A raster layer draped on the buildings' roofs (`setDrape`): an ortho on the city; on the 3D buildings too */
+  drape?: Drape | undefined;
   /**
    * 3D buildings in place of the style's raised ones where they have some: a 3D Tiles tileset (`batiments3d()`: the
    * IGN's Bâtiments 3D over France) drawn with the layer, removed and moved with it (its `companions`); the style's
@@ -141,6 +143,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   if (buildings) vector.companions.push(buildings);
   vector.buildings3d = buildings;
   vector.setFacades(facades);
+  if (options.drape) vector.setDrape(options.drape);
   const state: {
     renderer: Promise<Renderer>;
     /** The style layers as the application changed them (`setPaintProperty`…): a copy, its style left as it is */

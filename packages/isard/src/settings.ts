@@ -1,6 +1,6 @@
 /**
  * The settings of a map's engine from its options: the body, its halo, its relief, the sky. Kept by the map and
- * replayed on a new engine (after a context loss, or on the engine with 3D Tiles).
+ * replayed on a new engine (after a context loss).
  */
 import {
   BODY_TERRAINS,

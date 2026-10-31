@@ -1,6 +1,6 @@
 /**
  * Point clouds: a COPC file (Cloud Optimized Point Cloud: LAZ 1.4 with an octree, read by HTTP range requests, as the
- * IGN distributes LiDAR HD) or a 3D Tiles point cloud (`.pnts`, glTF points), drawn by the engine with 3D Tiles. The
+ * IGN distributes LiDAR HD) or a 3D Tiles point cloud (`.pnts`, glTF points). The
  * COPC file's CRS comes from its WKT (built-in CRSs, or registered ones: `registerCrs`) or the `crs` option; altitudes
  * in NGF-IGN69 (Lambert-93, the CC zones) are raised by the RAF20 geoid height onto the ellipsoid of the relief and
  * the 3D Tiles.
@@ -283,7 +283,7 @@ export class PointCloudLayer extends Layer {
   /** Changes the style, the rest kept */
   setStyle(style: Partial<PointCloudStyle>): void {
     this.style = { ...this.style, ...style };
-    // Kept for its creation while the engine with 3D Tiles loads
+    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
     if (this.id < 0) return;
     this.apply(this.map.engine, this.id);
     this.map.requestRender();
@@ -293,7 +293,7 @@ export class PointCloudLayer extends Layer {
     return this.style;
   }
 
-  /** Loading counters; undefined once removed and while the engine with 3D Tiles loads */
+  /** Loading counters; undefined once removed, and while the map waits for a new engine (the GPU lost) */
   stats(): PointCloudStats | Tiles3dStats | undefined {
     if (this.id < 0) return undefined;
 

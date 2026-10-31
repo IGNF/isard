@@ -48,6 +48,11 @@ describe('layerChange', () => {
     const drape = { raster: {} as never };
 
     expect(layerChange(tiles, { ...tiles, drape })).toEqual({ rebuild: false, style: {}, own: { drape } });
+
+    // On extrusions too, not taken for their style
+    const blocks: LayerSpec = { type: 'extrusions', data: [] };
+
+    expect(layerChange(blocks, { ...blocks, drape })).toEqual({ rebuild: false, style: {}, own: { drape } });
   });
 
   test('the instances of models and the uniforms of a ground shader: their own setters', () => {

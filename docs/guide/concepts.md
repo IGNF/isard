@@ -53,8 +53,8 @@ goes; `addCustomLayer` takes your object, then its placement), and removed by th
 
 A method returns a `Promise` when the layer cannot exist before a download: the photo's image (its size makes its
 frame), the archive's header (raster or vector), the panoramas' positions and cameras. Every other `add…` returns its
-layer at once, before anything is loaded: its `ready` resolves once the map has drawn it with what it shows in view
-(a 3D Tiles layer or a model, once the engine with 3D Tiles is there). `map.destroy()` removes everything.
+layer at once, before anything is loaded: its `ready` resolves once the map has drawn it with what it shows in view.
+`map.destroy()` removes everything.
 
 ## Coordinates and precision
 

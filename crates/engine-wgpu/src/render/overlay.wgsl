@@ -1,6 +1,7 @@
 // What the layers drawn over the ground share (group 1), after `view.wgsl`: their anchor (the origin of their offsets
-// and the camera relative to it, in two parts), the horizon of the globe, the depth bias, and the relief under them
-// (`altitude`: a page table over their extent into the relief's pool, as the ground reads it)
+// and the camera relative to it, in two parts), the horizon of the globe, the depth bias, the relief under them
+// (`altitude`: a page table over their extent into the relief's pool, as the ground reads it), and the raster draped
+// on them (`raster_drape`: a page table of its own over the same extent)
 
 struct Anchor {
   // The layer's origin (Mercator, f32: for the altitudes and the sphere, which need no more) and the camera center's
@@ -19,11 +20,20 @@ struct Anchor {
   // shader's) times it, so that it wins over the ground it lies on in relief; in y, the first handle of its features
   // in the picking pass (`pick_base`); in zw, the bottom and top of a vector tile's prisms (metres)
   bias: vec4<f32>,
+  // The raster draped on the layer: its page table's first cell from the origin (Mercator), cells per Mercator unit,
+  // its level + 1 (0: none); the first cell (tile x and y at its level), 1 on every face (else the faces looking up);
+  // its opacity and saturation
+  raster: vec4<f32>,
+  raster_first: vec4<f32>,
+  raster_style: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> anchor: Anchor;
 @group(1) @binding(1) var drape_page: texture_2d<u32>;
 @group(1) @binding(2) var drape_heights: texture_2d_array<f32>;
+@group(1) @binding(3) var raster_page: texture_2d<u32>;
+@group(1) @binding(4) var raster_pool: texture_2d_array<f32>;
+@group(1) @binding(5) var raster_sampler: sampler;
 
 // Where a vertex goes to be hidden (outside the clip volume)
 const HIDDEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -97,4 +107,24 @@ fn altitude(merc: vec2<f32>) -> f32 {
   let h01 = textureLoad(drape_heights, vec2<i32>(i.x, j.y), s, 0).r;
   let h11 = textureLoad(drape_heights, vec2<i32>(j.x, j.y), s, 0).r;
   return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y) * relief;
+}
+
+// Whether a raster is draped on the layer, on every face (else on the faces looking up: the roofs)
+fn raster_draped() -> bool {
+  return anchor.raster.w > 0.5;
+}
+
+fn raster_on_all_faces() -> bool {
+  return anchor.raster_first.z > 0.5;
+}
+
+// Where a point at `offset` from the origin (Mercator) stands in cells of the draped raster's table: small numbers,
+// exact to the millimetre in f32
+fn raster_cells(offset: vec2<f32>) -> vec2<f32> {
+  return (offset - anchor.raster.xy) * anchor.raster.z;
+}
+
+// The draped raster's color at `at` (`raster_cells`, interpolated): straight alpha, its opacity and saturation applied
+fn raster_drape(at: vec2<f32>) -> vec4<f32> {
+  return draped_color(at, vec2<u32>(anchor.raster_first.xy), u32(anchor.raster.w - 1.0), anchor.raster_style.xy);
 }

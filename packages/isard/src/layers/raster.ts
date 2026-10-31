@@ -1,6 +1,6 @@
 /** Raster tiles (basemaps, overlays) as a layer */
 
-import type { LayerHost, RasterOptions, RasterStyle } from '../types.ts';
+import type { Drape, LayerHost, RasterOptions, RasterStyle } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
@@ -32,3 +32,10 @@ export class RasterLayer extends Layer {
     return engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader, ground);
   }
 }
+
+/** @internal Sends the raster draped on 3D layer `id` (3D Tiles, extrusions): none until its raster is on the map */
+export const sendDrape = (engine: Engine, id: number, drape: Drape | undefined): void => {
+  const { raster, faces = 'up', opacity = 1 } = drape ?? {};
+
+  engine.setDrape(id, raster && raster.id >= 0 ? raster.id : undefined, faces === 'all', opacity);
+};

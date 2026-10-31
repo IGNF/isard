@@ -83,6 +83,39 @@ m.add_extrusions(
 
 :::
 
+## Rasters draped on the roofs
+
+`drape` (in `addExtrusions`, or `setDrape`) lays a raster layer on the buildings, as on [3D
+Tiles](./tiles3d#rasters-draped-on-them): each point of a face takes the raster's color where it stands, its longitude
+and latitude whatever its height. By default on the roofs (`faces: 'all'`: the walls too, the raster stretched down
+them); `opacity` times the raster layer's. An ortho on the city, a solar potential or a heat map on the roofs only, with
+`ground: false` on the raster (its tiles load as the ground's would, drawn on the buildings alone). The buildings of a
+basemap take it too: `vectors({ drape })` (and their 3D buildings, `buildings3d`), `vectorTiles().extrusions({ drape })`.
+
+::: code-group
+
+```ts [TypeScript]
+const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg', ground: false }));
+const buildings = map.addExtrusions({ data, height: (p) => p.hauteur ?? 6, drape: { raster: ortho } });
+buildings.setDrape({ raster: ortho, faces: 'all' }); // the walls too
+map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty }).vectors({ drape: { raster: ortho } }); // a basemap's buildings
+```
+
+```python [Python]
+isard = m.module("isard")
+ortho = m.add_raster(isard.geoplateforme_wmts("ORTHOIMAGERY.ORTHOPHOTOS", format="image/jpeg", ground=False))
+buildings = m.js.add_extrusions(data=data, height=prop("hauteur", 6), drape={"raster": ortho})
+buildings.set_drape({"raster": ortho, "faces": "all"})  # the walls too
+```
+
+:::
+
+Each batch of buildings (a tile of a basemap, or the whole set given as `data`) reads the raster's tiles through a page
+table of its own over its extent, at the raster's finest level; a building's point is placed in it from the batch's
+origin in double precision. Without a drape, it costs nothing.
+
+<LiveExample slug="ortho-city" height="480px" />
+
 ## Tiles
 
 For a tiled source (BD TOPO vector tiles), the application loads the tiles and hands their buildings over; GeoJSON,

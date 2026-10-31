@@ -2,6 +2,7 @@
 
 pub mod backdrop;
 pub mod custom;
+pub mod draped;
 pub mod extrusions;
 pub mod features;
 pub mod flow;
@@ -42,6 +43,8 @@ pub struct Shared {
     /// A page table of one empty cell, and an empty pool of altitudes: bound without relief
     pub empty_page: wgpu::TextureView,
     pub empty_heights: wgpu::TextureView,
+    /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
+    pub empty_pool: wgpu::TextureView,
     /// Empty glyph and icon atlases: bound before the page gives its own
     pub empty_glyphs: wgpu::TextureView,
     pub empty_icons: wgpu::TextureView,
@@ -98,6 +101,7 @@ impl Shared {
             }),
             empty_page,
             empty_heights: raster::empty(device, wgpu::TextureFormat::R32Float),
+            empty_pool: raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             empty_glyphs: raster::empty(device, wgpu::TextureFormat::R8Unorm),
             empty_icons: device
                 .create_texture(&wgpu::TextureDescriptor {

@@ -5,7 +5,7 @@
  * (`drape`, `setDrape`), or on the walls too, the photos stretched down them. The buildings' heights are altitudes,
  * hence the relief.
  */
-import { batiments3d, GeoMap, geoplateformeWmts, type Tiles3dDrape } from 'isard';
+import { batiments3d, type Drape, GeoMap, geoplateformeWmts } from 'isard';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {
@@ -23,7 +23,7 @@ const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { form
 const buildings = map.addTiles3d(batiments3d({ color: '#d0d0d0', drape: { raster: ortho } }));
 
 /** What each button drapes: the roofs, every face, nothing */
-const DRAPES: Record<string, Tiles3dDrape | undefined> = {
+const DRAPES: Record<string, Drape | undefined> = {
   roofs: { raster: ortho },
   all: { raster: ortho, faces: 'all' },
   none: undefined,

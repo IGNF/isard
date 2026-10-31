@@ -110,7 +110,7 @@ impl Pipelines {
                 format!(
                     "{}\n{}\n{}\n{DECLARATIONS}{WGSL}",
                     view::WGSL,
-                    overlay::WGSL,
+                    overlay::wgsl(),
                     features::wgsl(Layout::LINE),
                 )
                 .into(),

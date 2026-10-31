@@ -5,6 +5,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Rasters draped on extrusions and on a vector basemap's buildings: `drape: { raster, faces, opacity }` in
+  `addExtrusions`, `vectorTiles().vectors()` and `vectorTiles().extrusions()` (or `setDrape`) lays a raster layer on
+  the roofs, or every face, as on 3D Tiles: an ortho on the city, a solar potential on the roofs. In React,
+  `<Geometry drape>` and `<Layer type="extrusions" drape>`. The An ortho on the city's roofs example (TypeScript,
+  React, Python, React Native).
+
+### Changed
+
+- `Tiles3dDrape` is `Drape`: the same raster draped on 3D Tiles, extrusions and a basemap's buildings.
+
 ## [2.0.0] - 2026-10-30
 
 With `isard-react-native` and `isard-map` (Python) 2.0.0: the three now share their version.

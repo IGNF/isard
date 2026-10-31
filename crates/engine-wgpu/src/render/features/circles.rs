@@ -55,7 +55,7 @@ impl Pipelines {
                 format!(
                     "{}\n{}\n{}\n{}",
                     view::WGSL,
-                    overlay::WGSL,
+                    overlay::wgsl(),
                     features::wgsl(Layout::CIRCLE),
                     include_str!("circles.wgsl")
                 )

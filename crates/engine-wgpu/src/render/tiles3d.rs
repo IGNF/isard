@@ -23,6 +23,7 @@ pub(crate) mod gpu;
 mod load;
 
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::draped::DrapeStyle;
 use crate::render::overlay::{DRAPE_MARGIN, Drape};
 use crate::render::raster::RasterSource;
 use draw::{Draws, Pipelines};
@@ -130,17 +131,6 @@ pub struct Tiles3dStats {
     pub tiles: usize,
 }
 
-/// A raster layer draped on a 3D Tiles layer's meshes
-#[derive(Clone, Copy)]
-pub struct DrapeStyle {
-    /// The raster layer's id
-    pub raster: u32,
-    /// On all the faces, not only those looking up (the roofs)
-    pub all_faces: bool,
-    /// 0 to 1, times the raster layer's
-    pub opacity: f32,
-}
-
 /// A 3D Tiles layer: the tile tree (grown by external tilesets), the state of each tile's content, its requests and
 /// uploads, and the frame's draws
 pub struct Tiles3dLayer {
@@ -160,7 +150,7 @@ pub struct Tiles3dLayer {
     pub(crate) draws: Draws,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
-    /// A raster layer draped on its meshes (`setTiles3dDrape`)
+    /// A raster layer draped on its meshes (`setDrape`)
     pub drape: Option<DrapeStyle>,
     /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
     tables: Vec<Option<Drape>>,

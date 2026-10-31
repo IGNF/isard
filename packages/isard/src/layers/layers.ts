@@ -66,7 +66,7 @@ export abstract class Layer {
   }
 
   remove(): void {
-    // Not created yet: a 3D Tiles layer or a model waiting for the engine with 3D Tiles
+    // No id: its creation failed, or the map waits for a new engine (the GPU lost)
     if (this.#id >= 0) this.map.engine.removeLayer(this.#id);
     this.#id = -1;
     this.#removed = true;
