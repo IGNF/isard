@@ -87,6 +87,9 @@ The layer reads the raster's tiles through a page table of its own over its inst
 vertex from its foot, times its scale), at the raster's finest level there: instances spread over a region share a
 coarser level than those of a city block. Without a drape, it costs nothing.
 
+Examples: [An ortho on the roofs](../examples/ortho-roofs) (3D Tiles), [An ortho on the city's
+roofs](../examples/ortho-city) (a vector basemap's buildings), [A BIM building](../examples/bim) (a glTF model).
+
 ## COLLADA and BIM models
 
 COLLADA (`.dae`), the format BIM and CAD tools export (SketchUp, Revit and ArchiCAD through their exporters,

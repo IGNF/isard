@@ -115,6 +115,9 @@ Each batch of buildings (a tile of a basemap, or the whole set given as `data`) 
 table of its own over its extent, at the raster's finest level; a building's point is placed in it from the batch's
 origin in double precision. Without a drape, it costs nothing.
 
+Examples: [An ortho on the roofs](../examples/ortho-roofs) (3D Tiles), [An ortho on the city's
+roofs](../examples/ortho-city) (a vector basemap's buildings), [A BIM building](../examples/bim) (a glTF model).
+
 <LiveExample slug="ortho-city" height="480px" />
 
 ## Tiles
