@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-10-31
+
+With `isard-react-native` and `isard-map` (Python) 2.1.0.
+
 ### Added
 
 - Rasters draped on extrusions and on a vector basemap's buildings: `drape: { raster, faces, opacity }` in
