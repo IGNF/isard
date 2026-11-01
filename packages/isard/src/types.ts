@@ -273,9 +273,9 @@ export interface ViewshedOptions {
 
 /**
  * A box cutting the map's 3D layers (`GeoMap.setClipBox`): the models, the 3D Tiles, the extrusions and the point
- * clouds; the ground and the flat layers stay whole. What lies outside it is cut (a BIM viewer's section box), or what
- * lies inside it (a cutaway, to look into a building or under the ground); the faces the cut opens filled, as a
- * section on a plan.
+ * clouds; the ground and the flat layers stay whole. What lies inside it is cut, all around it stays (a cutaway, to
+ * look into a building or under the ground), or what lies outside it (a BIM viewer's section box); the faces the cut
+ * opens filled, as a section on a plan.
  */
 export interface ClipBox {
   /** The center of its foot */
@@ -288,12 +288,12 @@ export interface ClipBox {
   size: [width: number, length: number, height: number];
   /** Degrees clockwise from north of its length; 0 by default */
   heading?: number;
-  /** What is cut: `'outside'` (the default) what lies outside the box, `'inside'` what lies inside it */
-  cut?: 'outside' | 'inside';
+  /** What is cut: `'inside'` (the default) what lies inside the box, `'outside'` what lies outside it */
+  cut?: 'inside' | 'outside';
   /** A CSS color for the faces the cut opens, the inside of walls and floors (default `#d9cfc1`); `null` leaves them
    * open */
   sectionColor?: string | null;
-  /** Handles on the box to size it (one on each face) and move it (under its foot) with the pointer; the map tells
+  /** Handles on the box to size it (one on each face) and move it (one at its middle) with the pointer; the map tells
    * each change by `'clipbox'`. None by default */
   handles?: boolean;
 }

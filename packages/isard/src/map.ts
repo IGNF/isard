@@ -730,7 +730,7 @@ export class GeoMap {
   /** The clipping box's handles over the map, while it has them */
   private clipHandles: ClipBoxHandles | undefined;
 
-  /** Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a box: what lies outside it, or inside it
+  /** Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a box: what lies inside it, or outside it
    * (`cut`), the faces the cut opens filled; with `handles`, sized and moved with the pointer (`'clipbox'` tells each
    * change). Undefined removes it */
   setClipBox(box: ClipBox | undefined): void {

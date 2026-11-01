@@ -1,7 +1,7 @@
 /**
  * A section box in React: buildingSMART's sample building (its architecture, its structure, its ventilation; IFC files
- * read in the page by `loadIfc`, placed by their own georeferencing) cut by a `<ClipBox>`. Outside the box everything
- * is cut, as in a BIM viewer, or inside it, a cutaway; the walls' sections filled. Its handles size and move it, the
+ * read in the page by `loadIfc`, placed by their own georeferencing) cut by a `<ClipBox>`. What lies inside the box is
+ * cut, all around it stays, or what lies outside it, as a BIM viewer's section box; the walls' sections filled. Its handles size and move it, the
  * box kept in a state (`onChange`); a slider turns it.
  */
 import { type ClipBox as Box, type IfcPlace, loadIfc, type ModelInstance } from 'isard';
@@ -33,15 +33,15 @@ const read = async (name: string): Promise<Meshed | undefined> => {
   return { storeys, instance: { lonLat: place.lonLat, heading: place.heading, altitude: place.elevation }, place };
 };
 
-/** The box at first: around the building, along its walls, from under its floor (3.55 m under its georeferenced
- * origin) up to 1.5 m above it, a plan's cut */
+/** The box at first: over the building, along its walls, from 1.5 m above its floor (3.55 m under its georeferenced
+ * origin) to over its roof: a plan's cut */
 const boxAt = (place: IfcPlace): Box => ({
   position: place.lonLat,
-  altitude: place.elevation - 3.8,
+  altitude: place.elevation - 2.05,
   altitudeReference: 'sea',
-  size: [16, 20, 1.75],
+  size: [16, 20, 6],
   heading: place.heading,
-  cut: 'outside',
+  cut: 'inside',
   handles: true,
 });
 
@@ -64,7 +64,7 @@ const App = () => {
   }, []);
 
   const heading = (files[0]?.place.heading ?? 0) + turn;
-  const cut = (side: 'outside' | 'inside') => {
+  const cut = (side: 'inside' | 'outside') => {
     setBox((b) => b && { ...b, cut: side });
     setOn(true);
   };
@@ -89,16 +89,16 @@ const App = () => {
       <div className="panel">
         <h1>A section box</h1>
         <p>
-          buildingSMART's sample building (architecture, structure, ventilation) cut by a box: what lies outside it, as
-          in a BIM viewer, or inside it, a cutaway. The walls and slabs cut are filled. Drag a disc on a face to size
-          the box, the one under its foot to move it.
+          buildingSMART's sample building (architecture, structure, ventilation) cut by a box: what lies inside it, all
+          around it staying, or what lies outside it, as a BIM viewer's section box. The walls and slabs cut are filled.
+          Drag a disc on a face to size the box, the one at its middle to move it.
         </p>
         <div className="buttons">
-          <button type="button" className={on && box?.cut === 'outside' ? 'on' : ''} onClick={() => cut('outside')}>
-            Keep inside
-          </button>
           <button type="button" className={on && box?.cut === 'inside' ? 'on' : ''} onClick={() => cut('inside')}>
             Cut inside
+          </button>
+          <button type="button" className={on && box?.cut === 'outside' ? 'on' : ''} onClick={() => cut('outside')}>
+            Keep inside
           </button>
           <button type="button" className={on ? '' : 'on'} onClick={() => setOn(false)}>
             Off

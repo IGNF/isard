@@ -178,21 +178,21 @@ hit's `index` is the feature under the point, not the instance; `setHighlight(in
 ## A section box
 
 `map.setClipBox` cuts the 3D layers by a box: the models, the 3D Tiles, the extrusions and the point clouds (the
-ground and the flat layers stay whole). What lies outside it is cut by default, a BIM viewer's section box: the plan of
-a storey, its walls cut; `cut: 'inside'` cuts what lies inside it instead, a cutaway into a building, or into the ground
-to show what lies under it. The faces the cut opens are filled with `sectionColor` (plaster by default, `null` to leave
+ground and the flat layers stay whole). What lies inside it is cut by default, all around it staying: a cutaway into a
+building (its roof and upper storeys taken away, the plan of a storey seen from above), or into the ground to show
+what lies under it; `cut: 'outside'` cuts what lies outside it instead, a BIM viewer's section box. The faces the cut opens are filled with `sectionColor` (plaster by default, `null` to leave
 them open): a closed mesh (a wall, a slab) shows its section as on a plan. The frame, the sun's shadows and the picking
 are cut alike: what is cut casts no shadow and cannot be clicked.
 
 ```ts
 map.setClipBox({
   position: place.lonLat, // the center of its foot
-  altitude: place.elevation - 3.8, // metres above the ground, or the ellipsoid (`altitudeReference: 'sea'`)
+  altitude: place.elevation - 2.05, // metres above the ground, or the ellipsoid (`altitudeReference: 'sea'`)
   altitudeReference: 'sea',
-  size: [16, 20, 1.75], // metres across its heading, along it, up
+  size: [16, 20, 6], // metres across its heading, along it, up
   heading: place.heading, // degrees clockwise from north of its length
-  cut: 'outside', // or 'inside'
-  handles: true, // a disc on each face sizes it, the one under its foot moves it
+  cut: 'inside', // or 'outside'
+  handles: true, // a disc on each face sizes it, the one at its middle moves it
 });
 map.on('clipbox', (box) => save(box)); // each change of its handles
 map.setClipBox(undefined); // the layers whole again
