@@ -57,6 +57,8 @@ struct MeshOut {
   @location(2) drape: vec2<f32>,
   // The same over a face: never a blend of two features' numbers
   @location(3) @interpolate(flat) feature: f32,
+  // In the views' local frame (the clipping box's)
+  @location(4) world: vec3<f32>,
 }
 
 fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
@@ -68,6 +70,7 @@ fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
   out.position = matrix * vec4<f32>(m.position, 1.0);
   out.uv = m.uv;
   out.local = m.position;
+  out.world = (tile.local * vec4<f32>(m.position, 1.0)).xyz;
   out.drape = vec2<f32>(dot(tile.frame[2].xyz, m.position) + tile.frame[2].w, dot(tile.frame[3].xyz, m.position) + tile.frame[3].w);
   out.feature = feature;
   return out;
@@ -147,10 +150,15 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   let sampled = textureSample(image, linear, in.uv);
   // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces)
   let n = normalize(cross(dpdx(in.local), dpdy(in.local))) * anchor_axes();
+  // The same in the views' local frame, for a section's shade
+  let seen = normalize(cross(dpdx(in.world), dpdy(in.world)));
   let cell = window_cell(n, in.local);
   let fw = fwidth(cell);
   let edge = 0.5 * max(fw.x, fw.y);
   let textured = TEXTURED;
+  if (clipped(in.world)) {
+    discard;
+  }
 
   var tint = select(vec3<f32>(1.0), layer.color.rgb, layer.color.a > 0.5);
   var plain = select(vec4<f32>(0.8, 0.8, 0.8, 1.0), vec4<f32>(layer.color.rgb, 1.0), layer.color.a > 0.5);
@@ -181,6 +189,9 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
     let d = draped_color(in.drape, vec2<u32>(tile.frame[1].zw), u32(level - 1.0), layer.drape.xy);
     c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
   }
+  if (section(front)) {
+    return section_color(seen, in.world);
+  }
   return vec4<f32>(c.rgb, c.a * layer.style.x);
 }
 
@@ -194,7 +205,7 @@ fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
   let cell = window_cell(n, in.local);
   let fw = fwidth(cell);
   let night = layer.night.x;
-  if (night <= 0.0 || !is_wall(n)) {
+  if (night <= 0.0 || !is_wall(n) || clipped(in.world)) {
     discard;
   }
   let w = window_at(n, in.local, cell, 0.5 * max(fw.x, fw.y), vec2<f32>(0.08, 0.25));
@@ -228,6 +239,10 @@ struct PointOut {
 @vertex
 fn vertex_point(p: Point) -> PointOut {
   var out: PointOut;
+  if (clipped((tile.local * vec4<f32>(p.position, 1.0)).xyz)) {
+    out.position = HIDDEN;
+    return out;
+  }
   let c = tile.matrix * vec4<f32>(p.position, 1.0);
   out.corner = vec2<f32>(f32(p.index & 1u), f32(p.index >> 1u)) * 2.0 - 1.0;
   out.position = c + vec4<f32>(out.corner * layer.style.w * 0.5 / layer.drape.zw * c.w, 0.0, 0.0);
@@ -255,6 +270,18 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
 // The picking pass: each feature of a tile its handle, the tile's first one plus the feature (24 bits in all)
 @fragment
 fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {
+  if (clipped(in.world)) {
+    discard;
+  }
   let feature = u32(clamp(floor(in.feature + 0.5), 0.0, max(tile.own.z - 1.0, 0.0)));
   return pick_color(u32(tile.own.y) + feature);
+}
+
+// The depth alone (the sun's map, the camera's), cut by the clipping box
+@fragment
+fn fragment_clip_depth(in: MeshOut) -> @location(0) vec4<f32> {
+  if (clipped(in.world)) {
+    discard;
+  }
+  return depth_color(in.position);
 }

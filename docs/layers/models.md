@@ -175,4 +175,35 @@ hit's `index` is the feature under the point, not the instance; `setHighlight(in
 
 <LiveExample slug="ifc-scene" height="520px" />
 
+## A section box
+
+`map.setClipBox` cuts the 3D layers by a box: the models, the 3D Tiles, the extrusions and the point clouds (the
+ground and the flat layers stay whole). What lies outside it is cut by default, a BIM viewer's section box: the plan of
+a storey, its walls cut; `cut: 'inside'` cuts what lies inside it instead, a cutaway into a building, or into the ground
+to show what lies under it. The faces the cut opens are filled with `sectionColor` (plaster by default, `null` to leave
+them open): a closed mesh (a wall, a slab) shows its section as on a plan. The frame, the sun's shadows and the picking
+are cut alike: what is cut casts no shadow and cannot be clicked.
+
+```ts
+map.setClipBox({
+  position: place.lonLat, // the center of its foot
+  altitude: place.elevation - 3.8, // metres above the ground, or the ellipsoid (`altitudeReference: 'sea'`)
+  altitudeReference: 'sea',
+  size: [16, 20, 1.75], // metres across its heading, along it, up
+  heading: place.heading, // degrees clockwise from north of its length
+  cut: 'outside', // or 'inside'
+  handles: true, // a disc on each face sizes it, the one under its foot moves it
+});
+map.on('clipbox', (box) => save(box)); // each change of its handles
+map.setClipBox(undefined); // the layers whole again
+```
+
+The box is tested on the GPU for every pixel of the layers (every point of a point cloud), in the local frame of the
+view: the same few instructions whatever its size, nothing to cut on the CPU. A map without a box pays nothing for it:
+the layers' pipelines that cut are compiled the first time a box is set (their `discard` would cost the GPU its hidden
+surface removal in every frame). A face seen from behind through the cut is taken for the inside of a closed mesh; an
+open mesh (a photomesh's surface, a single wall face) shows its back filled the same way.
+
+<LiveExample slug="section-box" height="560px" />
+
 For a scene of your own (three.js, animated objects, your shaders), see [custom layers](./custom).

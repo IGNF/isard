@@ -16,7 +16,7 @@ use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
 use crate::render::tiles3d::gpu::{GpuMesh, Upload, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
-use crate::render::{Shared, view};
+use crate::render::{Clippable, Shared, view};
 use geo::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of};
 use glam::{DMat4, DVec2, DVec3};
 use std::cell::RefCell;
@@ -54,6 +54,12 @@ struct PrimitiveUniforms {
 pub struct Pipelines {
     /// Group 2: a primitive's uniforms (a dynamic offset), the sampler
     layout: wgpu::BindGroupLayout,
+    draws: Clippable<Draws>,
+    tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
+}
+
+/// The pipelines of the models' draws, by [with features][textured]
+struct Draws {
     meshes: [[wgpu::RenderPipeline; 2]; 2],
     /// The picking pass's, by [with features]
     pick: [wgpu::RenderPipeline; 2],
@@ -61,14 +67,9 @@ pub struct Pipelines {
     depth: [wgpu::RenderPipeline; 2],
     /// Their glow at night, added on the faces drawn, by [with features]
     lights: [wgpu::RenderPipeline; 2],
-    tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
 }
 
 impl Pipelines {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the pipelines of the frame, the picking pass and the depth, one after the other"
-    )]
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
         let tiles3d = crate::render::tiles3d::draw::Pipelines::of(device, queue, shared);
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -117,33 +118,78 @@ impl Pipelines {
         let features = buffer(4, wgpu::VertexStepMode::Vertex, &FEATURE[..]);
         let with = [Some(mesh.clone()), Some(instances.clone()), Some(features)];
         let plain = [Some(mesh), Some(instances)];
+        let device = device.clone();
+        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
+        let format = shared.format;
+        let draws = Clippable::new(move |clipped| {
+            Draws::new(
+                &device,
+                (&module, &pipeline_layout),
+                (&with, &plain),
+                (&targets, format),
+                clipped,
+            )
+        });
+
+        Self { layout, draws, tiles3d }
+    }
+
+    /// The pipelines of the engine's model layers, made with the first
+    fn of(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Rc<Self> {
+        shared
+            .models
+            .get_or_init(|| Rc::new(Self::new(device, queue, shared)))
+            .clone()
+    }
+}
+
+impl Draws {
+    /// The draws' pipelines, `clipped` cut by the clipping box; `with`, `plain` the vertex buffers with and without
+    /// features, `targets` the frame's and the picking pass's (color, multisampling), `format` the frame's
+    fn new(
+        device: &wgpu::Device,
+        (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+        (with, plain): (
+            &[Option<wgpu::VertexBufferLayout<'static>>; 3],
+            &[Option<wgpu::VertexBufferLayout<'static>>; 2],
+        ),
+        (targets, format): (
+            &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
+            wgpu::TextureFormat,
+        ),
+        clipped: bool,
+    ) -> Self {
         // `textured` None: into the picking pass, else the frame
         let pipeline = |featured: bool, textured: Option<bool>| {
             let (vertex, buffers): (_, &[_]) = if featured {
-                ("vertex", &with)
+                ("vertex", with)
             } else {
-                ("vertex_plain", &plain)
+                ("vertex_plain", plain)
             };
             let pick = textured.is_none();
-            let constants = [("TEXTURED", if textured == Some(true) { 1.0 } else { 0.0 })];
+            let constants = [
+                ("TEXTURED", if textured == Some(true) { 1.0 } else { 0.0 }),
+                crate::render::clip_constant(clipped),
+            ];
+            let (target, multisample) = &targets[usize::from(pick)];
 
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("models"),
-                layout: Some(&pipeline_layout),
+                layout: Some(pipeline_layout),
                 vertex: wgpu::VertexState {
-                    module: &module,
+                    module,
                     entry_point: Some(vertex),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &module,
+                    module,
                     entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
                     compilation_options: wgpu::PipelineCompilationOptions {
                         constants: &constants,
                         ..Default::default()
                     },
-                    targets: &[Some(shared.color_target(pick))],
+                    targets: &[Some(target.clone())],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 // The models hide one another and what is drawn after them, and are hidden by the hills
@@ -154,39 +200,41 @@ impl Pipelines {
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
-                multisample: shared.multisample(pick),
+                multisample: *multisample,
                 multiview_mask: None,
                 cache: None,
             })
         };
 
         Self {
-            layout,
             meshes: [false, true].map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured)))),
             pick: [pipeline(false, None), pipeline(true, None)],
             lights: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
                 device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                     label: Some("model lights"),
-                    layout: Some(&pipeline_layout),
+                    layout: Some(pipeline_layout),
                     vertex: wgpu::VertexState {
-                        module: &module,
+                        module,
                         entry_point: Some(vertex),
                         compilation_options: wgpu::PipelineCompilationOptions::default(),
                         buffers,
                     },
                     fragment: Some(wgpu::FragmentState {
-                        module: &module,
+                        module,
                         entry_point: Some("fragment_lights"),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
+                        compilation_options: wgpu::PipelineCompilationOptions {
+                            constants: &[crate::render::clip_constant(clipped)],
+                            ..Default::default()
+                        },
                         targets: &[Some(wgpu::ColorTargetState {
-                            format: shared.format,
+                            format,
                             blend: Some(crate::render::ADD),
                             write_mask: wgpu::ColorWrites::ALL,
                         })],
                     }),
                     primitive: wgpu::PrimitiveState::default(),
                     depth_stencil: Some(crate::render::lights_depth()),
-                    multisample: shared.multisample(false),
+                    multisample: targets[0].1,
                     multiview_mask: None,
                     cache: None,
                 })
@@ -194,23 +242,14 @@ impl Pipelines {
             depth: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
                 crate::render::depth_pipeline(
                     device,
-                    &pipeline_layout,
-                    (&module, vertex),
+                    pipeline_layout,
+                    (module, vertex, "fragment_clip_depth", clipped),
                     buffers,
                     wgpu::PrimitiveState::default(),
                     wgpu::StencilState::default(),
                 )
             }),
-            tiles3d,
         }
-    }
-
-    /// The pipelines of the engine's model layers, made with the first
-    fn of(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Rc<Self> {
-        shared
-            .models
-            .get_or_init(|| Rc::new(Self::new(device, queue, shared)))
-            .clone()
     }
 }
 
@@ -597,8 +636,10 @@ impl Layer for ModelLayer {
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
+        let draws = self.pipelines.draws.get(encode.clipped);
+
         self.record(pass.render(), encode, |features, textured| {
-            &self.pipelines.meshes[usize::from(features)][usize::from(textured)]
+            &draws.meshes[usize::from(features)][usize::from(textured)]
         });
     }
 
@@ -611,7 +652,9 @@ impl Layer for ModelLayer {
     }
 
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.record(pass, encode, |features, _| &self.pipelines.pick[usize::from(features)]);
+        let draws = self.pipelines.draws.get(encode.clipped);
+
+        self.record(pass, encode, |features, _| &draws.pick[usize::from(features)]);
     }
 
     fn solid(&self) -> bool {
@@ -619,14 +662,16 @@ impl Layer for ModelLayer {
     }
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.record(pass, encode, |features, _| &self.pipelines.depth[usize::from(features)]);
+        let draws = self.pipelines.draws.get(encode.clipped);
+
+        self.record(pass, encode, |features, _| &draws.depth[usize::from(features)]);
     }
 
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
         if self.glow.is_some() {
-            self.record(pass, encode, |features, _| {
-                &self.pipelines.lights[usize::from(features)]
-            });
+            let draws = self.pipelines.draws.get(encode.clipped);
+
+            self.record(pass, encode, |features, _| &draws.lights[usize::from(features)]);
         }
     }
 }

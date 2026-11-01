@@ -8,7 +8,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
-| <Badge type="warning" text="P2" /> | then | [A clipping volume](#first-what-digital-twin-applications-need) | engine, the box moved by the application |
 | <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
 | <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) | engine, an example |
 | <Badge type="tip" text="P3" /> | later | [Video in the scene](#first-what-digital-twin-applications-need) | engine |
@@ -63,9 +62,6 @@ example):
 - <Badge type="warning" text="P2" /> **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
   and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
   `addGround` or a tile `loader`).
-- <Badge type="warning" text="P2" /> **A clipping volume**: a box (or planes) outside which every layer is cut, turned on and off, to look inside a BIM
-  model or into the ground (geological models), its section faces filled; the box moved and resized by the
-  application.
 - <Badge type="warning" text="P2" /> **A performance report**: where a slow map spends its time, for its users and its developers: each layer's GPU time
   (timer queries), the main thread's long tasks, the tiles waiting for their server and for how long, the 3D Tiles'
   levels of detail (tiles drawn, screen-space error, a dataset without coarse levels), the instances drawn; read by an

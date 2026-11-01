@@ -22,6 +22,8 @@ export class FakeEngine {
   cam: Camera = { center: [0, 0], zoom: 0, pitch: 0, bearing: 0 };
   /** What `render` returns: true while tiles load */
   loading = false;
+  /** Where `project` puts a position `height` metres up (CSS pixels), none by default (behind the camera) */
+  projecting: ((lon: number, lat: number, height: number) => [number, number]) | undefined;
   /** Whether `requestPick` takes a request (its number), else 0 */
   canPick = true;
   /** Answers of `pollPick`, one per call (undefined: not ready yet) */
@@ -82,6 +84,7 @@ export class FakeEngine {
       },
       pollPick: () => this.polls.shift(),
       ground: (x: number, y: number) => [x / 10, y / 10],
+      project: (lon: number, lat: number, height: number) => this.projecting?.(lon, lat, height),
       textureFormats: () => ({ astc: false, bptc: false, etc: false, s3tc: false }),
       free: () => {
         this.freed = true;
@@ -285,6 +288,18 @@ export class FakeElement {
 
   setPointerCapture(): void {}
 
+  hasPointerCapture(): boolean {
+    return false;
+  }
+
+  releasePointerCapture(): void {}
+
+  appendChild(child: FakeElement): FakeElement {
+    this.append(child);
+
+    return child;
+  }
+
   get ownerDocument(): FakeDocument {
     return fakeDocument;
   }
@@ -293,6 +308,10 @@ export class FakeElement {
 class FakeDocument {
   head = new FakeElement('head');
   createElement(tag: string): FakeElement {
+    return new FakeElement(tag);
+  }
+
+  createElementNS(_namespace: string, tag: string): FakeElement {
     return new FakeElement(tag);
   }
 }

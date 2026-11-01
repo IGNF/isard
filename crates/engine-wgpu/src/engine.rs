@@ -2,6 +2,7 @@
 //! settings and the frame loop. Grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop in `frame`; here the engine itself.
 
 mod camera;
+mod clip;
 mod frame;
 mod panorama;
 mod pick;
@@ -121,6 +122,8 @@ pub struct Engine {
     depth_copy: std::cell::RefCell<Option<surface::DepthCopy>>,
     /// What can be seen from points (`setViewshed`)
     viewshed: Option<viewshed::Viewshed>,
+    /// The box cutting the 3D layers (`setClipBox`)
+    clip_box: Option<clip::ClipBox>,
     /// A panorama's images projected onto the scene (`setPanorama`)
     panorama: Option<panorama::Panorama>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
@@ -235,6 +238,7 @@ impl Engine {
             depth_copy: std::cell::RefCell::default(),
             probe: None,
             viewshed: None,
+            clip_box: None,
             panorama: None,
             copied_images: Vec::new(),
             timing: None,

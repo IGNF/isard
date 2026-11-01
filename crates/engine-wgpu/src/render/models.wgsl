@@ -114,12 +114,15 @@ fn vertex_plain(v: Vertex, i: Instance, @builtin(instance_index) instance: u32) 
 }
 
 @fragment
-fn fragment(in: ModelOut) -> @location(0) vec4<f32> {
+fn fragment(in: ModelOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
   let sampled = textureSample(image, linear, in.uv);
   // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
   var n = normalize(cross(dpdx(in.local), dpdy(in.local)));
   n = select(n, -n, dot(n, view.eye.xyz - in.local) < 0.0);
+  if (clipped(in.local)) {
+    discard;
+  }
   let light = 0.55 + 0.45 * max(dot(n, normalize(vec3<f32>(0.4, 0.5, 1.0))), 0.0);
   var c = select(vec4<f32>(primitive.color.rgb * light, primitive.color.a), sampled * primitive.color, TEXTURED);
   // The raster draped on the faces looking up (their normal along the vertical), or every face: its light in its
@@ -132,19 +135,34 @@ fn fragment(in: ModelOut) -> @location(0) vec4<f32> {
   if (abs(in.feature - primitive.highlight.x) < 0.5) {
     c = vec4<f32>(mix(c.rgb, primitive.highlight.yzw, 0.6), 1.0);
   }
+  if (section(front)) {
+    return section_color(n, in.local);
+  }
   return c;
 }
 
 // The picking pass: the feature's or the instance's handle
 @fragment
 fn fragment_pick(in: ModelOut) -> @location(0) vec4<f32> {
+  if (clipped(in.local)) {
+    discard;
+  }
   return pick_color(in.id);
+}
+
+// The depth alone (the sun's map, the camera's), cut by the clipping box
+@fragment
+fn fragment_clip_depth(in: ModelOut) -> @location(0) vec4<f32> {
+  if (clipped(in.local)) {
+    discard;
+  }
+  return depth_color(in.position);
 }
 
 // The glow at night: the part of the model from a height up, added in its light (a street lamp's head)
 @fragment
 fn fragment_lights(in: ModelOut) -> @location(0) vec4<f32> {
-  if (primitive.pick.y <= 0.0 || in.up < primitive.glow.w) {
+  if (primitive.pick.y <= 0.0 || in.up < primitive.glow.w || clipped(in.local)) {
     discard;
   }
   return vec4<f32>(primitive.glow.rgb * primitive.pick.y, 0.0);

@@ -23,7 +23,7 @@ use crate::render::draped::DrapeStyle;
 use crate::render::extrusions::BlockUniforms;
 use crate::render::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::features::{self, FeatureUniforms, fills};
-use crate::render::{PipelineParts, Shared, overlay, view};
+use crate::render::{Clippable, PipelineParts, Shared, overlay, view};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::points::Point;
 use geo::mesh::shapes::{Block, Vertex};
@@ -150,15 +150,112 @@ pub struct Pipelines {
     fill: [wgpu::RenderPipeline; 3],
     line: [wgpu::RenderPipeline; 2],
     circle: wgpu::RenderPipeline,
-    block: [wgpu::RenderPipeline; 3],
-    /// The picking pass's lines, circles and blocks
-    pick: [wgpu::RenderPipeline; 3],
-    /// The blocks' depth alone, into a scene's depth (the sun's map, the camera's)
-    block_depth: wgpu::RenderPipeline,
-    /// The blocks' lit windows at night, added on the faces drawn
-    block_lights: wgpu::RenderPipeline,
+    /// The picking pass's lines and circles
+    pick: [wgpu::RenderPipeline; 2],
+    blocks: Clippable<Blocks>,
     /// The lit streets' glow at night, added
     glow: wgpu::RenderPipeline,
+}
+
+/// The pipelines of the blocks, which the clipping box cuts
+struct Blocks {
+    /// Solid, a translucent sublayer's depth, then its colors
+    draw: [wgpu::RenderPipeline; 3],
+    /// The picking pass's
+    pick: wgpu::RenderPipeline,
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's)
+    depth: wgpu::RenderPipeline,
+    /// Their lit windows at night, added on the faces drawn
+    lights: wgpu::RenderPipeline,
+}
+
+impl Blocks {
+    /// The blocks' pipelines, `clipped` cut by the clipping box; `target` the frame's format and samples a pixel
+    fn new(
+        device: &wgpu::Device,
+        (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+        target: (wgpu::TextureFormat, u32),
+        clipped: bool,
+    ) -> Self {
+        let buffers = [Some(wgpu::VertexBufferLayout {
+            array_stride: size_of::<Block>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &BLOCK_ATTRIBUTES,
+        })];
+        let constants = [crate::render::clip_constant(clipped)];
+        let block = |write: bool, compare, write_mask, picking: bool| {
+            crate::render::pipeline_with(
+                device,
+                pipeline_layout,
+                module,
+                target,
+                PipelineParts {
+                    label: "vector blocks",
+                    vertex: "vertex",
+                    buffers: &buffers,
+                    fragment: if picking { "fragment_pick" } else { "fragment" },
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    depth_stencil: wgpu::DepthStencilState {
+                        format: crate::gpu::DEPTH,
+                        depth_write_enabled: Some(write),
+                        depth_compare: Some(compare),
+                        stencil: wgpu::StencilState::default(),
+                        bias: wgpu::DepthBiasState::default(),
+                    },
+                    write_mask,
+                    pick: picking,
+                },
+                &constants,
+            )
+        };
+        let less_equal = wgpu::CompareFunction::LessEqual;
+        let lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vector block lights"),
+            layout: Some(pipeline_layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some("fragment_lights"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &constants,
+                    ..Default::default()
+                },
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: target.0,
+                    blend: Some(crate::render::ADD),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: Some(crate::render::lights_depth()),
+            multisample: crate::render::multisample(target.1),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        Self {
+            draw: [
+                block(true, less_equal, wgpu::ColorWrites::ALL, false),
+                block(true, less_equal, wgpu::ColorWrites::empty(), false),
+                block(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
+            ],
+            pick: block(true, less_equal, wgpu::ColorWrites::ALL, true),
+            depth: crate::render::depth_pipeline(
+                device,
+                pipeline_layout,
+                (module, "vertex", "fragment_clip_depth", clipped),
+                &buffers,
+                wgpu::PrimitiveState::default(),
+                wgpu::StencilState::default(),
+            ),
+            lights,
+        }
+    }
 }
 
 impl Pipelines {
@@ -253,29 +350,6 @@ impl Pipelines {
                 },
             )
         };
-        let block_buffers = vertices(size_of::<Block>(), &BLOCK_ATTRIBUTES);
-        let block = |write: bool, compare, write_mask, picking: bool| {
-            make(
-                &block_module,
-                PipelineParts {
-                    label: "vector blocks",
-                    vertex: "vertex",
-                    buffers: &block_buffers,
-                    fragment: if picking { "fragment_pick" } else { "fragment" },
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    depth_stencil: wgpu::DepthStencilState {
-                        format: crate::gpu::DEPTH,
-                        depth_write_enabled: Some(write),
-                        depth_compare: Some(compare),
-                        stencil: wgpu::StencilState::default(),
-                        bias: wgpu::DepthBiasState::default(),
-                    },
-                    write_mask,
-                    pick: picking,
-                },
-            )
-        };
-        let less_equal = wgpu::CompareFunction::LessEqual;
         let circle_buffers = instances(size_of::<Point>(), &POINT_ATTRIBUTES);
         let circle = |picking: bool| {
             make(
@@ -292,41 +366,6 @@ impl Pipelines {
                 },
             )
         };
-
-        let block_depth = crate::render::depth_pipeline(
-            device,
-            &pipeline_layout,
-            (&block_module, "vertex"),
-            &block_buffers,
-            wgpu::PrimitiveState::default(),
-            wgpu::StencilState::default(),
-        );
-
-        let block_lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("vector block lights"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &block_module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &block_buffers,
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &block_module,
-                entry_point: Some("fragment_lights"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: shared.format,
-                    blend: Some(crate::render::ADD),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(crate::render::lights_depth()),
-            multisample: shared.multisample(false),
-            multiview_mask: None,
-            cache: None,
-        });
 
         let glow = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("vector glow"),
@@ -357,10 +396,17 @@ impl Pipelines {
             cache: None,
         });
 
+        let for_blocks = (device.clone(), pipeline_layout.clone());
+        let target = shared.target();
+        let blocks = Clippable::new(move |clipped| {
+            let (device, layout) = &for_blocks;
+
+            Blocks::new(device, (&block_module, layout), target, clipped)
+        });
+
         Self {
             glow,
-            block_depth,
-            block_lights,
+            blocks,
             fill: [
                 fill(crate::render::no_depth(), wgpu::ColorWrites::ALL),
                 fill(count, wgpu::ColorWrites::empty()),
@@ -368,16 +414,7 @@ impl Pipelines {
             ],
             line: [line(wgpu::StencilState::default(), false), line(lines::once(), false)],
             circle: circle(false),
-            block: [
-                block(true, less_equal, wgpu::ColorWrites::ALL, false),
-                block(true, less_equal, wgpu::ColorWrites::empty(), false),
-                block(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
-            ],
-            pick: [
-                line(wgpu::StencilState::default(), true),
-                circle(true),
-                block(true, less_equal, wgpu::ColorWrites::ALL, true),
-            ],
+            pick: [line(wgpu::StencilState::default(), true), circle(true)],
             layout,
         }
     }
@@ -820,7 +857,8 @@ impl VectorLayer {
 
     /// Encodes the blocks of a raised sublayer `s`: they hide one another and what is drawn after them; translucent,
     /// the depth first, so that each pixel shows its nearest face only
-    fn encode_blocks(&self, frame: &mut FramePass<'_>, s: usize, view: &wgpu::BindGroup) {
+    fn encode_blocks(&self, frame: &mut FramePass<'_>, s: usize, encode: &Encode) {
+        let view = encode.view_group;
         let range = |t: &Tile| t.block_ranges.get(s).copied().filter(|r| t.shown.2 && r.1 > r.0);
 
         if !self.tiles.values().any(|t| range(t).is_some()) {
@@ -829,13 +867,14 @@ impl VectorLayer {
 
         let translucent = self.shows.get(s).is_some_and(|&(_, t)| t);
         let pass = frame.render();
+        let blocks = self.pipelines.blocks.get(encode.clipped);
 
         if translucent {
-            pass.set_pipeline(&self.pipelines.block[1]);
+            pass.set_pipeline(&blocks.draw[1]);
             self.record_blocks(pass, s, view);
-            pass.set_pipeline(&self.pipelines.block[2]);
+            pass.set_pipeline(&blocks.draw[2]);
         } else {
-            pass.set_pipeline(&self.pipelines.block[0]);
+            pass.set_pipeline(&blocks.draw[0]);
         }
         self.record_blocks(pass, s, view);
     }
@@ -916,7 +955,7 @@ impl Layer for VectorLayer {
                     self.encode_lines(frame, (s, true), view);
                 }
                 Kind::Line => self.encode_lines(frame, (s, false), view),
-                Kind::Extrusion => self.encode_blocks(frame, s, view),
+                Kind::Extrusion => self.encode_blocks(frame, s, encode),
                 Kind::Circle => self.encode_circles(frame, s, view),
             }
         }
@@ -936,7 +975,7 @@ impl Layer for VectorLayer {
             }
             match sublayer.kind {
                 Kind::Extrusion => {
-                    pass.set_pipeline(&self.pipelines.block_lights);
+                    pass.set_pipeline(&self.pipelines.blocks.get(encode.clipped).lights);
                     self.record_blocks(pass, s, encode.view_group);
                 }
                 // Its glow's slot is its outlines'
@@ -965,7 +1004,7 @@ impl Layer for VectorLayer {
         }
         for (s, sublayer) in self.sublayers.iter().enumerate() {
             if sublayer.kind == Kind::Extrusion && self.shows.get(s).is_some_and(|&(shows, _)| shows) {
-                pass.set_pipeline(&self.pipelines.block_depth);
+                pass.set_pipeline(&self.pipelines.blocks.get(encode.clipped).depth);
                 self.record_blocks(pass, s, encode.view_group);
             }
         }
@@ -992,7 +1031,7 @@ impl Layer for VectorLayer {
                     self.record_circles(pass, s, view);
                 }
                 Kind::Extrusion => {
-                    pass.set_pipeline(&self.pipelines.pick[2]);
+                    pass.set_pipeline(&self.pipelines.blocks.get(encode.clipped).pick);
                     self.record_blocks(pass, s, view);
                 }
             }

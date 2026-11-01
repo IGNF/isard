@@ -131,6 +131,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['IFC models', 'ifc'],
       ['A georeferenced BIM scene', 'ifc-scene'],
+      ['A section box', 'section-box'],
       ['A BIM building', 'bim'],
       ['Inside a shopping mall', 'mall'],
     ],

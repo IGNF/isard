@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A section box · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>A section box</h1>
+      <p>buildingSMART's sample building (architecture, structure, ventilation) cut by a box: what lies outside it, as in a BIM viewer, or inside it, a cutaway. The walls and slabs cut are filled. Drag a disc on a face to size the box, the one under its foot to move it.</p>
+      <div class="buttons">
+        <button type="button" id="outside" class="on">Keep inside</button>
+        <button type="button" id="inside">Cut inside</button>
+        <button type="button" id="off">Off</button>
+      </div>
+      <label>Turn <input id="heading" type="range" min="-90" max="90" value="0" /></label>
+      <p class="credit" id="size"></p>
+      <p class="credit">buildingSMART International, Certification datasets, CC BY 4.0. Read by web-ifc (ThatOpen, MPL-2.0).</p>
+    </div>
+    <script type="module" src="../dist/section-box/main.js"></script>
+  </body>
+</html>

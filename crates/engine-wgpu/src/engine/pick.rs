@@ -342,8 +342,10 @@ impl Engine {
         while self.picking.views.len() < slots.len() {
             self.picking.views.push(self.view_binding.pick_group(device));
         }
+        let clip = self.clip_in(&view);
+
         for (k, (buffer, _)) in self.picking.views.iter().take(slots.len()).enumerate() {
-            view::write_as(&self.gpu.queue, buffer, &view, ((k + 1) as u8, false));
+            view::write_as(&self.gpu.queue, buffer, &view, ((k + 1) as u8, false), &clip);
         }
 
         let (color, depth, texture) = self.picking.target.as_ref()?;
@@ -395,6 +397,7 @@ impl Engine {
                         view_group: group,
                         ground: &self.raster_pass,
                         grid: &self.grid,
+                        clipped: self.clip_box.is_some(),
                     };
 
                     layer.encode_pick(&mut pass, &encode);

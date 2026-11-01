@@ -53,6 +53,7 @@ import { VectorLayer } from './layers/vectors.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
+import { applyClipBox, ClipBoxHandles } from './map/clip-box.ts';
 import { Credits } from './map/credits.ts';
 import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
@@ -74,6 +75,7 @@ import type {
   AtmosphereOptions,
   Basemap,
   CelestialBody,
+  ClipBox,
   FeatureHit,
   FirstPersonView,
   FlyToOptions,
@@ -418,6 +420,7 @@ export class GeoMap {
     if (this.#firstPerson) this.setFirstPerson(this.#firstPerson);
     // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
     if (this.viewshed) this.setViewshed(this.viewshed);
+    applyClipBox(this.engine, this.clipBox);
     if (this.sun) this.setSun(this.sun);
     this.panoramaSets.forEach((set) => {
       if (set.current) void set.show(set.current.index).catch(report);
@@ -721,6 +724,53 @@ export class GeoMap {
   setViewshed(options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void {
     this.viewshed = options;
     if (applyViewshed(this.engine, options)) this.requestRender();
+  }
+
+  private clipBox: ClipBox | undefined;
+  /** The clipping box's handles over the map, while it has them */
+  private clipHandles: ClipBoxHandles | undefined;
+
+  /** Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a box: what lies outside it, or inside it
+   * (`cut`), the faces the cut opens filled; with `handles`, sized and moved with the pointer (`'clipbox'` tells each
+   * change). Undefined removes it */
+  setClipBox(box: ClipBox | undefined): void {
+    this.clipBox = box;
+    applyClipBox(this.engine, box);
+    if (box?.handles) {
+      this.clipHandles ??= this.addClipHandles(box);
+      this.clipHandles.set(box);
+      this.overlays.position(this.clipHandles);
+    } else if (this.clipHandles) {
+      this.overlays.detach(this.clipHandles, this.clipHandles.element);
+      this.clipHandles = undefined;
+    }
+    this.requestRender();
+  }
+
+  /** The clipping box set (`setClipBox`), as its handles left it */
+  getClipBox(): ClipBox | undefined {
+    return this.clipBox;
+  }
+
+  private addClipHandles(box: ClipBox): ClipBoxHandles {
+    const handles = new ClipBoxHandles(
+      {
+        project: (lonLat, height) => this.project(lonLat, height),
+        unproject: (point) => this.unproject(point),
+        elevationAt: (lonLat) => this.elevationAt(lonLat),
+        getCanvas: () => this.canvas,
+        moved: (moved) => {
+          this.setClipBox(moved);
+          this.emit('clipbox', moved);
+        },
+      },
+      box,
+      this.settings.body.radius,
+    );
+
+    this.overlays.attach(handles, handles.element);
+
+    return handles;
   }
 
   /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles, NASA's

@@ -569,7 +569,7 @@ impl Engine {
             })
         });
 
-        crate::render::view::write_as(queue, &probe.view.0, &down, (0, true));
+        crate::render::view::write_as(queue, &probe.view.0, &down, (0, true), &crate::render::view::NO_CLIP);
 
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("surface probe"),
@@ -579,6 +579,8 @@ impl Engine {
             view_group: &probe.view.1,
             ground: &self.raster_pass,
             grid: &self.grid,
+            // The scene as it stands (`NO_CLIP`)
+            clipped: false,
         };
 
         {

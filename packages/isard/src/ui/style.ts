@@ -16,6 +16,7 @@ const CSS = `
   --isard-popup-bg: #fff;
   --isard-popup-fg: #1d2433;
   --isard-marker-color: #3a6fd8;
+  --isard-clipbox-color: #e8590c;
   --isard-attrib-bg: rgb(255 255 255 / 0.5);
   --isard-attrib-fg: rgb(0 0 0 / 0.75);
   --isard-focus: #3a6fd8;
@@ -66,6 +67,11 @@ const CSS = `
 .isard-ctrl-search li { padding: 5px 10px; cursor: pointer; }
 .isard-ctrl-search li:hover, .isard-ctrl-search li[aria-selected="true"] { background: var(--isard-ctrl-hover); }
 .isard-ctrl-minimap { overflow: hidden; cursor: pointer; border-radius: 4px; box-shadow: var(--isard-ctrl-shadow); background: var(--isard-ctrl-bg); }
+.isard-clipbox { position: absolute; inset: 0; pointer-events: none; }
+.isard-clipbox svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.isard-clipbox line { stroke: var(--isard-clipbox-color); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.isard-clipbox circle { fill: #fff; stroke: var(--isard-clipbox-color); stroke-width: 2; pointer-events: auto; cursor: grab; touch-action: none; }
+.isard-clipbox circle.isard-clipbox-move { fill: var(--isard-clipbox-color); stroke: #fff; cursor: move; }
 .isard-marker { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }
 .isard-marker-draggable { cursor: grab; touch-action: none; }
 .isard-marker-dragging { cursor: grabbing; }

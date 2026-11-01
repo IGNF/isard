@@ -19,6 +19,7 @@ export class MapListeners {
     quality: new Set(),
     idle: new Set(),
     leave: new Set(),
+    clipbox: new Set(),
   };
 
   /** Listens to an event; returns the function that stops listening */

@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A section box: `map.setClipBox({ position, altitude, size, heading, cut, sectionColor, handles })` cuts the 3D
+  layers (models, 3D Tiles, extrusions, point clouds) by a box, what lies outside it (a BIM viewer's section box) or
+  inside it (a cutaway), in the frame, the sun's shadows and the picking alike; the faces the cut opens filled, as a
+  section on a plan. Its handles (`handles: true`) size it by its faces and move it by its foot, each change told by
+  the `'clipbox'` event; `getClipBox()`. In React, `<ClipBox>` (`onChange`) and `onClipBox`. The example
+  [A section box](https://ignf.github.io/isard/examples/section-box) on buildingSMART's sample building
+
 ## [2.1.3] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.1.3.

@@ -72,12 +72,14 @@ impl PointCloudLayer {
                 let lat = cloud.hierarchy.nodes[i].geodetic.y;
                 let spacing = info.spacing * cloud.crs.units.metres / f64::from(1u32 << level.min(31));
                 let handle = first;
+                let local = view.ecef_matrix(node.anchor);
 
                 first = first.saturating_add(node.points.count).min(PICK_ID_MAX);
 
                 Some((
                     Draw {
-                        matrix: view.view_proj * view.ecef_matrix(node.anchor),
+                        matrix: view.view_proj * local,
+                        local,
                         up: node.up,
                         base: node.base,
                         spacing: spacing * view.pixels_per_metre(lat) * view.center_distance,

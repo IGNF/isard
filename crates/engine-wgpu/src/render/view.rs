@@ -15,7 +15,15 @@ struct ViewUniforms {
     north: [f32; 4],
     up: [f32; 4],
     body: [f32; 4],
+    clip: Clip,
 }
+
+/// The clipping box as `view.wgsl` reads it (`engine::clip`): its center and mode, its three axes and half lengths,
+/// the color of its sections
+pub type Clip = [[f32; 4]; 5];
+
+/// No clipping box: nothing cut
+pub const NO_CLIP: Clip = [[0.0; 4]; 5];
 
 /// The view's uniform buffer and its bind group
 pub struct ViewBinding {
@@ -32,9 +40,9 @@ impl ViewBinding {
         Self { buffer, layout, group }
     }
 
-    /// Writes the frame's view
-    pub fn write(&self, queue: &wgpu::Queue, view: &geo::view::camera::View) {
-        write_as(queue, &self.buffer, view, (0, false));
+    /// Writes the frame's view, cut by `clip`
+    pub fn write(&self, queue: &wgpu::Queue, view: &geo::view::camera::View, clip: &Clip) {
+        write_as(queue, &self.buffer, view, (0, false), clip);
     }
 
     /// A group of the view for the layer of `ordinal` (1 to 255) in a picking pass (`pick_color`): its own buffer
@@ -59,12 +67,14 @@ impl ViewBinding {
 }
 
 /// Writes a view into `buffer`, `ordinal` the layer's in a picking pass (0: the frame), `off_camera`: another view than
-/// the camera's sharing its local frame (the sun's, a probe's, a viewshed's face: `off_camera()` in WGSL)
+/// the camera's sharing its local frame (the sun's, a probe's, a viewshed's face: `off_camera()` in WGSL); `clip` the
+/// clipping box in that frame (`NO_CLIP` for what measures the scene as it stands: a probe, a viewshed)
 pub fn write_as(
     queue: &wgpu::Queue,
     buffer: &wgpu::Buffer,
     view: &geo::view::camera::View,
     (ordinal, off_camera): (u8, bool),
+    clip: &Clip,
 ) {
     let g = &view.globe;
     let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
@@ -84,6 +94,7 @@ pub fn write_as(
                 f32::from(ordinal),
                 if off_camera { 1.0 } else { 0.0 },
             ],
+            clip: *clip,
         }),
     );
 }

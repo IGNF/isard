@@ -155,6 +155,7 @@ export type {
   BasemapName,
   BodyOptions,
   CelestialBody,
+  ClipBox,
   Drape,
   FeatureColor,
   FeatureHit,
