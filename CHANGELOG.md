@@ -13,6 +13,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   layers added in `onReady`, the map changed where the app's state changes, the phone's position watched by a hook of
   their own (`useLocation`)
 
+### Fixed
+
+- The documentation site built again: the React page *Loading data* had double braces in its text, read by VitePress
+  as an expression
+
 ## [2.4.0] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.4.0.
