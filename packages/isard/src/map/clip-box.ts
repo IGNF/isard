@@ -1,6 +1,6 @@
 /**
  * The clipping box (`GeoMap.setClipBox`): given to the engine, and its handles over the map, an outline of its edges
- * and a disc on each face to size it, one under its foot to move it, placed after every frame.
+ * and a disc on each face to size it, one at its middle to move it, placed after every frame.
  */
 
 import { rgb } from '../settings.ts';
@@ -34,7 +34,7 @@ export const applyClipBox = (engine: Engine, box: ClipBox | undefined): void => 
       length,
       height,
       box.heading ?? 0,
-      box.cut === 'inside' ? 1 : 0,
+      box.cut === 'outside' ? 0 : 1,
       box.altitudeReference === 'sea' ? 0 : 1,
     ]),
     new Float32Array(section),
@@ -57,7 +57,7 @@ interface Face {
   side: -1 | 1;
 }
 
-/** A handle: on a face, or under the foot (moves the box) */
+/** A handle: on a face, or at the middle (moves the box, clear of the bottom face's) */
 type Handle = Face | 'move';
 
 /** Metres across, along and up from the foot's center of a face's center, `out` metres out of it */
@@ -182,9 +182,9 @@ export class ClipBoxHandles implements Positioned {
     );
   }
 
-  /** Where a handle stands on the screen: a face's center, or the foot's */
+  /** Where a handle stands on the screen: a face's center, or the box's */
   private handleAt(box: ClipBox, handle: Handle): Point | undefined {
-    return handle === 'move' ? this.at(box, 0, 0, 0) : this.at(box, ...faceAt(box, handle));
+    return handle === 'move' ? this.at(box, 0, 0, box.size[2] / 2) : this.at(box, ...faceAt(box, handle));
   }
 
   private local(e: PointerEvent): Point {

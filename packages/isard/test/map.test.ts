@@ -1644,23 +1644,23 @@ describe('the clipping box', () => {
 
     map.setClipBox({ position: [2, 48], altitude: 3, size: [10, 20, 4], heading: 30 });
     expect(engine.last('setClipBox')).toEqual([
-      Float64Array.of(2, 48, 3, 10, 20, 4, 30, 0, 1),
+      Float64Array.of(2, 48, 3, 10, 20, 4, 30, 1, 1),
       new Float32Array([217 / 255, 207 / 255, 193 / 255]),
     ]);
     map.setClipBox({
       position: [2, 48],
       size: [10, 20, 4],
-      cut: 'inside',
+      cut: 'outside',
       altitudeReference: 'sea',
       sectionColor: null,
     });
-    expect(engine.last('setClipBox')).toEqual([Float64Array.of(2, 48, 0, 10, 20, 4, 0, 1, 0), new Float32Array()]);
-    expect(map.getClipBox()?.cut).toBe('inside');
+    expect(engine.last('setClipBox')).toEqual([Float64Array.of(2, 48, 0, 10, 20, 4, 0, 0, 0), new Float32Array()]);
+    expect(map.getClipBox()?.cut).toBe('outside');
 
     canvasOf(map).dispatch('webglcontextlost');
     await restoreContext(map);
     expect((map.engine as unknown as FakeEngine).last('setClipBox')?.[0]).toEqual(
-      Float64Array.of(2, 48, 0, 10, 20, 4, 0, 1, 0),
+      Float64Array.of(2, 48, 0, 10, 20, 4, 0, 0, 0),
     );
 
     map.setClipBox(undefined);
@@ -1701,7 +1701,7 @@ describe('the clipping box', () => {
     expect((box?.position[0] ?? 0) * metre).toBeCloseTo(2, 6);
     expect(told).toHaveLength(1);
     expect(engine.last('setClipBox')?.[0]).toEqual(
-      Float64Array.of(box?.position[0] ?? 0, 0, 0, box?.size[0] ?? 0, 10, 4, 0, 0, 1),
+      Float64Array.of(box?.position[0] ?? 0, 0, 0, box?.size[0] ?? 0, 10, 4, 0, 1, 1),
     );
 
     map.setClipBox({ position: [0, 0], size: [20, 10, 4] });

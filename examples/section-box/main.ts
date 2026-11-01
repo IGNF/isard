@@ -1,9 +1,10 @@
 /**
  * A section box: buildingSMART's sample building (its architecture, its structure, its ventilation; IFC files read in
- * the page by `loadIfc`, placed by their own georeferencing) cut by a box (`setClipBox`). Outside the box everything
- * is cut, as in a BIM viewer: the rooms, the slabs and the ducts seen from above, the walls' sections filled; or inside
- * it, a cutaway into the building. Its handles size it (a disc on each face) and move it (the one under its foot);
- * the map tells each change (`'clipbox'`). A slider turns it.
+ * the page by `loadIfc`, placed by their own georeferencing) cut by a box (`setClipBox`). What lies inside the box is
+ * cut, all around it stays: from 1.5 m above the floor up, the roof and the top of the walls taken away, the rooms
+ * seen from above, the walls' sections filled. Or what lies outside it, as a BIM viewer's section box. Its handles size
+ * it (a disc on each face) and move it (the one at its middle); the map tells each change (`'clipbox'`). A slider
+ * turns it.
  */
 import { type ClipBox, GeoMap, loadIfc } from 'isard';
 import { element } from '../shared/page.ts';
@@ -38,15 +39,15 @@ const read = async (name: string) => {
 
 const [place] = await Promise.all(DISCIPLINES.map(read));
 
-/** The box at first: around the building, along its walls, from under its floor (3.55 m under its georeferenced
- * origin) up to 1.5 m above it, a plan's cut */
+/** The box at first: over the building, along its walls, from 1.5 m above its floor (3.55 m under its georeferenced
+ * origin) to over its roof: a plan's cut */
 const box: ClipBox = {
   position: place?.lonLat ?? [179.08014, -8.4622],
-  altitude: (place?.elevation ?? 0) - 3.8,
+  altitude: (place?.elevation ?? 0) - 2.05,
   altitudeReference: 'sea',
-  size: [16, 20, 1.75],
+  size: [16, 20, 6],
   heading: place?.heading ?? 0,
-  cut: 'outside',
+  cut: 'inside',
   handles: true,
 };
 
@@ -56,8 +57,8 @@ map.setClipBox(box);
 const state = { box, on: true };
 const show = () => {
   map.setClipBox(state.on ? state.box : undefined);
-  element('outside').classList.toggle('on', state.on && state.box.cut === 'outside');
   element('inside').classList.toggle('on', state.on && state.box.cut === 'inside');
+  element('outside').classList.toggle('on', state.on && state.box.cut === 'outside');
   element('off').classList.toggle('on', !state.on);
   element('size').textContent = state.box.size.map((m) => `${m.toFixed(1)} m`).join(' × ');
 };
@@ -66,13 +67,13 @@ map.on('clipbox', (moved) => {
   state.box = moved;
   show();
 });
-element('outside').addEventListener('click', () => {
-  state.box = { ...state.box, cut: 'outside' };
+element('inside').addEventListener('click', () => {
+  state.box = { ...state.box, cut: 'inside' };
   state.on = true;
   show();
 });
-element('inside').addEventListener('click', () => {
-  state.box = { ...state.box, cut: 'inside' };
+element('outside').addEventListener('click', () => {
+  state.box = { ...state.box, cut: 'outside' };
   state.on = true;
   show();
 });

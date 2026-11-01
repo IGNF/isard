@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The section box cuts what lies inside it by default, all around it staying (`cut: 'inside'`); `cut: 'outside'` for
+  a BIM viewer's section box. The example A section box takes the roof and the top of the walls away
+- The section box's handle that moves it at its middle: under its foot it hid the bottom face's
+
 ## [2.2.0] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.2.0.
