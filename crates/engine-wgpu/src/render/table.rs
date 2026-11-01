@@ -46,6 +46,14 @@ pub fn texture(
     }))
 }
 
+/// Bytes of a table: its texels, every row whole
+#[must_use]
+pub fn bytes(texture: &wgpu::Texture) -> usize {
+    let texel = texture.format().block_copy_size(None).unwrap_or(4);
+
+    (texture.width() * texture.height() * texel) as usize
+}
+
 /// Writes the first entries of a table (`bytes`, whole entries of `format`; no more than it holds): its whole rows,
 /// then what starts the next
 pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {

@@ -5,6 +5,7 @@ use crate::render::Shared;
 use crate::render::features::Features;
 use crate::render::features::lines::buffer;
 use crate::render::overlay::Overlay;
+use crate::render::table;
 use geo::mesh::pieces::Grid;
 use geo::mesh::shapes::OwnedPolygons;
 use geo::mesh::vector_tiles;
@@ -73,6 +74,23 @@ impl Tile {
         self.upload_fills(device, bytemuck::cast_slice(&vertices), &indices);
         self.fill_ranges = ranges;
         self.prism = true;
+    }
+
+    /// GPU memory of its buffers and tables (bytes): what the map's budget counts
+    pub(super) fn bytes(&self) -> usize {
+        let buffers: u64 = [
+            &self.fill_vertices,
+            &self.fill_indices,
+            &self.pieces,
+            &self.blocks,
+            &self.block_indices,
+            &self.points,
+        ]
+        .into_iter()
+        .map(wgpu::Buffer::size)
+        .sum();
+
+        buffers as usize + table::bytes(&self.line_table) + self.features.bytes()
     }
 
     /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms

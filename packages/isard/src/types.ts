@@ -108,10 +108,10 @@ export interface GeoMapOptions extends Partial<Camera> {
    * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
    * while the map moves (`'quality'` event) */
   quality?: Quality | 'auto';
-  /** The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds) and the rasters' tiles may hold all
-   * together: past it the tiles drawn least recently are unloaded, whichever their layer (`GeoMap.memory`). `'auto'`
-   * (the default): 256 on a touch screen (a phone, a tablet: iOS closes a page past about a gigabyte, the page's
-   * workers and vector tiles included), 1024 elsewhere. Set at creation */
+  /** The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may
+   * hold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles
+   * (those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS
+   * closes a page past about a gigabyte, the page's workers included), 1024 elsewhere. Set at creation */
   memory?: number | 'auto';
   /** Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.
    * False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
@@ -324,8 +324,8 @@ export type RasterGrid = 'mercator' | 'equirectangular' | TileGrid;
 export interface MapMemory {
   /** What they may hold (`GeoMapOptions.memory`) */
   budget: number;
-  /** What they hold: the tiles of the 3D Tiles and point clouds, the pools of the rasters' tiles (the relief's
-   * included), each one's full from its creation */
+  /** What they hold: the tiles of the 3D Tiles, point clouds and vector tiles, the pools of the rasters' tiles (the
+   * relief's included), each one's full from its creation */
   held: number;
   /** Each layer's, bottom first */
   layers: { layer: Layer; bytes: number }[];

@@ -282,7 +282,7 @@ impl Engine {
     }
 
     /// The GPU memory of the layers the budget counts (`setMemoryBudget`): two numbers a layer, its id and its bytes
-    /// (a raster's pool, the tiles of a 3D Tiles layer or a point cloud), the relief last with id 0
+    /// (a raster's pool, the tiles of a 3D Tiles layer, a point cloud or a vector tile layer), the relief last with id 0
     #[must_use]
     pub fn memory(&self) -> Vec<f64> {
         let terrain = self.terrain.as_ref().map(|(source, _)| (0, source.pool_bytes()));

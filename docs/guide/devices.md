@@ -152,8 +152,9 @@ const { budget, held, layers } = map.memory();
 console.log(`${(held / 2 ** 20).toFixed(0)} of ${(budget / 2 ** 20).toFixed(0)} MB`);
 ```
 
-The vector tiles are not in the budget: `quality` sets how far toward the horizon they go and how many the workers
-keep.
+The vector tiles count too (their buffers and tables, in `map.memory()`), the other tiles going first: they are those
+of the view, none kept out of it, and `quality` sets how far toward the horizon they go. They weigh little on the GPU
+(Paris by night at a phone's size: 15 to 45 MB); the page's memory is mostly its JavaScript and its workers'.
 
 ## Which settings, by device
 
@@ -161,7 +162,7 @@ keep.
 |---|---|---|
 | Desktop, a graphics card of its own | the defaults | the bandwidth for every pixel and sample |
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
-| Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory; `memory: 'auto'` (256 MB) | three times the pixels a CSS pixel; a page closed at about a gigabyte |
+| Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory; `memory: 'auto'` (256 MB); `maxPitch: 65` over a city | three times the pixels a CSS pixel; a page closed at about a gigabyte; the horizon's vector tiles (Paris by night: some 130 MB more at 70° than at 65°) |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a

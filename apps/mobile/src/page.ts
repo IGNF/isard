@@ -19,8 +19,15 @@ const IMPORTS = {
 
 /** A phone's map options (`GeoMapOptions`) when an example sets none: iOS closes a page past some gigabyte. The medium
  * quality draws a phone's three pixels per point as one and a half, and stops a tilted city's vector tiles before the
- * horizon (Paris tilted 65°: 715 MB of a page against 950) */
-const PHONE_OPTIONS = { quality: 'medium' } as const;
+ * horizon (Paris tilted 65°: 715 MB of a page against 950); tilted no more than 65°, as the horizon's tiles weigh
+ * most (Paris by night at 70°: some 130 MB of a page more than at 65°) */
+const PHONE_OPTIONS = { quality: 'medium', maxPitch: 65 } as const;
+
+/** The options of a page iOS closed once (its memory), loaded again: the low quality, tilted no more than 60° */
+export const LIGHT_OPTIONS = { quality: 'low', maxPitch: 60 } as const;
+
+/** The options a phone's page gives the maps it makes */
+type PhoneOptions = typeof PHONE_OPTIONS | typeof LIGHT_OPTIONS;
 
 /** The page's origin: isard's files beside its own, the examples' services answering it */
 export const PAGE_BASE = 'https://cdn.jsdelivr.net/';
@@ -82,8 +89,8 @@ html body .isard-ctrl-search, html body .isard-ctrl-minimap { margin-top: calc(5
 /** On a phone the panel starts folded, the map first: its title unfolds it (\`shared/page.ts\`) */
 const FOLD_SCRIPT = `document.querySelectorAll('.panel').forEach((panel) => panel.classList.add('folded'));`;
 
-/** The page of an example by its slug */
-export const exampleHtml = (slug: string): string => {
+/** The page of an example by its slug, its maps made with `phone` unless it says otherwise */
+export const exampleHtml = (slug: string, phone: PhoneOptions = PHONE_OPTIONS): string => {
   const page = PAGES[slug];
 
   if (!page) return '<!doctype html><p>Unknown example</p>';
@@ -94,7 +101,7 @@ export const exampleHtml = (slug: string): string => {
 await Promise.all(${JSON.stringify(page.files)}.map((name) => window.__isardAsk(name)));
 const { GeoMap } = await import('isard');
 const create = GeoMap.create;
-GeoMap.create = (container, options = {}) => create.call(GeoMap, container, { ...${JSON.stringify(PHONE_OPTIONS)}, ...options });
+GeoMap.create = (container, options = {}) => create.call(GeoMap, container, { ...${JSON.stringify(phone)}, ...options });
 await import(URL.createObjectURL(new Blob([${JSON.stringify(page.script)}], { type: 'text/javascript' })));`;
 
   return `<!doctype html>

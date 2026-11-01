@@ -5,6 +5,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The vector tiles in the map's GPU memory budget (`memory`) and in `map.memory()`: their buffers and tables, the
+  other layers' tiles unloaded first (they are those of the view)
+
+### Fixed
+
+- The examples' app (`apps/mobile`) on a phone: the maps tilted no more than 65° (`maxPitch`; Paris by night, at 70°,
+  closed by iOS for its memory), and a page iOS closes loaded again at `quality: 'low'` tilted no more than 60° before
+  saying it is too heavy
+
 ## [2.1.0] - 2026-10-31
 
 With `isard-react-native` and `isard-map` (Python) 2.1.0.

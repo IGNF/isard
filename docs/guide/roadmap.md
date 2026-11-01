@@ -24,7 +24,7 @@ without anything rare: Paris tilted 65° on a phone holds 640 to 715 MB at `'med
 ([Devices](./devices)).
 
 **Today.** The layers' tiles share one budget, `memory` (256 MB on a touch screen, 1024 elsewhere): the 3D Tiles'
-meshes, the point clouds' nodes, the rasters' pools; past it the tiles drawn least recently go, whichever their layer
+meshes, the point clouds' nodes, the rasters' pools, the vector tiles' buffers; past it the tiles drawn least recently go, whichever their layer
 ([GPU memory](./devices#gpu-memory)), `map.memory()` saying what each holds. `quality` lowers the pixels, the workers
 and the vector tiles kept. A phone taking its memory back makes the map again ([The GPU lost](./concepts#the-gpu-lost)),
 with all it had to load again.
@@ -32,7 +32,9 @@ with all it had to load again.
 **Next:**
 
 - <Badge type="danger" text="P1" /> **The budget measured on a phone**: the page kept under its limit through long
-  moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it; the vector tiles' meshes counted too.
+  moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it. In iOS's simulator, Paris by night holds some
+  500 MB of a page (864 at its peak) for 15 to 45 MB of vector tiles on the GPU: the rest is WebKit's, the JavaScript
+  of the page and its workers first, to be measured on an iPhone with Safari's Web Inspector.
 ## First: what digital twin applications need
 
 Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,
