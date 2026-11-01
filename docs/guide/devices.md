@@ -128,8 +128,8 @@ The main thread only moves the camera, runs your code and draws: what takes time
 workers, and their results arrive as data ready to upload. Each worker has its own memory, its decoded tiles and its
 modules: more workers load faster, and cost memory a phone may not have. `quality` caps them: up to four at `'high'`
 (keeping 192 MB of decoded vector tiles in all), two at `'medium'` (64 MB), one at `'low'` (32 MB). A decoded tile
-keeps its coordinates in one buffer for each of its layers: a tile of Paris's middle takes some 5 MB of a worker's
-heap, a village's under 1. On a phone, Paris tilted over twelve moves held 640 MB at `'medium'` against over a
+keeps its coordinates and its features' properties in a few buffers for each of its layers: a tile of Paris's
+middle takes some 4 MB of a worker's heap, a village's under 1. On a phone, Paris tilted over twelve moves held 640 MB at `'medium'` against over a
 gigabyte at `'high'`.
 
 `workers` sets how many decode the 3D Tiles (default: the processor's cores less one, from 1 to 4; `quality` caps

@@ -126,6 +126,23 @@ describe('mvt', () => {
     expect(decodedBytes(decoded)).toBeGreaterThan(0);
   });
 
+  test("a feature's properties: an object made as they are read, the same through the task, again after it", async () => {
+    const keys = ['class', 'name'].flatMap((k) => string(3, k));
+    const values = [string(1, 'shop'), string(1, 'Bazar')].flatMap((v) => bytes(4, v));
+    // A tag out of the keys or values left out
+    const tags = [0, 0, 1, 1, 2, 0, 0, 5].flatMap((i) => varint(i));
+    const feature = [...bytes(2, tags), ...uint(3, 1)];
+    const decoded = decode(tile([...string(1, 'poi'), ...keys, ...values, ...bytes(2, feature)]));
+    const f = decoded.get('poi')?.features[0];
+    const first = f?.properties;
+
+    expect(first).toEqual({ class: 'shop', name: 'Bazar' });
+    expect(f?.properties).toBe(first);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(f?.properties).not.toBe(first);
+    expect(f?.properties).toEqual({ class: 'shop', name: 'Bazar' });
+  });
+
   test('only the wanted layers', () => {
     const bytes = Uint8Array.from([...tile(string(1, 'a')), ...tile(string(1, 'b'))]);
 

@@ -46,7 +46,7 @@ export const spriteIcon = (r: Renderer, name: string) => {
 export const renderers = new Map<string, Renderer>();
 /** Megabytes of decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same
  * worker); fewer at a lower quality (`QualitySettings.cachedMegabytes`). Counted in bytes, not tiles: a tile of a
- * city's middle takes some 5 MB of a worker's heap, of a village under 1 */
+ * city's middle takes some 4 MB of a worker's heap, of a village under 1 */
 const CACHE_MB = 192;
 /** The least a worker keeps (megabytes): a few tiles of a city, those its jobs share as they come */
 const MIN_SHARE_MB = 16;
