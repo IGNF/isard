@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.2.2.
+
 ### Fixed
 
 - The section box's handles let go when the button is released, even where the browser lets the pointer's capture go
