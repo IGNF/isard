@@ -35,7 +35,9 @@ with all it had to load again.
   moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it. Paris by night on an iPhone: the basemap's
   workers collected their heaps 570 times in 39 s (18 s of it), a decoded tile of the city's middle 14 MB of them; its
   coordinates now in a buffer a layer (some 5 MB) and the workers' cache counted in megabytes, the page holds some 420
-  MB in iOS's simulator against 540. Next: the iPhone's timeline again, its Memory instrument with it.
+  MB in iOS's simulator against 540. The iPhone's timeline again with 2.1.2: the workers' collections 4.5 s of 28 s,
+  iOS's memory warnings 6 against 13; the features' properties now in buffers too (a tile some 4 MB). Next: the
+  timeline with its Memory instrument.
 ## First: what digital twin applications need
 
 Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,

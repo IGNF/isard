@@ -12,38 +12,81 @@ export type Ring = ArrayLike<number>;
 export interface TileFeature {
   /** 1 point, 2 line, 3 polygon */
   readonly type: 1 | 2 | 3;
+  /** Its properties (a decoded tile's: an object made from its layer's keys and values when read, kept for the task) */
   readonly properties: Record<string, Value>;
   /** Point lists (a decoded tile's: views made as they are read, of one buffer for its whole layer) */
   readonly geometry: readonly Ring[];
 }
 
-/** A layer's coordinates, one feature's after the other, and where each point list starts and ends */
-interface Shapes {
+/**
+ * A layer's features in buffers: their coordinates one feature's after the other and where each point list starts and
+ * ends; their tags one feature's after the other (a key's index then a value's) and the keys and values they index;
+ * per feature, where its point lists and its tags start and end
+ */
+interface Store {
   values: Int32Array;
   ranges: Uint32Array;
+  tags: Uint16Array | Uint32Array;
+  keys: string[];
+  properties: Value[];
+  /** Per feature: its first point list and their end (in `ranges`), its first tag and their end (in `tags`) */
+  spans: Uint32Array;
+  /** The properties' objects made in the current task, per feature: the layers of a style read a feature's again and
+   * again, the tile kept only as buffers between tasks */
+  made?: Record<string, Value>[] | undefined;
 }
 
 /**
- * A decoded feature: its point lists as two indices into its layer's `Shapes`, their views made each time they are
- * read. A city's tile holds some hundred thousand points in thirty thousand lists: as arrays (or views kept), some 6 to
- * 9 MB of a worker's heap a tile, which its full collections go through again and again; in one buffer, under 1 MB
+ * A decoded feature: its index in its layer's `Store`, its point lists' views made each time they are read, its
+ * properties' object once a task. A city's tile holds some hundred thousand points in thirty thousand lists and a hundred thousand
+ * properties: as arrays and objects, which a worker's full collections go through again and again, some 15 MB of its
+ * heap a tile; in buffers, under 3 MB
  */
 class Feature implements TileFeature {
   constructor(
     readonly type: 1 | 2 | 3,
-    readonly properties: Record<string, Value>,
-    private readonly shapes: Shapes,
-    private readonly first: number,
-    private readonly end: number,
+    private readonly store: Store,
+    private readonly index: number,
   ) {}
 
   get geometry(): Int32Array[] {
-    const { values, ranges } = this.shapes;
+    const { values, ranges, spans } = this.store;
     const rings: Int32Array[] = [];
+    const end = spans[this.index * 4 + 1] ?? 0;
 
-    for (let r = this.first; r < this.end; r += 2) rings.push(values.subarray(ranges[r], ranges[r + 1]));
+    for (let r = spans[this.index * 4] ?? 0; r < end; r += 2) rings.push(values.subarray(ranges[r], ranges[r + 1]));
 
     return rings;
+  }
+
+  get properties(): Record<string, Value> {
+    const { store } = this;
+
+    if (!store.made) {
+      store.made = [];
+      setTimeout(() => {
+        store.made = undefined;
+      });
+    }
+
+    const made = store.made[this.index] ?? this.made();
+
+    store.made[this.index] = made;
+
+    return made;
+  }
+
+  private made(): Record<string, Value> {
+    const { tags, keys, properties, spans } = this.store;
+    const out: Record<string, Value> = {};
+    const end = spans[this.index * 4 + 3] ?? 0;
+
+    // The tags were checked against the keys and values as they were decoded
+    for (let t = spans[this.index * 4 + 2] ?? 0; t < end; t += 2) {
+      out[keys[tags[t] ?? 0] ?? ''] = properties[tags[t + 1] ?? 0] ?? '';
+    }
+
+    return out;
   }
 }
 
@@ -208,7 +251,7 @@ class Coordinates {
   }
 
   /** The values and ranges cut to their lengths (once all are pushed) */
-  shapes(): Shapes {
+  shapes(): Pick<Store, 'values' | 'ranges'> {
     return { values: this.values.slice(0, this.length), ranges: Uint32Array.from(this.ranges) };
   }
 }
@@ -246,12 +289,14 @@ const geometry = (p: Pbf, out: Coordinates): void => {
   close();
 };
 
-/** The heap a decoded tile takes, about (bytes): its features with their properties, their coordinates (measured on a
- * city's tile in Bun's JavaScriptCore, Safari's engine) */
+/** The heap a decoded tile takes, about (bytes): its features, their tags and coordinates, its keys and values
+ * (measured on a city's tile in Bun's JavaScriptCore, Safari's engine) */
 export const decodedBytes = (tile: Map<string, TileLayer>): number =>
   [...tile.values()].reduce((sum, layer) => sum + layer.bytes, 0);
-/** A feature and its properties, about (bytes) */
-const FEATURE_BYTES = 270;
+/** A feature, about (bytes) */
+const FEATURE_BYTES = 70;
+/** A key or a value (a string's characters counted apart), about (bytes) */
+const VALUE_BYTES = 40;
 
 /** Decodes a tile; only the layers in `wanted` (all if undefined) */
 export const decode = (bytes: Uint8Array, wanted?: Set<string>): Map<string, TileLayer> => {
@@ -298,26 +343,28 @@ export const decode = (bytes: Uint8Array, wanted?: Set<string>): Map<string, Til
     }
     if (wanted && !wanted.has(name)) continue;
 
-    const decoded: [type: 1 | 2 | 3, properties: Record<string, Value>, first: number, end: number][] = [];
+    const types: (1 | 2 | 3)[] = [];
+    const spans: number[] = [];
     const coordinates = new Coordinates();
+    const tags: number[] = [];
 
     for (const f of raw) {
       let type: 1 | 2 | 3 = 1;
-      const properties: Record<string, Value> = {};
       const first = coordinates.ranges.length;
+      const tagsFirst = tags.length;
 
       while (f.more) {
         const t = f.varint();
 
         switch (t >> 3) {
           case 2: {
-            const tags = f.sub();
+            const pairs = f.sub();
 
-            while (tags.more) {
-              const k = keys[tags.varint()];
-              const v = values[tags.varint()];
+            while (pairs.more) {
+              const k = pairs.varint();
+              const v = pairs.varint();
 
-              if (k !== undefined && v !== undefined) properties[k] = v;
+              if (k < keys.length && v < values.length) tags.push(k, v);
             }
             break;
           }
@@ -331,12 +378,29 @@ export const decode = (bytes: Uint8Array, wanted?: Set<string>): Map<string, Til
             f.skip(t & 7);
         }
       }
-      decoded.push([type, properties, first, coordinates.ranges.length]);
+      types.push(type);
+      spans.push(first, coordinates.ranges.length, tagsFirst, tags.length);
     }
 
-    const shapes = coordinates.shapes();
-    const features = decoded.map(([type, properties, first, end]) => new Feature(type, properties, shapes, first, end));
-    const bytes = features.length * FEATURE_BYTES + shapes.values.byteLength + shapes.ranges.byteLength;
+    const store: Store = {
+      ...coordinates.shapes(),
+      tags: Math.max(keys.length, values.length) <= 0x10000 ? Uint16Array.from(tags) : Uint32Array.from(tags),
+      keys,
+      properties: values,
+      spans: Uint32Array.from(spans),
+    };
+    const features = types.map((type, i) => new Feature(type, store, i));
+    const strings = [...keys, ...values].reduce(
+      (n: number, v) => n + VALUE_BYTES + (typeof v === 'string' ? v.length : 0),
+      0,
+    );
+    const bytes =
+      features.length * FEATURE_BYTES +
+      store.values.byteLength +
+      store.ranges.byteLength +
+      store.tags.byteLength +
+      store.spans.byteLength +
+      strings;
 
     layers.set(name, { extent, features, bytes });
   }

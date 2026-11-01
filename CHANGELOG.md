@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The basemap workers' decoded vector tiles lighter again: each layer's features' properties kept as indices into its
+  keys and values, a feature's properties' object made as they are read and kept until the worker's task ends (a tile
+  of Paris's middle some 3.5 MB of a worker's heap against 4.2, decoded in 4.6 ms against 5.4)
+
 ## [2.1.2] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.1.2.
