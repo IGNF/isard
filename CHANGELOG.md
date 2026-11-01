@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.1.1.
+
 ### Changed
 
 - The vector tiles in the map's GPU memory budget (`memory`) and in `map.memory()`: their buffers and tables, the
