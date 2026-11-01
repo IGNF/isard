@@ -11,7 +11,7 @@ from isard_map import Map
 
 GRIB = pathlib.Path(__file__).parent.parent / "wind-france" / "arome-wind-10m.grib2"
 # The model's run: 24 October 2026
-DAY = datetime.datetime(2026, 10, 24, tzinfo=datetime.timezone.utc)
+DAY = datetime.datetime(2026, 10, 24, tzinfo=datetime.UTC)
 
 m = Map(center=(2.4, 46.4), zoom=5.4, basemap="osm-dark")
 # Its 10 m wind's east and north components at 15:00, 18:00 and 21:00, paired by time

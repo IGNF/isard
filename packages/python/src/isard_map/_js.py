@@ -82,7 +82,7 @@ def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     if isinstance(value, (bytes, bytearray, memoryview)):
         return {"$bytes": base64.b64encode(bytes(value)).decode("ascii")}
     if isinstance(value, datetime.datetime):
-        moment = value if value.tzinfo else value.replace(tzinfo=datetime.timezone.utc)
+        moment = value if value.tzinfo else value.replace(tzinfo=datetime.UTC)
         return {"$date": moment.isoformat()}
     if callable(value):
         return {"$callback": widget._callback(value)}
