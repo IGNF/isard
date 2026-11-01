@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.1.3] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.1.3.
+
 ### Changed
 
 - The basemap workers' decoded vector tiles lighter again: each layer's features' properties kept as indices into its
