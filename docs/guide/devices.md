@@ -152,8 +152,9 @@ const { budget, held, layers } = map.memory();
 console.log(`${(held / 2 ** 20).toFixed(0)} of ${(budget / 2 ** 20).toFixed(0)} MB`);
 ```
 
-The vector tiles are not in the budget: `quality` sets how far toward the horizon they go and how many the workers
-keep.
+The vector tiles count too (their buffers and tables, in `map.memory()`), the other tiles going first: they are those
+of the view, none kept out of it, and `quality` sets how far toward the horizon they go. They weigh little on the GPU
+(Paris by night at a phone's size: 15 to 45 MB); the page's memory is mostly its JavaScript and its workers'.
 
 ## Which settings, by device
 

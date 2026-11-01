@@ -256,7 +256,7 @@ impl Engine {
     }
 
     /// Past their budget, unloads the tiles drawn least recently (never this frame's), whichever their layer: the
-    /// 3D Tiles' meshes, the point clouds' nodes
+    /// 3D Tiles' meshes, the point clouds' nodes; the vector tiles, those of the view, counted and kept
     fn keep_to_budget(&mut self) {
         let held = self
             .layers

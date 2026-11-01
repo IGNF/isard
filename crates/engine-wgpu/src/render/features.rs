@@ -309,6 +309,17 @@ impl Features {
             .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()))
     }
 
+    /// GPU memory of its tables and uniforms (bytes)
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        let tables: usize = [&self.styles, &self.values, &self.mask, &self.ramp]
+            .into_iter()
+            .map(table::bytes)
+            .sum();
+
+        tables + self.uniforms.size() as usize
+    }
+
     /// Whether the layer draws translucent: its opacity or its colors (`colors_translucent`)
     #[must_use]
     pub fn translucent(&self) -> bool {

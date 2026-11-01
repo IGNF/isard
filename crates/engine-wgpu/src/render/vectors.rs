@@ -864,6 +864,10 @@ impl Layer for VectorLayer {
         self.drape.map(|d| d.raster)
     }
 
+    fn held(&self) -> usize {
+        self.tiles.values().map(Tile::bytes).sum()
+    }
+
     fn prepare(&mut self, frame: &Frame) -> bool {
         let zoom = frame.camera.zoom;
 

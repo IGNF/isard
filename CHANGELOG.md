@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The vector tiles in the map's GPU memory budget (`memory`) and in `map.memory()`: their buffers and tables, the
+  other layers' tiles unloaded first (they are those of the view)
+
 ### Fixed
 
 - The examples' app (`apps/mobile`) on a phone: the maps tilted no more than 65° (`maxPitch`; Paris by night, at 70°,
