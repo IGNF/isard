@@ -12,7 +12,7 @@ from isard_map import Map, ref
 
 GRIB = pathlib.Path(__file__).parent.parent / "wind" / "gfs-wind-10m.grib2"
 # The model's run: 22 October 2026 at 00:00 UTC, its 10 m wind every 6 hours
-RUN = datetime.datetime(2026, 10, 22, tzinfo=datetime.timezone.utc)
+RUN = datetime.datetime(2026, 10, 22, tzinfo=datetime.UTC)
 CENTER = (2.3376, 48.8606)
 POINTS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 

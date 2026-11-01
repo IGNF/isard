@@ -5,8 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.1.2.
+
 ### Changed
 
+- `isard-map` asks for Python 3.11 or later (3.10 at its end of life since October 2026): its development tools'
+  Tornado at 6.6, past three advisories that 3.10 had no fix for
 - The basemap workers' decoded vector tiles lighter: each layer's coordinates in one buffer, a feature's point lists
   views of it made as they are read (a tile of Paris's middle some 5 MB of a worker's heap against 14), and the tiles
   the workers keep counted in megabytes (`quality`: 192, 64, 32) rather than in tiles. Paris by night at a phone's
