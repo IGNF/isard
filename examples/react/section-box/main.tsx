@@ -1,32 +1,18 @@
 /**
  * A section box in React: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read in the page
- * by `loadIfc` and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a
+ * by an `<Ifc>` (its storeys shown as they are meshed) and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a
  * `<ClipVolume>`: a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays, or what
  * lies outside it, as a BIM viewer's section box; the walls' sections filled. Its handles size and move it, the volume
  * kept in a state (`onChange`); a slider turns a box. Standing inside (`setFirstPerson`), the eye looks all around, up
  * to the sky.
  */
-import { type IfcPlace, type LonLat, loadIfc, type ClipVolume as Volume } from 'isard';
-import { ClipVolume, IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
-import { useEffect, useState } from 'react';
+import type { IfcPlace, LonLat, ClipVolume as Volume } from 'isard';
+import { ClipVolume, Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
 const HOUSE = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/AC20-FZK-Haus.ifc';
-
-/** The house's storeys meshed, where it stands */
-interface House {
-  storeys: Uint8Array<ArrayBuffer>[];
-  place: IfcPlace;
-}
-
-/** The house read, its storeys meshed: the plot, the ground floor, the attic and the roof */
-const read = async (): Promise<House | undefined> => {
-  const model = await loadIfc(HOUSE);
-  const place = model.place;
-
-  return place && { storeys: await Promise.all(model.storeys.map((storey) => storey.load())), place };
-};
 
 /** A position `east` and `north` metres from another */
 const offset = ([lon, lat]: LonLat, east: number, north: number): LonLat => [
@@ -99,22 +85,12 @@ const Eye = ({
 };
 
 const App = () => {
-  const [house, setHouse] = useState<House>();
+  const [place, setPlace] = useState<IfcPlace>();
   const [eye, setEye] = useState<'map' | 'picking' | 'standing'>('map');
   const [volume, setVolume] = useState<Volume>();
   const [on, setOn] = useState(true);
   const [turn, setTurn] = useState(0);
 
-  useEffect(() => {
-    read()
-      .then((read) => {
-        setHouse(read);
-        if (read) setVolume(volumeOf(read.place, 'box', 'inside'));
-      })
-      .catch(console.error);
-  }, []);
-
-  const place = house?.place;
   const cut = (side: 'inside' | 'outside') => {
     setVolume((v) => v && { ...v, cut: side });
     setOn(true);
@@ -137,15 +113,16 @@ const App = () => {
         maxPitch={85}
         basemap="osm-liberty"
       >
-        {house?.storeys.map((data, s) => (
-          <Layer
-            // biome-ignore lint/suspicious/noArrayIndexKey: the storeys keep their order
-            key={s}
-            type="models"
-            data={data}
-            instances={[{ lonLat: house.place.lonLat, heading: house.place.heading }]}
-          />
-        ))}
+        {/* The house read in a worker, its storeys shown as they are meshed, on its plot by its site, on the ground */}
+        <Ifc
+          url={HOUSE}
+          altitudeReference="ground"
+          onLoad={({ place: placed }) => {
+            if (!placed) return;
+            setPlace(placed);
+            setVolume(volumeOf(placed, 'box', 'inside'));
+          }}
+        />
         {on && shown && <ClipVolume {...shown} onChange={setVolume} />}
         <Eye
           picking={eye === 'picking'}

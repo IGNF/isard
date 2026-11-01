@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- In React, what a component loads is declared, no effect to write: `useSource(source)` gives what a source loads
+  (`geojson(url)`, `gpx(url)`, `wfs(typeName, box)`, `collada(url)`, `windGrids(url)`, or `source(key, load)` of your
+  own), again only when the source changes, given up when the component goes; `useLoaded(key, load, { dispose })` for
+  anything else. `<Ifc url>` reads an IFC file and shows its storeys as they are meshed (`hidden`, `upTo`, `onLoad`,
+  `onLayer`); `<Panoramas>`, `<Photo>`, `<FirstPerson>` at street level; `<StreetWind wind>` under a `<VectorTiles>`;
+  `useFrame` at each frame, `useMapRedraw` for an overlay of your own. The React examples write no `useEffect`: their
+  data, models and panoramas loaded by these
+
 ## [2.3.0] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.3.0.

@@ -4,11 +4,10 @@
  * Mercator grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the
  * layers reproject it); a GPX file: a boat trip down the Seine and its bridges.
  */
-import type { FeatureCollection, Properties } from 'isard';
-import { parseGpx } from 'isard/formats';
-import { geoplateformeWfs, geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
-import { IsardMap, Layer } from 'isard/react';
-import { useEffect, useState } from 'react';
+import type { Properties } from 'isard';
+import { geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
+import { gpx, IsardMap, Layer, useSource, wfs } from 'isard/react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -43,27 +42,11 @@ const offset = (_: Properties, i: number): [number, number] => [0, i % 2 ? 0.7 :
 const App = () => {
   const [grid, setGrid] = useState<Grid>('2154_10cm_6_20');
   const [opacity, setOpacity] = useState(0.6);
-  const [arrondissements, setArrondissements] = useState<FeatureCollection>();
-  const [trip, setTrip] = useState<FeatureCollection>();
-
   // The arrondissements in Lambert-93 (their `crs` member is enough), and the GPX file
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    const failed = (error: unknown) => {
-      if (!signal.aborted) console.error(error);
-    };
-
-    geoplateformeWfs('ADMINEXPRESS-COG.LATEST:arrondissement_municipal', [2.25, 48.83, 2.4, 48.89], {
-      srsName: 'EPSG:2154',
-      signal,
-    }).then(setArrondissements, failed);
-    fetch('../../lambert93/seine.gpx', { signal })
-      .then((response) => response.text())
-      .then((text) => setTrip(parseGpx(text)), failed);
-
-    return () => controller.abort();
-  }, []);
+  const arrondissements = useSource(
+    wfs('ADMINEXPRESS-COG.LATEST:arrondissement_municipal', [2.25, 48.83, 2.4, 48.89], { srsName: 'EPSG:2154' }),
+  );
+  const trip = useSource(gpx('../../lambert93/seine.gpx'));
 
   return (
     <>

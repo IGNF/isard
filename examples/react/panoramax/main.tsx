@@ -1,11 +1,11 @@
 /**
  * Panoramax in React: the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D. The city and
  * Panoramax's sequences and photos as `<VectorGeometry>` (Panoramax's own style, its dots thinner by `paint`); a photo
- * clicked read from its STAC API (`panoramaxPicture`) and standing where it was taken (`map.addPhoto`, in an effect
- * that removes it); from there, the eye in its place, the photo left of the line and the 3D map right of it (drag the line).
+ * clicked read from its STAC API (`panoramaxPicture`, a `source`) and standing where it was taken (a `<Photo>`); from
+ * there, the eye in its place (`<FirstPerson>`), the photo left of the line and the 3D map right of it (a `<Swipe>`: drag
+ * the line).
  */
 import {
-  type ModelLayer,
   OPENFREEMAP_STYLES,
   type PanoramaxPicture,
   panoramaxPhoto,
@@ -13,8 +13,22 @@ import {
   panoramaxStyle,
   type VectorLayer,
 } from 'isard';
-import { Geometry, IsardMap, Labels, Trees, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  FirstPerson,
+  Geometry,
+  IsardMap,
+  Labels,
+  Photo as PhotoLayer,
+  Swipe,
+  source,
+  Trees,
+  useMap,
+  useMapEvent,
+  useSource,
+  VectorGeometry,
+  VectorTiles,
+} from 'isard/react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -39,60 +53,26 @@ const ahead = ({ lonLat: [lon, lat], heading }: PanoramaxPicture, metres: number
 
 /**
  * The photo standing where it was taken: seen from above and behind it, 15 metres ahead of its camera; or `there`,
- * the eye in its place looking through it, the photo 3 metres ahead (nothing between), left of the line at `x`
+ * the eye in its place looking through it (`<FirstPerson>`), the photo 3 metres ahead (nothing between), left of the
+ * line at `x` (`<Swipe>`)
  */
 const Photo = ({ picture, there, x }: { picture: PanoramaxPicture; there: boolean; x: number }) => {
-  const map = useMap();
-  const [layer, setLayer] = useState<ModelLayer>();
+  const photo = <PhotoLayer {...panoramaxPhoto(picture)} distance={there ? 3 : 15} />;
 
-  useEffect(() => {
-    if (!map) return;
+  if (!there) return photo;
 
-    const state: { layer?: ModelLayer; gone: boolean } = { gone: false };
+  // Its field of view up and down: a flat photo's from its width's, a 360° photo's band of 80°
+  const fov =
+    picture.projection === 'flat'
+      ? (2 * Math.atan(Math.tan((picture.fov * Math.PI) / 360) / picture.aspect) * 180) / Math.PI
+      : 75;
 
-    map
-      .addPhoto({ ...panoramaxPhoto(picture), distance: there ? 3 : 15 })
-      .then((added) => {
-        if (state.gone) {
-          added.remove();
-
-          return;
-        }
-        state.layer = added;
-        setLayer(added);
-      })
-      .catch(console.error);
-    if (there) {
-      // Its field of view up and down: a flat photo's from its width's, a 360° photo's band of 80°
-      const fov =
-        picture.projection === 'flat'
-          ? (2 * Math.atan(Math.tan((picture.fov * Math.PI) / 360) / picture.aspect) * 180) / Math.PI
-          : 75;
-
-      map.setFirstPerson({ lonLat: picture.lonLat, height: 2, bearing: picture.heading, fov });
-    } else {
-      map.setFirstPerson(undefined);
-      map.setCamera({ center: ahead(picture, 25), zoom: 18.6, pitch: 70, bearing: picture.heading });
-    }
-
-    return () => {
-      state.gone = true;
-      state.layer?.remove();
-      setLayer(undefined);
-    };
-  }, [map, picture, there]);
-
-  // From there: the photo left of the line, the 3D map right of it
-  useEffect(() => {
-    if (!map || !layer || !there) return;
-    map.setSwipe({ position: x, layers: [layer] });
-
-    return () => {
-      map.setSwipe(undefined);
-    };
-  }, [map, layer, there, x]);
-
-  return null;
+  return (
+    <>
+      <FirstPerson lonLat={picture.lonLat} height={2} bearing={picture.heading} fov={fov} />
+      <Swipe position={x}>{photo}</Swipe>
+    </>
+  );
 };
 
 /** The line between the photo and the 3D map, dragged (`onMove`: its x, CSS pixels from the map's left) */
@@ -137,25 +117,35 @@ const Clicks = ({
   return null;
 };
 
-/** A photo read from Panoramax's API, given to `set` */
-const readPicture = (id: string, set: (picture: PanoramaxPicture) => void) => {
-  panoramaxPicture(id).then(set).catch(console.error);
-};
+/** A photo read from Panoramax's API */
+const pictureOf = (id: string) => source(`panoramax:${id}`, () => panoramaxPicture(id));
 
 const App = () => {
   const photos = useRef<VectorLayer>(undefined);
-  const [picture, setPicture] = useState<PanoramaxPicture>();
+  const [id, setId] = useState(FIRST);
+  // The photo read again whenever another is chosen
+  const picture = useSource(pictureOf(id));
   const [there, setThere] = useState(false);
   const [x, setX] = useState(() => window.innerWidth / 2);
-  const read = (id: string | undefined) => id && readPicture(id, setPicture);
-
-  useEffect(() => {
-    readPicture(FIRST, setPicture);
-  }, []);
+  const read = (next: string | undefined) => next && setId(next);
+  // From above, the camera behind the photo, set when the photo or the view changes
+  const camera = useMemo(
+    () =>
+      picture && !there ? { center: ahead(picture, 25), zoom: 18.6, pitch: 70, bearing: picture.heading } : undefined,
+    [picture, there],
+  );
 
   return (
     <>
-      <IsardMap id="map" center={[2.3336, 48.87]} zoom={17.6} pitch={68} bearing={40} basemap="none">
+      <IsardMap
+        id="map"
+        center={[2.3336, 48.87]}
+        zoom={17.6}
+        pitch={68}
+        bearing={40}
+        basemap="none"
+        {...(camera && { camera })}
+      >
         <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
           <Geometry roofs="generated" paint={OPAQUE} />
           <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />

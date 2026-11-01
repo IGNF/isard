@@ -4,9 +4,9 @@
  * the basemap (they could go over a flood layer of the application). Or the style's own water layers drawn as geometry
  * (`<VectorGeometry>`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
-import { Popup, type RasterLayer, type StyleLayer, type VectorLayer, type VectorSublayer } from 'isard';
-import { IsardMap, useMap, useMapEvent, VectorGeometry } from 'isard/react';
-import { useEffect, useRef, useState } from 'react';
+import type { LonLat, StyleLayer, VectorLayer, VectorSublayer } from 'isard';
+import { IsardMap, Popup, Raster, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -18,85 +18,64 @@ const WATER = (layer: StyleLayer) => ['water', 'waterway'].includes(layer['sourc
 /** Their color, by kind */
 const BLUE = (layer: VectorSublayer) => ({ [layer.kind === 'fill' ? 'fill-color' : 'line-color']: '#2f7fc4' });
 
-/** The rivers of the basemap's data on a raster layer of their own (a subset of the style has no component) */
-const Rivers = ({ shown }: { shown: boolean }) => {
-  const map = useMap();
-  const [rivers, setRivers] = useState<RasterLayer>();
-
-  // The rivers' layer drawn from the basemap's vector tiles once the map is there; its tiles freed when unmounted
-  useEffect(() => {
-    if (!map) return;
-
-    const tiles = map.vectorTiles();
-
-    // The water areas and the rivers, in the style's source and its source layers
-    setRivers(
-      tiles.raster({
-        layers: () => false,
-        extraLayers: [
-          {
-            id: 'water',
-            type: 'fill',
-            'source-layer': 'water',
-            paint: { 'fill-color': '#2f7fc4', 'fill-opacity': 0.55 },
-          },
-          {
-            id: 'rivers',
-            type: 'line',
-            'source-layer': 'waterway',
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: {
-              'line-color': '#2f7fc4',
-              'line-width': {
-                stops: [
-                  [10, 1],
-                  [16, 5],
-                ],
-              },
-            },
-          },
+/** The water areas and the rivers, in the style's source and its source layers */
+const RIVERS: StyleLayer[] = [
+  {
+    id: 'water',
+    type: 'fill',
+    'source-layer': 'water',
+    paint: { 'fill-color': '#2f7fc4', 'fill-opacity': 0.55 },
+  },
+  {
+    id: 'rivers',
+    type: 'line',
+    'source-layer': 'waterway',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': '#2f7fc4',
+      'line-width': {
+        stops: [
+          [10, 1],
+          [16, 5],
         ],
-      }),
-    );
+      },
+    },
+  },
+];
+/** None of the style's own layers: only the rivers */
+const NONE = () => false;
 
-    return () => {
-      tiles.remove();
-    };
-  }, [map]);
-  // The rivers shown or hidden with the checkbox
-  useEffect(() => {
-    rivers?.setStyle({ opacity: shown ? 1 : 0 });
-  }, [rivers, shown]);
-
-  return null;
-};
+/** The rivers of the basemap's data on a raster layer of their own, drawn from vector tiles of their own while shown */
+const Rivers = ({ shown }: { shown: boolean }) =>
+  shown ? (
+    <VectorTiles>
+      <Raster layers={NONE} extraLayers={RIVERS} />
+    </VectorTiles>
+  ) : null;
 
 /** The style's own water layers drawn as geometry, recolored; a river or a lake picked: its name */
 const Water = ({ shown }: { shown: boolean }) => {
   const map = useMap();
   const water = useRef<VectorLayer>(undefined);
-  const [popup] = useState(() => new Popup());
+  const [told, setTold] = useState<{ lonLat: LonLat; name: string }>();
 
-  // The popup taken off the map when unmounted
-  useEffect(
-    () => () => {
-      popup.remove();
-    },
-    [popup],
-  );
   useMapEvent('click', async ({ point, lonLat }) => {
     const name =
       water.current && (await map?.pickFeature(point, { layers: [water.current] }))?.feature?.properties?.name;
 
-    if (!map || !lonLat || typeof name !== 'string') {
-      popup.remove();
-
-      return;
-    }
-    popup.setLonLat(lonLat).setText(name).addTo(map);
+    setTold(lonLat && typeof name === 'string' ? { lonLat, name } : undefined);
   });
 
-  return <VectorGeometry ref={water} layers={WATER} paint={BLUE} visible={shown} />;
+  return (
+    <>
+      <VectorGeometry ref={water} layers={WATER} paint={BLUE} visible={shown} />
+      {told && (
+        <Popup lonLat={told.lonLat} onClose={() => setTold(undefined)}>
+          {told.name}
+        </Popup>
+      )}
+    </>
+  );
 };
 
 const App = () => {

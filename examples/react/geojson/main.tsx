@@ -3,9 +3,9 @@
  * colored by their population through a ramp, their outlines and their names; the commune under the cursor outlined
  * and described.
  */
-import { type FeatureCollection, type FillLayer, geoplateformeWfs, IGN_ATTRIBUTION } from 'isard';
-import { IsardMap, Layer } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { type FeatureCollection, type FillLayer, IGN_ATTRIBUTION } from 'isard';
+import { IsardMap, Layer, useSource, wfs } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -71,24 +71,12 @@ const Communes = ({
 };
 
 const App = () => {
-  const [communes, setCommunes] = useState<FeatureCollection<Commune>>();
+  // The communes of the box, fetched once (given up if the page goes first)
+  const communes = useSource(wfs<Commune>('ADMINEXPRESS-COG.LATEST:commune', [2.15, 48.72, 2.62, 48.95]));
   const [hovered, setHovered] = useState<{ index: number | undefined; commune: Commune | undefined }>();
   const [fills, setFills] = useState<FillLayer<Commune>>();
   // The fills picked, without stalling the GPU: a frame after the pointer moved
   const hoverPicking = useMemo(() => ({ layers: fills ? [fills] : [] }), [fills]);
-
-  // The communes around Paris, fetched once; the request dropped when unmounted
-  useEffect(() => {
-    const controller = new AbortController();
-
-    geoplateformeWfs<Commune>('ADMINEXPRESS-COG.LATEST:commune', [2.15, 48.72, 2.62, 48.95], {
-      signal: controller.signal,
-    }).then(setCommunes, (error: unknown) => {
-      if (!controller.signal.aborted) console.error(error);
-    });
-
-    return () => controller.abort();
-  }, []);
 
   const commune = hovered?.commune;
 

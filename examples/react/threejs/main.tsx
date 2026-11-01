@@ -6,9 +6,8 @@
  * out in metres around an anchor (x east, y north, z up); `frame.matrixAt(anchor)` is the camera's matrix for it, exact
  * at any zoom. Drawn on a browser with WebGPU only.
  */
-import { type CustomLayerInterface, type FeatureCollection, geoplateformeWfs, type LonLat } from 'isard';
-import { CustomLayer, IsardMap, Layer, useMap } from 'isard/react';
-import { useEffect, useState } from 'react';
+import type { CustomLayerInterface, LonLat } from 'isard';
+import { CustomLayer, IsardMap, Layer, useFrame, useMap, useSource, wfs } from 'isard/react';
 import { createRoot } from 'react-dom/client';
 import * as THREE from 'three/webgpu';
 import { element } from '../../shared/page.ts';
@@ -162,30 +161,16 @@ const Animate = () => {
   const map = useMap();
 
   // A frame asked each frame while mounted, for the scene's animation (unless `?still`)
-  useEffect(() => {
-    if (!map || still) return;
-
-    const loop = { frame: 0 };
-    const tick = () => {
-      map.requestRender();
-      loop.frame = requestAnimationFrame(tick);
-    };
-
-    loop.frame = requestAnimationFrame(tick);
-
-    return () => cancelAnimationFrame(loop.frame);
-  }, [map]);
+  useFrame(() => {
+    if (!still) map?.requestRender();
+  });
 
   return null;
 };
 
 const App = () => {
-  const [buildings, setBuildings] = useState<FeatureCollection<Building>>();
-
   // The BD TOPO buildings of the box, fetched once
-  useEffect(() => {
-    geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]).then(setBuildings);
-  }, []);
+  const buildings = useSource(wfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]));
 
   return (
     <>

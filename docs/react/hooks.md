@@ -11,16 +11,10 @@ function Coordinates() {
 }
 ```
 
-Under a `<VectorTiles>`, `useVectorTiles()` gives its tiles (undefined until the map is there), for a part of your own
-drawn from them; remove its layer on the way out, the tiles staying:
+`useMapRedraw(draw)` calls `draw` after each frame of the map and at once whenever it changes (an overlay of your own,
+`draw` from a `useCallback` of what it shows); `useMapRedraw(resample, 'idle')` once what is in view has loaded.
+`useFrame(callback)` runs at each of the browser's frames while mounted. What a component loads (data, models, IFC
+files, panoramas) has its hooks and components too: [loading data](./loading).
 
-```tsx
-function StreetWind() {
-  const tiles = useVectorTiles();
-  useEffect(() => {
-    const flow = tiles?.streetWind();
-    return () => flow?.remove();
-  }, [tiles]);
-  return null;
-}
-```
+Under a `<VectorTiles>`, `useVectorTiles()` gives its tiles (undefined until the map is there), for a part of your own
+drawn from them that has no component (`<Trees>`, `<Labels>`, `<StreetWind>`… have theirs).

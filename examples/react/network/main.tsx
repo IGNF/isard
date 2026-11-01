@@ -4,9 +4,9 @@
  * call. The map calls `hover` in the frame it draws: the new times, set on the layer's handle rather than through a
  * state, are drawn by that very frame.
  */
-import { type FeatureCollection, geoplateformeWfs, type NetworkLayer } from 'isard';
-import { IsardMap, Layer, useMapEvent } from 'isard/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FeatureCollection, NetworkLayer } from 'isard';
+import { IsardMap, Layer, useMapEvent, useSource, wfs } from 'isard/react';
+import { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -176,13 +176,9 @@ const Streets = ({ graph, onRun }: { graph: Graph; onRun: (ms: number) => void }
 };
 
 const App = () => {
-  const [roads, setRoads] = useState<Roads>();
-  const [ms, setMs] = useState<number>();
-
   // The road sections of the box, fetched once
-  useEffect(() => {
-    geoplateformeWfs<{ nature: string }>('BDTOPO_V3:troncon_de_route', BOX).then(setRoads);
-  }, []);
+  const roads = useSource(wfs<{ nature: string }>('BDTOPO_V3:troncon_de_route', BOX));
+  const [ms, setMs] = useState<number>();
 
   const graph = useMemo(() => roads && graphOf(roads), [roads]);
 

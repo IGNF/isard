@@ -5,9 +5,21 @@
  * (`<Layer type="symbols" height>`). What shows (the floors, the walls, the names) is a state the layers' filters
  * follow. The features' style is the TypeScript version's (`indoor.ts`).
  */
-import { type FeatureCollection, OPENFREEMAP_STYLES, Popup, type StyleLayer } from 'isard';
-import { Geometry, IsardMap, Labels, Layer, type LayerHandles, useMap, useMapEvent, VectorTiles } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { type LonLat, OPENFREEMAP_STYLES, type StyleLayer } from 'isard';
+import {
+  Geometry,
+  geojson,
+  IsardMap,
+  Labels,
+  Layer,
+  type LayerHandles,
+  Popup,
+  useMap,
+  useMapEvent,
+  useSource,
+  VectorTiles,
+} from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   CAMERA,
@@ -41,32 +53,26 @@ const streetNames = (l: StyleLayer) => !l.id.startsWith('poi');
 /** A click tells what is there: a shop, a way between floors, a facility */
 const Describe = ({ layer }: { layer: LayerHandles<Indoor>['extrusions'] | undefined }) => {
   const map = useMap();
-  const [popup] = useState(() => new Popup());
+  const [told, setTold] = useState<{ lonLat: LonLat; text: string }>();
 
-  useEffect(
-    () => () => {
-      popup.remove();
-    },
-    [popup],
-  );
   useMapEvent('click', async ({ point, lonLat }) => {
     const hit = layer && (await map?.pickFeature(point, { layers: [layer] }));
     const p = hit && layer?.featureAt(hit.index)?.properties;
     const text = p && describe(p);
 
-    if (!map || !lonLat || !text) {
-      popup.remove();
-
-      return;
-    }
-    popup.setLonLat(lonLat).setText(text).addTo(map);
+    setTold(lonLat && text ? { lonLat, text } : undefined);
   });
 
-  return null;
+  return told ? (
+    <Popup lonLat={told.lonLat} onClose={() => setTold(undefined)}>
+      {told.text}
+    </Popup>
+  ) : null;
 };
 
 const App = () => {
-  const [data, setData] = useState<FeatureCollection<Indoor>>();
+  // The mall's features, fetched once
+  const data = useSource(geojson<Indoor>('../../mall/les-4-temps.geojson'));
   const [shown, setShown] = useState<Shown>({ hidden: new Set(), walls: true, names: true });
   const [layer, setLayer] = useState<LayerHandles<Indoor>['extrusions']>();
   const filter = useMemo(() => indoorFilter(shown), [shown]);
@@ -84,13 +90,6 @@ const App = () => {
 
       return { ...s, hidden };
     });
-
-  // The mall's features, fetched once
-  useEffect(() => {
-    fetch('../../mall/les-4-temps.geojson')
-      .then((r) => r.json())
-      .then(setData);
-  }, []);
 
   return (
     <>

@@ -6,8 +6,8 @@
  * without a render of React), and the panel gives the figures (`shared/measure.ts`, as the TypeScript example).
  */
 import { batiments3d, type GeoMap, OPENFREEMAP_STYLES } from 'isard';
-import { Geometry, IsardMap, Labels, Layer, useMap, useMapEvent, VectorTiles } from 'isard/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Geometry, IsardMap, Labels, Layer, useMap, useMapRedraw, VectorTiles } from 'isard/react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { drawLabels, figuresText, type MeasuredPoint, type MeasureMode, pathOf } from '../../shared/measure.ts';
 import { element } from '../../shared/page.ts';
@@ -33,9 +33,8 @@ const Labels3d = ({ points, mode }: { points: MeasuredPoint[]; mode: MeasureMode
     }
   }, [map, points, mode]);
 
-  // Draws the labels when the points change (a frame may not come: the camera still); nothing to undo
-  useEffect(draw, [draw]);
-  useMapEvent('render', draw);
+  // Drawn at each frame, and when the points change (a frame may not come: the camera still)
+  useMapRedraw(draw);
 
   return (
     <svg id="overlay" ref={overlay}>

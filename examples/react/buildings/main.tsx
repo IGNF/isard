@@ -2,16 +2,9 @@
  * Buildings in React: the IGN's BD TOPO buildings (Géoplateforme WFS), over PLAN.IGN, raised to their height under
  * their roofs (`bdtopoRoofs`) and colored by it through a ramp, with depth; the building under the cursor described. A tilted view, the relief off.
  */
-import {
-  type BdTopoBuilding,
-  bdtopoRoofs,
-  type ExtrusionLayer,
-  type FeatureCollection,
-  geoplateformeWfs,
-  type Ramp,
-} from 'isard';
-import { IsardMap, Layer } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { type BdTopoBuilding, bdtopoRoofs, type ExtrusionLayer, type Ramp } from 'isard';
+import { IsardMap, Layer, useSource, wfs } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -33,7 +26,8 @@ const describe = (p: Building | undefined) =>
     : ' ';
 
 const App = () => {
-  const [buildings, setBuildings] = useState<FeatureCollection<Building>>();
+  // The BD TOPO buildings of the box, fetched once
+  const buildings = useSource(wfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]));
   const [layer, setLayer] = useState<ExtrusionLayer<Building>>();
   const [info, setInfo] = useState(' ');
   // The values of the ramp: the heights, NaN where unknown (the base color)
@@ -43,11 +37,6 @@ const App = () => {
   );
   // The layer 'hoverfeature' picks among
   const hoverPicking = useMemo(() => ({ layers: layer ? [layer] : [] }), [layer]);
-
-  // The BD TOPO buildings of the box, fetched once
-  useEffect(() => {
-    geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]).then(setBuildings);
-  }, []);
 
   return (
     <>

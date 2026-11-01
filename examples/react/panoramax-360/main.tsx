@@ -1,18 +1,18 @@
 /**
  * Panoramax 360° in React: a walk in the 360° photos of Panoramax along the Louvre, each projected onto the city of
- * OpenFreeMap's Liberty style around (`<VectorTiles>`). The panoramas have no component: a child of the map reads the
- * sequence around its first photo (`panoramaxSequence(…, { around })`) and adds them (`useMap`); the panel follows the
- * photo walked in.
+ * OpenFreeMap's Liberty style around (`<VectorTiles>`). The sequence around its first photo read once (a `source` of
+ * `panoramaxSequence(…, { around })`, `useSource`), its photos a `<Panoramas>` walked in from the first one; the panel
+ * follows the photo walked in.
  */
 import {
   OPENFREEMAP_STYLES,
-  type Panoramas,
+  type Panoramas as PanoramasHandle,
   type PanoramaxPicture,
   panoramaxPanoramas,
   panoramaxSequence,
 } from 'isard';
-import { Geometry, IsardMap, Labels, Trees, useMap, useMapEvent, VectorTiles } from 'isard/react';
-import { useEffect, useState } from 'react';
+import { Geometry, IsardMap, Labels, Panoramas, source, Trees, useMapEvent, useSource, VectorTiles } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -25,43 +25,29 @@ const SOLID = { 'building-3d': { 'fill-extrusion-opacity': 1 } };
 
 /** The photos walked in: the panoramas, their pictures by id */
 interface Walk {
-  panoramas: Panoramas;
+  panoramas: PanoramasHandle;
   pictures: Map<string, PanoramaxPicture>;
 }
 
-/** Reads the sequence around its first photo, adds its panoramas to the map around and walks in; ignored if
- * unmounted before they load */
+/** The sequence's photos around its first one */
+const SEQUENCE_PHOTOS = source(`panoramax:${SEQUENCE}`, () => panoramaxSequence(SEQUENCE, { around: START, max: 600 }));
+
+/** The sequence read, its photos added as panoramas and walked in from the first one (`onWalk`) */
 const Sequence = ({ onWalk }: { onWalk: (walk: Walk) => void }) => {
-  const map = useMap();
+  const pictures = useSource(SEQUENCE_PHOTOS);
+  const photos = useMemo(() => pictures && panoramaxPanoramas(pictures), [pictures]);
+  const start = useMemo(() => ({ index: Math.max(0, pictures?.findIndex((p) => p.id === START) ?? 0) }), [pictures]);
 
-  useEffect(() => {
-    if (!map) return;
+  if (!pictures || !photos) return null;
 
-    const state = { gone: false, walk: undefined as Walk | undefined };
-
-    (async () => {
-      const pictures = await panoramaxSequence(SEQUENCE, { around: START, max: 600 });
-      const panoramas = await map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
-
-      if (state.gone) return;
-      state.walk = { panoramas, pictures: new Map(pictures.map((p) => [p.id, p])) };
-      await panoramas.enter({
-        index: Math.max(
-          0,
-          panoramas.list.findIndex((p) => p.id === START),
-        ),
-      });
-      onWalk(state.walk);
-    })().catch(console.error);
-
-    return () => {
-      state.gone = true;
-      state.walk?.panoramas.exit();
-      state.walk?.panoramas.hide();
-    };
-  }, [map, onWalk]);
-
-  return null;
+  return (
+    <Panoramas
+      photos={photos}
+      backgroundDistance={300}
+      enter={start}
+      onLoad={(panoramas) => onWalk({ panoramas, pictures: new Map(pictures.map((p) => [p.id, p])) })}
+    />
+  );
 };
 
 /** The photo walked in, as the wheel, the keys or a click change it (the view moves) */

@@ -1,12 +1,5 @@
-/**
- * Wind over France in React: the wind 10 m above the ground from Météo-France's AROME (its run of 24 October 2026 at
- * 15:00 UTC every 3 hours, every 0.025°, CCSDS-packed in GRIB2) read in a worker (`map.readGrids`, in a small component
- * once the map is there), as particles carried by it (`<Layer type="flow" fields time>`). The clock's hour is a state
- * the layer's `time` follows, as `playing`.
- */
-import { type TimedField, windFields } from 'isard';
-import { IsardMap, Layer, useMap } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { IsardMap, Layer, useSource, windGrids } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Clock } from '../../shared/Clock.tsx';
 import { element } from '../../shared/page.ts';
@@ -17,12 +10,7 @@ const HOUR = 3_600_000;
 
 /** The wind of the model's file, read once the map is there, as a flow layer at `time` */
 const Wind = ({ time, playing }: { time: number; playing: boolean }) => {
-  const map = useMap();
-  const [fields, setFields] = useState<TimedField[]>();
-
-  useEffect(() => {
-    map?.readGrids('../../wind-france/arome-wind-10m.grib2').then((grids) => setFields(windFields(grids)));
-  }, [map]);
+  const fields = useSource(windGrids('../../wind-france/arome-wind-10m.grib2'));
 
   return fields ? <Layer type="flow" fields={fields} time={time} playing={playing} density={80} speed={45} /> : null;
 };

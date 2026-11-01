@@ -23,13 +23,27 @@ export type { Camera } from '../wasm/isard_webgpu.js';
 export { ClipVolume, type ClipVolumeProps } from './ClipVolume.tsx';
 export { Control, type ControlProps } from './Control.tsx';
 export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
-export { useMap, useMapEvent } from './context.ts';
+export { useMap, useMapEvent, useMapRedraw } from './context.ts';
+export { Ifc, type IfcProps, useFrame } from './Ifc.tsx';
 export { IsardMap, type IsardMapProps, type MapEventProps } from './IsardMap.tsx';
 export { Layer, type LayerHandles, type LayerProps, type LayerType } from './Layer.tsx';
 export { Marker, type MarkerProps } from './Marker.tsx';
 export { Panel, type PanelProps } from './Panel.tsx';
 export { Popup, type PopupProps } from './Popup.tsx';
+export { FirstPerson, Panoramas, type PanoramasProps, Photo, type PhotoProps } from './Street.tsx';
 export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
+export {
+  collada,
+  geojson,
+  gpx,
+  type Source,
+  source,
+  useLoaded,
+  useLoadedEvent,
+  useSource,
+  wfs,
+  windGrids,
+} from './sources.ts';
 export { Geometry, type GeometryProps, VectorGeometry, type VectorGeometryProps } from './VectorGeometry.tsx';
 export {
   Extrusions,
@@ -37,6 +51,7 @@ export {
   Labels,
   Lamps,
   Raster,
+  StreetWind,
   Trees,
   useVectorTiles,
   VectorTiles,
