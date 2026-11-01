@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.4.0.
+
 ### Added
 
 - In React, what a component loads is declared, no effect to write: `useSource(source)` gives what a source loads
