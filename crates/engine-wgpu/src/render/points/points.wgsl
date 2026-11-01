@@ -6,6 +6,8 @@
 struct Node {
   // Model-view-projection of the node's anchor (relative to the camera)
   matrix: mat4x4<f32>,
+  // The anchor's frame in the view's local frame (the clipping box's)
+  local: mat4x4<f32>,
   // The vertical at the anchor (ECEF axes), the anchor's altitude (metres, the base of the elevation ramp)
   up: vec4<f32>,
   // The spacing of its points in device pixels at a unit of distance (0: a fixed size); the handle of its first point
@@ -55,9 +57,9 @@ fn vertex(p: Point) -> PointOut {
   let kind = u32(p.color.a * 255.0 + 0.5);
   let shade = textureLoad(palette, vec2<i32>(i32(kind), 0), 0);
   let mode = u32(look.size.z);
-  // A hidden class: out of the clip volume
-  if (look.size.w > 0.5 && shade.a < 0.5) {
-    out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+  // A hidden class, or a point the clipping box cuts: out of the clip volume
+  if ((look.size.w > 0.5 && shade.a < 0.5) || clipped((node.local * vec4<f32>(p.position, 1.0)).xyz)) {
+    out.position = HIDDEN;
     return out;
   }
 

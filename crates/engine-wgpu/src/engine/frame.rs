@@ -97,7 +97,9 @@ impl Engine {
 
         self.sky.prepare(&self.gpu.queue, &view, depth);
         self.globe.prepare(&self.gpu.queue, &view, depth);
-        self.view_binding.write(&self.gpu.queue, &view);
+        let clip = self.clip_in(&view);
+
+        self.view_binding.write(&self.gpu.queue, &view, &clip);
 
         let (steps, loading) = self.prepare_slots(&ctx);
 
@@ -110,7 +112,7 @@ impl Engine {
 
             scene.prepare(
                 (&self.gpu.device, &self.gpu.queue),
-                (&view, sun),
+                (&view, sun, &clip),
                 (&depth.color, (w, h)),
                 flat,
             );
@@ -464,6 +466,7 @@ impl Engine {
             view_group: &self.view_binding.group,
             ground: &self.raster_pass,
             grid: &self.grid,
+            clipped: self.clip_box.is_some(),
         };
 
         // What the layers draw off the frame, before its pass; the solid scene's depth from the sun and the camera

@@ -1637,3 +1637,74 @@ describe('flow layers', () => {
     wind.remove();
   });
 });
+
+describe('the clipping box', () => {
+  test('given to the engine: its foot, size, heading, what it cuts, its sections; cleared; set again in a new engine', async () => {
+    const { map, engine } = await create();
+
+    map.setClipBox({ position: [2, 48], altitude: 3, size: [10, 20, 4], heading: 30 });
+    expect(engine.last('setClipBox')).toEqual([
+      Float64Array.of(2, 48, 3, 10, 20, 4, 30, 0, 1),
+      new Float32Array([217 / 255, 207 / 255, 193 / 255]),
+    ]);
+    map.setClipBox({
+      position: [2, 48],
+      size: [10, 20, 4],
+      cut: 'inside',
+      altitudeReference: 'sea',
+      sectionColor: null,
+    });
+    expect(engine.last('setClipBox')).toEqual([Float64Array.of(2, 48, 0, 10, 20, 4, 0, 1, 0), new Float32Array()]);
+    expect(map.getClipBox()?.cut).toBe('inside');
+
+    canvasOf(map).dispatch('webglcontextlost');
+    await restoreContext(map);
+    expect((map.engine as unknown as FakeEngine).last('setClipBox')?.[0]).toEqual(
+      Float64Array.of(2, 48, 0, 10, 20, 4, 0, 1, 0),
+    );
+
+    map.setClipBox(undefined);
+    expect((map.engine as unknown as FakeEngine).args('clearClipBox')).toHaveLength(1);
+    expect(map.getClipBox()).toBeUndefined();
+  });
+
+  test('its handles: a face dragged out widens it, the opposite face kept; each change told; gone without them', async () => {
+    const { map, engine, container } = await create();
+    // A metre a pixel at the equator, up the screen as it rises
+    const metre = 111319.49;
+
+    engine.projecting = (lon, lat, height) => [400 + lon * metre, 300 - lat * metre - height];
+    map.setClipBox({ position: [0, 0], size: [20, 10, 4], handles: true });
+
+    const overlay = container.children.find((c) => c.className === 'isard-overlay');
+    const handles = overlay?.children.find((c) => c.className === 'isard-clipbox');
+    const discs = handles?.children[0]?.children.filter((c) => c.tagName === 'circle') ?? [];
+    // The east face's disc: half the width east of the foot, half-way up
+    const east = discs[1];
+    const told: unknown[] = [];
+
+    map.on('clipbox', (box) => told.push(box));
+    expect(discs).toHaveLength(7);
+    expect(Number(east?.getAttribute('cx'))).toBeCloseTo(410, 4);
+    expect(Number(east?.getAttribute('cy'))).toBeCloseTo(298, 4);
+
+    const event = (x: number, y: number) => ({ button: 0, clientX: x, clientY: y, pointerId: 1, stopPropagation() {} });
+
+    east?.dispatch('pointerdown', event(410, 298));
+    east?.dispatch('pointermove', event(414, 298));
+    east?.dispatch('pointerup', event(414, 298));
+
+    const box = map.getClipBox();
+
+    expect(box?.size[0]).toBeCloseTo(24, 6);
+    // Its center 2 m east: its west face where it was
+    expect((box?.position[0] ?? 0) * metre).toBeCloseTo(2, 6);
+    expect(told).toHaveLength(1);
+    expect(engine.last('setClipBox')?.[0]).toEqual(
+      Float64Array.of(box?.position[0] ?? 0, 0, 0, box?.size[0] ?? 0, 10, 4, 0, 0, 1),
+    );
+
+    map.setClipBox({ position: [0, 0], size: [20, 10, 4] });
+    expect(overlay?.children.some((c) => c.className === 'isard-clipbox')).toBe(false);
+  });
+});

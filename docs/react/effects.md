@@ -1,4 +1,4 @@
-# Viewsheds and swipe
+# Viewsheds, swipe, section box
 
 ## Viewshed
 
@@ -47,3 +47,21 @@ Live: [Swipe on a mesh](../examples/swipe-mesh).
 </Swipe>
 ```
 
+
+## Section box
+
+The map's clipping box while mounted, with the options of `map.setClipBox` (`position`, `altitude`,
+`altitudeReference`, `size`, `heading`, `cut`, `sectionColor`, `handles`; see [a section box](../layers/models#a-section-box));
+its handles' changes told by `onChange`, to keep the box in a state:
+
+Live: [A section box](../examples/section-box).
+
+```tsx
+const [box, setBox] = useState<ClipBox>({ position: [2.35, 48.85], size: [20, 30, 4], handles: true });
+<IsardMap>
+  <Layer type="models" data={storey} instances={[instance]} />
+  {on && <ClipBox {...box} onChange={setBox} />}
+</IsardMap>
+```
+
+Unmounted, the layers are whole again.

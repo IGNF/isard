@@ -323,11 +323,12 @@ impl Scene {
     pub(super) fn prepare(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
-        (view, sun): (&View, &View),
+        (view, sun, clip): (&View, &View, &view::Clip),
         (camera, size): (&wgpu::TextureView, (u32, u32)),
         flat: bool,
     ) {
-        view::write_as(queue, &self.sun_view.0, sun, (0, true));
+        // The sun's view shares the camera's local frame: the box in it cuts the shadows as the layers
+        view::write_as(queue, &self.sun_view.0, sun, (0, true), clip);
         if self.camera.as_ref() != Some(camera) {
             self.camera = Some(camera.clone());
             self.group = None;

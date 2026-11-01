@@ -97,6 +97,8 @@ pub struct Encode<'a> {
     pub ground: &'a RasterPass,
     /// The tile mesh
     pub grid: &'a Grid,
+    /// A clipping box cuts the 3D layers: their pipelines' variants cut by it (`render::Clippable`)
+    pub clipped: bool,
 }
 
 /// A layer drawn over the ground. Its frame comes in two halves: `prepare` loads what the view needs and writes its

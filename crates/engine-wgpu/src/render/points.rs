@@ -63,6 +63,8 @@ pub struct Look {
 pub struct Draw {
     /// Model-view-projection of the anchor's local frame (relative to the camera)
     pub matrix: DMat4,
+    /// The anchor's frame in the view's local frame (the clipping box's)
+    pub local: DMat4,
     pub up: DVec3,
     pub base: f64,
     pub spacing: f64,
@@ -75,6 +77,7 @@ pub struct Draw {
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct NodeUniforms {
     matrix: [f32; 16],
+    local: [f32; 16],
     up: [f32; 4],
     spacing: [f32; 4],
 }
@@ -124,7 +127,11 @@ impl Pipelines {
                 vertex: wgpu::VertexState {
                     module: &module,
                     entry_point: Some("vertex"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    // The clipping box tested by each point (it moves the points it cuts away, no `discard`: always on)
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[crate::render::clip_constant(true)],
+                        ..Default::default()
+                    },
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: STRIDE as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
@@ -378,6 +385,7 @@ impl PointDraws {
             let s = if look.adaptive { d.spacing * ratio } else { 0.0 };
             let uniforms = NodeUniforms {
                 matrix: crate::render::clip_matrix(&d.matrix),
+                local: d.local.as_mat4().to_cols_array(),
                 up: [d.up.x as f32, d.up.y as f32, d.up.z as f32, d.base as f32],
                 spacing: [s as f32, d.first as f32, 0.0, 0.0],
             };

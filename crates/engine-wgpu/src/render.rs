@@ -228,6 +228,18 @@ pub fn pipeline(
     target: (wgpu::TextureFormat, u32),
     parts: PipelineParts,
 ) -> wgpu::RenderPipeline {
+    pipeline_with(device, layout, module, target, parts, &[])
+}
+
+/// The same with the overrides `constants` of its fragment shader (`clip_constant`)
+pub fn pipeline_with(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    target: (wgpu::TextureFormat, u32),
+    parts: PipelineParts,
+    constants: &[(&str, f64)],
+) -> wgpu::RenderPipeline {
     let (format, samples) = if parts.pick { (PICK_FORMAT, 1) } else { target };
 
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -242,7 +254,10 @@ pub fn pipeline(
         fragment: Some(wgpu::FragmentState {
             module,
             entry_point: Some(parts.fragment),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants,
+                ..Default::default()
+            },
             // The picking pass's colors not blended: a feature's number and the layer's ordinal
             targets: &[Some(wgpu::ColorTargetState {
                 format,
@@ -319,16 +334,50 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
     })
 }
 
+/// A layer's pipelines in two variants: as drawn without a clipping box, and cut by it (`CLIPPED` in `view.wgsl`: its
+/// `discard` would cost the GPU its hidden surface removal in every frame), the second made the first time a box is set
+pub struct Clippable<T> {
+    plain: T,
+    clipped: std::cell::OnceCell<T>,
+    make: Box<dyn Fn(bool) -> T>,
+}
+
+impl<T> Clippable<T> {
+    /// The plain variant made now by `make(false)`, the clipped one by `make(true)` when first asked
+    pub fn new(make: impl Fn(bool) -> T + 'static) -> Self {
+        Self {
+            plain: make(false),
+            clipped: std::cell::OnceCell::new(),
+            make: Box::new(make),
+        }
+    }
+
+    pub fn get(&self, clipped: bool) -> &T {
+        if clipped {
+            self.clipped.get_or_init(|| (self.make)(true))
+        } else {
+            &self.plain
+        }
+    }
+}
+
+/// The override of a pipeline cut by the clipping box, or not (`CLIPPED` in `view.wgsl`)
+#[must_use]
+pub fn clip_constant(clipped: bool) -> (&'static str, f64) {
+    ("CLIPPED", if clipped { 1.0 } else { 0.0 })
+}
+
 /// The format of a scene's depth in a color (`view.wgsl`'s `fragment_depth`)
 pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// A pipeline drawing the depth of solid surfaces alone into a scene's depth (`engine::scene`: the sun's map, the
-/// camera's): `vertex` of `module` with its `buffers`, the depth in a color too (`fragment_depth`, after `view.wgsl`),
-/// single sampled, depth tested and written; `stencil` for the 3D Tiles' stand-ins
+/// camera's): `vertex` of `module` with its `buffers`, the depth in a color too by `fragment` (`fragment_depth`, after
+/// `view.wgsl`; a layer the clipping box cuts, its own, `clipped` its variant cut by the box), single sampled, depth
+/// tested and written; `stencil` for the 3D Tiles' stand-ins
 pub fn depth_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
-    (module, vertex): (&wgpu::ShaderModule, &str),
+    (module, vertex, fragment, clipped): (&wgpu::ShaderModule, &str, &str, bool),
     buffers: &[Option<wgpu::VertexBufferLayout>],
     primitive: wgpu::PrimitiveState,
     stencil: wgpu::StencilState,
@@ -336,7 +385,7 @@ pub fn depth_pipeline(
     depth_writing(
         device,
         layout,
-        (module, vertex),
+        (module, vertex, fragment, clipped),
         buffers,
         (primitive, stencil),
         SCENE_DEPTH_FORMAT.into(),
@@ -355,7 +404,7 @@ pub fn pick_depth_pipeline(
     depth_writing(
         device,
         layout,
-        (module, vertex),
+        (module, vertex, "fragment_depth", false),
         buffers,
         (primitive, wgpu::StencilState::default()),
         wgpu::ColorTargetState {
@@ -370,7 +419,7 @@ pub fn pick_depth_pipeline(
 fn depth_writing(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
-    (module, vertex): (&wgpu::ShaderModule, &str),
+    (module, vertex, fragment, clipped): (&wgpu::ShaderModule, &str, &str, bool),
     buffers: &[Option<wgpu::VertexBufferLayout>],
     (primitive, stencil): (wgpu::PrimitiveState, wgpu::StencilState),
     target: wgpu::ColorTargetState,
@@ -386,8 +435,11 @@ fn depth_writing(
         },
         fragment: Some(wgpu::FragmentState {
             module,
-            entry_point: Some("fragment_depth"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            entry_point: Some(fragment),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[clip_constant(clipped)],
+                ..Default::default()
+            },
             targets: &[Some(target)],
         }),
         primitive,

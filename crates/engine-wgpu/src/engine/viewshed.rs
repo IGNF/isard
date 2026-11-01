@@ -459,7 +459,7 @@ impl Viewshed {
             let e = eye.eye;
 
             for (face, (buffer, _)) in faces.iter().zip(&self.views[6 * k..6 * k + 6]) {
-                crate::render::view::write_as(queue, buffer, face, (0, true));
+                crate::render::view::write_as(queue, buffer, face, (0, true), &crate::render::view::NO_CLIP);
             }
             queue.write_buffer(
                 &self.uniforms.0,
@@ -659,6 +659,8 @@ impl Engine {
                 let encode = Encode {
                     view,
                     view_group: &viewshed.views[6 * k + face].1,
+                    // The scene as it stands (`NO_CLIP`)
+                    clipped: false,
                     ..*encode
                 };
 

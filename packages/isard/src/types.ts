@@ -271,6 +271,33 @@ export interface ViewshedOptions {
   verticalFov?: number;
 }
 
+/**
+ * A box cutting the map's 3D layers (`GeoMap.setClipBox`): the models, the 3D Tiles, the extrusions and the point
+ * clouds; the ground and the flat layers stay whole. What lies outside it is cut (a BIM viewer's section box), or what
+ * lies inside it (a cutaway, to look into a building or under the ground); the faces the cut opens filled, as a
+ * section on a plan.
+ */
+export interface ClipBox {
+  /** The center of its foot */
+  position: LonLat;
+  /** Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default */
+  altitude?: number;
+  /** What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models' */
+  altitudeReference?: 'ground' | 'sea';
+  /** Metres across its heading, along it, and up */
+  size: [width: number, length: number, height: number];
+  /** Degrees clockwise from north of its length; 0 by default */
+  heading?: number;
+  /** What is cut: `'outside'` (the default) what lies outside the box, `'inside'` what lies inside it */
+  cut?: 'outside' | 'inside';
+  /** A CSS color for the faces the cut opens, the inside of walls and floors (default `#d9cfc1`); `null` leaves them
+   * open */
+  sectionColor?: string | null;
+  /** Handles on the box to size it (one on each face) and move it (under its foot) with the pointer; the map tells
+   * each change by `'clipbox'`. None by default */
+  handles?: boolean;
+}
+
 /** An eye at street level (`GeoMap.setFirstPerson`) */
 export interface FirstPersonView {
   /** Where it stands */
@@ -507,6 +534,8 @@ export interface MapEvents {
   idle: Record<string, never>;
   /** The pointer left the canvas (a mouse going out of the map, or onto a control or marker) */
   leave: Record<string, never>;
+  /** The clipping box moved or was sized by its handles (`ClipBox.handles`): the box now set */
+  clipbox: ClipBox;
 }
 
 /** What a layer handle needs from its map */

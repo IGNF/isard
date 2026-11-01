@@ -35,9 +35,6 @@ struct Anchor {
 @group(1) @binding(4) var raster_pool: texture_2d_array<f32>;
 @group(1) @binding(5) var raster_sampler: sampler;
 
-// Where a vertex goes to be hidden (outside the clip volume)
-const HIDDEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
-
 // Position on the plane (pixels from the camera center) of a Mercator offset from the layer's origin
 fn plane_of(offset: vec2<f32>) -> vec2<f32> {
   return ((offset - anchor.camera_hi) - anchor.camera_lo) * view.up.w;

@@ -14,9 +14,43 @@ struct View {
   // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame); 1
   // for a view other than the camera's (the sun's depth map, a probe's, a viewshed's cube)
   body: vec4<f32>,
+  // The clipping box (`engine::clip`): its center (w: 0 without a box, 1 what is outside it cut, 2 what is inside),
+  // its axes (unit; w: their half lengths), the color of the faces its cut opens (w: 1 to fill them)
+  clip: array<vec4<f32>, 5>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
+
+// Where a vertex goes to be hidden (outside the clip volume)
+const HIDDEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+
+// The pipeline cut by the clipping box (`render::Clippable`): without it, no `discard` is left in the shader, which
+// would cost the GPU its hidden surface removal in every frame
+override CLIPPED: bool = false;
+
+// A point of the local frame cut by the clipping box: outside it, or inside it
+fn clipped(p: vec3<f32>) -> bool {
+  let mode = view.clip[0].w;
+  if (!CLIPPED || mode < 0.5) {
+    return false;
+  }
+  let d = p - view.clip[0].xyz;
+  let inside = abs(dot(d, view.clip[1].xyz)) <= view.clip[1].w && abs(dot(d, view.clip[2].xyz)) <= view.clip[2].w
+    && abs(dot(d, view.clip[3].xyz)) <= view.clip[3].w;
+  return inside == (mode > 1.5);
+}
+
+// A face seen from behind through the box's cut: the section of a closed mesh (a wall, a floor), filled with the
+// section's color, lit a little by how it faces the eye so that its edges read
+fn section(front: bool) -> bool {
+  return CLIPPED && !front && view.clip[0].w > 0.5 && view.clip[4].w > 0.5;
+}
+
+// `n`: the face's normal (either way), worked out before any branch
+fn section_color(n: vec3<f32>, local: vec3<f32>) -> vec4<f32> {
+  let facing = abs(dot(n, normalize(view.eye.xyz - local)));
+  return vec4<f32>(view.clip[4].rgb * (0.75 + 0.25 * facing), 1.0);
+}
 
 // Drawn from a view other than the camera's (`engine::scene`'s sun, `engine::surface`'s probe, a viewshed's cube):
 // what works out its matrix in f64 for the camera (3D Tiles) multiplies its own by the view's
@@ -66,8 +100,12 @@ fn vertical_at(p: vec3<f32>) -> vec3<f32> {
 
 // A scene's depth (`engine::scene`) in a color, 24 bits, alpha 1 where drawn: the WebGL2 fallback cannot read a depth
 // texture back
-@fragment
-fn fragment_depth(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+fn depth_color(position: vec4<f32>) -> vec4<f32> {
   let d = u32(clamp(position.z, 0.0, 1.0) * 16777215.0);
   return vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;
+}
+
+@fragment
+fn fragment_depth(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+  return depth_color(position);
 }

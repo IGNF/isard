@@ -9,7 +9,7 @@ use crate::layer::{Encode, Frame, FramePass};
 use crate::render::draped::{self, DrapeStyle};
 use crate::render::mips::Mips;
 use crate::render::overlay::Drape;
-use crate::render::{Shared, table, view};
+use crate::render::{Clippable, Shared, table, view};
 use glam::DVec3;
 use pointcloud::points::{COLOR, INTENSITY, STRIDE};
 use std::rc::Rc;
@@ -53,15 +53,7 @@ pub struct Pipelines {
     tile_layout: wgpu::BindGroupLayout,
     /// Group 3: a primitive's texture
     pub image_layout: wgpu::BindGroupLayout,
-    /// The meshes by [with features][textured]
-    meshes: [[wgpu::RenderPipeline; 2]; 2],
-    points: wgpu::RenderPipeline,
-    /// The picking pass's meshes, by [with features]
-    pick: [wgpu::RenderPipeline; 2],
-    /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
-    depth: [wgpu::RenderPipeline; 2],
-    /// The lit windows at night, added on the faces drawn, by [with features]
-    lights: [wgpu::RenderPipeline; 2],
+    draws: Clippable<DrawPipelines>,
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
     /// The group of an untextured primitive (a white texel), the colors of a tile without its own (one transparent
@@ -73,10 +65,6 @@ pub struct Pipelines {
 }
 
 impl Pipelines {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the pipelines of the frame, the picking pass and the depth, one after the other"
-    )]
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
         let [layer_layout, tile_layout, image_layout] = group_layouts(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -93,6 +81,80 @@ impl Pipelines {
             ),
         });
         let layout = shared.pipeline_layout(device, "3d tiles", &[&layer_layout, &tile_layout, &image_layout]);
+        let for_draws = device.clone();
+        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
+        let format = shared.format;
+        let draws = Clippable::new(move |clipped| {
+            DrawPipelines::new(&for_draws, (&module, &layout), (&targets, format), clipped)
+        });
+        let texel = |label, rgba| texel(device, queue, label, rgba);
+        let white_view = texel("white", [255; 4]);
+
+        Self {
+            white: device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("white"),
+                layout: &image_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&white_view),
+                }],
+            }),
+            no_colors: texel("no colors", [0; 4]),
+            no_pool: shared.empty_pool.clone(),
+            no_page: shared.empty_page.clone(),
+            layer_layout,
+            tile_layout,
+            image_layout,
+            draws,
+            mips: Mips::new(device),
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("3d tiles"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            }),
+        }
+    }
+
+    /// The pipelines of the engine's 3D Tiles layers, made with the first
+    pub fn of(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Rc<Self> {
+        shared
+            .tiles3d
+            .get_or_init(|| Rc::new(Self::new(device, queue, shared)))
+            .clone()
+    }
+}
+
+/// The pipelines of the 3D Tiles' draws
+struct DrawPipelines {
+    /// The meshes by [with features][textured]
+    meshes: [[wgpu::RenderPipeline; 2]; 2],
+    points: wgpu::RenderPipeline,
+    /// The picking pass's meshes, by [with features]
+    pick: [wgpu::RenderPipeline; 2],
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
+    depth: [wgpu::RenderPipeline; 2],
+    /// The lit windows at night, added on the faces drawn, by [with features]
+    lights: [wgpu::RenderPipeline; 2],
+}
+
+impl DrawPipelines {
+    /// The draws' pipelines, `clipped` cut by the clipping box; `targets` the frame's and the picking pass's (color,
+    /// multisampling), `format` the frame's
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the pipelines of the frame, the picking pass and the depth, one after the other"
+    )]
+    fn new(
+        device: &wgpu::Device,
+        (module, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+        (targets, format): (
+            &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
+            wgpu::TextureFormat,
+        ),
+        clipped: bool,
+    ) -> Self {
         let vertices = |array_stride, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode: wgpu::VertexStepMode::Vertex,
@@ -107,25 +169,33 @@ impl Pipelines {
         // `fragment_pick`: into the picking pass, else the frame
         let pipeline = |vertex: &str, buffers: &[Option<wgpu::VertexBufferLayout>], fragment, textured: bool, strip| {
             let pick = fragment == "fragment_pick";
-            let constants = [("TEXTURED", if textured { 1.0 } else { 0.0 })];
+            let constants = [
+                ("TEXTURED", if textured { 1.0 } else { 0.0 }),
+                crate::render::clip_constant(clipped),
+            ];
+            let (target, multisample) = &targets[usize::from(pick)];
 
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("3d tiles"),
-                layout: Some(&layout),
+                layout: Some(layout),
                 vertex: wgpu::VertexState {
-                    module: &module,
+                    module,
                     entry_point: Some(vertex),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    // The points cut in their vertex shader
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &constants,
+                        ..Default::default()
+                    },
                     buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &module,
+                    module,
                     entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions {
                         constants: &constants,
                         ..Default::default()
                     },
-                    targets: &[Some(shared.color_target(pick))],
+                    targets: &[Some(target.clone())],
                 }),
                 primitive: wgpu::PrimitiveState {
                     topology: if strip {
@@ -136,7 +206,7 @@ impl Pipelines {
                     ..Default::default()
                 },
                 depth_stencil: Some(depth_stencil()),
-                multisample: shared.multisample(pick),
+                multisample: *multisample,
                 multiview_mask: None,
                 cache: None,
             })
@@ -156,8 +226,8 @@ impl Pipelines {
         let depth = [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
             crate::render::depth_pipeline(
                 device,
-                &layout,
-                (&module, vertex),
+                layout,
+                (module, vertex, "fragment_clip_depth", clipped),
                 buffers,
                 wgpu::PrimitiveState::default(),
                 depth_stencil().stencil,
@@ -166,26 +236,29 @@ impl Pipelines {
         let lights = [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("3d tiles lights"),
-                layout: Some(&layout),
+                layout: Some(layout),
                 vertex: wgpu::VertexState {
-                    module: &module,
+                    module,
                     entry_point: Some(vertex),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &module,
+                    module,
                     entry_point: Some("fragment_lights"),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[crate::render::clip_constant(clipped)],
+                        ..Default::default()
+                    },
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: shared.format,
+                        format,
                         blend: Some(crate::render::ADD),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(crate::render::lights_depth()),
-                multisample: shared.multisample(false),
+                multisample: targets[0].1,
                 multiview_mask: None,
                 cache: None,
             })
@@ -194,46 +267,14 @@ impl Pipelines {
             pipeline("vertex_plain", &plain, "fragment_pick", false, false),
             pipeline("vertex", &with, "fragment_pick", false, false),
         ];
-        let texel = |label, rgba| texel(device, queue, label, rgba);
-        let white_view = texel("white", [255; 4]);
 
         Self {
-            white: device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("white"),
-                layout: &image_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&white_view),
-                }],
-            }),
-            no_colors: texel("no colors", [0; 4]),
-            no_pool: shared.empty_pool.clone(),
-            no_page: shared.empty_page.clone(),
-            layer_layout,
-            tile_layout,
-            image_layout,
             meshes,
             points,
             pick,
             depth,
             lights,
-            mips: Mips::new(device),
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("3d tiles"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                mipmap_filter: wgpu::MipmapFilterMode::Linear,
-                ..Default::default()
-            }),
         }
-    }
-
-    /// The pipelines of the engine's 3D Tiles layers, made with the first
-    pub fn of(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Rc<Self> {
-        shared
-            .tiles3d
-            .get_or_init(|| Rc::new(Self::new(device, queue, shared)))
-            .clone()
     }
 }
 
@@ -641,14 +682,16 @@ impl Tiles3dLayer {
             true
         };
 
+        let pipelines = self.pipelines.draws.get(encode.clipped);
+
         pass.set_bind_group(0, encode.view_group, &[]);
         self.record_meshes(pass, |features, textured| {
-            Some(&self.pipelines.meshes[usize::from(features)][usize::from(textured)])
+            Some(&pipelines.meshes[usize::from(features)][usize::from(textured)])
         });
         if meshes().all(|(_, _, mesh)| mesh.points.is_empty()) {
             return;
         }
-        pass.set_pipeline(&self.pipelines.points);
+        pass.set_pipeline(&pipelines.points);
         pass.set_bind_group(3, &self.pipelines.white, &[]);
         for (k, d, mesh) in meshes() {
             if mesh.points.is_empty() || !bind(pass, k, d, mesh) {
@@ -667,7 +710,9 @@ impl Tiles3dLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        self.record_meshes(pass, |features, _| Some(&self.pipelines.pick[usize::from(features)]));
+        let pipelines = self.pipelines.draws.get(encode.clipped);
+
+        self.record_meshes(pass, |features, _| Some(&pipelines.pick[usize::from(features)]));
     }
 
     /// Records the frame's meshes' depth into a scene's depth (the sun's map, the camera's: their stand-ins sorted by
@@ -677,7 +722,9 @@ impl Tiles3dLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        self.record_meshes(pass, |features, _| Some(&self.pipelines.depth[usize::from(features)]));
+        let pipelines = self.pipelines.draws.get(encode.clipped);
+
+        self.record_meshes(pass, |features, _| Some(&pipelines.depth[usize::from(features)]));
     }
 
     /// Records the lit windows at night of the untextured meshes' walls, on the very faces drawn
@@ -687,8 +734,10 @@ impl Tiles3dLayer {
         }
         pass.set_bind_group(0, encode.view_group, &[]);
         // A textured mesh has its lights in its photos
+        let pipelines = self.pipelines.draws.get(encode.clipped);
+
         self.record_meshes(pass, |features, textured| {
-            (!textured).then(|| &self.pipelines.lights[usize::from(features)])
+            (!textured).then(|| &pipelines.lights[usize::from(features)])
         });
     }
 

@@ -28,6 +28,7 @@ export interface MapEventProps {
   onQuality?: (event: MapEvents['quality']) => void;
   onIdle?: () => void;
   onLeave?: () => void;
+  onClipBox?: (event: MapEvents['clipbox']) => void;
 }
 
 const EVENT_PROPS = {
@@ -42,6 +43,7 @@ const EVENT_PROPS = {
   onQuality: 'quality',
   onIdle: 'idle',
   onLeave: 'leave',
+  onClipBox: 'clipbox',
 } as const satisfies Record<keyof MapEventProps, keyof MapEvents>;
 
 export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEventProps {

@@ -140,7 +140,7 @@ impl RasterPass {
             depth: crate::render::depth_pipeline(
                 device,
                 &pipeline_layout,
-                (&module, "vertex"),
+                (&module, "vertex", "fragment_depth", false),
                 &VERTEX_BUFFERS,
                 wgpu::PrimitiveState {
                     front_face: wgpu::FrontFace::Cw,

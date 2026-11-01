@@ -26,7 +26,7 @@ use crate::render::features::lines::buffer;
 use crate::render::features::{self, Features};
 use crate::render::network::NetworkLayer;
 use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::{Shared, table, view};
+use crate::render::{Clippable, Shared, table, view};
 use geo::mesh::pieces::{Grid, Look, Visible};
 use geo::mesh::shapes::{self, Block, Polygons};
 use geo::style::{LayerStyle, Layout};
@@ -88,6 +88,11 @@ pub struct BlockUniforms {
 pub struct Pipelines {
     /// Group 3: a batch's uniforms, the linked network's values, the batch's anchors on it
     layout: wgpu::BindGroupLayout,
+    draws: Clippable<Draws>,
+}
+
+/// The pipelines of the extrusions' draws
+struct Draws {
     /// Tested and written, the blocks hiding one another
     solid: wgpu::RenderPipeline,
     /// A translucent layer's depth, its colors not written
@@ -103,10 +108,6 @@ pub struct Pipelines {
 }
 
 impl Pipelines {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the pipelines of the frame, the picking pass, the depth and the lights"
-    )]
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("extrusions"),
@@ -143,13 +144,44 @@ impl Pipelines {
             "extrusions",
             &[&shared.overlay_layout, &shared.features_layout, &layout],
         );
+        let for_draws = device.clone();
+        let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
+        let format = shared.format;
+        let draws = Clippable::new(move |clipped| {
+            Draws::new(&for_draws, (&module, &pipeline_layout), (&targets, format), clipped)
+        });
+
+        Self { layout, draws }
+    }
+
+    /// The pipelines of the engine's extrusion layers, made with the first
+    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
+        shared
+            .extrusions
+            .get_or_init(|| Rc::new(Self::new(device, shared)))
+            .clone()
+    }
+}
+
+impl Draws {
+    /// The draws' pipelines, `clipped` cut by the clipping box; `targets` the frame's and the picking pass's (color,
+    /// multisampling), `format` the frame's
+    fn new(
+        device: &wgpu::Device,
+        (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+        (targets, format): (
+            &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
+            wgpu::TextureFormat,
+        ),
+        clipped: bool,
+    ) -> Self {
         // `pick`: into the picking pass, its depth tested and written, else the frame
         let pipeline = |write: bool, compare, write_mask, pick: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("extrusions"),
-                layout: Some(&pipeline_layout),
+                layout: Some(pipeline_layout),
                 vertex: wgpu::VertexState {
-                    module: &module,
+                    module,
                     entry_point: Some("vertex"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
@@ -159,12 +191,15 @@ impl Pipelines {
                     })],
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &module,
+                    module,
                     entry_point: Some(if pick { "fragment_pick" } else { "fragment" }),
-                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    compilation_options: wgpu::PipelineCompilationOptions {
+                        constants: &[crate::render::clip_constant(clipped)],
+                        ..Default::default()
+                    },
                     targets: &[Some(wgpu::ColorTargetState {
                         write_mask,
-                        ..shared.color_target(pick)
+                        ..targets[usize::from(pick)].0.clone()
                     })],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
@@ -175,7 +210,7 @@ impl Pipelines {
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
-                multisample: shared.multisample(pick),
+                multisample: targets[usize::from(pick)].1,
                 multiview_mask: None,
                 cache: None,
             })
@@ -184,8 +219,8 @@ impl Pipelines {
 
         let depth_only = crate::render::depth_pipeline(
             device,
-            &pipeline_layout,
-            (&module, "vertex"),
+            pipeline_layout,
+            (module, "vertex", "fragment_clip_depth", clipped),
             &[Some(wgpu::VertexBufferLayout {
                 array_stride: size_of::<Block>() as u64,
                 step_mode: wgpu::VertexStepMode::Vertex,
@@ -197,9 +232,9 @@ impl Pipelines {
 
         let lights = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("extrusion lights"),
-            layout: Some(&pipeline_layout),
+            layout: Some(pipeline_layout),
             vertex: wgpu::VertexState {
-                module: &module,
+                module,
                 entry_point: Some("vertex"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[Some(wgpu::VertexBufferLayout {
@@ -209,18 +244,21 @@ impl Pipelines {
                 })],
             },
             fragment: Some(wgpu::FragmentState {
-                module: &module,
+                module,
                 entry_point: Some("fragment_lights"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[crate::render::clip_constant(clipped)],
+                    ..Default::default()
+                },
                 targets: &[Some(wgpu::ColorTargetState {
-                    format: shared.format,
+                    format,
                     blend: Some(crate::render::ADD),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: Some(crate::render::lights_depth()),
-            multisample: shared.multisample(false),
+            multisample: targets[0].1,
             multiview_mask: None,
             cache: None,
         });
@@ -232,16 +270,7 @@ impl Pipelines {
             pick: pipeline(true, less_equal, wgpu::ColorWrites::ALL, true),
             depth: pipeline(true, less_equal, wgpu::ColorWrites::empty(), false),
             color: pipeline(false, wgpu::CompareFunction::Equal, wgpu::ColorWrites::ALL, false),
-            layout,
         }
-    }
-
-    /// The pipelines of the engine's extrusion layers, made with the first
-    fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
-        shared
-            .extrusions
-            .get_or_init(|| Rc::new(Self::new(device, shared)))
-            .clone()
     }
 }
 
@@ -581,14 +610,16 @@ impl Layer for ExtrusionLayer {
         if !self.draw {
             return;
         }
+        let draws = self.pipelines.draws.get(encode.clipped);
+
         pass.set_bind_group(0, encode.view_group, &[]);
         if self.translucent {
             // Depth first: then each pixel is colored by its nearest face only
-            pass.set_pipeline(&self.pipelines.depth);
+            pass.set_pipeline(&draws.depth);
             self.draw_batches(pass);
-            pass.set_pipeline(&self.pipelines.color);
+            pass.set_pipeline(&draws.color);
         } else {
-            pass.set_pipeline(&self.pipelines.solid);
+            pass.set_pipeline(&draws.solid);
         }
         self.draw_batches(pass);
     }
@@ -606,7 +637,7 @@ impl Layer for ExtrusionLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.depth_only);
+        pass.set_pipeline(&self.pipelines.draws.get(encode.clipped).depth_only);
         self.draw_batches(pass);
     }
 
@@ -615,7 +646,7 @@ impl Layer for ExtrusionLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.lights);
+        pass.set_pipeline(&self.pipelines.draws.get(encode.clipped).lights);
         self.draw_batches(pass);
     }
 
@@ -624,7 +655,7 @@ impl Layer for ExtrusionLayer {
             return;
         }
         pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_pipeline(&self.pipelines.pick);
+        pass.set_pipeline(&self.pipelines.draws.get(encode.clipped).pick);
         self.draw_batches(pass);
     }
 }
