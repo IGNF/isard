@@ -217,7 +217,7 @@ export class VectorTiles {
       maxzoom,
       layers,
       rasters,
-      cached: this.map.quality.cachedTiles,
+      cached: this.map.quality.cachedMegabytes,
       ...(sprites.length ? { sprites } : {}),
     });
     if (!again) this.renderers.push(key);

@@ -83,7 +83,8 @@ const BUDGETS = {
   // 22.5  street lamps placed along the streets                                                  +0.3
   // 23    street furniture from the points of interest, benches along the paths                  +0.7
   // 24    helpers shared (tile URLs, roofs read, things beside a line): less compressible        +0.1
-  'basemap.worker.js': 24.5,
+  // 25    decoded tiles' coordinates in one buffer a layer, their cache weighed in bytes          +0.3
+  'basemap.worker.js': 25,
 } as const;
 
 const root = join(import.meta.dir, '..');

@@ -55,4 +55,30 @@ describe('Lru', () => {
     lru.set(4, 4);
     expect([...lru.values()]).toEqual([3, 4]);
   });
+
+  test('weighed entries: the least recent dropped past a total weight, the most recent kept whatever it weighs', () => {
+    const evicted: string[] = [];
+    const lru = new Lru<string, number>(10, (_, key) => evicted.push(key));
+
+    lru.set('a', 1);
+    lru.weigh('a', 4);
+    lru.set('b', 2);
+    lru.weigh('b', 5);
+    expect(evicted).toEqual([]);
+    lru.set('c', 3);
+    lru.weigh('c', 3);
+    expect(evicted).toEqual(['a']);
+    expect([...lru.values()]).toEqual([2, 3]);
+    // Heavier than the capacity alone: kept, the others dropped
+    lru.weigh('c', 20);
+    expect([...lru.values()]).toEqual([3]);
+    // Deleted: its weight with it (the next ones fit), a weighing of it nothing
+    lru.delete('c');
+    lru.weigh('c', 5);
+    lru.set('d', 4);
+    lru.weigh('d', 6);
+    lru.set('e', 5);
+    lru.weigh('e', 4);
+    expect([...lru.values()]).toEqual([4, 5]);
+  });
 });

@@ -1120,13 +1120,15 @@ describe('trees', () => {
 });
 
 describe('cache', () => {
-  test("each worker keeps its share of the pool's decoded tiles", () => {
-    expect(cacheShare(1)).toBe(96);
-    expect(cacheShare(4)).toBe(24);
-    expect(cacheShare(16)).toBe(16);
-    // A lower quality keeps fewer of them (`QualitySettings.cachedTiles`)
-    expect(cacheShare(2, 32)).toBe(16);
-    expect(cacheShare(1, 16)).toBe(16);
+  test("each worker keeps its share of the pool's decoded tiles, in bytes", () => {
+    const mb = 2 ** 20;
+
+    expect(cacheShare(1)).toBe(192 * mb);
+    expect(cacheShare(4)).toBe(48 * mb);
+    expect(cacheShare(16)).toBe(16 * mb);
+    // A lower quality keeps fewer of them (`QualitySettings.cachedMegabytes`)
+    expect(cacheShare(2, 64)).toBe(32 * mb);
+    expect(cacheShare(1, 32)).toBe(32 * mb);
   });
 });
 

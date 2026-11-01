@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The basemap workers' decoded vector tiles lighter: each layer's coordinates in one buffer, a feature's point lists
+  views of it made as they are read (a tile of Paris's middle some 5 MB of a worker's heap against 14), and the tiles
+  the workers keep counted in megabytes (`quality`: 192, 64, 32) rather than in tiles. Paris by night at a phone's
+  size: its basemap workers' memory from 103 to 38 MB (Chrome), its page from some 540 to 420 MB (iOS's simulator);
+  the frames as before
+
 ## [2.1.1] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.1.1.

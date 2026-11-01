@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { decode } from '../../src/basemap/mvt.ts';
+import { decode, decodedBytes } from '../../src/basemap/mvt.ts';
 
 // ── A small protobuf writer ──
 
@@ -67,7 +67,7 @@ describe('mvt', () => {
       uint: 2 ** 40,
       bool: true,
     });
-    expect(decoded?.features[0]?.geometry).toEqual([[10, 20]]);
+    expect(decoded?.features[0]?.geometry.map((ring) => Array.from(ring))).toEqual([[10, 20]]);
   });
 
   test('a 10-byte varint in an unknown field keeps the next fields in step', () => {
@@ -100,10 +100,30 @@ describe('mvt', () => {
     const decoded = decode(tile([...string(1, 'water'), ...bytes(2, feature)])).get('water');
 
     expect(decoded?.features[0]?.type).toBe(3);
-    expect(decoded?.features[0]?.geometry).toEqual([
+    expect(decoded?.features[0]?.geometry.map((ring) => Array.from(ring))).toEqual([
       [0, 0, 10, 0, 10, 10, 0, 0],
       [5, 7, 6, 6, 5, 7],
     ]);
+  });
+
+  test("a layer's point lists: views of one buffer, made as they are read; the tile's heap weighed", () => {
+    const point = (x: number, y: number) => [
+      ...uint(3, 1),
+      ...bytes(4, [...command(1, 1), ...varint(zigzag(x)), ...varint(zigzag(y))]),
+    ];
+    const bytesOf = tile([...string(1, 'poi'), ...bytes(2, point(1, 2)), ...bytes(2, point(3, 4))]);
+    const decoded = decode(bytesOf);
+    const [a, b] = decoded.get('poi')?.features ?? [];
+    const [ra, rb] = [a?.geometry[0], b?.geometry[0]];
+
+    expect([ra, rb].map((r) => Array.from(r ?? []))).toEqual([
+      [1, 2],
+      [3, 4],
+    ]);
+    expect(ra instanceof Int32Array && rb instanceof Int32Array && ra.buffer === rb.buffer).toBe(true);
+    // A new view each read, of the same values
+    expect(a?.geometry[0]).not.toBe(ra);
+    expect(decodedBytes(decoded)).toBeGreaterThan(0);
   });
 
   test('only the wanted layers', () => {

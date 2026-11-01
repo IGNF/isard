@@ -117,7 +117,7 @@ lower qualities, stepped down by `quality: 'auto'` while the map runs.
   <rect class="task" x="560" y="122" width="170" height="44" rx="6" />
   <text class="text" x="645" y="141" text-anchor="middle">relief decoded,</text>
   <text class="text" x="645" y="158" text-anchor="middle">rasters reprojected</text>
-  <text class="text" x="465" y="210" text-anchor="middle">decoded vector tiles kept: 96 / 32 / 16 (some 2 MB each)</text>
+  <text class="text" x="465" y="210" text-anchor="middle">decoded vector tiles kept: 192 / 64 / 32 MB</text>
   <path class="arrow" d="M285,122 C285,92 590,96 590,62" />
   <path class="arrow" d="M465,122 C465,94 645,96 645,62" />
   <path class="arrow" d="M680,122 C690,100 700,90 700,62" />
@@ -127,8 +127,10 @@ lower qualities, stepped down by `quality: 'auto'` while the map runs.
 The main thread only moves the camera, runs your code and draws: what takes time (decoding, cutting tiles) runs in
 workers, and their results arrive as data ready to upload. Each worker has its own memory, its decoded tiles and its
 modules: more workers load faster, and cost memory a phone may not have. `quality` caps them: up to four at `'high'`
-(keeping 96 decoded vector tiles in all), two at `'medium'` (32), one at `'low'` (16). On a phone, Paris tilted over
-twelve moves held 640 MB at `'medium'` against over a gigabyte at `'high'`.
+(keeping 192 MB of decoded vector tiles in all), two at `'medium'` (64 MB), one at `'low'` (32 MB). A decoded tile
+keeps its coordinates in one buffer for each of its layers: a tile of Paris's middle takes some 5 MB of a worker's
+heap, a village's under 1. On a phone, Paris tilted over twelve moves held 640 MB at `'medium'` against over a
+gigabyte at `'high'`.
 
 `workers` sets how many decode the 3D Tiles (default: the processor's cores less one, from 1 to 4; `quality` caps
 them); `workers: false` decodes on the main thread, the relief and the reprojected rasters too (a page that cannot run

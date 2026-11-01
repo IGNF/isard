@@ -58,7 +58,7 @@ const cased = (t: string, transform: unknown): string => {
 /** Points every `spacing` along a line (tile units, x and y interleaved), the first half a spacing in (the middle of a
  * shorter line): each point, the segment it lies on and how far along the line it is (x, y, x0, y0, x1, y1, the
  * distance) */
-export const lineAnchors = (line: readonly number[], spacing: number): number[][] => {
+export const lineAnchors = (line: ArrayLike<number>, spacing: number): number[][] => {
   let length = 0;
 
   for (let i = 2; i + 1 < line.length; i += 2) {
@@ -104,7 +104,7 @@ export const besideLine = (
 };
 
 /** The part of a line (tile units, interleaved) from `from` to `to` along it (distances from its start) */
-export const lineBetween = (line: readonly number[], from: number, to: number): number[] => {
+export const lineBetween = (line: ArrayLike<number>, from: number, to: number): number[] => {
   const out: number[] = [];
   let walked = 0;
 
@@ -168,7 +168,8 @@ export const roofsOf = (
   layers: Map<string, { extent: number; features: TileFeature[] }>,
   zoom: number,
 ): ((px: number, py: number) => number | undefined) => {
-  const buildings: { rings: number[][]; height: number; box: [number, number, number, number] }[] = [];
+  const buildings: { rings: readonly ArrayLike<number>[]; height: number; box: [number, number, number, number] }[] =
+    [];
   const cells = new Map<number, number[]>();
   let extent = 4096;
 
@@ -217,7 +218,7 @@ export const roofsOf = (
   });
 
   /** Whether a point is inside rings (even-odd: the holes left out) */
-  const inside = (rings: number[][], px: number, py: number): boolean => {
+  const inside = (rings: readonly ArrayLike<number>[], px: number, py: number): boolean => {
     let odd = false;
 
     for (const ring of rings)
@@ -393,7 +394,7 @@ export const labels = async (r: Renderer, work: WorkOf<'labels'>): Promise<Label
         }
       } else {
         // The middle of the longest line inside the tile, along it
-        let best: number[] | undefined;
+        let best: ArrayLike<number> | undefined;
         let bestLength = 0;
 
         for (const line of f.geometry) {

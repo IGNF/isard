@@ -59,7 +59,7 @@ export const furniture = async (r: Renderer, work: WorkOf<'furniture'>) => {
   const green = (layers.get('landcover')?.features ?? [])
     .filter((f) => f.type === 3 && String(f.properties.class) === 'grass')
     .map((f) => {
-      const outer = f.geometry[0] ?? [];
+      const outer = Array.from(f.geometry[0] ?? []);
       const xs = outer.filter((_, i) => i % 2 === 0);
       const ys = outer.filter((_, i) => i % 2 === 1);
 
@@ -134,7 +134,8 @@ export const furniture = async (r: Renderer, work: WorkOf<'furniture'>) => {
     const kind = OF_SUBCLASS[String(f.properties.subclass)];
 
     if (!kind) return;
-    f.geometry.forEach(([px = 0, py = 0]) => {
+    f.geometry.forEach((point) => {
+      const [px, py] = [point[0] ?? 0, point[1] ?? 0];
       const rank = treeHash(Math.floor(px), Math.floor(py), FURNITURE.indexOf(kind), 31);
 
       push(px, py, facing(px, py, rank * 360), rank, kind);
