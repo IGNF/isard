@@ -7,7 +7,8 @@ sets. See [IFC models](../layers/models#ifc-models).
 
 <LiveExample slug="ifc" react height="560px" />
 
-TypeScript and React only: web-ifc reads the IFC files in the page, which the [notebook widget](../python/) cannot drive from Python.
+TypeScript and React only here: in Python and React Native the IFC files are read in the page too, their storeys given
+to the map as handles, as in [a section box](./section-box).
 
 ::: code-group
 

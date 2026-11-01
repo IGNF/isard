@@ -67,7 +67,7 @@ def page() -> str:
         *(entry(name, getattr(isard_map, name)) for name in ("prop", "js", "ref", "geoplateforme_wfs", "to_geojson")),
         "## Handles\n",
         inspect.getdoc(JsObject) + "\n",
-        *(entry(name, getattr(JsObject, name)) for name in ("get", "set")),
+        *(entry(name, getattr(JsObject, name)) for name in ("get", "set", "value")),
     ]
     return "\n".join(parts).rstrip() + "\n"
 
