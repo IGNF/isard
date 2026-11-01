@@ -6,9 +6,8 @@
  * the drape kept the same object from one render to the next (`useMemo`).
  */
 import { type Drape, geoplateformeWmts, type ModelInstance, type RasterLayer } from 'isard';
-import { loadCollada } from 'isard/formats';
-import { IsardMap, Layer } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { collada, IsardMap, Layer, useSource } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -29,17 +28,14 @@ const BUTTONS: [Faces, string][] = [
 ];
 
 const App = () => {
-  const [data, setData] = useState<Uint8Array<ArrayBuffer>>();
+  // The COLLADA model read into a glTF binary in the page, once
+  const data = useSource(collada(BUILDING));
   const [ortho, setOrtho] = useState<RasterLayer>();
   const [faces, setFaces] = useState<Faces>('none');
   const drape = useMemo<Drape | undefined>(
     () => (ortho && faces !== 'none' ? { raster: ortho, faces: faces === 'all' ? 'all' : 'up' } : undefined),
     [ortho, faces],
   );
-
-  useEffect(() => {
-    loadCollada(BUILDING).then(setData).catch(console.error);
-  }, []);
 
   return (
     <>

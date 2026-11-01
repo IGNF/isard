@@ -6,9 +6,9 @@
  * on the map adds an observer; a click on its pin opens its settings (one popup open at a time), and the pin drags. On
  * a building, the observer stands on its roof.
  */
-import { type FeatureCollection, geoplateformeWfs, type LonLat, type Position } from 'isard';
-import { IsardMap, Layer } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import type { FeatureCollection, LonLat, Position } from 'isard';
+import { IsardMap, Layer, useSource, wfs } from 'isard/react';
+import { useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 import { ObserverPins, ObserversPanel, useObservers } from './observers.tsx';
@@ -66,12 +66,8 @@ const roofFinder = (buildings: FeatureCollection<Building>) => {
 };
 
 const App = () => {
-  const [buildings, setBuildings] = useState<FeatureCollection<Building>>();
-
   // The BD TOPO buildings around Montmartre, fetched once
-  useEffect(() => {
-    geoplateformeWfs<Building>('BDTOPO_V3:batiment', [2.332, 48.877, 2.356, 48.893]).then(setBuildings, console.error);
-  }, []);
+  const buildings = useSource(wfs<Building>('BDTOPO_V3:batiment', [2.332, 48.877, 2.356, 48.893]));
 
   const roofAt = useMemo(() => buildings && roofFinder(buildings), [buildings]);
   const observers = useObservers([2.34305, 48.88615]);

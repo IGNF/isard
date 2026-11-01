@@ -5,8 +5,8 @@
  * when finer relief has loaded (`useMapEvent('idle')`), and drawn as an SVG chart (`shared/profile.ts`).
  */
 import type { FeatureCollection, LonLat } from 'isard';
-import { IsardMap, Layer, Marker, useMap, useMapEvent } from 'isard/react';
-import { type PointerEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { IsardMap, Layer, Marker, useMap, useMapRedraw } from 'isard/react';
+import { type PointerEvent, useCallback, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 import {
@@ -55,8 +55,8 @@ const Line = ({
   const dot = useMemo(() => pointOf(at), [at]);
   const moved = (i: number, lonLat: LonLat): [LonLat, LonLat] => (i ? [dragging[0], lonLat] : [lonLat, dragging[1]]);
 
-  useEffect(resample, [resample]);
-  useMapEvent('idle', resample);
+  // Sampled when the ends change, and again once finer relief has loaded
+  useMapRedraw(resample, 'idle');
 
   return (
     <>

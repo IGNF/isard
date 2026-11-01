@@ -16,6 +16,7 @@ import type { VectorExtrusionOptions } from '../basemap/vectortiles/extrusions.t
 import type { FurnitureOptions } from '../basemap/vectortiles/furniture.ts';
 import type { LabelsOptions } from '../basemap/vectortiles/labels.ts';
 import type { LampsOptions } from '../basemap/vectortiles/lamps.ts';
+import type { StreetWindLayer, StreetWindOptions } from '../basemap/vectortiles/street-wind.ts';
 import type { TreesOptions } from '../basemap/vectortiles/trees.ts';
 import type {
   VectorRasterOptions,
@@ -99,12 +100,12 @@ interface PartHandle<L> {
 type PartProps<O, L> = O & PartHandle<L> & { ref?: Ref<L | undefined> };
 
 /** A part drawn from the vector tiles around: made by `make` once they are there, anew when its options change
- * (compared by value, `useStableOptions`), removed when unmounted */
+ * (compared by value, `useStableOptions`), removed when unmounted; its layer */
 const usePart = <O extends object, L extends LayerHandle>(
   make: (tiles: VectorTilesHandle, options: O) => L,
   props: O & PartHandle<L>,
   ref: ForwardedRef<L | undefined>,
-): void => {
+): L | undefined => {
   const binding = useContext(MapContext);
   const tiles = useContext(VectorTilesContext);
   // Its options: its props but `onLayer` (a function written inline would make it anew at each render)
@@ -128,6 +129,8 @@ const usePart = <O extends object, L extends LayerHandle>(
       setLayer(undefined);
     };
   }, [binding, tiles, stable, make]);
+
+  return layer;
 };
 
 /** The parts' layers made from the vector tiles (at the module's level: the same functions from render to render) */
@@ -138,6 +141,7 @@ const makeLabels = (tiles: VectorTilesHandle, options: LabelsOptions) => tiles.l
 const makeRaster = (tiles: VectorTilesHandle, options: VectorRasterOptions) => tiles.raster(options);
 const makeExtrusions = (tiles: VectorTilesHandle, options: VectorExtrusionOptions<Record<string, unknown>>) =>
   tiles.extrusions(options);
+const makeStreetWind = (tiles: VectorTilesHandle, options: StreetWindOptions) => tiles.streetWind(options);
 
 const TreesComponent = forwardRef<ModelLayer | undefined, TreesOptions & PartHandle<ModelLayer>>(
   function Trees(props, ref) {
@@ -189,6 +193,21 @@ const RasterComponent = forwardRef<RasterLayer | undefined, VectorRasterOptions 
   },
 );
 
+const StreetWindComponent = forwardRef<
+  StreetWindLayer | undefined,
+  StreetWindOptions & { wind?: [u: number, v: number] } & PartHandle<StreetWindLayer>
+>(function StreetWind({ wind, ...props }, ref) {
+  const layer = usePart(makeStreetWind, props, ref);
+  const [u, v] = wind ?? [Number.NaN, Number.NaN];
+
+  // The wind given: the flow round the buildings turned to it, not computed again
+  useEffect(() => {
+    if (layer && Number.isFinite(u) && Number.isFinite(v)) layer.setWind([u, v]);
+  }, [layer, u, v]);
+
+  return null;
+});
+
 /** The trees of the vector tiles around on their woods, forests and grass, as 3D models (`VectorTiles.trees`: its
  * options as props) */
 export const Trees = TreesComponent as (props: PartProps<TreesOptions, ModelLayer>) => ReactNode;
@@ -209,6 +228,12 @@ export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, Symbol
  * its features named by `<Extrusions<Building> …>` */
 export const Extrusions = ExtrusionsComponent as <P = Record<string, unknown>>(
   props: PartProps<VectorExtrusionOptions<P>, ExtrusionLayer<P>>,
+) => ReactNode;
+
+/** The wind in the streets of the vector tiles around, round their buildings (`VectorTiles.streetWind`: its options as
+ * props); `wind` the wind above the town, `[u, v]` m/s, the flow turned to it as it changes */
+export const StreetWind = StreetWindComponent as (
+  props: PartProps<StreetWindOptions & { wind?: [u: number, v: number] }, StreetWindLayer>,
 ) => ReactNode;
 
 /** The fills, lines and circles of the vector tiles around drawn into images over the ground (`VectorTiles.raster`): the

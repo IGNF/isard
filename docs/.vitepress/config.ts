@@ -257,7 +257,8 @@ export default defineConfig({
             { text: 'Hooks', link: '/react/hooks' },
             { text: 'Layers', link: '/react/layers' },
             { text: 'Markers, popups, panels', link: '/react/overlays' },
-            { text: 'Viewsheds and swipe', link: '/react/effects' },
+            { text: 'Loading data', link: '/react/loading' },
+            { text: 'Viewsheds, swipe, section box', link: '/react/effects' },
           ],
         },
         {

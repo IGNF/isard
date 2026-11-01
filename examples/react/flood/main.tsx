@@ -4,8 +4,8 @@
  * BD TOPO buildings standing in the water (`<Extrusions>` of PLAN IGN's vector tiles). The flooded area and the depth under the cursor come from the same grid (`shared/flood.ts`).
  */
 import { PLAN_STYLES } from 'isard';
-import { Extrusions, IsardMap, Layer, useMapEvent, VectorTiles } from 'isard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { Extrusions, IsardMap, Layer, useLoaded, useMapEvent, VectorTiles } from 'isard/react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   depthAt,
@@ -38,15 +38,12 @@ const Water = ({ terrain, level, onDepth }: { terrain: Terrain; level: number; o
 };
 
 const App = () => {
-  const [terrain, setTerrain] = useState<Terrain>();
+  // The river's terrain grid, loaded once
+  const terrain = useLoaded('terrain', loadTerrain);
   const [scale, setScale] = useState(6.1);
   const [depth, setDepth] = useState('');
   const level = SCALE_ZERO + scale;
   const area = useMemo(() => (terrain ? floodedArea(terrain, level) : 0), [terrain, level]);
-
-  useEffect(() => {
-    loadTerrain().then(setTerrain);
-  }, []);
 
   return (
     <>

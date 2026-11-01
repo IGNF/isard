@@ -5,8 +5,8 @@
  * created, so each is a new map in the same element (a new `key`).
  */
 import type { CelestialBody } from 'isard';
-import { IsardMap, type IsardMapProps, Layer, useMap, useMapEvent } from 'isard/react';
-import { useEffect, useRef, useState } from 'react';
+import { IsardMap, type IsardMapProps, Layer, useFrame, useMap, useMapEvent } from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -54,44 +54,22 @@ const BODIES: Body[] = [
   },
 ];
 
-/** Turns the map around a few degrees a second until the first gesture; a click flies to the point */
-const Spin = ({ zoom }: { zoom: number }) => {
+/** Turns the map around a few degrees a second while `turning`; a click flies to the point (and stops the turn) */
+const Spin = ({ zoom, turning, onStop }: { zoom: number; turning: boolean; onStop: () => void }) => {
   const map = useMap();
-  const turning = useRef(true);
+  const last = useRef<number>(undefined);
 
-  // The slow turn of the globe, each frame until the first press on the map; stopped when unmounted
-  useEffect(() => {
-    if (!map) return;
+  // The slow turn of the globe, each frame
+  useFrame((now) => {
+    if (map && turning && last.current !== undefined) {
+      const { center } = map.getCamera();
 
-    let last = performance.now();
-    let frame = 0;
-    const turn = (now: number) => {
-      if (turning.current) {
-        const { center } = map.getCamera();
-
-        map.setCamera({ center: [center[0] + ((now - last) / 1000) * 4, center[1]] });
-      }
-      last = now;
-      frame = requestAnimationFrame(turn);
-    };
-
-    frame = requestAnimationFrame(turn);
-
-    const stop = () => {
-      turning.current = false;
-    };
-    const canvas = map.getCanvas();
-
-    canvas.addEventListener('pointerdown', stop);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      canvas.removeEventListener('pointerdown', stop);
-    };
-  }, [map]);
-
+      map.setCamera({ center: [center[0] + ((now - last.current) / 1000) * 4, center[1]] });
+    }
+    last.current = now;
+  });
   useMapEvent('click', ({ lonLat }) => {
-    turning.current = false;
+    onStop();
     if (lonLat) map?.flyTo({ center: lonLat, zoom, pitch: 45 }, { duration: 5000 });
   });
 
@@ -100,26 +78,34 @@ const Spin = ({ zoom }: { zoom: number }) => {
 
 const App = () => {
   const [index, setIndex] = useState(0);
+  // Turning until the first press on the map; again on another body
+  const [turning, setTurning] = useState(true);
   const { body, name, text, lon, mosaic } = BODIES[index] ?? EARTH;
   const earth = body === 'earth';
   // The Earth has its basemap; the other bodies their mosaic
   const basemap: Partial<IsardMapProps> = earth ? { basemap: 'ign-ortho' } : {};
-  const step = (by: number) => setIndex((i) => (i + by + BODIES.length) % BODIES.length);
+  const step = (by: number) => {
+    setIndex((i) => (i + by + BODIES.length) % BODIES.length);
+    setTurning(true);
+  };
 
   return (
     <>
-      <IsardMap
-        key={name}
-        id="map"
-        body={body}
-        center={[lon, earth ? 30 : 0]}
-        zoom={earth ? 1.4 : 1.2}
-        projection="globe"
-        {...basemap}
-      >
-        {mosaic && <Layer type="raster" {...mosaic} grid="equirectangular" />}
-        <Spin zoom={earth ? 12 : 6} />
-      </IsardMap>
+      {/* A press anywhere on the map stops the turn (the wrapper adds no box: `display: contents`) */}
+      <div style={{ display: 'contents' }} onPointerDown={() => setTurning(false)}>
+        <IsardMap
+          key={name}
+          id="map"
+          body={body}
+          center={[lon, earth ? 30 : 0]}
+          zoom={earth ? 1.4 : 1.2}
+          projection="globe"
+          {...basemap}
+        >
+          {mosaic && <Layer type="raster" {...mosaic} grid="equirectangular" />}
+          <Spin zoom={earth ? 12 : 6} turning={turning} onStop={() => setTurning(false)} />
+        </IsardMap>
+      </div>
       <div className="panel">
         <h1>{name}</h1>
         <p>{text}</p>

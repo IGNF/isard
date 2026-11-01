@@ -4,9 +4,9 @@
  * `model.place`), at its height above the sea: the files fit together. Each storey a models `<Layer>` as it is
  * meshed, a file's hidden without instances; an element clicked highlighted, its IFC properties shown.
  */
-import { type IfcModel, type IfcProperties, loadIfc, type ModelInstance, type ModelLayer } from 'isard';
-import { IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
-import { useEffect, useRef, useState } from 'react';
+import type { IfcModel, IfcProperties, ModelLayer } from 'isard';
+import { Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -27,11 +27,10 @@ const DISCIPLINES: [file: string, label: string][] = [
   ['Infra-Electrical', 'Electrical'],
 ];
 
-/** A file read, where it stands */
+/** A file read: its name, its model */
 interface File {
   name: string;
   model: IfcModel;
-  instance: ModelInstance;
 }
 
 /** The element picked: its file, its index and its properties */
@@ -41,50 +40,19 @@ interface Picked {
   properties: IfcProperties;
 }
 
-/** A file's storeys meshed one after the other, each a layer as it comes (`onLayer`), none shown when hidden */
-const Storeys = ({
-  file,
-  shown,
-  onLayer,
+/** Each file an `<Ifc>`, placed by its own georeferencing, its storeys shown as they are meshed (none of a hidden one);
+ * a click picks an element, highlighted */
+const Scene = ({
+  hidden,
+  onRead,
+  onPick,
 }: {
-  file: File;
-  shown: boolean;
-  onLayer: (layer: ModelLayer, file: File) => void;
+  hidden: Set<string>;
+  onRead: (file: File) => void;
+  onPick: (p: Picked) => void;
 }) => {
-  const [meshed, setMeshed] = useState<Uint8Array<ArrayBuffer>[]>([]);
-
-  useEffect(() => {
-    const state = { gone: false };
-
-    (async () => {
-      for (const storey of file.model.storeys) {
-        const data = await storey.load();
-
-        if (state.gone) return;
-        setMeshed((list) => [...list, data]);
-      }
-    })().catch(console.error);
-
-    return () => {
-      state.gone = true;
-    };
-  }, [file]);
-
-  return meshed.map((data, i) => (
-    <Layer
-      key={file.model.storeys[i]?.id}
-      type="models"
-      data={data}
-      instances={shown ? [file.instance] : []}
-      altitudeReference="sea"
-      onLayer={(layer) => onLayer(layer, file)}
-    />
-  ));
-};
-
-/** The files' storeys; a click picks an element, highlighted */
-const Scene = ({ files, hidden, onPick }: { files: File[]; hidden: Set<string>; onPick: (p: Picked) => void }) => {
   const map = useMap();
+  // The storeys' layers and their files, the elements picked among
   const layers = useRef(new Map<ModelLayer, File>());
   const highlighted = useRef<ModelLayer>(undefined);
 
@@ -104,46 +72,21 @@ const Scene = ({ files, hidden, onPick }: { files: File[]; hidden: Set<string>; 
     }
   });
 
-  return files.map((f) => (
-    <Storeys
-      key={f.name}
-      file={f}
-      shown={!hidden.has(f.name)}
-      onLayer={(layer, file) => layers.current.set(layer, file)}
+  return DISCIPLINES.map(([name]) => (
+    <Ifc
+      key={name}
+      url={`${FILES}${name}.ifc`}
+      hidden={hidden.has(name)}
+      onLoad={(model) => onRead({ name, model })}
+      onLayer={(layer, _, model) => layers.current.set(layer, { name, model })}
     />
   ));
-};
-
-/** A file read and placed by its map conversion (none without one) */
-const read = async (name: string): Promise<File | undefined> => {
-  const model = await loadIfc(`${FILES}${name}.ifc`);
-  const place = model.place;
-
-  return (
-    place && { name, model, instance: { lonLat: place.lonLat, heading: place.heading, altitude: place.elevation } }
-  );
 };
 
 const App = () => {
   const [files, setFiles] = useState<File[]>([]);
   const [hidden, setHidden] = useState(new Set<string>());
   const [picked, setPicked] = useState<Picked>();
-
-  useEffect(() => {
-    const reading = DISCIPLINES.map(([name]) =>
-      read(name).then((file) => {
-        if (file) setFiles((list) => [...list, file]);
-
-        return file;
-      }),
-    );
-
-    return () => {
-      reading.forEach((r) => {
-        r.then((file) => file?.model.close()).catch(() => undefined);
-      });
-    };
-  }, []);
 
   const toggle = (name: string) =>
     setHidden((set) => {
@@ -158,7 +101,7 @@ const App = () => {
   return (
     <>
       <IsardMap id="map" center={[179.08008, -8.46228]} zoom={18.4} pitch={60} bearing={30} basemap="osm-liberty">
-        <Scene files={files} hidden={hidden} onPick={setPicked} />
+        <Scene hidden={hidden} onRead={(file) => setFiles((list) => [...list, file])} onPick={setPicked} />
       </IsardMap>
       <div className="panel">
         <h1>A georeferenced BIM scene</h1>

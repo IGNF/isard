@@ -110,7 +110,7 @@ useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 Each takes the options of its method as props, compared by value: an object written inline (`colors`) keeps the
 layer; functions and layers by identity, so keep them at the module's level or in a memo. Another value makes the layer
 anew, the tiles kept; another `style` makes the tiles anew. `useVectorTiles()` gives the tiles to a component of your
-own under it, for what has no component (`streetWind`, `raster`). The refs and `onLayer` give the layers, `onTiles`
+own under it, for what has no component. The refs and `onLayer` give the layers, `onTiles`
 the tiles.
 
 `<Geometry>` stands among the layers of the components (`order`). `paint` is compared by value and only what changed
@@ -134,23 +134,19 @@ const water = useRef<VectorLayer>(undefined);
 ## Flows
 
 A flow layer takes its fields as any other layer takes its data; a new `time` mixes the model's hours there, the
-particles going on (`setTime`). The file is read once the map is there (`useMap`):
+particles going on (`setTime`). The file is read by the map's workers once the map is there (`windGrids`, see
+[loading data](./loading)):
 
 ```tsx
 const Wind = ({ time }: { time: number }) => {
-  const map = useMap();
-  const [fields, setFields] = useState<TimedField[]>();
-
-  useEffect(() => {
-    map?.readGrids('gfs-wind-10m.grib2').then((grids) => setFields(windFields(grids)));
-  }, [map]);
+  const fields = useSource(windGrids('gfs-wind-10m.grib2'));
 
   return fields ? <Layer type="flow" fields={fields} time={time} /> : null;
 };
 ```
 
-The wind through a city's streets belongs to its vector tiles: under a `<VectorTiles>`, `useVectorTiles()` then
-`tiles.streetWind()` in an effect, `layer.remove()` on its way out (the example
+The wind through a city's streets belongs to its vector tiles: a `<StreetWind>` under a `<VectorTiles>`, `wind` the
+wind above the town (`[u, v]` m/s, `windAt` of the model's fields), the flow turned to it as it changes (the example
 [Wind in the streets](../examples/wind-streets)).
 
 ## Custom layers

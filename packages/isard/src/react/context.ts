@@ -56,6 +56,20 @@ export const useMapEvent = <K extends keyof MapEvents>(type: K, listener: (event
   useEffect(() => map?.on(type, (event) => latest.current(event)), [map, type]);
 };
 
+/**
+ * Calls `callback` after each `type` event of the map around (`'render'` by default: an overlay of your own over each
+ * frame; `'idle'`: once what is in view is loaded), and at once whenever it changes (its function from a `useCallback`
+ * of what it shows), the camera still
+ */
+export const useMapRedraw = (callback: () => void, type: keyof MapEvents = 'render'): void => {
+  const map = useMap();
+
+  useMapEvent(type, callback);
+  useEffect(() => {
+    if (map) callback();
+  }, [map, callback]);
+};
+
 /** The entries of an object whose value is defined (`exactOptionalPropertyTypes`) */
 export const defined = <T extends object>(object: T): { [K in keyof T]?: Exclude<T[K], undefined> } =>
   Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined)) as {

@@ -1,22 +1,31 @@
 /**
- * IFC models in React: two BIM models read from their IFC files in the page (`loadIfc` of `isard/formats`: web-ifc in
- * a worker, each storey meshed when asked), each storey a models `<Layer>` as it comes (its instances none when above
- * the storey chosen); an element clicked (`pickFeature`: the element under the point) highlighted, its IFC attributes
+ * IFC models in React: two BIM models read from their IFC files in the page, each an `<Ifc>` (web-ifc in a worker,
+ * each storey meshed when asked and shown as it comes, those above the storey chosen hidden: `upTo`); an element clicked (`pickFeature`: the element under the point) highlighted, its IFC attributes
  * and property sets shown.
  */
-import { type IfcModel, type IfcProperties, loadIfc, type ModelInstance, type ModelLayer } from 'isard';
-import { IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
-import { useEffect, useRef, useState } from 'react';
+import type { IfcModel, IfcProperties, ModelInstance, ModelLayer } from 'isard';
+import { Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
 const FILES = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/';
 
-/** A model where it stands */
+/** The models: FZK-Haus where its file places it (its site), the Duplex 40 metres east of it */
+const SITE: [number, number] = [8.436539, 49.100435];
+const MODELS: { name: string; url: string; instance?: ModelInstance }[] = [
+  { name: 'FZK-Haus', url: `${FILES}AC20-FZK-Haus.ifc` },
+  {
+    name: 'Duplex',
+    url: `${FILES}duplex.ifc`,
+    instance: { lonLat: [SITE[0] + 40 / (111320 * Math.cos((SITE[1] * Math.PI) / 180)), SITE[1]] },
+  },
+];
+
+/** A model read: its name, its model */
 interface Placed {
   name: string;
   model: IfcModel;
-  instance: ModelInstance;
 }
 
 /** The element picked: its model, its index and its properties */
@@ -26,61 +35,16 @@ interface Picked {
   properties: IfcProperties;
 }
 
-/** The models opened once: FZK-Haus where its file places it, the Duplex 40 metres east of it */
-const read = async (): Promise<Placed[]> => {
-  const [haus, duplex] = await Promise.all([loadIfc(`${FILES}AC20-FZK-Haus.ifc`), loadIfc(`${FILES}duplex.ifc`)]);
-  const place = haus.place ?? { lonLat: [8.43685, 49.10045] as [number, number], heading: 0 };
-  const east = 40 / (111320 * Math.cos((place.lonLat[1] * Math.PI) / 180));
-
-  return [
-    { name: 'FZK-Haus', model: haus, instance: { lonLat: place.lonLat, heading: place.heading } },
-    { name: 'Duplex', model: duplex, instance: { lonLat: [place.lonLat[0] + east, place.lonLat[1]] } },
-  ];
-};
-
-/** A model's storeys meshed one after the other from the lowest, each a layer as it comes (`onLayer`); those above
- * `level` without instances */
-const Storeys = ({
-  placed,
+/** Each model an `<Ifc>`, its storeys shown up to `level`; a click picks an element, highlighted */
+const Models = ({
   level,
-  onLayer,
+  onRead,
+  onPick,
 }: {
-  placed: Placed;
   level: number;
-  onLayer: (layer: ModelLayer, placed: Placed) => void;
+  onRead: (placed: Placed) => void;
+  onPick: (p: Picked) => void;
 }) => {
-  const [meshed, setMeshed] = useState<Uint8Array<ArrayBuffer>[]>([]);
-
-  useEffect(() => {
-    const state = { gone: false };
-
-    (async () => {
-      for (const storey of placed.model.storeys) {
-        const data = await storey.load();
-
-        if (state.gone) return;
-        setMeshed((list) => [...list, data]);
-      }
-    })().catch(console.error);
-
-    return () => {
-      state.gone = true;
-    };
-  }, [placed]);
-
-  return meshed.map((data, i) => (
-    <Layer
-      key={placed.model.storeys[i]?.id}
-      type="models"
-      data={data}
-      instances={i <= level ? [placed.instance] : []}
-      onLayer={(layer) => onLayer(layer, placed)}
-    />
-  ));
-};
-
-/** The models' storeys; a click picks an element, highlighted */
-const Models = ({ placed, level, onPick }: { placed: Placed[]; level: number; onPick: (p: Picked) => void }) => {
   const map = useMap();
   const layers = useRef(new Map<ModelLayer, Placed>());
   const highlighted = useRef<ModelLayer>(undefined);
@@ -101,8 +65,16 @@ const Models = ({ placed, level, onPick }: { placed: Placed[]; level: number; on
     }
   });
 
-  return placed.map((p) => (
-    <Storeys key={p.name} placed={p} level={level} onLayer={(layer, owner) => layers.current.set(layer, owner)} />
+  return MODELS.map(({ name, url, instance }) => (
+    <Ifc
+      key={name}
+      url={url}
+      altitudeReference="ground"
+      upTo={level}
+      onLoad={(model) => onRead({ name, model })}
+      onLayer={(layer, _, model) => layers.current.set(layer, { name, model })}
+      {...(instance && { instance })}
+    />
   ));
 };
 
@@ -112,28 +84,12 @@ const App = () => {
   const [picked, setPicked] = useState<Picked>();
   const most = Math.max(0, ...placed.map((p) => p.model.storeys.length));
 
-  useEffect(() => {
-    const reading = read();
-
-    reading.then(setPlaced).catch(console.error);
-
-    return () => {
-      reading
-        .then((list) => {
-          list.forEach((p) => {
-            p.model.close();
-          });
-        })
-        .catch(() => undefined);
-    };
-  }, []);
-
   const e = picked?.placed.model.elements[picked.index];
 
   return (
     <>
       <IsardMap id="map" center={[8.43678, 49.10038]} zoom={19.1} pitch={58} bearing={-20} basemap="osm-liberty">
-        <Models placed={placed} level={level} onPick={setPicked} />
+        <Models level={level} onRead={(read) => setPlaced((list) => [...list, read])} onPick={setPicked} />
       </IsardMap>
       <div className="panel">
         <h1>IFC models</h1>

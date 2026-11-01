@@ -3,9 +3,20 @@
  * fills, lines and raised buildings), the trees of its parks, its street lamps and furniture, its labels, all from one `<VectorTiles>`; a summer
  * evening's sun and its shadows (`sun`). A click picks a feature and names its style layer.
  */
-import { OPENFREEMAP_STYLES, Popup, type VectorLayer } from 'isard';
-import { Furniture, Geometry, IsardMap, Labels, Lamps, Trees, useMap, useMapEvent, VectorTiles } from 'isard/react';
-import { useEffect, useRef, useState } from 'react';
+import { type LonLat, OPENFREEMAP_STYLES, type VectorLayer } from 'isard';
+import {
+  Furniture,
+  Geometry,
+  IsardMap,
+  Labels,
+  Lamps,
+  Popup,
+  Trees,
+  useMap,
+  useMapEvent,
+  VectorTiles,
+} from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -20,32 +31,32 @@ const describe = ({ name, render_height: height }: Record<string, unknown>): str
 const City = () => {
   const map = useMap();
   const city = useRef<VectorLayer>(undefined);
-  const [popup] = useState(() => new Popup());
+  const [told, setTold] = useState<{ lonLat: LonLat; text: string }>();
 
-  useEffect(
-    () => () => {
-      popup.remove();
-    },
-    [popup],
-  );
   useMapEvent('click', async ({ point, lonLat }) => {
     const feature = city.current && (await map?.pickFeature(point, { layers: [city.current] }))?.feature;
 
-    if (!map || !lonLat || !feature || !('layer' in feature)) {
-      popup.remove();
+    if (!lonLat || !feature || !('layer' in feature)) {
+      setTold(undefined);
 
       return;
     }
 
     const what = describe(feature.properties ?? {});
 
-    popup
-      .setLonLat(lonLat)
-      .setText(`${feature.layer}${what ? `: ${what}` : ''}`)
-      .addTo(map);
+    setTold({ lonLat, text: `${feature.layer}${what ? `: ${what}` : ''}` });
   });
 
-  return <Geometry ref={city} />;
+  return (
+    <>
+      <Geometry ref={city} />
+      {told && (
+        <Popup lonLat={told.lonLat} onClose={() => setTold(undefined)}>
+          {told.text}
+        </Popup>
+      )}
+    </>
+  );
 };
 
 /** A summer evening, the 21st of June at 19:15 in Paris: the sun low in the west, the shadows long toward the east */
