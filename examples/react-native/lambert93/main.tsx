@@ -5,7 +5,6 @@
  * from the app (the view's `api`, `module`).
  */
 import { IsardMapView, type IsardMapViewHandle, js, ref } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = {
@@ -19,14 +18,8 @@ const OPTIONS = {
 const GPX_URL = '../../lambert93/seine.gpx';
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The layers drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The layers drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const { api } = view;
     const geoplateforme = view.module('isard/geoplateforme');
 
@@ -75,11 +68,11 @@ const App = () => {
         });
       })
       .catch(() => undefined);
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

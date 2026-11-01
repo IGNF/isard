@@ -5,7 +5,7 @@
  * React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle, type MapFeature, type MapLayer, prop } from 'isard-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const OPTIONS = { center: [2.39, 48.84], zoom: 10.6, projection: 'mercator' };
@@ -65,17 +65,12 @@ const layersOf = (communes: Features): MapLayer[] => [
 ];
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [communes, setCommunes] = useState<Features>();
   const [picked, setPicked] = useState<MapFeature>();
   const layers = useMemo(() => (communes ? layersOf(communes) : []), [communes]);
 
   // The communes, read by isard in the page once and given back to the app as GeoJSON
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  const ready = (view: IsardMapViewHandle) => {
     const wfs = view
       .module('isard/geoplateforme')
       .geoplateformeWfs('ADMINEXPRESS-COG.LATEST:commune', [2.15, 48.72, 2.62, 48.95]);
@@ -86,16 +81,16 @@ const App = () => {
         if (isFeatures(value)) setCommunes(value);
       })
       .catch(() => undefined);
-  }, []);
+  };
 
   const population = picked?.properties.population;
 
   return (
     <View style={styles.screen}>
       <IsardMapView
-        ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         layers={layers}
         onClick={({ feature }) => setPicked(feature)}
       />

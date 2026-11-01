@@ -7,7 +7,7 @@
  * popup. The features' style is that of `examples/mall/indoor.ts`, computed in the app into their properties.
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, js, prop, ref } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 import {
   CAMERA,
@@ -54,12 +54,8 @@ const App = () => {
   const indoor = useRef<IsardObject>(undefined);
   const popup = useRef<IsardObject>(undefined);
 
-  // The city and the mall drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The city and the mall drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const tiles = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.positron') });
 
     // The city flat around it (its buildings would hide the mall), its streets and places named but not its points
@@ -126,7 +122,7 @@ const App = () => {
         });
       })
       .catch(() => undefined);
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -134,6 +130,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // What a tap hits, in a popup there: a shop, a way between floors, a facility; away elsewhere
         onClick={async ({ point, lonLat }) => {
           const view = map.current;

@@ -5,7 +5,6 @@
  * view's `api`). The night falls by itself as the sun sets, the lights coming on.
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = {
@@ -19,14 +18,8 @@ const OPTIONS = {
 };
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The city drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The city drawn by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     // Another hour of the day, the sun where it stands then: the evening at 21:00 in Paris
     // api.setSun({ date: new Date('2026-06-21T19:00:00Z') });
     const tiles = api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
@@ -39,11 +32,11 @@ const App = () => {
     tiles.lamps();
     tiles.furniture();
     tiles.labels();
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

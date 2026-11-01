@@ -9,7 +9,7 @@
  * Native views. Built on the map's API alone: an application's tool, not a layer of the engine.
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 import { figuresText, type MeasuredPoint, type MeasureMode, pathOf } from '../../shared/measure.ts';
 
@@ -30,15 +30,20 @@ const OPTIONS = {
 const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
   const line = useRef<IsardObject>(undefined);
-  // The points picked: where, their height above the relief (to draw them there), their altitude above the sea
+  // The points picked: where, their height above the relief (to draw them there), their altitude above the sea; the
+  // latest in a ref too, for a tap whose answer comes after other changes
   const [points, setPoints] = useState<MeasuredPoint[]>([]);
+  const picked = useRef<MeasuredPoint[]>([]);
 
-  // The city drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
+  /** The points changed: the line drawn again, the figures told again */
+  const change = (next: MeasuredPoint[]) => {
+    picked.current = next;
+    line.current?.setData(pathOf(next, MODE));
+    setPoints(next);
+  };
 
-    if (!view) return;
-
+  // The city drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const tiles = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     tiles.vectors({ buildings3d: view.module('isard').batiments3d({ color: '#ddd8cc' }) });
@@ -50,12 +55,7 @@ const App = () => {
       width: 4,
       altitudeReference: 'ground',
     });
-  }, []);
-
-  // The line drawn again after a point is added or taken away
-  useEffect(() => {
-    line.current?.setData(pathOf(points, MODE));
-  }, [points]);
+  };
 
   return (
     <View style={styles.screen}>
@@ -63,6 +63,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // A tap picks what the scene shows under it (a roof, a wall, the relief; nothing over the sky), its altitude
         // the relief's there and its height above it
         onClick={async ({ point }) => {
@@ -74,16 +75,16 @@ const App = () => {
           const ground = await view.valueOf(view.api.elevationAt(hit.lonLat));
           const altitude = (typeof ground === 'number' ? ground : 0) + hit.height;
 
-          setPoints((before) => [...before, { lonLat: hit.lonLat, height: hit.height, altitude }]);
+          change([...picked.current, { lonLat: hit.lonLat, height: hit.height, altitude }]);
         }}
       />
       <View style={styles.sheet}>
         <Text style={styles.title}>{figuresText(points, MODE)}</Text>
         <View style={styles.row}>
-          <Pressable style={styles.button} onPress={() => setPoints((before) => before.slice(0, -1))}>
+          <Pressable style={styles.button} onPress={() => change(picked.current.slice(0, -1))}>
             <Text style={styles.label}>Undo</Text>
           </Pressable>
-          <Pressable style={styles.button} onPress={() => setPoints([])}>
+          <Pressable style={styles.button} onPress={() => change([])}>
             <Text style={styles.label}>Clear</Text>
           </Pressable>
         </View>

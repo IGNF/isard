@@ -7,7 +7,6 @@
  * born in the view and move at the same speed on screen at any zoom.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = { center: [-30, 45], zoom: 2.4, basemap: 'osm-dark' };
@@ -19,24 +18,18 @@ const HOUR = 3_600_000;
 const GRIB = new URL('../../wind/gfs-wind-10m.grib2', location.href).href;
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The wind drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The wind drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     // Its 10 m wind's east and north components at 0, 6, 12, 18 and 24 hours, paired by time (kept in the page)
     const fields = view.module('isard').windFields(view.api.readGrids(GRIB));
 
     view.api.addFlow({ fields, time: new Date(RUN + 6 * HOUR), playing: true });
     // Another hour: the flow's `setTime(new Date(RUN + 15 * HOUR))`; `pause()`, `play()`
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

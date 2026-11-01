@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- `<IsardMapView>`'s `onReady` gets the view's handle, the object its ref gives (`onReady={(view) => …}`): what the app
+  adds once by isard's API, or reads in the page, goes there in place of an effect, called again if the page loads
+  again. A callback without an argument goes on working. React Native's examples write no `useEffect` any more: their
+  layers added in `onReady`, the map changed where the app's state changes, the phone's position watched by a hook of
+  their own (`useLocation`)
+
 ## [2.4.0] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.4.0.

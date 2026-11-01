@@ -25,8 +25,10 @@ export interface MapViewProps {
   /** Where the page loads isard from (`dist/index.js`, its engines and workers next to it): its npm package on
    * jsDelivr by default, or a copy of yours */
   isardUrl?: string;
-  /** The map is there, its first layers added */
-  onReady?: () => void;
+  /** The map is there, its first layers added: `view` is the component's handle (what its ref gives), for the calls
+   * made once the map is there (layers added by isard's API, data read in the page); called again if the page loads
+   * again (the WebView's process restarted), the map made anew */
+  onReady?: (view: IsardMapViewHandle) => void;
   /** A click (a tap) on the map: where, and the feature there of the app's layers */
   onClick?: (click: MapClick) => void;
   /** The camera stopped */
@@ -86,6 +88,8 @@ export class MapBridge {
   private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private nextId = 1;
   private sentLayers = '[]';
+  /** The ref's methods, made once: the ref and `onReady` give the same object */
+  private view: IsardMapViewHandle | undefined;
   /** The app's functions the page calls back, by number */
   private readonly callbacks = new Map<number, (...args: unknown[]) => unknown>();
   /** isard's API through `invoke` messages */
@@ -166,7 +170,7 @@ export class MapBridge {
         break;
       }
       case 'ready':
-        props.onReady?.();
+        props.onReady?.(this.handle());
         break;
       case 'result':
         this.settle(message.id, (p) => p.resolve(message.value));
@@ -199,8 +203,14 @@ export class MapBridge {
     this.pending.clear();
   }
 
-  /** The ref's methods */
+  /** The ref's methods, the same object each time */
   handle(): IsardMapViewHandle {
+    this.view ??= this.makeHandle();
+
+    return this.view;
+  }
+
+  private makeHandle(): IsardMapViewHandle {
     const done = async (answer: Promise<unknown>) => {
       await answer;
     };

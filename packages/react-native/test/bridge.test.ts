@@ -73,4 +73,15 @@ describe('the bridge', () => {
     bridge.receive('{"source":"react-devtools"}');
     expect(seen).toEqual(['ready', 'click 3,4', 'moveend 5', 'error oops']);
   });
+
+  test("gives onReady the ref's handle, the same object each time", () => {
+    const views: unknown[] = [];
+    const { bridge } = bridged({ onReady: (view) => views.push(view) });
+
+    bridge.receive({ kind: 'ready' });
+    bridge.receive({ kind: 'ready' });
+    expect(views).toHaveLength(2);
+    expect(views[0]).toBe(bridge.handle());
+    expect(views[1]).toBe(views[0]);
+  });
 });

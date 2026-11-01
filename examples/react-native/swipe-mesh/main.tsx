@@ -6,7 +6,6 @@
  * turns and tilts under the line.
  */
 import { IsardMapView, type IsardMapViewHandle, js } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const PHOTOMESHES = 'https://s3.eu-west-2.wasabisys.com/ems-sgct-photomaillage/ODACIT';
@@ -25,14 +24,8 @@ const isSize = (value: unknown): value is { width: number } =>
   typeof value === 'object' && value !== null && 'width' in value && typeof value.width === 'number';
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The meshes and the swipe set by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The meshes and the swipe set by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     // The layers as objects of the page, to swipe them. The 2018 mesh is ContextCapture's: its geometric errors call
     // for a lower threshold, for the same detail on screen
     const before = api.addTiles3d({ url: `${PHOTOMESHES}/EMS_PM2018_Upgraded/tileset.json`, maxScreenSpaceError: 4 });
@@ -44,11 +37,11 @@ const App = () => {
     api.on('resize', (size: unknown) => {
       if (isSize(size)) api.setSwipe({ position: size.width / 2, layers: [before], other: [after] });
     });
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

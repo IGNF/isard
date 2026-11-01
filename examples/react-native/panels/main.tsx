@@ -5,7 +5,6 @@
  * through isard's API from the app (the view's `make`). Placed after each frame by a CSS 3D transform from the camera.
  */
 import { IsardMapView, type IsardMapViewHandle, js } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const PHOTO =
@@ -26,14 +25,8 @@ const element = (tag: string, style: string, properties: Record<string, string>)
   js(`Object.assign(document.createElement(${JSON.stringify(tag)}), ${JSON.stringify({ ...properties, style })})`);
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The panels and markers made by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The panels and markers made by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     // Any element stands in 3D: a video, an iframe, a page; here a photo of a street of Paris
     const screen = element(
       'img',
@@ -64,11 +57,11 @@ const App = () => {
     ].forEach(({ lonLat, height }) => {
       view.make('Marker', { height }).setLonLat(lonLat).addTo(view.api);
     });
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

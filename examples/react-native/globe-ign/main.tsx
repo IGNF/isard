@@ -7,7 +7,6 @@
  * from the app (the view's `api`, `make`).
  */
 import { IsardMapView, type IsardMapViewHandle, js, prop, ref } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = { center: [2.351323, 48.856712], zoom: 15.5, pitch: 45, preset: 'ign-ortho-3d' };
@@ -19,14 +18,8 @@ const OVER_ORTHO = js(`(layer) =>
   (layer.type !== 'fill' || (layer['source-layer']?.includes('hydro') ?? false))`);
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // PLAN IGN and the controls, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // PLAN IGN and the controls once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const { api } = view;
     const plan = api.vectorTiles({ style: ref('PLAN_STYLES.standard') });
 
@@ -44,11 +37,11 @@ const App = () => {
     api.addControl(view.make('NavigationControl', { visualizePitch: true }), 'top-right');
     api.addControl(view.make('ScaleControl'), 'bottom-left');
     api.addControl(view.make('MinimapControl'), 'bottom-right');
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

@@ -1,34 +1,33 @@
 # The whole API
 
-Beyond its layers of data, the view reaches all of isard's API: `map.current.api` is the map of the page (`GeoMap`),
-whose methods run in the page and give a **handle** of what they gave, whose methods are called the same way. The
-calls are messages sent in order: they need no `await`, and wait for the map by themselves.
+Beyond its layers of data, the view reaches all of isard's API: `view.api` is the map of the page (`GeoMap`), whose
+methods run in the page and give a **handle** of what they gave, whose methods are called the same way. The calls are
+messages sent in order: they need no `await`. `onReady` gives the view once the map is there (the handle the ref gives
+too): the place for what the app adds once, no effect to write.
 
 ```tsx
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
 
-const map = useRef<IsardMapViewHandle>(null);
-
-useEffect(() => {
-  const api = map.current?.api;
-
-  if (!api) return;
-
-  const tiles = api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') }); // a VectorTiles of the page
-  const city = tiles.vectors({ roofs: 'generated' }); //                        its layer of geometry
+const ready = (view: IsardMapViewHandle) => {
+  const tiles = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') }); // a VectorTiles of the page
+  const city = tiles.vectors({ roofs: 'generated' }); //                             its layer of geometry
 
   city.setPaintProperty('building-3d', 'fill-extrusion-opacity', 1);
   tiles.trees();
   tiles.labels();
-}, []);
+};
 
-<IsardMapView ref={map} options={{ center: [2.3376, 48.8606], zoom: 16.2, pitch: 65, basemap: 'none' }} />;
+<IsardMapView options={{ center: [2.3376, 48.8606], zoom: 16.2, pitch: 65, basemap: 'none' }} onReady={ready} />;
 ```
+
+Called again if the page loads again (the WebView's process restarted), it adds them to the map made anew. A handle
+kept for later (a layer to change on a tap) goes in a `useRef`, and the view in the handlers through the component's
+ref.
 
 What a call gave comes back as plain data through `valueOf`:
 
 ```ts
-const metres = await map.current.valueOf(map.current.api.elevationAt([6.8652, 45.8326]));
+const metres = await view.valueOf(view.api.elevationAt([6.8652, 45.8326]));
 ```
 
 `make('Marker', …)` makes one of isard's classes, `module('isard/geoplateforme')` calls an entry point's functions,

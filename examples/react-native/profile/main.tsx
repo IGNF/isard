@@ -8,7 +8,7 @@
  */
 import type { LonLat } from 'isard';
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 import { END, lengthText, metres, type ProfilePoint, pointAt, START, summary } from '../../shared/profile.ts';
 
@@ -64,19 +64,14 @@ const summaryText = (profile: readonly ProfilePoint[]) => {
 };
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   // The line's ends as the pins have them, the profile along it, the point of it shown
   const [ends, setEnds] = useState<[LonLat, LonLat]>([START, END]);
   const [profile, setProfile] = useState<ProfilePoint[]>([]);
   const [shown, setShown] = useState<ProfilePoint>();
   const layers = useMemo(() => layersOf(ends, shown), [ends, shown]);
 
-  // The pins and the sampling by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The pins and the sampling by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     // The ends where the sampling reads them, and its round: an older round's answers left out
     const line: [LonLat, LonLat] = [START, END];
     const sampling = { round: 0 };
@@ -124,7 +119,7 @@ const App = () => {
     // Sampled again as finer relief loads (the map idles once it has)
     view.api.on('idle', () => void draw());
     void draw();
-  }, []);
+  };
 
   /** The profile's bars: the altitude of the point nearest to each fraction of the line */
   const bars = useMemo(() => {
@@ -143,7 +138,7 @@ const App = () => {
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} layers={layers} />
+      <IsardMapView style={styles.map} options={OPTIONS} layers={layers} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>{summaryText(profile)}</Text>
         <Text style={styles.detail}>

@@ -8,7 +8,7 @@
  */
 import type { LonLat } from 'isard';
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, type MapLayer, prop } from 'isard-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = {
@@ -135,17 +135,17 @@ const App = () => {
     [buildings],
   );
 
-  // The buildings read once, then the first observer on the Sacré-Cœur's forecourt
-  useEffect(() => {
+  // Once the map is there: the buildings read, then the first observer on the Sacré-Cœur's forecourt
+  const ready = (view: IsardMapViewHandle) => {
     fetch(BUILDINGS)
       .then((response) => response.json())
       .then((data: unknown) => {
         footprints.current = footprintsOf(data);
         setBuildings(data);
-        if (map.current) add(map.current, observers.current, footprints, [2.34305, 48.88615]);
+        add(view, observers.current, footprints, [2.34305, 48.88615]);
       })
       .catch(() => undefined);
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -154,6 +154,7 @@ const App = () => {
         style={styles.map}
         options={OPTIONS}
         layers={layers}
+        onReady={ready}
         onClick={({ lonLat }) => {
           if (map.current && lonLat) add(map.current, observers.current, footprints, lonLat);
         }}

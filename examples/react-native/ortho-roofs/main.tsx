@@ -5,7 +5,7 @@
  * buildings' `drape`; buttons of React Native views lay it on the roofs, on every face, or nowhere (`setDrape`).
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const OPTIONS = {
@@ -28,16 +28,11 @@ const BUTTONS: [Faces, string][] = [
 ];
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const layers = useRef<{ ortho: IsardObject; buildings: IsardObject }>(undefined);
   const [faces, setFaces] = useState<Faces>('up');
 
-  // The orthophotos and the buildings added by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The orthophotos and the buildings added by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const isard = view.module('isard');
     // Off the ground: drawn on the buildings it is draped on only
     const ortho = view.api.addRaster(
@@ -46,7 +41,7 @@ const App = () => {
     const buildings = view.api.addTiles3d(isard.batiments3d({ color: '#d0d0d0', drape: { raster: ortho } }));
 
     layers.current = { ortho, buildings };
-  }, []);
+  };
 
   const choose = (chosen: Faces) => {
     const { ortho, buildings } = layers.current ?? {};
@@ -58,7 +53,7 @@ const App = () => {
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>The orthophotos on the roofs</Text>
         <View style={styles.row}>

@@ -6,7 +6,7 @@
  * behind), a tap on the street to the one nearest to the point tapped, Z and S to the next and the previous ones.
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, prop } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const SAMPLE = 'https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/immersive/exampleParis1';
@@ -37,21 +37,11 @@ const geoplateformeWfs = async (
 };
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [layers, setLayers] = useState<MapLayer[]>([]);
 
-  // The BD TOPO's buildings, raised to their height (10 m where it has none): the images projected onto their walls
-  useEffect(() => {
-    geoplateformeWfs('BDTOPO_V3:batiment', [2.331, 48.847, 2.338, 48.853]).then((buildings) =>
-      setLayers([
-        { id: 'buildings', type: 'extrusions', data: buildings, height: prop('hauteur', 10), color: '#e4e1d8' },
-      ]),
-    );
-  }, []);
-
-  // The panoramas made by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const panoramas = map.current?.api.addPanoramas({
+  // Once the map is there: the panoramas made by isard's API, the BD TOPO's buildings read
+  const ready = ({ api }: IsardMapViewHandle) => {
+    const panoramas = api.addPanoramas({
       url: 'https://www.itowns-project.org/itowns-sample-data-small/images/140616/Paris-140616_0740-{cameraId}-00001_0000{panoId}.jpg',
       orientationsUrl: `${SAMPLE}/panoramicsMetaDataParis.geojson`,
       calibrationUrl: `${SAMPLE}/cameraCalibration.json`,
@@ -59,13 +49,22 @@ const App = () => {
     });
 
     // Straight in the street, at the first panorama
-    panoramas?.enter({ index: 0 });
+    panoramas.enter({ index: 0 });
     // Above the street again, the first panorama still projected onto it: panoramas.exit(); panoramas.show(0)
-  }, []);
+
+    // The buildings raised to their height (10 m where the BD TOPO has none): the images projected onto their walls
+    geoplateformeWfs('BDTOPO_V3:batiment', [2.331, 48.847, 2.338, 48.853])
+      .then((buildings) =>
+        setLayers([
+          { id: 'buildings', type: 'extrusions', data: buildings, height: prop('hauteur', 10), color: '#e4e1d8' },
+        ]),
+      )
+      .catch(() => undefined);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} layers={layers} />
+      <IsardMapView style={styles.map} options={OPTIONS} layers={layers} onReady={ready} />
     </View>
   );
 };

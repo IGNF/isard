@@ -6,7 +6,7 @@
  * popup, through isard's API from the app (the view's `api`, `make`).
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, js } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const BLUE = '#2f7fc4';
@@ -33,12 +33,8 @@ const App = () => {
   const water = useRef<IsardObject>(undefined);
   const popup = useRef<IsardObject>(undefined);
 
-  // The rivers drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The rivers drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     // The rivers of the basemap's data, drawn by their own layers (the style's source and its source layers)
     const tiles = view.api.vectorTiles();
 
@@ -80,7 +76,7 @@ const App = () => {
     // `water.current.setVisible(true)`
 
     popup.current = view.make('Popup');
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -88,6 +84,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // A river or a lake picked: its name in a popup
         onClick={async ({ point, lonLat }) => {
           const view = map.current;

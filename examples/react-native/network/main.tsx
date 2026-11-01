@@ -4,7 +4,6 @@
  * in the app (Dijkstra), handed to the map in one call, through isard's API from the app (the view's `api`, `module`).
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 type Point = [lon: number, lat: number];
@@ -126,14 +125,8 @@ const lonLatOf = (hover: unknown): Point | undefined =>
   typeof hover === 'object' && hover !== null && 'lonLat' in hover && isLonLat(hover.lonLat) ? hover.lonLat : undefined;
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
   // The streets read once, the network drawn and its times sent as the pointer moves
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  const ready = (view: IsardMapViewHandle) => {
     const roads = view.module('isard/geoplateforme').geoplateformeWfs('BDTOPO_V3:troncon_de_route', BOX);
 
     view
@@ -191,11 +184,11 @@ const App = () => {
         walk([2.425, 48.846]);
       })
       .catch(() => undefined);
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

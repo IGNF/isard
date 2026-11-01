@@ -8,7 +8,7 @@
  * in a sheet of React Native views. The camera tilts up to the horizon (`maxPitch: 85`).
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, js, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const OPTIONS = {
@@ -66,12 +66,8 @@ const App = () => {
   const buildings = useRef<IsardObject>(undefined);
   const [picked, setPicked] = useState<string[]>([]);
 
-  // The city drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The city drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const tiles = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     // The ground, the streets, the water as images draped over the relief: the light way under 3D buildings (as
@@ -91,7 +87,7 @@ const App = () => {
     // The streets, places and stations named, not the shops (OpenFreeMap Liberty's `poi_r1`, `poi_r7`, `poi_r20`)
     tiles.labels({ layers: js('(l) => !/^poi_r\\d+$/.test(l.id)') });
     buildings.current = view.get(city, 'buildings3d');
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -99,6 +95,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // The building under a tap: its attributes
         onClick={async ({ point }) => {
           const view = map.current;

@@ -6,7 +6,7 @@
  * tells the water's depth there in a sheet of React Native views. The level is flat (a "bathtub" model).
  */
 import { IsardMapView, type IsardMapViewHandle, js, prop, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 import { BOUNDS, depthText, LEVELS, SCALE_ZERO, WATER_SHADER } from '../../shared/flood.ts';
 
@@ -42,12 +42,8 @@ const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
   const [depth, setDepth] = useState<string>();
 
-  // The buildings and the water drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The buildings and the water drawn by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     api.vectorTiles({ style: ref('PLAN_STYLES.grey') }).extrusions({ height: prop('hauteur', 8), color: '#e4e1d8' });
     // The terrain read in the page (raw floats, row after row from the north) as the shader's texture; the uniforms'
     // names as WGSL reads them (`u.level`)
@@ -62,7 +58,7 @@ const App = () => {
       uniforms: { level: LEVEL, cell: CELL, size: [COLUMNS, ROWS] },
     });
     // Another level: the ground's `setUniform('level', SCALE_ZERO + 8.62)`, January 1910
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -70,6 +66,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // The water's depth at a tap, from the relief the map holds there
         onClick={async ({ lonLat }) => {
           const view = map.current;

@@ -6,7 +6,7 @@
  * isard's API from the app (the view's `api`). The shuttle under the cursor is told in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 /** The scan next to the TypeScript example, by its URL from this page (the map's page reads it against it) */
@@ -28,15 +28,10 @@ const isHit = (event: unknown): boolean =>
   typeof event === 'object' && event !== null && 'hit' in event && typeof event.hit === 'object' && event.hit !== null;
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [hovered, setHovered] = useState(false);
 
-  // The museum and the shuttle drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The museum and the shuttle drawn by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     const tiles = api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     tiles.vectors({ roofs: 'generated' });
@@ -45,11 +40,11 @@ const App = () => {
     // The scan stands on its belly along its z axis: pitched up a quarter turn, its nose to the north-east
     api.addModels({ url: DISCOVERY, instances: [{ lonLat: [-77.4427, 38.91228], heading: 30, pitch: 90 }] });
     api.on('hoverfeature', (event: unknown) => setHovered(isHit(event)));
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>
           {hovered ? 'Orbiter OV-103, Discovery: 39 flights, 1984 to 2011' : 'The Space Shuttle Discovery'}
