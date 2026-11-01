@@ -125,3 +125,8 @@ A property of the object, as a handle: `model.get("storeys").at(0).load()`
 ### `set(name, value)`
 
 Sets a property of the object: `m.js.set("hover_picking", {"layers": [layer]})`
+
+### `value(then)`
+
+The object as plain data (numbers, strings, lists and dicts, its functions left out), given to `then` once
+the page has answered: `model.get("place").value(then=lambda place: print(place["elevation"]))`

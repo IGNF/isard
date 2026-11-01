@@ -157,3 +157,19 @@ def test_an_answer_given_to_then():
     m._message(m, {"kind": "result", "id": m._ids, "value": 4806.3}, [])
 
     assert answers == [4806.3]
+
+
+def test_an_object_as_plain_data_given_to_then():
+    m = Map()
+    sent = []
+    m.send = sent.append
+    m._message(m, {"kind": "ready"}, [])
+    places = []
+
+    place = m.module("isard").load_ifc("house.ifc").get("place")
+    place.value(then=places.append)
+    m._message(m, {"kind": "result", "id": m._ids, "value": {"lonLat": [2.35, 48.85], "elevation": 35}}, [])
+
+    *_, get, value = sent
+    assert value["target"] == get["handle"] and value["access"] == "value" and value["answer"]
+    assert places == [{"lonLat": [2.35, 48.85], "elevation": 35}]

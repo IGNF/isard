@@ -5,6 +5,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- The section box's handles let go when the button is released, even where the browser lets the pointer's capture go
+  (Safari): the box no longer went on following the pointer
+- The models' translucent faces (an IFC window's glass, a glTF material's color with alpha under 1) drawn after the
+  others, their depth not written, casting no shadow: they no longer hid what stands behind them in squares nor
+  streaked between their two faces
+
+### Added
+
+- `JsObject.value(then=fn)` in `isard-map`: an object of the page as plain data (`model.get("place").value(then=…)`)
+- The example A section box in Python and React Native, its IFC files read in the page and given to the map as
+  handles; standing inside (`setFirstPerson`), the eye looks all around, up to the sky; the building's garden and the
+  terrain around it its ground
+
 ## [2.2.1] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.2.1.

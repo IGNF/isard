@@ -126,6 +126,8 @@ export class ClipBoxHandles implements Positioned {
       disc.addEventListener('pointermove', (e) => this.move(e));
       disc.addEventListener('pointerup', (e) => this.up(e));
       disc.addEventListener('pointercancel', (e) => this.up(e));
+      // Safari may let the capture go: the release would then reach the map, not the disc
+      disc.addEventListener('lostpointercapture', (e) => this.up(e));
 
       return svg.appendChild(disc);
     });
@@ -215,6 +217,12 @@ export class ClipBoxHandles implements Positioned {
 
   private move(e: PointerEvent): void {
     if (!this.held) return;
+    // No button held any more: its release was missed (the capture lost), the drag is over
+    if (e.buttons === 0) {
+      this.up(e);
+
+      return;
+    }
     e.stopPropagation();
 
     const { handle, start, box, grab } = this.held;

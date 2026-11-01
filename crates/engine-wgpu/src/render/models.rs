@@ -14,7 +14,7 @@ use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::draped::DrapeStyle;
 use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
-use crate::render::tiles3d::gpu::{GpuMesh, Upload, upload, upload_decoded};
+use crate::render::tiles3d::gpu::{GpuMesh, GpuPrimitive, Upload, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
 use crate::render::{Clippable, Shared, view};
 use geo::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of};
@@ -61,6 +61,9 @@ pub struct Pipelines {
 /// The pipelines of the models' draws, by [with features][textured]
 struct Draws {
     meshes: [[wgpu::RenderPipeline; 2]; 2],
+    /// The translucent primitives' (glass), by [with features][textured]: drawn after the others, their depth tested
+    /// but not written, so that they hide nothing behind them nor fight between their two faces
+    glass: [[wgpu::RenderPipeline; 2]; 2],
     /// The picking pass's, by [with features]
     pick: [wgpu::RenderPipeline; 2],
     /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
@@ -159,8 +162,8 @@ impl Draws {
         ),
         clipped: bool,
     ) -> Self {
-        // `textured` None: into the picking pass, else the frame
-        let pipeline = |featured: bool, textured: Option<bool>| {
+        // `textured` None: into the picking pass, else the frame; `write`: their depth written (not the glass's)
+        let pipeline = |featured: bool, textured: Option<bool>, write: bool| {
             let (vertex, buffers): (_, &[_]) = if featured {
                 ("vertex", with)
             } else {
@@ -195,7 +198,7 @@ impl Draws {
                 // The models hide one another and what is drawn after them, and are hidden by the hills
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: crate::gpu::DEPTH,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(write),
                     depth_compare: Some(wgpu::CompareFunction::LessEqual),
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
@@ -207,8 +210,11 @@ impl Draws {
         };
 
         Self {
-            meshes: [false, true].map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured)))),
-            pick: [pipeline(false, None), pipeline(true, None)],
+            meshes: [false, true]
+                .map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured), true))),
+            glass: [false, true]
+                .map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured), false))),
+            pick: [pipeline(false, None, true), pipeline(true, None, true)],
             lights: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
                 device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                     label: Some("model lights"),
@@ -638,8 +644,10 @@ impl Layer for ModelLayer {
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
         let draws = self.pipelines.draws.get(encode.clipped);
 
-        self.record(pass.render(), encode, |features, textured| {
-            &draws.meshes[usize::from(features)][usize::from(textured)]
+        self.record(pass.render(), encode, |features, textured, glass| {
+            let pipelines = if glass { &draws.glass } else { &draws.meshes };
+
+            Some(&pipelines[usize::from(features)][usize::from(textured)])
         });
     }
 
@@ -654,7 +662,7 @@ impl Layer for ModelLayer {
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         let draws = self.pipelines.draws.get(encode.clipped);
 
-        self.record(pass, encode, |features, _| &draws.pick[usize::from(features)]);
+        self.record(pass, encode, |features, _, _| Some(&draws.pick[usize::from(features)]));
     }
 
     fn solid(&self) -> bool {
@@ -664,25 +672,32 @@ impl Layer for ModelLayer {
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         let draws = self.pipelines.draws.get(encode.clipped);
 
-        self.record(pass, encode, |features, _| &draws.depth[usize::from(features)]);
+        // The glass casts no shadow
+        self.record(pass, encode, |features, _, glass| {
+            (!glass).then(|| &draws.depth[usize::from(features)])
+        });
     }
 
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
         if self.glow.is_some() {
             let draws = self.pipelines.draws.get(encode.clipped);
 
-            self.record(pass, encode, |features, _| &draws.lights[usize::from(features)]);
+            self.record(pass, encode, |features, _, _| {
+                Some(&draws.lights[usize::from(features)])
+            });
         }
     }
 }
 
 impl ModelLayer {
-    /// Records its primitives at every instance, each with the pipeline `pipeline` gives (with features, textured)
+    /// Records its primitives at every instance, the opaque ones then the translucent ones (glass: their color's
+    /// alpha under 1, blended over what is behind them), each with the pipeline `pipeline` gives (with features,
+    /// textured, translucent), none: left out
     fn record<'a>(
         &'a self,
         pass: &mut wgpu::RenderPass<'_>,
         encode: &Encode,
-        pipeline: impl Fn(bool, bool) -> &'a wgpu::RenderPipeline,
+        pipeline: impl Fn(bool, bool, bool) -> Option<&'a wgpu::RenderPipeline>,
     ) {
         let (Model::Ready(mesh), Some(instances), Some((_, group))) = (&self.model, &self.buffer, &self.uniforms)
         else {
@@ -699,7 +714,11 @@ impl ModelLayer {
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_vertex_buffer(1, instances.slice(..));
-        for (k, p) in mesh.primitives.iter().enumerate() {
+        let glass = |p: &GpuPrimitive| p.color[3] < 1.0;
+        let opaque = mesh.primitives.iter().enumerate().filter(|(_, p)| !glass(p));
+        let translucent = mesh.primitives.iter().enumerate().filter(|(_, p)| glass(p));
+
+        for (k, p) in opaque.chain(translucent) {
             // An empty primitive (a buffer of no bytes cannot be bound) is left out, empty features are none
             if p.count == 0 || p.vertices.size() == 0 || p.indices.size() == 0 {
                 continue;
@@ -707,8 +726,11 @@ impl ModelLayer {
 
             let texture = p.texture.and_then(|t| mesh.textures.get(t));
             let features = p.features.as_ref().filter(|f| f.size() > 0);
+            let Some(pipeline) = pipeline(features.is_some(), texture.is_some(), glass(p)) else {
+                continue;
+            };
 
-            pass.set_pipeline(pipeline(features.is_some(), texture.is_some()));
+            pass.set_pipeline(pipeline);
             pass.set_bind_group(2, group, &[(k * SLOT) as u32]);
             pass.set_bind_group(3, texture.map_or(&tiles3d.white, |(_, g)| g), &[]);
             pass.set_vertex_buffer(0, p.vertices.slice(..));
