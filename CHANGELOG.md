@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.3.0.
+
 ### Changed
 
 - The section box is a clipping volume, a box, a cylinder or a prism standing on a polygon:
