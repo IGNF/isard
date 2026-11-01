@@ -23,8 +23,9 @@ export interface QualitySettings {
   /** The most workers cutting the vector tiles, and decoding the 3D Tiles: each one its own heap, its decoded tiles,
    * its modules (a phone's page grows with them as the map moves) */
   workers: number;
-  /** The decoded vector tiles the workers keep, all of them together (some 2 MB each, a city's more) */
-  cachedTiles: number;
+  /** The decoded vector tiles the workers keep, all of them together, in megabytes of their heaps (a tile of a city's
+   * middle some 5, of a village under 1) */
+  cachedMegabytes: number;
 }
 
 export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
@@ -34,10 +35,10 @@ export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
     errorScale: 1,
     reach: Number.POSITIVE_INFINITY,
     workers: 4,
-    cachedTiles: 96,
+    cachedMegabytes: 192,
   },
-  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5, reach: 3, workers: 2, cachedTiles: 32 },
-  low: { pixelRatio: 1, shadows: false, errorScale: 2.5, reach: 3, workers: 1, cachedTiles: 16 },
+  medium: { pixelRatio: 1.5, shadows: true, errorScale: 1.5, reach: 3, workers: 2, cachedMegabytes: 64 },
+  low: { pixelRatio: 1, shadows: false, errorScale: 2.5, reach: 3, workers: 1, cachedMegabytes: 32 },
 };
 
 /** The level a map starts at: its option's ('auto' starts high) */

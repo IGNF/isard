@@ -117,7 +117,7 @@ export type BasemapRequest =
       sprites?: Sprite[];
       /** Workers of the pool: each keeps its share of the decoded tiles */
       workers?: number;
-      /** The decoded tiles the pool keeps, all its workers together (the map's quality) */
+      /** The decoded tiles the pool keeps, all its workers together, in megabytes (the map's quality) */
       cached?: number;
     }
   | (BasemapWork & { id: number })

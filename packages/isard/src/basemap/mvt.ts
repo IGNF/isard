@@ -6,17 +6,52 @@
 
 export type Value = string | number | boolean;
 
+/** A point list: x0, y0, x1, y1… in tile units */
+export type Ring = ArrayLike<number>;
+
 export interface TileFeature {
   /** 1 point, 2 line, 3 polygon */
-  type: 1 | 2 | 3;
-  properties: Record<string, Value>;
-  /** Point lists: x0, y0, x1, y1… in tile units */
-  geometry: number[][];
+  readonly type: 1 | 2 | 3;
+  readonly properties: Record<string, Value>;
+  /** Point lists (a decoded tile's: views made as they are read, of one buffer for its whole layer) */
+  readonly geometry: readonly Ring[];
+}
+
+/** A layer's coordinates, one feature's after the other, and where each point list starts and ends */
+interface Shapes {
+  values: Int32Array;
+  ranges: Uint32Array;
+}
+
+/**
+ * A decoded feature: its point lists as two indices into its layer's `Shapes`, their views made each time they are
+ * read. A city's tile holds some hundred thousand points in thirty thousand lists: as arrays (or views kept), some 6 to
+ * 9 MB of a worker's heap a tile, which its full collections go through again and again; in one buffer, under 1 MB
+ */
+class Feature implements TileFeature {
+  constructor(
+    readonly type: 1 | 2 | 3,
+    readonly properties: Record<string, Value>,
+    private readonly shapes: Shapes,
+    private readonly first: number,
+    private readonly end: number,
+  ) {}
+
+  get geometry(): Int32Array[] {
+    const { values, ranges } = this.shapes;
+    const rings: Int32Array[] = [];
+
+    for (let r = this.first; r < this.end; r += 2) rings.push(values.subarray(ranges[r], ranges[r + 1]));
+
+    return rings;
+  }
 }
 
 export interface TileLayer {
   extent: number;
   features: TileFeature[];
+  /** The heap it takes, about (`decodedBytes`) */
+  bytes: number;
 }
 
 /** Protobuf reader of a buffer range */
@@ -154,11 +189,38 @@ const value = (p: Pbf): Value => {
   return v;
 };
 
-/** Point lists of a geometry's commands (MoveTo, LineTo, ClosePath) */
-const geometry = (p: Pbf): number[][] => {
-  const out: number[][] = [];
-  let current: number[] | undefined;
+/** The coordinates of a layer's features, one after the other, and where each point list starts and ends */
+class Coordinates {
+  values = new Int32Array(1024);
+  length = 0;
+  /** Per point list: its first value and its end */
+  readonly ranges: number[] = [];
+
+  push(x: number, y: number): void {
+    if (this.length + 2 > this.values.length) {
+      const grown = new Int32Array(this.values.length * 2);
+
+      grown.set(this.values);
+      this.values = grown;
+    }
+    this.values[this.length++] = x;
+    this.values[this.length++] = y;
+  }
+
+  /** The values and ranges cut to their lengths (once all are pushed) */
+  shapes(): Shapes {
+    return { values: this.values.slice(0, this.length), ranges: Uint32Array.from(this.ranges) };
+  }
+}
+
+/** Pushes the point lists of a geometry's commands (MoveTo, LineTo, ClosePath) */
+const geometry = (p: Pbf, out: Coordinates): void => {
   let [x, y] = [0, 0];
+  // The first value of the current point list (none before a MoveTo)
+  let start = -1;
+  const close = () => {
+    if (start >= 0) out.ranges.push(start, out.length);
+  };
 
   while (p.more) {
     const command = p.varint();
@@ -167,7 +229,7 @@ const geometry = (p: Pbf): number[][] => {
 
     if (id === 7) {
       // ClosePath: back to the first point
-      if (current && current.length >= 2) current.push(current[0] ?? 0, current[1] ?? 0);
+      if (start >= 0 && out.length > start) out.push(out.values[start] ?? 0, out.values[start + 1] ?? 0);
       continue;
     }
     // A count past the end (a truncated geometry) stops there
@@ -175,15 +237,21 @@ const geometry = (p: Pbf): number[][] => {
       x += p.sint();
       y += p.sint();
       if (id === 1) {
-        current = [];
-        out.push(current);
+        close();
+        start = out.length;
       }
-      current?.push(x, y);
+      if (start >= 0) out.push(x, y);
     }
   }
-
-  return out;
+  close();
 };
+
+/** The heap a decoded tile takes, about (bytes): its features with their properties, their coordinates (measured on a
+ * city's tile in Bun's JavaScriptCore, Safari's engine) */
+export const decodedBytes = (tile: Map<string, TileLayer>): number =>
+  [...tile.values()].reduce((sum, layer) => sum + layer.bytes, 0);
+/** A feature and its properties, about (bytes) */
+const FEATURE_BYTES = 270;
 
 /** Decodes a tile; only the layers in `wanted` (all if undefined) */
 export const decode = (bytes: Uint8Array, wanted?: Set<string>): Map<string, TileLayer> => {
@@ -230,12 +298,13 @@ export const decode = (bytes: Uint8Array, wanted?: Set<string>): Map<string, Til
     }
     if (wanted && !wanted.has(name)) continue;
 
-    const features: TileFeature[] = [];
+    const decoded: [type: 1 | 2 | 3, properties: Record<string, Value>, first: number, end: number][] = [];
+    const coordinates = new Coordinates();
 
     for (const f of raw) {
       let type: 1 | 2 | 3 = 1;
       const properties: Record<string, Value> = {};
-      let geom: number[][] = [];
+      const first = coordinates.ranges.length;
 
       while (f.more) {
         const t = f.varint();
@@ -256,15 +325,20 @@ export const decode = (bytes: Uint8Array, wanted?: Set<string>): Map<string, Til
             type = Math.min(3, Math.max(1, f.varint())) as 1 | 2 | 3;
             break;
           case 4:
-            geom = geometry(f.sub());
+            geometry(f.sub(), coordinates);
             break;
           default:
             f.skip(t & 7);
         }
       }
-      features.push({ type, properties, geometry: geom });
+      decoded.push([type, properties, first, coordinates.ranges.length]);
     }
-    layers.set(name, { extent, features });
+
+    const shapes = coordinates.shapes();
+    const features = decoded.map(([type, properties, first, end]) => new Feature(type, properties, shapes, first, end));
+    const bytes = features.length * FEATURE_BYTES + shapes.values.byteLength + shapes.ranges.byteLength;
+
+    layers.set(name, { extent, features, bytes });
   }
 
   return layers;

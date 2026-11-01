@@ -32,9 +32,10 @@ with all it had to load again.
 **Next:**
 
 - <Badge type="danger" text="P1" /> **The budget measured on a phone**: the page kept under its limit through long
-  moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it. In iOS's simulator, Paris by night holds some
-  500 MB of a page (864 at its peak) for 15 to 45 MB of vector tiles on the GPU: the rest is WebKit's, the JavaScript
-  of the page and its workers first, to be measured on an iPhone with Safari's Web Inspector.
+  moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it. Paris by night on an iPhone: the basemap's
+  workers collected their heaps 570 times in 39 s (18 s of it), a decoded tile of the city's middle 14 MB of them; its
+  coordinates now in a buffer a layer (some 5 MB) and the workers' cache counted in megabytes, the page holds some 420
+  MB in iOS's simulator against 540. Next: the iPhone's timeline again, its Memory instrument with it.
 ## First: what digital twin applications need
 
 Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,

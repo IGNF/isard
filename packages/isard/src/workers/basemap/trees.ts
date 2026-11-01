@@ -33,7 +33,7 @@ export const treeHash = (a: number, b: number, c: number, d: number): number => 
 };
 
 /** Whether a point lies in rings (interleaved points, unclosed or closed), even-odd: the holes cut out */
-export const inRings = (rings: readonly (readonly number[])[], px: number, py: number): boolean =>
+export const inRings = (rings: readonly ArrayLike<number>[], px: number, py: number): boolean =>
   rings.reduce((inside, ring) => {
     const n = ring.length / 2;
     let crossings = 0;
@@ -54,7 +54,7 @@ export const inRings = (rings: readonly (readonly number[])[], px: number, py: n
  * cells grow until they are no more. Each point with a number in [0, 1) for its size and heading
  */
 export const scatter = (
-  rings: readonly (readonly number[])[],
+  rings: readonly ArrayLike<number>[],
   extent: number,
   spacing: number,
   seed: [number, number, number],
@@ -138,7 +138,7 @@ export const trees = async (r: Renderer, work: WorkOf<'trees'>) => {
       const conifers = coniferShare(f.properties);
 
       // Its polygons: an outline (clockwise on screen) and the holes after it
-      const polygons = f.geometry.reduce<number[][][]>((list, ring) => {
+      const polygons = f.geometry.reduce<ArrayLike<number>[][]>((list, ring) => {
         let area = 0;
 
         for (let i = 0; i + 1 < ring.length; i += 2) {

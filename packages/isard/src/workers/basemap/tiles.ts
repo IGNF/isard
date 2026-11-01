@@ -1,7 +1,7 @@
 /** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
-import { decode, type TileLayer } from '../../basemap/mvt.ts';
+import { decode, decodedBytes, type TileLayer } from '../../basemap/mvt.ts';
 import { pmtilesTile } from '../../basemap/pmtiles.ts';
 import {
   type Context,
@@ -44,16 +44,19 @@ export const spriteIcon = (r: Renderer, name: string) => {
 };
 
 export const renderers = new Map<string, Renderer>();
-/** Decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same worker): some
- * 2 MB each; fewer at a lower quality (`QualitySettings.cachedTiles`) */
-const CACHE = 96;
-/** Decoded tiles by URL; this worker's share of them, set by the renderers */
-export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE);
+/** Megabytes of decoded tiles kept by the pool, shared among its workers (a vector tile always goes to the same
+ * worker); fewer at a lower quality (`QualitySettings.cachedMegabytes`). Counted in bytes, not tiles: a tile of a
+ * city's middle takes some 5 MB of a worker's heap, of a village under 1 */
+const CACHE_MB = 192;
+/** The least a worker keeps (megabytes): a few tiles of a city, those its jobs share as they come */
+const MIN_SHARE_MB = 16;
+/** Decoded tiles by URL, each weighed by its bytes (`decodedBytes`) once decoded; this worker's share of them (bytes),
+ * set by the renderers */
+export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20);
 
-/** The decoded tiles one worker of `workers` keeps, of the pool's `cached` */
-export const cacheShare = (workers: number, cached = CACHE): number => {
-  return Math.max(16, Math.ceil(cached / Math.max(1, workers)));
-};
+/** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
+export const cacheShare = (workers: number, cached = CACHE_MB): number =>
+  Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
 /** Longest a tile's request may take, its body included (ms): past it the request fails and the tile is asked again,
  * rather than every view of it waiting on a connection that hangs */
 const TILE_TIMEOUT_MS = 30_000;
@@ -105,6 +108,13 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
 /** `RequestInit` with the fetch priority, which the TypeScript DOM library may not know yet */
 type PriorityInit = RequestInit & { priority?: Priority };
 
+/** A decoded tile, its weight in the cache its bytes */
+const weighed = (url: string, layers: Map<string, TileLayer>): Map<string, TileLayer> => {
+  cache.weigh(url, decodedBytes(layers));
+
+  return layers;
+};
+
 /** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it */
 export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<string, TileLayer> | undefined> => {
   const hit = cache.get(url);
@@ -118,7 +128,7 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
     if (archived) {
       const bytes = await archived;
 
-      return bytes && decode(bytes);
+      return bytes && weighed(url, decode(bytes));
     }
     for (let attempt = 0; ; attempt += 1) {
       const init: PriorityInit = { priority, signal: AbortSignal.timeout(TILE_TIMEOUT_MS) };
@@ -127,7 +137,7 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
       if (response.status === 404 || response.status === 204) return undefined;
       if (response.ok) {
         // Every layer: renderers of other subsets share the tile
-        return decode(new Uint8Array(await response.arrayBuffer()));
+        return weighed(url, decode(new Uint8Array(await response.arrayBuffer())));
       }
       if (attempt >= 2) throw httpError(url, response.status);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));

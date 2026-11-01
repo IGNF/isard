@@ -96,10 +96,10 @@ const LANDMARKS = new Set(['theatre', 'museum', 'place_of_worship', 'castle', 'm
 export const landmarksOf = (layers: Map<string, { features: TileFeature[] }> | undefined): number[] =>
   (layers?.get('poi')?.features ?? [])
     .filter((f) => f.type === 1 && LANDMARKS.has(String(f.properties.class)))
-    .flatMap((f) => f.geometry.flat());
+    .flatMap((f) => f.geometry.flatMap((ring) => Array.from(ring)));
 
 /** The bounding box of a ring (x, y interleaved): west, north, east, south */
-const boxOf = (ring: readonly number[]): [number, number, number, number] => {
+const boxOf = (ring: ArrayLike<number>): [number, number, number, number] => {
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
 
   for (let i = 0; i + 1 < ring.length; i += 2) {
@@ -111,7 +111,7 @@ const boxOf = (ring: readonly number[]): [number, number, number, number] => {
 };
 
 /** Whether a building's rings (tile units) hold one of the landmarks' points */
-export const holdsLandmark = (rings: readonly (readonly number[])[], points: readonly number[]): boolean => {
+export const holdsLandmark = (rings: readonly ArrayLike<number>[], points: readonly number[]): boolean => {
   if (points.length === 0) return false;
 
   const [x0, y0, x1, y1] = boxOf(rings[0] ?? []);
@@ -126,7 +126,7 @@ export const holdsLandmark = (rings: readonly (readonly number[])[], points: rea
 };
 
 /** The mean of a ring's corners (its last point left out when it is the first again) */
-const middleOf = (ring: readonly number[]): [number, number] => {
+const middleOf = (ring: ArrayLike<number>): [number, number] => {
   const closed = ring.length > 2 && ring[0] === ring[ring.length - 2] && ring[1] === ring[ring.length - 1];
   const n = Math.max(1, ring.length / 2 - (closed ? 1 : 0));
   let [x, y] = [0, 0];
@@ -147,19 +147,26 @@ export const landmarkBuildings = (features: readonly TileFeature[], points: read
   const holding = polygons.filter((f) => holdsLandmark(f.geometry, points));
   const found = new Set(holding);
 
-  holding.forEach((l) => {
-    const [lx0, ly0, lx1, ly1] = boxOf(l.geometry[0] ?? []);
-    const lm = middleOf(l.geometry[0] ?? []);
+  if (holding.length === 0) return found;
 
-    polygons.forEach((f) => {
-      if (found.has(f)) return;
+  // Each building's outline read once (its point lists are views made as they are read): its box and its middle
+  const outlines = polygons.map((f) => {
+    const outer = f.geometry[0] ?? [];
 
-      const [x0, y0, x1, y1] = boxOf(f.geometry[0] ?? []);
-
-      if (x1 < lx0 || x0 > lx1 || y1 < ly0 || y0 > ly1) return;
-      if (inRings(l.geometry, ...middleOf(f.geometry[0] ?? [])) || inRings(f.geometry, ...lm)) found.add(f);
-    });
+    return { f, box: boxOf(outer), middle: middleOf(outer) };
   });
+
+  outlines
+    .filter(({ f }) => found.has(f))
+    .forEach((l) => {
+      const [lx0, ly0, lx1, ly1] = l.box;
+      const rings = l.f.geometry;
+
+      outlines.forEach(({ f, box: [x0, y0, x1, y1], middle }) => {
+        if (found.has(f) || x1 < lx0 || x0 > lx1 || y1 < ly0 || y0 > ly1) return;
+        if (inRings(rings, ...middle) || inRings(f.geometry, ...l.middle)) found.add(f);
+      });
+    });
 
   return found;
 };
@@ -216,8 +223,8 @@ export const filterZooms = (
  * A ring cut to the square [0, `extent`] (Sutherland–Hodgman), its points interleaved, unclosed: a polygon lying
  * across the tile's edge keeps its part in the tile, along the edge
  */
-export const clipRing = (ring: readonly number[], extent: number): number[] => {
-  let points = ring.slice();
+export const clipRing = (ring: ArrayLike<number>, extent: number): number[] => {
+  let points = Array.from(ring);
   const edges: [axis: 0 | 1, bound: number, inside: (v: number) => boolean][] = [
     [0, 0, (v) => v >= 0],
     [0, extent, (v) => v <= extent],
@@ -257,10 +264,10 @@ const SIMPLIFY_EXTENT_SHARE = 1 / 2048;
  * Peucker): a sequence of photos every few metres (Panoramax's) drawn as many pieces under a pixel, each as wide as the
  * line, covered a pixel ten times over
  */
-export const simplifyLine = (line: readonly number[], tolerance: number): number[] => {
+export const simplifyLine = (line: ArrayLike<number>, tolerance: number): number[] => {
   const count = line.length / 2;
 
-  if (count <= 2) return [...line];
+  if (count <= 2) return Array.from(line);
 
   const keep = new Uint8Array(count);
   const stack: [number, number][] = [[0, count - 1]];
@@ -289,11 +296,11 @@ export const simplifyLine = (line: readonly number[], tolerance: number): number
     }
   }
 
-  return line.filter((_, i) => keep[i >> 1] === 1);
+  return Array.from(line).filter((_, i) => keep[i >> 1] === 1);
 };
 
 /** A line cut to the square [0, `extent`] (Liang–Barsky per segment): its runs inside, each two points at least */
-export const clipLine = (line: readonly number[], extent: number): number[][] => {
+export const clipLine = (line: ArrayLike<number>, extent: number): number[][] => {
   const runs: number[][] = [];
   let run: number[] = [];
   const end = () => {
@@ -345,7 +352,7 @@ const styleZooms = (z: number, deepest: number): [number, number, number, number
  * it or along its edge: nothing left once cut to it)
  */
 const overzoomed = (
-  geometry: readonly (readonly number[])[],
+  geometry: readonly ArrayLike<number>[],
   extent: number,
   d: number,
   ox: number,
@@ -375,7 +382,7 @@ const overzoomed = (
 
   if (maxX <= 0 || maxY <= 0 || minX >= extent || minY >= extent) return undefined;
 
-  return geometry.map((part) => part.map((v, i) => v * scale - (i % 2 === 0 ? x0 : y0)));
+  return geometry.map((part) => Array.from(part, (v, i) => v * scale - (i % 2 === 0 ? x0 : y0)));
 };
 
 /** The styles of a tile's styled features, as `TileStyles` gives them, with their properties and sublayers */
@@ -545,7 +552,7 @@ const geometrySink = (x: number, y: number, n: number) => {
       fills.points.push(x / n, y / n, (x + 1) / n, y / n, (x + 1) / n, (y + 1) / n, x / n, (y + 1) / n);
     },
     /** Each point inside the tile (one on its edge is the next tile's too: drawn once) */
-    circles: (geometry: number[][], f: number, extent: number) => {
+    circles: (geometry: readonly ArrayLike<number>[], f: number, extent: number) => {
       geometry.forEach((part) => {
         for (let i = 0; i + 1 < part.length; i += 2) {
           const [px = 0, py = 0] = [part[i], part[i + 1]];
@@ -557,9 +564,9 @@ const geometrySink = (x: number, y: number, n: number) => {
       });
     },
     /** The parts of a feature as lines of `f` cut to the tile (`closed`: a polygon's rings, each closed: its outline) */
-    lines: (geometry: number[][], closed: boolean, f: number, extent: number) => {
+    lines: (geometry: readonly ArrayLike<number>[], closed: boolean, f: number, extent: number) => {
       geometry.forEach((part) => {
-        const line = closed && part.length >= 2 ? [...part, part[0] ?? 0, part[1] ?? 0] : part;
+        const line = closed && part.length >= 2 ? [...Array.from(part), part[0] ?? 0, part[1] ?? 0] : part;
 
         clipLine(line, extent).forEach((clipped) => {
           const run = simplifyLine(clipped, extent * SIMPLIFY_EXTENT_SHARE);
@@ -572,7 +579,12 @@ const geometrySink = (x: number, y: number, n: number) => {
       });
     },
     /** A feature's polygons cut to the tile, with their roof (a building's: the whole outline of one the tile cuts) */
-    polygons: (geometry: number[][], f: number, [roof, roofHeight]: [number, number], extent: number) => {
+    polygons: (
+      geometry: readonly ArrayLike<number>[],
+      f: number,
+      [roof, roofHeight]: [number, number],
+      extent: number,
+    ) => {
       let outline = false;
 
       geometry.forEach((ring) => {
@@ -595,7 +607,7 @@ const geometrySink = (x: number, y: number, n: number) => {
         if (area > 0) {
           polygon(f, roof, roofHeight);
           // A building with a sloped roof the tile cuts: its whole outline (a flat one's as the tile cuts it)
-          if (roof > 1 && ring.some((v) => v < 0 || v > extent)) {
+          if (roof > 1 && Array.from(ring).some((v) => v < 0 || v > extent)) {
             for (let i = 0; i + 1 < ring.length; i += 2)
               fills.roofOutlines.push(...mercator(ring[i] ?? 0, ring[i + 1] ?? 0, extent));
           }
@@ -678,7 +690,8 @@ const cut = async (
   const replaced = (feature: TileFeature, extent: number) => {
     if (covered.length === 0) return false;
 
-    const [px = 0, py = 0] = feature.geometry[0] ?? [];
+    const first = feature.geometry[0];
+    const [px, py] = [first?.[0] ?? 0, first?.[1] ?? 0];
     const [lon, lat] = lonLat(vz, vx, vy, extent, px, py);
 
     for (let i = 0; i + 3 < covered.length; i += 4) {
