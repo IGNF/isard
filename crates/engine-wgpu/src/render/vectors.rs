@@ -157,7 +157,7 @@ pub struct Pipelines {
     glow: wgpu::RenderPipeline,
 }
 
-/// The pipelines of the blocks, which the clipping box cuts
+/// The pipelines of the blocks, which the clipping volume cuts
 struct Blocks {
     /// Solid, a translucent sublayer's depth, then its colors
     draw: [wgpu::RenderPipeline; 3],
@@ -170,7 +170,7 @@ struct Blocks {
 }
 
 impl Blocks {
-    /// The blocks' pipelines, `clipped` cut by the clipping box; `target` the frame's format and samples a pixel
+    /// The blocks' pipelines, `clipped` cut by the clipping volume; `target` the frame's format and samples a pixel
     fn new(
         device: &wgpu::Device,
         (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),

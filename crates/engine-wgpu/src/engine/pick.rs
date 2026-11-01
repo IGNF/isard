@@ -397,7 +397,7 @@ impl Engine {
                         view_group: group,
                         ground: &self.raster_pass,
                         grid: &self.grid,
-                        clipped: self.clip_box.is_some(),
+                        clipped: self.clip_volume.is_some(),
                     };
 
                     layer.encode_pick(&mut pass, &encode);

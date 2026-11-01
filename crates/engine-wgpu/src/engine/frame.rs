@@ -466,7 +466,7 @@ impl Engine {
             view_group: &self.view_binding.group,
             ground: &self.raster_pass,
             grid: &self.grid,
-            clipped: self.clip_box.is_some(),
+            clipped: self.clip_volume.is_some(),
         };
 
         // What the layers draw off the frame, before its pass; the solid scene's depth from the sun and the camera

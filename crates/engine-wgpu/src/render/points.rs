@@ -63,7 +63,7 @@ pub struct Look {
 pub struct Draw {
     /// Model-view-projection of the anchor's local frame (relative to the camera)
     pub matrix: DMat4,
-    /// The anchor's frame in the view's local frame (the clipping box's)
+    /// The anchor's frame in the view's local frame (the clipping volume's)
     pub local: DMat4,
     pub up: DVec3,
     pub base: f64,

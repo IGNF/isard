@@ -5,6 +5,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The section box is a clipping volume, a box, a cylinder or a prism standing on a polygon:
+  `map.setClipVolume({ shape, … })` in place of `setClipBox`, `getClipVolume()`, the `'clipvolume'` event, in React
+  `<ClipVolume>` and `onClipVolume`. A box's size is its `width`, `length` and `height` (`size` gone)
+
+### Added
+
+- A cylinder (`shape: 'cylinder'`, its `position` and `radius`) and a prism on a polygon (`shape: 'polygon'`, 3 to 16
+  vertices) cut the 3D layers as the box does; their handles: a cylinder's rim, a polygon's vertices dragged on the
+  ground, the top, the bottom and the middle of each. The example A section box chooses its shape, on the KIT's
+  FZK-Haus (a house of two storeys, set on its plot in Karlsruhe) in place of buildingSMART's test scene
+
 ## [2.2.2] - 2026-11-01
 
 With `isard-react-native` and `isard-map` (Python) 2.2.2.

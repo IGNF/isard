@@ -50,17 +50,24 @@ Live: [Swipe on a mesh](../examples/swipe-mesh).
 
 ## Section box
 
-The map's clipping box while mounted, with the options of `map.setClipBox` (`position`, `altitude`,
-`altitudeReference`, `size`, `heading`, `cut`, `sectionColor`, `handles`; see [a section box](../layers/models#a-section-box));
-its handles' changes told by `onChange`, to keep the box in a state:
+The map's clipping volume while mounted, with the options of `map.setClipVolume` (`shape`: `'box'`, `'cylinder'` or
+`'polygon'`, and their `position`, `width`, `length`, `heading`, `radius`, `polygon`; `altitude`, `altitudeReference`,
+`height`, `cut`, `sectionColor`, `handles`; see [a section box](../layers/models#a-section-box)); its handles' changes
+told by `onChange`, to keep the volume in a state:
 
 Live: [A section box](../examples/section-box).
 
 ```tsx
-const [box, setBox] = useState<ClipBox>({ position: [2.35, 48.85], size: [20, 30, 4], handles: true });
+const [volume, setVolume] = useState<ClipVolume>({
+  shape: 'cylinder',
+  position: [2.35, 48.85],
+  radius: 12,
+  height: 20,
+  handles: true,
+});
 <IsardMap>
   <Layer type="models" data={storey} instances={[instance]} />
-  {on && <ClipBox {...box} onChange={setBox} />}
+  {on && <ClipVolume {...volume} onChange={setVolume} />}
 </IsardMap>
 ```
 

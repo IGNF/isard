@@ -334,7 +334,7 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
     })
 }
 
-/// A layer's pipelines in two variants: as drawn without a clipping box, and cut by it (`CLIPPED` in `view.wgsl`: its
+/// A layer's pipelines in two variants: as drawn without a clipping volume, and cut by it (`CLIPPED` in `view.wgsl`: its
 /// `discard` would cost the GPU its hidden surface removal in every frame), the second made the first time a box is set
 pub struct Clippable<T> {
     plain: T,
@@ -361,7 +361,7 @@ impl<T> Clippable<T> {
     }
 }
 
-/// The override of a pipeline cut by the clipping box, or not (`CLIPPED` in `view.wgsl`)
+/// The override of a pipeline cut by the clipping volume, or not (`CLIPPED` in `view.wgsl`)
 #[must_use]
 pub fn clip_constant(clipped: bool) -> (&'static str, f64) {
     ("CLIPPED", if clipped { 1.0 } else { 0.0 })
@@ -372,7 +372,7 @@ pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Un
 
 /// A pipeline drawing the depth of solid surfaces alone into a scene's depth (`engine::scene`: the sun's map, the
 /// camera's): `vertex` of `module` with its `buffers`, the depth in a color too by `fragment` (`fragment_depth`, after
-/// `view.wgsl`; a layer the clipping box cuts, its own, `clipped` its variant cut by the box), single sampled, depth
+/// `view.wgsl`; a layer the clipping volume cuts, its own, `clipped` its variant cut by it), single sampled, depth
 /// tested and written; `stencil` for the 3D Tiles' stand-ins
 pub fn depth_pipeline(
     device: &wgpu::Device,

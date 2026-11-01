@@ -10,16 +10,21 @@
     <div id="map"></div>
     <div class="panel">
       <h1>A section box</h1>
-      <p>buildingSMART's sample building (architecture, structure, ventilation) cut by a box: what lies inside it, all around it staying, or what lies outside it, as a BIM viewer's section box. The walls and slabs cut are filled. Drag a disc on a face to size the box, the one at its middle to move it. Stand inside to look all around, up to the sky.</p>
+      <p>The KIT's FZK-Haus, two storeys under a gabled roof, cut by a box, a cylinder or a prism on a polygon: what lies inside it, all around it staying, or what lies outside it, as a BIM viewer's section box. The walls and slabs cut are filled. Drag a disc on a face, the rim or a vertex to size it, the one at its middle to move it. Stand inside to look all around, up to the sky.</p>
+      <div class="buttons">
+        <button type="button" id="box" class="on">Box</button>
+        <button type="button" id="cylinder">Cylinder</button>
+        <button type="button" id="polygon">Polygon</button>
+      </div>
       <div class="buttons">
         <button type="button" id="inside" class="on">Cut inside</button>
         <button type="button" id="outside">Keep inside</button>
         <button type="button" id="off">Off</button>
       </div>
-      <label>Turn <input id="heading" type="range" min="-90" max="90" value="0" /></label>
+      <label>Turn a box <input id="heading" type="range" min="-90" max="90" value="0" /></label>
       <div class="buttons"><button type="button" id="stand">Stand inside</button></div>
       <p class="credit" id="size"></p>
-      <p class="credit">buildingSMART International, Certification datasets, CC BY 4.0. Read by web-ifc (ThatOpen, MPL-2.0).</p>
+      <p class="credit">AC20-FZK-Haus: Karlsruhe Institute of Technology (KIT), Institute for Automation and Applied Informatics. Read by web-ifc (ThatOpen, MPL-2.0).</p>
     </div>
     <script type="module" src="../dist/section-box/main.js"></script>
   </body>

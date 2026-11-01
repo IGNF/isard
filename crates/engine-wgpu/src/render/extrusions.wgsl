@@ -53,7 +53,7 @@ struct BlockOut {
   @location(6) along: f32,
   // Its feature (the picking pass)
   @location(7) @interpolate(flat) feature: u32,
-  // In the local frame (the clipping box's)
+  // In the local frame (the clipping volume's)
   @location(8) local: vec3<f32>,
   // Its pattern's place in the atlas (texels: x, y, width, height)
   @location(9) @interpolate(flat) pattern: vec4<f32>,
@@ -187,7 +187,7 @@ fn fragment_pick(in: BlockOut) -> @location(0) vec4<f32> {
   return pick_color(pick_base() + in.feature);
 }
 
-// The depth alone (the sun's map, the camera's), cut by the clipping box
+// The depth alone (the sun's map, the camera's), cut by the clipping volume
 @fragment
 fn fragment_clip_depth(in: BlockOut) -> @location(0) vec4<f32> {
   if (clipped(in.local)) {

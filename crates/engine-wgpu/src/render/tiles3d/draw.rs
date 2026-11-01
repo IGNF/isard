@@ -140,7 +140,7 @@ struct DrawPipelines {
 }
 
 impl DrawPipelines {
-    /// The draws' pipelines, `clipped` cut by the clipping box; `targets` the frame's and the picking pass's (color,
+    /// The draws' pipelines, `clipped` cut by the clipping volume; `targets` the frame's and the picking pass's (color,
     /// multisampling), `format` the frame's
     #[expect(
         clippy::too_many_lines,
