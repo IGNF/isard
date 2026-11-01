@@ -14,9 +14,11 @@ struct View {
   // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame); 1
   // for a view other than the camera's (the sun's depth map, a probe's, a viewshed's cube)
   body: vec4<f32>,
-  // The clipping box (`engine::clip`): its center (w: 0 without a box, 1 what is outside it cut, 2 what is inside),
-  // its axes (unit; w: their half lengths), the color of the faces its cut opens (w: 1 to fill them)
-  clip: array<vec4<f32>, 5>,
+  // The clipping volume (`engine::clip`): its center (w: 0 without one, 1 what is outside it cut, 2 what is inside),
+  // its axes across, along and up (unit; w: their half lengths, a cylinder's radius across), the color of the faces
+  // its cut opens (w: 1 to fill them), its shape (x: 0 a box, 1 a cylinder, 2 a prism on a polygon; y: the polygon's
+  // vertices), the polygon's vertices across and along (local units, two a vec4)
+  clip: array<vec4<f32>, 14>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -24,23 +26,47 @@ struct View {
 // Where a vertex goes to be hidden (outside the clip volume)
 const HIDDEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
 
-// The pipeline cut by the clipping box (`render::Clippable`): without it, no `discard` is left in the shader, which
+// The pipeline cut by the clipping volume (`render::Clippable`): without it, no `discard` is left in the shader, which
 // would cost the GPU its hidden surface removal in every frame
 override CLIPPED: bool = false;
 
-// A point of the local frame cut by the clipping box: outside it, or inside it
+// A point across and along within the clipping volume's polygon (crossings of a ray along across)
+fn in_polygon(q: vec2<f32>) -> bool {
+  let n = u32(view.clip[5].y);
+  var inside = false;
+  var j = n - 1u;
+  for (var i = 0u; i < n; i += 1u) {
+    let a = select(view.clip[6u + i / 2u].xy, view.clip[6u + i / 2u].zw, i % 2u == 1u);
+    let b = select(view.clip[6u + j / 2u].xy, view.clip[6u + j / 2u].zw, j % 2u == 1u);
+    if ((a.y > q.y) != (b.y > q.y) && q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x) {
+      inside = !inside;
+    }
+    j = i;
+  }
+  return inside;
+}
+
+// A point of the local frame cut by the clipping volume: outside it, or inside it
 fn clipped(p: vec3<f32>) -> bool {
   let mode = view.clip[0].w;
   if (!CLIPPED || mode < 0.5) {
     return false;
   }
   let d = p - view.clip[0].xyz;
-  let inside = abs(dot(d, view.clip[1].xyz)) <= view.clip[1].w && abs(dot(d, view.clip[2].xyz)) <= view.clip[2].w
-    && abs(dot(d, view.clip[3].xyz)) <= view.clip[3].w;
+  let q = vec2<f32>(dot(d, view.clip[1].xyz), dot(d, view.clip[2].xyz));
+  let shape = view.clip[5].x;
+  var inside = abs(dot(d, view.clip[3].xyz)) <= view.clip[3].w;
+  if (shape < 0.5) {
+    inside = inside && abs(q.x) <= view.clip[1].w && abs(q.y) <= view.clip[2].w;
+  } else if (shape < 1.5) {
+    inside = inside && dot(q, q) <= view.clip[1].w * view.clip[1].w;
+  } else {
+    inside = inside && in_polygon(q);
+  }
   return inside == (mode > 1.5);
 }
 
-// A face seen from behind through the box's cut: the section of a closed mesh (a wall, a floor), filled with the
+// A face seen from behind through the volume's cut: the section of a closed mesh (a wall, a floor), filled with the
 // section's color, lit a little by how it faces the eye so that its edges read
 fn section(front: bool) -> bool {
   return CLIPPED && !front && view.clip[0].w > 0.5 && view.clip[4].w > 0.5;

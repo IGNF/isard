@@ -271,32 +271,61 @@ export interface ViewshedOptions {
   verticalFov?: number;
 }
 
-/**
- * A box cutting the map's 3D layers (`GeoMap.setClipBox`): the models, the 3D Tiles, the extrusions and the point
- * clouds; the ground and the flat layers stay whole. What lies inside it is cut, all around it stays (a cutaway, to
- * look into a building or under the ground), or what lies outside it (a BIM viewer's section box); the faces the cut
- * opens filled, as a section on a plan.
- */
-export interface ClipBox {
-  /** The center of its foot */
-  position: LonLat;
+/** What every clipping volume has (`ClipVolume`) */
+interface ClipVolumeBase {
   /** Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default */
   altitude?: number;
   /** What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models' */
   altitudeReference?: 'ground' | 'sea';
-  /** Metres across its heading, along it, and up */
-  size: [width: number, length: number, height: number];
-  /** Degrees clockwise from north of its length; 0 by default */
-  heading?: number;
-  /** What is cut: `'inside'` (the default) what lies inside the box, `'outside'` what lies outside it */
+  /** Metres up from its foot */
+  height: number;
+  /** What is cut: `'inside'` (the default) what lies inside the volume, `'outside'` what lies outside it */
   cut?: 'inside' | 'outside';
   /** A CSS color for the faces the cut opens, the inside of walls and floors (default `#d9cfc1`); `null` leaves them
    * open */
   sectionColor?: string | null;
-  /** Handles on the box to size it (one on each face) and move it (one at its middle) with the pointer; the map tells
-   * each change by `'clipbox'`. None by default */
+  /** Handles on the volume to size and move it with the pointer: a disc on each of a box's faces, on a cylinder's rim,
+   * on each of a polygon's vertices, on the top and the bottom, and one at its middle to move it; the map tells each
+   * change by `'clipvolume'`. None by default */
   handles?: boolean;
 }
+
+/** A box: its foot's center, its size, its heading */
+export interface ClipBox extends ClipVolumeBase {
+  shape: 'box';
+  /** The center of its foot */
+  position: LonLat;
+  /** Metres across its heading */
+  width: number;
+  /** Metres along its heading */
+  length: number;
+  /** Degrees clockwise from north of its length; 0 by default */
+  heading?: number;
+}
+
+/** A cylinder standing up: its foot's center, its radius */
+export interface ClipCylinder extends ClipVolumeBase {
+  shape: 'cylinder';
+  /** The center of its foot */
+  position: LonLat;
+  /** Metres */
+  radius: number;
+}
+
+/** A prism standing on a polygon: a building's outline, a plot */
+export interface ClipPolygon extends ClipVolumeBase {
+  shape: 'polygon';
+  /** Its vertices, 3 to 16, open (its last not repeating its first) */
+  polygon: LonLat[];
+}
+
+/**
+ * A volume cutting the map's 3D layers (`GeoMap.setClipVolume`): a box, a cylinder or a prism on a polygon. The models,
+ * the 3D Tiles, the extrusions and the point clouds are cut; the ground and the flat layers stay whole. What lies
+ * inside it is cut, all around it stays (a cutaway, to look into a building or under the ground), or what lies outside
+ * it (a BIM viewer's section box); the faces the cut opens filled, as a section on a plan.
+ */
+export type ClipVolume = ClipBox | ClipCylinder | ClipPolygon;
 
 /** An eye at street level (`GeoMap.setFirstPerson`) */
 export interface FirstPersonView {
@@ -534,8 +563,8 @@ export interface MapEvents {
   idle: Record<string, never>;
   /** The pointer left the canvas (a mouse going out of the map, or onto a control or marker) */
   leave: Record<string, never>;
-  /** The clipping box moved or was sized by its handles (`ClipBox.handles`): the box now set */
-  clipbox: ClipBox;
+  /** The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set */
+  clipvolume: ClipVolume;
 }
 
 /** What a layer handle needs from its map */

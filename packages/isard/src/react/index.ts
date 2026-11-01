@@ -20,7 +20,7 @@ export type { GeoMap, LayerSpec } from '../map.ts';
 export type { LonLat } from '../types.ts';
 export type { Marker as MarkerHandle, Panel as PanelHandle, Popup as PopupHandle } from '../ui/overlay.ts';
 export type { Camera } from '../wasm/isard_webgpu.js';
-export { ClipBox, type ClipBoxProps } from './ClipBox.tsx';
+export { ClipVolume, type ClipVolumeProps } from './ClipVolume.tsx';
 export { Control, type ControlProps } from './Control.tsx';
 export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
 export { useMap, useMapEvent } from './context.ts';

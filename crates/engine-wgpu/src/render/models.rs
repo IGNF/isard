@@ -147,7 +147,7 @@ impl Pipelines {
 }
 
 impl Draws {
-    /// The draws' pipelines, `clipped` cut by the clipping box; `with`, `plain` the vertex buffers with and without
+    /// The draws' pipelines, `clipped` cut by the clipping volume; `with`, `plain` the vertex buffers with and without
     /// features, `targets` the frame's and the picking pass's (color, multisampling), `format` the frame's
     fn new(
         device: &wgpu::Device,

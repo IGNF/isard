@@ -1,18 +1,18 @@
 # A section box
 
-buildingSMART's sample building (its architecture, its structure, its ventilation: three IFC files read in the page
-by `loadIfc`, each placed by its own georeferencing) cut by a box, `map.setClipBox`. What lies inside the box is cut,
-all around it stays: from 1.5 m above the floor up, the roof and the top of the walls taken away, the plan of the
-ground floor seen from above, its walls cut and their sections filled; or what lies outside it, as a BIM viewer's
-section box. The discs on the box's faces size it, the one
-at its middle moves it; the map tells each change by the `'clipbox'` event. A slider turns it; standing inside (`setFirstPerson`), the eye looks all around, up to the sky. The garden and the
-terrain around the building are its ground. See
-[a section box](../layers/models#a-section-box).
+The KIT's FZK-Haus, a house of two storeys under a gabled roof (its IFC file read in the page by `loadIfc` and set on
+its plot in Karlsruhe by its `IfcSite`'s latitude, longitude and true north), cut by a volume, `map.setClipVolume`: a
+box, a cylinder or a prism on a five-sided plot. What lies inside it is cut, all around it stays: from 1.2 m above the
+ground floor up, the roof and the attic taken away, the rooms seen from above, its walls, doors and windows cut and
+their sections filled; or what lies outside it, as a BIM viewer's section box. The discs on a box's faces, a
+cylinder's rim, a polygon's vertices, its top and its bottom size it, the one at its middle moves it; the map tells each
+change by the `'clipvolume'` event. A slider turns a box; standing inside (`setFirstPerson`), the eye looks all around,
+up to the sky. See [a section box](../layers/models#a-section-box).
 
 <LiveExample slug="section-box" react height="560px" />
 
-In Python the IFC files are read in the page too (`m.module("isard").load_ifc(url)`), their places and storeys kept
-there as handles (`model.get("storeys").at(0).load()`) and given to the map without coming back to Python.
+In Python and React Native the IFC files are read in the page too (`m.module("isard").load_ifc(url)`), their places
+and storeys kept there as handles (`model.get("storeys").at(0).load()`) and given to the map without coming back.
 
 ::: code-group
 
@@ -22,6 +22,9 @@ there as handles (`model.get("storeys").at(0).load()`) and given to the map with
 
 <<< @/../examples/python/section-box.py [Python]
 
+<<< @/../examples/react-native/section-box/main.tsx [React Native]
+
 :::
 
-buildingSMART International, Certification datasets (Simple-Scene, IFC4), CC BY 4.0. web-ifc: ThatOpen, MPL-2.0.
+AC20-FZK-Haus: Karlsruhe Institute of Technology (KIT), Institute for Automation and Applied Informatics, from web-ifc's
+public test files. web-ifc: ThatOpen, MPL-2.0.

@@ -1,32 +1,30 @@
 /**
- * A section box in a React Native app: buildingSMART's sample building (its architecture, its structure, its
- * ventilation), its garden and the terrain around it, IFC files read in the map's page by isard's `loadIfc` (web-ifc),
- * each placed by its own georeferencing, their storeys kept there as handles and given to the map without coming back
- * to the app; cut by a box (`setClipBox`). What lies inside the box is cut, all around it stays: from 1.5 m above the
- * floor up, the roof and the top of the walls taken away, the walls' sections filled; or what lies outside it, as a
- * BIM viewer's section box. Its handles size and move it. Standing inside (`setFirstPerson`), the eye looks all around,
- * up to the sky. All of it set once the map is ready (`onReady`).
+ * A section box in a React Native app: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file
+ * read in the map's page by isard's `loadIfc` (web-ifc), its storeys kept there as handles and given to the map without
+ * coming back to the app, set on its plot in Karlsruhe; cut by a volume (`setClipVolume`), here a box. What lies inside
+ * it is cut, all around it stays: from 1.2 m above the ground floor up, the roof and the attic taken away, the walls'
+ * sections filled; or what lies outside it, as a BIM viewer's section box. Its handles size and move it. Standing
+ * inside (`setFirstPerson`), the eye looks all around, up to the sky. All of it set once the map is ready (`onReady`).
  */
-import { IsardMapView, type IsardMapViewHandle, type IsardObject } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
 import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 
-const FILES =
-  'https://raw.githubusercontent.com/buildingSMART/Certification-datasets/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/Simple-Scene/';
-/** The building's files and their storeys, and its garden and the terrain around it: the ground it stands on */
-const DISCIPLINES: [file: string, storeys: number][] = [
-  ['Building-Architecture', 2],
-  ['Building-Structural', 2],
-  ['Building-Hvac', 2],
-  ['Building-Landscaping', 1],
-  ['Infra-Landscaping', 1],
+const HOUSE = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/AC20-FZK-Haus.ifc';
+/** Its site: where its origin stands, its true north (degrees clockwise from north) */
+const ORIGIN: [number, number] = [8.436539, 49.100435];
+const HEADING = -50;
+/** Its storeys: the plot, the ground floor, the attic and the roof */
+const STOREYS = 3;
+/** The house's middle: 11.9 m east and 1.75 m north of the file's origin, at a corner of its plot */
+const MIDDLE: [number, number] = [
+  ORIGIN[0] + 11.9 / (111320 * Math.cos((ORIGIN[1] * Math.PI) / 180)),
+  ORIGIN[1] + 1.75 / 110574,
 ];
-/** The building's map conversion: 1.3 m above the sea, its floor 3.55 m under it */
-const ELEVATION = 1.3;
 
 const OPTIONS = {
-  center: [179.0801, -8.46221],
-  zoom: 20.6,
+  center: [8.43668, 49.10044],
+  zoom: 20.4,
   pitch: 55,
   bearing: 20,
   maxPitch: 85,
@@ -42,24 +40,26 @@ const BUTTONS: [Mode, string][] = [
 
 const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
-  const place = useRef<IsardObject>(undefined);
   const [mode, setMode] = useState<Mode>('inside');
   const [eye, setEye] = useState<'map' | 'picking' | 'standing'>('map');
 
-  /** The box over the building, along its walls, from 1.5 m above its floor to over its roof: a plan's cut */
+  /** A box over the house, along its walls, from 1.2 m above its ground floor to over its roof: a plan's cut (a cylinder:
+   * `shape: 'cylinder'` and a `radius`; a plot: `shape: 'polygon'` and its `polygon`) */
   const cut = (chosen: Mode) => {
     const view = map.current;
 
-    if (!view || !place.current) return;
-    view.api.setClipBox(
+    if (!view) return;
+    view.api.setClipVolume(
       chosen === 'off'
         ? undefined
         : {
-            position: view.get(place.current, 'lonLat'),
-            altitude: ELEVATION - 3.55 + 1.5,
-            altitudeReference: 'sea',
-            size: [16, 20, 6],
-            heading: view.get(place.current, 'heading'),
+            shape: 'box',
+            position: MIDDLE,
+            altitude: 1.2,
+            width: 14,
+            length: 12,
+            height: 7,
+            heading: HEADING,
             cut: chosen,
             handles: true,
           },
@@ -67,33 +67,24 @@ const App = () => {
     setMode(chosen);
   };
 
-  // The files read in the page and placed, each storey meshed there, once the map is there
+  // The house read in the page, each storey meshed there, once the map is there
   const ready = () => {
     const view = map.current;
 
     if (!view) return;
-    DISCIPLINES.forEach(([name, storeys], i) => {
-      const model = view.module('isard').loadIfc(`${FILES}${name}.ifc`);
-      const placed = view.get(model, 'place');
-      const instance = {
-        lonLat: view.get(placed, 'lonLat'),
-        heading: view.get(placed, 'heading'),
-        altitude: view.get(placed, 'elevation'),
-      };
 
-      Array.from({ length: storeys }, (_, k) =>
-        view.api.addModels({
-          data: view.get(view.get(model, 'storeys'), String(k)).load(),
-          instances: [instance],
-          altitudeReference: 'sea',
-        }),
-      );
-      if (i === 0) place.current = placed;
-    });
+    const model = view.module('isard').loadIfc(HOUSE);
+
+    Array.from({ length: STOREYS }, (_, k) =>
+      view.api.addModels({
+        data: view.get(view.get(model, 'storeys'), String(k)).load(),
+        instances: [{ lonLat: ORIGIN, heading: HEADING }],
+      }),
+    );
     cut('inside');
   };
 
-  // Standing inside: the next tap puts the eye there, 1.6 m above the floor, a drag turning it all around
+  // Standing inside: the next tap puts the eye there, 1.6 m above the ground floor, a drag turning it all around
   const stand = () => {
     if (eye === 'map') {
       setEye('picking');
@@ -113,7 +104,7 @@ const App = () => {
         onReady={ready}
         onClick={({ lonLat }) => {
           if (eye !== 'picking' || !lonLat) return;
-          map.current?.api.setFirstPerson({ lonLat, height: ELEVATION - 3.55 + 1.6, bearing: OPTIONS.bearing });
+          map.current?.api.setFirstPerson({ lonLat, height: 1.6, bearing: OPTIONS.bearing });
           setEye('standing');
         }}
       />

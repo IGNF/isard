@@ -79,7 +79,7 @@ Native for Web).
 |---|---|
 | [IFC models](ifc/main.ts) | two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click |
 | [A georeferenced BIM scene](ifc-scene/main.ts) | buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together |
-| [A section box](section-box/main.ts) | buildingSMART's building cut by a box, outside it as in a BIM viewer or inside it, the walls' sections filled; its handles size and move it |
+| [A section box](section-box/main.ts) | the KIT's FZK-Haus cut by a box, a cylinder or a prism on a polygon, inside it or outside it as in a BIM viewer, the walls' sections filled; its handles size and move it |
 | [A BIM building](bim/main.ts) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
 | [Inside a shopping mall](mall/main.ts) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
 

@@ -177,32 +177,34 @@ hit's `index` is the feature under the point, not the instance; `setHighlight(in
 
 ## A section box
 
-`map.setClipBox` cuts the 3D layers by a box: the models, the 3D Tiles, the extrusions and the point clouds (the
-ground and the flat layers stay whole). What lies inside it is cut by default, all around it staying: a cutaway into a
-building (its roof and upper storeys taken away, the plan of a storey seen from above), or into the ground to show
-what lies under it; `cut: 'outside'` cuts what lies outside it instead, a BIM viewer's section box. The faces the cut opens are filled with `sectionColor` (plaster by default, `null` to leave
-them open): a closed mesh (a wall, a slab) shows its section as on a plan. The frame, the sun's shadows and the picking
-are cut alike: what is cut casts no shadow and cannot be clicked.
+`map.setClipVolume` cuts the 3D layers by a volume, a box, a cylinder or a prism standing on a polygon: the models,
+the 3D Tiles, the extrusions and the point clouds (the ground and the flat layers stay whole). What lies inside it is
+cut by default, all around it staying: a cutaway into a building (its roof and upper storeys taken away, the plan of a
+storey seen from above), or into the ground to show what lies under it; `cut: 'outside'` cuts what lies outside it
+instead, a BIM viewer's section box. The faces the cut opens are filled with `sectionColor` (plaster by default, `null`
+to leave them open): a closed mesh (a wall, a slab) shows its section as on a plan. The frame, the sun's shadows and
+the picking are cut alike: what is cut casts no shadow and cannot be clicked.
 
 ```ts
-map.setClipBox({
-  position: place.lonLat, // the center of its foot
-  altitude: place.elevation - 2.05, // metres above the ground, or the ellipsoid (`altitudeReference: 'sea'`)
-  altitudeReference: 'sea',
-  size: [16, 20, 6], // metres across its heading, along it, up
-  heading: place.heading, // degrees clockwise from north of its length
-  cut: 'inside', // or 'outside'
-  handles: true, // a disc on each face sizes it, the one at its middle moves it
-});
-map.on('clipbox', (box) => save(box)); // each change of its handles
-map.setClipBox(undefined); // the layers whole again
+// Every volume: its foot's altitude, metres above the ground or the ellipsoid (`altitudeReference: 'sea'`), its height
+const common = { altitude: place.elevation - 2.05, altitudeReference: 'sea', height: 6, handles: true } as const;
+
+map.setClipVolume({ shape: 'box', position: place.lonLat, width: 16, length: 20, heading: place.heading, ...common });
+map.setClipVolume({ shape: 'cylinder', position: place.lonLat, radius: 9, ...common });
+map.setClipVolume({ shape: 'polygon', polygon: outline, cut: 'outside', ...common }); // 3 to 16 [lon, lat]
+map.on('clipvolume', (volume) => save(volume)); // each change of its handles
+map.setClipVolume(undefined); // the layers whole again
 ```
 
-The box is tested on the GPU for every pixel of the layers (every point of a point cloud), in the local frame of the
-view: the same few instructions whatever its size, nothing to cut on the CPU. A map without a box pays nothing for it:
-the layers' pipelines that cut are compiled the first time a box is set (their `discard` would cost the GPU its hidden
-surface removal in every frame). A face seen from behind through the cut is taken for the inside of a closed mesh; an
-open mesh (a photomesh's surface, a single wall face) shows its back filled the same way.
+With `handles`, discs over the map size the volume, on each of a box's faces, on a cylinder's rim, on each of a
+polygon's vertices (dragged on the ground), on its top and its bottom; the one at its middle moves it.
+
+The volume is tested on the GPU for every pixel of the layers (every point of a point cloud), in the local frame of the
+view: the same few instructions whatever its size, a polygon's sixteen vertices at most, nothing to cut on the CPU. A
+map without a volume pays nothing for it: the layers' pipelines that cut are compiled the first time one is set (their
+`discard` would cost the GPU its hidden surface removal in every frame). A face seen from behind through the cut is
+taken for the inside of a closed mesh; an open mesh (a photomesh's surface, a single wall face) shows its back filled
+the same way.
 
 <LiveExample slug="section-box" height="560px" />
 

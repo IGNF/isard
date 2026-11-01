@@ -18,12 +18,12 @@ struct ViewUniforms {
     clip: Clip,
 }
 
-/// The clipping box as `view.wgsl` reads it (`engine::clip`): its center and mode, its three axes and half lengths,
-/// the color of its sections
-pub type Clip = [[f32; 4]; 5];
+/// The clipping volume as `view.wgsl` reads it (`engine::clip`): its center and mode, its three axes and half lengths,
+/// the color of its sections, its shape, its polygon's vertices
+pub type Clip = [[f32; 4]; 14];
 
-/// No clipping box: nothing cut
-pub const NO_CLIP: Clip = [[0.0; 4]; 5];
+/// No clipping volume: nothing cut
+pub const NO_CLIP: Clip = [[0.0; 4]; 14];
 
 /// The view's uniform buffer and its bind group
 pub struct ViewBinding {

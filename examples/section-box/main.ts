@@ -1,98 +1,115 @@
 /**
- * A section box: buildingSMART's sample building (its architecture, its structure, its ventilation; IFC files read in
- * the page by `loadIfc`, placed by their own georeferencing) cut by a box (`setClipBox`). What lies inside the box is
- * cut, all around it stays: from 1.5 m above the floor up, the roof and the top of the walls taken away, the rooms
- * seen from above, the walls' sections filled. Or what lies outside it, as a BIM viewer's section box. Its handles size
- * it (a disc on each face) and move it (the one at its middle); the map tells each change (`'clipbox'`). A slider
- * turns it. Standing inside (`setFirstPerson`), the eye looks all around, up to the sky; the garden and the terrain
- * around it are the ground.
+ * A section box: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read in the page by
+ * `loadIfc` and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a volume
+ * (`setClipVolume`): a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays: from
+ * 1.2 m above the ground floor up, the roof and the attic taken away, the rooms seen from above, the walls' sections
+ * filled. Or what lies outside it, as a BIM viewer's section box. Its handles size it (a disc on each of a box's
+ * faces, on a cylinder's rim, on each of a polygon's vertices, on its top and bottom) and move it (the one at its
+ * middle); the map tells each change (`'clipvolume'`). A slider turns a box. Standing inside (`setFirstPerson`), the
+ * eye looks all around, up to the sky.
  */
-import { type ClipBox, GeoMap, loadIfc } from 'isard';
+import { type ClipVolume, GeoMap, type LonLat, loadIfc } from 'isard';
 import { element } from '../shared/page.ts';
 
-const FILES =
-  'https://raw.githubusercontent.com/buildingSMART/Certification-datasets/main/IFC%204.0.2.1%20(IFC%204%20ADD2%20TC1)/Simple-Scene/';
-/** The building's files, and its garden and the terrain around it: the ground it stands on */
-const DISCIPLINES = [
-  'Building-Architecture',
-  'Building-Structural',
-  'Building-Hvac',
-  'Building-Landscaping',
-  'Infra-Landscaping',
-];
+const HOUSE = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/AC20-FZK-Haus.ifc';
 
+const model = await loadIfc(HOUSE);
+const place = model.place ?? { lonLat: [8.436539, 49.100435], heading: -50, elevation: 110, from: 'site' };
 const map = await GeoMap.create(element('map'), {
-  center: [179.0801, -8.46221],
-  zoom: 21.2,
+  center: [8.43668, 49.10044],
+  zoom: 20.8,
   pitch: 55,
   bearing: 20,
   // Tilted down to the horizon, to look along the cut from the ground
   maxPitch: 85,
   basemap: 'osm-liberty',
 });
+const instance = { lonLat: place.lonLat, heading: place.heading };
 
-/** Each file placed by its map conversion, its storeys meshed and shown as they come */
-const read = async (name: string) => {
-  const model = await loadIfc(`${FILES}${name}.ifc`);
-  const place = model.place;
+// Its storeys meshed and shown as they come: the plot, the ground floor, the attic and the roof
+for (const storey of model.storeys) {
+  map.addModels({ data: await storey.load(), instances: [instance] });
+}
 
-  if (!place) return undefined;
+/** A position `east` and `north` metres from another */
+const offset = ([lon, lat]: LonLat, east: number, north: number): LonLat => [
+  lon + east / (111320 * Math.cos((lat * Math.PI) / 180)),
+  lat + north / 110574,
+];
+/** The house's middle: 11.9 m east and 1.75 m north of the file's origin, at a corner of its plot */
+const middle = offset(place.lonLat, 11.9, 1.75);
 
-  const instance = { lonLat: place.lonLat, heading: place.heading, altitude: place.elevation };
+/**
+ * A volume of each shape over the house, from 1.2 m above its ground floor to over its roof: a plan's cut. A box along
+ * its walls, a cylinder around it, a five-sided plot
+ */
+const volumeOf = (shape: ClipVolume['shape'], cut: 'inside' | 'outside'): ClipVolume => {
+  const common = { altitude: 1.2, height: 7, cut, handles: true };
 
-  for (const storey of model.storeys) {
-    map.addModels({ data: await storey.load(), instances: [instance], altitudeReference: 'sea' });
+  if (shape === 'cylinder') return { shape, position: middle, radius: 8, ...common };
+  if (shape === 'polygon') {
+    const polygon = Array.from({ length: 5 }, (_, k) => {
+      const a = (2 * Math.PI * k) / 5;
+
+      return offset(middle, 9 * Math.sin(a), 9 * Math.cos(a));
+    });
+
+    return { shape, polygon, ...common };
   }
 
-  return place;
+  return { shape, position: middle, width: 14, length: 12, heading: place.heading, ...common };
 };
 
-const [place] = await Promise.all(DISCIPLINES.map(read));
+/** A volume's size in words */
+const sizeOf = (volume: ClipVolume): string => {
+  const high = `${volume.height.toFixed(1)} m high`;
 
-/** The box at first: over the building, along its walls, from 1.5 m above its floor (3.55 m under its georeferenced
- * origin) to over its roof: a plan's cut */
-const box: ClipBox = {
-  position: place?.lonLat ?? [179.08014, -8.4622],
-  altitude: (place?.elevation ?? 0) - 2.05,
-  altitudeReference: 'sea',
-  size: [16, 20, 6],
-  heading: place?.heading ?? 0,
-  cut: 'inside',
-  handles: true,
+  if (volume.shape === 'box') return `${volume.width.toFixed(1)} × ${volume.length.toFixed(1)} m, ${high}`;
+  if (volume.shape === 'cylinder') return `radius ${volume.radius.toFixed(1)} m, ${high}`;
+
+  return `${volume.polygon.length} vertices, ${high}`;
 };
 
-map.setClipBox(box);
-
-/** The box as the handles and the buttons leave it */
-const state = { box, on: true };
+/** The volume as the handles and the buttons leave it */
+const state = { volume: volumeOf('box', 'inside'), on: true };
 const show = () => {
-  map.setClipBox(state.on ? state.box : undefined);
-  element('inside').classList.toggle('on', state.on && state.box.cut === 'inside');
-  element('outside').classList.toggle('on', state.on && state.box.cut === 'outside');
-  element('off').classList.toggle('on', !state.on);
-  element('size').textContent = state.box.size.map((m) => `${m.toFixed(1)} m`).join(' × ');
+  const { volume, on } = state;
+
+  map.setClipVolume(on ? volume : undefined);
+  ['box', 'cylinder', 'polygon'].forEach((shape) => {
+    element(shape).classList.toggle('on', volume.shape === shape);
+  });
+  element('inside').classList.toggle('on', on && volume.cut === 'inside');
+  element('outside').classList.toggle('on', on && volume.cut === 'outside');
+  element('off').classList.toggle('on', !on);
+  element('size').textContent = sizeOf(volume);
 };
 
-map.on('clipbox', (moved) => {
-  state.box = moved;
+map.on('clipvolume', (moved) => {
+  state.volume = moved;
   show();
 });
-element('inside').addEventListener('click', () => {
-  state.box = { ...state.box, cut: 'inside' };
-  state.on = true;
-  show();
+(['box', 'cylinder', 'polygon'] as const).forEach((shape) => {
+  element(shape).addEventListener('click', () => {
+    state.volume = volumeOf(shape, state.volume.cut ?? 'inside');
+    state.on = true;
+    show();
+  });
 });
-element('outside').addEventListener('click', () => {
-  state.box = { ...state.box, cut: 'outside' };
-  state.on = true;
-  show();
+(['inside', 'outside'] as const).forEach((cut) => {
+  element(cut).addEventListener('click', () => {
+    state.volume = { ...state.volume, cut };
+    state.on = true;
+    show();
+  });
 });
 element('off').addEventListener('click', () => {
   state.on = false;
   show();
 });
-/** Standing inside: the next click puts the eye there, 1.6 m above the floor (3.55 m under the georeferenced origin),
- * a drag turning it all around, up to the sky; again, back to turning around the map */
+
+/** Standing inside: the next click puts the eye there, 1.6 m above the ground floor, a drag turning it all around, up
+ * to the sky; again, back to turning around the map */
 const eye = { picking: false };
 
 element('stand').addEventListener('click', () => {
@@ -108,12 +125,13 @@ element('stand').addEventListener('click', () => {
 map.on('click', ({ lonLat }) => {
   if (!eye.picking || !lonLat) return;
   eye.picking = false;
-  map.setFirstPerson({ lonLat, height: (place?.elevation ?? 0) - 3.55 + 1.6, bearing: map.getCamera().bearing });
+  map.setFirstPerson({ lonLat, height: 1.6, bearing: map.getCamera().bearing });
   element('stand').textContent = 'Back to the map';
 });
+// A box turned
 element('heading', HTMLInputElement).addEventListener('input', (e) => {
-  if (!(e.target instanceof HTMLInputElement)) return;
-  state.box = { ...state.box, heading: (place?.heading ?? 0) + Number(e.target.value) };
+  if (!(e.target instanceof HTMLInputElement) || state.volume.shape !== 'box') return;
+  state.volume = { ...state.volume, heading: place.heading + Number(e.target.value) };
   show();
 });
 show();

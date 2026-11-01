@@ -53,7 +53,7 @@ import { VectorLayer } from './layers/vectors.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
-import { applyClipBox, ClipBoxHandles } from './map/clip-box.ts';
+import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
 import { Credits } from './map/credits.ts';
 import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
@@ -75,7 +75,7 @@ import type {
   AtmosphereOptions,
   Basemap,
   CelestialBody,
-  ClipBox,
+  ClipVolume,
   FeatureHit,
   FirstPersonView,
   FlyToOptions,
@@ -420,7 +420,7 @@ export class GeoMap {
     if (this.#firstPerson) this.setFirstPerson(this.#firstPerson);
     // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
     if (this.viewshed) this.setViewshed(this.viewshed);
-    applyClipBox(this.engine, this.clipBox);
+    applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
     if (this.sun) this.setSun(this.sun);
     this.panoramaSets.forEach((set) => {
       if (set.current) void set.show(set.current.index).catch(report);
@@ -726,19 +726,19 @@ export class GeoMap {
     if (applyViewshed(this.engine, options)) this.requestRender();
   }
 
-  private clipBox: ClipBox | undefined;
-  /** The clipping box's handles over the map, while it has them */
-  private clipHandles: ClipBoxHandles | undefined;
+  private clipVolume: ClipVolume | undefined;
+  /** The clipping volume's handles over the map, while it has them */
+  private clipHandles: ClipVolumeHandles | undefined;
 
-  /** Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a box: what lies inside it, or outside it
-   * (`cut`), the faces the cut opens filled; with `handles`, sized and moved with the pointer (`'clipbox'` tells each
-   * change). Undefined removes it */
-  setClipBox(box: ClipBox | undefined): void {
-    this.clipBox = box;
-    applyClipBox(this.engine, box);
-    if (box?.handles) {
-      this.clipHandles ??= this.addClipHandles(box);
-      this.clipHandles.set(box);
+  /** Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a volume, a box, a cylinder or a prism on a
+   * polygon: what lies inside it, or outside it (`cut`), the faces the cut opens filled; with `handles`, sized and
+   * moved with the pointer (`'clipvolume'` tells each change). Undefined removes it */
+  setClipVolume(volume: ClipVolume | undefined): void {
+    this.clipVolume = volume;
+    applyClipVolume(this.engine, volume, this.settings.body.radius);
+    if (volume?.handles) {
+      this.clipHandles ??= this.addClipHandles(volume);
+      this.clipHandles.set(volume);
       this.overlays.position(this.clipHandles);
     } else if (this.clipHandles) {
       this.overlays.detach(this.clipHandles, this.clipHandles.element);
@@ -747,24 +747,24 @@ export class GeoMap {
     this.requestRender();
   }
 
-  /** The clipping box set (`setClipBox`), as its handles left it */
-  getClipBox(): ClipBox | undefined {
-    return this.clipBox;
+  /** The clipping volume set (`setClipVolume`), as its handles left it */
+  getClipVolume(): ClipVolume | undefined {
+    return this.clipVolume;
   }
 
-  private addClipHandles(box: ClipBox): ClipBoxHandles {
-    const handles = new ClipBoxHandles(
+  private addClipHandles(volume: ClipVolume): ClipVolumeHandles {
+    const handles = new ClipVolumeHandles(
       {
         project: (lonLat, height) => this.project(lonLat, height),
         unproject: (point) => this.unproject(point),
         elevationAt: (lonLat) => this.elevationAt(lonLat),
         getCanvas: () => this.canvas,
         moved: (moved) => {
-          this.setClipBox(moved);
-          this.emit('clipbox', moved);
+          this.setClipVolume(moved);
+          this.emit('clipvolume', moved);
         },
       },
-      box,
+      volume,
       this.settings.body.radius,
     );
 

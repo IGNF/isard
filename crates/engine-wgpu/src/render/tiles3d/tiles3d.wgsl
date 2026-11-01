@@ -57,7 +57,7 @@ struct MeshOut {
   @location(2) drape: vec2<f32>,
   // The same over a face: never a blend of two features' numbers
   @location(3) @interpolate(flat) feature: f32,
-  // In the views' local frame (the clipping box's)
+  // In the views' local frame (the clipping volume's)
   @location(4) world: vec3<f32>,
 }
 
@@ -277,7 +277,7 @@ fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {
   return pick_color(u32(tile.own.y) + feature);
 }
 
-// The depth alone (the sun's map, the camera's), cut by the clipping box
+// The depth alone (the sun's map, the camera's), cut by the clipping volume
 @fragment
 fn fragment_clip_depth(in: MeshOut) -> @location(0) vec4<f32> {
   if (clipped(in.world)) {

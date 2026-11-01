@@ -150,7 +150,7 @@ fn fragment_pick(in: ModelOut) -> @location(0) vec4<f32> {
   return pick_color(in.id);
 }
 
-// The depth alone (the sun's map, the camera's), cut by the clipping box
+// The depth alone (the sun's map, the camera's), cut by the clipping volume
 @fragment
 fn fragment_clip_depth(in: ModelOut) -> @location(0) vec4<f32> {
   if (clipped(in.local)) {
