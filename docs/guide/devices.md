@@ -161,7 +161,7 @@ keep.
 |---|---|---|
 | Desktop, a graphics card of its own | the defaults | the bandwidth for every pixel and sample |
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
-| Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory; `memory: 'auto'` (256 MB) | three times the pixels a CSS pixel; a page closed at about a gigabyte |
+| Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory; `memory: 'auto'` (256 MB); `maxPitch: 65` over a city | three times the pixels a CSS pixel; a page closed at about a gigabyte; the horizon's vector tiles (Paris by night: some 130 MB more at 70° than at 65°) |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a

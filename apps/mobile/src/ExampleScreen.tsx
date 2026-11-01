@@ -8,7 +8,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { FILES } from './generated/files';
-import { exampleHtml, PAGE_BASE } from './page';
+import { exampleHtml, LIGHT_OPTIONS, PAGE_BASE } from './page';
 
 /** The WebView without extra props: `WebViewProps & undefined` is `never` under strict null checks (react-native-webview
  * 14's types), as `isard-react-native` notes */
@@ -31,10 +31,19 @@ export const ExampleScreen = ({ slug, title, onBack }: { slug: string; title: st
   const view = useRef<WebView<NoProps>>(null);
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
-  // iOS closed the page's process (its memory): said, rather than a blank screen or the page loaded again to be closed
-  // again
-  const [closed, setClosed] = useState(false);
-  const source = useMemo(() => ({ html: exampleHtml(slug), baseUrl: PAGE_BASE }), [slug]);
+  // How many times iOS closed the page's process (its memory): once, the page loaded again lighter; twice, said rather
+  // than a blank screen or the page loaded again to be closed again
+  const [closed, setClosed] = useState(0);
+  const light = closed > 0;
+  const source = useMemo(
+    () => ({ html: light ? exampleHtml(slug, LIGHT_OPTIONS) : exampleHtml(slug), baseUrl: PAGE_BASE }),
+    [slug, light],
+  );
+
+  const onClosed = () => {
+    setLoading(true);
+    setClosed((times) => times + 1);
+  };
 
   /** What the page asks for: a data file, sent back by `__isardReceive`; its errors in the console */
   const onMessage = async ({ nativeEvent }: WebViewMessageEvent) => {
@@ -61,7 +70,7 @@ export const ExampleScreen = ({ slug, title, onBack }: { slug: string; title: st
         originWhitelist={['*']}
         onMessage={onMessage}
         onLoadEnd={() => setLoading(false)}
-        onContentProcessDidTerminate={() => setClosed(true)}
+        onContentProcessDidTerminate={onClosed}
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         contentInsetAdjustmentBehavior="never"
@@ -76,7 +85,7 @@ export const ExampleScreen = ({ slug, title, onBack }: { slug: string; title: st
         pointerEvents="none"
       />
       {loading && <ActivityIndicator style={StyleSheet.absoluteFill} color="#4d8dff" size="large" />}
-      {closed && (
+      {closed > 1 && (
         <View style={styles.closed}>
           <Text style={styles.closedTitle}>Trop lourd pour ce téléphone</Text>
           <Text style={styles.closedText}>
