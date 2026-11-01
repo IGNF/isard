@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-11-01
+
+With `isard-react-native` and `isard-map` (Python) 2.2.0.
+
 ### Added
 
 - A section box: `map.setClipBox({ position, altitude, size, heading, cut, sectionColor, handles })` cuts the 3D
