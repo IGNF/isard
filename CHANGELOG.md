@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.7.1.
+
 ### Added
 
 - The example Private sources: a private stream of the Géoplateforme read with an account, its `Authorization`
