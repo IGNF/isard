@@ -10,6 +10,12 @@ use wasm_bindgen::prelude::*;
 /// The camera counts as moving until this long after its last change (ms)
 const MOVING_MS: f64 = 100.0;
 
+/// Where the view axis meets the relief (`relief_on_axis`): the altitudes taken again along it at most, the
+/// difference (metres) at which one holds, and the halvings of the two it goes back and forth between
+const AXIS_STEPS: usize = 8;
+const AXIS_TOLERANCE: f64 = 0.01;
+const AXIS_BISECTIONS: usize = 24;
+
 #[wasm_bindgen]
 impl Engine {
     /// Sets the camera (degrees, the conventions of `MapLibre`): leaves a street-level view, and the camera keeps this
@@ -329,6 +335,16 @@ impl Engine {
             let base = *base.get_or_insert((self.camera.center, self.camera.zoom, self.camera.elevation));
 
             (self.camera.center, self.camera.zoom, self.camera.elevation) = base;
+
+            // Over relief, where the view axis meets it: the ground under the center the camera ends on
+            let h = if self.terrain.is_some() {
+                let start = self.relief_at(self.camera.center).unwrap_or(h);
+
+                self.relief_on_axis(&self.camera, start)
+            } else {
+                h
+            };
+
             self.camera.settle_elevation(h);
 
             if still {
@@ -338,6 +354,61 @@ impl Engine {
             // Set by the application: its center holds, the camera rises and sinks with the ground
             self.camera.elevation = h;
         }
+    }
+
+    /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled on
+    /// an altitude (`Camera::settle_elevation`), the center slides along the axis, to where the relief differs on a
+    /// slope: the altitude is taken again there, until it holds. On a steep slope this goes back and forth between
+    /// two altitudes (a frame each when it was done once a frame: the camera shaking, the tiles in view with it); the
+    /// axis meets the relief between them, and that point is bisected
+    fn relief_on_axis(&self, camera: &Camera, start: f64) -> f64 {
+        let ground = |h: f64| {
+            let mut settled = camera.clone();
+
+            settled.settle_elevation(h);
+            self.relief_at(settled.center)
+        };
+        let mut h = start;
+
+        for _ in 0..AXIS_STEPS {
+            let Some(next) = ground(h) else {
+                return h;
+            };
+
+            if (next - h).abs() < AXIS_TOLERANCE {
+                return next;
+            }
+
+            let Some(after) = ground(next) else {
+                return next;
+            };
+
+            // The relief above the axis at one altitude, below it at the other: they bracket where it meets it
+            let rise = next - h;
+
+            if (after - next) * rise < 0.0 {
+                let (mut from, mut to) = (h, next);
+
+                for _ in 0..AXIS_BISECTIONS {
+                    let middle = f64::midpoint(from, to);
+                    let Some(g) = ground(middle) else {
+                        break;
+                    };
+
+                    if (g - middle) * rise > 0.0 {
+                        from = middle;
+                    } else {
+                        to = middle;
+                    }
+                }
+
+                return f64::midpoint(from, to);
+            }
+
+            h = next;
+        }
+
+        h
     }
 
     /// Altitude of the ground grabbed at a screen point: the one grabbed by the last move if it ended there, else

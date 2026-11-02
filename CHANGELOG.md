@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Over steep relief the camera no longer shakes once a move ends, nor the tiles in view with it: the camera came down
+  to the relief under its center a frame at a time, the center sliding along the view axis to where the relief
+  differs, and went back and forth between two places; it now settles where the view axis meets the relief (the
+  Mer de Glace zoomed in from LiDAR HD over France).
+
 ## [2.8.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.8.0.
