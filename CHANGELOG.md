@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.10.0.
+
 ### Added
 
 - `isard/element`: the map as an HTML element, `<isard-map>` (`defineIsardMap(tag)`), for a plain page, Angular, Vue
