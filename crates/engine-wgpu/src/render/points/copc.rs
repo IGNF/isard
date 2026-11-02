@@ -32,7 +32,7 @@ use crate::render::tiles3d::gpu::GpuPoints;
 use crate::render::tiles3d::state::{Resident, State, Unloadable};
 use glam::DVec3;
 use pointcloud::stream::{Bucket, Style};
-use pointcloud::traversal::{NodeId, Selection};
+use pointcloud::traversal::{Held, NodeId, Selection};
 use source::Source;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -127,6 +127,8 @@ pub struct PointCloudLayer {
     /// A frame is asked for once the bucket has a token again (requests held back)
     waking: Rc<std::cell::Cell<bool>>,
     selection: Selection,
+    /// The nodes drawn lately, drawn a while still once out of the selection (`HOLD_MS`)
+    held: Held,
     /// Statistics of the last frame
     pub stats: PointCloudStats,
     redraw: Rc<dyn Fn()>,
@@ -158,6 +160,7 @@ impl PointCloudLayer {
             bucket: Bucket::default(),
             waking: Rc::default(),
             selection: Selection::default(),
+            held: Held::default(),
             stats: PointCloudStats::default(),
             redraw: redraw.clone(),
             picked: Vec::new(),
@@ -189,8 +192,12 @@ impl PointCloudLayer {
         let closed: Vec<Source> = self
             .sources
             .iter_mut()
-            .filter(|s| s.as_ref().is_some_and(|s| !kept.contains(s.url.as_str())))
-            .filter_map(Option::take)
+            .enumerate()
+            .filter(|(_, s)| s.as_ref().is_some_and(|s| !kept.contains(s.url.as_str())))
+            .filter_map(|(slot, s)| {
+                self.held.forget(slot);
+                s.take()
+            })
             .collect();
 
         for source in closed {
@@ -264,7 +271,7 @@ impl PointCloudLayer {
 
         let now = js_sys::Date::now();
 
-        self.select_nodes(frame.view, now);
+        let holding = self.select_nodes(frame.view, now);
 
         // Heads first, a few at once: the files nearest first come one after the other; then the pages, which the
         // nodes under them wait for
@@ -286,7 +293,7 @@ impl PointCloudLayer {
             self.wake(rate);
         }
 
-        held || in_flight > 0 || !self.queue.is_empty() || self.open_sources().any(|(_, s)| s.reading())
+        holding || held || in_flight > 0 || !self.queue.is_empty() || self.open_sources().any(|(_, s)| s.reading())
     }
 }
 

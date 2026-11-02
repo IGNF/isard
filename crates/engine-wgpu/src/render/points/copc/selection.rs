@@ -9,6 +9,10 @@ use geo::view::camera::View;
 use pointcloud::copc::Hierarchy;
 use pointcloud::traversal::{NodeId, Readiness, select};
 
+/// How long a node drawn stays drawn once out of the selection (ms): a node at the edge of the budget or of the view
+/// that leaves it for a frame or two as the camera moves does not blink
+const HOLD_MS: f64 = 500.0;
+
 /// The nodes of each file among `ids`, by slot
 fn by_slot(ids: impl Iterator<Item = NodeId>, slots: usize) -> Vec<Vec<usize>> {
     let mut out = vec![Vec::new(); slots];
@@ -22,8 +26,9 @@ fn by_slot(ids: impl Iterator<Item = NodeId>, slots: usize) -> Vec<Vec<usize>> {
 
 impl PointCloudLayer {
     /// Selects the nodes to draw and to load for `view` among the files open (`pointcloud::traversal::select`), and
-    /// aborts the requests of the nodes no longer in view
-    pub(super) fn select_nodes(&mut self, view: &View, now: f64) {
+    /// aborts the requests of the nodes no longer in view; the nodes drawn lately drawn still (`HOLD_MS`). Whether some
+    /// are drawn so (a frame to come takes them away)
+    pub(super) fn select_nodes(&mut self, view: &View, now: f64) -> bool {
         let sources = &self.sources;
         let trees: Vec<(usize, &Hierarchy)> = sources
             .iter()
@@ -46,6 +51,8 @@ impl PointCloudLayer {
             &mut selection,
         );
 
+        let holding = self.held.apply(&mut selection.draw, now, HOLD_MS, &ready);
+
         let visible = by_slot(selection.visible.iter().copied(), self.sources.len());
         let mut stale = Vec::new();
 
@@ -58,6 +65,8 @@ impl PointCloudLayer {
             self.abort(loading);
         }
         self.selection = selection;
+
+        holding
     }
 
     /// Marks the nodes drawn this frame: the last the map unloads past its budget (`Engine::keep_to_budget`)

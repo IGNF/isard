@@ -144,6 +144,52 @@ pub fn select(
     }
 }
 
+/// The nodes drawn lately, kept drawn a while (`hold`) once out of the selection: as the camera moves, a node at the
+/// edge of the budget or of the view leaves the selection for a frame and comes back the next, a whole tile of points
+/// blinking (the more so as the frames are slow)
+#[derive(Default, Debug)]
+pub struct Held {
+    /// Each node drawn lately, the level its points are sized at and until when it stays drawn (ms), in the order
+    /// first drawn (a few hundred at most: a list is enough)
+    nodes: Vec<(NodeId, u32, f64)>,
+}
+
+impl Held {
+    /// The nodes of `draw` held until `now + hold`; those held, out of it and still ready, drawn after it. Whether
+    /// any is drawn so (a frame to come takes them away)
+    pub fn apply(
+        &mut self,
+        draw: &mut Vec<(NodeId, u32)>,
+        now: f64,
+        hold: f64,
+        ready: &dyn Fn(NodeId) -> Readiness,
+    ) -> bool {
+        let selected = draw.len();
+
+        for &(id, level) in draw.iter() {
+            match self.nodes.iter_mut().find(|(held, ..)| *held == id) {
+                Some(node) => *node = (id, level, now + hold),
+                None => self.nodes.push((id, level, now + hold)),
+            }
+        }
+        self.nodes
+            .retain(|&(id, _, until)| now < until && ready(id) == Readiness::Ready);
+
+        for &(id, level, _) in &self.nodes {
+            if !draw[..selected].iter().any(|&(d, _)| d == id) {
+                draw.push((id, level));
+            }
+        }
+
+        draw.len() > selected
+    }
+
+    /// Forgets the nodes of the tree `key` (its file closed: its slot may hold another)
+    pub fn forget(&mut self, key: usize) {
+        self.nodes.retain(|&((k, _), ..)| k != key);
+    }
+}
+
 /// The deepest level drawn below a drawn node (of the tree `key`) that covers it whole: its own depth if a child
 /// holding points is not drawn
 fn level(tree: &Hierarchy, key: usize, i: usize, drawn: &HashMap<NodeId, usize>) -> u32 {
@@ -426,5 +472,47 @@ mod tests {
             &mut s,
         );
         assert!(s.draw.iter().any(|&((k, i), _)| k == 7 && tree.nodes[i].key.depth >= 2));
+    }
+    #[test]
+    fn nodes_leaving_the_selection_stay_drawn_a_while() {
+        let mut held = Held::default();
+        let ready = |_| Readiness::Ready;
+        let mut draw = vec![((0, 0), 0), ((0, 1), 1)];
+
+        assert!(!held.apply(&mut draw, 0.0, 500.0, &ready));
+
+        // Out of the selection for a frame: drawn still, at its level, after the nodes selected
+        let mut draw = vec![((0, 0), 0)];
+
+        assert!(held.apply(&mut draw, 100.0, 500.0, &ready));
+        assert_eq!(draw, vec![((0, 0), 0), ((0, 1), 1)]);
+
+        // Past the hold, or no longer on the GPU, gone
+        let mut draw = vec![((0, 0), 0)];
+
+        assert!(!held.apply(&mut draw, 600.0, 500.0, &ready));
+        assert_eq!(draw, vec![((0, 0), 0)]);
+
+        let mut draw = vec![((0, 0), 0), ((0, 1), 1)];
+
+        held.apply(&mut draw, 700.0, 500.0, &ready);
+
+        let mut draw = vec![((0, 0), 0)];
+
+        assert!(!held.apply(&mut draw, 800.0, 500.0, &|id| if id == (0, 1) {
+            Readiness::Pending
+        } else {
+            Readiness::Ready
+        }));
+
+        // A file closed: its nodes forgotten
+        let mut draw = vec![((0, 0), 0), ((2, 5), 3)];
+
+        held.apply(&mut draw, 900.0, 500.0, &ready);
+        held.forget(2);
+
+        let mut draw = vec![((0, 0), 0)];
+
+        assert!(!held.apply(&mut draw, 950.0, 500.0, &ready));
     }
 }
