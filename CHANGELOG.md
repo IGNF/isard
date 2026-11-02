@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.6.0.
+
 ### Added
 
 - The OGC APIs (#177): `ogcFeatures(url, collection, { bbox, filter, crs, properties, count })` gives the features of
