@@ -1,0 +1,20 @@
+# OGC API - Tiles
+
+Two collections of an OGC API - Tiles service (CubeWerx's demonstration, over Daraa: the OGC's testbed data), each
+read from its list of tilesets, its Web Mercator one taken: a mosaic of images, a map tileset, as a raster layer
+(`ogcMapTiles`), and the roads, a vector tileset, as the source of a MapLibre style (`ogcVectorSource`) drawn as
+geometry. See [OGC APIs](../guide/ogcapi).
+
+<LiveExample slug="ogc-tiles" react height="520px" />
+
+::: code-group
+
+<<< @/../examples/ogc-tiles/main.ts [TypeScript]
+
+<<< @/../examples/react/ogc-tiles/main.tsx [React]
+
+<<< @/../examples/python/ogc-tiles.py [Python]
+
+<<< @/../examples/react-native/ogc-tiles/main.tsx [React Native]
+
+:::

@@ -32,6 +32,7 @@ const guide = [
     items: [
       { text: 'Basemaps and relief', link: '/guide/basemaps' },
       { text: 'Géoplateforme (IGN) data', link: '/guide/geoplateforme' },
+      { text: 'OGC APIs', link: '/guide/ogcapi' },
       { text: 'Projections', link: '/guide/projections' },
     ],
   },
@@ -83,6 +84,14 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
+    'Search and the OGC APIs',
+    [
+      ['Find a building', 'find-building'],
+      ['OGC API - Features', 'ogc-features'],
+      ['OGC API - Tiles', 'ogc-tiles'],
+    ],
+  ],
+  [
     'Basemaps and terrain',
     [
       ['Vector basemaps', 'vector'],
@@ -107,7 +116,6 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['3D Tiles features', 'tiles3d-features'],
       ['Bâtiments 3D', 'batiments-3d'],
       ['An ortho on the roofs', 'ortho-roofs'],
-      ['Find a building', 'find-building'],
       ['Point clouds', 'pointcloud'],
     ],
   ],

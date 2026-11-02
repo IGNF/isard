@@ -4,6 +4,7 @@ from ._data import prop, to_geojson
 from ._geoplateforme import geoplateforme_wfs
 from ._js import JsObject, js, ref
 from ._map import Map
+from ._ogcapi import ogc_features
 
 __version__ = "2.5.0"
-__all__ = ["JsObject", "Map", "geoplateforme_wfs", "js", "prop", "ref", "to_geojson", "__version__"]
+__all__ = ["JsObject", "Map", "geoplateforme_wfs", "js", "ogc_features", "prop", "ref", "to_geojson", "__version__"]

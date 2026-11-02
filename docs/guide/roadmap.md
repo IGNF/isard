@@ -7,7 +7,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
-| <Badge type="warning" text="P2" /> | then | [OGC API - Features and Tiles](#data-where-it-is-served) ([#177](https://github.com/IGNF/isard/issues/177)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Virtual point clouds](#data-where-it-is-served) ([#183](https://github.com/IGNF/isard/issues/183)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Cloud-Optimized GeoTIFF](#data-where-it-is-served) ([#184](https://github.com/IGNF/isard/issues/184)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Measured against iTowns on 3D data](#first-what-digital-twin-applications-need) ([#178](https://github.com/IGNF/isard/issues/178)) | the benchmark |
@@ -25,9 +24,8 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 priority changes as needs do; within a priority, the order of the table. The items with an issue are discussed there.
 
 Why this order: a phone must hold the map first (P1). Then what digital twin applications ask of the engine first:
-reading the data where it is served now, the OGC APIs (the Géoplateforme's
-services moving to them), the LiDAR HD's surveys (one COPC file a square kilometre) and Cloud-Optimized GeoTIFFs,
-measured against iTowns on the same 3D data (P2). Time, motion and the elevations of projects come after (P3);
+reading the data where it is served now, the LiDAR HD's surveys (one COPC file a square kilometre) and Cloud-Optimized
+GeoTIFFs, measured against iTowns on the same 3D data (P2). Time, motion and the elevations of projects come after (P3);
 immersive views and the newest captures when the rest leaves time (P4).
 
 ## On phones: a memory budget <Badge type="danger" text="P1" />
@@ -107,14 +105,12 @@ example):
 
 ## Data where it is served <Badge type="warning" text="P2" />
 
-**Today.** isard reads WFS (paged), WMTS, WMS, XYZ and PMTiles, 3D Tiles, COPC point clouds (the LiDAR HD's), GeoJSON,
-GPX, KML, TopoJSON, glTF, IFC and COLLADA.
+**Today.** isard reads OGC API - Features (by box and by CQL2 filter, in another CRS, paged) and OGC API - Tiles (map
+and vector tilesets in Web Mercator) ([OGC APIs](./ogcapi)), WFS (paged), WMTS, WMS, XYZ and PMTiles, 3D Tiles, COPC
+point clouds (the LiDAR HD's), GeoJSON, GPX, KML, TopoJSON, glTF, IFC and COLLADA.
 
 **Next**, in this order:
 
-- <Badge type="warning" text="P2" /> **OGC API - Features and OGC API - Tiles** ([#177](https://github.com/IGNF/isard/issues/177)): features by box and
-  by attribute (Part 1, Part 2 for their CRS, Part 3 CQL2 filters), paged by their links, as a source of the lines,
-  circles, fills and extrusions; raster and vector tiles from a tileset's metadata and its Tile Matrix Set.
 - <Badge type="warning" text="P2" /> **Virtual point clouds** ([#183](https://github.com/IGNF/isard/issues/183)): a survey's many COPC files as one layer
   (a VPC, a STAC ItemCollection of their boxes and counts), only the files in view opened, one point budget and one
   traversal for all.

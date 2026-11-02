@@ -24,6 +24,14 @@ Mars's come from NASA, no key needed.
 | [Buildings](./buildings) | raised to their height, colored by it |
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
 
+## Search and the OGC APIs
+
+| | |
+|---|---|
+| [Find a building](./find-building) | the building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
+| [OGC API - Features](./ogc-features) | the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
+| [OGC API - Tiles](./ogc-tiles) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
+
 ## Basemaps and relief
 
 | | |
@@ -40,7 +48,6 @@ Mars's come from NASA, no key needed.
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [An ortho on the roofs](./ortho-roofs) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
-| [Find a building](./find-building) | the tallest buildings around the Opéra found in the BD TOPO, one framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 

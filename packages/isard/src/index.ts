@@ -65,6 +65,14 @@ export {
   WEB_IFC,
 } from './data/ifc.ts';
 export { parseKml } from './data/kml.ts';
+export {
+  type OgcFeaturesOptions,
+  type OgcTileset,
+  ogcFeatures,
+  ogcMapTiles,
+  ogcTiles,
+  ogcVectorSource,
+} from './data/ogcapi.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export type { DecoderUrls } from './decoding/decoders.ts';
 export {

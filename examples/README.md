@@ -28,6 +28,14 @@ Native for Web).
 | [Travel times on hover](network/main.ts) | a network recolored at every move |
 | [Buildings](buildings/main.ts) | raised to their height, colored by it |
 
+## Search and the OGC APIs
+
+| Example | Shows |
+|---|---|
+| [Find a building](find-building/main.ts) | the building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
+| [OGC API - Features](ogc-features/main.ts) | the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
+| [OGC API - Tiles](ogc-tiles/main.ts) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
+
 ## Basemaps and terrain
 
 | Example | Shows |
@@ -53,7 +61,6 @@ Native for Web).
 | [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [An ortho on the roofs](ortho-roofs/main.ts) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
-| [Find a building](find-building/main.ts) | the tallest buildings around the Opéra found in the BD TOPO, one framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
 | [An ortho on the city's roofs](ortho-city/main.ts) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 

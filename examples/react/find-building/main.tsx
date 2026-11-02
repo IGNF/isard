@@ -1,36 +1,32 @@
 /**
- * Find a building in React: the tallest buildings around the Opéra found by their attributes in the BD TOPO (a source
- * needing the map: `useSource`, the geoid's height from it), listed in a table. A double click on one frames it from its
- * ground to its roof (`fitBounds`), loads the tiles of Bâtiments 3D over it to their finest level (`refine` on the
- * layer's handle, from `onLayer`), finds it there by its BD TOPO id (`find`) and colors it (`featureColor`, kept the
+ * Find a building in React: an address typed, its places from the Géoplateforme's completion (`useLoaded`, each text
+ * a key: the last one asked only), the building at the place chosen found in the BD TOPO, framed from its ground to
+ * its roof (`fitBounds`), the tiles of Bâtiments 3D over it loaded to their finest level (`refine` on the layer's
+ * handle, from `onLayer`), the building found in them by its BD TOPO id (`find`) and colored (`featureColor`, kept the
  * same function from one render to the next: `useMemo`).
  */
-import { batiments3d, type GeoMap, type Tiles3dLayer } from 'isard';
-import { IsardMap, Layer, type Source, useSource } from 'isard/react';
+import { batiments3d, type GeocodedPlace, type GeoMap, geoplateformeGeocode, type Tiles3dLayer } from 'isard';
+import { IsardMap, Layer, useLoaded } from 'isard/react';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { type Building, tallest } from '../../shared/find-building.ts';
+import { HIGHLIGHT } from '../../shared/buildings.ts';
+import { buildingAt } from '../../shared/find-building.ts';
 import { element } from '../../shared/page.ts';
-import { HIGHLIGHT } from '../../shared/tallest.ts';
 
 /** The ground at its altitude (the IGN's RGE ALTI): the buildings' heights are altitudes */
 const IGN_RELIEF = { model: 'ign' } as const;
 
 const BUILDINGS = batiments3d({ color: '#d0d0d0' });
 
-/** The twelve tallest buildings, their boxes raised by the geoid the map knows */
-const TALLEST: Source<Building[]> = {
-  $source: 'tallest',
-  map: true,
-  load: async (_, map) => (map ? tallest(12, (lonLat) => map.geoidHeight(lonLat)) : []),
-};
-
 const App = () => {
   const [map, setMap] = useState<GeoMap>();
   const [layer, setLayer] = useState<Tiles3dLayer>();
+  const [text, setText] = useState('');
   const [chosen, setChosen] = useState<string>();
   const [status, setStatus] = useState<string>();
-  const found = useSource(TALLEST, { map, onError: (error) => setStatus(String(error)) });
+  const places = useLoaded(text.trim().length >= 3 ? `places:${text}` : undefined, (signal) =>
+    geoplateformeGeocode(text, { count: 6, signal }),
+  );
   const featureColor = useMemo(
     () =>
       chosen
@@ -39,15 +35,28 @@ const App = () => {
     [chosen],
   );
 
-  /** Frames a building, loads its tiles to their finest level, then finds and colors it */
-  const show = async ({ cleabs, box }: Building) => {
+  /** Frames the building at a place, loads its tiles to their finest level, then finds and colors it */
+  const show = async ({ label, lonLat }: GeocodedPlace) => {
     if (!map || !layer) return;
-    setStatus('Loading its tiles…');
-    map.fitBounds(box, { pitch: 55, padding: 80, fly: true });
-    await layer.refine(box);
-    setChosen(cleabs);
+    setText(label);
+    setStatus('Looking for the building…');
+
+    const building = await buildingAt(lonLat, (at) => map.geoidHeight(at));
+
+    if (!building) {
+      setStatus('No building of the BD TOPO there.');
+
+      return;
+    }
+
+    const about = `${building.use}, ${building.height.toFixed(0)} m`;
+
+    setStatus(`${about}: loading its tiles…`);
+    map.fitBounds(building.box, { pitch: 55, padding: 80, fly: true });
+    await layer.refine(building.box);
+    setChosen(building.cleabs);
     setStatus(
-      layer.find((properties) => properties.cleabs === cleabs) ? 'Found in Bâtiments 3D.' : 'Not in Bâtiments 3D.',
+      `${about}: ${layer.find((properties) => properties.cleabs === building.cleabs) ? 'found' : 'not'} in Bâtiments 3D.`,
     );
   };
 
@@ -68,28 +77,30 @@ const App = () => {
       <div className="panel">
         <h1>Find a building</h1>
         <p>
-          The tallest buildings around the Opéra, from the BD TOPO. Double click one: the map frames it, loads its tiles
-          to their finest level and finds it in Bâtiments 3D.
+          Type an address in France: the map frames the building there, loads its tiles of Bâtiments 3D to their finest
+          level and finds it in them.
         </p>
-        <table>
-          <tbody>
-            {(found ?? []).map((building) => (
-              <tr
-                key={building.cleabs}
-                title={building.cleabs}
-                onDoubleClick={() => {
-                  show(building).catch((error: unknown) => setStatus(String(error)));
-                }}
-              >
-                <td>{building.use}</td>
-                <td>{building.height.toFixed(0)} m</td>
-              </tr>
+        <p>
+          <input
+            type="search"
+            value={text}
+            placeholder="12 rue de la Paix, Paris"
+            autoComplete="off"
+            onChange={(event) => setText(event.target.value)}
+          />
+        </p>
+        <ul className="places">
+          {(places ?? [])
+            .filter((place) => place.label !== text)
+            .map((place) => (
+              <li key={place.label}>
+                <button type="button" onClick={() => show(place).catch((error: unknown) => setStatus(String(error)))}>
+                  {place.label}
+                </button>
+              </li>
             ))}
-          </tbody>
-        </table>
-        <p className="note">
-          {status ?? (found ? `${found.length} buildings: double click one.` : 'Loading the BD TOPO…')}
-        </p>
+        </ul>
+        <p className="note">{status}</p>
         <p className="note">Bâtiments 3D is a beta of the IGN, shown here to test implementations.</p>
       </div>
     </>

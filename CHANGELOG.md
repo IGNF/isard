@@ -5,6 +5,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The OGC APIs (#177): `ogcFeatures(url, collection, { bbox, filter, crs, properties, count })` gives the features of
+  an OGC API - Features collection as GeoJSON (a CQL2 filter, Part 3; another CRS, Part 2; the pages followed by their
+  `next` links); `ogcTiles`, `ogcMapTiles` and `ogcVectorSource` read an OGC API - Tiles tileset in Web Mercator (or
+  a list of them) into a raster layer's options or a vector style's source. `ogcFeatures` as a React source, and
+  `ogc_features` in Python (a GeoDataFrame). The guide's OGC APIs page; the examples OGC API - Features and OGC API -
+  Tiles, with Find a building, in a section of their own, Search and the OGC APIs.
+
+### Changed
+
+- Find a building finds the building at an address typed (the Géoplateforme's completion), anywhere in France.
+- The section box example no longer has a slider turning a box (it turned neither a cylinder nor a prism): the box is
+  turned by its handles.
+
 ## [2.5.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.5.0.
