@@ -11,6 +11,7 @@ Mars's come from NASA, no key needed.
 | | |
 |---|---|
 | [A map](./basic) | the vector basemap, controls, a draggable marker and its popup |
+| [A web component](./web-component) | the map as an HTML element, `<isard-map>`: its options as attributes, its events as DOM events, for plain pages, Angular or Vue |
 | [The globe](./globe) | turning in its atmosphere, a flight to a click |
 | [Globe IGN](./globe-ign) | orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
 | [Stops on a line](./stops) | React only: stops added by clicks, markers with their popups of JSX |

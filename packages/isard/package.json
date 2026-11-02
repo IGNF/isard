@@ -47,6 +47,11 @@
       "types": "./dist/geoplateforme.d.ts",
       "default": "./dist/geoplateforme.js"
     },
+    "./element": {
+      "isard-source": "./src/element.ts",
+      "types": "./dist/element.d.ts",
+      "default": "./dist/element.js"
+    },
     "./react": {
       "isard-source": "./src/react/index.ts",
       "types": "./dist/react/index.d.ts",

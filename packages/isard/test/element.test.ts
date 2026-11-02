@@ -1,0 +1,167 @@
+/** `<isard-map>`: the map as a custom element, its attributes, events and life in the page (the browser's custom
+ * element reactions called by hand on a fake element) */
+import { describe, expect, spyOn, test } from 'bun:test';
+import type { GeoMap } from '../src/map.ts';
+import { FakeElement, type FakeEngine, setGlobals } from './fakes.ts';
+import { mapHarness } from './map-harness.ts';
+
+const { frames, downloads, forgetEngines } = await mapHarness();
+
+/** HTMLElement as the custom element extends it: a fake element, in the page while it has a parent */
+class FakeHTMLElement extends FakeElement {
+  constructor() {
+    super('isard-map');
+  }
+
+  get isConnected(): boolean {
+    return this.parent !== undefined;
+  }
+
+  dispatchEvent(event: Event): boolean {
+    this.dispatch(event.type, {
+      detail: event instanceof CustomEvent ? event.detail : undefined,
+      preventDefault: () => event.preventDefault(),
+    });
+
+    return !event.defaultPrevented;
+  }
+}
+
+const defined = new Map<string, unknown>();
+
+setGlobals({
+  HTMLElement: FakeHTMLElement,
+  customElements: { get: (tag: string) => defined.get(tag), define: (tag: string, c: unknown) => defined.set(tag, c) },
+});
+
+const { defineIsardMap, IsardMapElement } = await import('../src/element.ts');
+
+type Element = InstanceType<typeof IsardMapElement>;
+
+const page = new FakeElement('body');
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** An element with these attributes, put in the page (its `connectedCallback`), its map awaited */
+const placed = async (attributes: Record<string, string> = {}): Promise<{ element: Element; map: GeoMap }> => {
+  const element = new IsardMapElement();
+
+  element.options = { basemap: 'none', hillshade: 0, attributionControl: false, workers: false };
+  Object.entries(attributes).forEach(([name, value]) => {
+    element.setAttribute(name, value);
+  });
+  page.append(element as unknown as FakeElement);
+  element.connectedCallback();
+
+  return { element, map: await element.ready };
+};
+
+const removed = async (element: Element): Promise<void> => {
+  (element as unknown as FakeElement).remove();
+  element.disconnectedCallback();
+  await settle();
+};
+
+describe('<isard-map>', () => {
+  test('registered once under its tag, its style in the page', () => {
+    const head = (document as unknown as { head: FakeElement }).head;
+
+    expect(defineIsardMap()).toBe(IsardMapElement);
+    expect(defined.get('isard-map')).toBe(IsardMapElement);
+    defineIsardMap();
+    expect(head.children.filter((c) => c.dataset.isardElement === 'isard-map')).toHaveLength(1);
+    expect(head.children.at(-1)?.textContent).toContain(':where(isard-map)');
+  });
+
+  test('the attributes give the options at creation; isard-load and ready give the map', async () => {
+    const loads: unknown[] = [];
+    const element = new IsardMapElement();
+
+    element.options = { basemap: 'none', hillshade: 0, attributionControl: false, workers: false, maxPitch: 60 };
+    element.setAttribute('center', '2.35, 48.85');
+    element.setAttribute('zoom', '12');
+    element.setAttribute('pitch', 'not a number');
+    element.setAttribute('max-pitch', '80');
+    element.addEventListener('isard-load', (event) => loads.push(event.detail));
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+
+    const map = await element.ready;
+
+    expect(loads).toEqual([map]);
+    expect(element.map).toBe(map);
+    expect(map.getCamera()).toMatchObject({ center: [2.35, 48.85], zoom: 12, pitch: 0 });
+    // The attribute over the option
+    expect((map.engine as unknown as FakeEngine).last('setMaxPitch')).toEqual([80]);
+    await removed(element);
+  });
+
+  test('an attribute changed: the camera moved, an option taken again', async () => {
+    const { element, map } = await placed({ zoom: '10', terrain: 'false' });
+    const engine = map.engine as unknown as FakeEngine;
+
+    element.setAttribute('zoom', '14');
+    element.attributeChangedCallback('zoom', '10', '14');
+    expect(map.getCamera().zoom).toBe(14);
+    element.setAttribute('max-zoom', '16');
+    element.attributeChangedCallback('max-zoom', null, '16');
+    expect(engine.last('setZoomRange')?.[1]).toBe(16);
+    element.camera = { bearing: 30 };
+    expect(element.camera?.bearing).toBe(30);
+    await removed(element);
+  });
+
+  test("the map's events as isard-<event>, listened to once the page listens", async () => {
+    const { element, map } = await placed();
+    const ends: unknown[] = [];
+
+    const on = spyOn(map, 'on');
+
+    element.addEventListener('isard-moveend', (event) => ends.push(event.detail));
+    element.addEventListener('isard-moveend', () => undefined);
+    // Once for its event, none for the others (`hoverfeature` would pick at every move)
+    expect(on.mock.calls.map(([type]) => type)).toEqual(['moveend']);
+    map.setCamera({ zoom: 9 });
+    frames.run();
+    frames.run();
+    expect(ends.at(-1)).toMatchObject({ zoom: 9 });
+    await removed(element);
+  });
+
+  test('moved in the page, its map stays; out of it, destroyed, and a new one when it comes back', async () => {
+    const { element, map } = await placed();
+
+    (element as unknown as FakeElement).remove();
+    element.disconnectedCallback();
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    await settle();
+    expect(element.map).toBe(map);
+
+    await removed(element);
+    expect(element.map).toBeUndefined();
+
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    expect(await element.ready).not.toBe(map);
+    await removed(element);
+  });
+
+  test('a map that fails: isard-error, ready rejected', async () => {
+    const errors: unknown[] = [];
+    const element = new IsardMapElement();
+
+    forgetEngines();
+    downloads.status = 404;
+    element.options = { basemap: 'none', webgl2WasmUrl: 'engine.wasm' };
+    element.addEventListener('isard-error', (event) => {
+      errors.push(event.detail);
+      event.preventDefault();
+    });
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    await expect(element.ready).rejects.toThrow('404');
+    expect(errors).toHaveLength(1);
+    downloads.status = 200;
+    (element as unknown as FakeElement).remove();
+  });
+});

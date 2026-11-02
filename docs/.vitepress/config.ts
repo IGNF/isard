@@ -25,6 +25,7 @@ const guide = [
     items: [
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Concepts', link: '/guide/concepts' },
+      { text: 'A web component', link: '/guide/web-component' },
     ],
   },
   {
@@ -69,6 +70,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Getting started',
     [
       ['A map', 'basic'],
+      ['A web component', 'web-component'],
       ['The globe', 'globe'],
       ['Globe IGN', 'globe-ign'],
       ['Stops on a line (React)', 'stops'],

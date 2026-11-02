@@ -139,7 +139,8 @@ In QGIS (3.28 and 4): the **isard 3D view** plugin shows the map canvas and its 
 browser, the camera, layers and clicks in sync ([QGIS plugin](https://ideal-adventure-zqn6y6p.pages.github.io/guide/qgis)). In Jupyter:
 `pip install isard-map`, a notebook widget whose layers are your GeoDataFrames ([Python](https://ideal-adventure-zqn6y6p.pages.github.io/python/)). On a
 phone: `isard-react-native` puts the map in a React Native app, and an Expo app shows the examples
-([Mobile](https://ideal-adventure-zqn6y6p.pages.github.io/mobile/)).
+([Mobile](https://ideal-adventure-zqn6y6p.pages.github.io/mobile/)). In a plain page, Angular or Vue: `<isard-map>`, the
+map as an HTML element (`isard/element`, [A web component](https://ideal-adventure-zqn6y6p.pages.github.io/guide/web-component)).
 
 ## Fast by design
 

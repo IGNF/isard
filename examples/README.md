@@ -15,6 +15,7 @@ Native for Web).
 | Example | Shows |
 |---|---|
 | [A map](basic/main.ts) | the vector basemap, controls, a draggable marker and its popup |
+| [A web component](web-component/main.ts) | the map as an HTML element, `<isard-map>`: its options as attributes, its events as DOM events, for plain pages, Angular or Vue |
 | [The globe](globe/main.ts) | turning in its atmosphere, a flight to a click |
 | [Globe IGN](globe-ign/main.ts) | orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
 | [Stops on a line](react/stops/main.tsx) | React only: stops added by clicks, markers with their popups of JSX |
