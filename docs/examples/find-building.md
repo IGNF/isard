@@ -1,17 +1,24 @@
 # Find a building
 
-What a digital twin application does with an object it is asked for: bring it into view and show it, wherever it is.
-An address typed (the Géoplateforme's completion, `geoplateformeGeocode`), the building there is found in the BD TOPO
-(its WFS around the address's point, which stands on the facade: the nearest building's footprint, its ground's
-altitude, its height). Then:
+Type an address: the map shows the building there in 3D, colored.
 
-1. it is framed from its ground to its roof, all of it in view at the pitch chosen (`map.fitBounds` with a box in
-   space, its BD TOPO altitudes raised by the geoid: `map.geoidHeight`);
-2. the tiles of Bâtiments 3D over it are loaded to their finest level, whether the camera is there yet or not
-   (`refine`, resolved once they are all there);
-3. it is found in them by its BD TOPO id, `cleabs`, also Bâtiments 3D's (`find`), and colored (`featureColor`).
+What happens, step by step:
 
-A pipe underground or a building hidden behind others is framed the same: its box is in space, not on the ground. See
+1. **The address.** The Géoplateforme's completion service suggests addresses as you type
+   (`geoplateformeGeocode`) and gives the position of the one chosen.
+2. **The building.** The BD TOPO's buildings around that position are asked of the Géoplateforme's WFS, and the
+   nearest one is taken: an address's position lies on the facade, by the street, not inside the building. The BD
+   TOPO gives its outline, the altitude of its ground and its height.
+3. **The camera.** The map frames the building from its ground to its roof (`map.fitBounds` with a box in space). The
+   BD TOPO's altitudes are raised by the geoid (`map.geoidHeight`) to match the heights of Bâtiments 3D.
+4. **The 3D tiles.** The tiles of Bâtiments 3D over the building are loaded to their finest level, even before the
+   camera gets there (`refine`).
+5. **The color.** The building is found in those tiles by its BD TOPO identifier, `cleabs` (`find`), and colored
+   orange (`featureColor`).
+
+This is what a digital twin application does with an object it is asked for (a building listed by a simulation, a
+pipe in a table): bring it into view and show it, wherever it is. A pipe underground or a building hidden behind
+others is framed the same way: its box is in space, not on the ground. See
 [3D Tiles](../layers/tiles3d#finding-a-feature-in-them).
 
 The data is a beta of the IGN, shown here to test implementations: its server answers isard's documentation and the

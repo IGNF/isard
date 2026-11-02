@@ -67,11 +67,12 @@ export {
 export { parseKml } from './data/kml.ts';
 export {
   type OgcFeaturesOptions,
+  type OgcSource,
   type OgcTileset,
   ogcFeatures,
   ogcMapTiles,
+  ogcSource,
   ogcTiles,
-  ogcVectorSource,
 } from './data/ogcapi.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export type { DecoderUrls } from './decoding/decoders.ts';

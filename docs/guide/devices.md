@@ -5,6 +5,39 @@ Three settings adapt it: `quality` (how many pixels, how much detail, how many w
 3D surfaces smoothed or not) and `workers` (the work done off the main thread). This page says what each one costs and
 saves; [Performance](./performance) gives the measures.
 
+## WebGPU on the computers
+
+isard draws through WebGPU: the computers its applications run on are expected to have it, a GPU able to and a
+browser giving it. Where a browser gives no WebGPU device, the map still draws, through its WebGL2 fallback, but
+slower, and without the custom layers (three.js), which draw through WebGPU only. `map.renderer` says which one a map
+has (`'webgpu'` or `'webgl2'`).
+
+| Browser | WebGPU |
+|---|---|
+| Chrome, Edge on Windows, macOS, ChromeOS | on by default |
+| Chrome on Linux | through Vulkan, which Chrome leaves off on many configurations: turn it on (below) |
+| Safari 26 on macOS, iOS and iPadOS | on by default |
+| Firefox | on Windows; elsewhere, see `about:support` |
+
+### Chrome on Linux: turning Vulkan on
+
+Without Vulkan, Chrome on Linux offers pages no WebGPU device fit for isard (only a "compatibility mode" one over
+OpenGL ES): the console says `No available adapters` and the map draws through WebGL2.
+
+1. Open `chrome://flags/#enable-vulkan`, set **Vulkan** to *Enabled*, and click **Relaunch**.
+2. Check `chrome://gpu`: **Vulkan** says *Enabled* and **WebGPU** *Hardware accelerated*; under *Dawn Info*, a
+   *Vulkan backend* adapter of the computer's GPU is *Available*.
+3. Still none: `chrome://flags/#enable-unsafe-webgpu` (*Unsafe WebGPU Support*) too, and relaunch.
+
+The same from a terminal, or in the launcher of a managed fleet:
+
+```sh
+google-chrome-stable --enable-features=Vulkan --use-angle=vulkan
+```
+
+On a laptop with two GPUs (Intel and NVIDIA) under Wayland, Vulkan may misbehave in some drivers: should Chrome draw
+badly, set the flag back to *Default*.
+
 ## What a frame costs the GPU
 
 <div class="isard-fig">
@@ -184,6 +217,7 @@ In `isard-react-native`, the view's `onError` hears it.
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
 | Phone, tablet (`isard-react-native`, a browser) | `quality: 'auto'` or `'medium'`; `antialias: false` to save memory; `memory: 'auto'` (256 MB); `maxPitch: 65` over a city | three times the pixels a CSS pixel; a page closed at about a gigabyte; the horizon's vector tiles (Paris by night: some 130 MB more at 70° than at 65°) |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
+| A browser without WebGPU (Chrome on Linux without Vulkan) | [turn WebGPU on](#webgpu-on-the-computers) | the WebGL2 fallback is slower, and draws no custom layer |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a
 second, telling it by the `'quality'` event:

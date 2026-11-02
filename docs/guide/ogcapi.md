@@ -55,7 +55,9 @@ it (or a list of tilesets, taking its Web Mercator one, the engine's grid) into 
 
 - `ogcMapTiles(url, options)`: a map tileset (images) as a raster layer's options, `map.addRaster(await
   ogcMapTiles(url))`;
-- `ogcVectorSource(url)`: a vector tileset as the source of a MapLibre style, given to `map.vectorTiles({ style })`.
+- `ogcSource(url)`: a tileset as a source of a MapLibre style, given to `map.vectorTiles({ style })`, of the kind its
+  metadata says: vector tiles a vector source, images a raster source, a `raster` layer of the style drawing them
+  under the vector layers into the same images (`tiles.raster()`): images and vector tiles of OGC APIs in one style.
 
 ```ts
 map.addRaster(await ogcMapTiles(`${service}/collections/Daraa_mosaic_2019/map/tiles`));
@@ -63,7 +65,7 @@ map
   .vectorTiles({
     style: {
       version: 8,
-      sources: { roads: await ogcVectorSource(`${service}/collections/TransportationGroundCrv/tiles`) },
+      sources: { roads: await ogcSource(`${service}/collections/TransportationGroundCrv/tiles`) },
       layers: [{ id: 'roads', type: 'line', source: 'roads', 'source-layer': 'TransportationGroundCrv' }],
     },
   })

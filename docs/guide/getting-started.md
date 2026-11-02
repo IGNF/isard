@@ -61,7 +61,8 @@ The basemap is OpenFreeMap's Positron by default (OpenStreetMap data, worldwide,
 
 `GeoMap.create` loads the engine once per page (it is compiled once), creates a canvas filling the container and
 returns the map. The engine draws through WebGPU where the browser has it, else through its WebGL2 fallback (a module
-of its own, loaded only then); 3D Tiles, models and point clouds are in it from the start.
+of its own, loaded only then); 3D Tiles, models and point clouds are in it from the start. The computers are expected
+to have WebGPU: Chrome on Linux needs Vulkan turned on ([WebGPU on the computers](./devices#webgpu-on-the-computers)).
 
 Nothing more is needed: the map follows the container's size, and drag,
 wheel, double click, right drag (turn and tilt) and two-finger gestures move the camera. A right drag turns around what
