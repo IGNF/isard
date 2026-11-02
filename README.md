@@ -154,7 +154,8 @@ Rust (with `wasm32-unknown-unknown` and `wasm-bindgen-cli` 0.2.129) and Bun:
 ```sh
 bun install
 bun run dev        # the demo on http://127.0.0.1:5180, the examples on /examples/, the benchmark on /bench/
-bun run test       # Rust tests
+bun run check      # every step of the CI's checks, then a table of what passed (--visual: the visual tests too)
+bun run test       # Rust and TypeScript tests
 bun run lint       # Biome, clippy pedantic (native and wasm)
 bun run typecheck  # strict TypeScript
 bun run docs:dev   # the documentation, with the examples live

@@ -2,14 +2,23 @@
  * The map's engine replaced under its layers (the GPU lost and given back, a map destroyed meanwhile), and the 3D
  * layers on the engine on wgpu, which has them from the start
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { Feature } from '../src/layers/features.ts';
 import type { GeoMapOptions } from '../src/types.ts';
-import { domGlobals, EMPTY_WASM, FakeElement, FakeEngine, Frames, GpuFakeEngine, setGlobals } from './fakes.ts';
+import { FakeEngine, GpuFakeEngine } from './fakes.ts';
+import { mapHarness } from './map-harness.ts';
 
-const frames = new Frames();
-const reported: unknown[] = [];
-const fetchMock = mock(async (_url: unknown) => new Response(EMPTY_WASM));
+const {
+  frames,
+  reported,
+  fetchMock,
+  GeoMap,
+  forgetEngines,
+  create: createMap,
+  canvasOf,
+  restoreContext,
+} = await mapHarness();
+
 /** Downloads of an engine: the one on wgpu alone */
 const engineFetches = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('.wasm')).length;
 
@@ -18,58 +27,14 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 1));
 };
 
-const restoreGlobals = setGlobals({
-  ...domGlobals(frames),
-  fetch: fetchMock,
-  reportError: (error: unknown) => reported.push(error),
-  Worker: class {},
-});
-
-const { GeoMap } = await import('../src/map.ts');
-const { forgetEngines } = await import('../src/engine-loader.ts');
-
-// Each test file starts with no engine loaded, and leaves none
-beforeAll(forgetEngines);
-afterAll(() => {
-  forgetEngines();
-  restoreGlobals();
-});
-
 type Map = Awaited<ReturnType<typeof GeoMap.create>>;
-const maps: Map[] = [];
 
-beforeEach(() => {
-  reported.length = 0;
-  forgetEngines();
-});
-afterEach(() => {
-  maps.splice(0).forEach((map) => {
-    map.destroy();
-  });
-  frames.flush();
-});
+// Each test starts with no engine loaded
+beforeEach(forgetEngines);
 
-const create = async (options: GeoMapOptions = {}): Promise<Map> => {
-  const map = await GeoMap.create(new FakeElement('div') as unknown as HTMLElement, {
-    basemap: 'none',
-    attributionControl: false,
-    workers: false,
-    ...options,
-  });
-
-  maps.push(map);
-
-  return map;
-};
+const create = async (options: GeoMapOptions = {}): Promise<Map> => (await createMap(options)).map;
 
 const engineOf = (map: Map) => map.engine as unknown as FakeEngine;
-const canvasOf = (map: Map) => map.canvas as unknown as FakeElement;
-
-/** The context restored: the engine on wgpu is made again asynchronously, awaited */
-const restoreContext = async (map: Map): Promise<void> => {
-  canvasOf(map).dispatch('webglcontextrestored');
-  await new Promise((resolve) => setTimeout(resolve, 0));
-};
 const point: Feature = { type: 'Feature', geometry: { type: 'Point', coordinates: [0, 0] }, properties: {} };
 /** The layers created in an engine, in order */
 const created = (engine: FakeEngine) =>
