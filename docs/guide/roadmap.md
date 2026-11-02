@@ -7,7 +7,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
-| <Badge type="warning" text="P2" /> | then | [A feature found by its attributes and framed](#first-what-digital-twin-applications-need) ([#176](https://github.com/IGNF/isard/issues/176)) | engine, an example |
 | <Badge type="warning" text="P2" /> | then | [OGC API - Features and Tiles](#data-where-it-is-served) ([#177](https://github.com/IGNF/isard/issues/177)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Virtual point clouds](#data-where-it-is-served) ([#183](https://github.com/IGNF/isard/issues/183)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Cloud-Optimized GeoTIFF](#data-where-it-is-served) ([#184](https://github.com/IGNF/isard/issues/184)) | engine |
@@ -26,7 +25,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 priority changes as needs do; within a priority, the order of the table. The items with an issue are discussed there.
 
 Why this order: a phone must hold the map first (P1). Then what digital twin applications ask of the engine first:
-finding an object and showing it, and reading the data where it is served now, the OGC APIs (the Géoplateforme's
+reading the data where it is served now, the OGC APIs (the Géoplateforme's
 services moving to them), the LiDAR HD's surveys (one COPC file a square kilometre) and Cloud-Optimized GeoTIFFs,
 measured against iTowns on the same 3D data (P2). Time, motion and the elevations of projects come after (P3);
 immersive views and the newest captures when the rest leaves time (P4).
@@ -68,15 +67,14 @@ count what they hold and the frames their time (`stats`, the `render` event), an
 their features' properties (`featureColor`: a thematic map of the buildings, read by the feature's number on the GPU). Lines
 stand in space (`addLines` with `altitudeReference`: each point at its height, hidden by what stands in front of it),
 as the Measure example draws its line. A raster layer is draped on the roofs, or every face, of 3D Tiles, extrusions,
-a vector basemap's buildings and glTF models (`drape`: an ortho on the city, a solar potential on the roofs).
+a vector basemap's buildings and glTF models (`drape`: an ortho on the city, a solar potential on the roofs). An object
+listed by an application is brought into view and shown in its 3D Tiles: its box framed on the ground or in space
+(`map.fitBounds`), the tiles over it loaded to their finest level, in view or not (`refine`), the feature found by its
+properties (`find`) and colored, as the [Find a building](../examples/find-building) example does.
 
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="warning" text="P2" /> **A feature found by its attributes and framed** ([#176](https://github.com/IGNF/isard/issues/176)): an object listed
-  by an application (a simulation's buildings, a table of pipes) brought into view by its attributes, even hidden
-  underground: its position and box queried (OGC API - Features, WFS), the camera framing the box
-  (`map.camera.fit`), the 3D Tiles over it loaded to their finest level, the feature found by its ID and highlighted.
 - <Badge type="warning" text="P2" /> **Measured against iTowns on 3D data** ([#178](https://github.com/IGNF/isard/issues/178)): the benchmark's scenes
   with iTowns side by side on the same camera paths (a photomesh, Bâtiments 3D colored by an attribute, the LiDAR HD
   over the relief, the relief under the orthophotos): first render, view complete, frame times, long tasks, memory,

@@ -97,6 +97,40 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     expect(reported).toEqual([]);
   });
 
+  test("refine: the box's tiles loaded first, resolved once they are all there; kept on a new engine, none after", async () => {
+    const map = await create();
+    const tiles = map.addTiles3d({ url: 'city/tileset.json' });
+    const engine = engineOf(map);
+
+    engine.focusPending = 3;
+
+    let done = false;
+    const refined = tiles.refine({ bounds: [2, 48, 3, 49], bottom: 40, top: 10 }).then(() => {
+      done = true;
+    });
+
+    expect(engine.last('setTiles3dFocus')).toEqual([tiles.id, Float64Array.of(2, 48, 3, 49, 10, 40)]);
+    await settle();
+    expect(done).toBe(false);
+    engine.focusPending = 0;
+    await refined;
+
+    // On a new engine, the same box
+    canvasOf(map).dispatch('webglcontextlost');
+    await restoreContext(map);
+    expect(engineOf(map).last('setTiles3dFocus')).toEqual([tiles.id, Float64Array.of(2, 48, 3, 49, 10, 40)]);
+    await tiles.refine(undefined);
+    expect(engineOf(map).last('setTiles3dFocus')).toEqual([tiles.id, new Float64Array()]);
+  });
+
+  test('refine past its timeout: rejected', async () => {
+    const map = await create();
+    const tiles = map.addTiles3d({ url: 'city/tileset.json' });
+
+    engineOf(map).focusPending = undefined;
+    await expect(tiles.refine([2, 48, 3, 49], { timeout: 0 })).rejects.toThrow('not loaded in time');
+  });
+
   test('a context lost and restored: the 3D Tiles layer is created again with the others, in order', async () => {
     const map = await create();
 

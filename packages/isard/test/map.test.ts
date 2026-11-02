@@ -1118,6 +1118,30 @@ describe('hover', () => {
 });
 
 describe('camera', () => {
+  test('fitBounds: the engine frames the box (its altitudes, the padding by side); a jump, an ease or a flight', async () => {
+    const { map, engine } = await create();
+
+    map.setCamera({ center: [0, 0], zoom: 3, pitch: 40, bearing: 10 });
+    map.fitBounds({ bounds: [2, 48, 3, 49], bottom: -10, top: 25 }, { padding: { top: 100 }, duration: 0 });
+    expect(engine.last('fitCamera')).toEqual([
+      Float64Array.of(2, 48, 3, 49),
+      -10,
+      25,
+      Float64Array.of(100, 0, 0, 0),
+      40,
+      10,
+    ]);
+    expect(map.getCamera()).toMatchObject({ center: [2.5, 48.5], zoom: 15, pitch: 40, bearing: 10 });
+
+    // A ground box, at another pitch, no closer than maxZoom, eased to
+    map.fitBounds([4, 44, 5, 45], { pitch: 0, maxZoom: 12, duration: 100 });
+    expect(engine.last('fitCamera')?.slice(1, 4)).toEqual([0, 0, Float64Array.of(40, 40, 40, 40)]);
+    frames.flush(50, performance.now() + 1000);
+    expect(map.getCamera()).toMatchObject({ center: [4.5, 44.5], zoom: 12, pitch: 0 });
+
+    expect(() => map.fitBounds([5, 44, 4, 45])).toThrow('fitBounds needs a box');
+  });
+
   test('setCamera merges a partial camera', async () => {
     const { map } = await create({ center: [1, 2], zoom: 3, pitch: 10, bearing: 20 });
 

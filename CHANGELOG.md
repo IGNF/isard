@@ -5,6 +5,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Finding a feature and framing it (#176): `map.fitBounds(box, options)` frames a box on the ground or in space (its
+  bottom and top altitudes: a building, a pipe underground), all of it within the canvas less the padding, at the pitch
+  and bearing given; `tiles3d.refine(box)` loads the tiles meeting a box to their finest level, first, in view or not,
+  resolved once they are there; `tiles3d.find(matches)` gives the first feature of the tiles drawn whose properties
+  match; `map.geoidHeight([lon, lat])`. The example Find a building, in its four versions.
+- `onGpuLost` on `<IsardMap>` (the `'gpulost'` event).
+
+### Fixed
+
+- The API page listed `map.camera`, `map.query` and `map.effects`, gone since the public API was made consistent.
+
 ## [2.4.2] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.4.2.

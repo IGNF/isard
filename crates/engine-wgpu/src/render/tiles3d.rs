@@ -156,6 +156,10 @@ pub struct Tiles3dLayer {
     tables: Vec<Option<Drape>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
     pub max_error: f64,
+    /// A box loaded to its finest tiles, first, in view or not (`setTiles3dFocus`)
+    pub focus: Option<tileset::Focus>,
+    /// The tiles were selected with `focus` since it was set: `focus_pending` counts its tiles
+    pub focus_selected: bool,
     /// 0 to 1
     pub opacity: f32,
     /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
@@ -184,6 +188,35 @@ pub struct Tiles3dLayer {
 }
 
 impl Tiles3dLayer {
+    /// The first feature of the tiles drawn in the last frame whose properties `matches` takes (`(properties) =>
+    /// boolean`), the finest tiles first: its properties and its index in its tile
+    pub fn find(&self, matches: &js_sys::Function) -> Option<(JsValue, u32)> {
+        self.selection
+            .draw
+            .iter()
+            .chain(&self.selection.backfill)
+            .find_map(|&tile| {
+                let Some(State::Ready(mesh)) = self.states.get(tile) else {
+                    return None;
+                };
+                let list = mesh.properties.as_ref()?.dyn_ref::<js_sys::Array>()?;
+                // A function that throws matches nothing
+                let index = list.find_index(&mut |properties, _, _| {
+                    matches
+                        .call1(&JsValue::NULL, &properties)
+                        .is_ok_and(|answer| answer.is_truthy())
+                });
+
+                u32::try_from(index).ok().map(|i| (list.get(i), i))
+            })
+    }
+
+    /// The tiles meeting the focus box still to load in the last frame; None before a frame selected them with this
+    /// box, before the root tileset is there (nothing known to load yet) or after it failed
+    pub fn focus_pending(&self) -> Option<usize> {
+        (self.focus_selected && matches!(self.root, Root::Ready(_))).then_some(self.selection.focus_pending)
+    }
+
     /// Starts fetching the root tileset `url`; `loader` decodes in workers if any, `redraw` is called when something
     /// arrives
     pub fn new(
@@ -208,6 +241,8 @@ impl Tiles3dLayer {
             drape: None,
             tables: Vec::new(),
             max_error,
+            focus: None,
+            focus_selected: false,
             opacity: 1.0,
             color: None,
             feature_colors: None,
@@ -341,11 +376,16 @@ impl Tiles3dLayer {
             &self.tree,
             root,
             view,
-            self.max_error,
+            tileset::Refinement {
+                max_error: self.max_error,
+                focus: self.focus,
+            },
             &ready,
             &mut self.selection,
             &mut self.scratch,
         );
+
+        self.focus_selected = true;
 
         let mut stale = std::mem::take(&mut self.stale);
 

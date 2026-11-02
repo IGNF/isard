@@ -163,6 +163,8 @@ export type {
   FeatureColor,
   FeatureHit,
   FirstPersonView,
+  FitBoundsOptions,
+  FitBox,
   FlyToOptions,
   GeoMapOptions,
   LoadingMode,

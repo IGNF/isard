@@ -53,6 +53,7 @@ Native for Web).
 | [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [An ortho on the roofs](ortho-roofs/main.ts) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
+| [Find a building](find-building/main.ts) | the tallest buildings around the Opéra found in the BD TOPO, one framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
 | [An ortho on the city's roofs](ortho-city/main.ts) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 

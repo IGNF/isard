@@ -1,7 +1,7 @@
 /** A 3D Tiles tileset as a layer: its style, its features picked */
 
 import { rgb } from '../settings.ts';
-import type { Drape, FeatureColor, LayerHost, Tiles3dStyle } from '../types.ts';
+import type { Drape, FeatureColor, FitBox, LayerHost, Tiles3dStyle } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine, Tiles3dStats } from '../wasm/isard_webgpu.js';
 import type { Feature } from './features.ts';
@@ -52,6 +52,37 @@ export class Tiles3dLayer extends Layer {
     super(map);
   }
 
+  /** The box loaded to its finest tiles (`refine`): west, south, east, north, bottom, top */
+  private focus: number[] = [];
+
+  /**
+   * Loads the tiles meeting a box to their finest level, before the others and whether the box is in view or not (a
+   * feature framed to be found in them: its finest geometry, its ID); resolved once they are all there. The box stays
+   * so until another one, or `refine(undefined)`. `box`: as `fitBounds` takes it, altitudes in metres above the
+   * ellipsoid; `timeout` (ms, default 30 s): rejected past it
+   */
+  async refine(box: FitBox | FitBox['bounds'] | undefined, { timeout = 30_000 } = {}): Promise<void> {
+    const { bounds, bottom = -1e4, top = 1e4 } = !box || Array.isArray(box) ? { bounds: box } : box;
+
+    this.focus = bounds ? [...bounds, Math.min(bottom, top), Math.max(bottom, top)] : [];
+    if (this.id >= 0) this.map.engine.setTiles3dFocus(this.id, Float64Array.from(this.focus));
+    this.map.requestRender();
+    if (!bounds) return;
+
+    const focus = this.focus;
+    const until = performance.now() + timeout;
+
+    // Its tiles counted by the frames drawn with the box (undefined before), the box still this one
+    while (this.focus === focus) {
+      const pending = this.id < 0 ? undefined : this.map.engine.tiles3dFocusPending(this.id);
+
+      if (pending === 0) return;
+      if (performance.now() >= until) throw new Error("isard: the box's tiles were not loaded in time");
+      this.map.requestRender();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
   /** Whether the walls of its untextured meshes (buildings without their photos, as the IGN's Bâtiments 3D) show
    * windows, as the vector tiles' buildings do: glass by day, some lit at night. Their faces near vertical are walls,
    * bays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top) */
@@ -96,6 +127,23 @@ export class Tiles3dLayer extends Layer {
     return { type: 'Feature', id: feature, properties: properties ?? {}, geometry: null };
   }
 
+  /**
+   * The first feature of the tiles drawn whose properties `matches` takes (its ID, its attributes), the finest tiles
+   * first: a feature framed and loaded (`fitBounds`, `refine`) found in them, to show or color (`featureColor`);
+   * undefined if none drawn has it
+   */
+  find(matches: (properties: Record<string, unknown>) => boolean): Feature<Record<string, unknown>> | undefined {
+    if (this.id < 0) return undefined;
+
+    const hit = this.map.engine.tiles3dFind(this.id, matches);
+
+    if (!hit) return undefined;
+
+    const [properties, feature] = hit;
+
+    return { type: 'Feature', id: feature, properties, geometry: null };
+  }
+
   /** Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost) */
   stats(): Tiles3dStats | undefined {
     return this.id < 0 ? undefined : this.map.engine.tiles3dStats(this.id);
@@ -108,6 +156,7 @@ export class Tiles3dLayer extends Layer {
     this.applyStyle(engine, id);
     this.applyFeatureColor(engine, id);
     engine.setTiles3dFacades(id, this.facades);
+    engine.setTiles3dFocus(id, Float64Array.from(this.focus));
     // A raster created before (on a new engine, the map relinks once every layer is there)
     sendDrape(engine, id, this.drape);
 

@@ -1,7 +1,7 @@
 //! The traversal: the tiles to draw, to stand in for their loading children, to load (in priority order) and to
-//! prefetch for a view, by screen-space error.
+//! prefetch for a view, by screen-space error; within a focus box, down to the finest tiles whatever their error.
 
-use super::{Content, Tree};
+use super::{Content, Node, Tree};
 use geo::view::camera::View;
 use geo::view::tiles::frustum_planes;
 use glam::DVec4;
@@ -62,6 +62,50 @@ impl Readiness {
     }
 }
 
+/// A box the traversal loads to its finest tiles whatever their error on screen, first: a feature framed to be found
+/// in them (its finest geometry, its ID). Longitudes and latitudes in degrees, altitudes in metres
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Focus {
+    /// Its western longitude
+    pub west: f64,
+    /// Its southern latitude
+    pub south: f64,
+    /// Its eastern longitude
+    pub east: f64,
+    /// Its northern latitude
+    pub north: f64,
+    /// Its lowest altitude
+    pub bottom: f64,
+    /// Its highest altitude
+    pub top: f64,
+}
+
+impl Focus {
+    /// Whether a tile's bounding sphere meets the box (the sphere's radius taken in degrees at its latitude)
+    fn meets(&self, node: &Node) -> bool {
+        const METRES_PER_DEGREE: f64 = 111_320.0;
+        let [lon, lat, height] = node.geodetic.to_array();
+        let dlat = node.radius / METRES_PER_DEGREE;
+        let dlon = dlat / lat.to_radians().cos().max(1e-6);
+
+        lon + dlon >= self.west
+            && lon - dlon <= self.east
+            && lat + dlat >= self.south
+            && lat - dlat <= self.north
+            && height + node.radius >= self.bottom
+            && height - node.radius <= self.top
+    }
+}
+
+/// How far the traversal refines: past a screen-space error, and within a focus box to the finest tiles
+#[derive(Clone, Copy, Debug)]
+pub struct Refinement {
+    /// Screen-space error threshold, CSS pixels
+    pub max_error: f64,
+    /// A box loaded to its finest tiles
+    pub focus: Option<Focus>,
+}
+
 /// What the traversal selected for a view, as indices in `Tree::nodes`
 #[derive(Default, Debug)]
 pub struct Selection {
@@ -77,6 +121,8 @@ pub struct Selection {
     pub prefetch: Vec<usize>,
     /// Visible tiles (to keep in the cache and their downloads alive)
     pub visible: Vec<usize>,
+    /// Tiles meeting the focus box still to load (`Refinement::focus`): 0 once its finest tiles are all there
+    pub focus_pending: usize,
 }
 
 impl Selection {
@@ -87,6 +133,7 @@ impl Selection {
         self.request.clear();
         self.prefetch.clear();
         self.visible.clear();
+        self.focus_pending = 0;
     }
 }
 
@@ -105,7 +152,9 @@ pub struct Scratch {
 pub fn select(tree: &Tree, root: usize, view: &View, max_error: f64, ready: &dyn Fn(usize) -> Readiness) -> Selection {
     let mut out = Selection::default();
 
-    select_into(tree, root, view, max_error, ready, &mut out, &mut Scratch::default());
+    let refinement = Refinement { max_error, focus: None };
+
+    select_into(tree, root, view, refinement, ready, &mut out, &mut Scratch::default());
 
     out
 }
@@ -116,7 +165,7 @@ pub fn select_into(
     tree: &Tree,
     root: usize,
     view: &View,
-    max_error: f64,
+    refinement: Refinement,
     ready: &dyn Fn(usize) -> Readiness,
     out: &mut Selection,
     scratch: &mut Scratch,
@@ -131,7 +180,8 @@ pub fn select_into(
         tree,
         view,
         planes,
-        max_error,
+        max_error: refinement.max_error,
+        focus: refinement.focus,
         ready,
         out: std::mem::take(out),
         requests: std::mem::take(&mut scratch.requests),
@@ -163,6 +213,8 @@ struct Traversal<'a> {
     planes: [DVec4; 6],
     /// Screen-space error threshold, CSS pixels
     max_error: f64,
+    /// A box loaded to its finest tiles
+    focus: Option<Focus>,
     /// The load state of a node's content, from the caller's cache
     ready: &'a dyn Fn(usize) -> Readiness,
     out: Selection,
@@ -211,11 +263,20 @@ impl<'a> Traversal<'a> {
         self.members(i).fold(Readiness::Empty, |s, m| s.merge((self.ready)(m)))
     }
 
-    /// Requests the contents of a tile still to load
+    /// Whether a tile meets the focus box
+    fn focused(&self, i: usize) -> bool {
+        self.focus.is_some_and(|focus| focus.meets(&self.tree.nodes[i]))
+    }
+
+    /// Requests the contents of a tile still to load; those meeting the focus box before all others, counted
     fn request(&mut self, i: usize, error: f64, distance: f64) {
+        let focused = self.focused(i);
+        let error = if focused { f64::INFINITY } else { error };
+
         for m in self.members(i) {
             if (self.ready)(m) == Readiness::Pending {
                 self.requests.push((m, error, distance));
+                self.out.focus_pending += usize::from(focused);
             }
         }
     }
@@ -227,10 +288,13 @@ impl<'a> Traversal<'a> {
         self.members(i).filter(move |&m| ready(m) == Readiness::Ready)
     }
 
-    /// Visits a tile and the tiles below it, if it is in view
+    /// Visits a tile and the tiles below it, if it is in view or meets the focus box (loaded out of view too: the
+    /// camera on its way there finds it ready)
     fn visit(&mut self, i: usize) {
         if let Some((error, distance)) = self.measure(i) {
             self.visit_visible(i, error, distance);
+        } else if self.focused(i) {
+            self.visit_visible(i, 0.0, f64::MAX);
         }
     }
 
@@ -248,7 +312,7 @@ impl<'a> Traversal<'a> {
         // does). An empty grouping tile keeps its own error: refined only when it is too coarse, so a tileset whose
         // tiles are all of the finest level (Bâtiments 3D) is not drawn whole up to the horizon
         let hollow = state == Readiness::Empty && matches!(node.content, Content::Tileset(_));
-        let refine = (error > self.max_error || hollow) && !node.children.is_empty();
+        let refine = (error > self.max_error || hollow || self.focused(i)) && !node.children.is_empty();
 
         if !refine {
             self.draw_or_request(i, state, error, distance);
@@ -279,6 +343,8 @@ impl<'a> Traversal<'a> {
         for &c in &node.children {
             if let Some((error, distance)) = self.measure(c) {
                 self.visit_visible(c, error, distance);
+            } else if self.focused(c) {
+                self.visit_visible(c, 0.0, f64::MAX);
             } else if self.state(c) == Readiness::Pending {
                 // A sibling out of view: its download is kept, it loads when there is room
                 for m in self.members(c) {
@@ -348,7 +414,18 @@ mod tests {
         for zoom in [9.0, 16.0, 14.0, 16.0] {
             let fresh = select(&tree, root, &view(zoom), 16.0, &ready);
 
-            select_into(&tree, root, &view(zoom), 16.0, &ready, &mut out, &mut scratch);
+            select_into(
+                &tree,
+                root,
+                &view(zoom),
+                Refinement {
+                    max_error: 16.0,
+                    focus: None,
+                },
+                &ready,
+                &mut out,
+                &mut scratch,
+            );
             assert_eq!(
                 (&out.draw, &out.backfill, &out.request, &out.prefetch, &out.visible),
                 (
@@ -361,6 +438,99 @@ mod tests {
                 "{zoom}"
             );
         }
+    }
+
+    #[test]
+    fn a_focus_box_is_loaded_to_its_finest_tiles_from_afar() {
+        let (tree, root) = tree();
+        let far = view(9.0);
+        // Where the root is, with room around it: the far view draws the root alone, the focus goes down to leaves
+        let [lon, lat, height] = tree.nodes[root].geodetic.to_array();
+        let focus = Focus {
+            west: lon - 1.0,
+            south: lat - 1.0,
+            east: lon + 1.0,
+            north: lat + 1.0,
+            bottom: height - 1e4,
+            top: height + 1e4,
+        };
+        let refinement = Refinement {
+            max_error: 16.0,
+            focus: Some(focus),
+        };
+        let (mut out, mut scratch) = (Selection::default(), Scratch::default());
+
+        select_into(
+            &tree,
+            root,
+            &far,
+            refinement,
+            &|_| Readiness::Ready,
+            &mut out,
+            &mut scratch,
+        );
+        assert!(!out.draw.contains(&root) && !out.draw.is_empty(), "{out:?}");
+        assert!(
+            out.draw.iter().all(|&i| tree.nodes[i].children.is_empty()),
+            "leaves only: {out:?}"
+        );
+        assert_eq!(out.focus_pending, 0);
+
+        // The leaves still loading: counted, and asked for first
+        select_into(
+            &tree,
+            root,
+            &far,
+            refinement,
+            &|i| {
+                if i == root {
+                    Readiness::Ready
+                } else {
+                    Readiness::Pending
+                }
+            },
+            &mut out,
+            &mut scratch,
+        );
+        assert!(
+            out.focus_pending > 0 && out.focus_pending == out.request.len(),
+            "{out:?}"
+        );
+
+        // The camera still elsewhere (on its way): the box loaded all the same, nothing else
+        let mut elsewhere = Camera::new(lon + 2.0, lat, 16.0);
+
+        (elsewhere.width, elsewhere.height) = (1200.0, 800.0);
+        select_into(
+            &tree,
+            root,
+            &elsewhere.view(),
+            refinement,
+            &|_| Readiness::Ready,
+            &mut out,
+            &mut scratch,
+        );
+        assert!(
+            !out.draw.is_empty() && out.draw.iter().all(|&i| tree.nodes[i].children.is_empty()),
+            "{out:?}"
+        );
+        assert_eq!(
+            select(&tree, root, &elsewhere.view(), 16.0, &|_| Readiness::Ready).draw,
+            Vec::<usize>::new()
+        );
+
+        // Elsewhere: as without a focus
+        let away = Refinement {
+            max_error: 16.0,
+            focus: Some(Focus {
+                west: lon + 10.0,
+                east: lon + 11.0,
+                ..focus
+            }),
+        };
+
+        select_into(&tree, root, &far, away, &|_| Readiness::Ready, &mut out, &mut scratch);
+        assert_eq!(out.draw, vec![root]);
     }
 
     #[test]

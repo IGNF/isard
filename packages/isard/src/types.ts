@@ -367,6 +367,27 @@ export interface FlyToOptions extends AnimationOptions {
   speed?: number;
 }
 
+/** A box to frame (`GeoMap.fitBounds`): on the ground, or in space from a bottom to a top altitude */
+export interface FitBox {
+  bounds: [west: number, south: number, east: number, north: number];
+  /** Metres above the ellipsoid (default 0) */
+  bottom?: number;
+  /** Metres above the ellipsoid (default `bottom`): a building's roof, a pipe's top */
+  top?: number;
+}
+
+export interface FitBoundsOptions extends FlyToOptions {
+  /** Room left around the box, CSS pixels: one for all sides, or each (default 40) */
+  padding?: number | { top?: number; right?: number; bottom?: number; left?: number };
+  /** The camera's pitch and bearing there, degrees (default the current ones) */
+  pitch?: number;
+  bearing?: number;
+  /** The closest zoom, for a small box (default the map's) */
+  maxZoom?: number;
+  /** A flight zooming out on its way (`flyTo`, a far box), else an ease (`easeTo`); `duration: 0` jumps */
+  fly?: boolean;
+}
+
 /**
  * Tile grid of a raster's URL. 'mercator': Web Mercator (XYZ, WMTS PM), the engine's own. 'equirectangular':
  * longitudes and latitudes (Plate Carrée, EPSG:4326-like), two 256 px tiles side by side at level 0, rows from the

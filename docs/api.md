@@ -43,16 +43,6 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `basemapTileSize` | 512 | texture size of the vector basemap's tiles; 256: a quarter of the work and memory, lines a little softer |
 | `decoders`, `glyphs` | official builds, OpenFreeMap's fonts | to self-host them |
 
-## Grouped methods
-
-The map's methods are also grouped by theme, for a shorter completion list; each is the same as the map's own:
-
-| | |
-|---|---|
-| `map.camera` | `get`, `set`, `easeTo`, `flyTo`, `bounds`, `firstPerson`, `setFirstPerson`, `project`, `unproject` |
-| `map.query` | `feature` (`pickFeature`), `surface` (`pickSurface`), `surfaceAt`, `elevationAt`, `metersPerPixel` |
-| `map.effects` | `viewshed` (`setViewshed`), `sun` (`setSun`), `swipe` (`setSwipe`) |
-
 ## Camera
 
 | Method | |
@@ -60,6 +50,8 @@ The map's methods are also grouped by theme, for a shorter completion list; each
 | `getCamera()`, `setCamera(camera)` | `{ center, zoom, pitch, bearing }` |
 | `easeTo(camera, ms \| { duration, easing })` | ease-out by default |
 | `flyTo(camera, { duration, curve, speed, easing })` | van Wijk and Nuij's path, as MapLibre |
+| `fitBounds(box, { padding, pitch, bearing, maxZoom, fly, duration })` | frames a box on the ground (`[west, south, east, north]`) or in space (`{ bounds, bottom, top }`, metres above the ellipsoid), all of it in view ([finding a feature](./layers/tiles3d#finding-a-feature-in-them)) |
+| `geoidHeight([lon, lat])` | the RAF20 geoid's height above the ellipsoid (0 away from mainland France): an altitude (NGF-IGN69) to a height above the ellipsoid |
 | `getBounds()` | `[west, south, east, north]` of the ground in view |
 | `setMinZoom(z)`, `setMaxZoom(z)`, `setMaxPitch(p)` | |
 | `project(lonLat, height)`, `unproject(point)` | CSS pixels ↔ degrees, on the relief (or `height` metres above it) |
@@ -94,7 +86,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addGround(options)` | `GroundLayer` | `setTexture`, `updateTexture`, `setUniform`, `setBounds` |
 | `addPmtiles({ url, kind, style, opacity, size, attribution })` | `Promise<RasterLayer \| VectorTiles>` | a PMTiles archive read by range requests: raster, or vector with `style` (default `basicStyle` of its layers); `addRaster({ url: 'pmtiles://…' })` and `pmtiles://` style sources too ([PMTiles](./layers/rasters#pmtiles)) |
 | `addRaster(options)` | `RasterLayer` | `setStyle({ opacity, saturation })`; options `url`, `grid` (`'mercator'`, `'equirectangular'`, or a `TileGrid` in another CRS: tile matrices or a WMS's `{bbox}`, reprojected by the map's workers, see [projections](./guide/projections)), `minZoom`, `maxZoom`, `size`, `loader` (the page draws each tile), `attribution` (credited while shown); `geoplateformeWmts`, `geoplateformeWms` give the options of the Géoplateforme's layers ([IGN data](./guide/geoplateforme)) |
-| `addTiles3d({ url, maxScreenSpaceError, opacity, color, featureColor, geoid, drape })` | `Tiles3dLayer` | `setStyle`, `setDrape`, `stats`; features picked with their properties, `color` tinting the layer, `featureColor` each feature's color from its properties, `geoid` for altitudes ([3D Tiles](./layers/tiles3d)) |
+| `addTiles3d({ url, maxScreenSpaceError, opacity, color, featureColor, geoid, drape })` | `Tiles3dLayer` | `setStyle`, `setDrape`, `stats`, `refine(box)` (its finest tiles over a box), `find(matches)` (a feature by its properties); features picked with their properties, `color` tinting the layer, `featureColor` each feature's color from its properties, `geoid` for altitudes ([3D Tiles](./layers/tiles3d)) |
 | `addPanoramas({ url, orientationsUrl, calibrationUrl, crs, geoid, backgroundDistance })`, `addPanoramas({ photos })` | `Promise<Panoramas>` | `show`, `hide`, `nearest`, `enter`, `go`, `exit`: oriented street-level images (a vehicle's calibrated cameras, or 360° photos: `panoramaxSequence`, `panoramaxPanoramas`) projected onto the scene, a walk from one to the next ([panoramas](./guide/streetview)) |
 | `addPointCloud({ url, format, colorBy, pointSize, pointBudget, edl, classifications, crs })` | `PointCloudLayer` | `setStyle`, `stats`, `info`; a COPC file (range requests) or 3D Tiles points, points picked with their attributes ([point clouds](./layers/pointclouds)) |
 | `addFlow({ field \| fields, time, colors, width, speed, density, particles, trail, playing })` | `FlowLayer` | `play`, `pause`, `step`, `setField`, `setFields`, `setTime`, `setStyle`; particles carried by a wind or a current, animated, a model's hours mixed at a time ([flows](./layers/flows), and below) |

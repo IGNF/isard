@@ -5,6 +5,7 @@ use super::Tiles3dLayer;
 use super::state::State;
 use crate::engine::Engine;
 use crate::js;
+use tiles3d::tileset;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -88,6 +89,45 @@ impl Engine {
         }
     }
 
+    /// A box a 3D Tiles layer loads to its finest tiles, first, in view or not: west, south, east, north (degrees),
+    /// bottom and top (metres above the ellipsoid); empty for none
+    #[wasm_bindgen(js_name = setTiles3dFocus)]
+    pub fn set_tiles3d_focus(&mut self, id: u32, focus: &[f64]) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.focus = match *focus {
+                [west, south, east, north, bottom, top] => {
+                    // A layer of altitudes: its tiles stand at them, lowered by the geoid from the box's heights
+                    let geoid = if layer.geoid {
+                        geo::body::geoid::height(f64::midpoint(west, east), f64::midpoint(south, north))
+                    } else {
+                        0.0
+                    };
+
+                    Some(tileset::Focus {
+                        west,
+                        south,
+                        east,
+                        north,
+                        bottom: bottom - geoid,
+                        top: top - geoid,
+                    })
+                }
+                _ => None,
+            };
+            layer.focus_selected = false;
+        }
+        (self.redraw)();
+    }
+
+    /// The tiles of a 3D Tiles layer's focus box still to load at the last frame; undefined before its root tileset
+    #[must_use]
+    #[wasm_bindgen(js_name = tiles3dFocusPending)]
+    pub fn tiles3d_focus_pending(&self, id: u32) -> Option<u32> {
+        self.layer::<Tiles3dLayer>(id)
+            .and_then(Tiles3dLayer::focus_pending)
+            .map(|n| n as u32)
+    }
+
     /// Whether the walls of a 3D Tiles layer's untextured meshes show their windows: glass by day, some lit at night
     #[wasm_bindgen(js_name = setTiles3dFacades)]
     pub fn set_tiles3d_facades(&mut self, id: u32, facades: bool) {
@@ -127,6 +167,23 @@ impl Engine {
         out.push(&JsValue::from(feature));
 
         out.into()
+    }
+
+    /// The first feature of a 3D Tiles layer's tiles drawn whose properties `matches` takes, the finest tiles first:
+    /// `[properties, feature]`, its properties and its index in its tile; undefined if none
+    #[wasm_bindgen(js_name = tiles3dFind, unchecked_return_type = "[properties: Record<string, unknown>, feature: number] | undefined")]
+    #[must_use]
+    pub fn tiles3d_find(
+        &self,
+        id: u32,
+        #[wasm_bindgen(unchecked_param_type = "(properties: Record<string, unknown>) => boolean")]
+        matches: &js_sys::Function,
+    ) -> JsValue {
+        self.layer::<Tiles3dLayer>(id)
+            .and_then(|layer| layer.find(matches))
+            .map_or(JsValue::UNDEFINED, |(properties, feature)| {
+                js_sys::Array::of2(&properties, &JsValue::from(feature)).into()
+            })
     }
 
     /// Counters of a 3D Tiles layer, undefined if there is none with this id

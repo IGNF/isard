@@ -26,8 +26,10 @@
 //! - `first_person`: the view from an eye standing above the center (a street-level view).
 //! - `ground`: rays through screen points and where they meet the surface; the ground a point stands over.
 //! - `interactions`: pan, zoom at a point, settling on finer relief.
+//! - `fit`: the camera framing a box on the ground or in space.
 
 mod first_person;
+mod fit;
 mod frames;
 mod globe;
 mod ground;
@@ -36,6 +38,7 @@ mod interactions;
 mod tests;
 
 pub use first_person::FirstPerson;
+pub use fit::{FitBox, Padding};
 pub use frames::{View, lon_lat, mercator, unit};
 pub use globe::Globe;
 

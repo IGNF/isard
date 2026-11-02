@@ -788,3 +788,105 @@ fn turning_around_a_point_keeps_it_on_screen() {
     assert!((c.elevation - 35.0).abs() < 1e-9);
     assert!((screen(&c, roof, 95.0) - before).length() < 0.01);
 }
+
+/// The screen points (CSS pixels) of a box's corners seen by a camera, None for one out of sight
+fn corners_on_screen(c: &Camera, fit: FitBox) -> Vec<Option<DVec2>> {
+    let view = c.view();
+    let (min, max) = (mercator(fit.west, fit.north), mercator(fit.east, fit.south));
+
+    [min.x, max.x]
+        .into_iter()
+        .flat_map(|x| [min.y, max.y].map(|y| DVec2::new(x, y)))
+        .flat_map(|m| [fit.bottom, fit.top].map(|h| (m, h)))
+        .map(|(m, h)| {
+            let p = view.position(m, 0.0);
+            let clip = view.view_proj * DVec4::new(p.x, p.y, p.z + h * view.vertical, 1.0);
+
+            (clip.w > 0.0).then(|| {
+                DVec2::new(
+                    f64::midpoint(clip.x / clip.w, 1.0) * c.width,
+                    f64::midpoint(-clip.y / clip.w, 1.0) * c.height,
+                )
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_box_framed_fills_the_viewport_less_its_padding() {
+    // A block of Paris, framed from above then tilted and turned
+    let fit = FitBox {
+        west: 2.33,
+        south: 48.85,
+        east: 2.34,
+        north: 48.855,
+        bottom: 30.0,
+        top: 30.0,
+    };
+    let c = camera();
+    let padding = [40.0; 4];
+
+    for (pitch, bearing) in [(0.0, 0.0), (60.0, 0.0), (45.0, 120.0)] {
+        let fitted = c.fitted(fit, padding, pitch, bearing, 30.0).expect("a box");
+        let points: Vec<DVec2> = corners_on_screen(&fitted, fit)
+            .into_iter()
+            .map(|p| p.expect("in sight"))
+            .collect();
+        let (lo, hi) = points
+            .iter()
+            .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(*p), hi.max(*p))
+            });
+
+        assert!((fitted.pitch - pitch).abs() < 1e-9 && (fitted.bearing - bearing).abs() < 1e-9);
+        // All inside, and one side touching the padding (as close as it fits)
+        assert!(
+            lo.x >= 39.9 && lo.y >= 39.9 && hi.x <= c.width - 39.9 && hi.y <= c.height - 39.9,
+            "{lo} {hi}"
+        );
+        let margins = [lo.x - 40.0, lo.y - 40.0, c.width - 40.0 - hi.x, c.height - 40.0 - hi.y];
+
+        assert!(margins.iter().any(|m| *m < 2.0), "{margins:?} at pitch {pitch}");
+    }
+}
+
+#[test]
+fn a_box_in_space_is_framed_from_farther_than_its_footprint() {
+    let ground = FitBox {
+        west: 2.33,
+        south: 48.85,
+        east: 2.331,
+        north: 48.8505,
+        bottom: 0.0,
+        top: 0.0,
+    };
+    // A tower on the same footprint, 300 m high, seen tilted
+    let tower = FitBox { top: 300.0, ..ground };
+    let c = camera();
+    let flat = c.fitted(ground, [20.0; 4], 60.0, 0.0, 0.0).expect("a box");
+    let tall = c.fitted(tower, [20.0; 4], 60.0, 0.0, 0.0).expect("a box");
+
+    assert!(tall.zoom < flat.zoom - 0.5, "{} {}", tall.zoom, flat.zoom);
+    // Turned around the ground under it, as it will be once set
+    assert!(tall.elevation.abs() < 1e-9);
+    assert!(corners_on_screen(&tall, tower).iter().all(Option::is_some));
+}
+
+#[test]
+fn not_a_box_is_not_framed() {
+    let c = camera();
+    let fit = FitBox {
+        west: 3.0,
+        south: 48.0,
+        east: 2.0,
+        north: 49.0,
+        bottom: 0.0,
+        top: 0.0,
+    };
+
+    assert!(c.fitted(fit, [0.0; 4], 0.0, 0.0, 0.0).is_none());
+    assert!(
+        c.fitted(FitBox { west: f64::NAN, ..fit }, [0.0; 4], 0.0, 0.0, 0.0)
+            .is_none()
+    );
+}
