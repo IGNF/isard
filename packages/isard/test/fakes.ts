@@ -29,6 +29,8 @@ export class FakeEngine {
   /** Answers of `pollPick`, one per call (undefined: not ready yet) */
   polls: (PickResult | undefined)[] = [];
   boundsValue = Float64Array.of(1, 2, 3, 4);
+  /** What `tiles3dFocusPending` answers: the tiles of a 3D Tiles layer's focus box still to load */
+  focusPending: number | undefined = 0;
   /** What `memory` answers: two numbers a layer, its id and its bytes */
   memoryValue = new Float64Array();
   freed = false;
@@ -71,6 +73,7 @@ export class FakeEngine {
         this.cam = { center: [wrap(lon), lat], zoom, pitch, bearing: wrap(bearing) };
       },
       bounds: () => this.boundsValue,
+      tiles3dFocusPending: () => this.focusPending,
       // The box's middle at zoom 15, its pitch and bearing; none for west past east
       fitCamera: (
         bounds: Float64Array,
