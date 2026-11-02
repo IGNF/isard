@@ -20,6 +20,9 @@ With `isard-react-native` and `isard-map` (Python) 2.5.0.
 
 ### Fixed
 
+- The basemap workers' tessellation holds a third less memory on a dense city's tile (Paris by night at a phone's
+  size: 35 MB a worker in place of 57): the raised sublayers extruded one after the other into the tile's arrays,
+  reserved at once and grown by a quarter at most, no longer copied from one to the next nor doubled.
 - The API page listed `map.camera`, `map.query` and `map.effects`, gone since the public API was made consistent.
 
 ## [2.4.2] - 2026-11-02
