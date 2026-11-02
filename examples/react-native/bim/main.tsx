@@ -7,7 +7,7 @@
  * roofs, on every face, or nowhere.
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const BUILDING = 'https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae';
@@ -30,16 +30,11 @@ const BUTTONS: [Faces, string][] = [
 ];
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const layers = useRef<{ ortho: IsardObject; building: IsardObject }>(undefined);
   const [faces, setFaces] = useState<Faces>('none');
 
-  // The building read and set by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The building read and set by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     // The glTF read in the page, kept there: its handle passed on
     const data = view.module('isard/formats').loadCollada(BUILDING);
 
@@ -51,7 +46,7 @@ const App = () => {
     );
 
     layers.current = { ortho, building };
-  }, []);
+  };
 
   const choose = (chosen: Faces) => {
     const { ortho, building } = layers.current ?? {};
@@ -63,7 +58,7 @@ const App = () => {
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>The orthophotos draped on the building</Text>
         <View style={styles.row}>

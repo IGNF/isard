@@ -4,7 +4,7 @@
  * (`<IsardMapView>`'s `layers`: plain data, as the WebView takes them).
  */
 import { IsardMapView, type IsardMapViewHandle, js, type MapLayer } from 'isard-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = {
@@ -49,16 +49,11 @@ const layersOf = (buildings: Features): MapLayer[] => [
 ];
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [buildings, setBuildings] = useState<Features>();
   const layers = useMemo(() => (buildings ? layersOf(buildings) : []), [buildings]);
 
   // The buildings, read by isard in the page once and given back to the app as GeoJSON
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  const ready = (view: IsardMapViewHandle) => {
     const wfs = view
       .module('isard/geoplateforme')
       .geoplateformeWfs('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]);
@@ -69,11 +64,11 @@ const App = () => {
         if (isFeatures(value)) setBuildings(value);
       })
       .catch(() => undefined);
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} layers={layers} />
+      <IsardMapView style={styles.map} options={OPTIONS} layers={layers} onReady={ready} />
     </View>
   );
 };

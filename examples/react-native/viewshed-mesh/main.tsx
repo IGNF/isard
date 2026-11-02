@@ -8,7 +8,7 @@
  */
 import type { LonLat } from 'isard';
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, type MapLayer } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = {
@@ -75,10 +75,8 @@ const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
   const observers = useRef<Observer[]>([]);
 
-  // On the cathedral's square, looking along its front: the call waits for the map
-  useEffect(() => {
-    if (map.current) add(map.current, observers.current, [7.7499, 48.5816]);
-  }, []);
+  // Once the map is there: an observer on the cathedral's square, looking along its front
+  const ready = (view: IsardMapViewHandle) => add(view, observers.current, [7.7499, 48.5816]);
 
   return (
     <View style={styles.screen}>
@@ -87,6 +85,7 @@ const App = () => {
         style={styles.map}
         options={OPTIONS}
         layers={LAYERS}
+        onReady={ready}
         // An observer where the tap meets the mesh, or the relief
         onClick={async ({ point, lonLat }) => {
           const view = map.current;

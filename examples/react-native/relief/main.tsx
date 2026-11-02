@@ -5,7 +5,6 @@
  * from the app (the view's `api`). The shader gets the Mercator offset of each pixel from its anchor, exact at any zoom.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const MONT_BLANC: [number, number] = [6.8652, 45.8326];
@@ -52,14 +51,8 @@ const lonLatOf = (hover: unknown): [number, number] | undefined =>
   typeof hover === 'object' && hover !== null && 'lonLat' in hover && isLonLat(hover.lonLat) ? hover.lonLat : undefined;
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The shader on the ground, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The shader on the ground once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     const rings = api.addGround({
       anchor: MONT_BLANC,
       code: SHADER,
@@ -76,11 +69,11 @@ const App = () => {
 
       rings.setUniform('cursor', [x - AX, y - AY]);
     });
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

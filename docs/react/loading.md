@@ -66,7 +66,7 @@ Live: [IFC models](../examples/ifc), [a georeferenced BIM scene](../examples/ifc
 
 ## Street level
 
-`<Panoramas {...options} enter={{ index: 0 }} onLoad={setPanoramas} />` adds panoramas (`map.addPanoramas`), walks in
+`<Panoramas {...options} enter={start} onLoad={setPanoramas} />` (`start`: `{ index: 0 }`) adds panoramas (`map.addPanoramas`), walks in
 from the start if `enter` says where, and removes them when it goes. `<Photo {...panoramaxPhoto(picture)} />` stands a
 photo where it was taken (`map.addPhoto`), on its side of the line in a `<Swipe>`. `<FirstPerson lonLat bearing />` puts
 the eye at street level while mounted.

@@ -6,7 +6,7 @@
  * looks around, the wheel, Z and S go to the next photos; where the walk starts in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 /** A survey car's 360° photos of 8 May 2025, and the one the walk starts at: rue de Rivoli, by the Louvre */
@@ -39,15 +39,10 @@ const isPicture = (value: unknown): value is Picture =>
   typeof value.license === 'string';
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [caption, setCaption] = useState('Reading the sequence…');
 
-  // The city and the walk made by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The city and the walk made by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const city = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     // The buildings the photos are projected onto, solid; the trees and the labels
@@ -82,11 +77,11 @@ const App = () => {
       () => undefined,
     );
     // Above the street, the photo still projected onto it: panoramas.exit(), then panoramas.show(index)
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>{caption}</Text>
       </View>

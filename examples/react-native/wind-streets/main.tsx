@@ -7,7 +7,7 @@
  * Native views; another hour turns the streets' flow at once (`setWind`).
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const CENTER = [2.3376, 48.8606];
@@ -32,15 +32,10 @@ const told = ([u, v]: [number, number]) => {
 };
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [wind, setWind] = useState<string>();
 
-  // The streets and their wind by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The streets and their wind by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const tiles = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     tiles.vectors();
@@ -74,11 +69,11 @@ const App = () => {
     };
 
     void setHour(12);
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>{wind ?? 'Reading the model…'}</Text>
         <Text style={styles.detail}>NOAA's GFS, 22 October 2026 at 12:00 UTC</Text>

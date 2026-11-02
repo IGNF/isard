@@ -7,7 +7,7 @@
  * building's properties in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const OPTIONS = {
@@ -40,9 +40,9 @@ const App = () => {
   const city = useRef<IsardObject>(undefined);
   const [picked, setPicked] = useState<string[]>();
 
-  // The city drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    city.current = map.current?.api.addTiles3d({
+  // The city drawn by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
+    city.current = api.addTiles3d({
       url: 'https://raw.githubusercontent.com/CesiumGS/3d-tiles-samples/main/1.0/TilesetWithRequestVolume/city/tileset.json',
       color: '#9ec5fe',
     });
@@ -50,7 +50,7 @@ const App = () => {
     // without one): city.setStyle({ featureColor: js(`(p) => typeof p.Height !== 'number' ? undefined : p.Height < 9
     // ? '#fde725' : p.Height < 10.5 ? '#5ec962' : p.Height < 12 ? '#21918c' : '#3b528b'`) }); another tint:
     // city.setStyle({ color: '#f4a261' })
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -58,6 +58,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // The building under a tap: its properties
         onClick={async ({ point }) => {
           const view = map.current;

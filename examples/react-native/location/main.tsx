@@ -7,8 +7,9 @@
  */
 import * as Location from 'expo-location';
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { useLocation } from '../shared/location.ts';
 
 /** A position: where, how precisely (metres), how high (metres, if known) */
 interface Fix {
@@ -59,36 +60,19 @@ const App = () => {
   const [follow, setFollow] = useState(true);
   const layers = useMemo(() => layersOf(fix), [fix]);
 
-  // The device's position, watched while the app shows (each one about every second or 5 metres)
-  useEffect(() => {
-    let subscription: Location.LocationSubscription | undefined;
-    let gone = false;
+  /** The camera eased to a position */
+  const easeTo = (lonLat: [number, number]) => {
+    map.current?.easeTo({ center: lonLat }, 800).catch(() => undefined);
+  };
 
-    Location.requestForegroundPermissionsAsync().then(async ({ granted }) => {
-      if (!granted || gone) return;
-      subscription = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, timeInterval: 1000, distanceInterval: 5 },
-        ({ coords }) =>
-          setFix({
-            lonLat: [coords.longitude, coords.latitude],
-            accuracy: coords.accuracy ?? 50,
-            altitude: coords.altitude ?? undefined,
-            simulated: false,
-          }),
-      );
-      if (gone) subscription.remove();
-    });
+  // The device's position, watched while the app shows (each one about every second or 5 metres); followed, the
+  // camera eased to each new one
+  useLocation({ accuracy: Location.Accuracy.High, timeInterval: 1000, distanceInterval: 5 }, ({ coords }) => {
+    const lonLat: [number, number] = [coords.longitude, coords.latitude];
 
-    return () => {
-      gone = true;
-      subscription?.remove();
-    };
-  }, []);
-
-  // Followed: the camera eased to each new position
-  useEffect(() => {
-    if (follow) map.current?.easeTo({ center: fix.lonLat }, 800).catch(() => undefined);
-  }, [fix, follow]);
+    setFix({ lonLat, accuracy: coords.accuracy ?? 50, altitude: coords.altitude ?? undefined, simulated: false });
+    if (follow) easeTo(lonLat);
+  });
 
   return (
     <View style={styles.screen}>
@@ -108,7 +92,14 @@ const App = () => {
           {fix.lonLat[1].toFixed(5)}°, {fix.lonLat[0].toFixed(5)}° · ± {Math.round(fix.accuracy)} m
           {fix.altitude === undefined ? '' : ` · ${Math.round(fix.altitude)} m high`}
         </Text>
-        <Pressable style={[styles.button, follow && styles.on]} onPress={() => setFollow(!follow)}>
+        <Pressable
+          style={[styles.button, follow && styles.on]}
+          onPress={() => {
+            // Following again: the camera back to the position
+            if (!follow) easeTo(fix.lonLat);
+            setFollow(!follow);
+          }}
+        >
           <Text style={styles.label}>{follow ? 'Following you' : 'Follow me'}</Text>
         </Pressable>
       </View>

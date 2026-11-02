@@ -5,7 +5,7 @@
  * a road or a park and names its style layer in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 const OPTIONS = {
@@ -26,12 +26,8 @@ const App = () => {
   const city = useRef<ReturnType<IsardMapViewHandle['api']['vectorTiles']>>(undefined);
   const [picked, setPicked] = useState<string>();
 
-  // The city drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The city drawn by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     const tiles = api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     // The buildings with roofs generated from their outlines (the tiles have no roof shapes), opaque
@@ -41,7 +37,7 @@ const App = () => {
     tiles.lamps();
     tiles.furniture();
     tiles.labels();
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
@@ -49,6 +45,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // What is under a tap: the feature's style layer
         onClick={async ({ point }) => {
           const view = map.current;

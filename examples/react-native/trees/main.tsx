@@ -5,7 +5,6 @@
  * dense around the view's center and fewer and fewer away from it.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = {
@@ -18,16 +17,14 @@ const OPTIONS = {
 };
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The trees of the basemap's data, a lighter green than the default, once: the calls wait in order for the map
-  useEffect(() => {
-    map.current?.api.vectorTiles().trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
-  }, []);
+  // The trees of the basemap's data, a lighter green than the default, once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
+    api.vectorTiles().trees({ colors: { crown: [0.2, 0.42, 0.12, 1] } });
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

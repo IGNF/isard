@@ -6,7 +6,7 @@
  * above and behind it; when and by whom in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, ref } from 'isard-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AppRegistry, Image, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 /** A flat photo taken from a survey car by the Place de l'Opéra, facing east */
@@ -75,11 +75,7 @@ const App = () => {
 
   /** A photo by its id standing where it was taken, in place of the one before, 15 metres ahead of its camera; seen
    * from above and behind it, looking its way */
-  const show = useCallback(async (id: string) => {
-    const view = map.current;
-
-    if (!view) return;
-
+  const show = async (view: IsardMapViewHandle, id: string) => {
     const known = await view.valueOf(view.module('isard').panoramaxPicture(id));
 
     if (!isPicture(known)) return;
@@ -94,14 +90,10 @@ const App = () => {
     });
     view.setCamera({ center: ahead(known, 25), zoom: 18.6, pitch: 70, bearing: known.heading });
     setPicture(known);
-  }, []);
+  };
 
-  // The city and Panoramax's photos drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The city and Panoramax's photos drawn by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const city = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
 
     city.vectors({ roofs: 'generated' }).setPaintProperty('building-3d', 'fill-extrusion-opacity', 1);
@@ -118,8 +110,8 @@ const App = () => {
     photos.current = layer;
     // From there, the eye in the photo's place, the photo left of a line and the 3D map right of it:
     // api.setFirstPerson({ lonLat, height: 2, bearing: heading, fov }); api.setSwipe({ position, layers: [photo] })
-    show(FIRST).catch(() => undefined);
-  }, [show]);
+    show(view, FIRST).catch(() => undefined);
+  };
 
   return (
     <View style={styles.screen}>
@@ -127,6 +119,7 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
+        onReady={ready}
         // A photo's dot tapped: that photo
         onClick={async ({ point }) => {
           const view = map.current;
@@ -137,7 +130,7 @@ const App = () => {
             await view.valueOf(view.api.pickFeature(point, { layers: [photos.current], radius: 4 })),
           );
 
-          if (id) await show(id);
+          if (id) await show(view, id);
         }}
       />
       <View style={styles.sheet}>

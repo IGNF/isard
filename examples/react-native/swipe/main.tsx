@@ -4,7 +4,6 @@
  * the line in the middle of the map, through isard's API from the app (the view's `api`).
  */
 import { IsardMapView, type IsardMapViewHandle, js } from 'isard-react-native';
-import { useEffect, useRef } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
 
 const OPTIONS = { center: [2.3601, 48.9245], zoom: 15.5, basemap: 'ign-ortho', projection: 'mercator' };
@@ -14,14 +13,8 @@ const isSize = (value: unknown): value is { width: number } =>
   typeof value === 'object' && value !== null && 'width' in value && typeof value.width === 'number';
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
-
-  // The layers and the swipe set by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const view = map.current;
-
-    if (!view) return;
-
+  // The layers and the swipe set by isard's API once the map is there
+  const ready = (view: IsardMapViewHandle) => {
     const { api } = view;
     const old = api.addRaster(
       view.module('isard').geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS.1950-1965', { maxZoom: 18 }),
@@ -33,11 +26,11 @@ const App = () => {
     api.on('resize', (size: unknown) => {
       if (isSize(size)) api.setSwipe({ position: size.width / 2, layers: [old] });
     });
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
     </View>
   );
 };

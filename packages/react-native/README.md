@@ -26,7 +26,9 @@ await map.current?.flyTo({ center: [2.2945, 48.8584], zoom: 16 });
 
 - `options`: the map's options at its creation, as `GeoMap.create` takes them (plain data).
 - `layers`: the map's layers, the last on top, as `map.add` takes them, with an `id`; set again when they change.
-- `onReady`, `onClick`, `onMoveEnd`, `onError`; the ref: `setCamera`, `easeTo`, `flyTo`, `getCamera`, `pickSurface`.
+- `onReady(view)`: the map is there, `view` the handle the ref gives (isard's whole API through `view.api`), for what
+  the app adds once, no effect to write; `onClick`, `onMoveEnd`, `onError`; the ref: `setCamera`, `easeTo`, `flyTo`,
+  `getCamera`, `pickSurface`.
 - `isardUrl`: where the page loads isard from (its npm package on jsDelivr by default, or a copy of yours).
 
 On the web (React Native for Web, a bundler taking the `browser` field or `.web.tsx` files), the same view holds the

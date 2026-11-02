@@ -5,7 +5,7 @@
  * instance under the cursor is told in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
 
 /** The turbine next to the TypeScript example, by its URL from this page (the map's page reads it against it) */
@@ -41,15 +41,10 @@ const isHit = (event: unknown): event is { hit: { index: number } } =>
   typeof event.hit.index === 'number';
 
 const App = () => {
-  const map = useRef<IsardMapViewHandle>(null);
   const [hovered, setHovered] = useState<number>();
 
-  // The models drawn by isard's API, once: the calls wait in order for the map
-  useEffect(() => {
-    const api = map.current?.api;
-
-    if (!api) return;
-
+  // The models drawn by isard's API once the map is there
+  const ready = ({ api }: IsardMapViewHandle) => {
     api.addModels({ url: TURBINE, instances: TURBINES });
     api.addModels({
       url: TRUCK,
@@ -61,11 +56,11 @@ const App = () => {
     });
     // The instance under the cursor: its number in its layer
     api.on('hoverfeature', (event: unknown) => setHovered(isHit(event) ? event.hit.index : undefined));
-  }, []);
+  };
 
   return (
     <View style={styles.screen}>
-      <IsardMapView ref={map} style={styles.map} options={OPTIONS} />
+      <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>
           {hovered === undefined ? 'A wind farm and milk trucks' : `Instance ${hovered + 1}`}
