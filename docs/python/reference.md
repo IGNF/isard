@@ -2,7 +2,7 @@
 
 <!-- Made by packages/python/scripts/reference.py from the package's docstrings: not to edit -->
 
-The `isard-map` package (2.5.0): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
+The `isard-map` package (2.6.0): what it defines itself. Every other method of isard's map and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.
 
 ## `Map(center=(2.35, 46.6), zoom=5, pitch=0, bearing=0, basemap=None, height='500px', **more)`
 
