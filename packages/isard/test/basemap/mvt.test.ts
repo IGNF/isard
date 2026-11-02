@@ -1,39 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { decode, decodedBytes } from '../../src/basemap/mvt.ts';
-
-// ── A small protobuf writer ──
-
-/** A varint; a bigint for 64-bit values (negative ones in two's complement, 10 bytes) */
-const varint = (value: number | bigint): number[] => {
-  let v = BigInt.asUintN(64, BigInt(value));
-  const out: number[] = [];
-
-  do {
-    const b = Number(v & 0x7fn);
-
-    v >>= 7n;
-    out.push(v > 0n ? b | 0x80 : b);
-  } while (v > 0n);
-
-  return out;
-};
-const zigzag = (n: number) => (n < 0 ? -2 * n - 1 : 2 * n);
-const tag = (field: number, wire: number) => varint((field << 3) | wire);
-const bytes = (field: number, data: number[]) => [...tag(field, 2), ...varint(data.length), ...data];
-const string = (field: number, s: string) => bytes(field, [...new TextEncoder().encode(s)]);
-const uint = (field: number, v: number | bigint) => [...tag(field, 0), ...varint(v)];
-const double = (field: number, v: number) => {
-  const b = new Uint8Array(8);
-
-  new DataView(b.buffer).setFloat64(0, v, true);
-
-  return [...tag(field, 1), ...b];
-};
-const command = (id: number, count: number) => varint((count << 3) | id);
-
-const tile = (layer: number[]): Uint8Array => {
-  return Uint8Array.from(bytes(3, layer));
-};
+import { bytes, command, double, string, tag, tile, uint, varint, zigzag } from '../mvt-writer.ts';
 
 describe('mvt', () => {
   test('values: strings, doubles, negative int64, sint64, uint64, booleans', () => {

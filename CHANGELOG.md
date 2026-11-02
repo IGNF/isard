@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- `lidarHdFiles` (the files of `lidarHd()`) reads the tiles of LiDAR HD in the vector tiles of their footprints, those
+  cartes.gouv.fr shows (`IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit`, each with its COPC file's URL), in place of the WFS
+  of their metadata: a few tiles of 50 KB at zoom 12 over the 4 km around the center, kept decoded, where the WFS
+  answered each stop of the camera.
+
 ### Fixed
 
 - Over steep relief the camera no longer shakes once a move ends, nor the tiles in view with it: the camera came down
