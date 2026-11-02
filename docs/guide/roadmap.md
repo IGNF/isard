@@ -12,12 +12,12 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="warning" text="P2" /> | then | [Virtual point clouds](#data-where-it-is-served) ([#183](https://github.com/IGNF/isard/issues/183)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Cloud-Optimized GeoTIFF](#data-where-it-is-served) ([#184](https://github.com/IGNF/isard/issues/184)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Measured against iTowns on 3D data](#first-what-digital-twin-applications-need) ([#178](https://github.com/IGNF/isard/issues/178)) | the benchmark |
-| <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) | engine (an application can today) |
-| <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) | engine, shown by an example panel |
+| <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) ([#190](https://github.com/IGNF/isard/issues/190)) | engine (an application can today) |
+| <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) ([#191](https://github.com/IGNF/isard/issues/191)) | engine, shown by an example panel |
 | <Badge type="tip" text="P3" /> | later | [Several elevation sources](#first-what-digital-twin-applications-need) ([#179](https://github.com/IGNF/isard/issues/179)) | engine |
 | <Badge type="tip" text="P3" /> | later | [A time for layers](#first-what-digital-twin-applications-need) ([#180](https://github.com/IGNF/isard/issues/180)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
-| <Badge type="tip" text="P3" /> | later | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)), [video in the scene](#first-what-digital-twin-applications-need) | engine |
+| <Badge type="tip" text="P3" /> | later | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)), [video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Composable effects over the frame](#first-what-digital-twin-applications-need) ([#182](https://github.com/IGNF/isard/issues/182)) | engine |
 | <Badge type="info" text="P4" /> | when time allows | [Gaussian splats](#immersive-views-and-new-captures) ([#186](https://github.com/IGNF/isard/issues/186)), [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
 | <Badge type="info" text="P4" /> | when time allows | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors), [a 3D vector map to walk through](#a-3d-vector-map-to-walk-through), [Panoramax](#panoramax-s-street-level-photos), [fluids](#fluids-on-the-globe), [projections](#several-projections-on-the-globe), [smaller items](#smaller-items) | engine |
@@ -82,10 +82,10 @@ example):
   over the relief, the relief under the orthophotos): first render, view complete, frame times, long tasks, memory,
   bytes downloaded, in the Performance guide.
 
-- <Badge type="warning" text="P2" /> **Rasters draped within an area**: a raster layer shown inside (or outside) polygons only, a nautical chart at sea
+- <Badge type="warning" text="P2" /> **Rasters draped within an area** ([#190](https://github.com/IGNF/isard/issues/190)): a raster layer shown inside (or outside) polygons only, a nautical chart at sea
   and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
   `addGround` or a tile `loader`).
-- <Badge type="warning" text="P2" /> **A performance report**: where a slow map spends its time, for its users and its developers: each layer's GPU time
+- <Badge type="warning" text="P2" /> **A performance report** ([#191](https://github.com/IGNF/isard/issues/191)): where a slow map spends its time, for its users and its developers: each layer's GPU time
   (timer queries), the main thread's long tasks, the tiles waiting for their server and for how long, the 3D Tiles'
   levels of detail (tiles drawn, screen-space error, a dataset without coarse levels), the instances drawn; read by an
   application (`map.report()`) and shown by an example panel, with what to do about each cause.
@@ -104,7 +104,7 @@ example):
 - <Badge type="tip" text="P3" /> **Composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): an application's pass over
   the frame in WGSL (an outline of the selection, an ambient occlusion), reading its color, depth and feature IDs;
   Eye-Dome Lighting, the viewshed's tint and the swipe moved onto it, ordered.
-- <Badge type="tip" text="P3" /> **Video in the scene**: a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
+- <Badge type="tip" text="P3" /> **Video in the scene** ([#192](https://github.com/IGNF/isard/issues/192)): a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
   camera's position and orientation, as the panoramas are (a street camera on the buildings it sees).
 
 ## Data where it is served <Badge type="warning" text="P2" />
