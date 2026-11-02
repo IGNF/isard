@@ -366,12 +366,13 @@ pub fn block_mesh(
     tile: Option<[DVec2; 2]>,
     roofs: shapes::Roofs,
 ) -> (Vec<Block>, Vec<u32>, Vec<(u32, u32)>) {
-    let mut vertices: Vec<Block> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
+    // The sublayers extruded one after the other into the same arrays: a tile of a dense city holds tens of megabytes
+    // of blocks, not copied from a sublayer's arrays into the tile's
+    let mut out = shapes::Blocks::default();
     let mut ranges = Vec::with_capacity(parts.len());
 
     for (s, part) in parts.iter().enumerate() {
-        let first = indices.len() as u32;
+        let first = out.indices.len() as u32;
 
         if raised.get(s).is_some_and(|&r| r != 0) {
             let starts = polygons.polygon_start.get(part.start..=part.end).unwrap_or_default();
@@ -388,25 +389,22 @@ pub fn block_mesh(
                 outline_start: roofs.outline_start.get(part.start..=part.end).unwrap_or_default(),
                 ..roofs
             };
-            let blocks = shapes::extrude_in(&sub, origin, tile, roofs);
-            let base = vertices.len() as u32;
+            let base = out.vertices.len();
+
+            shapes::extrude_into(&mut out, &sub, origin, tile, roofs);
 
             // Polygon numbers of the sublayer to features
-            vertices.extend(blocks.vertices.iter().map(|v| {
-                Block {
-                    feature: polygon_feature
-                        .get(part.start + v.feature as usize)
-                        .copied()
-                        .unwrap_or(u32::MAX),
-                    ..*v
-                }
-            }));
-            indices.extend(blocks.indices.iter().map(|i| i + base));
+            for v in &mut out.vertices[base..] {
+                v.feature = polygon_feature
+                    .get(part.start + v.feature as usize)
+                    .copied()
+                    .unwrap_or(u32::MAX);
+            }
         }
-        ranges.push((first, indices.len() as u32));
+        ranges.push((first, out.indices.len() as u32));
     }
 
-    (vertices, indices, ranges)
+    (out.vertices, out.indices, ranges)
 }
 
 /// A tile's corners as the page gives them (west, north, east, south, Mercator), None for anything else
@@ -730,5 +728,58 @@ mod tests {
                 .iter()
                 .all(|b| (f64::from(b.offset[0]) + c.x - 0.5021).abs() < 0.001)
         );
+    }
+
+    #[test]
+    fn raised_sublayers_follow_one_another_in_the_same_arrays() {
+        let square = |x: f64| {
+            [
+                DVec2::new(x, 0.5),
+                DVec2::new(x + 0.001, 0.5),
+                DVec2::new(x + 0.001, 0.501),
+                DVec2::new(x, 0.501),
+            ]
+        };
+        let points: Vec<DVec2> = [0.5, 0.502, 0.504].into_iter().flat_map(square).collect();
+        let fills = TileFills {
+            polygons: Polygons {
+                points: &points,
+                ring_start: &[0, 4, 8, 12],
+                polygon_start: &[0, 1, 2, 3],
+            },
+            feature: &[7, 9, 11],
+            start: &[0, 1, 3],
+            raised: &[1, 1],
+            tile: None,
+            roofs: shapes::Roofs::default(),
+        };
+        let lines = TileLines {
+            lines: Polylines {
+                points: &[],
+                start: &[],
+                feature: &[],
+            },
+            start: &[0, 0, 0],
+        };
+        let mesh = tessellate(&fills, &lines, false);
+        // A block: a roof (two triangles) and four walls (two each)
+        let block = (2 + 4 * 2) * 3;
+
+        assert_eq!(mesh.block_ranges, vec![(0, block), (block, 3 * block)]);
+        // Each block's indices among its own vertices, each vertex with its polygon's feature
+        let features = |range: (u32, u32)| {
+            let mut f: Vec<u32> = mesh.block_indices[range.0 as usize..range.1 as usize]
+                .iter()
+                .map(|&i| mesh.blocks[i as usize].feature)
+                .collect();
+
+            f.dedup();
+            f
+        };
+
+        assert_eq!(features((0, block)), vec![7]);
+        assert_eq!(features((block, 2 * block)), vec![9]);
+        assert_eq!(features((2 * block, 3 * block)), vec![11]);
+        assert!(mesh.block_indices.iter().all(|&i| (i as usize) < mesh.blocks.len()));
     }
 }

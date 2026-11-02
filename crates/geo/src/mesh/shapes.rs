@@ -26,7 +26,9 @@ mod roofs;
 mod tests;
 mod triangulation;
 
-pub use extrusion::{Block, BlockChunks, Blocks, GENERATED_ROOF, Roofs, chunk_blocks, extrude, extrude_in};
+pub use extrusion::{
+    Block, BlockChunks, Blocks, GENERATED_ROOF, Roofs, chunk_blocks, extrude, extrude_in, extrude_into,
+};
 pub use pick::{Pick, contains, picks_of, prism_range};
 pub use roofs::RoofShape;
 pub use triangulation::{Chunks, Mesh, Vertex, chunk, square_for, triangulate, triangulate_in, triangulate_with};

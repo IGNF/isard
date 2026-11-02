@@ -97,6 +97,22 @@ pub fn extrude(polygons: &Polygons, origin: DVec2) -> Blocks {
 #[must_use]
 pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, roofs: Roofs) -> Blocks {
     let mut out = Blocks::default();
+
+    extrude_into(&mut out, polygons, origin, tile, roofs);
+
+    out
+}
+
+/// `extrude_in` added to `out`: its indices after its vertices, its polygons numbered from 0 (a vector tile's
+/// sublayers one after the other in the same arrays, not copied from one to the next)
+pub fn extrude_into(out: &mut Blocks, polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, roofs: Roofs) {
+    // Room for them at once, about: a city's tile holds tens of megabytes of blocks, their arrays then grown by a
+    // quarter at most (`room`) rather than doubled, a copy as large as them held while they move
+    let points = point_count(polygons);
+
+    out.vertices.reserve(points * VERTICES_PER_POINT);
+    out.indices.reserve(points * INDICES_PER_POINT);
+
     let mut earcut = earcut::Earcut::new();
     let (mut flat, mut holes, mut triangles): (Vec<[f64; 2]>, Vec<u32>, Vec<u32>) =
         (Vec::new(), Vec::new(), Vec::new());
@@ -127,6 +143,15 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, 
             .filter(|_| rings.len() == 1 && !cut)
             .and_then(|s| roofs::roof(outline, s, metres, height));
         let peak = sloped.as_ref().map_or(0.0, |r| r.peak as f32);
+        // At most: four vertices and six indices a wall, and its roof's faces (each a corner more a side of the tile
+        // cutting it), or a flat roof's points and triangles
+        let edges: usize = rings.iter().map(|r| r.len()).sum();
+        let roof = sloped.as_ref().map_or(edges + 2 * rings.len(), |r| {
+            r.faces.iter().chain(&r.gables).map(|f| f.points.len() + 4).sum()
+        });
+
+        room(&mut out.vertices, 4 * edges + roof);
+        room(&mut out.indices, 6 * edges + 3 * roof);
         let vertex = |m: DVec2, level: f32, shade: f32, along: f64| Block {
             offset: f32s(m - origin),
             centroid: c,
@@ -150,14 +175,14 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, 
             };
 
             for face in &sloped.faces {
-                push_face(&mut out, &cut_to(face), |q| face_vertex(q, 2.0, roof_shade(face)));
+                push_face(out, &cut_to(face), |q| face_vertex(q, 2.0, roof_shade(face)));
             }
             for gable in &sloped.gables {
                 let light = wall_shade(DVec2::new(gable.normal.x, gable.normal.y));
 
-                push_face(&mut out, &cut_to(gable), |q| face_vertex(q, 3.0, light));
+                push_face(out, &cut_to(gable), |q| face_vertex(q, 3.0, light));
             }
-            push_walls(&mut out, &rings, tile, vertex);
+            push_walls(out, &rings, tile, vertex);
             out.parts
                 .push((first_index, out.indices.len() as u32, centroid, radius_of(radius)));
 
@@ -186,12 +211,34 @@ pub fn extrude_in(polygons: &Polygons, origin: DVec2, tile: Option<[DVec2; 2]>, 
 
         out.vertices.extend(all.iter().map(|&m| vertex(m, 2.0, 1.0, 0.0)));
         out.indices.extend(triangles.iter().map(|&i| start + i));
-        push_walls(&mut out, &rings, tile, vertex);
+        push_walls(out, &rings, tile, vertex);
         out.parts
             .push((first_index, out.indices.len() as u32, centroid, radius_of(radius)));
     }
+}
 
-    out
+/// The vertices and indices of blocks reserved per point of their polygons: four vertices and six indices a wall, a
+/// roof's faces some two vertices and four indices a point more (a city's tile of generated roofs: 6.1 and 9.4), with
+/// room to spare: memory reserved and never written costs little, a copy of the arrays grown at the end costs them
+/// whole
+const VERTICES_PER_POINT: usize = 8;
+const INDICES_PER_POINT: usize = 12;
+
+/// Room in `v` for `more` items: at least a quarter of its length more when it grows, not double
+fn room<T>(v: &mut Vec<T>, more: usize) {
+    if v.capacity() - v.len() < more {
+        v.reserve_exact(more.max(v.len() / 4));
+    }
+}
+
+/// The points of polygons' rings, no more than they hold
+fn point_count(polygons: &Polygons) -> usize {
+    let at = |k: usize| polygons.ring_start.get(k).map_or(0, |&s| s as usize);
+
+    polygon_rings(polygons)
+        .map(|r| at(r.end).saturating_sub(at(r.start)))
+        .sum::<usize>()
+        .min(polygons.points.len())
 }
 
 /// How far a polygon reaches from its centroid (its holes no further than its outer ring), 0 if not a number
