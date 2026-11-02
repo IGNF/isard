@@ -127,7 +127,7 @@ impl Engine {
         {
             self.prepare_panorama(&view, (w, h), &depth);
         }
-        self.encode(&view, &steps);
+        self.encode(&view, &steps, (now, moving));
         for image in self.copied_images.drain(..) {
             image.close();
         }
@@ -395,9 +395,10 @@ impl Engine {
     /// Encodes the frame: what the layers draw off it first (`Layer::offscreen`), then in one pass cleared to the
     /// background, the backdrop, the steps; presented. The pass's samples and depth are not kept past it: multisampled,
     /// only what it resolves into the canvas is (a store and a load of every sample, on a GPU drawing by tiles, would
-    /// cost more than the frame). Timed (`setGpuTiming`), a pass a part, the samples and depth kept between them
+    /// cost more than the frame). Timed (`setGpuTiming`), a pass a part, the samples and depth kept between them.
+    /// `motion`: the time (ms) and whether the camera moves, for the copy of the scene's depth (`DepthCopy`)
     #[expect(clippy::too_many_lines, reason = "the frame's passes in their order, timed or not")]
-    fn encode(&self, view: &View, steps: &[Step]) {
+    fn encode(&self, view: &View, steps: &[Step], (now, moving): (f64, bool)) {
         let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
             self.gpu.surface.get_current_texture()
         else {
@@ -513,6 +514,7 @@ impl Engine {
                     &mut encoder,
                     (&depth.color, (self.gpu.config.width, self.gpu.config.height)),
                     (view, self.pixel_ratio),
+                    (now, moving, &self.redraw),
                 )
         });
 

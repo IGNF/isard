@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- On the WebGL2 fallback (a browser without WebGPU), the browser's console no longer fills with warnings
+  (`READ-usage buffer was written, then fenced…`, then `too many errors`), and the frames no longer read back the
+  scene's depth: the copy that `pickSurface` and the camera's grab and pivot read is taken once the camera stops, then
+  every 500 ms at most while the scene changes, not at every frame (WebGPU too, the GPU's work less).
+- The three.js example says when the browser has no WebGPU (custom layers are drawn through WebGPU only), rather than
+  showing the map without its objects.
+- The pages of the OGC API examples and of Find a building show their shared code too.
+
 ## [2.6.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.6.0.

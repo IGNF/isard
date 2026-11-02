@@ -1,7 +1,10 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models). WebGPU
 //! reads nothing back without waiting for the GPU, so the camera's depth of the solid scene (`scene::SceneDepth`) is
-//! copied at every frame that draws it, one pixel in `STEP` CSS pixels each way, into a buffer read a frame or two
-//! later: the last copy, with the view it was drawn with, answers at once (`surface`, the camera's pivot and grab).
+//! copied, one pixel in `STEP` CSS pixels each way, into a buffer read a frame or two later: the last copy, with the
+//! view it was drawn with, answers at once (`surface`, the camera's pivot and grab). Not at every frame: none while the
+//! camera moves (a drag's grab and pivot are taken where it starts, the camera still), one when it stops (a frame asked
+//! for then), then every `COPY_MS` at most while the scene still changes under it (tiles arriving). Each copy read back
+//! costs: on the WebGL2 fallback, a fence and a read of the buffer, which the browser warns about
 //!
 //! What stands at a position (`surfaceAt`), and the ground a camera without relief settles on (the streets of a mesh
 //! under the center) are measured looking straight down at it: a probe drawn after the frame, one at a time, read back
@@ -21,6 +24,11 @@ use wasm_bindgen::prelude::*;
 const STEP: f64 = 4.0;
 /// Copies on their way back at most: past them, a frame copies nothing
 const BUFFERS: usize = 3;
+/// A copy at most this often while the camera is still and the scene changes (ms)
+const COPY_MS: f64 = 500.0;
+/// A frame asked for this long after a frame of a move (ms), past the camera's `MOVING_MS`: the copy of the view it
+/// stopped on, soon enough for a drag starting there (its grab and pivot read it)
+const STOPPED_MS: i32 = 150;
 
 /// A probe looks down from this high over the ground (metres)
 const ABOVE: f64 = 2000.0;
@@ -79,6 +87,10 @@ pub(super) struct DepthCopy {
     group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     slots: Vec<Slot>,
     last: Option<Copy>,
+    /// When the last copy was made (ms), and whether the camera has moved since: one more is made when it stops
+    copied: (f64, bool),
+    /// A frame is asked for once the camera may have stopped, for the copy of the view it stopped on
+    waking: Rc<Cell<bool>>,
 }
 
 impl DepthCopy {
@@ -152,6 +164,8 @@ impl DepthCopy {
             group: None,
             slots: Vec::new(),
             last: None,
+            copied: (f64::NEG_INFINITY, false),
+            waking: Rc::default(),
         }
     }
 
@@ -194,7 +208,12 @@ impl DepthCopy {
         encoder: &mut wgpu::CommandEncoder,
         (depth, size): (&wgpu::TextureView, (u32, u32)),
         (view, pixel_ratio): (&View, f64),
+        (now, moving, redraw): (f64, bool, &Rc<dyn Fn()>),
     ) -> Option<usize> {
+        if !self.due(now, moving, redraw) {
+            return None;
+        }
+
         let step = (STEP * pixel_ratio).round().max(1.0) as u32;
         let small = (size.0.div_ceil(step), size.1.div_ceil(step));
         let row = (small.0 * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
@@ -249,6 +268,33 @@ impl DepthCopy {
         slot.copy = Some((view.clone(), small, step, row));
 
         Some(free)
+    }
+
+    /// Whether this frame copies the depth: none while the camera moves, the first frame it is still, then every
+    /// `COPY_MS` at most. A frame left out while moving asks for one `STOPPED_MS` later, which copies the view the
+    /// camera stopped on (a still map draws no frame of its own)
+    fn due(&mut self, now: f64, moving: bool, redraw: &Rc<dyn Fn()>) -> bool {
+        let (at, moved) = self.copied;
+
+        if !moving && (moved || now - at >= COPY_MS) {
+            self.copied = (now, false);
+
+            return true;
+        }
+        if moving {
+            self.copied.1 = true;
+        }
+        if moving && !self.waking.replace(true) {
+            let (waking, redraw) = (self.waking.clone(), redraw.clone());
+
+            wasm_bindgen_futures::spawn_local(async move {
+                crate::js::sleep(STOPPED_MS).await;
+                waking.set(false);
+                redraw();
+            });
+        }
+
+        false
     }
 
     /// A buffer free for a copy of `bytes`: one made again if too small, a new one up to `BUFFERS`; None while

@@ -18,4 +18,6 @@ and outlines; a vineyard clicked gives its properties. In Python, `ogc_features`
 
 <<< @/../examples/react-native/ogc-features/main.tsx [React Native]
 
+<<< @/../examples/shared/ogcapi.ts [shared/ogcapi.ts]
+
 :::
