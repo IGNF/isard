@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.7.0.
+
 ### Added
 
 - `ogcSource(url)`: an OGC API - Tiles tileset as a MapLibre style's source of the kind its metadata says, vector
