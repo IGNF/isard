@@ -90,6 +90,7 @@ export {
   IGN_ATTRIBUTION,
   IGN_PRESETS,
   type IgnPreset,
+  LIDAR_HD_FOOTPRINTS,
   lambert93Grid,
   lidarHd,
   lidarHdFiles,

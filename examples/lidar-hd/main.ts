@@ -1,11 +1,12 @@
 /**
  * LiDAR HD over France: the IGN's survey of the whole country, finer as the camera comes down. From the whole country
- * to zoom 14, its surface model shaded (a WMTS of the Géoplateforme), each level's pixels half the last's; from zoom
- * 14, the points of the tiles of a square kilometre around the center (`lidarHd()`: their COPC files from the WFS of
- * their metadata, opened as the camera moves, the nearest first, traversed as one), each tile's octree from some
+ * to zoom 14, its surface model shaded (a WMTS of the Géoplateforme), each level's pixels half the last's, under the
+ * survey's footprints as cartes.gouv.fr shows them (`LIDAR_HD_FOOTPRINTS`: its blocks, then its tiles); from zoom 14,
+ * the points of the tiles of a square kilometre around the center (`lidarHd()`: their COPC files from the vector tiles
+ * of their footprints, opened as the camera moves, the nearest first, traversed as one), each tile's octree from some
  * metres between points down to all of them. The counters say what is drawn.
  */
-import { GeoMap, geoplateformeWmts, lidarHd } from 'isard';
+import { GeoMap, geoplateformeWmts, IGN_ATTRIBUTION, LIDAR_HD_FOOTPRINTS, lidarHd } from 'isard';
 import { level, PLACES, POINTS_ZOOM, SURFACE, SURFACE_SET } from '../shared/lidar-hd.ts';
 import { element } from '../shared/page.ts';
 
@@ -18,6 +19,8 @@ const map = await GeoMap.create(element('map'), {
 });
 
 map.addRaster(geoplateformeWmts(SURFACE, { matrixSet: SURFACE_SET, opacity: 0.85 }));
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTION }).raster();
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).raster({ minZoom: 11 });
 
 const cloud = map.addPointCloud(lidarHd({ minZoom: POINTS_ZOOM }));
 const status = element('level');

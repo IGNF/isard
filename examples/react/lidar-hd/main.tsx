@@ -1,12 +1,20 @@
 /**
  * LiDAR HD over France in React: the IGN's survey of the whole country, finer as the camera comes down. From the
- * whole country to zoom 14, its surface model shaded (a `<Layer type="raster">` of the Géoplateforme's WMTS); from
+ * whole country to zoom 14, its surface model shaded (a `<Layer type="raster">` of the Géoplateforme's WMTS) under
+ * the survey's footprints (`<VectorTiles style={LIDAR_HD_FOOTPRINTS.blocks}>` with a `<Raster>`, and its `tiles`); from
  * zoom 14, the points of the tiles of a square kilometre around the center (a `<Layer type="pointcloud">` of
  * `lidarHd()`: their COPC files opened as the camera moves, the nearest first, traversed as one). The counters say
  * what is drawn (`onRender`).
  */
-import { type GeoMap, geoplateformeWmts, lidarHd, type PointCloudLayer } from 'isard';
-import { IsardMap, Layer } from 'isard/react';
+import {
+  type GeoMap,
+  geoplateformeWmts,
+  IGN_ATTRIBUTION,
+  LIDAR_HD_FOOTPRINTS,
+  lidarHd,
+  type PointCloudLayer,
+} from 'isard';
+import { IsardMap, Layer, Raster, VectorTiles } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { level, PLACES, POINTS_ZOOM, SURFACE, SURFACE_SET } from '../../shared/lidar-hd.ts';
@@ -39,6 +47,12 @@ const App = () => {
         }}
       >
         <Layer type="raster" {...SURFACE_LAYER} />
+        <VectorTiles style={LIDAR_HD_FOOTPRINTS.blocks} attribution={IGN_ATTRIBUTION}>
+          <Raster />
+        </VectorTiles>
+        <VectorTiles style={LIDAR_HD_FOOTPRINTS.tiles} attribution={IGN_ATTRIBUTION}>
+          <Raster minZoom={11} />
+        </VectorTiles>
         <Layer type="pointcloud" {...LIDAR_HD} onLayer={setCloud} />
       </IsardMap>
       <div className="panel">

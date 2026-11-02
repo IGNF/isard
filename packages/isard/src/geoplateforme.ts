@@ -6,6 +6,7 @@
 
 import type { TileGrid, TileMatrix } from './basemap/grid.ts';
 import { decode } from './basemap/mvt.ts';
+import type { Style } from './basemap/vectorstyle.ts';
 import type { ExtrusionOptions } from './layers/extrusions.ts';
 import type { FeatureCollection, Properties } from './layers/features.ts';
 import type { PointCloudFile, PointCloudFiles, PointCloudOptions } from './layers/pointclouds.ts';
@@ -237,6 +238,56 @@ const keptLidarHdTile = (z: number, x: number, y: number): Promise<PointCloudFil
   });
 
   return asked;
+};
+
+/** The survey blocks of LiDAR HD as vector tiles (`nuage_bloc`, zoom 1 to 10), cartes.gouv.fr's at a smaller scale */
+const LIDAR_HD_BLOCKS = 'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-chantier';
+
+/**
+ * The footprints of LiDAR HD, as cartes.gouv.fr shows them: MapLibre styles for `map.vectorTiles({ style })`, one for
+ * each source (a style's tiles come from its first vector source). `blocks`: its survey blocks, filled and outlined,
+ * from the whole country down to zoom 14; `tiles`: its tiles of a square kilometre, outlined from zoom 11 to 14 (drawn
+ * with `raster({ minZoom: 11 })`, nothing asked above). Where the survey is, before its points (`lidarHd()`, from zoom
+ * 14) take over
+ */
+export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
+  blocks: {
+    version: 8,
+    sources: { blocks: { type: 'vector', tiles: [`${LIDAR_HD_BLOCKS}/{z}/{x}/{y}.pbf`], minzoom: 1, maxzoom: 10 } },
+    layers: [
+      {
+        id: 'blocks',
+        type: 'fill',
+        source: 'blocks',
+        'source-layer': 'nuage_bloc',
+        maxzoom: 14,
+        paint: { 'fill-color': '#e8590c', 'fill-opacity': 0.12 },
+      },
+      {
+        id: 'blocks-outline',
+        type: 'line',
+        source: 'blocks',
+        'source-layer': 'nuage_bloc',
+        maxzoom: 14,
+        paint: { 'line-color': '#e8590c', 'line-width': 1.5 },
+      },
+    ],
+  },
+  tiles: {
+    version: 8,
+    sources: { tiles: { type: 'vector', tiles: [`${LIDAR_HD_TILES}/{z}/{x}/{y}.pbf`], minzoom: 10, maxzoom: 16 } },
+    layers: [
+      {
+        id: 'tiles',
+        type: 'line',
+        source: 'tiles',
+        'source-layer': LIDAR_HD_TILES_LAYER,
+        minzoom: 11,
+        maxzoom: 14,
+        paint: { 'line-color': '#e8590c', 'line-width': 0.75, 'line-opacity': 0.7 },
+      },
+    ],
+  },
 };
 
 /** The Web Mercator tile at a zoom over a longitude and latitude */
