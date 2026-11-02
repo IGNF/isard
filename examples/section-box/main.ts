@@ -5,8 +5,8 @@
  * 1.2 m above the ground floor up, the roof and the attic taken away, the rooms seen from above, the walls' sections
  * filled. Or what lies outside it, as a BIM viewer's section box. Its handles size it (a disc on each of a box's
  * faces, on a cylinder's rim, on each of a polygon's vertices, on its top and bottom) and move it (the one at its
- * middle); the map tells each change (`'clipvolume'`). A slider turns a box. Standing inside (`setFirstPerson`), the
- * eye looks all around, up to the sky.
+ * middle); the map tells each change (`'clipvolume'`). Standing inside (`setFirstPerson`), the eye looks all around,
+ * up to the sky.
  */
 import { type ClipVolume, GeoMap, type LonLat, loadIfc } from 'isard';
 import { element } from '../shared/page.ts';
@@ -127,11 +127,5 @@ map.on('click', ({ lonLat }) => {
   eye.picking = false;
   map.setFirstPerson({ lonLat, height: 1.6, bearing: map.getCamera().bearing });
   element('stand').textContent = 'Back to the map';
-});
-// A box turned
-element('heading', HTMLInputElement).addEventListener('input', (e) => {
-  if (!(e.target instanceof HTMLInputElement) || state.volume.shape !== 'box') return;
-  state.volume = { ...state.volume, heading: place.heading + Number(e.target.value) };
-  show();
 });
 show();

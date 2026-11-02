@@ -36,6 +36,7 @@ export {
   collada,
   geojson,
   gpx,
+  ogcFeatures,
   type Source,
   source,
   useLoaded,

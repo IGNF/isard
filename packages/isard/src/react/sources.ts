@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import type { OgcFeaturesOptions } from '../data/ogcapi.ts';
 import type * as Grids from '../grids.ts';
 import type { FeatureCollection, Properties } from '../layers/features.ts';
 import type { TimedField } from '../layers/flow.ts';
@@ -57,6 +58,18 @@ export const wfs = <P = Properties>(
     const { geoplateformeWfs } = await import('../geoplateforme.ts');
 
     return geoplateformeWfs<P>(typeName, box, { ...options, signal });
+  });
+
+/** The features of a collection of an OGC API - Features service (`ogcFeatures`): by box, by a CQL2 filter */
+export const ogcFeatures = <P = Properties>(
+  url: string,
+  collection: string,
+  options: Omit<OgcFeaturesOptions, 'signal'> = {},
+): Source<FeatureCollection<P>> =>
+  source(`ogcFeatures:${JSON.stringify([url, collection, options])}`, async (signal) => {
+    const { ogcFeatures: load } = await import('../data/ogcapi.ts');
+
+    return load<P>(url, collection, { ...options, signal });
   });
 
 /** A COLLADA model read into a glTF binary (`loadCollada`): a models layer's `data` */

@@ -1,15 +1,13 @@
-/** The tallest buildings of a BD TOPO collection (its WFS's GeoJSON), each with its footprint and its altitudes:
- * plain data and functions, for the examples that run isard in a page of their own too (React Native) */
-
-/** The district searched: around the Opéra (west, south, east, north) */
-export const DISTRICT: [number, number, number, number] = [2.325, 48.867, 2.338, 48.875];
+/** The BD TOPO's buildings (its WFS's GeoJSON) as Find a building reads them: each with its footprint and the
+ * altitudes of its ground and its roof; the one at an address. Plain data and functions, for the examples that run
+ * isard in a page of their own too (React Native, Python) */
 
 /** The color of the building found, the others the layer's */
 export const HIGHLIGHT = '#ff5a1f';
 
-/** A building found: its BD TOPO id (`cleabs`, Bâtiments 3D's too), what it is used for, its height (m), its footprint
+/** A building: its BD TOPO id (`cleabs`, Bâtiments 3D's too), what it is used for, its height (m), its footprint
  * (west, south, east, north) and the altitudes (NGF-IGN69) of its ground and its roof */
-export interface Tall {
+export interface Building {
   cleabs: string;
   use: string;
   height: number;
@@ -32,8 +30,8 @@ const positions = (coordinates: unknown): [number, number][] => {
 
 const number = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
 
-/** A feature of the collection as a building, if it has an id, a height and its ground's altitude */
-const buildingOf = (feature: unknown): Tall[] => {
+/** A feature as a building, if it has an id, a height and its ground's altitude */
+const buildingOf = (feature: unknown): Building[] => {
   if (!isRecord(feature) || !isRecord(feature.properties) || !isRecord(feature.geometry)) return [];
 
   const { cleabs, usage_1: use, hauteur, altitude_minimale_sol, altitude_maximale_toit } = feature.properties;
@@ -58,9 +56,26 @@ const buildingOf = (feature: unknown): Tall[] => {
   ];
 };
 
-/** The `count` tallest buildings of a GeoJSON collection, tallest first */
-export const tallestOf = (collection: unknown, count: number): Tall[] =>
-  (isRecord(collection) && Array.isArray(collection.features) ? collection.features : [])
-    .flatMap(buildingOf)
-    .sort((a, b) => b.height - a.height)
-    .slice(0, count);
+/** The buildings of a GeoJSON collection */
+export const buildingsOf = (collection: unknown): Building[] =>
+  (isRecord(collection) && Array.isArray(collection.features) ? collection.features : []).flatMap(buildingOf);
+
+/** The box searched around an address: some 15 metres each way (its point stands on the facade, by the street) */
+export const around = ([lon, lat]: [number, number]): [number, number, number, number] => {
+  const dlat = 15 / 111_320;
+  const dlon = dlat / Math.cos((lat * Math.PI) / 180);
+
+  return [lon - dlon, lat - dlat, lon + dlon, lat + dlat];
+};
+
+/** The building whose footprint's box is nearest a point (0 inside it) */
+export const nearest = (buildings: Building[], [lon, lat]: [number, number]): Building | undefined =>
+  buildings
+    .map((building) => {
+      const [west, south, east, north] = building.bounds;
+      const dx = Math.max(west - lon, 0, lon - east);
+      const dy = Math.max(south - lat, 0, lat - north);
+
+      return { building, distance: dx * dx + dy * dy };
+    })
+    .sort((a, b) => a.distance - b.distance)[0]?.building;

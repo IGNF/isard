@@ -223,3 +223,30 @@ body {
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
+
+/* A search's places, under its input (Find a building) */
+.panel input[type="search"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.places {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.panel .places button {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.panel .places button:hover {
+  background: rgb(0 0 0 / 0.06);
+}

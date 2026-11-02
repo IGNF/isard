@@ -1,0 +1,75 @@
+# OGC APIs
+
+The OGC APIs are the web services that follow WFS, WMTS and WMS: plain URLs answering JSON, their documents linked to
+each other. isard reads two of them, the features of OGC API - Features and the tiles of OGC API - Tiles, for its
+layers.
+
+## Features
+
+`ogcFeatures(url, collection, options)` gives the features of a collection as GeoJSON, for the feature layers
+(`addFills`, `addLines`, `addCircles`, `addExtrusions`). `url` is the service's landing page:
+
+::: code-group
+
+```ts [TypeScript]
+import { ogcFeatures } from 'isard';
+
+const vineyards = await ogcFeatures('https://demo.ldproxy.net/vineyards', 'vineyards', {
+  filter: "region = 'Mosel'", // CQL2, the server filtering them
+  bbox: [6.5, 49.5, 7.5, 50.2], // west, south, east, north
+});
+
+map.addFills({ data: vineyards, color: '#7b2d5b', opacity: 0.45 });
+```
+
+```tsx [React]
+import { IsardMap, Layer, ogcFeatures, useSource } from 'isard/react';
+
+const vineyards = useSource(ogcFeatures(url, 'vineyards', { filter: `region = '${region}'` }));
+
+<IsardMap>{vineyards && <Layer type="fills" data={vineyards} color="#7b2d5b" />}</IsardMap>;
+```
+
+```python [Python]
+from isard_map import ogc_features
+
+vineyards = ogc_features("https://demo.ldproxy.net/vineyards", "vineyards", filter="region = 'Mosel'")
+m.add_fills(vineyards, color="#7b2d5b", opacity=0.45)  # a GeoDataFrame
+```
+
+:::
+
+- `bbox`: the features meeting a box (degrees).
+- `filter`: a CQL2 filter (Part 3), as text by default (`filterLang: 'cql2-json'` for JSON):
+  `"height > 30"`, `"region = 'Mosel' AND village LIKE 'B%'"`, `"S_INTERSECTS(geometry, POINT(2.33 48.87))"`. The
+  properties a service filters on are its collection's `queryables`.
+- `crs`: the CRS of the coordinates (Part 2), a URI (`'http://www.opengis.net/def/crs/EPSG/0/2154'`); the collection
+  names it in its `crs` member and the feature layers reproject it, as for a WFS in Lambert-93.
+- `properties`: the properties kept; `count` (default 10 000): at most this many features, `pageSize` (default
+  1000) a page, the next pages followed by their `next` links.
+
+## Tiles
+
+A tileset of OGC API - Tiles describes its tiles: their URL template, their levels, their grid. `ogcTiles(url)` reads
+it (or a list of tilesets, taking its Web Mercator one, the engine's grid) into a template in `{z}/{x}/{y}`:
+
+- `ogcMapTiles(url, options)`: a map tileset (images) as a raster layer's options, `map.addRaster(await
+  ogcMapTiles(url))`;
+- `ogcVectorSource(url)`: a vector tileset as the source of a MapLibre style, given to `map.vectorTiles({ style })`.
+
+```ts
+map.addRaster(await ogcMapTiles(`${service}/collections/Daraa_mosaic_2019/map/tiles`));
+map
+  .vectorTiles({
+    style: {
+      version: 8,
+      sources: { roads: await ogcVectorSource(`${service}/collections/TransportationGroundCrv/tiles`) },
+      layers: [{ id: 'roads', type: 'line', source: 'roads', 'source-layer': 'TransportationGroundCrv' }],
+    },
+  })
+  .vectors();
+```
+
+Only the tilesets in Web Mercator (`WebMercatorQuad`) are read; another grid throws.
+
+See the examples [OGC API - Features](../examples/ogc-features) and [OGC API - Tiles](../examples/ogc-tiles).

@@ -1,13 +1,14 @@
 /**
- * Find a building: the tallest buildings around the Opéra found by their attributes in the BD TOPO (its WFS: their
- * footprint, their ground's altitude, their height), listed in a table. A double click on one frames it from its ground
- * to its roof (`fitBounds` with a box in space), loads the tiles of Bâtiments 3D over it to their finest level, whether
- * in view yet or not (`refine`), finds it there by its BD TOPO id (`find`) and colors it (`featureColor`).
+ * Find a building: an address typed (the Géoplateforme's completion: `geoplateformeGeocode`), the building there found
+ * in the BD TOPO (its WFS around the address's point: its footprint, its ground's altitude, its height), framed from
+ * its ground to its roof (`fitBounds` with a box in space), the tiles of Bâtiments 3D over it loaded to their finest
+ * level, whether in view yet or not (`refine`), the building found in them by its BD TOPO id (`find`) and colored
+ * (`featureColor`).
  */
-import { batiments3d, GeoMap } from 'isard';
-import { type Building, tallest } from '../shared/find-building.ts';
+import { batiments3d, type GeocodedPlace, GeoMap, geoplateformeGeocode } from 'isard';
+import { HIGHLIGHT } from '../shared/buildings.ts';
+import { buildingAt } from '../shared/find-building.ts';
 import { element } from '../shared/page.ts';
-import { HIGHLIGHT } from '../shared/tallest.ts';
 
 const map = await GeoMap.create(element('map'), {
   center: [2.3317, 48.8708],
@@ -19,32 +20,58 @@ const map = await GeoMap.create(element('map'), {
   terrain: { model: 'ign' },
 });
 const buildings = map.addTiles3d(batiments3d({ color: '#d0d0d0' }));
+const search = element('search', HTMLInputElement);
+const places = element('places');
 const status = element('status');
 
-/** Frames a building, loads its tiles to their finest level, then finds and colors it */
-const show = async ({ cleabs, box }: Building) => {
-  const isIt = (properties: Record<string, unknown>) => properties.cleabs === cleabs;
+/** Frames the building at a place, loads its tiles to their finest level, then finds and colors it */
+const show = async ({ label, lonLat }: GeocodedPlace) => {
+  search.value = label;
+  places.replaceChildren();
+  status.textContent = 'Looking for the building…';
 
-  status.textContent = 'Loading its tiles…';
-  map.fitBounds(box, { pitch: 55, padding: 80, fly: true });
-  await buildings.refine(box);
+  const building = await buildingAt(lonLat, (at) => map.geoidHeight(at));
+
+  if (!building) {
+    status.textContent = 'No building of the BD TOPO there.';
+
+    return;
+  }
+
+  const isIt = (properties: Record<string, unknown>) => properties.cleabs === building.cleabs;
+
+  status.textContent = `${building.use}, ${building.height.toFixed(0)} m: loading its tiles…`;
+  map.fitBounds(building.box, { pitch: 55, padding: 80, fly: true });
+  await buildings.refine(building.box);
   buildings.setStyle({ featureColor: (properties) => (isIt(properties) ? HIGHLIGHT : undefined) });
-  status.textContent = buildings.find(isIt) ? 'Found in Bâtiments 3D.' : 'Not in Bâtiments 3D.';
+  status.textContent = `${building.use}, ${building.height.toFixed(0)} m: ${buildings.find(isIt) ? 'found' : 'not'} in Bâtiments 3D.`;
 };
 
-const found = await tallest(12, (lonLat) => map.geoidHeight(lonLat));
-const table = element('buildings', HTMLTableElement);
+// The places matching what is typed, the last asked only
+const asking: { current?: AbortController } = {};
 
-found.forEach((building) => {
-  const row = table.insertRow();
+search.addEventListener('input', () => {
+  asking.current?.abort();
+  asking.current = new AbortController();
+  geoplateformeGeocode(search.value, { count: 6, signal: asking.current.signal })
+    .then((found) => {
+      places.replaceChildren(
+        ...found.map((place) => {
+          const item = document.createElement('li');
+          const button = document.createElement('button');
 
-  row.insertCell().textContent = building.use;
-  row.insertCell().textContent = `${building.height.toFixed(0)} m`;
-  row.title = building.cleabs;
-  row.addEventListener('dblclick', () => {
-    show(building).catch((error: unknown) => {
-      status.textContent = String(error);
-    });
-  });
+          button.type = 'button';
+          button.textContent = place.label;
+          button.addEventListener('click', () => {
+            show(place).catch((error: unknown) => {
+              status.textContent = String(error);
+            });
+          });
+          item.append(button);
+
+          return item;
+        }),
+      );
+    })
+    .catch(() => undefined);
 });
-status.textContent = `${found.length} buildings: double click one.`;

@@ -4,6 +4,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import Point
 
+import isard_map
 from isard_map import Map, prop, to_geojson
 
 
@@ -173,3 +174,36 @@ def test_an_object_as_plain_data_given_to_then():
     *_, get, value = sent
     assert value["target"] == get["handle"] and value["access"] == "value" and value["answer"]
     assert places == [{"lonLat": [2.35, 48.85], "elevation": 35}]
+
+
+def test_ogc_features_follows_the_next_links(monkeypatch):
+    """The query as isard asks it (spaces as %20), the pages followed by their relative next links, the CRS kept"""
+    import isard_map._ogcapi as ogcapi
+
+    asked = []
+
+    def fetch_json(url):
+        asked.append(url)
+        page = len(asked) - 1
+        point = {"type": "Point", "coordinates": [5 + page, 51]}
+        return {
+            "type": "FeatureCollection",
+            "features": [{"type": "Feature", "properties": {"n": page}, "geometry": point}],
+            "links": [{"rel": "next", "href": f"items?page={page + 1}"}] if page < 2 else [],
+        }
+
+    monkeypatch.setattr(ogcapi, "fetch_json", fetch_json)
+    frame = isard_map.ogc_features(
+        "https://example.org/ogc/", "castles", bbox=(5, 51, 6, 52), filter="region = 'Mosel'", page_size=1
+    )
+
+    assert asked[0] == (
+        "https://example.org/ogc/collections/castles/items?f=json&limit=1&bbox=5%2C51%2C6%2C52"
+        "&filter=region%20%3D%20%27Mosel%27&filter-lang=cql2-text"
+    )
+    assert asked[1:] == [
+        "https://example.org/ogc/collections/castles/items?page=1",
+        "https://example.org/ogc/collections/castles/items?page=2",
+    ]
+    assert list(frame["n"]) == [0, 1, 2]
+    assert frame.crs == "EPSG:4326"

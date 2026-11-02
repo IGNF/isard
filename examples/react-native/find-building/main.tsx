@@ -1,14 +1,15 @@
 /**
- * Find a building in a React Native app: the tallest buildings around the Opéra found by their attributes in the BD
- * TOPO (its WFS read by isard in the page, given back to the app as GeoJSON), listed in React Native views. A tap on
- * one frames it from its ground to its roof (`fitBounds` with a box in space, its altitudes raised by the geoid in the
- * page: `js`), loads the tiles of Bâtiments 3D over it to their finest level (`refine`), finds it there by its BD TOPO
- * id (`find`) and colors it (`featureColor`). The calls are messages run in order in the page, each awaited.
+ * Find a building in a React Native app: an address typed in a React Native field, its places from the Géoplateforme's
+ * completion (`geoplateformeGeocode`, run by isard in the page), the building at the place tapped found in the BD TOPO
+ * (its WFS around the place, given back to the app as GeoJSON), framed from its ground to its roof (`fitBounds` with a
+ * box in space, its altitudes raised by the geoid in the page: `js`), the tiles of Bâtiments 3D over it loaded to their
+ * finest level (`refine`), the building found in them by its BD TOPO id (`find`) and colored (`featureColor`). The
+ * calls are messages run in order in the page, each awaited.
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, js } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { DISTRICT, HIGHLIGHT, type Tall, tallestOf } from '../../shared/tallest.ts';
+import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, TextInput, View } from 'react-native';
+import { around, type Building, buildingsOf, HIGHLIGHT, nearest } from '../../shared/buildings.ts';
 
 const OPTIONS = {
   center: [2.3317, 48.8708],
@@ -20,49 +21,89 @@ const OPTIONS = {
   terrain: { model: 'ign' },
 };
 
+/** A place of the completion, as the page gives it back */
+interface Place {
+  label: string;
+  lonLat: [number, number];
+}
+
+const isPlace = (value: unknown): value is Place =>
+  typeof value === 'object' &&
+  value !== null &&
+  'label' in value &&
+  typeof value.label === 'string' &&
+  'lonLat' in value &&
+  Array.isArray(value.lonLat) &&
+  value.lonLat.length === 2 &&
+  value.lonLat.every((v: unknown) => typeof v === 'number');
+
 const App = () => {
   const page = useRef<{ view: IsardMapViewHandle; layer: IsardObject }>(undefined);
-  const [found, setFound] = useState<Tall[]>([]);
-  const [status, setStatus] = useState('Loading the BD TOPO…');
+  const [text, setText] = useState('');
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [status, setStatus] = useState('');
 
-  // Bâtiments 3D added, and the BD TOPO's buildings read in the page, once the map is there
+  // Bâtiments 3D added once the map is there
   const ready = (view: IsardMapViewHandle) => {
-    const isard = view.module('isard');
-
-    page.current = { view, layer: view.api.addTiles3d(isard.batiments3d({ color: '#d0d0d0' })) };
-    view
-      .valueOf(isard.geoplateformeWfs('BDTOPO_V3:batiment', DISTRICT))
-      .then((collection) => {
-        const tallest = tallestOf(collection, 12);
-
-        setFound(tallest);
-        setStatus(`${tallest.length} buildings: tap one.`);
-      })
-      .catch((error: unknown) => setStatus(String(error)));
+    page.current = { view, layer: view.api.addTiles3d(view.module('isard').batiments3d({ color: '#d0d0d0' })) };
   };
 
-  /** Frames a building, loads its tiles to their finest level, then finds and colors it: its box in heights above the
-   * ellipsoid, its altitudes (NGF-IGN69) raised by the geoid's height there */
-  const show = ({ cleabs, bounds: [west, south, east, north], ground, roof }: Tall) => {
+  // The places matching what is typed, asked of the page
+  const type = (typed: string) => {
+    const view = page.current?.view;
+
+    setText(typed);
+    if (!view || typed.trim().length < 3) {
+      setPlaces([]);
+
+      return;
+    }
+    view
+      .valueOf(view.module('isard').geoplateformeGeocode(typed, { count: 5 }))
+      .then((found) => {
+        if (Array.isArray(found)) setPlaces(found.filter(isPlace));
+      })
+      .catch(() => undefined);
+  };
+
+  /** Frames the building at a place, loads its tiles to their finest level, then finds and colors it: its box in
+   * heights above the ellipsoid, its altitudes (NGF-IGN69) raised by the geoid's height there */
+  const frame = ({ cleabs, use, height, bounds, ground, roof }: Building, [lon, lat]: [number, number]) => {
     const { view, layer } = page.current ?? {};
 
     if (!view || !layer) return;
 
-    const geoid = `map.geoidHeight([${(west + east) / 2}, ${(south + north) / 2}])`;
-    const box = {
-      bounds: [west, south, east, north],
-      bottom: js(`${ground} + ${geoid}`),
-      top: js(`${roof} + ${geoid}`),
-    };
+    const geoid = `map.geoidHeight([${lon}, ${lat}])`;
+    const box = { bounds, bottom: js(`${ground} + ${geoid}`), top: js(`${roof} + ${geoid}`) };
     const isIt = `(properties) => properties.cleabs === ${JSON.stringify(cleabs)}`;
+    const about = `${use}, ${height.toFixed(0)} m`;
 
-    setStatus('Loading its tiles…');
+    setStatus(`${about}: loading its tiles…`);
     view.api.fitBounds(box, { pitch: 55, padding: 80, fly: true });
     layer.refine(box);
     layer.setStyle({ featureColor: js(`(properties) => ((${isIt})(properties) ? '${HIGHLIGHT}' : undefined)`) });
     view
       .valueOf(layer.find(js(isIt)))
-      .then((feature) => setStatus(feature ? 'Found in Bâtiments 3D.' : 'Not in Bâtiments 3D.'))
+      .then((feature) => setStatus(`${about}: ${feature ? 'found' : 'not'} in Bâtiments 3D.`))
+      .catch((error: unknown) => setStatus(String(error)));
+  };
+
+  /** The building at a place: the BD TOPO's around it, read in the page, the nearest */
+  const show = ({ label, lonLat }: Place) => {
+    const view = page.current?.view;
+
+    if (!view) return;
+    setText(label);
+    setPlaces([]);
+    setStatus('Looking for the building…');
+    view
+      .valueOf(view.module('isard').geoplateformeWfs('BDTOPO_V3:batiment', around(lonLat)))
+      .then((collection) => {
+        const building = nearest(buildingsOf(collection), lonLat);
+
+        if (building) frame(building, lonLat);
+        else setStatus('No building of the BD TOPO there.');
+      })
       .catch((error: unknown) => setStatus(String(error)));
   };
 
@@ -71,15 +112,19 @@ const App = () => {
       <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
         <Text style={styles.title}>Find a building</Text>
-        <ScrollView style={styles.list}>
-          {found.map((building) => (
-            <Pressable key={building.cleabs} style={styles.row} onPress={() => show(building)}>
-              <Text style={styles.label}>{building.use}</Text>
-              <Text style={styles.label}>{building.height.toFixed(0)} m</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        <Text style={styles.note}>{status}</Text>
+        <TextInput
+          style={styles.input}
+          value={text}
+          placeholder="12 rue de la Paix, Paris"
+          autoCorrect={false}
+          onChangeText={type}
+        />
+        {places.map((place) => (
+          <Pressable key={place.label} style={styles.place} onPress={() => show(place)}>
+            <Text style={styles.label}>{place.label}</Text>
+          </Pressable>
+        ))}
+        {status ? <Text style={styles.note}>{status}</Text> : null}
       </View>
     </View>
   );
@@ -98,8 +143,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
   },
   title: { fontSize: 15, fontWeight: '600', color: '#1d2433' },
-  list: { maxHeight: 180, marginTop: 8 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
+  input: {
+    marginTop: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#ccd1da',
+    fontSize: 14,
+  },
+  place: { paddingVertical: 6 },
   label: { color: '#1d2433', fontSize: 13 },
   note: { color: '#5b6372', fontSize: 12, marginTop: 8 },
 });

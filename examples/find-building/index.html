@@ -10,9 +10,10 @@
     <div id="map"></div>
     <div class="panel">
       <h1>Find a building</h1>
-      <p>The tallest buildings around the Opéra, from the BD TOPO. Double click one: the map frames it, loads its tiles to their finest level and finds it in Bâtiments 3D.</p>
-      <table id="buildings"></table>
-      <p id="status" class="note">Loading the BD TOPO…</p>
+      <p>Type an address in France: the map frames the building there, loads its tiles of Bâtiments 3D to their finest level and finds it in them.</p>
+      <p><input id="search" type="search" placeholder="12 rue de la Paix, Paris" autocomplete="off" /></p>
+      <ul id="places" class="places"></ul>
+      <p id="status" class="note"></p>
       <p class="note">Bâtiments 3D is a beta of the IGN, shown here to test implementations.</p>
     </div>
     <script type="module" src="../dist/find-building/main.js"></script>

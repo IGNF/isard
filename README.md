@@ -187,8 +187,8 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 By priority:
 
 - **P1**, next: the memory budget measured on a phone (a phone closes a page past about a gigabyte).
-- **P2**, then: OGC API - Features and Tiles (#177); virtual point clouds (#183); Cloud-Optimized GeoTIFF (#184);
-  measured against iTowns on 3D data (#178); rasters draped within an area; a performance report.
+- **P2**, then: virtual point clouds (#183); Cloud-Optimized GeoTIFF (#184); measured against iTowns on 3D data
+  (#178); rasters draped within an area; a performance report.
 - **P3**, later: several elevation sources (#179); a time for layers (#180); objects moving along paths (#181); photos
   projected onto the meshes (#187) and video in the scene; composable effects over the frame (#182).
 - **P4**, when time allows: Gaussian splats (#186), WebXR (#185), the whole MapLibre style drawn as vectors, a 3D

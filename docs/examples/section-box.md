@@ -6,8 +6,7 @@ box, a cylinder or a prism on a five-sided plot. What lies inside it is cut, all
 ground floor up, the roof and the attic taken away, the rooms seen from above, its walls, doors and windows cut and
 their sections filled; or what lies outside it, as a BIM viewer's section box. The discs on a box's faces, a
 cylinder's rim, a polygon's vertices, its top and its bottom size it, the one at its middle moves it; the map tells each
-change by the `'clipvolume'` event. A slider turns a box; standing inside (`setFirstPerson`), the eye looks all around,
-up to the sky. See [a section box](../layers/models#a-section-box).
+change by the `'clipvolume'` event. Standing inside (`setFirstPerson`), the eye looks all around, up to the sky. See [a section box](../layers/models#a-section-box).
 
 <LiveExample slug="section-box" react height="560px" />
 

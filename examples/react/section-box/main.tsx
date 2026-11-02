@@ -3,8 +3,7 @@
  * by an `<Ifc>` (its storeys shown as they are meshed) and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a
  * `<ClipVolume>`: a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays, or what
  * lies outside it, as a BIM viewer's section box; the walls' sections filled. Its handles size and move it, the volume
- * kept in a state (`onChange`); a slider turns a box. Standing inside (`setFirstPerson`), the eye looks all around, up
- * to the sky.
+ * kept in a state (`onChange`). Standing inside (`setFirstPerson`), the eye looks all around, up to the sky.
  */
 import type { IfcPlace, LonLat, ClipVolume as Volume } from 'isard';
 import { ClipVolume, Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
@@ -89,7 +88,6 @@ const App = () => {
   const [eye, setEye] = useState<'map' | 'picking' | 'standing'>('map');
   const [volume, setVolume] = useState<Volume>();
   const [on, setOn] = useState(true);
-  const [turn, setTurn] = useState(0);
 
   const cut = (side: 'inside' | 'outside') => {
     setVolume((v) => v && { ...v, cut: side });
@@ -99,8 +97,6 @@ const App = () => {
     if (place) setVolume(volumeOf(place, shape, volume?.cut ?? 'inside'));
     setOn(true);
   };
-  // A box turned by the slider
-  const shown = volume?.shape === 'box' && place ? { ...volume, heading: place.heading + turn } : volume;
 
   return (
     <>
@@ -123,7 +119,7 @@ const App = () => {
             setVolume(volumeOf(placed, 'box', 'inside'));
           }}
         />
-        {on && shown && <ClipVolume {...shown} onChange={setVolume} />}
+        {on && volume && <ClipVolume {...volume} onChange={setVolume} />}
         <Eye
           picking={eye === 'picking'}
           standing={eye === 'standing'}
@@ -163,10 +159,6 @@ const App = () => {
             Off
           </button>
         </div>
-        <label>
-          Turn a box{' '}
-          <input type="range" min={-90} max={90} value={turn} onChange={(e) => setTurn(Number(e.target.value))} />
-        </label>
         <div className="buttons">
           <button type="button" onClick={() => setEye(eye === 'map' ? 'picking' : 'map')}>
             {{ map: 'Stand inside', picking: 'Click where to stand', standing: 'Back to the map' }[eye]}

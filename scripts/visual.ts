@@ -126,6 +126,8 @@ const OPT_IN = new Set([
   'batiments-3d',
   'ortho-roofs',
   'find-building',
+  'ogc-features',
+  'ogc-tiles',
   'ifc',
   'ifc-scene',
   'section-box',
