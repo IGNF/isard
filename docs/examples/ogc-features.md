@@ -20,4 +20,8 @@ and outlines; a vineyard clicked gives its properties. In Python, `ogc_features`
 
 <<< @/../examples/shared/ogcapi.ts [shared/ogcapi.ts]
 
+<<< @/../examples/element/ogc-features/index.html [Web component]
+
+<<< @/../examples/element/ogc-features/main.ts [Web component (script)]
+
 :::

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mars (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      body { background: #000; }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" max-pitch="75" terrain="true"></isard-map>
+    <div class="panel">
+      <h1>Mars</h1>
+      <p>The Viking colour mosaic on a globe of Mars's radius, in its thin dusty halo, over MOLA's relief, a few famous sites on it. Click anywhere to fly there.</p>
+      <p><button type="button" data-view="olympus-mons">Olympus Mons</button> <button type="button" data-view="valles-marineris">Valles Marineris</button> <button type="button" data-view="globe">Globe</button></p>
+    </div>
+    <script type="module" src="../../dist/element/mars/main.js"></script>
+  </body>
+</html>

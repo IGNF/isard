@@ -23,6 +23,10 @@ and storeys kept there as handles (`model.get("storeys").at(0).load()`) and give
 
 <<< @/../examples/react-native/section-box/main.tsx [React Native]
 
+<<< @/../examples/element/section-box/index.html [Web component]
+
+<<< @/../examples/element/section-box/main.ts [Web component (script)]
+
 :::
 
 AC20-FZK-Haus: Karlsruhe Institute of Technology (KIT), Institute for Automation and Applied Informatics, from web-ifc's

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panoramas (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      .panel {
+        width: 220px;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+      .panel p {
+        margin: 3px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" center="2.3346,48.8505" zoom="18.6" pitch="60" bearing="176" preset="ign-3d"></isard-map>
+    <div class="panel">
+      <h1>Panoramas</h1>
+      <p>Street-level images of Paris projected onto the BD TOPO buildings.</p>
+      <p id="help">Drag to look around, the wheel to walk along the street (or click it), Z and S for the next and
+        the previous panoramas.</p>
+      <p><button id="walk" type="button">Leave</button> <span id="where"></span></p>
+    </div>
+    <script type="module" src="../../dist/element/panoramas/main.js"></script>
+  </body>
+</html>

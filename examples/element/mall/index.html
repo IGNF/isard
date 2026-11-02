@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inside a shopping mall (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" basemap="none"></isard-map>
+    <div class="panel">
+      <h1>Inside a shopping mall</h1>
+      <p>Westfield Les 4 Temps at La Défense, its five floors stacked as they stand: the shops, their walls, the corridors, the escalators and stairs between the floors, the lifts, the toilets and the entrances, as OpenStreetMap maps them. Hide a floor, the walls or the names to look inside; click what you see.</p>
+      <p id="floors" class="floors"></p>
+      <p id="legend" class="legend"></p>
+      <p class="credit">Indoor data © OpenStreetMap contributors (ODbL)</p>
+    </div>
+    <script type="module" src="../../dist/element/mall/main.js"></script>
+  </body>
+</html>

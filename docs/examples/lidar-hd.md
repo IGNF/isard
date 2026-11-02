@@ -31,4 +31,8 @@ at once). See [a survey cut in tiles](../layers/pointclouds#a-survey-cut-in-tile
 
 <<< @/../examples/shared/lidar-hd.ts [shared/lidar-hd.ts]
 
+<<< @/../examples/element/lidar-hd/index.html [Web component]
+
+<<< @/../examples/element/lidar-hd/main.ts [Web component (script)]
+
 :::

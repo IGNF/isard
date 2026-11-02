@@ -1,0 +1,73 @@
+/**
+ * Point clouds: the IGN's LiDAR HD tile of the Île de la Cité (1 km², 15.5 million points, Licence Ouverte), a COPC
+ * file read by HTTP range requests on the Géoplateforme, its nodes decoded in the workers. Its points stand on the
+ * IGN relief: their NGF-IGN69 altitudes are raised by the RAF20 geoid height, as the relief's are. Colored by class,
+ * altitude or intensity, with Eye-Dome Lighting; the point under the cursor is picked. `?budget=` sets the point
+ * budget (the visual tests keep it small).
+ *
+ * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from
+ * it (`ready`).
+ */
+
+import type { PointColor } from 'isard';
+import { defineIsardMap } from 'isard/element';
+import { element, mapElement } from '../../shared/page.ts';
+
+const budget = Number(new URLSearchParams(location.search).get('budget')) || 2_000_000;
+
+defineIsardMap();
+
+const map = await mapElement().ready;
+
+// A tile of LiDAR HD: its URL from the Géoplateforme's WFS (IGNF_LIDAR-HD_METADONNEE:metadata, url_npl)
+const cloud = map.addPointCloud({
+  url: 'https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz',
+  colorBy: 'classification',
+  edl: true,
+  pointBudget: budget,
+});
+
+const names: Record<number, string> = {
+  1: 'unclassified',
+  2: 'ground',
+  3: 'low vegetation',
+  4: 'medium vegetation',
+  5: 'high vegetation',
+  6: 'building',
+  9: 'water',
+  17: 'bridge',
+  64: 'permanent structure',
+  66: 'virtual point',
+  67: 'miscellaneous building',
+};
+
+const modes: PointColor[] = ['classification', 'elevation', 'intensity'];
+modes.forEach((mode) => {
+  element(mode).addEventListener('click', () => {
+    cloud.setStyle({ colorBy: mode });
+    modes.forEach((m) => {
+      element(m).classList.toggle('on', m === mode);
+    });
+  });
+});
+const edl = element('edl', HTMLInputElement);
+edl.addEventListener('change', () => {
+  cloud.setStyle({ edl: edl.checked });
+});
+
+map.on('render', () => {
+  const s = cloud.stats();
+
+  if (s && 'points' in s) {
+    element('stats').textContent = `${(s.points / 1e6).toFixed(2)} M points in ${s.nodes} nodes, ${s.inFlight} loading`;
+  }
+});
+
+map.hoverPicking = { layers: [cloud], radius: 3 };
+map.on('hoverfeature', ({ hit }) => {
+  const p = hit && cloud.featureAt(hit.index)?.properties;
+
+  element('info').textContent = p
+    ? `${names[p.classification] ?? `class ${p.classification}`}, ${p.altitude.toFixed(1)} m (IGN69)`
+    : ' ';
+});

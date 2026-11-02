@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Measure (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <link rel="stylesheet" href="../../shared/measure.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3219,48.8421" zoom="16" pitch="55" bearing="30" basemap="none"></isard-map>
+    <svg id="overlay"><title>Measured line</title></svg>
+    <div class="panel">
+      <h1>Measure</h1>
+      <p class="modes">
+        <button id="distance" type="button" class="on">Distance</button>
+        <button id="area" type="button">Area</button>
+        <button id="height" type="button">Height</button>
+      </p>
+      <p id="help">Click points on the roofs, the walls or the ground: each segment gives its length in space, and how
+        much it climbs. A right drag turns around the point grabbed, a roof as the ground.</p>
+      <p><output id="figures">No point yet</output></p>
+      <p class="buttons"><button id="undo" type="button">Undo</button> <button id="clear" type="button">Clear</button></p>
+    </div>
+    <script type="module" src="../../dist/element/measure/main.js"></script>
+  </body>
+</html>

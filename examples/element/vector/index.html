@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vector basemaps (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="1.909,47.902" zoom="13" basemap="osm-positron" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>Vector basemaps</h1>
+      <p>OpenFreeMap's styles drawn from its vector tiles (OpenStreetMap data), and a subset of a style on its own layer: the rivers, restyled. As geometry, they stay sharp at any zoom; click one for its name.</p><p><button type="button" id="positron" class="on">positron</button> <button type="button" id="liberty">liberty</button> <button type="button" id="bright">bright</button> <label><input id="rivers" type="checkbox" checked /> rivers</label> <label><input id="geometry" type="checkbox" /> as geometry</label></p>
+    </div>
+    <script type="module" src="../../dist/element/vector/main.js"></script>
+  </body>
+</html>

@@ -24,4 +24,8 @@ IGN's sites only.
 
 <<< @/../examples/react-native/batiments-3d/main.tsx [React Native]
 
+<<< @/../examples/element/batiments-3d/index.html [Web component]
+
+<<< @/../examples/element/batiments-3d/main.ts [Web component (script)]
+
 :::

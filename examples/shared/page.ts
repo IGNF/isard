@@ -1,4 +1,5 @@
 /** What the pages of the examples share */
+import type { IsardMapElement } from 'isard/element';
 
 /** The element of an id; with a type (`HTMLInputElement`…), checked to be one */
 export function element(id: string): HTMLElement;
@@ -11,6 +12,15 @@ export function element(id: string, type: abstract new () => HTMLElement = HTMLE
 
   return found;
 }
+
+/** The page's map element, `<isard-map>`: the examples' web component versions (`examples/element`) */
+export const mapElement = (): IsardMapElement => {
+  const found = document.querySelector('isard-map');
+
+  if (!found) throw new Error('<isard-map> missing from the page');
+
+  return found;
+};
 
 // On a phone the panel's title folds and unfolds it (page.css), the map left free under the fingers; the panels the
 // React examples render too, found when tapped

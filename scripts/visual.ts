@@ -11,8 +11,9 @@
  *   bun run test:visual --update        rewrite the baselines
  *   bun run test:visual --shard=2/3     the second third of them (the CI draws them on five runners at once)
  *
- * Each example's Python and React Native versions are drawn too (`<name>.python`, `<name>.react-native`) and compared
- * with the TypeScript version's baseline: the four versions of an example draw the same map, one that drifts fails. The
+ * Each example's Python, React Native and web component versions are drawn too (`<name>.python`, `<name>.react-native`,
+ * `<name>.element`) and compared with the TypeScript version's baseline: the five versions of an example draw the same
+ * map, one that drifts fails. The
  * Python version is its script's state (`snapshot.py --out`, its WFS answered from the fixtures; uv needed: without it
  * they are left out) replayed by the
  * notebook widget's script, the React Native one its app on React Native for Web; isard comes from the local build
@@ -156,8 +157,9 @@ if (existsSync(join(root, 'apps/viewer/dist/main.js'))) built.push(VIEWER);
 const views = Object.entries(VIEWS)
   .filter(([, [example]]) => built.includes(example))
   .map(([name]) => name);
-/** An example's other versions, compared with its baseline: `<name>.python`, `<name>.react-native` */
-const VARIANTS = ['python', 'react-native'] as const;
+/** An example's other versions, compared with its baseline: `<name>.python`, `<name>.react-native`, `<name>.element`
+ * (its web component version) */
+const VARIANTS = ['python', 'react-native', 'element'] as const;
 type Variant = (typeof VARIANTS)[number];
 const pythonStates = join(dir, 'python');
 const variantOf = (name: string): [example: string, variant: Variant | undefined] => {
@@ -165,15 +167,16 @@ const variantOf = (name: string): [example: string, variant: Variant | undefined
 
   return variant ? [name.slice(0, -variant.length - 1), variant] : [name, undefined];
 };
-/** Examples whose other versions are not compared: animated, they are drawn at a fixed time only in TypeScript
- * (`?still`), which their Python and React Native versions cannot be asked for */
+/** Examples whose Python and React Native versions are not compared: animated, they are drawn at a fixed time only
+ * in TypeScript (`?still`), which those versions cannot be asked for (the web component's, the same script, can) */
 const NO_VARIANTS = STILL;
-const variants = built
-  .filter((name) => !NO_VARIANTS.has(name))
-  .flatMap((name) => [
-    ...(existsSync(join(root, 'examples/python', `${name}.py`)) ? [`${name}.python`] : []),
-    ...(existsSync(join(root, 'examples/dist/react-native', name, 'main.js')) ? [`${name}.react-native`] : []),
-  ]);
+const variants = built.flatMap((name) => [
+  ...(!NO_VARIANTS.has(name) && existsSync(join(root, 'examples/python', `${name}.py`)) ? [`${name}.python`] : []),
+  ...(!NO_VARIANTS.has(name) && existsSync(join(root, 'examples/dist/react-native', name, 'main.js'))
+    ? [`${name}.react-native`]
+    : []),
+  ...(existsSync(join(root, 'examples/dist/element', name, 'main.js')) ? [`${name}.element`] : []),
+]);
 const examples = [...built, ...views, ...variants]
   .filter((name) => {
     const [example] = variantOf(name);
@@ -485,6 +488,7 @@ for (const name of examples) {
   const urls: Record<Variant, string> = {
     python: `/python-live/${base}/`,
     'react-native': `/examples/react-native/${base}/`,
+    element: `/examples/element/${base}/${STILL.has(base) ? '?still' : (QUERIES[base] ?? '')}`,
   };
   const own = example === VIEWER ? VIEWER_URL : `/examples/${example}/${query}${view ? `#${view}` : ''}`;
   const url = variant ? urls[variant] : own;

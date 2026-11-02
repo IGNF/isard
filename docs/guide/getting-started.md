@@ -111,6 +111,17 @@ import { IsardMap, Layer, Marker, Popup } from 'isard/react';
 
 See [React](../react/).
 
+## As an HTML element
+
+`isard/element` gives the map as an element, `<isard-map>`, for a plain page, Angular or Vue: its options as
+attributes, its events as DOM events, its map as `element.map`:
+
+```html
+<isard-map center="2.3499,48.853" zoom="15" basemap="ign-plan-grey" style="height: 480px"></isard-map>
+```
+
+See [A web component](./web-component).
+
 ## Next
 
 - [Concepts](./concepts): the camera, frames on demand, the order of layers.

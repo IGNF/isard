@@ -19,4 +19,8 @@ and [Rasters draped on them](../layers/models#rasters-draped-on-them).
 
 <<< @/../examples/react-native/bim/main.tsx [React Native]
 
+<<< @/../examples/element/bim/index.html [Web component]
+
+<<< @/../examples/element/bim/main.ts [Web component (script)]
+
 :::

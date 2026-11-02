@@ -18,4 +18,8 @@ its bridges, parsed by `parseGpx`. See [Projections](../guide/projections).
 
 <<< @/../examples/react-native/lambert93/main.tsx [React Native]
 
+<<< @/../examples/element/lambert93/index.html [Web component]
+
+<<< @/../examples/element/lambert93/main.ts [Web component (script)]
+
 :::

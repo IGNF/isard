@@ -203,7 +203,9 @@ const bundles: Promise<void>[] = [
   buildViewer(),
   // The examples together: each page loads its own entry, the package's code and the engine once for all of them
   bundle(
-    ['examples/*/main.ts', 'examples/react/*/main.tsx'].flatMap((pattern) => [...new Bun.Glob(pattern).scanSync(root)]),
+    ['examples/*/main.ts', 'examples/react/*/main.tsx', 'examples/element/*/main.ts'].flatMap((pattern) => [
+      ...new Bun.Glob(pattern).scanSync(root),
+    ]),
     'examples/dist',
     { split: true },
   ).then(buildNativeExamples),

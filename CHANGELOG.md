@@ -5,6 +5,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `isard/element`: the map as an HTML element, `<isard-map>` (`defineIsardMap(tag)`), for a plain page, Angular, Vue
+  or Svelte: its options as attributes (`center`, `zoom`, `pitch`, `bearing`, `basemap`, `terrain`, `projection`…),
+  taken again when they change; `options` for the others; `map`, `ready` and `camera`; the map's events as DOM events,
+  `isard-<event>` (`isard-load`, `isard-moveend`, `isard-click`…), the map listening only to those the page listens
+  to. The map is created once the element is in the page, destroyed once it leaves it. The guide's page A web
+  component (Angular, Vue).
+- Every example in a fifth version, as a web component (`examples/element/<slug>`: its page with `<isard-map>`, its
+  simple options as attributes, the TypeScript script awaiting the map from it), in its pages' Web component tabs and
+  compared by the visual tests (`<slug>.element`).
+
 ## [2.9.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.9.0.

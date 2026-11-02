@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Moon (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      body { background: #000; }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" max-pitch="75" terrain="true"></isard-map>
+    <div class="panel">
+      <h1>The Moon</h1>
+      <p>The LRO mosaic on a globe of the Moon's radius, over LOLA's relief, the Apollo landing sites on it. Click anywhere to fly there.</p>
+      <p><button type="button" data-view="tycho">Tycho</button> <button type="button" data-view="copernicus">Copernicus</button> <button type="button" data-view="globe">Globe</button></p>
+    </div>
+    <script type="module" src="../../dist/element/moon/main.js"></script>
+  </body>
+</html>

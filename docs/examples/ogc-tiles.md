@@ -19,4 +19,8 @@ geometry. See [OGC APIs](../guide/ogcapi).
 
 <<< @/../examples/shared/ogcapi.ts [shared/ogcapi.ts]
 
+<<< @/../examples/element/ogc-tiles/index.html [Web component]
+
+<<< @/../examples/element/ogc-tiles/main.ts [Web component (script)]
+
 :::

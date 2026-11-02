@@ -24,4 +24,8 @@ metres lower than it stands. Zoom in on it and the profile follows.
 
 <<< @/../examples/shared/profile.ts [shared/profile.ts]
 
+<<< @/../examples/element/profile/index.html [Web component]
+
+<<< @/../examples/element/profile/main.ts [Web component (script)]
+
 :::

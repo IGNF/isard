@@ -27,4 +27,8 @@ section, a texture of a few KB updated at each step, would draw the same way (se
 
 <<< @/../examples/shared/flood.ts [shared/flood.ts]
 
+<<< @/../examples/element/flood/index.html [Web component]
+
+<<< @/../examples/element/flood/main.ts [Web component (script)]
+
 :::

@@ -24,4 +24,8 @@ as they come.
 
 <<< @/../examples/react-native/wind-france/main.tsx [React Native]
 
+<<< @/../examples/element/wind-france/index.html [Web component]
+
+<<< @/../examples/element/wind-france/main.ts [Web component (script)]
+
 :::

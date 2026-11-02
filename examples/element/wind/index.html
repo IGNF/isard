@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wind (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="-30,45" zoom="2.4"></isard-map>
+    <div class="panel">
+      <h1>Wind</h1>
+      <p>The wind 10 m above the ground over the whole world through a day, as particles it carries, colored by its speed: NOAA's GFS model, its run of 22 October 2026 at 00:00 UTC every 6 hours, read from its GRIB2 file. Turn the clock's hour hand, or let the day run; zoom in on a storm.</p>
+      <p class="note">The particles show the wind of the hour on the clock, as smoke shows the air in a wind tunnel: they follow its directions, sped up to be seen. The clock alone moves time on.</p>
+      <p><button type="button" id="play"></button></p>
+      <div id="clock"></div>
+    </div>
+    <script type="module" src="../../dist/element/wind/main.js"></script>
+  </body>
+</html>

@@ -14,4 +14,8 @@ The photomesh of the Métropole Européenne de Lille (2020, 5 cm, open data) str
 
 <<< @/../examples/react-native/tiles3d/main.tsx [React Native]
 
+<<< @/../examples/element/tiles3d/index.html [Web component]
+
+<<< @/../examples/element/tiles3d/main.ts [Web component (script)]
+
 :::

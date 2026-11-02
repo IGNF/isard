@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { LayerOrder } from '../bind/layers.ts';
+import { isLiveOption, LIVE_OPTIONS } from '../map/live-options.ts';
 import { GeoMap } from '../map.ts';
 import type { GeoMapOptions, LonLat, MapEvents, ViewshedOptions } from '../types.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
@@ -73,31 +74,6 @@ export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEve
 const NOT_OPTIONS = [...Object.keys(EVENT_PROPS), 'onLoad', 'onError', 'hoverPicking', 'id', 'className', 'style'];
 
 const isEventProp = (key: string): key is keyof typeof EVENT_PROPS => key in EVENT_PROPS;
-
-/** Options the map takes again after its creation, and how */
-const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, props: IsardMapProps) => void } = {
-  quality: (map, p) => map.setQuality(p.quality ?? 'high'),
-  basemap: (map, p) => {
-    if (p.basemap) map.setBasemap(p.basemap, p.hillshade);
-  },
-  hillshade: (map, p) => {
-    if (p.basemap) map.setBasemap(p.basemap, p.hillshade);
-  },
-  terrain: (map, p) => map.setTerrain(p.terrain ?? false),
-  minZoom: (map, p) => map.setMinZoom(p.minZoom ?? 0),
-  maxZoom: (map, p) => map.setMaxZoom(p.maxZoom ?? 22),
-  maxPitch: (map, p) => map.setMaxPitch(p.maxPitch ?? 70),
-  atmosphere: (map, p) => map.setAtmosphere(p.atmosphere),
-  projection: (map, p) => map.setProjection(p.projection ?? 'globe'),
-  loading: (map, p) => map.setLoading(p.loading ?? 'immediate'),
-  sky: (map, p) => map.setSky(p.sky ?? true),
-  sun: (map, p) => map.setSun(p.sun),
-  background: (map, p) => {
-    if (p.background) map.setBackground(p.background);
-  },
-};
-
-const isLiveOption = (key: string): key is keyof typeof LIVE_OPTIONS => key in LIVE_OPTIONS;
 
 const optionsOf = (props: Partial<IsardMapProps>): GeoMapOptions =>
   Object.fromEntries(Object.entries(props).filter(([key]) => !NOT_OPTIONS.includes(key))) as GeoMapOptions;
@@ -192,7 +168,7 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
     if (!map) return;
 
     const last = applied.current;
-    const done = new Set<(map: GeoMap, props: IsardMapProps) => void>();
+    const done = new Set<(map: GeoMap, options: GeoMapOptions) => void>();
 
     applied.current = props;
     Object.keys(LIVE_OPTIONS)

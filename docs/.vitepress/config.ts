@@ -25,6 +25,7 @@ const guide = [
     items: [
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Concepts', link: '/guide/concepts' },
+      { text: 'A web component', link: '/guide/web-component' },
     ],
   },
   {
