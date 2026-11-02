@@ -5,6 +5,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `map.renderer` (`'webgpu'` or `'webgl2'`) and the `'gpulost'` event: `{ reason, message, losses, recovery }`; in
+  `isard-react-native`, the view's `onError` hears it, and the examples' app too.
+
+### Fixed
+
+- A map whose WebGPU device is lost (an iPhone taking its memory back: Paris by night went black and stayed so) is made
+  again lighter so as not to lose it again: the low quality and half the GPU memory budget at the first loss, the WebGL2
+  fallback at the next one, or when WebGPU gives no new device.
+
 ## [2.4.1] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.4.1.

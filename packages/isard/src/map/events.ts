@@ -17,6 +17,7 @@ export class MapListeners {
     click: new Set(),
     render: new Set(),
     quality: new Set(),
+    gpulost: new Set(),
     idle: new Set(),
     leave: new Set(),
     clipvolume: new Set(),

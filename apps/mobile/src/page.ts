@@ -51,6 +51,7 @@ const FILES_SCRIPT = `(() => {
     urls[name] = URL.createObjectURL(blob);
     asked.resolve();
   };
+  window.__isardWarn = (message) => post({ type: 'error', message });
   window.addEventListener('error', (e) => post({ type: 'error', message: String(e.message) }));
   window.addEventListener('unhandledrejection', (e) => post({ type: 'error', message: String(e.reason && e.reason.message || e.reason) }));
 })();`;
@@ -101,7 +102,15 @@ export const exampleHtml = (slug: string, phone: PhoneOptions = PHONE_OPTIONS): 
 await Promise.all(${JSON.stringify(page.files)}.map((name) => window.__isardAsk(name)));
 const { GeoMap } = await import('isard');
 const create = GeoMap.create;
-GeoMap.create = (container, options = {}) => create.call(GeoMap, container, { ...${JSON.stringify(phone)}, ...options });
+GeoMap.create = async (container, options = {}) => {
+  const map = await create.call(GeoMap, container, { ...${JSON.stringify(phone)}, ...options });
+  // The GPU device lost, the map made again lighter: told to the app (an isard without the event says nothing)
+  try {
+    map.on('gpulost', ({ reason, message, losses, recovery }) =>
+      window.__isardWarn(\`the GPU device was lost (\${reason}: \${message}; \${losses} so far), the map made again (\${recovery})\`));
+  } catch {}
+  return map;
+};
 await import(URL.createObjectURL(new Blob([${JSON.stringify(page.script)}], { type: 'text/javascript' })));`;
 
   return `<!doctype html>

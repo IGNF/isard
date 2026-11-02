@@ -133,6 +133,7 @@ export const METHODS = [
   'exit',
   'extrusionStyle',
   'extrusions',
+  'fallBack',
   'featureAt',
   'featuresOf',
   'fetchHeights',

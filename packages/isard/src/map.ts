@@ -13,6 +13,7 @@ import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
 import {
   destroyedEngine,
   type EngineClass,
+  type EngineKind,
   engineUrl,
   gridUrl,
   loadEngine,
@@ -121,6 +122,9 @@ const FIRST_PERSON_PITCH: [min: number, max: number] = [1, 179];
 /** The eye's field of view at street level (degrees): from a telephoto to a wide angle, the projection still sane */
 const FIRST_PERSON_FOV: [min: number, max: number] = [10, 140];
 
+/** The least GPU memory budget a lost device leaves the map (bytes, `lighten`) */
+const MIN_MEMORY = 64 * 2 ** 20;
+
 /** A network's defaults: the values past which it is unreached (half an hour of travel, in seconds), its halo's
  * opacity at the middle of a line (a glow, not a second line) */
 const NETWORK_MAX = 1800;
@@ -213,7 +217,7 @@ export class GeoMap {
     // The engine on wgpu (#146): WebGPU, else wgpu's WebGL2 fallback
     const kind = await rendererKind(options.renderer);
     const bindings = await loadEngine(kind, engineUrl(kind, options));
-    const map = new GeoMap(container, options, bindings.Engine);
+    const map = new GeoMap(container, options, bindings.Engine, kind);
 
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a context loss)
@@ -229,8 +233,8 @@ export class GeoMap {
     return map;
   }
 
-  private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass) {
-    this.engines = new MapEngines(engineClass, options);
+  private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass, renderer: EngineKind) {
+    this.engines = new MapEngines(engineClass, renderer, options);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
 
@@ -345,6 +349,15 @@ export class GeoMap {
     return this.stack.onTop;
   }
 
+  /** WebGPU devices lost so far: each one makes the next engine lighter (`lighten`) */
+  #losses = 0;
+
+  /** What the map draws through: `'webgpu'`, or `'webgl2'` (the fallback of a browser without WebGPU, or of a device
+   * WebGPU kept losing) */
+  get renderer(): 'webgpu' | 'webgl2' {
+    return this.engines.renderer;
+  }
+
   /** The GPU is lost: nothing drawn, the engine dropped (`dropLostEngine`) */
   private gpuLost(): void {
     this.lost = true;
@@ -355,16 +368,42 @@ export class GeoMap {
   /**
    * Follows the loss of `engine`'s WebGPU device (a phone taking its memory back, a driver reset, the GPU process
    * gone): while it is the map's, the map drops it and makes a new one at once, WebGPU having no event for the GPU
-   * given back. The device of an engine the map freed itself (replaced, the map destroyed) is lost too: not the map's
-   * any more, left be
+   * given back, lighter so as not to lose it again (`lighten`). The device of an engine the map freed itself
+   * (replaced, the map destroyed) is lost too: not the map's any more, left be
    */
   private watchDevice(engine: Engine): void {
-    void engine.gpuDevice()?.lost.then((info) => {
+    void engine.gpuDevice()?.lost.then(async (info) => {
       if (this.gone || this.#engine !== engine) return;
-      console.warn(`isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again`);
       this.gpuLost();
+
+      const recovery = await this.lighten();
+
+      console.warn(
+        `isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again (${recovery})`,
+      );
+      this.emit('gpulost', { reason: info.reason, message: info.message, losses: this.#losses, recovery });
       this.restore();
     });
+  }
+
+  /**
+   * After a device lost, the next engine lighter, the same scene then holding less: at the first loss the low quality
+   * (one pixel a CSS pixel, no sun's shadows, one worker, fewer tiles far away) and half the GPU memory budget; at the
+   * next one, the WebGL2 fallback (a phone whose WebGPU keeps losing its device: Safari's GPU process taking its
+   * memory back) and half the budget again. What it did: `'lighter'` or `'webgl2'`
+   */
+  private async lighten(): Promise<'lighter' | 'webgl2'> {
+    this.#losses += 1;
+    this.settings.memory = Math.max(MIN_MEMORY, this.settings.memory / 2);
+    if (this.#losses === 1 || this.engines.renderer === 'webgl2') {
+      this.qualityWatch = undefined;
+      this.applyQuality('low');
+
+      return 'lighter';
+    }
+    await this.engines.fallBack();
+
+    return 'webgl2';
   }
 
   /**
@@ -388,8 +427,19 @@ export class GeoMap {
    * made asynchronously, adopted once there */
   private restore(): void {
     if (this.gone) return;
-    this.engines
-      .create(this.canvas, () => this.requestRender(), this.settings)
+
+    const make = () => this.engines.create(this.canvas, () => this.requestRender(), this.settings);
+
+    make()
+      .catch(async (error: unknown) => {
+        // WebGPU giving no new device after a loss (an adapter refused): the WebGL2 fallback
+        if (this.engines.renderer === 'webgl2') throw error;
+        console.warn(`isard: no new WebGPU device (${String(error)}), the map made again through WebGL2`);
+        await this.engines.fallBack();
+        this.emit('gpulost', { reason: 'unknown', message: String(error), losses: this.#losses, recovery: 'webgl2' });
+
+        return make();
+      })
       .then((engine) => this.adopt(engine))
       .catch(report);
   }
