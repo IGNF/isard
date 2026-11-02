@@ -6,7 +6,7 @@
  */
 import { GeoMap, setRequestHeaders, type VectorTiles } from 'isard';
 import { element } from '../shared/page.ts';
-import { basic, CENTER, COMMUNES_STYLE, PRIVATE, refused } from '../shared/private-sources.ts';
+import { basic, CENTER, COMMUNES_STYLE, PRIVATE, refused, SIGNED_IN } from '../shared/private-sources.ts';
 
 const map = await GeoMap.create(element('map'), { center: CENTER, zoom: 9.5, basemap: 'ign-plan-grey' });
 const form = element('account', HTMLFormElement);
@@ -41,7 +41,7 @@ const signIn = async () => {
   shown.tiles = map.vectorTiles({ style: COMMUNES_STYLE, attribution: 'Métropole Nice Côte d’Azur, IGN (beta)' });
   shown.tiles.raster();
   button.textContent = 'Sign out';
-  status.textContent = 'Signed in: the communes, colored by their forest.';
+  status.textContent = SIGNED_IN;
 };
 
 form.addEventListener('submit', (event) => {

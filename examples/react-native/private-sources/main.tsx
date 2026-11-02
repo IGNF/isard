@@ -7,7 +7,7 @@
 import { IsardMapView, type IsardMapViewHandle, type IsardObject } from 'isard-react-native';
 import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, TextInput, View } from 'react-native';
-import { basic, CENTER, COMMUNES_STYLE, PRIVATE, refused } from '../../shared/private-sources.ts';
+import { basic, CENTER, COMMUNES_STYLE, PRIVATE, refused, SIGNED_IN } from '../../shared/private-sources.ts';
 
 const OPTIONS = { center: CENTER, zoom: 9.5, basemap: 'ign-plan-grey' };
 
@@ -48,7 +48,7 @@ const App = () => {
     tiles.raster();
     page.current = { view, tiles };
     setSignedIn(true);
-    setStatus('Signed in: the communes, colored by their forest.');
+    setStatus(SIGNED_IN);
   };
 
   const signOut = () => {

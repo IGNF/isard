@@ -21,6 +21,9 @@ const FOREST: [number, string][] = [
   [21700, '#006d2c'],
 ];
 
+/** What the panel says once signed in: the stream named only then */
+export const SIGNED_IN = 'Signed in: the communes of the Métropole Nice Côte d’Azur, colored by their forest.';
+
 /** The `Authorization` header of a Géoplateforme account: Basic, its login and password in base64 (as UTF-8: `btoa`
  * alone fails past Latin-1) */
 export const basic = (login: string, password: string): string =>
@@ -31,7 +34,7 @@ export const refused = async (authorization: string): Promise<string | undefined
   const { status } = await fetch(`${COMMUNES}/metadata.json`, { headers: { Authorization: authorization } });
 
   if (status === 401) return 'Login or password refused.';
-  if (status === 403) return 'This account has no access to the communes of the Métropole Nice Côte d’Azur.';
+  if (status === 403) return 'This account has no access to this private stream.';
 
   return status < 400 ? undefined : `The Géoplateforme answered ${status}.`;
 };

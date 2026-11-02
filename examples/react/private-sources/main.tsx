@@ -9,7 +9,7 @@ import { IsardMap, Raster, VectorTiles } from 'isard/react';
 import { type FormEvent, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
-import { basic, CENTER, COMMUNES_STYLE, PRIVATE, refused } from '../../shared/private-sources.ts';
+import { basic, CENTER, COMMUNES_STYLE, PRIVATE, refused, SIGNED_IN } from '../../shared/private-sources.ts';
 
 const App = () => {
   const [login, setLogin] = useState('');
@@ -32,7 +32,7 @@ const App = () => {
     // Before the communes' tiles are asked for: the header on their first request
     setRequestHeaders(PRIVATE, { Authorization: authorization });
     setSignedIn(true);
-    setStatus('Signed in: the communes, colored by their forest.');
+    setStatus(SIGNED_IN);
   };
 
   const submit = (event: FormEvent) => {
@@ -60,7 +60,7 @@ const App = () => {
         <h1>Private sources</h1>
         <p>
           Sign in with a Géoplateforme account: its header goes with every request to the private streams, and the
-          communes of the Métropole Nice Côte d’Azur come, colored by their forest.
+          stream it may read comes on the map.
         </p>
         <form className="account" onSubmit={submit}>
           <input
@@ -82,10 +82,7 @@ const App = () => {
           <button type="submit">{signedIn ? 'Sign out' : 'Sign in'}</button>
         </form>
         <p className="note">{status}</p>
-        <p className="note">
-          The account is sent to the Géoplateforme only. The communes are a beta of the IGN, for the accounts given
-          access.
-        </p>
+        <p className="note">The account is sent to the Géoplateforme only.</p>
       </div>
     </>
   );
