@@ -18,7 +18,14 @@ def wfs(type_name, bbox, count=50_000, srs_name="EPSG:4326"):
     """A WFS layer's frame: two features within `bbox`, the columns the examples read"""
     west, south, east, north = bbox
     return gpd.GeoDataFrame(
-        {"nom_officiel": ["A", "B"], "population": [12_000, 80_000], "hauteur": [9.5, float("nan")]},
+        {
+            "nom_officiel": ["A", "B"],
+            "population": [12_000, 80_000],
+            "hauteur": [9.5, float("nan")],
+            "cleabs": ["BATIMENT0000000000000001", "BATIMENT0000000000000002"],
+            "altitude_minimale_sol": [33.0, 35.5],
+            "altitude_maximale_toit": [float("nan"), float("nan")],
+        },
         geometry=[box(west, south, (west + east) / 2, north), Point(east, north).buffer(0.001)],
         crs=4326,
     )

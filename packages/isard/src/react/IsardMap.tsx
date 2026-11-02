@@ -26,6 +26,7 @@ export interface MapEventProps {
   onClick?: (event: MapEvents['click']) => void;
   onRender?: (event: MapEvents['render']) => void;
   onQuality?: (event: MapEvents['quality']) => void;
+  onGpuLost?: (event: MapEvents['gpulost']) => void;
   onIdle?: () => void;
   onLeave?: () => void;
   onClipVolume?: (event: MapEvents['clipvolume']) => void;
@@ -41,6 +42,7 @@ const EVENT_PROPS = {
   onClick: 'click',
   onRender: 'render',
   onQuality: 'quality',
+  onGpuLost: 'gpulost',
   onIdle: 'idle',
   onLeave: 'leave',
   onClipVolume: 'clipvolume',

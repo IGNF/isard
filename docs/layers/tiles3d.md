@@ -119,6 +119,47 @@ those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property 
 the IGN relief by the RAF20 geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's
 Bâtiments 3D, takes `geoid: true`: each tile raised by the geoid onto the relief (44 m under it in Paris without).
 
+## Finding a feature in them
+
+An application listing objects (a simulation's buildings, a table of pipes) brings one into view and shows it in its
+3D Tiles: its box framed, the tiles over it loaded to their finest level, the feature found by its ID.
+
+- `map.fitBounds(box, options)` frames a box on the ground (`[west, south, east, north]`), or in space
+  (`{ bounds, bottom, top }`, metres above the ellipsoid: a building from its ground to its roof, a pipe underground),
+  all of it within the canvas less `padding`, at the `pitch` and `bearing` given; an ease, a flight with `fly`.
+- `layer.refine(box)` loads the tiles meeting a box to their finest level, before the others, whether it is in view
+  yet or not (the camera on its way finds them ready); resolved once they are all there, rejected past `timeout`. The
+  box stays so until another one, or `refine(undefined)`.
+- `layer.find(matches)` gives the first feature of the tiles drawn whose properties `matches` takes, the finest tiles
+  first; `featureColor` then colors it.
+
+::: code-group
+
+```ts [TypeScript]
+// The BD TOPO's altitudes (NGF-IGN69) raised by the geoid: heights above the ellipsoid
+const lift = map.geoidHeight([lon, lat]);
+const box = { bounds: [west, south, east, north], bottom: ground + lift, top: roof + lift };
+const isIt = (p: Record<string, unknown>) => p.cleabs === cleabs;
+
+map.fitBounds(box, { pitch: 55, padding: 80, fly: true });
+await buildings.refine(box);
+buildings.setStyle({ featureColor: (p) => (isIt(p) ? '#ff5a1f' : undefined) });
+buildings.find(isIt); // its properties and its index in its tile, or undefined
+```
+
+```python [Python]
+box = {"bounds": [west, south, east, north], "bottom": js(f"{ground} + map.geoidHeight([{lon}, {lat}])"),
+       "top": js(f"{roof} + map.geoidHeight([{lon}, {lat}])")}
+m.fit_bounds(box, pitch=55, padding=80, fly=True)
+buildings.refine(box)  # the calls run in order, each awaited
+buildings.set_style(feature_color=js(f"(p) => (p.cleabs === '{cleabs}' ? '#ff5a1f' : undefined)"))
+```
+
+:::
+
+See [Find a building](../examples/find-building): the tallest buildings around the Opéra, found in the BD TOPO, then in
+Bâtiments 3D.
+
 ## Rasters draped on them
 
 `drape` (in `addTiles3d`, or `setDrape`) lays a raster layer on the meshes, as Cesium's imagery on 3D Tiles: each point

@@ -109,7 +109,7 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * tiles): the relief of Mars is tested over Olympus Mons. The viewshed too while it is a prototype (the relief and the
  * BD TOPO buildings of Montmartre), and the examples of external data heavy to record: the panoramas (iTowns' sample
  * images; Panoramax's tiles of Paris, 0.5 to 0.7 MB each gzipped; web-ifc's 6 MB of script for the IFC models and the section box), the swipes (two orthophotos, two photomeshes of Strasbourg), the Globe IGN (orthophotos, vector tiles, a WFS, the geocoding), the 3D Tiles features (Cesium's samples), the 3D panels, and the analyses of the
- * IGN's relief (the rising water's terrain grid, 4 MB of floats; the profile's orthophotos and relief of the Alps; the measure's Bâtiments 3D), the orthophotos on Bâtiments 3D's roofs.
+ * IGN's relief (the rising water's terrain grid, 4 MB of floats; the profile's orthophotos and relief of the Alps; the measure's Bâtiments 3D), the orthophotos on Bâtiments 3D's roofs, the building found in it (the BD TOPO's WFS, Bâtiments 3D).
  * three.js too: a custom layer is drawn through WebGPU only, and the tests run on the engine's WebGL2 fallback.
  */
 const OPT_IN = new Set([
@@ -125,6 +125,7 @@ const OPT_IN = new Set([
   'panoramax-360',
   'batiments-3d',
   'ortho-roofs',
+  'find-building',
   'ifc',
   'ifc-scene',
   'section-box',

@@ -95,14 +95,23 @@ impl Engine {
     pub fn set_tiles3d_focus(&mut self, id: u32, focus: &[f64]) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.focus = match *focus {
-                [west, south, east, north, bottom, top] => Some(tileset::Focus {
-                    west,
-                    south,
-                    east,
-                    north,
-                    bottom,
-                    top,
-                }),
+                [west, south, east, north, bottom, top] => {
+                    // A layer of altitudes: its tiles stand at them, lowered by the geoid from the box's heights
+                    let geoid = if layer.geoid {
+                        geo::body::geoid::height(f64::midpoint(west, east), f64::midpoint(south, north))
+                    } else {
+                        0.0
+                    };
+
+                    Some(tileset::Focus {
+                        west,
+                        south,
+                        east,
+                        north,
+                        bottom: bottom - geoid,
+                        top: top - geoid,
+                    })
+                }
                 _ => None,
             };
             layer.focus_selected = false;

@@ -713,6 +713,12 @@ export class GeoMap {
     else this.easeTo(to, { duration: 600, ...options });
   }
 
+  /** Height of the RAF20 geoid above the ellipsoid at a position (metres; 0 away from mainland France): what turns an
+   * altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`) */
+  geoidHeight([lon, lat]: LonLat): number {
+    return this.engines.geoidHeight(lon, lat);
+  }
+
   /** Longitudes and latitudes the view covers on the ground: `[west, south, east, north]` */
   getBounds(): [west: number, south: number, east: number, north: number] {
     const [west = -180, south = -85, east = 180, north = 85] = this.engine.bounds();
