@@ -245,10 +245,11 @@ const LIDAR_HD_BLOCKS = 'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-L
 
 /**
  * The footprints of LiDAR HD, as cartes.gouv.fr shows them: MapLibre styles for `map.vectorTiles({ style })`, one for
- * each source (a style's tiles come from its first vector source). `blocks`: its survey blocks, filled and outlined,
- * from the whole country down to zoom 14; `tiles`: its tiles of a square kilometre, outlined from zoom 11 to 14 (drawn
- * with `raster({ minZoom: 11 })`, nothing asked above). Where the survey is, before its points (`lidarHd()`, from zoom
- * 14) take over
+ * each source (a style's tiles come from its first vector source). `blocks`: its survey blocks, outlined, filled over
+ * the whole country (the fill fading out from zoom 8 to 11); `tiles`: its tiles of a square kilometre, outlined from
+ * zoom 11 (drawn with `raster({ minZoom: 11 })`, nothing asked above). Where the survey is, under its points
+ * (`lidarHd()`, from zoom 14). No layer stops at a zoom: a tilted view draws tiles of several levels, and a layer
+ * shown at some of them only would draw them as a patchwork
  */
 export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
   blocks: {
@@ -260,15 +261,13 @@ export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
         type: 'fill',
         source: 'blocks',
         'source-layer': 'nuage_bloc',
-        maxzoom: 14,
-        paint: { 'fill-color': '#e8590c', 'fill-opacity': 0.12 },
+        paint: { 'fill-color': '#e8590c', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0.12, 11, 0] },
       },
       {
         id: 'blocks-outline',
         type: 'line',
         source: 'blocks',
         'source-layer': 'nuage_bloc',
-        maxzoom: 14,
         paint: { 'line-color': '#e8590c', 'line-width': 1.5 },
       },
     ],
@@ -283,7 +282,6 @@ export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
         source: 'tiles',
         'source-layer': LIDAR_HD_TILES_LAYER,
         minzoom: 11,
-        maxzoom: 14,
         paint: { 'line-color': '#e8590c', 'line-width': 0.75, 'line-opacity': 0.7 },
       },
     ],

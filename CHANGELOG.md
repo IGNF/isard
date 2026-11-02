@@ -17,6 +17,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   simple options as attributes, the TypeScript script awaiting the map from it), in its pages' Web component tabs and
   compared by the visual tests (`<slug>.element`).
 
+### Fixed
+
+- `LIDAR_HD_FOOTPRINTS` no longer leaves a patchwork of tinted tiles and blurred outlines close up: no layer stops at
+  zoom 14 any more (a tilted view draws tiles of several levels, a layer shown at some only drew them as squares, and
+  the coarser stood in for the finer); the outlines are drawn at every zoom, the fill fades out from zoom 8 to 11.
+
 ## [2.9.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.9.0.
