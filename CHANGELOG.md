@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.6.1.
+
 ### Fixed
 
 - On the WebGL2 fallback (a browser without WebGPU), the browser's console no longer fills with warnings
