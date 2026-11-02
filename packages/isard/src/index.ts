@@ -91,6 +91,8 @@ export {
   IGN_PRESETS,
   type IgnPreset,
   lambert93Grid,
+  lidarHd,
+  lidarHdFiles,
 } from './geoplateforme.ts';
 export { type Grid, windAt, windFields } from './grids.ts';
 export type { CustomFrame, CustomLayerInterface } from './layers/custom.ts';
@@ -137,7 +139,14 @@ export {
   type PhotoPanoramaOptions,
 } from './layers/panoramas.ts';
 export { type PhotoOptions, photoModel } from './layers/photos.ts';
-export type { ClassStyle, PointCloudOptions, PointCloudStyle, PointColor } from './layers/pointclouds.ts';
+export type {
+  ClassStyle,
+  PointCloudFile,
+  PointCloudFiles,
+  PointCloudOptions,
+  PointCloudStyle,
+  PointColor,
+} from './layers/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer } from './layers/pointclouds.ts';
 export { RasterLayer } from './layers/raster.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './layers/symbols.ts';

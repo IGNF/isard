@@ -1,21 +1,36 @@
-//! The nodes of a frame: those selected for the view (`pointcloud::traversal`), the requests of the others aborted,
-//! those drawn marked (the map unloads the least recently drawn past its budget), the counters of the frame
+//! The nodes of a frame: those selected for the view among the files open (`pointcloud::traversal`), the requests of
+//! the others aborted, those drawn marked (the map unloads the least recently drawn past its budget), the counters of
+//! the frame
 
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
 use crate::render::tiles3d::state::State;
 use geo::view::camera::View;
-use pointcloud::traversal::{Readiness, select};
+use pointcloud::copc::Hierarchy;
+use pointcloud::traversal::{NodeId, Readiness, select};
+
+/// The nodes of each file among `ids`, by slot
+fn by_slot(ids: impl Iterator<Item = NodeId>, slots: usize) -> Vec<Vec<usize>> {
+    let mut out = vec![Vec::new(); slots];
+
+    for (slot, node) in ids {
+        out[slot].push(node);
+    }
+
+    out
+}
 
 impl PointCloudLayer {
-    /// Selects the nodes to draw and to load for `view` (`pointcloud::traversal::select`), and aborts the requests
-    /// of the nodes no longer in view
+    /// Selects the nodes to draw and to load for `view` among the files open (`pointcloud::traversal::select`), and
+    /// aborts the requests of the nodes no longer in view
     pub(super) fn select_nodes(&mut self, view: &View, now: f64) {
-        let Some(cloud) = &self.cloud else {
-            return;
-        };
-        let states = &self.states;
-        let ready = |i: usize| match states.get(i) {
+        let sources = &self.sources;
+        let trees: Vec<(usize, &Hierarchy)> = sources
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, s)| s.as_ref()?.cloud.as_ref().map(|c| (slot, &c.hierarchy)))
+            .collect();
+        let ready = |(slot, node): NodeId| match sources[slot].as_ref().and_then(|s| s.states.get(node)) {
             Some(State::Ready(_)) => Readiness::Ready,
             Some(State::Failed(until)) if now < *until => Readiness::Unavailable,
             _ => Readiness::Pending,
@@ -23,7 +38,7 @@ impl PointCloudLayer {
         let mut selection = std::mem::take(&mut self.selection);
 
         select(
-            &cloud.hierarchy,
+            &trees,
             view,
             self.style.max_error,
             self.style.budget,
@@ -31,9 +46,14 @@ impl PointCloudLayer {
             &mut selection,
         );
 
+        let visible = by_slot(selection.visible.iter().copied(), self.sources.len());
         let mut stale = Vec::new();
 
-        self.states.take_stale(&selection.visible, &mut stale);
+        for (slot, source) in self.sources.iter_mut().enumerate() {
+            if let Some(source) = source {
+                source.states.take_stale(&visible[slot], &mut stale);
+            }
+        }
         for loading in &stale {
             self.abort(loading);
         }
@@ -42,21 +62,28 @@ impl PointCloudLayer {
 
     /// Marks the nodes drawn this frame: the last the map unloads past its budget (`Engine::keep_to_budget`)
     pub(super) fn touch_drawn(&mut self, frame: &Frame) {
-        let drawn: Vec<usize> = self.selection.draw.iter().map(|&(i, _)| i).collect();
+        let drawn = by_slot(self.selection.draw.iter().map(|&(id, _)| id), self.sources.len());
 
-        self.states.touch(&drawn, frame.number);
+        for (slot, source) in self.sources.iter_mut().enumerate() {
+            if let Some(source) = source {
+                source.states.touch(&drawn[slot], frame.number);
+            }
+        }
     }
 
     /// The counters of this frame (`stats`); the requests in flight
     pub(super) fn update_stats(&mut self) -> usize {
-        let (in_flight, loaded, gpu_bytes) = self.states.counts();
+        let (in_flight, loaded, gpu_bytes) = self
+            .open_sources()
+            .map(|(_, s)| s.states.counts())
+            .fold((0, 0, 0), |(a, b, c), (x, y, z)| (a + x, b + y, c + z));
 
         self.stats = PointCloudStats {
             points: self
                 .selection
                 .draw
                 .iter()
-                .filter_map(|&(i, _)| match self.states.get(i) {
+                .filter_map(|&((slot, node), _)| match self.source(slot)?.states.get(node) {
                     Some(State::Ready(n)) => Some(u64::from(n.points.count)),
                     _ => None,
                 })
@@ -65,7 +92,12 @@ impl PointCloudLayer {
             loaded,
             in_flight,
             gpu_bytes,
-            known: self.cloud.as_ref().map_or(0, |c| c.hierarchy.nodes.len()),
+            known: self
+                .open_sources()
+                .filter_map(|(_, s)| s.cloud.as_ref())
+                .map(|c| c.hierarchy.nodes.len())
+                .sum(),
+            files: self.open_sources().filter(|(_, s)| s.cloud.is_some()).count(),
         };
 
         in_flight

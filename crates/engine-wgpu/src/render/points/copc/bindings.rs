@@ -8,20 +8,28 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Engine {
-    /// A COPC point cloud from its URL (HTTP range requests). `resolve(wkt)` gives the CRS of the file from its WKT
-    /// (undefined if it has none): its inverse projection, whether its altitudes are above the geoid, the metres of
-    /// a unit of z; it may throw (an unknown CRS), the layer then stays empty
-    /// The file is read later: a bad file, or a `resolve` that throws, leaves the layer empty
+    /// A COPC point cloud from the URLs of its files (HTTP range requests), the first opened first. `resolve(wkt)`
+    /// gives the CRS of a file from its WKT (undefined if it has none): its inverse projection, whether its altitudes
+    /// are above the geoid, the metres of a unit of z; it may throw (an unknown CRS), the file then stays out.
+    /// The files are read later: a bad file, or a `resolve` that throws, leaves it out
     #[wasm_bindgen(js_name = addPointCloud)]
     pub fn add_point_cloud(
         &mut self,
-        url: String,
+        urls: Vec<String>,
         #[wasm_bindgen(unchecked_param_type = "(wkt: string | undefined) => PointCloudCrs")] resolve: js_sys::Function,
     ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let layer = PointCloudLayer::new(gpu, url, resolve, self.loader.clone(), &self.redraw);
+        let layer = PointCloudLayer::new(gpu, urls, resolve, self.loader.clone(), &self.redraw);
 
         self.add_layer(Box::new(layer))
+    }
+
+    /// The files of a point cloud now, the first opened first: those kept stay loaded, the others are closed
+    #[wasm_bindgen(js_name = setPointCloudFiles)]
+    pub fn set_point_cloud_files(&mut self, id: u32, urls: Vec<String>) {
+        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
+            layer.set_files(urls);
+        }
     }
 
     /// The style of a point cloud: 14 numbers (see `Style::parse`), the colors of the 256 classes (RGBA,
@@ -52,15 +60,16 @@ impl Engine {
                 ("inFlight", s.in_flight.into()),
                 ("gpuMb", (s.gpu_bytes as f64 / 1_048_576.0).into()),
                 ("known", s.known.into()),
+                ("files", s.files.into()),
             ])
         })
     }
 
-    /// What a point cloud says of itself, undefined before its head is read
+    /// What a point cloud says of itself (its first file open), undefined before a head is read
     #[wasm_bindgen(js_name = pointCloudInfo, unchecked_return_type = "PointCloudInfo | undefined")]
     #[must_use]
     pub fn point_cloud_info(&self, id: u32) -> JsValue {
-        let Some(cloud) = self.layer::<PointCloudLayer>(id).and_then(|l| l.cloud.as_ref()) else {
+        let Some(cloud) = self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::first_cloud) else {
             return JsValue::UNDEFINED;
         };
         let h = &cloud.copc.header;

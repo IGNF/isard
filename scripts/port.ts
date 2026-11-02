@@ -94,7 +94,8 @@ for (const example of examples) {
     await new Promise((r) => setTimeout(r, LOAD_MS));
     if (camera) {
       await page.evaluate(`window.__isardMaps?.[0]?.setCamera(${camera})`);
-      await new Promise((r) => setTimeout(r, 1500));
+      // What the camera opens loading too: `--wait` again when given (data found as the camera stops: LiDAR HD)
+      await new Promise((r) => setTimeout(r, option('wait') ? LOAD_MS : 1500));
     }
 
     const shot: `${string}.png` = `port-${example.replaceAll('/', '-')}-${kind}.png`;

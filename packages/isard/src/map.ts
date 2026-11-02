@@ -45,7 +45,7 @@ import { ModelLayer, type ModelOptions } from './layers/models.ts';
 import { NetworkLayer } from './layers/network.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
 import { addPhoto, type PhotoOptions } from './layers/photos.ts';
-import { PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
+import { followFiles, PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { RasterLayer } from './layers/raster.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
 import { Tiles3dLayer } from './layers/tiles3d.ts';
@@ -1353,7 +1353,11 @@ export class GeoMap {
    * points; with depth; under `before` if given
    */
   addPointCloud(options: PointCloudOptions): PointCloudLayer {
-    return this.place(new PointCloudLayer(this, options), options.before);
+    const layer = this.place(new PointCloudLayer(this, options), options.before);
+
+    followFiles(this, layer, options);
+
+    return layer;
   }
 
   /**

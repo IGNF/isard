@@ -1,12 +1,14 @@
 /**
  * Point clouds: a COPC file (Cloud Optimized Point Cloud: LAZ 1.4 with an octree, read by HTTP range requests, as the
- * IGN distributes LiDAR HD) or a 3D Tiles point cloud (`.pnts`, glTF points). The
+ * IGN distributes LiDAR HD), many of them (a survey cut in tiles, opened as the camera moves: `files`) or a 3D Tiles
+ * point cloud (`.pnts`, glTF points). The
  * COPC file's CRS comes from its WKT (built-in CRSs, or registered ones: `registerCrs`) or the `crs` option; altitudes
  * in NGF-IGN69 (Lambert-93, the CC zones) are raised by the RAF20 geoid height onto the ellipsoid of the relief and
  * the 3D Tiles.
  */
 import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
-import type { LayerHost, Placement } from '../types.ts';
+import type { GeoMap } from '../map.ts';
+import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type {
   Engine,
@@ -62,9 +64,28 @@ export interface PointCloudStyle {
   pointBudget: number;
 }
 
-export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
-  /** A COPC file (`.copc.laz`) or a 3D Tiles `tileset.json` of points */
+/** A file of a point cloud cut in tiles: its URL (COPC) and its box (west, south, east, north, degrees) */
+export interface PointCloudFile {
   url: string;
+  bbox: [west: number, south: number, east: number, north: number];
+}
+
+/** The files of a point cloud cut in tiles over a box (the view's; `center` the camera's): `PointCloudOptions.files` */
+export type PointCloudFiles = (
+  bbox: [west: number, south: number, east: number, north: number],
+  options: { center: LonLat; signal: AbortSignal },
+) => Promise<PointCloudFile[]>;
+
+export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
+  /** A COPC file (`.copc.laz`) or a 3D Tiles `tileset.json` of points; or `files` */
+  url?: string;
+  /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`): its files over the view, asked again each
+   * time the camera stops; those nearest the center open (`maxFiles` at most), traversed as one, the others closed */
+  files?: PointCloudFiles;
+  /** With `files`: no file open under this zoom (default 14) */
+  minZoom?: number;
+  /** With `files`: files open at most, the nearest the center (default 36) */
+  maxFiles?: number;
   /** Default: `'3dtiles'` for a `.json` URL, else `'copc'` */
   format?: 'copc' | '3dtiles';
   /** The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`) */
@@ -77,6 +98,9 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   /** Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10), no limit elsewhere */
   requestsPerSecond?: number;
 }
+
+/** Requests a second to the Géoplateforme (it allows 10) */
+const GEOPLATEFORME_RATE = 8;
 
 /** The default classes: ASPRS LAS 1.4, then IGN's LiDAR HD (64 permanent structures, 65 artefacts, 66 virtual points,
  * 67 miscellaneous buildings) */
@@ -244,22 +268,31 @@ const styleNumbers = (s: PointCloudStyle, rate: number): Float64Array => {
   );
 };
 
+/** A URL against the page: the decoding workers fetch it, and a relative URL would be theirs */
+const absolute = (url: string): string => {
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : url;
+};
+
 /** A point cloud (`GeoMap.addPointCloud`): COPC or 3D Tiles points; `pickFeature` gives a COPC point's attributes */
 export class PointCloudLayer extends Layer {
-  readonly url: string;
+  /** Its file; undefined for a cloud cut in tiles (`files`) */
+  readonly url: string | undefined;
   readonly format: 'copc' | '3dtiles';
   private style: PointCloudStyle;
   private readonly options: PointCloudOptions;
+  /** The files open, the first opened first */
+  private files: string[];
 
   /** @internal */
   constructor(map: LayerHost, options: PointCloudOptions) {
     super(map);
+    if (options.url === undefined && !options.files) throw new Error('isard: a point cloud wants `url` or `files`');
 
-    // Against the page: the decoding workers fetch it, and a relative URL would be theirs
-    const base = typeof document === 'undefined' ? undefined : document.baseURI;
-
-    this.url = base ? new URL(options.url, base).href : options.url;
-    this.format = options.format ?? (/\.json(?:[?#]|$)/i.test(options.url) ? '3dtiles' : 'copc');
+    this.url = options.url === undefined ? undefined : absolute(options.url);
+    this.files = this.url === undefined ? [] : [this.url];
+    this.format = options.format ?? (/\.json(?:[?#]|$)/i.test(options.url ?? '') ? '3dtiles' : 'copc');
     this.options = options;
 
     const tiles = this.format === '3dtiles';
@@ -291,6 +324,14 @@ export class PointCloudLayer extends Layer {
 
   getStyle(): Readonly<PointCloudStyle> {
     return this.style;
+  }
+
+  /** @internal The files of a cloud cut in tiles now, the first opened first: those kept stay loaded */
+  setFiles(urls: string[]): void {
+    this.files = urls.map(absolute);
+    if (this.id < 0) return;
+    this.map.engine.setPointCloudFiles(this.id, this.files);
+    this.map.requestRender();
   }
 
   /** Loading counters; undefined once removed, and while the map waits for a new engine (the GPU lost) */
@@ -330,7 +371,10 @@ export class PointCloudLayer extends Layer {
       return;
     }
 
-    const rate = this.options.requestsPerSecond ?? (/^https?:\/\/data\.geopf\.fr\//.test(this.url) ? 8 : 0);
+    const geoplateforme = /^https?:\/\/data\.geopf\.fr\//;
+    const rate =
+      this.options.requestsPerSecond ??
+      (this.options.files || geoplateforme.test(this.url ?? '') ? GEOPLATEFORME_RATE : 0);
 
     engine.setPointCloudStyle(
       id,
@@ -344,11 +388,71 @@ export class PointCloudLayer extends Layer {
   protected create(engine: Engine): number {
     const id =
       this.format === '3dtiles'
-        ? engine.addTiles3d(this.url, this.style.maxScreenSpaceError)
-        : engine.addPointCloud(this.url, (wkt) => pointCloudCrs(wkt, this.options));
+        ? engine.addTiles3d(this.url ?? '', this.style.maxScreenSpaceError)
+        : engine.addPointCloud(this.files, (wkt) => pointCloudCrs(wkt, this.options));
 
     this.apply(engine, id);
 
     return id;
   }
 }
+
+/** The square of the distance from `center` to the middle of a box, in degrees of latitude */
+const distance2 = ([lon, lat]: LonLat, [west, south, east, north]: PointCloudFile['bbox']): number => {
+  const dx = ((west + east) / 2 - lon) * Math.cos((lat * Math.PI) / 180);
+  const dy = (south + north) / 2 - lat;
+
+  return dx * dx + dy * dy;
+};
+
+/**
+ * @internal The files of a cloud cut in tiles following the camera: asked over the view each time it stops (the
+ * request before aborted), those nearest its center kept (`maxFiles`), none under `minZoom`; until the layer is removed
+ */
+export const followFiles = (
+  map: {
+    on(type: 'moveend', listener: () => void): () => void;
+    getBounds: GeoMap['getBounds'];
+    getCamera(): { center: LonLat; zoom: number };
+  },
+  layer: Pick<PointCloudLayer, 'setFiles' | 'whenRemoved'>,
+  { files, minZoom = 14, maxFiles = 36 }: PointCloudOptions,
+): void => {
+  if (!files) return;
+
+  const asking: { controller?: AbortController } = {};
+  const refresh = () => {
+    asking.controller?.abort();
+
+    const { center, zoom } = map.getCamera();
+
+    if (zoom < minZoom) {
+      layer.setFiles([]);
+
+      return;
+    }
+
+    const controller = new AbortController();
+
+    asking.controller = controller;
+    files(map.getBounds(), { center, signal: controller.signal })
+      .then((found) => {
+        if (controller.signal.aborted) return;
+        layer.setFiles(
+          found
+            .map((file) => ({ url: file.url, d: distance2(center, file.bbox) }))
+            .sort((a, b) => a.d - b.d)
+            .slice(0, maxFiles)
+            .map((file) => file.url),
+        );
+      })
+      .catch(() => undefined);
+  };
+  const off = map.on('moveend', refresh);
+
+  layer.whenRemoved.push(() => {
+    off();
+    asking.controller?.abort();
+  });
+  refresh();
+};

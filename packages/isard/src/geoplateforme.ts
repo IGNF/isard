@@ -7,6 +7,7 @@
 import type { TileGrid, TileMatrix } from './basemap/grid.ts';
 import type { ExtrusionOptions } from './layers/extrusions.ts';
 import type { FeatureCollection, Properties } from './layers/features.ts';
+import type { PointCloudFile, PointCloudFiles, PointCloudOptions } from './layers/pointclouds.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from './types.ts';
 import { fetchOk } from './util/fetch.ts';
 import { isRecord } from './util/guards.ts';
@@ -39,8 +40,9 @@ export const lambert93Grid = (name: string, min: number, max: number): TileGrid 
  * A layer of the Géoplateforme's WMTS as raster options for `addRaster`, crediting the IGN:
  * `geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' })`. The layer names are those of its
  * capabilities (https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetCapabilities). In its Web Mercator grid (`PM`) by
- * default; a Lambert-93 layer in its matrix set (`matrixSet: '2154_10cm_6_20'`, a set of 5 or 10 cm, read from the
- * capabilities) or another `grid` (from `wmtsGrid`, its set named) is reprojected by the map
+ * default, or one with some of its levels (`matrixSet: 'PM_0_18'`, the deepest the layer's `maxZoom`); a Lambert-93
+ * layer in its matrix set (`matrixSet: '2154_10cm_6_20'`, a set of 5 or 10 cm, read from the capabilities) or another
+ * `grid` (from `wmtsGrid`, its set named) is reprojected by the map
  */
 export const geoplateformeWmts = (
   layer: string,
@@ -49,14 +51,16 @@ export const geoplateformeWmts = (
   const { format = 'image/png', style = 'normal', matrixSet, ...raster } = options;
   const set = (typeof raster.grid === 'object' ? raster.grid.name : undefined) ?? matrixSet ?? 'PM';
   const lambert = /^2154_(?:5|10)cm_(\d+)_(\d+)$/.exec(set);
+  // Web Mercator, all its levels or some (`PM_0_18`: the layers of LiDAR HD)
+  const mercator = /^PM(?:_(\d+)_(\d+))?$/.exec(set);
 
   if (lambert && raster.grid === undefined) raster.grid = lambert93Grid(set, Number(lambert[1]), Number(lambert[2]));
-  else if (set !== 'PM' && raster.grid === undefined) {
+  else if (!mercator && raster.grid === undefined) {
     throw new Error(`isard: the grid of the matrix set ${set}: wmtsGrid(capabilities, '${layer}', '${set}')`);
   }
 
   return {
-    ...(raster.grid === undefined ? { maxZoom: 19 } : {}),
+    ...(raster.grid === undefined ? { maxZoom: Number(mercator?.[2] ?? 19) } : {}),
     attribution: IGN_ATTRIBUTION,
     ...raster,
     url:
@@ -162,6 +166,66 @@ export const geoplateformeWfs = async <P = Properties>(
 
   return { ...first, features };
 };
+
+/** The positions of a geometry's coordinates (nested arrays), flattened */
+const positions = (coordinates: unknown): [number, number][] => {
+  if (!Array.isArray(coordinates)) return [];
+
+  return typeof coordinates[0] === 'number'
+    ? [[Number(coordinates[0]), Number(coordinates[1])]]
+    : coordinates.flatMap(positions);
+};
+
+/** Kilometres from the camera's center the LiDAR HD tiles are asked within: beyond, the view's horizon */
+const LIDAR_HD_REACH_KM = 4;
+
+/**
+ * The tiles of the IGN's LiDAR HD over a box, near a center (`LIDAR_HD_REACH_KM`): their COPC files (`url_npl`) and
+ * boxes, from the WFS of their metadata (`IGNF_LIDAR-HD_METADONNEE:metadata`). The `files` of `lidarHd()`
+ */
+export const lidarHdFiles: PointCloudFiles = async ([west, south, east, north], { center: [lon, lat], signal }) => {
+  const dLat = LIDAR_HD_REACH_KM / 111.32;
+  const dLon = dLat / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+  const near: [number, number, number, number] = [
+    Math.max(west, lon - dLon),
+    Math.max(south, lat - dLat),
+    Math.min(east, lon + dLon),
+    Math.min(north, lat + dLat),
+  ];
+
+  if (near[0] >= near[2] || near[1] >= near[3]) return [];
+
+  const tiles = await geoplateformeWfs<{ url_npl?: unknown }>('IGNF_LIDAR-HD_METADONNEE:metadata', near, {
+    count: 500,
+    signal,
+  });
+
+  return tiles.features.flatMap((feature): PointCloudFile[] => {
+    const url = feature.properties.url_npl;
+    const xy = positions(feature.geometry && 'coordinates' in feature.geometry ? feature.geometry.coordinates : []);
+
+    if (typeof url !== 'string' || xy.length === 0) return [];
+
+    const xs = xy.map(([x]) => x);
+    const ys = xy.map(([, y]) => y);
+
+    return [{ url, bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }];
+  });
+};
+
+/**
+ * The IGN's LiDAR HD over France as one point cloud (`addPointCloud(lidarHd())`): its COPC tiles of a square
+ * kilometre over the view (`lidarHdFiles`) opened as the camera moves, the nearest the center first, traversed as one
+ * (one point budget, the Géoplateforme's rate of requests); from zoom 14, colored by class, shaded by Eye-Dome
+ * Lighting. The options given win (`minZoom`, `maxFiles`, the style). Licence Ouverte (Etalab 2.0): credit the IGN
+ */
+export const lidarHd = (options: Omit<PointCloudOptions, 'url' | 'files'> = {}): PointCloudOptions => ({
+  files: lidarHdFiles,
+  minZoom: 14,
+  colorBy: 'classification',
+  edl: true,
+  ...options,
+});
 
 /** Map presets over France, the IGN's data in a word: spread into `GeoMap.create`'s options or named by `preset` */
 export const IGN_PRESETS = {

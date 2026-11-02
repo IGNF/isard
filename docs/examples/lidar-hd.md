@@ -1,0 +1,32 @@
+# LiDAR HD over France
+
+The IGN's LiDAR HD covers the whole of France: some 550 000 tiles of a square kilometre, each a COPC file of ten or
+so points a square metre. The map shows it from the whole country down to a roof, finer as you come down:
+
+1. **The whole country, down to zoom 14.** The surface model of LiDAR HD, shaded: a WMTS of the Géoplateforme, made
+   from the same survey (`geoplateformeWmts` with its matrix set `PM_0_18`). Each level's pixels are half the last's:
+   some 50 m a pixel at zoom 11.5, 25 m at 12.5, 5 m at 15 (the panel says it).
+2. **From zoom 14, the points.** `lidarHd()` asks the WFS of the tiles' metadata for the tiles around the center, each
+   time the camera stops, and opens the nearest (36 at most); the others are closed. The files open are traversed as
+   one: one point budget, the Géoplateforme's rate of requests (8 a second), the nearest heads first.
+3. **Finer still.** In each tile, the octree of its COPC file: its root some metres between points, each level twice
+   as fine, down to all of them as the camera comes close.
+
+The places fly there: Notre-Dame de Paris and the Pont du Gard close up, the Viaduc de Millau and the Mer de Glace from afar (some twenty tiles
+at once). See [a survey cut in tiles](../layers/pointclouds#a-survey-cut-in-tiles).
+
+<LiveExample slug="lidar-hd" react height="560px" />
+
+::: code-group
+
+<<< @/../examples/lidar-hd/main.ts [TypeScript]
+
+<<< @/../examples/react/lidar-hd/main.tsx [React]
+
+<<< @/../examples/python/lidar-hd.py [Python]
+
+<<< @/../examples/react-native/lidar-hd/main.tsx [React Native]
+
+<<< @/../examples/shared/lidar-hd.ts [shared/lidar-hd.ts]
+
+:::

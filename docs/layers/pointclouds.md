@@ -10,7 +10,7 @@ const lidar = map.addPointCloud({
   pointBudget: 2_000_000,
 });
 lidar.setStyle({ colorBy: 'elevation', classifications: { 66: { visible: false } } });
-lidar.stats(); // { points, nodes, loaded, inFlight, gpuMb, known }
+lidar.stats(); // { points, nodes, loaded, inFlight, gpuMb, known, files }
 lidar.info(); // { points, format, wkt, center, altitudes } once the head of the file is read
 map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
 ```
@@ -23,7 +23,7 @@ lidar = m.add_point_cloud(
     point_budget=2_000_000,
 )
 lidar.set_style(color_by="elevation", classifications={"66": {"visible": False}})
-lidar.stats(then=print)  # { points, nodes, loaded, inFlight, gpuMb, known }
+lidar.stats(then=print)  # { points, nodes, loaded, inFlight, gpuMb, known, files }
 lidar.info(then=print)  # { points, format, wkt, center, altitudes } once the head of the file is read
 # feature: a Point, properties { classification, intensity, altitude… }
 m.pick_feature(point, {"layers": [lidar]}, then=print)
@@ -58,6 +58,29 @@ crate, Apache-2.0), 43 KB gzipped, downloaded with the first COPC chunk; the eng
 leaves COPC point clouds out. A server that turns requests away for their number (`429`) is asked again after a
 pause; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
 (`requestsPerSecond`).
+
+## A survey cut in tiles
+
+A survey of a whole country comes in many COPC files, each a tile (the IGN's LiDAR HD: some 550 000 tiles of a
+square kilometre over France, with no file above them). One layer takes them all: `files` gives the files over a box,
+the layer asks it again each time the camera stops, and opens those nearest the center (`maxFiles`, 36), none under
+`minZoom` (14). The files open are traversed as one, by the same priorities: one `pointBudget`, one rate of requests;
+their heads are asked a few at a time, the nearest first, then their pages and nodes. A file that leaves the view is
+closed, its downloads aborted and its nodes off the GPU.
+
+```ts
+map.addPointCloud(lidarHd()); // LiDAR HD over France, from zoom 14
+map.addPointCloud({
+  files: async (bbox, { center, signal }) => myIndex(bbox, signal), // [{ url, bbox }]
+  minZoom: 15,
+  maxFiles: 16,
+});
+```
+
+`lidarHd(options)` finds the tiles of LiDAR HD in the WFS of their metadata (`lidarHdFiles`, within 4 km of the
+center), colored by class, Eye-Dome Lighting on; the options given win. Over the whole country from higher up, its
+surface model shaded (a WMTS of the Géoplateforme, made from the same survey) stands in for the points: see the
+example [LiDAR HD over France](../examples/lidar-hd).
 
 Point clouds are decoded in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights)), the LAZ
 decoder (`isard_points_bg.wasm`) loaded with the first chunk.

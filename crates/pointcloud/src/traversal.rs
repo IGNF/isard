@@ -1,8 +1,9 @@
-//! The traversal of a point cloud's octree for a view: nodes taken by priority (their screen-space error, more for
-//! those near the middle of the screen), each refined while the spacing of its points covers more than `max_error`
-//! pixels, until the point budget is spent (as Potree does). Points refine additively: a node's points stay drawn
-//! under its children's. What is visible and not loaded is requested in the same order, the pages of the hierarchy
-//! first reached.
+//! The traversal of a point cloud's octrees for a view (one per file: a cloud of many files, a survey cut in tiles,
+//! is traversed as one): nodes taken by priority (their screen-space error, more for those near the middle of the
+//! screen), whatever their file, each refined while the spacing of its points covers more than `max_error` pixels,
+//! until the point budget is spent (as Potree does). Points refine additively: a node's points stay drawn under its
+//! children's. What is visible and not loaded is requested in the same order, the pages of the hierarchy first
+//! reached.
 
 use crate::copc::{Content, Hierarchy};
 use geo::view::camera::View;
@@ -22,25 +23,27 @@ pub enum Readiness {
     Unavailable,
 }
 
-/// What the traversal selected for a view, as indices in `Hierarchy::nodes`; kept from frame to frame (`select`
-/// clears it)
+/// A node of one of the trees: the tree's key (as `select` is given it) and its index in its `Hierarchy::nodes`
+pub type NodeId = (usize, usize);
+
+/// What the traversal selected for a view; kept from frame to frame (`select` clears it)
 #[derive(Default, Debug)]
 pub struct Selection {
     /// Nodes to draw, by priority, and the level their points are sized at: the deepest level drawn below each that
     /// covers it whole (its own depth when a child is missing)
-    pub draw: Vec<(usize, u32)>,
+    pub draw: Vec<(NodeId, u32)>,
     /// Nodes whose chunk to load, by priority
-    pub request: Vec<usize>,
+    pub request: Vec<NodeId>,
     /// Nodes whose hierarchy page to load, by priority
-    pub pages: Vec<usize>,
+    pub pages: Vec<NodeId>,
     /// The nodes of the selection, drawn or not (their downloads are kept)
-    pub visible: Vec<usize>,
+    pub visible: Vec<NodeId>,
     /// Points of the selection, loaded or not
     pub points: u64,
 }
 
-/// A node in the queue: its priority and index
-struct Queued(f64, usize);
+/// A node in the queue: its priority and id
+struct Queued(f64, NodeId);
 
 impl PartialEq for Queued {
     fn eq(&self, other: &Self) -> bool {
@@ -58,19 +61,20 @@ impl PartialOrd for Queued {
 
 impl Ord for Queued {
     fn cmp(&self, other: &Self) -> Ordering {
-        // The lower index first among equals: the same selection from frame to frame
+        // The lower id first among equals: the same selection from frame to frame
         self.0.total_cmp(&other.0).then(other.1.cmp(&self.1))
     }
 }
 
-/// Selects the nodes to draw and to load for a view, into `out` (cleared first). `max_error`: the spacing of the
-/// points (CSS pixels) above which a node is refined; `budget`: the points selected at most (the first node always)
+/// Selects the nodes to draw and to load for a view among `trees` (each with its key), into `out` (cleared first).
+/// `max_error`: the spacing of the points (CSS pixels) above which a node is refined; `budget`: the points selected at
+/// most (the first node always)
 pub fn select(
-    tree: &Hierarchy,
+    trees: &[(usize, &Hierarchy)],
     view: &View,
     max_error: f64,
     budget: u64,
-    ready: &dyn Fn(usize) -> Readiness,
+    ready: &dyn Fn(NodeId) -> Readiness,
     out: &mut Selection,
 ) {
     out.draw.clear();
@@ -80,21 +84,22 @@ pub fn select(
     out.points = 0;
 
     let planes = frustum_planes(view);
-    let mut queue = BinaryHeap::new();
-
-    if let Some((_, priority)) = measure(tree, 0, view, &planes) {
-        queue.push(Queued(priority, 0));
-    }
-
+    let by_key: HashMap<usize, &Hierarchy> = trees.iter().copied().collect();
+    let mut queue: BinaryHeap<Queued> = trees
+        .iter()
+        .filter_map(|&(key, tree)| measure(tree, 0, view, &planes).map(|(_, priority)| Queued(priority, (key, 0))))
+        .collect();
     let mut drawn = HashMap::new();
 
-    while let Some(Queued(_, i)) = queue.pop() {
+    while let Some(Queued(_, id)) = queue.pop() {
+        let (key, i) = id;
+        let tree = by_key[&key];
         let node = &tree.nodes[i];
 
         match node.content {
             Content::Page(_) => {
-                out.pages.push(i);
-                out.visible.push(i);
+                out.pages.push(id);
+                out.visible.push(id);
                 continue;
             }
             Content::Points { count, .. } => {
@@ -102,14 +107,14 @@ pub fn select(
                     break;
                 }
                 out.points += u64::from(count);
-                out.visible.push(i);
+                out.visible.push(id);
 
-                match ready(i) {
+                match ready(id) {
                     Readiness::Ready => {
-                        drawn.insert(i, out.draw.len());
-                        out.draw.push((i, node.key.depth));
+                        drawn.insert(id, out.draw.len());
+                        out.draw.push((id, node.key.depth));
                     }
-                    Readiness::Pending => out.request.push(i),
+                    Readiness::Pending => out.request.push(id),
                     Readiness::Unavailable => {}
                 }
             }
@@ -126,27 +131,27 @@ pub fn select(
 
         for &c in &node.children {
             if let Some((_, priority)) = measure(tree, c, view, &planes) {
-                queue.push(Queued(priority, c));
+                queue.push(Queued(priority, (key, c)));
             }
         }
     }
 
     // The size level of each node drawn, from the nodes drawn below it
     for k in 0..out.draw.len() {
-        let (i, _) = out.draw[k];
+        let ((key, i), _) = out.draw[k];
 
-        out.draw[k].1 = level(tree, i, &drawn);
+        out.draw[k].1 = level(by_key[&key], key, i, &drawn);
     }
 }
 
-/// The deepest level drawn below a drawn node that covers it whole: its own depth if a child holding points is not
-/// drawn
-fn level(tree: &Hierarchy, i: usize, drawn: &HashMap<usize, usize>) -> u32 {
+/// The deepest level drawn below a drawn node (of the tree `key`) that covers it whole: its own depth if a child
+/// holding points is not drawn
+fn level(tree: &Hierarchy, key: usize, i: usize, drawn: &HashMap<NodeId, usize>) -> u32 {
     let depth = tree.nodes[i].key.depth;
     let mut deepest = u32::MAX;
 
     for &c in &tree.nodes[i].children {
-        match cover(tree, c, drawn) {
+        match cover(tree, key, c, drawn) {
             Some(l) => deepest = deepest.min(l),
             None => return depth,
         }
@@ -156,16 +161,15 @@ fn level(tree: &Hierarchy, i: usize, drawn: &HashMap<usize, usize>) -> u32 {
 }
 
 /// The level a child covers its cube down to: None if points there are not drawn, `u32::MAX` if it holds none
-fn cover(tree: &Hierarchy, c: usize, drawn: &HashMap<usize, usize>) -> Option<u32> {
+fn cover(tree: &Hierarchy, key: usize, c: usize, drawn: &HashMap<NodeId, usize>) -> Option<u32> {
     let node = &tree.nodes[c];
 
     match node.content {
-        Content::Points { .. } => drawn.contains_key(&c).then(|| level(tree, c, drawn)),
+        Content::Points { .. } => drawn.contains_key(&(key, c)).then(|| level(tree, key, c, drawn)),
         Content::Page(_) => None,
-        Content::Empty => node
-            .children
-            .iter()
-            .try_fold(u32::MAX, |deepest, &g| cover(tree, g, drawn).map(|l| deepest.min(l))),
+        Content::Empty => node.children.iter().try_fold(u32::MAX, |deepest, &g| {
+            cover(tree, key, g, drawn).map(|l| deepest.min(l))
+        }),
     }
 }
 
@@ -236,12 +240,26 @@ mod tests {
         let tree = paris();
         let mut s = Selection::default();
 
-        select(&tree, &view(12.0, 0.0), 2.0, 3_000_000, &|_| Readiness::Ready, &mut s);
-        assert_eq!(s.draw, vec![(0, 0)]);
+        select(
+            &[(0, &tree)],
+            &view(12.0, 0.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Ready,
+            &mut s,
+        );
+        assert_eq!(s.draw, vec![((0, 0), 0)]);
         assert_eq!(s.points, 62_403);
         // Nothing loaded: the root requested
-        select(&tree, &view(12.0, 0.0), 2.0, 3_000_000, &|_| Readiness::Pending, &mut s);
-        assert_eq!((s.draw.len(), s.request.as_slice()), (0, &[0][..]));
+        select(
+            &[(0, &tree)],
+            &view(12.0, 0.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Pending,
+            &mut s,
+        );
+        assert_eq!((s.draw.len(), s.request.as_slice()), (0, &[(0, 0)][..]));
     }
 
     #[test]
@@ -249,18 +267,25 @@ mod tests {
         let tree = paris();
         let mut s = Selection::default();
 
-        select(&tree, &view(18.0, 50.0), 2.0, 3_000_000, &|_| Readiness::Ready, &mut s);
+        select(
+            &[(0, &tree)],
+            &view(18.0, 50.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Ready,
+            &mut s,
+        );
         assert!(s.draw.len() > 8, "{}", s.draw.len());
-        assert!(s.draw.iter().any(|&(i, _)| tree.nodes[i].key.depth >= 3));
+        assert!(s.draw.iter().any(|&((_, i), _)| tree.nodes[i].key.depth >= 3));
         assert!(s.points <= 3_000_000);
         // Coarse first: the root leads
-        assert_eq!(s.draw[0].0, 0);
+        assert_eq!(s.draw[0].0, (0, 0));
 
         // A small budget stops the traversal early, the first node always taken
         let mut small = Selection::default();
 
         select(
-            &tree,
+            &[(0, &tree)],
             &view(18.0, 50.0),
             2.0,
             200_000,
@@ -268,7 +293,14 @@ mod tests {
             &mut small,
         );
         assert!(small.points <= 200_000 && small.draw.len() < s.draw.len());
-        select(&tree, &view(18.0, 50.0), 2.0, 10, &|_| Readiness::Ready, &mut small);
+        select(
+            &[(0, &tree)],
+            &view(18.0, 50.0),
+            2.0,
+            10,
+            &|_| Readiness::Ready,
+            &mut small,
+        );
         assert_eq!(small.draw.len(), 1);
     }
 
@@ -281,12 +313,12 @@ mod tests {
 
         c.width = 800.0;
         c.height = 600.0;
-        select(&tree, &c.view(), 2.0, 3_000_000, &|_| Readiness::Ready, &mut s);
+        select(&[(0, &tree)], &c.view(), 2.0, 3_000_000, &|_| Readiness::Ready, &mut s);
 
         let far = s
             .draw
             .iter()
-            .filter(|&&(i, _)| {
+            .filter(|&&((_, i), _)| {
                 let k = tree.nodes[i].key;
 
                 k.depth >= 2 && k.x < 1 << (k.depth - 1) && k.y < 1 << (k.depth - 1)
@@ -302,8 +334,15 @@ mod tests {
         let tree = paris();
         let mut s = Selection::default();
 
-        select(&tree, &view(18.0, 50.0), 2.0, 3_000_000, &|_| Readiness::Ready, &mut s);
-        for &(i, level) in &s.draw {
+        select(
+            &[(0, &tree)],
+            &view(18.0, 50.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Ready,
+            &mut s,
+        );
+        for &((_, i), level) in &s.draw {
             assert!(level >= tree.nodes[i].key.depth);
         }
 
@@ -311,11 +350,11 @@ mod tests {
         let missing = tree.nodes[0].children[0];
 
         select(
-            &tree,
+            &[(0, &tree)],
             &view(18.0, 50.0),
             2.0,
             3_000_000,
-            &|i| {
+            &|(_, i)| {
                 if i == missing {
                     Readiness::Pending
                 } else {
@@ -324,8 +363,8 @@ mod tests {
             },
             &mut s,
         );
-        assert_eq!(s.draw[0], (0, 0));
-        assert!(s.request.contains(&missing));
+        assert_eq!(s.draw[0], ((0, 0), 0));
+        assert!(s.request.contains(&(0, missing)));
     }
 
     #[test]
@@ -339,7 +378,53 @@ mod tests {
 
         let mut s = Selection::default();
 
-        select(&tree, &view(16.0, 0.0), 2.0, 3_000_000, &|_| Readiness::Pending, &mut s);
-        assert_eq!((s.pages.as_slice(), s.request.len()), (&[0][..], 0));
+        select(
+            &[(0, &tree)],
+            &view(16.0, 0.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Pending,
+            &mut s,
+        );
+        assert_eq!((s.pages.as_slice(), s.request.len()), (&[(0, 0)][..], 0));
+    }
+
+    #[test]
+    fn many_trees_share_the_queue_and_the_budget() {
+        let tree = paris();
+        let mut s = Selection::default();
+
+        // Two files in view: their roots both, each node keyed by its tree
+        select(
+            &[(3, &tree), (7, &tree)],
+            &view(12.0, 0.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Ready,
+            &mut s,
+        );
+        assert_eq!(s.draw, vec![((3, 0), 0), ((7, 0), 0)]);
+
+        // One budget for both: the first root only past it
+        select(
+            &[(3, &tree), (7, &tree)],
+            &view(12.0, 0.0),
+            2.0,
+            70_000,
+            &|_| Readiness::Ready,
+            &mut s,
+        );
+        assert_eq!(s.draw, vec![((3, 0), 0)]);
+
+        // Closer, the nodes of both refined
+        select(
+            &[(3, &tree), (7, &tree)],
+            &view(18.0, 50.0),
+            2.0,
+            3_000_000,
+            &|_| Readiness::Ready,
+            &mut s,
+        );
+        assert!(s.draw.iter().any(|&((k, i), _)| k == 7 && tree.nodes[i].key.depth >= 2));
     }
 }
