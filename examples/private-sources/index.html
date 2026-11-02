@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Private sources · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Private sources</h1>
+      <p>Sign in with a Géoplateforme account: its header goes with every request to the private streams, and the stream it may read comes on the map.</p>
+      <form id="account" class="account">
+        <input id="login" type="text" placeholder="Login" autocomplete="username" required />
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" required />
+        <button id="sign" type="submit">Sign in</button>
+      </form>
+      <p id="status" class="note"></p>
+      <p class="note">The account is sent to the Géoplateforme only.</p>
+    </div>
+    <script type="module" src="../dist/private-sources/main.js"></script>
+  </body>
+</html>

@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The example Private sources: a private stream of the Géoplateforme read with an account, its `Authorization`
+  header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte
+  d'Azur colored by their forest; in its four versions. The examples' section Search and the OGC APIs is Services and
+  access. The guide says the Géoplateforme's private streams take the account or the token in `Authorization` (Basic
+  or Bearer), the header a page of another origin may send.
+
 ## [2.7.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.7.0.

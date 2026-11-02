@@ -84,11 +84,12 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
-    'Search and the OGC APIs',
+    'Services and access',
     [
       ['Find a building', 'find-building'],
       ['OGC API - Features', 'ogc-features'],
       ['OGC API - Tiles', 'ogc-tiles'],
+      ['Private sources', 'private-sources'],
     ],
   ],
   [

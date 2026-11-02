@@ -34,6 +34,9 @@ def wfs(type_name, bbox, count=50_000, srs_name="EPSG:4326"):
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.stem)
 def test_an_example_makes_its_map(path, monkeypatch):
     monkeypatch.setattr(isard_map, "geoplateforme_wfs", wfs)
+    # An account for the private stream (Private sources)
+    monkeypatch.setenv("GEOPF_LOGIN", "login")
+    monkeypatch.setenv("GEOPF_PASSWORD", "password")
     monkeypatch.setattr(isard_map, "ogc_features", lambda url, collection, **query: wfs(collection, (0, 0, 1, 1)))
     names = runpy.run_path(str(path))
     m = names["m"]

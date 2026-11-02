@@ -123,18 +123,22 @@ footprint the feature's geometry). The Géoplateforme allows 10 requests a secon
 
 ## Private sources
 
-A private stream of the Géoplateforme (or a server behind single sign-on) wants an access token on every request:
+A private stream of the Géoplateforme (`https://data.geopf.fr/private/…`: its WMTS, WMS, WFS, TMS) wants an account
+or a token on every request, in an `Authorization` header: a page of another origin may send this header (CORS), not
+`apikey`. An account goes as Basic (its login and password), a token of the Géoplateforme's single sign-on, or of
+another server's, as Bearer:
 
 ```ts
 import { setRequestHeaders } from 'isard';
 
+setRequestHeaders('https://data.geopf.fr/private/', { Authorization: `Basic ${btoa(`${login}:${password}`)}` });
 setRequestHeaders('https://data.geopf.fr/private/', { Authorization: `Bearer ${token}` });
 ```
 
 Every request isard makes to a URL starting with the prefix gets the headers: from the page (styles, sprites,
 glyphs, WFS, capabilities), its workers (vector tiles, 3D Tiles, point clouds) and its engine (raster tiles, relief,
 tilesets). For the whole page, the maps to come too; called again with a renewed token, without headers to stop. The
-server must allow these headers (CORS).
+server must allow these headers (CORS). See the example [Private sources](../examples/private-sources).
 
 ## Examples
 

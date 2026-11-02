@@ -28,13 +28,14 @@ Native for Web).
 | [Travel times on hover](network/main.ts) | a network recolored at every move |
 | [Buildings](buildings/main.ts) | raised to their height, colored by it |
 
-## Search and the OGC APIs
+## Services and access
 
 | Example | Shows |
 |---|---|
 | [Find a building](find-building/main.ts) | the building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
 | [OGC API - Features](ogc-features/main.ts) | the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
 | [OGC API - Tiles](ogc-tiles/main.ts) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
+| [Private sources](private-sources/main.ts) | a private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
 
 ## Basemaps and terrain
 
