@@ -189,6 +189,49 @@ impl Engine {
         )
     }
 
+    /// The camera framing a box (the camera unmoved): `bounds` west, south, east, north (degrees), from `bottom` to
+    /// `top` (metres; the same for a box on the ground), `padding` top, right, bottom, left (CSS pixels), at `pitch`
+    /// and `bearing` (degrees); undefined for a box that is not one
+    #[must_use]
+    #[wasm_bindgen(js_name = fitCamera, unchecked_return_type = "Camera | undefined")]
+    pub fn fit_camera(
+        &self,
+        bounds: &[f64],
+        bottom: f64,
+        top: f64,
+        padding: &[f64],
+        pitch: f64,
+        bearing: f64,
+    ) -> JsValue {
+        let (&[west, south, east, north], &[pt, pr, pb, pl]) = (bounds, padding) else {
+            return JsValue::UNDEFINED;
+        };
+        let fit = camera::FitBox {
+            west,
+            south,
+            east,
+            north,
+            bottom,
+            top,
+        };
+        // Turning around the ground under the box's middle, as the camera will once set there
+        let middle = (camera::mercator(west, north) + camera::mercator(east, south)) / 2.0;
+        let ground = self.relief_at(middle).unwrap_or(0.0);
+
+        self.camera
+            .fitted(fit, [pt, pr, pb, pl], pitch, bearing, ground)
+            .map_or(JsValue::UNDEFINED, |c| {
+                let center = camera::lon_lat(c.center);
+
+                js::object(&[
+                    ("center", js::pair(center.x, center.y)),
+                    ("zoom", c.zoom.into()),
+                    ("pitch", c.pitch.into()),
+                    ("bearing", c.bearing.into()),
+                ])
+            })
+    }
+
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
     /// border cast on the ground, or on the far plane where it passes the horizon
     #[must_use]

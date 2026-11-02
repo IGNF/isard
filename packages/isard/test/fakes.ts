@@ -71,6 +71,19 @@ export class FakeEngine {
         this.cam = { center: [wrap(lon), lat], zoom, pitch, bearing: wrap(bearing) };
       },
       bounds: () => this.boundsValue,
+      // The box's middle at zoom 15, its pitch and bearing; none for west past east
+      fitCamera: (
+        bounds: Float64Array,
+        _bottom: number,
+        _top: number,
+        _padding: Float64Array,
+        pitch: number,
+        bearing: number,
+      ) => {
+        const [west = 0, south = 0, east = 0, north = 0] = bounds;
+
+        return west > east ? undefined : { center: [(west + east) / 2, (south + north) / 2], zoom: 15, pitch, bearing };
+      },
       memory: () => this.memoryValue,
       render: () => {
         this.onRender?.();

@@ -79,6 +79,8 @@ import type {
   ClipVolume,
   FeatureHit,
   FirstPersonView,
+  FitBoundsOptions,
+  FitBox,
   FlyToOptions,
   GeoMapOptions,
   LoadingMode,
@@ -677,6 +679,38 @@ export class GeoMap {
 
     this.animate(flyTo(() => this.engine, from, to, viewport, options));
     this.engine.preload(to.center[0], to.center[1], to.zoom, to.pitch, to.bearing);
+  }
+
+  /**
+   * Moves the camera to frame a box: a ground box (`[west, south, east, north]`), or a box in space (a building, a
+   * pipe underground: `{ bounds, bottom, top }`, altitudes in metres), all its corners within the canvas less the
+   * padding, at the pitch and bearing given (default the current ones); an ease, a flight with `fly`, a jump with
+   * `duration: 0`
+   */
+  fitBounds(box: FitBox | FitBox['bounds'], options: FitBoundsOptions = {}): void {
+    const { bounds, bottom = 0, top = bottom } = Array.isArray(box) ? { bounds: box } : box;
+    const current = this.getCamera();
+    const room = options.padding ?? 40;
+    const padding =
+      typeof room === 'number'
+        ? [room, room, room, room]
+        : [room.top ?? 0, room.right ?? 0, room.bottom ?? 0, room.left ?? 0];
+    const camera = this.engine.fitCamera(
+      Float64Array.from(bounds),
+      bottom,
+      top,
+      Float64Array.from(padding),
+      options.pitch ?? current.pitch,
+      options.bearing ?? current.bearing,
+    );
+
+    if (!camera) throw new Error('isard: fitBounds needs a box, west not past east nor south past north');
+
+    const to = { ...camera, zoom: Math.min(camera.zoom, options.maxZoom ?? Number.POSITIVE_INFINITY) };
+
+    if (options.duration === 0) this.setCamera(to);
+    else if (options.fly) this.flyTo(to, options);
+    else this.easeTo(to, { duration: 600, ...options });
   }
 
   /** Longitudes and latitudes the view covers on the ground: `[west, south, east, north]` */
