@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.4.1.
+
 ### Changed
 
 - `<IsardMapView>`'s `onReady` gets the view's handle, the object its ref gives (`onReady={(view) => …}`): what the app
