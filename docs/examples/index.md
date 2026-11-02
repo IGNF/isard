@@ -50,6 +50,7 @@ Mars's come from NASA, no key needed.
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [An ortho on the roofs](./ortho-roofs) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
+| [LiDAR HD over France](./lidar-hd) | the IGN's LiDAR HD over the whole of France, finer as you come down: its surface model shaded, then the points of the tiles around the center, opened as the camera moves |
 | [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 
 ## Models in the scene

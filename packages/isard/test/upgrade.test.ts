@@ -398,9 +398,10 @@ describe('point clouds', () => {
     expect(cloud.id).toBeGreaterThanOrEqual(0);
     expect(below.id).toBeGreaterThanOrEqual(0);
 
-    const [url, resolve] = full.last('addPointCloud') ?? [];
+    const [urls, resolve] = full.last('addPointCloud') ?? [];
 
-    expect(url).toBe('https://example.org/lidar.copc.laz');
+    // Its file, the one of a cloud of many
+    expect(urls).toEqual(['https://example.org/lidar.copc.laz']);
 
     // The engine asks the page for the CRS of the file's WKT
     const crs = (resolve as (wkt?: string) => { geoid: boolean; verticalScale: number })(

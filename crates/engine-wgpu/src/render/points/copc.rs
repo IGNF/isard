@@ -1,13 +1,16 @@
-//! The COPC layer: a point cloud read from one file by HTTP range requests. Its head (header, VLRs) first, then the
-//! pages of its hierarchy as the traversal reaches them, both fetched here and parsed by `pointcloud::copc`; the
-//! chunks of the nodes in view go to the decoding workers, which decompress them with the point cloud module and
-//! position their points through the grid made here (`pointcloud::frame`), and come back as vertices, uploaded a few
-//! per frame. The CRS is the page's (`resolve`: the WKT of the file to the inverse projection, from proj4 or built in),
-//! the altitudes raised by the RAF20 geoid where they are above it (IGN69). Nodes are kept within the map's GPU
-//! memory budget (least recently drawn unloaded first), their downloads aborted when they leave the selection; requests are
-//! held to a rate when the server limits it (the Géoplateforme: 10 a second).
+//! The COPC layer: a point cloud read from one file or many (the IGN's tiles of a square kilometre, opened as the
+//! camera moves) by HTTP range requests. Each file's head (header, VLRs) first, then the pages of its hierarchy as the
+//! traversal reaches them, both fetched here and parsed by `pointcloud::copc`; the chunks of the nodes in view go to
+//! the decoding workers, which decompress them with the point cloud module and position their points through the grid
+//! made here (`pointcloud::frame`), and come back as vertices, uploaded a few per frame. The files are traversed as one
+//! (`pointcloud::traversal`): one queue by priority, one point budget, one rate of requests. The CRS is the page's
+//! (`resolve`: the WKT of a file to the inverse projection, from proj4 or built in), the altitudes raised by the RAF20
+//! geoid where they are above it (IGN69). Nodes are kept within the map's GPU memory budget (least recently drawn
+//! unloaded first), their downloads aborted when they leave the selection; requests are held to a rate when the server
+//! limits it (the Géoplateforme: 10 a second).
 //!
-//! - `hierarchy`: the head and the hierarchy pages, the CRS of the file and the nodes placed by it
+//! - `source`: a file of the cloud, its slot among the files
+//! - `hierarchy`: the heads and the hierarchy pages, the CRS of a file and the nodes placed by it
 //! - `nodes`: the nodes' requests to the decoding workers, their grids, the rate of the requests
 //! - `upload`: what arrived taken in, the nodes' vertices put on the GPU
 //! - `selection`: the nodes selected for the view and drawn, the counters of a frame
@@ -20,30 +23,31 @@ mod draw;
 mod hierarchy;
 mod nodes;
 mod selection;
+mod source;
 mod upload;
 
 use super::PointDraws;
-use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::tiles3d::gpu::GpuPoints;
-use crate::render::tiles3d::state::{Resident, State, States, Unloadable};
+use crate::render::tiles3d::state::{Resident, State, Unloadable};
 use glam::DVec3;
-use hierarchy::{Crs, HEAD_BYTES};
-use pointcloud::copc::{Copc, Hierarchy};
-use pointcloud::points::Layout;
 use pointcloud::stream::{Bucket, Style};
-use pointcloud::traversal::Selection;
+use pointcloud::traversal::{NodeId, Selection};
+use source::Source;
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// A point cloud once its head is read
-struct Cloud {
-    copc: Copc,
-    hierarchy: Hierarchy,
-    crs: Crs,
-    layout: Layout,
+/// Bits of a node's index in the key the map unloads it by (`Layer::unload`), its file's slot above them
+const NODE_BITS: u32 = 20;
+
+/// Files of a cloud at most: their slots and a node's index fit in a `usize` of 32 bits (WebAssembly)
+pub const MAX_FILES: usize = 1 << (32 - NODE_BITS - 1);
+
+/// The key of a node for the map's budget (`Layer::unloadable`)
+const fn unload_key((slot, node): NodeId) -> usize {
+    (slot << NODE_BITS) | node
 }
 
 /// The points of a node on the GPU, and where they are: the anchor of their positions, the vertical there, the
@@ -70,11 +74,13 @@ impl Resident for NodePoints {
     }
 }
 
+/// What arrives for a file, told by its slot and its number (a file removed since, its slot taken by another, is not
+/// this one)
 enum Arrival {
-    Head(Result<Vec<u8>, String>),
-    Page(usize, Result<Vec<u8>, String>),
+    Head(usize, u32, Result<Vec<u8>, String>),
+    Page(usize, u32, usize, Result<Vec<u8>, String>),
     /// A node's vertices (a `Uint8Array`) by its request number
-    Points(usize, u32, Result<JsValue, String>),
+    Points(NodeId, u32, Result<JsValue, String>),
 }
 
 /// What the last frame of a point cloud did, for the page's statistics
@@ -90,27 +96,26 @@ pub struct PointCloudStats {
     pub in_flight: usize,
     /// Bytes of the nodes on the GPU
     pub gpu_bytes: usize,
-    /// Nodes of the hierarchy known so far (its pages loaded)
+    /// Nodes of the hierarchies known so far (their pages loaded)
     pub known: usize,
+    /// Files open: their head read
+    pub files: usize,
 }
 
-/// A COPC point cloud streamed by node: the header and hierarchy pages, the nodes' states, the requests throttled
-/// by a token bucket, and the program that draws them
+/// A COPC point cloud of one file or many, streamed by node: the files' heads and hierarchy pages, their nodes'
+/// states, the requests throttled by a token bucket, and the program that draws them
 pub struct PointCloudLayer {
-    url: String,
     /// The page's CRS for a WKT: `(wkt: string | undefined) => { inverse, geoid, verticalScale }`
     resolve: js_sys::Function,
-    /// Attempts at the head so far, None once given up
-    head: Option<u32>,
-    cloud: Option<Cloud>,
-    states: States<NodePoints>,
-    /// Where each node requested is: its anchor, vertical and altitude, for its upload
-    anchors: HashMap<usize, (DVec3, DVec3, f64)>,
-    /// Pages loading, and pages that failed (asked again after this time, ms)
-    pages: HashMap<usize, Option<f64>>,
+    /// The files by slot (None: a slot free)
+    sources: Vec<Option<Source>>,
+    /// The slots of the files, the first opened first
+    order: Vec<usize>,
+    /// The number of the next file
+    next_number: u32,
     inbox: Rc<RefCell<Vec<Arrival>>>,
     /// Arrived, waiting for their upload
-    queue: VecDeque<(usize, JsValue)>,
+    queue: VecDeque<(NodeId, JsValue)>,
     loader: Option<JsValue>,
     /// The points' look, uniforms and EDL
     draws: PointDraws,
@@ -126,27 +131,24 @@ pub struct PointCloudLayer {
     pub stats: PointCloudStats,
     redraw: Rc<dyn Fn()>,
     /// The nodes of the last frame, in the order drawn, and the handle of their first point in the picking pass
-    picked: Vec<(usize, u32)>,
+    picked: Vec<(NodeId, u32)>,
 }
 
 impl PointCloudLayer {
-    /// Starts with the head of `url` (its header and root page); `resolve` gives the page's CRS for the file's WKT,
-    /// `loader` the decoding workers if any, `redraw` is called when something arrives
+    /// The files of `urls`, the first opened first; `resolve` gives the page's CRS for a file's WKT, `loader` the
+    /// decoding workers if any, `redraw` is called when something arrives
     pub fn new(
         (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
-        url: String,
+        urls: Vec<String>,
         resolve: js_sys::Function,
         loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let mut layer = Self {
-            url,
             resolve,
-            head: Some(0),
-            cloud: None,
-            states: States::default(),
-            anchors: HashMap::new(),
-            pages: HashMap::new(),
+            sources: Vec::new(),
+            order: Vec::new(),
+            next_number: 0,
             inbox: Rc::default(),
             queue: VecDeque::new(),
             loader,
@@ -162,40 +164,115 @@ impl PointCloudLayer {
         };
 
         if layer.loader.is_none() {
-            layer.fail("point clouds are decoded by the decoding workers: `workers: false` leaves them out");
-            layer.head = None;
+            source::fail(
+                &urls.join(", "),
+                "point clouds are decoded by the decoding workers: `workers: false` leaves them out",
+            );
 
             return layer;
         }
-        layer.fetch_head(HEAD_BYTES, 0.0);
+        layer.set_files(urls);
 
         layer
     }
 
-    fn fail(&self, error: &str) {
-        js::error(&format!("Point cloud {}: {error}", self.url));
+    /// The files of the cloud now, the first opened first: those kept stay as they are, the others are closed (their
+    /// downloads aborted, their nodes off the GPU), the new ones opened as the rate allows
+    pub fn set_files(&mut self, urls: Vec<String>) {
+        if self.loader.is_none() {
+            return;
+        }
+
+        let urls: Vec<String> = urls.into_iter().take(MAX_FILES).collect();
+        let kept: std::collections::HashSet<&str> = urls.iter().map(String::as_str).collect();
+
+        let closed: Vec<Source> = self
+            .sources
+            .iter_mut()
+            .filter(|s| s.as_ref().is_some_and(|s| !kept.contains(s.url.as_str())))
+            .filter_map(Option::take)
+            .collect();
+
+        for source in closed {
+            self.close(source);
+        }
+
+        self.order = urls
+            .into_iter()
+            .map(|url| {
+                self.sources
+                    .iter()
+                    .position(|s| s.as_ref().is_some_and(|s| s.url == url))
+                    .unwrap_or_else(|| self.open(url))
+            })
+            .collect();
+        (self.redraw)();
     }
 
-    /// A frame of the cloud: what arrived taken in, the nodes selected, pages then nodes requested (within the rate),
-    /// the nodes drawn marked (the map keeps its GPU memory within its budget). Whether more frames are needed (loading, held back)
+    /// A file in a free slot (or a new one); its slot
+    fn open(&mut self, url: String) -> usize {
+        let source = Source::new(url, self.next_number);
+
+        self.next_number = self.next_number.wrapping_add(1);
+        if let Some(slot) = self.sources.iter().position(Option::is_none) {
+            self.sources[slot] = Some(source);
+
+            slot
+        } else {
+            self.sources.push(Some(source));
+
+            self.sources.len() - 1
+        }
+    }
+
+    /// A file closed: its downloads aborted (its nodes leave the GPU with it)
+    fn close(&self, mut source: Source) {
+        for state in source.states.drain() {
+            if let State::Loading(loading) = state {
+                self.abort(&loading);
+            }
+        }
+    }
+
+    /// The file in a slot, if any
+    fn source(&self, slot: usize) -> Option<&Source> {
+        self.sources.get(slot).and_then(Option::as_ref)
+    }
+
+    fn source_mut(&mut self, slot: usize) -> Option<&mut Source> {
+        self.sources.get_mut(slot).and_then(Option::as_mut)
+    }
+
+    /// The first file open, in the order given
+    fn first_cloud(&self) -> Option<&source::Cloud> {
+        self.order.iter().find_map(|&slot| self.source(slot)?.cloud.as_ref())
+    }
+
+    /// The files open, by slot
+    fn open_sources(&self) -> impl Iterator<Item = (usize, &Source)> {
+        self.sources
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, s)| s.as_ref().map(|s| (slot, s)))
+    }
+
+    /// A frame of the cloud: what arrived taken in, the nodes selected, heads, pages then nodes requested (within the
+    /// rate), the nodes drawn marked (the map keeps its GPU memory within its budget). Whether more frames are needed
+    /// (loading, held back)
     fn prepare_cloud(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
-
-        let waiting = self.head.is_some() && self.cloud.is_none();
-
-        if self.cloud.is_none() {
-            return waiting && self.head == Some(0);
-        }
 
         let now = js_sys::Date::now();
 
         self.select_nodes(frame.view, now);
 
-        // Pages first: the nodes under them wait for them
+        // Heads first, a few at once: the files nearest first come one after the other; then the pages, which the
+        // nodes under them wait for
         let rate = self.style.rate;
+        let heads_held = self.request_heads(rate);
         let pages_held = self.request_pages(rate, now);
         let nodes_held = self.request_nodes(frame, rate, now);
-        let held = pages_held || nodes_held;
+        let held = heads_held || pages_held || nodes_held;
 
         self.touch_drawn(frame);
         self.prepare_nodes(frame);
@@ -209,7 +286,7 @@ impl PointCloudLayer {
             self.wake(rate);
         }
 
-        held || in_flight > 0 || !self.queue.is_empty() || self.pages.values().any(Option::is_none)
+        held || in_flight > 0 || !self.queue.is_empty() || self.open_sources().any(|(_, s)| s.reading())
     }
 }
 
@@ -227,15 +304,21 @@ impl Layer for PointCloudLayer {
     }
 
     fn held(&self) -> usize {
-        self.states.counts().2
+        self.open_sources().map(|(_, s)| s.states.counts().2).sum()
     }
 
     fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        self.states.unloadable(frame, |i| (layer, i), out);
+        for (slot, source) in self.open_sources() {
+            source.states.unloadable(frame, |i| (layer, unload_key((slot, i))), out);
+        }
     }
 
-    fn unload(&mut self, node: usize) {
-        self.states.replace(node, State::Unloaded);
+    fn unload(&mut self, key: usize) {
+        let node = key & ((1 << NODE_BITS) - 1);
+
+        if let Some(source) = self.source_mut(key >> NODE_BITS) {
+            source.states.replace(node, State::Unloaded);
+        }
     }
 
     fn pickable(&self) -> bool {
@@ -247,8 +330,8 @@ impl Layer for PointCloudLayer {
     }
 
     fn pick_bytes(&self, index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
-        let (node, i) = self.picked_point(index)?;
-        let Some(State::Ready(n)) = self.states.get(node) else {
+        let ((slot, node), i) = self.picked_point(index)?;
+        let Some(State::Ready(n)) = self.source(slot)?.states.get(node) else {
             return None;
         };
         let stride = pointcloud::points::STRIDE as u64;
@@ -264,10 +347,10 @@ impl Layer for PointCloudLayer {
 impl Drop for PointCloudLayer {
     /// Stops the downloads
     fn drop(&mut self) {
-        for i in 0..self.states.len() {
-            if let Some(State::Loading(loading)) = self.states.get(i) {
-                self.abort(loading);
-            }
+        let sources: Vec<Source> = self.sources.iter_mut().filter_map(Option::take).collect();
+
+        for source in sources {
+            self.close(source);
         }
     }
 }
@@ -286,11 +369,13 @@ export interface PointCloudStats {
   inFlight: number;
   /** GPU memory of the points, MB */
   gpuMb: number;
-  /** Nodes known in the hierarchy (its pages loaded so far) */
+  /** Nodes known in the hierarchies (their pages loaded so far) */
   known: number;
+  /** Files open (their head read) */
+  files: number;
 }
 
-/** What a point cloud says of itself once its head is read */
+/** What a point cloud says of itself once its head is read (its first file's, for a cloud of many) */
 export interface PointCloudInfo {
   /** Points in the file */
   points: number;

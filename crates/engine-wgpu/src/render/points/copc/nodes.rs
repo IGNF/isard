@@ -2,6 +2,7 @@
 //! here from the page's CRS), the nearest first, held to the server's rate by a token bucket; aborted when they leave
 //! the selection
 
+use super::source::fail;
 use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::layer::Frame;
@@ -10,6 +11,7 @@ use crate::render::tiles3d::next_request;
 use crate::render::tiles3d::state::{COOLDOWN_MS, Loading, State};
 use pointcloud::copc::Content;
 use pointcloud::stream::node_grid;
+use pointcloud::traversal::NodeId;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -27,8 +29,14 @@ impl PointCloudLayer {
     }
 
     /// Asks the workers for a node's points: its chunk, how to decompress it, and the grid that positions them
-    fn request(&mut self, node: usize, urgent: bool) -> Result<(), String> {
-        let (Some(cloud), Some(loader)) = (&self.cloud, &self.loader) else {
+    fn request(&mut self, (slot, node): NodeId, urgent: bool) -> Result<(), String> {
+        let Some(loader) = &self.loader else {
+            return Ok(());
+        };
+        let Some(source) = self.sources.get_mut(slot).and_then(Option::as_mut) else {
+            return Ok(());
+        };
+        let Some(cloud) = &source.cloud else {
             return Ok(());
         };
         let Content::Points { offset, size, count } = cloud.hierarchy.nodes[node].content else {
@@ -43,7 +51,7 @@ impl PointCloudLayer {
 
         for value in [
             JsValue::from(id),
-            JsValue::from_str(&self.url),
+            JsValue::from_str(&source.url),
             JsValue::from(offset as f64),
             JsValue::from(size),
             js_sys::Uint8Array::from(&cloud.copc.laz[..]).into(),
@@ -61,8 +69,9 @@ impl PointCloudLayer {
             .dyn_into()
             .map_err(|_| "loadPoints gave no promise")?;
 
-        self.anchors.insert(node, (anchor, up, base));
-        self.states
+        source.anchors.insert(node, (anchor, up, base));
+        source
+            .states
             .replace(node, State::Loading(Loading { id, controller: None }));
 
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
@@ -70,7 +79,7 @@ impl PointCloudLayer {
         wasm_bindgen_futures::spawn_local(async move {
             let result = JsFuture::from(promise).await.map_err(|e| format!("{e:?}"));
 
-            inbox.borrow_mut().push(Arrival::Points(node, id, result));
+            inbox.borrow_mut().push(Arrival::Points((slot, node), id, result));
             redraw();
         });
 
@@ -93,22 +102,39 @@ impl PointCloudLayer {
         });
     }
 
-    /// Requests the nodes selected, the nearest first and as many as the frame allows within the map's GPU budget;
-    /// whether some were held back by the rate
+    /// Requests the nodes selected, whatever their file, the nearest first and as many as the frame allows while
+    /// the map's GPU memory is under its budget (past it, the nodes of the view are kept, as `States::plan_requests`
+    /// does); whether some were held back by the rate
     pub(super) fn request_nodes(&mut self, frame: &Frame, rate: f64, now: f64) -> bool {
-        let mut requests = Vec::new();
-        let max_requests = (frame.loading.mesh_requests / 2).max(2);
+        if frame.memory.held >= frame.memory.budget {
+            return false;
+        }
 
-        self.states
-            .plan_requests(&self.selection.request, &[], max_requests, frame.memory, &mut requests);
-        for (rank, &node) in requests.iter().enumerate() {
+        let max_requests = (frame.loading.mesh_requests / 2).max(2);
+        let mut in_flight: usize = self.open_sources().map(|(_, s)| s.states.counts().0).sum();
+        let requests: Vec<NodeId> = self
+            .selection
+            .request
+            .iter()
+            .copied()
+            .filter(|&(slot, node)| self.source(slot).is_some_and(|s| s.states.requestable(node)))
+            .take_while(|_| {
+                in_flight += 1;
+
+                in_flight <= max_requests
+            })
+            .collect();
+
+        for (rank, &id) in requests.iter().enumerate() {
             if !self.bucket.take(rate, now) {
                 return true;
             }
 
-            if let Err(e) = self.request(node, rank < URGENT_REQUESTS) {
-                self.fail(&e);
-                self.states.replace(node, State::Failed(now + COOLDOWN_MS));
+            if let Err(e) = self.request(id, rank < URGENT_REQUESTS)
+                && let Some(source) = self.source_mut(id.0)
+            {
+                fail(&source.url, &e);
+                source.states.replace(id.1, State::Failed(now + COOLDOWN_MS));
             }
         }
 

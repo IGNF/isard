@@ -1,9 +1,20 @@
-/** Point clouds: the CRS of a COPC file from its WKT, the palette of its classes, the handle's style and format */
-import { describe, expect, test } from 'bun:test';
+/** Point clouds: the CRS of a COPC file from its WKT, the palette of its classes, the handle's style and format, the
+ * files of a cloud cut in tiles following the camera */
+import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { lambertConformalConic } from '../../src/data/crs.ts';
-import { CLASSIFICATIONS, classPalette, pointCloudCrs, wktCrs } from '../../src/layers/pointclouds.ts';
+import { lidarHdFiles } from '../../src/geoplateforme.ts';
+import {
+  CLASSIFICATIONS,
+  classPalette,
+  followFiles,
+  type PointCloudFile,
+  pointCloudCrs,
+  wktCrs,
+} from '../../src/layers/pointclouds.ts';
+import type { LonLat } from '../../src/types.ts';
+import type { Camera } from '../../src/wasm/isard_webgpu.js';
 
 /** The WKT of a fixture of the point cloud crate (its LAS header and VLRs) */
 const wkt = (file: string, start: string): string => {
@@ -79,5 +90,155 @@ describe('classes', () => {
     expect(CLASSIFICATIONS[2]?.visible).toBe(true);
     expect([...p.subarray(200 * 4, 200 * 4 + 4)]).toEqual([200, 200, 200, 255]);
     expect(p.length).toBe(1024);
+  });
+});
+
+describe('a cloud cut in tiles', () => {
+  /** A camera the test moves, its 'moveend' listeners called by `stop` */
+  const fakeMap = (camera: Camera) => {
+    const listeners = new Set<() => void>();
+
+    return {
+      camera,
+      getCamera: () => camera,
+      getBounds: (): [number, number, number, number] => [
+        camera.center[0] - 0.1,
+        camera.center[1] - 0.1,
+        camera.center[0] + 0.1,
+        camera.center[1] + 0.1,
+      ],
+      on: (_type: string, listener: () => void) => {
+        listeners.add(listener);
+
+        return () => listeners.delete(listener);
+      },
+      stop: () => {
+        listeners.forEach((listener) => {
+          listener();
+        });
+      },
+      listening: () => listeners.size,
+    };
+  };
+
+  /** Tiles of 0.01° east of the center, the nearest last */
+  const tiles = (center: LonLat, n: number): PointCloudFile[] =>
+    Array.from({ length: n }, (_, i) => {
+      const west = center[0] + (n - 1 - i) * 0.01;
+
+      return {
+        url: `https://example.org/${n - 1 - i}.copc.laz`,
+        bbox: [west, center[1], west + 0.01, center[1] + 0.01],
+      };
+    });
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test('the files nearest the center opened, none under the zoom, none once removed', async () => {
+    const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
+    const opened: string[][] = [];
+    const layer = { setFiles: (urls: string[]) => opened.push(urls), whenRemoved: [] as (() => void)[] };
+
+    followFiles(map, layer, { files: async (_, { center }) => tiles(center, 5), maxFiles: 3 });
+    await settle();
+    expect(opened.at(-1)).toEqual(['0', '1', '2'].map((i) => `https://example.org/${i}.copc.laz`));
+
+    map.camera.zoom = 12;
+    map.stop();
+    await settle();
+    expect(opened.at(-1)).toEqual([]);
+
+    layer.whenRemoved.forEach((stop) => {
+      stop();
+    });
+    expect(map.listening()).toBe(0);
+  });
+
+  test('a request overtaken by the next is dropped', async () => {
+    const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
+    const opened: string[][] = [];
+    const layer = { setFiles: (urls: string[]) => opened.push(urls), whenRemoved: [] as (() => void)[] };
+    const asked: AbortSignal[] = [];
+
+    followFiles(map, layer, {
+      files: (_, { center, signal }) => {
+        asked.push(signal);
+
+        return new Promise((resolve) => setTimeout(() => resolve(tiles(center, 1)), 5));
+      },
+    });
+    map.stop();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked[0]?.aborted).toBe(true);
+    expect(opened.length).toBe(1);
+  });
+});
+
+describe('lidarHdFiles', () => {
+  const original = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = original;
+  });
+
+  test('the WFS of the tiles near the center: their COPC files and boxes', async () => {
+    const asked: URL[] = [];
+
+    globalThis.fetch = (async (input: URL) => {
+      asked.push(new URL(input));
+
+      return Response.json({
+        type: 'FeatureCollection',
+        numberMatched: 2,
+        features: [
+          {
+            type: 'Feature',
+            properties: { url_npl: 'https://data.geopf.fr/a.copc.laz' },
+            geometry: {
+              type: 'MultiPolygon',
+              coordinates: [
+                [
+                  [
+                    [2.34, 48.86],
+                    [2.36, 48.86],
+                    [2.36, 48.87],
+                    [2.34, 48.86],
+                  ],
+                ],
+              ],
+            },
+          },
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'Polygon',
+              coordinates: [
+                [
+                  [0, 0],
+                  [1, 1],
+                ],
+              ],
+            },
+          },
+        ],
+      });
+    }) as unknown as typeof fetch;
+
+    const files = await lidarHdFiles([0, 40, 10, 50], { center: [2.35, 48.86], signal: new AbortController().signal });
+
+    expect(files).toEqual([{ url: 'https://data.geopf.fr/a.copc.laz', bbox: [2.34, 48.86, 2.36, 48.87] }]);
+    expect(asked[0]?.searchParams.get('TYPENAMES')).toBe('IGNF_LIDAR-HD_METADONNEE:metadata');
+    // Within 4 km of the center, not the whole view
+    const [south = 0, west = 0, north = 0, east = 0] = (asked[0]?.searchParams.get('BBOX') ?? '')
+      .split(',')
+      .map(Number);
+
+    expect(north - south).toBeCloseTo((2 * 4) / 111.32, 3);
+    expect(east - west).toBeLessThan(0.2);
+    // A view away from the center: nothing asked
+    expect(
+      await lidarHdFiles([10, 40, 11, 41], { center: [2.35, 48.86], signal: new AbortController().signal }),
+    ).toEqual([]);
   });
 });

@@ -64,6 +64,7 @@ Native for Web).
 | [An ortho on the roofs](ortho-roofs/main.ts) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
 | [An ortho on the city's roofs](ortho-city/main.ts) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
+| [LiDAR HD over France](lidar-hd/main.ts) | the IGN's LiDAR HD over the whole of France, finer as you come down: its surface model shaded, then the points of the tiles around the center, opened as the camera moves |
 
 ## Models in the scene
 

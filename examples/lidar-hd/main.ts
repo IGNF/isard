@@ -1,0 +1,42 @@
+/**
+ * LiDAR HD over France: the IGN's survey of the whole country, finer as the camera comes down. From the whole country
+ * to zoom 14, its surface model shaded (a WMTS of the Géoplateforme), each level's pixels half the last's; from zoom
+ * 14, the points of the tiles of a square kilometre around the center (`lidarHd()`: their COPC files from the WFS of
+ * their metadata, opened as the camera moves, the nearest first, traversed as one), each tile's octree from some
+ * metres between points down to all of them. The counters say what is drawn.
+ */
+import { GeoMap, geoplateformeWmts, lidarHd } from 'isard';
+import { level, PLACES, POINTS_ZOOM, SURFACE, SURFACE_SET } from '../shared/lidar-hd.ts';
+import { element } from '../shared/page.ts';
+
+const map = await GeoMap.create(element('map'), {
+  center: [2.6, 46.6],
+  zoom: 5.4,
+  basemap: 'ign-plan-grey',
+  terrain: 'ign',
+  projection: 'mercator',
+});
+
+map.addRaster(geoplateformeWmts(SURFACE, { matrixSet: SURFACE_SET, opacity: 0.85 }));
+
+const cloud = map.addPointCloud(lidarHd({ minZoom: POINTS_ZOOM }));
+const status = element('level');
+
+element('places').replaceChildren(
+  ...PLACES.map(({ name, ...camera }) => {
+    const button = document.createElement('button');
+
+    button.type = 'button';
+    button.textContent = name;
+    button.addEventListener('click', () => map.flyTo(camera));
+
+    return button;
+  }),
+);
+
+map.on('render', () => {
+  const { center, zoom } = map.getCamera();
+  const s = cloud.stats();
+
+  status.textContent = level(zoom, center[1], s && 'files' in s ? s : { points: 0, files: 0 });
+});

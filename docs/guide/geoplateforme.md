@@ -121,6 +121,11 @@ by the RAF20 geoid. The URL of each tile is the `url_npl` of the WFS type `IGNF_
 footprint the feature's geometry). The Géoplateforme allows 10 requests a second: the layer asks 8 at most
 (`requestsPerSecond`). Licence Ouverte (Etalab 2.0): credit the IGN.
 
+The whole of France in one layer: `map.addPointCloud(lidarHd())` opens the tiles around the center as the camera
+moves (from zoom 14), traversed as one; see [a survey cut in tiles](../layers/pointclouds#a-survey-cut-in-tiles).
+Higher up, the surface model of LiDAR HD shaded stands in for the points:
+`geoplateformeWmts('IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW', { matrixSet: 'PM_0_18' })`.
+
 ## Private sources
 
 A private stream of the Géoplateforme (`https://data.geopf.fr/private/…`: its WMTS, WMS, WFS, TMS) wants an account

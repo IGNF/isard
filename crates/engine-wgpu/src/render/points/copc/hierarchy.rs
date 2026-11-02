@@ -1,8 +1,9 @@
-//! The head and the hierarchy pages of a COPC file: fetched by range requests (the head retried after a network
-//! error, the pages after their cooldown), parsed by `pointcloud::copc`, the CRS asked of the page (`resolve`) and the
-//! nodes of each page placed by it
+//! The heads and the hierarchy pages of the files: fetched by range requests within the rate (a head retried after a
+//! network error, a page after its cooldown), parsed by `pointcloud::copc`, the CRS asked of the page (`resolve`) and
+//! the nodes of each page placed by it
 
-use super::{Arrival, Cloud, PointCloudLayer};
+use super::source::{Cloud, HeadState, Source, fail};
+use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::render::tiles3d::fetch::{fetch_range, js_get};
 use crate::render::tiles3d::state::{COOLDOWN_MS, State, root_retry_delay};
@@ -14,9 +15,11 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 /// Bytes asked for first: the header and the VLRs of a COPC file (1.5 KB with a WKT), its info VLR at 375
-pub(super) const HEAD_BYTES: u64 = 65_536;
+const HEAD_BYTES: u64 = 65_536;
 /// The most the VLRs may hold
 const MAX_HEAD: usize = 16 << 20;
+/// Heads asked for at once: the files nearest first open one after the other, their pages and nodes between them
+const HEADS_AT_ONCE: usize = 2;
 
 /// What the page says of the CRS of a file
 pub(super) struct Crs {
@@ -44,102 +47,70 @@ impl Crs {
     }
 }
 
-impl PointCloudLayer {
-    pub(super) fn fetch_head(&self, length: u64, delay_ms: f64) {
-        let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
+/// What a head says: the file open, or more bytes to ask for (its VLRs past the first)
+enum Read {
+    Open(Box<Cloud>),
+    More(u64),
+}
 
-        wasm_bindgen_futures::spawn_local(async move {
-            if delay_ms > 0.0 {
-                js::sleep(delay_ms as i32).await;
-            }
+/// A file's head read: the COPC info, the CRS from the page (`resolve`), the root placed
+fn read_head(bytes: &[u8], resolve: &js_sys::Function) -> Result<Read, String> {
+    let copc = match Copc::parse(bytes)? {
+        Head::Ready(copc) => *copc,
+        Head::More(n) if n <= MAX_HEAD && bytes.len() < n => return Ok(Read::More(n as u64)),
+        Head::More(_) => return Err("VLRs too large".into()),
+    };
+    let wkt = copc.wkt.as_deref().map_or(JsValue::UNDEFINED, JsValue::from_str);
+    let resolved = resolve.call1(&JsValue::NULL, &wkt).map_err(|e| {
+        e.dyn_ref::<js_sys::Error>()
+            .map_or_else(|| format!("{e:?}"), |e| String::from(e.message()))
+    })?;
+    let inverse: js_sys::Function = js_get(&resolved, "inverse")
+        .dyn_into()
+        .map_err(|_| "the CRS has no inverse")?;
+    let vertical = js_get(&resolved, "verticalScale")
+        .as_f64()
+        .filter(|v| v.is_finite() && *v > 0.0);
+    let mut crs = Crs {
+        inverse,
+        units: Units {
+            geoid: js_get(&resolved, "geoid").is_truthy(),
+            vertical: vertical.unwrap_or(1.0),
+            metres: 1.0,
+        },
+    };
+    // Metres of a unit of the CRS: the distance between the center and a point a half-side east of it
+    let info = copc.info;
+    let [cx, cy, _] = info.center;
+    let lonlat = crs.inverse(&[cx, cy, cx + info.halfsize, cy])?;
+    let a = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
+    let b = geodesy::to_ecef(lonlat[2], lonlat[3], 0.0);
 
-            let bytes = fetch_range(&url, 0, length, "high").await;
-
-            inbox.borrow_mut().push(Arrival::Head(bytes));
-            redraw();
-        });
+    crs.units.metres = a.distance(b) / info.halfsize;
+    if !(crs.units.metres.is_finite() && crs.units.metres > 0.0) {
+        return Err("the CRS does not place the points".into());
     }
 
-    fn fetch_page(&mut self, node: usize) {
-        let Some(page) = self.cloud.as_ref().and_then(|c| c.hierarchy.page(node)) else {
-            return;
-        };
+    let h = &copc.header;
+    let layout = Layout {
+        format: h.point_format,
+        record_length: usize::from(h.record_length),
+        scale: h.scale,
+        offset: h.offset,
+    };
+    let mut cloud = Cloud {
+        hierarchy: Hierarchy::new(info),
+        copc,
+        crs,
+        layout,
+    };
 
-        self.pages.insert(node, None);
+    place(&mut cloud.hierarchy, &[0], &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
 
-        let (inbox, redraw, url) = (self.inbox.clone(), self.redraw.clone(), self.url.clone());
+    Ok(Read::Open(Box::new(cloud)))
+}
 
-        wasm_bindgen_futures::spawn_local(async move {
-            let bytes = fetch_range(&url, page.offset, page.size, "high").await;
-
-            inbox.borrow_mut().push(Arrival::Page(node, bytes));
-            redraw();
-        });
-    }
-
-    /// The head arrived: the COPC info, the CRS from the page, the root placed
-    fn read_head(&mut self, bytes: &[u8]) -> Result<(), String> {
-        let copc = match Copc::parse(bytes)? {
-            Head::Ready(copc) => *copc,
-            Head::More(n) if n <= MAX_HEAD && bytes.len() < n => {
-                self.fetch_head(n as u64, 0.0);
-
-                return Ok(());
-            }
-            Head::More(_) => return Err("VLRs too large".into()),
-        };
-        let wkt = copc.wkt.as_deref().map_or(JsValue::UNDEFINED, JsValue::from_str);
-        let resolved = self.resolve.call1(&JsValue::NULL, &wkt).map_err(|e| {
-            e.dyn_ref::<js_sys::Error>()
-                .map_or_else(|| format!("{e:?}"), |e| String::from(e.message()))
-        })?;
-        let inverse: js_sys::Function = js_get(&resolved, "inverse")
-            .dyn_into()
-            .map_err(|_| "the CRS has no inverse")?;
-        let vertical = js_get(&resolved, "verticalScale")
-            .as_f64()
-            .filter(|v| v.is_finite() && *v > 0.0);
-        let mut crs = Crs {
-            inverse,
-            units: Units {
-                geoid: js_get(&resolved, "geoid").is_truthy(),
-                vertical: vertical.unwrap_or(1.0),
-                metres: 1.0,
-            },
-        };
-        // Metres of a unit of the CRS: the distance between the center and a point a half-side east of it
-        let info = copc.info;
-        let [cx, cy, _] = info.center;
-        let lonlat = crs.inverse(&[cx, cy, cx + info.halfsize, cy])?;
-        let a = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
-        let b = geodesy::to_ecef(lonlat[2], lonlat[3], 0.0);
-
-        crs.units.metres = a.distance(b) / info.halfsize;
-        if !(crs.units.metres.is_finite() && crs.units.metres > 0.0) {
-            return Err("the CRS does not place the points".into());
-        }
-
-        let h = &copc.header;
-        let layout = Layout {
-            format: h.point_format,
-            record_length: usize::from(h.record_length),
-            scale: h.scale,
-            offset: h.offset,
-        };
-        let mut cloud = Cloud {
-            hierarchy: Hierarchy::new(info),
-            copc,
-            crs,
-            layout,
-        };
-
-        place(&mut cloud.hierarchy, &[0], &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
-        self.states.grow(1, |_| true);
-        self.cloud = Some(cloud);
-
-        Ok(())
-    }
-
+impl Source {
     /// A page arrived: its nodes added and placed
     fn read_page(&mut self, node: usize, bytes: &[u8]) -> Result<(), String> {
         let Some(cloud) = &mut self.cloud else {
@@ -163,43 +134,143 @@ impl PointCloudLayer {
 
         Ok(())
     }
+}
 
-    /// The head arrived: read, or given up (not COPC, a CRS the page does not know), or asked again after a network
-    /// error while attempts remain
-    pub(super) fn receive_head(&mut self, bytes: Result<Vec<u8>, String>) {
-        let attempt = self.head.unwrap_or(0);
+impl PointCloudLayer {
+    /// Fetches the head of the file in `slot` (its first `length` bytes)
+    fn fetch_head(&mut self, slot: usize, length: u64) {
+        let Some(source) = self.source_mut(slot) else {
+            return;
+        };
+        let attempt = match source.head {
+            HeadState::Cooling(attempt, _) => attempt,
+            _ => 0,
+        };
 
-        match bytes {
-            Ok(bytes) => {
-                if let Err(e) = self.read_head(&bytes) {
-                    self.fail(&e);
-                    self.head = None;
-                }
+        source.head = HeadState::Asking(attempt);
+
+        let (url, number) = (source.url.clone(), source.number);
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+
+        wasm_bindgen_futures::spawn_local(async move {
+            let bytes = fetch_range(&url, 0, length, "high").await;
+
+            inbox.borrow_mut().push(Arrival::Head(slot, number, bytes));
+            redraw();
+        });
+    }
+
+    fn fetch_page(&mut self, slot: usize, node: usize) {
+        let Some(source) = self.source_mut(slot) else {
+            return;
+        };
+        let Some(page) = source.cloud.as_ref().and_then(|c| c.hierarchy.page(node)) else {
+            return;
+        };
+
+        source.pages.insert(node, None);
+
+        let (url, number) = (source.url.clone(), source.number);
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+
+        wasm_bindgen_futures::spawn_local(async move {
+            let bytes = fetch_range(&url, page.offset, page.size, "high").await;
+
+            inbox.borrow_mut().push(Arrival::Page(slot, number, node, bytes));
+            redraw();
+        });
+    }
+
+    /// A head arrived: read (the file open, or its VLRs asked whole), or given up (not COPC, a CRS the page does not
+    /// know), or asked again after a network error while attempts remain
+    pub(super) fn receive_head(&mut self, slot: usize, bytes: Result<Vec<u8>, String>, now: f64) {
+        let resolve = self.resolve.clone();
+        let Some(source) = self.source_mut(slot) else {
+            return;
+        };
+        let attempt = match source.head {
+            HeadState::Asking(attempt) => attempt,
+            _ => 0,
+        };
+        let read = bytes
+            .map_err(|e| (e, true))
+            .and_then(|b| read_head(&b, &resolve).map_err(|e| (e, false)));
+
+        match read {
+            Ok(Read::Open(cloud)) => {
+                source.states.grow(1, |_| true);
+                source.cloud = Some(*cloud);
+                source.head = HeadState::Read;
             }
-            Err(e) => {
-                if let Some(ms) = root_retry_delay(attempt + 1) {
-                    self.fail(&format!("{e}; retried in {} s", ms / 1000.0));
-                    self.head = Some(attempt + 1);
-                    self.fetch_head(HEAD_BYTES, ms);
+            Ok(Read::More(length)) => self.fetch_head(slot, length),
+            Err((e, network)) => {
+                // The network: asked again after a pause while attempts remain
+                if let Some(ms) = root_retry_delay(attempt + 1).filter(|_| network) {
+                    fail(&source.url, &format!("{e}; retried in {} s", ms / 1000.0));
+                    source.head = HeadState::Cooling(attempt + 1, now + ms);
+
+                    let redraw = self.redraw.clone();
+
+                    wasm_bindgen_futures::spawn_local(async move {
+                        js::sleep(ms as i32).await;
+                        redraw();
+                    });
                 } else {
-                    self.fail(&e);
-                    self.head = None;
+                    fail(&source.url, &e);
+                    source.head = HeadState::Failed;
                 }
             }
         }
     }
 
     /// A hierarchy page arrived: read, or asked again after the cooldown (`now`, ms)
-    pub(super) fn receive_page(&mut self, node: usize, bytes: Result<Vec<u8>, String>, now: f64) {
-        match bytes.and_then(|b| self.read_page(node, &b)) {
+    pub(super) fn receive_page(&mut self, slot: usize, node: usize, bytes: Result<Vec<u8>, String>, now: f64) {
+        let Some(source) = self.source_mut(slot) else {
+            return;
+        };
+
+        match bytes.and_then(|b| source.read_page(node, &b)) {
             Ok(()) => {
-                self.pages.remove(&node);
+                source.pages.remove(&node);
             }
             Err(e) => {
-                self.fail(&format!("hierarchy page: {e}"));
-                self.pages.insert(node, Some(now + COOLDOWN_MS));
+                fail(&source.url, &format!("hierarchy page: {e}"));
+                source.pages.insert(node, Some(now + COOLDOWN_MS));
             }
         }
+    }
+
+    /// Fetches the heads of the files not open yet, the first files first, a few at once; whether some were held
+    /// back by the rate (requests a second)
+    pub(super) fn request_heads(&mut self, rate: f64) -> bool {
+        let now = js_sys::Date::now();
+        let mut asking = self
+            .open_sources()
+            .filter(|(_, s)| matches!(s.head, HeadState::Asking(_)))
+            .count();
+
+        for k in 0..self.order.len() {
+            let slot = self.order[k];
+            let due = self.source(slot).is_some_and(|s| match s.head {
+                HeadState::Waiting => true,
+                HeadState::Cooling(_, until) => now >= until,
+                _ => false,
+            });
+
+            if !due {
+                continue;
+            }
+            if asking >= HEADS_AT_ONCE {
+                return false;
+            }
+            if !self.bucket.take(rate, now) {
+                return true;
+            }
+            self.fetch_head(slot, HEAD_BYTES);
+            asking += 1;
+        }
+
+        false
     }
 
     /// Fetches the hierarchy pages selected, but those cooling down or too large; whether some were held back by the
@@ -209,9 +280,15 @@ impl PointCloudLayer {
         let pages = std::mem::take(&mut self.selection.pages);
         let mut held = false;
 
-        for &node in &pages {
-            let cooling = self.pages.get(&node).is_some_and(|until| until.is_none_or(|t| now < t));
-            let fits = self
+        for &(slot, node) in &pages {
+            let Some(source) = self.source(slot) else {
+                continue;
+            };
+            let cooling = source
+                .pages
+                .get(&node)
+                .is_some_and(|until| until.is_none_or(|t| now < t));
+            let fits = source
                 .cloud
                 .as_ref()
                 .and_then(|c| c.hierarchy.page(node))
@@ -219,7 +296,7 @@ impl PointCloudLayer {
 
             if !cooling && fits {
                 if self.bucket.take(rate, now) {
-                    self.fetch_page(node);
+                    self.fetch_page(slot, node);
                 } else {
                     held = true;
                 }

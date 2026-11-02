@@ -1,0 +1,17 @@
+"""LiDAR HD over France: the IGN's survey of the whole country, finer as the camera comes down. From the whole country
+to zoom 14, its surface model shaded (the Géoplateforme's WMTS); from zoom 14, the points of the tiles of a square
+kilometre around the center (`lidarHd()`, made in the page: their COPC files opened as the camera moves, the nearest
+first, traversed as one). `m.fly_to` takes the camera to a place."""
+
+from isard_map import Map
+
+m = Map(center=(2.6, 46.6), zoom=5.4, basemap="ign-plan-grey", terrain="ign", projection="mercator")
+isard = m.module("isard")
+m.js.add_raster(
+    isard.geoplateforme_wmts(
+        "IGNF_LIDAR-HD_MNS_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW", matrix_set="PM_0_18", opacity=0.85
+    )
+)
+cloud = m.js.add_point_cloud(isard.lidar_hd(min_zoom=14))
+# Notre-Dame de Paris, in points: m.fly_to((2.3499, 48.853), zoom=17.2, pitch=60, bearing=-60)
+m

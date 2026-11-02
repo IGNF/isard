@@ -5,6 +5,24 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A point cloud of many COPC files, a survey cut in tiles (`files` in `addPointCloud`, with `minZoom` and
+  `maxFiles`): the files over the view asked again each time the camera stops, those nearest the center opened, the
+  others closed; the files open traversed as one (one point budget, one rate of requests, the heads a few at a time,
+  the nearest first). `stats()` counts the `files` open.
+- `lidarHd(options)`: the IGN's LiDAR HD over France as one point cloud, its tiles around the center opened as the
+  camera moves (`lidarHdFiles`: the WFS of their metadata), from zoom 14, colored by class, Eye-Dome Lighting on
+  (#204).
+- `geoplateformeWmts` takes the Web Mercator matrix sets of some levels (`matrixSet: 'PM_0_18'`, the layers of LiDAR
+  HD), their deepest level the layer's `maxZoom`.
+- The example LiDAR HD over France: from the whole country to a roof, finer as you come down (the surface model of
+  LiDAR HD shaded, then the points), in its four versions.
+
+### Changed
+
+- `PointCloudLayer.url` is undefined for a cloud of many files (`files`).
+
 ## [2.7.1] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.7.1.

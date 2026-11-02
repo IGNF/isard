@@ -1,5 +1,5 @@
-//! What arrives for a point cloud (the head, hierarchy pages, nodes' vertices from the workers) taken in each frame,
-//! and the vertices put on the GPU a few at a time, where their request anchored them
+//! What arrives for a point cloud (the files' heads, hierarchy pages, nodes' vertices from the workers) taken in each
+//! frame, and the vertices put on the GPU a few at a time, where their request anchored them
 
 use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::js;
@@ -7,28 +7,40 @@ use crate::layer::Frame;
 use crate::render::tiles3d::gpu::GpuPoints;
 use crate::render::tiles3d::state::{COOLDOWN_MS, State};
 use pointcloud::stream::intensity_range;
+use pointcloud::traversal::NodeId;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt;
 
 impl PointCloudLayer {
-    /// Takes in what arrived (the head, hierarchy pages, nodes' points), then uploads the nodes queued within the
-    /// frame's budget (at least one)
+    /// Takes in what arrived (heads, hierarchy pages, nodes' points) for the files still open, then uploads the nodes
+    /// queued within the frame's budget (at least one)
     pub(super) fn receive(&mut self, frame: &Frame) {
         let now = js_sys::Date::now();
         let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
+        let current = |layer: &Self, slot: usize, number: u32| layer.source(slot).is_some_and(|s| s.number == number);
 
         for arrival in arrivals {
             match arrival {
-                Arrival::Head(bytes) => self.receive_head(bytes),
-                Arrival::Page(node, bytes) => self.receive_page(node, bytes, now),
-                Arrival::Points(node, id, result) if self.states.is_current(node, id) => match result {
-                    Ok(vertices) => self.queue.push_back((node, vertices)),
-                    Err(_) => {
-                        self.states.replace(node, State::Failed(now + COOLDOWN_MS));
+                Arrival::Head(slot, number, bytes) if current(self, slot, number) => {
+                    self.receive_head(slot, bytes, now);
+                }
+                Arrival::Page(slot, number, node, bytes) if current(self, slot, number) => {
+                    self.receive_page(slot, node, bytes, now);
+                }
+                Arrival::Points((slot, node), id, result) => {
+                    let Some(source) = self.source_mut(slot).filter(|s| s.states.is_current(node, id)) else {
+                        continue;
+                    };
+
+                    match result {
+                        Ok(vertices) => self.queue.push_back(((slot, node), vertices)),
+                        Err(_) => {
+                            source.states.replace(node, State::Failed(now + COOLDOWN_MS));
+                        }
                     }
-                },
-                Arrival::Points(..) => {}
+                }
+                Arrival::Head(..) | Arrival::Page(..) => {}
             }
         }
         self.upload_queued(frame, now);
@@ -41,39 +53,47 @@ impl PointCloudLayer {
         let mut uploaded = 0;
 
         while uploaded == 0 || js::now() - start < frame.loading.upload_budget_ms {
-            let Some((node, vertices)) = self.queue.pop_front() else {
+            let Some(((slot, node), vertices)) = self.queue.pop_front() else {
                 break;
             };
 
             uploaded += 1;
-            if matches!(self.states.get(node), Some(State::Loading(_))) {
-                self.upload_node(frame, node, vertices, now);
+            if matches!(
+                self.source(slot).and_then(|s| s.states.get(node)),
+                Some(State::Loading(_))
+            ) {
+                self.upload_node(frame, (slot, node), vertices, now);
             }
         }
     }
 
     /// Puts a node's vertices (a `Uint8Array` from the workers) on the GPU, where `request` anchored it; a failure
     /// waits for the cooldown (`now`, ms)
-    fn upload_node(&mut self, frame: &Frame, node: usize, vertices: JsValue, now: f64) {
-        let Ok(array) = vertices.dyn_into::<js_sys::Uint8Array>() else {
-            self.states.replace(node, State::Failed(now + COOLDOWN_MS));
+    fn upload_node(&mut self, frame: &Frame, (slot, node): NodeId, vertices: JsValue, now: f64) {
+        let vertices = vertices.dyn_into::<js_sys::Uint8Array>().ok().map(|a| a.to_vec());
+
+        if self.auto_intensity.is_none()
+            && let Some(vertices) = &vertices
+        {
+            self.auto_intensity = intensity_range(vertices);
+        }
+
+        let Some(source) = self.source_mut(slot) else {
+            return;
+        };
+        let Some(vertices) = vertices else {
+            source.states.replace(node, State::Failed(now + COOLDOWN_MS));
 
             return;
         };
-        let vertices = array.to_vec();
-
-        if self.auto_intensity.is_none() {
-            self.auto_intensity = intensity_range(&vertices);
-        }
-
-        let Some(&(anchor, up, base)) = self.anchors.get(&node) else {
+        let Some(&(anchor, up, base)) = source.anchors.get(&node) else {
             return;
         };
         let count = (vertices.len() / pointcloud::points::STRIDE) as u32;
 
         if count == 0 {
             js::warn("Point cloud upload: a node without points");
-            self.states.replace(node, State::Failed(now + COOLDOWN_MS));
+            source.states.replace(node, State::Failed(now + COOLDOWN_MS));
 
             return;
         }
@@ -85,7 +105,7 @@ impl PointCloudLayer {
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
         });
 
-        self.states.replace(
+        source.states.replace(
             node,
             State::Ready(NodePoints {
                 points: GpuPoints { buffer, count },
