@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.8.1.
+
 ### Changed
 
 - `lidarHdFiles` (the files of `lidarHd()`) reads the tiles of LiDAR HD in the vector tiles of their footprints, those
