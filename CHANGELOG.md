@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.5.0.
+
 ### Added
 
 - Finding a feature and framing it (#176): `map.fitBounds(box, options)` frames a box on the ground or in space (its
