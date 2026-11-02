@@ -572,6 +572,51 @@ describe('custom layers', () => {
     expect(layer.onAdd.mock.calls[1]?.[0]).toBe(fresh.device as unknown as GPUDevice);
   });
 
+  test('each device lost makes the next engine lighter: the low quality and half the memory, then WebGL2', async () => {
+    const map = await create({ memory: 512, renderer: 'webgpu' });
+    const events: unknown[] = [];
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const lose = async () => {
+      engineOf(map).loseDevice();
+      // The fallback's module loaded, the engine made
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+
+    map.on('gpulost', (event) => events.push(event));
+    map.addLines({ data: point });
+    expect([map.renderer, map.getQuality()]).toEqual(['webgpu', 'high']);
+
+    await lose();
+    expect([map.renderer, map.getQuality()]).toEqual(['webgpu', 'low']);
+    expect(engineOf(map).last('setMemoryBudget')).toEqual([256 * 2 ** 20]);
+    expect(created(engineOf(map))).toEqual(['addLines']);
+
+    await lose();
+    expect(map.renderer).toBe('webgl2');
+    expect(engineOf(map).last('setMemoryBudget')).toEqual([128 * 2 ** 20]);
+    expect(events).toEqual([
+      { reason: 'unknown', message: '', losses: 1, recovery: 'lighter' },
+      { reason: 'unknown', message: '', losses: 2, recovery: 'webgl2' },
+    ]);
+    warn.mockRestore();
+  });
+
+  test('no new WebGPU device after a loss: the map made again through WebGL2', async () => {
+    const map = await create({ renderer: 'webgpu' });
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    map.addLines({ data: point });
+    GpuFakeEngine.refusals = 1;
+    engineOf(map).loseDevice();
+    // The fallback's module loaded, the engine made
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    warn.mockRestore();
+
+    expect(map.renderer).toBe('webgl2');
+    expect(engineOf(map).freed).toBe(false);
+    expect(created(engineOf(map))).toEqual(['addLines']);
+  });
+
   test("an engine the map freed itself: its device's loss leaves the map be", async () => {
     const map = await create();
 

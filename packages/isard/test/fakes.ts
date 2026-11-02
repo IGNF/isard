@@ -130,8 +130,16 @@ export class FakeEngine {
 
 /** The engine on wgpu (`isard_webgpu.js`, `isard_webgl2.js`): the same, made asynchronously */
 export class GpuFakeEngine extends FakeEngine {
-  static create = async (canvas: unknown, onRequest: () => void, antialias?: boolean): Promise<GpuFakeEngine> =>
-    new GpuFakeEngine(canvas, onRequest, antialias);
+  /** The next creations that fail (WebGPU giving no device) */
+  static refusals = 0;
+  static create = async (canvas: unknown, onRequest: () => void, antialias?: boolean): Promise<GpuFakeEngine> => {
+    if (GpuFakeEngine.refusals > 0) {
+      GpuFakeEngine.refusals -= 1;
+      throw new Error('no adapter');
+    }
+
+    return new GpuFakeEngine(canvas, onRequest, antialias);
+  };
 }
 
 /** The engines' init, configurable per test */

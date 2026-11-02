@@ -4,7 +4,7 @@
  */
 
 import type { TileLoader } from '../decoding/loader.ts';
-import { type EngineClass, startTileLoader } from '../engine-loader.ts';
+import { type EngineClass, type EngineKind, engineUrl, loadEngine, startTileLoader } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -13,19 +13,44 @@ import { applySettings } from './engine-settings.ts';
 /** What making the engine and its workers needs */
 export type Tiles3dEngineOptions = Pick<
   GeoMapOptions,
-  'workers' | 'workerUrl' | 'decoders' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
+  | 'workers'
+  | 'workerUrl'
+  | 'decoders'
+  | 'pointsWasmUrl'
+  | 'tiles3dWasmUrl'
+  | 'webgl2WasmUrl'
+  | 'assetsUrl'
+  | 'quality'
+  | 'antialias'
 >;
 
 /** The engine class of a map (the engine on wgpu, through WebGPU or its WebGL2 fallback: one module, 3D Tiles
  * included) and the workers decoding its 3D Tiles, started with the first engine */
 export class MapEngines {
-  private readonly engineClass: EngineClass;
+  private engineClass: EngineClass;
+  /** What the engine draws through: WebGPU, or its WebGL2 fallback (`fallBack`) */
+  #renderer: EngineKind;
   private loader: TileLoader | undefined;
   private readonly options: Tiles3dEngineOptions;
 
-  constructor(engineClass: EngineClass, options: Tiles3dEngineOptions) {
+  constructor(engineClass: EngineClass, renderer: EngineKind, options: Tiles3dEngineOptions) {
     this.engineClass = engineClass;
+    this.#renderer = renderer;
     this.options = { ...options };
+  }
+
+  get renderer(): EngineKind {
+    return this.#renderer;
+  }
+
+  /** The next engines through WebGL2 (a device WebGPU keeps losing or no longer gives): its module loaded */
+  async fallBack(): Promise<void> {
+    if (this.#renderer === 'webgl2') return;
+
+    const bindings = await loadEngine('webgl2', engineUrl('webgl2', this.options));
+
+    this.engineClass = bindings.Engine;
+    this.#renderer = 'webgl2';
   }
 
   /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers */

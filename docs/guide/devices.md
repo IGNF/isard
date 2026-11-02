@@ -158,6 +158,24 @@ The vector tiles count too (their buffers and tables, in `map.memory()`), the ot
 of the view, none kept out of it, and `quality` sets how far toward the horizon they go. They weigh little on the GPU
 (Paris by night at a phone's size: 15 to 45 MB); the page's memory is mostly its JavaScript and its workers'.
 
+## A GPU device lost
+
+A phone takes its GPU's memory back from a page that holds too much, or its GPU process restarts: WebGPU loses the
+map's device, and with it everything on the GPU. The map makes itself again at once, its camera, settings and layers
+as they were, and lighter so as not to lose it again:
+
+- the first loss: the low quality (one pixel a CSS pixel, no sun's shadows, fewer tiles far away) and half the GPU
+  memory budget;
+- the next one, or no new WebGPU device given: the WebGL2 fallback, and half the budget again.
+
+`map.renderer` says what it draws through, the `'gpulost'` event what it went through:
+
+```ts
+map.on('gpulost', ({ reason, losses, recovery }) => console.warn(`GPU lost (${reason}), #${losses}: ${recovery}`));
+```
+
+In `isard-react-native`, the view's `onError` hears it.
+
 ## Which settings, by device
 
 | Device | Settings | Why |

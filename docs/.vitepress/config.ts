@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { defineConfig } from 'vitepress';
+import { defineConfigWithTheme } from 'vitepress';
+import type { ThemeConfig } from './theme/theme-config.ts';
 
 /** The API reference, generated from the package's declarations by TypeDoc (`typedoc`, before `vitepress`) */
 const referenceSidebar = new URL('../reference/typedoc-sidebar.json', import.meta.url);
@@ -163,7 +164,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
   ],
 ];
 
-export default defineConfig({
+export default defineConfigWithTheme<ThemeConfig>({
   title: 'Isard',
   description: 'A WebGL2 map engine for large, interactive data layers: Rust core in WebAssembly, small TypeScript API',
   base,

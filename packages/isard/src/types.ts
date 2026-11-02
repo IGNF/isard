@@ -558,6 +558,10 @@ export interface MapEvents {
   render: { ms: number };
   /** The map's quality changed, by `setQuality` or stepped down by `'auto'` */
   quality: { quality: Quality };
+  /** The WebGPU device was lost (a phone taking its memory back, the GPU process gone): the map made again at once,
+   * lighter (`recovery`): `'lighter'`, the low quality and half the GPU memory budget (the first loss); `'webgl2'`,
+   * through the WebGL2 fallback (a loss after it, or no new WebGPU device). `losses`: how many so far */
+  gpulost: { reason: string; message: string; losses: number; recovery: 'lighter' | 'webgl2' };
   /** Everything in view is loaded and drawn, nothing moves: the end of a load, once after each change (as MapLibre's
    * `idle`). Tiles requested by the first frame count, so it never fires before they arrive. */
   idle: Record<string, never>;
