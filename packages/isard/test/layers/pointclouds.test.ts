@@ -15,6 +15,7 @@ import {
 } from '../../src/layers/pointclouds.ts';
 import type { LonLat } from '../../src/types.ts';
 import type { Camera } from '../../src/wasm/isard_webgpu.js';
+import { boxesTile } from '../mvt-writer.ts';
 
 /** The WKT of a fixture of the point cloud crate (its LAS header and VLRs) */
 const wkt = (file: string, start: string): string => {
@@ -181,64 +182,73 @@ describe('lidarHdFiles', () => {
     globalThis.fetch = original;
   });
 
-  test('the WFS of the tiles near the center: their COPC files and boxes', async () => {
-    const asked: URL[] = [];
+  test('the vector tiles of the tiles near the center: their COPC files and boxes, each file once', async () => {
+    const asked: string[] = [];
+    // Tile 12/2074/1408 (Paris): a file in it, another cut by its right edge and found in the next tile too
+    const tiles: Record<string, Uint8Array> = {
+      '12/2074/1408': boxesTile('nuage_dalle', [
+        { properties: { url: 'https://data.geopf.fr/a.copc.laz' }, box: [1024, 1024, 2048, 2048] },
+        { properties: { url: 'https://data.geopf.fr/b.copc.laz' }, box: [3072, 0, 4096, 1024] },
+        // No file: left out
+        { properties: { name: 'none' }, box: [0, 0, 512, 512] },
+      ]),
+      '12/2075/1408': boxesTile('nuage_dalle', [
+        { properties: { url: 'https://data.geopf.fr/b.copc.laz' }, box: [0, 0, 1024, 1024] },
+      ]),
+    };
 
-    globalThis.fetch = (async (input: URL) => {
-      asked.push(new URL(input));
+    globalThis.fetch = (async (input: string) => {
+      asked.push(input);
 
-      return Response.json({
-        type: 'FeatureCollection',
-        numberMatched: 2,
-        features: [
-          {
-            type: 'Feature',
-            properties: { url_npl: 'https://data.geopf.fr/a.copc.laz' },
-            geometry: {
-              type: 'MultiPolygon',
-              coordinates: [
-                [
-                  [
-                    [2.34, 48.86],
-                    [2.36, 48.86],
-                    [2.36, 48.87],
-                    [2.34, 48.86],
-                  ],
-                ],
-              ],
-            },
-          },
-          {
-            type: 'Feature',
-            properties: {},
-            geometry: {
-              type: 'Polygon',
-              coordinates: [
-                [
-                  [0, 0],
-                  [1, 1],
-                ],
-              ],
-            },
-          },
-        ],
-      });
+      const key = /produit\/(\d+\/\d+\/\d+)\.pbf$/.exec(input)?.[1] ?? '';
+      const body = tiles[key];
+
+      return body ? new Response(new Blob([new Uint8Array(body)])) : new Response('', { status: 404 });
     }) as unknown as typeof fetch;
 
-    const files = await lidarHdFiles([0, 40, 10, 50], { center: [2.35, 48.86], signal: new AbortController().signal });
+    // The tiles' corners: x 2074/4096 of the world, y 1408/4096
+    const lon = (x: number) => (x / 4096) * 360 - 180;
+    const lat = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 4096))) * 180) / Math.PI;
+    const files = await lidarHdFiles([0, 40, 10, 50], {
+      center: [lon(2075), lat(1408.5)],
+      signal: new AbortController().signal,
+    });
+    const byUrl = Object.fromEntries(files.map((f) => [f.url, f.bbox]));
 
-    expect(files).toEqual([{ url: 'https://data.geopf.fr/a.copc.laz', bbox: [2.34, 48.86, 2.36, 48.87] }]);
-    expect(asked[0]?.searchParams.get('TYPENAMES')).toBe('IGNF_LIDAR-HD_METADONNEE:metadata');
-    // Within 4 km of the center, not the whole view
-    const [south = 0, west = 0, north = 0, east = 0] = (asked[0]?.searchParams.get('BBOX') ?? '')
-      .split(',')
-      .map(Number);
+    expect(Object.keys(byUrl).sort()).toEqual(['https://data.geopf.fr/a.copc.laz', 'https://data.geopf.fr/b.copc.laz']);
+    expect(byUrl['https://data.geopf.fr/a.copc.laz']?.map((v) => Number(v.toFixed(6)))).toEqual(
+      [lon(2074.25), lat(2 * 704.25), lon(2074.5), lat(1408.25)].map((v) => Number(v.toFixed(6))),
+    );
+    // Its two parts put together
+    expect(byUrl['https://data.geopf.fr/b.copc.laz']?.map((v) => Number(v.toFixed(6)))).toEqual(
+      [lon(2074.75), lat(1408.25), lon(2075.25), lat(1408)].map((v) => Number(v.toFixed(6))),
+    );
+    // The layer cartes.gouv.fr shows, at zoom 12, within 4 km of the center (tiles of 4 to 5 km: nine at most)
+    expect(
+      asked.every((url) =>
+        url.startsWith('https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/'),
+      ),
+    ).toBe(true);
+    expect(asked.length).toBeLessThanOrEqual(9);
 
-    expect(north - south).toBeCloseTo((2 * 4) / 111.32, 3);
-    expect(east - west).toBeLessThan(0.2);
+    // Kept decoded: the same view asks for nothing more
+    const before = asked.length;
+
+    await lidarHdFiles([0, 40, 10, 50], { center: [lon(2075), lat(1408.5)], signal: new AbortController().signal });
+    expect(asked.length).toBe(before);
     // A view away from the center: nothing asked
     expect(
       await lidarHdFiles([10, 40, 11, 41], { center: [2.35, 48.86], signal: new AbortController().signal }),
     ).toEqual([]);
+  });
+
+  test('a lookup aborted meanwhile gives nothing', async () => {
+    globalThis.fetch = (async () => new Response('', { status: 404 })) as unknown as typeof fetch;
+
+    const controller = new AbortController();
+    const lookup = lidarHdFiles([0, 40, 10, 50], { center: [5, 45], signal: controller.signal });
+
+    controller.abort();
+    await expect(lookup).rejects.toThrow();
   });
 });

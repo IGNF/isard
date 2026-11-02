@@ -77,8 +77,9 @@ map.addPointCloud({
 });
 ```
 
-`lidarHd(options)` finds the tiles of LiDAR HD in the WFS of their metadata (`lidarHdFiles`, within 4 km of the
-center), colored by class, Eye-Dome Lighting on; the options given win. Over the whole country from higher up, its
+`lidarHd(options)` finds the tiles of LiDAR HD in the vector tiles of their footprints, those cartes.gouv.fr shows
+(`lidarHdFiles`: `IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit` at zoom 12, within 4 km of the center, kept decoded),
+colored by class, Eye-Dome Lighting on; the options given win. Over the whole country from higher up, its
 surface model shaded (a WMTS of the Géoplateforme, made from the same survey) stands in for the points: see the
 example [LiDAR HD over France](../examples/lidar-hd).
 
