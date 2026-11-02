@@ -2,9 +2,9 @@
  * OGC API - Tiles: two collections' tilesets read from their metadata (`ogcTiles`: their tiles' URL template, their
  * levels, their kind), their Web Mercator one taken from each list. A mosaic of images over Daraa (a map tileset) as a
  * raster layer (`ogcMapTiles`), under its roads (a vector tileset) as the source of a MapLibre style
- * (`ogcVectorSource`), drawn as geometry (`vectors()`). CubeWerx's demonstration, the OGC's testbed data.
+ * (`ogcSource`), drawn as geometry (`vectors()`). CubeWerx's demonstration, the OGC's testbed data.
  */
-import { GeoMap, ogcMapTiles, ogcVectorSource } from 'isard';
+import { GeoMap, ogcMapTiles, ogcSource } from 'isard';
 import { MOSAIC_TILES, ROAD_TILES } from '../shared/ogcapi.ts';
 import { element } from '../shared/page.ts';
 
@@ -20,7 +20,7 @@ map
   .vectorTiles({
     style: {
       version: 8,
-      sources: { roads: await ogcVectorSource(ROAD_TILES) },
+      sources: { roads: await ogcSource(ROAD_TILES) },
       layers: [
         {
           id: 'roads',

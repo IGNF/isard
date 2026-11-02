@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { ogcFeatures, ogcMapTiles, ogcTiles, ogcVectorSource } from '../src/data/ogcapi.ts';
+import { ogcFeatures, ogcMapTiles, ogcSource, ogcTiles } from '../src/data/ogcapi.ts';
 
 const original = globalThis.fetch;
 afterEach(() => {
@@ -120,7 +120,7 @@ describe('ogcTiles', () => {
       maxZoom: 16,
       dataType: 'vector',
     });
-    expect(await ogcVectorSource('https://example.org/collections/c/tiles')).toMatchObject({
+    expect(await ogcSource('https://example.org/collections/c/tiles')).toMatchObject({
       type: 'vector',
       minzoom: 5,
     });
@@ -140,6 +140,13 @@ describe('ogcTiles', () => {
       minZoom: 0,
       maxZoom: 22,
       opacity: 0.5,
+    });
+    expect(await ogcSource('https://example.org/map/tiles/WebMercatorQuad')).toEqual({
+      type: 'raster',
+      tiles: ['https://tiles.example.org/{z}/{y}/{x}.png'],
+      tileSize: 256,
+      minzoom: 0,
+      maxzoom: 22,
     });
     serve(() => ({ tileMatrixSetId: 'WorldCRS84Quad', links: [] }));
     await expect(ogcTiles('https://example.org/t')).rejects.toThrow('Web Mercator');

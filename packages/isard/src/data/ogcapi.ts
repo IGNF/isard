@@ -184,7 +184,7 @@ export const ogcMapTiles = async (
   const { signal, ...raster } = options;
   const tileset = await ogcTiles(url, signal ? { signal } : {});
 
-  if (tileset.dataType !== 'map') throw new Error(`isard: ${String(url)}: vector tiles, a style's source`);
+  if (tileset.dataType !== 'map') throw new Error(`isard: ${String(url)}: vector tiles, a style's source (ogcSource)`);
 
   return {
     url: tileset.url,
@@ -195,21 +195,31 @@ export const ogcMapTiles = async (
   };
 };
 
-/** A vector style's source from an OGC API - Tiles vector tileset (`ogcTiles`): `{ type: 'vector', tiles, minzoom,
- * maxzoom }`, in a MapLibre style's `sources` given to `map.vectorTiles({ style })` */
-export const ogcVectorSource = async (
+/** A style's source of a tileset (`ogcSource`): vector tiles, or images */
+export type OgcSource =
+  | { type: 'vector'; tiles: string[]; minzoom: number; maxzoom: number; attribution?: string }
+  | { type: 'raster'; tiles: string[]; tileSize: number; minzoom: number; maxzoom: number; attribution?: string };
+
+/**
+ * A MapLibre style's source from an OGC API - Tiles tileset (`ogcTiles`), of the kind its metadata says: a vector
+ * tileset a `{ type: 'vector', … }` source, a map tileset a `{ type: 'raster', tileSize, … }` one, drawn under the
+ * vector layers into the same images (`tiles.raster()`). In a style's `sources`, given to `map.vectorTiles({ style })`.
+ * `tileSize`: a map tileset's tiles' side in pixels (default 256, OGC API - Tiles' WebMercatorQuad)
+ */
+export const ogcSource = async (
   url: string | URL,
-  { signal }: { signal?: AbortSignal } = {},
-): Promise<{ type: 'vector'; tiles: string[]; minzoom: number; maxzoom: number; attribution?: string }> => {
-  const tileset = await ogcTiles(url, signal ? { signal } : {});
+  { signal, tileSize = 256 }: { signal?: AbortSignal; tileSize?: number } = {},
+): Promise<OgcSource> => {
+  const {
+    url: template,
+    minZoom: minzoom,
+    maxZoom: maxzoom,
+    dataType,
+    attribution,
+  } = await ogcTiles(url, signal ? { signal } : {});
+  const credit = attribution ? { attribution } : {};
 
-  if (tileset.dataType !== 'vector') throw new Error(`isard: ${String(url)}: images, a raster layer's tiles`);
-
-  return {
-    type: 'vector',
-    tiles: [tileset.url],
-    minzoom: tileset.minZoom,
-    maxzoom: tileset.maxZoom,
-    ...(tileset.attribution ? { attribution: tileset.attribution } : {}),
-  };
+  return dataType === 'vector'
+    ? { type: 'vector', tiles: [template], minzoom, maxzoom, ...credit }
+    : { type: 'raster', tiles: [template], tileSize, minzoom, maxzoom, ...credit };
 };

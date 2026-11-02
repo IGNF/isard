@@ -1,7 +1,7 @@
 /**
  * OGC API - Tiles in a React Native app: two collections' tilesets read from their metadata by isard in the page, their
  * Web Mercator one taken from each list: a mosaic of images over Daraa (a map tileset) as a raster layer
- * (`ogcMapTiles`), under its roads (a vector tileset) as the source of a MapLibre style (`ogcVectorSource`), drawn as
+ * (`ogcMapTiles`), under its roads (a vector tileset) as the source of a MapLibre style (`ogcSource`), drawn as
  * geometry; through isard's API from the app (the view's `api`, each call awaited in the page). CubeWerx's
  * demonstration, the OGC's testbed data.
  */
@@ -22,7 +22,7 @@ const App = () => {
       .vectorTiles({
         style: {
           version: 8,
-          sources: { roads: isard.ogcVectorSource(ROAD_TILES) },
+          sources: { roads: isard.ogcSource(ROAD_TILES) },
           layers: [
             {
               id: 'roads',

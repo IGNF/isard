@@ -1,10 +1,10 @@
 /**
  * OGC API - Tiles in React: two collections' tilesets read from their metadata, their Web Mercator one taken from each
  * list (`useLoaded`): a mosaic of images over Daraa (a map tileset) as a `<Layer type="raster">` (`ogcMapTiles`), under
- * its roads (a vector tileset) as the source of a MapLibre style (`ogcVectorSource`) drawn as geometry
+ * its roads (a vector tileset) as the source of a MapLibre style (`ogcSource`) drawn as geometry
  * (`<VectorTiles>`, `<Geometry>`). CubeWerx's demonstration, the OGC's testbed data.
  */
-import { ogcMapTiles, ogcVectorSource, type Style } from 'isard';
+import { ogcMapTiles, ogcSource, type Style } from 'isard';
 import { Geometry, IsardMap, Layer, useLoaded, VectorTiles } from 'isard/react';
 import { createRoot } from 'react-dom/client';
 import { MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
@@ -15,7 +15,7 @@ const CREDIT = 'Daraa: OGC testbed data, CubeWerx';
 /** The roads' style, its source read from the vector tileset */
 const roadsStyle = async (signal: AbortSignal): Promise<Style> => ({
   version: 8,
-  sources: { roads: await ogcVectorSource(ROAD_TILES, { signal }) },
+  sources: { roads: await ogcSource(ROAD_TILES, { signal }) },
   layers: [
     {
       id: 'roads',

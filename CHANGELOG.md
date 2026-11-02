@@ -5,6 +5,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `ogcSource(url)`: an OGC API - Tiles tileset as a MapLibre style's source of the kind its metadata says, vector
+  or raster (a map tileset: `{ type: 'raster', tileSize, … }`, drawn under the vector layers by `tiles.raster()`):
+  images and vector tiles of OGC APIs in one style.
+
+### Changed
+
+- `ogcVectorSource` is `ogcSource`, which gives a raster source too (a map tileset): rename the calls.
+- The computers are expected to have WebGPU: the guide's page Weaker GPUs and phones says which browsers give it and
+  how to turn Vulkan on in Chrome on Linux (without it, Chrome offers no WebGPU device and the map draws through its
+  WebGL2 fallback).
+
 ## [2.6.1] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.6.1.
