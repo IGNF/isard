@@ -23,6 +23,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `PointCloudLayer.url` is undefined for a cloud of many files (`files`).
 
+### Fixed
+
+- A point cloud's tiles no longer blink as the camera turns: a node drawn stays drawn half a second once out of the
+  selection, as a node at the edge of the point budget or of the view leaves it for a frame and comes back the next
+  (seen on slow GPUs, LiDAR HD over the Mer de Glace).
+
 ## [2.7.1] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.7.1.
