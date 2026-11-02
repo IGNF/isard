@@ -27,6 +27,8 @@ const buildings = await geoplateformeWfs<{ hauteur: number | null }>(
   'BDTOPO_V3:batiment',
   [2.414, 48.84, 2.432, 48.851],
 );
+// Custom layers draw through WebGPU only: said when the map is on its WebGL2 fallback
+element('webgl2').hidden = map.renderer !== 'webgl2';
 map.addExtrusions({ data: buildings, height: (p) => p.hauteur ?? 6, color: '#d9d6cc' });
 
 // The scene, in metres around the anchor: z up

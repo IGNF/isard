@@ -29,4 +29,8 @@ IGN's sites only.
 
 <<< @/../examples/react-native/find-building/main.tsx [React Native]
 
+<<< @/../examples/shared/find-building.ts [shared/find-building.ts]
+
+<<< @/../examples/shared/buildings.ts [shared/buildings.ts]
+
 :::

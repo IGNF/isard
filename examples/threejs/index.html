@@ -11,6 +11,7 @@
     <div class="panel">
       <h1>three.js in the map</h1>
       <p>A custom layer draws a three.js scene in the map's frame, with its depth: the BD TOPO buildings hide the objects that pass behind them, and the objects hide the buildings.</p>
+      <p id="webgl2" class="note" hidden>This browser has no WebGPU: the map draws through WebGL2, where custom layers are not drawn. In Chrome on Linux, chrome://flags/#enable-vulkan turns WebGPU on.</p>
     </div>
     <script type="module" src="../dist/threejs/main.js"></script>
   </body>

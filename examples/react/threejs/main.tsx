@@ -6,8 +6,9 @@
  * out in metres around an anchor (x east, y north, z up); `frame.matrixAt(anchor)` is the camera's matrix for it, exact
  * at any zoom. Drawn on a browser with WebGPU only.
  */
-import type { CustomLayerInterface, LonLat } from 'isard';
+import type { CustomLayerInterface, GeoMap, LonLat } from 'isard';
 import { CustomLayer, IsardMap, Layer, useFrame, useMap, useSource, wfs } from 'isard/react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import * as THREE from 'three/webgpu';
 import { element } from '../../shared/page.ts';
@@ -169,6 +170,7 @@ const Animate = () => {
 };
 
 const App = () => {
+  const [map, setMap] = useState<GeoMap>();
   // The BD TOPO buildings of the box, fetched once
   const buildings = useSource(wfs<Building>('BDTOPO_V3:batiment', [2.414, 48.84, 2.432, 48.851]));
 
@@ -182,6 +184,7 @@ const App = () => {
         bearing={-25}
         basemap="ign-plan-grey-vector"
         projection="mercator"
+        onLoad={setMap}
       >
         {buildings && <Layer type="extrusions" data={buildings} height={height} color="#d9d6cc" />}
         {/* After the buildings, as in the TypeScript example: drawn above them in the order of the layers */}
@@ -194,6 +197,13 @@ const App = () => {
           A custom layer draws a three.js scene in the map's frame, with its depth: the BD TOPO buildings hide the
           objects that pass behind them, and the objects hide the buildings.
         </p>
+        {/* Custom layers draw through WebGPU only: said when the map is on its WebGL2 fallback */}
+        {map?.renderer === 'webgl2' && (
+          <p className="note">
+            This browser has no WebGPU: the map draws through WebGL2, where custom layers are not drawn. In Chrome on
+            Linux, chrome://flags/#enable-vulkan turns WebGPU on.
+          </p>
+        )}
       </div>
     </>
   );

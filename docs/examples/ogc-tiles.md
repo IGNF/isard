@@ -17,4 +17,6 @@ geometry. See [OGC APIs](../guide/ogcapi).
 
 <<< @/../examples/react-native/ogc-tiles/main.tsx [React Native]
 
+<<< @/../examples/shared/ogcapi.ts [shared/ogcapi.ts]
+
 :::
