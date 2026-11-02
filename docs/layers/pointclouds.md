@@ -83,6 +83,14 @@ colored by class, Eye-Dome Lighting on; the options given win. Over the whole co
 surface model shaded (a WMTS of the Géoplateforme, made from the same survey) stands in for the points: see the
 example [LiDAR HD over France](../examples/lidar-hd).
 
+`LIDAR_HD_FOOTPRINTS` shows where the survey is, as cartes.gouv.fr does: its survey blocks (`blocks`, filled and
+outlined down to zoom 14) and its tiles of a square kilometre (`tiles`, outlined from zoom 11 to 14), a style each:
+
+```ts
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTION }).raster();
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).raster({ minZoom: 11 });
+```
+
 Point clouds are decoded in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights)), the LAZ
 decoder (`isard_points_bg.wasm`) loaded with the first chunk.
 

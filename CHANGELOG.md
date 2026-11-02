@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `LIDAR_HD_FOOTPRINTS`: the footprints of LiDAR HD as cartes.gouv.fr shows them, MapLibre styles for
+  `map.vectorTiles({ style })`, one for each of its vector tiles: its survey blocks (`blocks`, filled and outlined
+  down to zoom 14) and its tiles of a square kilometre (`tiles`, outlined from zoom 11 to 14). The example LiDAR HD
+  over France shows them over the surface model, in its four versions.
+
 ## [2.8.1] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.8.1.

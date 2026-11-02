@@ -1,10 +1,11 @@
 /**
  * LiDAR HD over France in a React Native app: the IGN's survey of the whole country, finer as the camera comes down.
- * From the whole country to zoom 14, its surface model shaded (the Géoplateforme's WMTS); from zoom 14, the points of
+ * From the whole country to zoom 14, its surface model shaded (the Géoplateforme's WMTS) under the survey's footprints
+ * (`LIDAR_HD_FOOTPRINTS`); from zoom 14, the points of
  * the tiles of a square kilometre around the center (`lidarHd()`, made in the page: their COPC files opened as the
  * camera moves, the nearest first, traversed as one). Places to fly to, in a sheet of React Native views.
  */
-import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
 import { useRef } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 import { PLACES, POINTS_ZOOM, SURFACE, SURFACE_SET } from '../../shared/lidar-hd.ts';
@@ -20,6 +21,10 @@ const App = () => {
 
     map.current = view;
     view.api.addRaster(isard.geoplateformeWmts(SURFACE, { matrixSet: SURFACE_SET, opacity: 0.85 }));
+    view.api.vectorTiles({ style: ref('LIDAR_HD_FOOTPRINTS.blocks'), attribution: ref('IGN_ATTRIBUTION') }).raster();
+    view.api
+      .vectorTiles({ style: ref('LIDAR_HD_FOOTPRINTS.tiles'), attribution: ref('IGN_ATTRIBUTION') })
+      .raster({ minZoom: 11 });
     view.api.addPointCloud(isard.lidarHd({ minZoom: POINTS_ZOOM }));
   };
 
