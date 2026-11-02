@@ -24,13 +24,14 @@ Mars's come from NASA, no key needed.
 | [Buildings](./buildings) | raised to their height, colored by it |
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
 
-## Search and the OGC APIs
+## Services and access
 
 | | |
 |---|---|
 | [Find a building](./find-building) | the building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
 | [OGC API - Features](./ogc-features) | the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
 | [OGC API - Tiles](./ogc-tiles) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
+| [Private sources](./private-sources) | a private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
 
 ## Basemaps and relief
 

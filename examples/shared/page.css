@@ -224,7 +224,17 @@ body {
   vector-effect: non-scaling-stroke;
 }
 
-/* A search's places, under its input (Find a building) */
+/* A form's fields in a column (Private sources' account) */
+.panel .account {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+/* A search's input and its places under it (Find a building), the account's fields */
+.panel input[type="text"],
+.panel input[type="password"],
 .panel input[type="search"] {
   width: 100%;
   box-sizing: border-box;
