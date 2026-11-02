@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.4.2] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.4.2.
+
 ### Added
 
 - `map.renderer` (`'webgpu'` or `'webgl2'`) and the `'gpulost'` event: `{ reason, message, losses, recovery }`; in
