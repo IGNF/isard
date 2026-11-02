@@ -18,4 +18,8 @@ Copernicus, 4 to 5 km deep (`#tycho`, `#copernicus` in the URL open them). A cli
 
 <<< @/../examples/react-native/moon/main.tsx [React Native]
 
+<<< @/../examples/element/moon/index.html [Web component]
+
+<<< @/../examples/element/moon/main.ts [Web component (script)]
+
 :::

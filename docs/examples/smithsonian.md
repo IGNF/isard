@@ -18,4 +18,8 @@ instance is pitched up a quarter turn. The shuttle under the cursor is picked. S
 
 <<< @/../examples/react-native/smithsonian/main.tsx [React Native]
 
+<<< @/../examples/element/smithsonian/index.html [Web component]
+
+<<< @/../examples/element/smithsonian/main.ts [Web component (script)]
+
 :::

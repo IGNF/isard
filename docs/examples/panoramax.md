@@ -18,4 +18,8 @@ it. See [Panoramax](../guide/streetview#panoramax).
 
 <<< @/../examples/react-native/panoramax/main.tsx [React Native]
 
+<<< @/../examples/element/panoramax/index.html [Web component]
+
+<<< @/../examples/element/panoramax/main.ts [Web component (script)]
+
 :::

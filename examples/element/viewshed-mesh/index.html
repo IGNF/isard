@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Viewshed on a mesh (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      /* A compact panel: the map stays in view in the docs' frame */
+      .panel {
+        width: 200px;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+      .panel p {
+        margin: 2px 0;
+      }
+      .panel label:has(input[type="range"]) {
+        display: grid;
+        grid-template-columns: 1fr auto;
+      }
+      .panel label:has(input[type="range"]) input {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        margin: 0;
+      }
+      .panel button {
+        padding: 1px 8px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" center="7.7505,48.5817" zoom="17" pitch="60" bearing="70" preset="ign-ortho-3d"></isard-map>
+    <div class="panel">
+      <h1>Viewshed on a mesh</h1>
+      <p>Seen in green, hidden in red. Click the map to add an observer, a pin to set its view; drag it to move it.</p>
+      <p><span id="count"></span> <button id="clear" type="button">Remove all</button></p>
+      <p><label>Opacity <span id="opacity-value"></span><input id="opacity" type="range" min="10" max="100" step="5" value="70" /></label></p>
+    </div>
+    <script type="module" src="../../dist/element/viewshed-mesh/main.js"></script>
+  </body>
+</html>

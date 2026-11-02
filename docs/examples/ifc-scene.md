@@ -18,6 +18,10 @@ to the map as handles, as in [a section box](./section-box).
 
 <<< @/../examples/react/ifc-scene/main.tsx [React]
 
+<<< @/../examples/element/ifc-scene/index.html [Web component]
+
+<<< @/../examples/element/ifc-scene/main.ts [Web component (script)]
+
 :::
 
 buildingSMART International, Certification datasets (Simple-Scene, IFC4), CC BY 4.0. web-ifc: ThatOpen, MPL-2.0.

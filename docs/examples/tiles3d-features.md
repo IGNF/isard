@@ -17,4 +17,8 @@ its tile's batch table (`pickFeature` on a 3D Tiles layer; in 3D Tiles 1.1, the 
 
 <<< @/../examples/react-native/tiles3d-features/main.tsx [React Native]
 
+<<< @/../examples/element/tiles3d-features/index.html [Web component]
+
+<<< @/../examples/element/tiles3d-features/main.ts [Web component (script)]
+
 :::

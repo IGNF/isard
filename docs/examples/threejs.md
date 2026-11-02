@@ -14,4 +14,8 @@ TypeScript and React only: three.js draws in the map's frame from the page, whic
 
 <<< @/../examples/react/threejs/main.tsx [React]
 
+<<< @/../examples/element/threejs/index.html [Web component]
+
+<<< @/../examples/element/threejs/main.ts [Web component (script)]
+
 :::

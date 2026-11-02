@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LiDAR HD over France (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.6,46.6" zoom="5.4" basemap="ign-plan-grey" terrain="ign" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>LiDAR HD over France</h1>
+      <p>The IGN's survey of the whole country, finer as you come down: its surface model shaded, then from zoom 14 the points of the tiles around the center, loaded as you move.</p>
+      <p id="places" class="buttons"></p>
+      <p><output id="level">…</output></p>
+      <p class="credit">LiDAR HD, IGN (Licence Ouverte).</p>
+    </div>
+    <script type="module" src="../../dist/element/lidar-hd/main.js"></script>
+  </body>
+</html>

@@ -18,4 +18,8 @@ street-level view](../guide/streetview).
 
 <<< @/../examples/react-native/panoramas/main.tsx [React Native]
 
+<<< @/../examples/element/panoramas/index.html [Web component]
+
+<<< @/../examples/element/panoramas/main.ts [Web component (script)]
+
 :::

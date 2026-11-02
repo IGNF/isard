@@ -70,7 +70,6 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Getting started',
     [
       ['A map', 'basic'],
-      ['A web component', 'web-component'],
       ['The globe', 'globe'],
       ['Globe IGN', 'globe-ign'],
       ['Stops on a line (React)', 'stops'],

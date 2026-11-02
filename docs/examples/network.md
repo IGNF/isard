@@ -14,4 +14,8 @@ The streets of the IGN's BD TOPO around Saint-Mandé (Géoplateforme WFS) as a n
 
 <<< @/../examples/react-native/network/main.tsx [React Native]
 
+<<< @/../examples/element/network/index.html [Web component]
+
+<<< @/../examples/element/network/main.ts [Web component (script)]
+
 :::

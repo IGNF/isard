@@ -113,4 +113,5 @@ const loaded = ({ detail: map }: CustomEvent<GeoMap>) => map.addGeoJson({ data: 
 </template>
 ```
 
-See the example [A web component](../examples/web-component).
+Every example shows its web component version, in its Web component tabs: its page with `<isard-map>`, and its
+script ([Examples](../examples/)).

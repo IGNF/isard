@@ -113,15 +113,36 @@ const deferred = () => {
 export class IsardMapElement extends Base {
   static readonly observedAttributes = Object.keys(ATTRIBUTES);
 
-  /** Options read at creation, under those of the attributes: what an attribute cannot say (`sun`, `atmosphere`, the
-   * URLs…). Set before the element is in the page */
-  options: GeoMapOptions = {};
-
+  #options: GeoMapOptions = {};
   #map: GeoMap | undefined;
   #creating = false;
   /** The map's events listened to: only those the page listens to (`hoverfeature` picks at every move) */
   readonly #listened = new Map<ElementEvent, () => void>();
   #ready = deferred();
+
+  constructor() {
+    super();
+    // Set on the element before it was upgraded (before `defineIsardMap`): its own properties, hiding the class's
+    // accessors, taken through them
+    (['options', 'camera'] as const).forEach((name) => {
+      if (!Object.hasOwn(this, name)) return;
+
+      const value: unknown = Reflect.get(this, name);
+
+      Reflect.deleteProperty(this, name);
+      Reflect.set(this, name, value);
+    });
+  }
+
+  /** Options read at creation, under those of the attributes: what an attribute cannot say (`sun`, `atmosphere`, the
+   * URLs…). Set before the map is created: in the task the element enters the page, or before */
+  get options(): GeoMapOptions {
+    return this.#options;
+  }
+
+  set options(options: GeoMapOptions) {
+    this.#options = options;
+  }
 
   /** The map, once created (`isard-load`); undefined before and once the element has left the page */
   get map(): GeoMap | undefined {
@@ -140,14 +161,25 @@ export class IsardMapElement extends Base {
 
   set camera(camera: Partial<Camera>) {
     if (this.#map) this.#map.setCamera(camera);
-    else this.options = { ...this.options, ...camera };
+    else this.#options = { ...this.#options, ...camera };
   }
 
   connectedCallback(): void {
     if (this.#map || this.#creating) return;
     this.#creating = true;
+    // Once the task that put it in the page is done: the options set after it (a framework's bindings, a script after
+    // `defineIsardMap`) are taken
+    queueMicrotask(() => this.#create());
+  }
 
-    GeoMap.create(this, { ...this.options, ...this.#attributeOptions() }).then(
+  #create(): void {
+    if (!this.isConnected) {
+      this.#creating = false;
+
+      return;
+    }
+
+    GeoMap.create(this, { ...this.#options, ...this.#attributeOptions() }).then(
       (map) => {
         this.#creating = false;
         // Left the page meanwhile

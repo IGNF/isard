@@ -16,6 +16,10 @@ to the map as handles, as in [a section box](./section-box).
 
 <<< @/../examples/react/ifc/main.tsx [React]
 
+<<< @/../examples/element/ifc/index.html [Web component]
+
+<<< @/../examples/element/ifc/main.ts [Web component (script)]
+
 :::
 
 FZK-Haus: Institute for Automation and Applied Informatics (IAI), Karlsruhe Institute of Technology (KIT). Duplex:

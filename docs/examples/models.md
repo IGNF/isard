@@ -16,4 +16,8 @@ from GitHub, three times its size. The instance under the cursor is picked. See 
 
 <<< @/../examples/react-native/models/main.tsx [React Native]
 
+<<< @/../examples/element/models/index.html [Web component]
+
+<<< @/../examples/element/models/main.ts [Web component (script)]
+
 :::

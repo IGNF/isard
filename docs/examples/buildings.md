@@ -14,4 +14,8 @@ BD TOPO buildings raised to their height and colored by it through a ramp, with 
 
 <<< @/../examples/react-native/buildings/main.tsx [React Native]
 
+<<< @/../examples/element/buildings/index.html [Web component]
+
+<<< @/../examples/element/buildings/main.ts [Web component (script)]
+
 :::

@@ -14,4 +14,8 @@ The communes around Paris (ADMIN EXPRESS) as fills colored by their population t
 
 <<< @/../examples/react-native/geojson/main.tsx [React Native]
 
+<<< @/../examples/element/geojson/index.html [Web component]
+
+<<< @/../examples/element/geojson/main.ts [Web component (script)]
+
 :::

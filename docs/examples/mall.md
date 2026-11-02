@@ -26,4 +26,8 @@ band along its outline, each escalator and staircase cut into steps between its 
 
 <<< @/../examples/mall/indoor.ts [indoor.ts]
 
+<<< @/../examples/element/mall/index.html [Web component]
+
+<<< @/../examples/element/mall/main.ts [Web component (script)]
+
 :::

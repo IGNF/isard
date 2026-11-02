@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Panoramax (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      #line {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        z-index: 2;
+        width: 4px;
+        margin-left: -2px;
+        background: #fff;
+        box-shadow: 0 0 6px rgb(0 0 0 / 0.4);
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      #line::after {
+        content: "⇆";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        padding: 6px 8px;
+        border-radius: 14px;
+        background: #fff;
+        font-size: 14px;
+      }
+      .panel {
+        max-width: 260px;
+      }
+      .panel img {
+        display: block;
+        width: 100%;
+        margin: 8px 0 4px;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" center="2.3336,48.87" zoom="17.6" pitch="68" bearing="40" basemap="none"></isard-map>
+    <div id="line" hidden></div>
+    <div class="panel">
+      <h1>Panoramax</h1>
+      <p>The open street-level photos of the IGN and OpenStreetMap France over Paris in 3D: their routes in orange, a photo at each dot (zoom in). Click one: it stands where it was taken, facing its way. <b>From there</b> puts you in its place, the photo left of the line and the 3D map right of it (drag the line); a 360° photo takes you inside it, projected onto the city, the wheel or Z and S walking along its sequence.</p>
+      <div id="photo"></div>
+    </div>
+    <script type="module" src="../../dist/element/panoramax/main.js"></script>
+  </body>
+</html>

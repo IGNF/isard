@@ -34,4 +34,8 @@ all it needs.
 
 <<< @/../examples/shared/measure.ts [shared/measure.ts]
 
+<<< @/../examples/element/measure/index.html [Web component]
+
+<<< @/../examples/element/measure/main.ts [Web component (script)]
+
 :::

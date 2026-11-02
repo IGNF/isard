@@ -12,7 +12,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   taken again when they change; `options` for the others; `map`, `ready` and `camera`; the map's events as DOM events,
   `isard-<event>` (`isard-load`, `isard-moveend`, `isard-click`…), the map listening only to those the page listens
   to. The map is created once the element is in the page, destroyed once it leaves it. The guide's page A web
-  component (Angular, Vue) and the example A web component.
+  component (Angular, Vue).
+- Every example in a fifth version, as a web component (`examples/element/<slug>`: its page with `<isard-map>`, its
+  simple options as attributes, the TypeScript script awaiting the map from it), in its pages' Web component tabs and
+  compared by the visual tests (`<slug>.element`).
 
 ## [2.9.0] - 2026-11-02
 

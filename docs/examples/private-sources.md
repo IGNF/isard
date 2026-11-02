@@ -35,4 +35,8 @@ Géoplateforme only.
 
 <<< @/../examples/shared/private-sources.ts [shared/private-sources.ts]
 
+<<< @/../examples/element/private-sources/index.html [Web component]
+
+<<< @/../examples/element/private-sources/main.ts [Web component (script)]
+
 :::

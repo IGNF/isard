@@ -40,4 +40,8 @@ IGN's sites only.
 
 <<< @/../examples/shared/buildings.ts [shared/buildings.ts]
 
+<<< @/../examples/element/find-building/index.html [Web component]
+
+<<< @/../examples/element/find-building/main.ts [Web component (script)]
+
 :::

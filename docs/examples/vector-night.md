@@ -17,4 +17,8 @@ option), or `night` sets it by hand; a clock goes through the day (its hour hand
 
 <<< @/../examples/react-native/vector-night/main.tsx [React Native]
 
+<<< @/../examples/element/vector-night/index.html [Web component]
+
+<<< @/../examples/element/vector-night/main.ts [Web component (script)]
+
 :::

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Buildings (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.4225,48.8452" zoom="16.4" pitch="60" bearing="-25" basemap="ign-plan-grey-vector" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>Buildings</h1>
+      <p>BD TOPO buildings raised to their height and colored by it. Hover a building.</p><p id="info">&nbsp;</p>
+    </div>
+    <script type="module" src="../../dist/element/buildings/main.js"></script>
+  </body>
+</html>

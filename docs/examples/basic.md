@@ -14,4 +14,8 @@ The default basemap (OpenFreeMap's Positron, OpenStreetMap data), the navigation
 
 <<< @/../examples/react-native/basic/main.tsx [React Native]
 
+<<< @/../examples/element/basic/index.html [Web component]
+
+<<< @/../examples/element/basic/main.ts [Web component (script)]
+
 :::

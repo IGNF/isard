@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Globe IGN (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 250px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" center="2.351323,48.856712" zoom="15.5" pitch="45" preset="ign-ortho-3d"></isard-map>
+    <div class="panel">
+      <h1>Globe IGN</h1>
+      <p>
+        The IGN's orthophotos over its relief, PLAN IGN's vector tiles over them: its roads, water, labels and its
+        buildings in 3D, wherever you go; a scale, a minimap, the navigation buttons and a search of the Géoplateforme's places.
+      </p>
+    </div>
+    <script type="module" src="../../dist/element/globe-ign/main.js"></script>
+  </body>
+</html>

@@ -17,4 +17,8 @@ under the cursor is picked. See [point clouds](../layers/pointclouds).
 
 <<< @/../examples/react-native/pointcloud/main.tsx [React Native]
 
+<<< @/../examples/element/pointcloud/index.html [Web component]
+
+<<< @/../examples/element/pointcloud/main.ts [Web component (script)]
+
 :::

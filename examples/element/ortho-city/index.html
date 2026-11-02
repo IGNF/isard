@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>An ortho on the city's roofs (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3376,48.8606" zoom="16.8" pitch="55" bearing="30" basemap="none"></isard-map>
+    <div class="panel">
+      <h1>An ortho on the city's roofs</h1>
+      <p>The IGN's orthophotos draped on the roofs of the vector basemap's buildings around the Louvre.</p>
+      <p>
+        <button id="roofs" type="button" class="on">Roofs</button>
+        <button id="all" type="button">All faces</button>
+        <button id="none" type="button">None</button>
+      </p>
+    </div>
+    <script type="module" src="../../dist/element/ortho-city/main.js"></script>
+  </body>
+</html>

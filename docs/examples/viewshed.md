@@ -16,4 +16,8 @@ What can be seen from a point (`map.setViewshed`, a prototype): from the forecou
 
 <<< @/../examples/react/viewshed/observers.tsx [React: observers.tsx]
 
+<<< @/../examples/element/viewshed/index.html [Web component]
+
+<<< @/../examples/element/viewshed/main.ts [Web component (script)]
+
 :::

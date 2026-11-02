@@ -146,6 +146,19 @@ describe('<isard-map>', () => {
     await removed(element);
   });
 
+  test('options set in the task it entered the page are taken (a framework binding them after inserting it)', async () => {
+    const element = new IsardMapElement();
+
+    page.append(element as unknown as FakeElement);
+    element.connectedCallback();
+    element.options = { basemap: 'none', hillshade: 0, attributionControl: false, workers: false, zoom: 7 };
+
+    const map = await element.ready;
+
+    expect(map.getCamera().zoom).toBe(7);
+    await removed(element);
+  });
+
   test('a map that fails: isard-error, ready rejected', async () => {
     const errors: unknown[] = [];
     const element = new IsardMapElement();

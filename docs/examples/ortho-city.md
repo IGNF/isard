@@ -23,4 +23,8 @@ its photos, the tall buildings lean, and the edges of their roofs catch some of 
 
 <<< @/../examples/react-native/ortho-city/main.tsx [React Native]
 
+<<< @/../examples/element/ortho-city/index.html [Web component]
+
+<<< @/../examples/element/ortho-city/main.ts [Web component (script)]
+
 :::

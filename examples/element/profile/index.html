@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Elevation profile (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" preset="ign-ortho-3d" center="6.88,45.899" zoom="12.9" pitch="58" bearing="-160"></isard-map>
+    <div class="panel">
+      <h1>Elevation profile</h1>
+      <p>The relief along a line, from Chamonix up to the Aiguille du Midi. Drag the pins; move over the chart to see the point on the map.</p>
+      <svg id="chart" class="profile" viewBox="0 0 300 110" preserveAspectRatio="none">
+        <title>Elevation profile</title>
+        <path id="area" class="area" />
+        <path id="line" class="line" />
+        <circle id="marker" r="3.5" style="display: none" />
+      </svg>
+      <p><output id="figures"></output></p>
+      <p><output id="at"></output></p>
+    </div>
+    <script type="module" src="../../dist/element/profile/main.js"></script>
+  </body>
+</html>
