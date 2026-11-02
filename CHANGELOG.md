@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-11-02
+
+With `isard-react-native` and `isard-map` (Python) 2.8.0.
+
 ### Added
 
 - A point cloud of many COPC files, a survey cut in tiles (`files` in `addPointCloud`, with `minZoom` and
