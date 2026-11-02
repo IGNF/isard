@@ -372,18 +372,22 @@ export class GeoMap {
    * (replaced, the map destroyed) is lost too: not the map's any more, left be
    */
   private watchDevice(engine: Engine): void {
-    void engine.gpuDevice()?.lost.then(async (info) => {
-      if (this.gone || this.#engine !== engine) return;
-      this.gpuLost();
+    void engine
+      .gpuDevice()
+      ?.lost.then(async (info) => {
+        if (this.gone || this.#engine !== engine) return;
+        this.gpuLost();
 
-      const recovery = await this.lighten();
+        const recovery = await this.lighten();
 
-      console.warn(
-        `isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again (${recovery})`,
-      );
-      this.emit('gpulost', { reason: info.reason, message: info.message, losses: this.#losses, recovery });
-      this.restore();
-    });
+        console.warn(
+          `isard: the GPU device was lost (${info.reason}: ${info.message}), the map made again (${recovery})`,
+        );
+        this.emit('gpulost', { reason: info.reason, message: info.message, losses: this.#losses, recovery });
+        this.restore();
+      })
+      // The fallback's module not loaded: told, as a failed restore is
+      .catch(report);
   }
 
   /**
