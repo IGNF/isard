@@ -76,12 +76,26 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
+    'Basemaps',
+    [
+      ['Vector basemaps', 'vector'],
+      ['The Moon', 'moon'],
+      ['Mars', 'mars'],
+    ],
+  ],
+  [
+    'Relief and rasters',
+    [
+      ['Relief and a ground shader', 'relief'],
+      ['Cloud-Optimized GeoTIFF', 'cog'],
+    ],
+  ],
+  [
     'Data layers',
     [
       ['GeoJSON layers', 'geojson'],
       ['Lambert-93 data', 'lambert93'],
       ['Travel times on hover', 'network'],
-      ['Buildings', 'buildings'],
     ],
   ],
   [
@@ -94,31 +108,27 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     ],
   ],
   [
-    'Basemaps and terrain',
-    [
-      ['Vector basemaps', 'vector'],
-      ['Relief and a ground shader', 'relief'],
-      ['Cloud-Optimized GeoTIFF', 'cog'],
-      ['The Moon', 'moon'],
-      ['Mars', 'mars'],
-    ],
-  ],
-  [
     '3D city',
     [
       ['A 3D vector map', 'vector-3d'],
       ['Paris by night', 'vector-night'],
       ['Trees', 'trees'],
       ["An ortho on the city's roofs", 'ortho-city'],
+      ['Buildings', 'buildings'],
     ],
   ],
   [
-    '3D Tiles and point clouds',
+    '3D Tiles',
     [
       ['3D Tiles', 'tiles3d'],
       ['3D Tiles features', 'tiles3d-features'],
       ['Bâtiments 3D', 'batiments-3d'],
       ['An ortho on the roofs', 'ortho-roofs'],
+    ],
+  ],
+  [
+    'Point clouds',
+    [
       ['Point clouds', 'pointcloud'],
       ['LiDAR HD over France', 'lidar-hd'],
       ['A virtual point cloud', 'vpc'],

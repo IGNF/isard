@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The examples' groups split: Basemaps (the Moon and Mars with them), Relief and rasters, 3D Tiles and Point clouds
+  apart; Buildings in 3D city. The examples' page of the documentation lists every example, as the README.
+
 ## [2.11.0] - 2026-11-03
 
 With `isard-react-native` and `isard-map` (Python) 2.11.0.
