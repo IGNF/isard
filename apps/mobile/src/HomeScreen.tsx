@@ -19,10 +19,13 @@ const FEATURED = {
 /** The documentation's groups in French */
 const GROUP_NAMES: Record<string, string> = {
   'Getting started': 'Pour commencer',
+  Basemaps: 'Fonds de carte',
+  'Relief and rasters': 'Relief et rasters',
   'Data layers': 'Couches de données',
-  'Basemaps and terrain': 'Fonds de carte et relief',
+  'Services and access': 'Services et accès',
   '3D city': 'La ville en 3D',
-  '3D Tiles and point clouds': '3D Tiles et nuages de points',
+  '3D Tiles': '3D Tiles',
+  'Point clouds': 'Nuages de points',
   'Models in the scene': 'Des modèles dans la scène',
   'Street level': 'Au niveau de la rue',
   'BIM and indoor': 'BIM et intérieur',

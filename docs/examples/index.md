@@ -15,14 +15,28 @@ Mars's come from NASA, no key needed.
 | [Globe IGN](./globe-ign) | orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
 | [Stops on a line](./stops) | React only: stops added by clicks, markers with their popups of JSX |
 
+## Basemaps
+
+| | |
+|---|---|
+| [Vector basemaps](./vector) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
+| [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
+| [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
+
+## Relief and rasters
+
+| | |
+|---|---|
+| [Relief and a ground shader](./relief) | your WGSL over the mountains |
+| [Cloud-Optimized GeoTIFF](./cog) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
+
 ## Data layers
 
 | | |
 |---|---|
 | [GeoJSON layers](./geojson) | fills by value, outlines, labels, picking |
-| [Travel times on hover](./network) | a network recolored at every move |
-| [Buildings](./buildings) | raised to their height, colored by it |
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
+| [Travel times on hover](./network) | a network recolored at every move |
 
 ## Services and access
 
@@ -33,27 +47,32 @@ Mars's come from NASA, no key needed.
 | [OGC API - Tiles](./ogc-tiles) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
 | [Private sources](./private-sources) | a private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
 
-## Basemaps and relief
+## 3D city
 
 | | |
 |---|---|
-| [Vector basemaps](./vector) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
-| [Relief and a ground shader](./relief) | your WGSL over the mountains |
-| [Cloud-Optimized GeoTIFF](./cog) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
-| [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
-| [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
+| [A 3D vector map](./vector-3d) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
+| [Paris by night](./vector-night) | the 3D vector map once the sun has set: lit windows, glowing streets |
+| [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
+| [An ortho on the city's roofs](./ortho-city) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
+| [Buildings](./buildings) | raised to their height, colored by it |
 
-## 3D Tiles and point clouds
+## 3D Tiles
 
 | | |
 |---|---|
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
+| [Bâtiments 3D](./batiments-3d) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [An ortho on the roofs](./ortho-roofs) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
+
+## Point clouds
+
+| | |
+|---|---|
 | [Point clouds](./pointcloud) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
 | [LiDAR HD over France](./lidar-hd) | the IGN's LiDAR HD over the whole of France, finer as you come down: its surface model shaded, then the points of the tiles around the center, opened as the camera moves |
 | [A virtual point cloud](./vpc) | four tiles of LiDAR HD in the heart of Paris, four COPC files listed in a VPC and read as one |
-| [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
 
 ## Models in the scene
 
@@ -64,18 +83,23 @@ Mars's come from NASA, no key needed.
 | [3D panels](./panels) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](./threejs) | a custom layer sharing the depth of the buildings |
 
-## 3D vector map
-
-The vector tiles drawn as a city to walk through, as Mapbox GL's Standard style shows it: streets, water and buildings
-as geometry, trees, the sun's shadows, the night.
+## Street level
 
 | | |
 |---|---|
-| [A 3D vector map](./vector-3d) | Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels |
-| [Paris by night](./vector-night) | the 3D vector map once the sun has set: lit windows, glowing streets |
+| [Panoramas](./panoramas) | street-level images of Paris projected onto the buildings, a walk from one to the next |
+| [Panoramax](./panoramax) | the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken |
+| [Panoramax 360°](./panoramax-360) | a walk in Panoramax's 360° photos along the Louvre, each projected onto the city around |
+
+## BIM and indoor
+
+| | |
+|---|---|
+| [IFC models](./ifc) | two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click |
+| [A georeferenced BIM scene](./ifc-scene) | buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together |
+| [A section box](./section-box) | the KIT's FZK-Haus cut by a box, a cylinder or a prism on a polygon, inside it or outside it as in a BIM viewer, the walls' sections filled; its handles size and move it |
+| [A BIM building](./bim) | a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief |
 | [Inside a shopping mall](./mall) | Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data |
-| [Trees](./trees) | the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles |
-| [An ortho on the city's roofs](./ortho-city) | the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre |
 
 ## Simulations
 
