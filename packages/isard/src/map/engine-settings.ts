@@ -4,14 +4,13 @@
  */
 
 import { SEA } from '../basemap/basemaps.ts';
-import type { PngEncoding } from '../basemap/terrain.ts';
 import {
   atmosphereSettings,
   bodySettings,
   haloSettings,
   rgb,
   type Settings,
-  type TerrainLoader,
+  type TerrainLoaders,
   terrainSettings,
 } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
@@ -19,11 +18,7 @@ import { type HeaderRules, headerRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
-export const mapSettings = (
-  options: GeoMapOptions,
-  earth: boolean,
-  terrainLoader: (url: string, encoding: PngEncoding, floor?: number) => TerrainLoader,
-): Settings => {
+export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: TerrainLoaders): Settings => {
   const body = bodySettings(options.body);
 
   return {
@@ -33,7 +28,7 @@ export const mapSettings = (
     globe: (options.projection ?? 'globe') === 'globe',
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
-    terrain: terrainSettings(options.terrain, options.body, body.radius, terrainLoader),
+    terrain: terrainSettings(options.terrain, options.body, body.radius, loaders),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),

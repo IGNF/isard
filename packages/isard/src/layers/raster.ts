@@ -9,7 +9,9 @@ export class RasterLayer extends Layer {
   /** @internal */
   constructor(
     map: LayerHost,
-    private readonly options: Required<Omit<RasterOptions, 'size' | 'loader' | 'grid' | 'attribution' | 'before'>> & {
+    private readonly options: Required<
+      Omit<RasterOptions, 'size' | 'loader' | 'grid' | 'attribution' | 'before' | 'ramp' | 'crs'>
+    > & {
       size: number | undefined;
       loader: RasterOptions['loader'] | undefined;
     },

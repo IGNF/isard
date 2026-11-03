@@ -15,6 +15,9 @@ export interface TileMatrix {
   id?: string | number;
   /** Size of a pixel, CRS units (WMTS: its `ScaleDenominator` × 0.00028 m, in CRS units) */
   resolution: number;
+  /** Height of a pixel, CRS units, where it is not square (a GeoTIFF's in longitudes and latitudes far from the
+   * equator; default `resolution`) */
+  resolutionY?: number;
   /** Top-left corner of the tile (0, 0), CRS units (x east, y north) */
   origin: [x: number, y: number];
   /** Size of a tile, pixels (default 256) */
@@ -56,13 +59,16 @@ interface Matrix extends Required<Omit<TileMatrix, 'limits' | 'id'>> {
   limits: [number, number, number, number] | undefined;
 }
 
-interface Resolved {
+export interface Resolved {
   crs: Crs;
   /** Coarsest first */
   matrices: Matrix[];
   bounds: [number, number, number, number] | undefined;
   /** The bounds in the CRS: minimum x, minimum y, maximum x, maximum y */
   extent: [number, number, number, number] | undefined;
+  /** The source of tile `col`, `row` of matrix `id` (a COG's: a range of its file), undefined where there is none; by
+   * default the URL template's */
+  tile?: (id: string | number, col: number, row: number) => Omit<Placed, 'x' | 'y' | 'w' | 'h'> | undefined;
 }
 
 /** A box of the CRS around points of it (x, y, x, y…), NaN ignored; undefined without any */
@@ -90,6 +96,7 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
       (m, i): Matrix => ({
         id: m.id ?? i,
         resolution: m.resolution,
+        resolutionY: m.resolutionY ?? m.resolution,
         origin: m.origin,
         tileWidth: m.tileWidth ?? 256,
         tileHeight: m.tileHeight ?? 256,
@@ -289,14 +296,14 @@ export const planTile = (g: Resolved, url: string, z: number, x: number, y: numb
     if (!m) continue;
 
     const [ox, oy] = m.origin;
-    const [tw, th, res] = [m.tileWidth, m.tileHeight, m.resolution];
+    const [tw, th, res, resY] = [m.tileWidth, m.tileHeight, m.resolution, m.resolutionY];
     const [l0, r0, l1, r1] = m.limits ?? [0, 0, Infinity, Infinity];
     // The tiles of the source pixels sampled (those of a weight over a thousandth: a tile edge on a source tile edge
     // does not fetch the next source tile for nothing)
     const c0 = Math.max(0, l0, Math.floor(((centers[0] - ox) / res - 0.5 + 1e-3) / tw));
     const c1 = Math.min(m.matrixWidth - 1, l1, Math.floor(((centers[2] - ox) / res + 0.5 - 1e-3) / tw));
-    const t0 = Math.max(0, r0, Math.floor(((oy - centers[3]) / res - 0.5 + 1e-3) / th));
-    const t1 = Math.min(m.matrixHeight - 1, r1, Math.floor(((oy - centers[1]) / res + 0.5 - 1e-3) / th));
+    const t0 = Math.max(0, r0, Math.floor(((oy - centers[3]) / resY - 0.5 + 1e-3) / th));
+    const t1 = Math.min(m.matrixHeight - 1, r1, Math.floor(((oy - centers[1]) / resY + 0.5 - 1e-3) / th));
 
     if (c0 > c1 || t0 > t1) return null;
 
@@ -305,18 +312,18 @@ export const planTile = (g: Resolved, url: string, z: number, x: number, y: numb
     if (width * height > MAX_MOSAIC) continue;
 
     const sources = Array.from({ length: t1 - t0 + 1 }, (_, r) => t0 + r).flatMap((row) =>
-      Array.from({ length: c1 - c0 + 1 }, (_, c): Placed => {
-        const col = c0 + c;
-        const bbox = [ox + col * tw * res, oy - (row + 1) * th * res, ox + (col + 1) * tw * res, oy - row * th * res];
+      Array.from({ length: c1 - c0 + 1 }, (_, c) => c0 + c).flatMap((col): Placed[] => {
+        const bbox = [ox + col * tw * res, oy - (row + 1) * th * resY, ox + (col + 1) * tw * res, oy - row * th * resY];
         const placed = { x: (col - c0) * tw, y: (row - t0) * th, w: tw, h: th };
+        const tile = g.tile ? g.tile(m.id, col, row) : { url: sourceUrl(url, m.id, col, row, bbox, tw, th) };
 
-        return { url: sourceUrl(url, m.id, col, row, bbox, tw, th), ...placed };
+        return tile ? [{ ...tile, ...placed }] : [];
       }),
     );
 
     for (let k = 0; k < points.length; k += 2) {
       mesh[k] = ((points[k] as number) - ox) / res - c0 * tw;
-      mesh[k + 1] = (oy - (points[k + 1] as number)) / res - t0 * th;
+      mesh[k + 1] = (oy - (points[k + 1] as number)) / resY - t0 * th;
     }
 
     return { size, width, height, sources, n: N, mesh };

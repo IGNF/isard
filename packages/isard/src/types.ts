@@ -1,6 +1,7 @@
 /** Public types of the `isard` package */
 
 import type { TileGrid } from './basemap/grid.ts';
+import type { CrsLike } from './data/crs.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
@@ -193,9 +194,12 @@ export interface TerrainOptions {
   model?: TerrainModel;
   /** Altitudes of 256 × 256 tiles in `encoding`: a WMS GetMap URL with {bbox} (EPSG:3857 on the Earth, the body's
    * Mercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an ArcGIS image service
-   * (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator (default: the `model`'s; on the
+   * (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized GeoTIFF
+   * (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS) (default: the `model`'s; on the
    * Moon and Mars, NASA's Trek LOLA and MOLA models) */
   url?: string;
+  /** The CRS of a COG `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered) */
+  crs?: CrsLike;
   /** How the tiles of `url` encode their altitudes (default `'float32'`); `'terrarium'` and `'mapbox'` take a URL with
    * {z}, {x} and {y} */
   encoding?: TerrainEncoding;
@@ -421,8 +425,14 @@ export interface Placement {
 }
 
 export interface RasterOptions extends Placement {
-  /** Tile URL with {z}, {x} and {y} (256 px tiles); unused with a `loader` */
+  /** Tile URL with {z}, {x} and {y} (256 px tiles), or a Cloud-Optimized GeoTIFF (`.tif`, `.tiff`: its overviews
+   * chosen by the view, its tiles read by range requests and reprojected from its CRS); unused with a `loader` */
   url: string;
+  /** The colors of a COG of one sample (elevations, a simulation's values): `[[value, color], …]` in its units (default
+   * grey between the least and greatest values of its coarsest overview; bytes grey as they are) */
+  ramp?: Ramp;
+  /** The CRS of a COG whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered) */
+  crs?: CrsLike;
   /** Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that
    * grid; with a `TileGrid`, they are map zooms, by default those its matrices span */
   grid?: RasterGrid;

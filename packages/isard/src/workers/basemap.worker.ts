@@ -17,6 +17,7 @@
  * (`street.ts`).
  */
 
+import { valuesResampler } from '../basemap/cog.ts';
 import { resampler } from '../basemap/resample.ts';
 import { fetchHeights, type Surface } from '../basemap/terrain.ts';
 import { vectorKind } from '../basemap/vectorstyle.ts';
@@ -48,6 +49,8 @@ const heightsSurface: Surface = {};
 
 /** The reprojected rasters' source images this worker keeps, shared by every source */
 const reprojection = resampler();
+/** The COGs' source tiles of values this worker keeps (the relief) */
+const values = valuesResampler();
 
 // The worker's scope: the tests compile this file with Bun's types, whose `postMessage` takes Bun's transferables
 // (not an `ImageBitmap`)
@@ -58,7 +61,7 @@ const post = (message: BasemapResponse, transfer: Transferable[] = []) =>
 type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
 /** The works of a renderer's tiles (the others decode a file or a tile of another layer: `decodeTile`) */
-type TileWork = Exclude<BasemapWork, { type: 'heights' | 'reproject' | 'grids' }>['type'];
+type TileWork = Exclude<BasemapWork, { type: 'heights' | 'reproject' | 'values' | 'grids' }>['type'];
 
 /** The buffers of a tile's geometry, and of its mesh (handed over, not copied) */
 const vectorBuffers = ({ fills, lines, circles, styles, sublayer, mesh }: TileVectors): Transferable[] =>
@@ -194,7 +197,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'heights' || data.type === 'reproject' || data.type === 'grids') {
+  if (data.type === 'heights' || data.type === 'reproject' || data.type === 'values' || data.type === 'grids') {
     await decodeTile(data);
 
     return;
@@ -226,7 +229,9 @@ const fetchBytes = async (url: string, signal: AbortSignal): Promise<ArrayBuffer
 };
 
 /** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile; or a file's grids */
-const decodeTile = async (data: Extract<BasemapWork, { type: 'heights' | 'reproject' | 'grids' }> & { id: number }) => {
+const decodeTile = async (
+  data: Extract<BasemapWork, { type: 'heights' | 'reproject' | 'values' | 'grids' }> & { id: number },
+) => {
   const controller = new AbortController();
 
   controllers.set(data.id, controller);
@@ -242,6 +247,13 @@ const decodeTile = async (data: Extract<BasemapWork, { type: 'heights' | 'reproj
       );
     } else if (data.type === 'heights') {
       const heights = await fetchHeights(data.url, data.encoding, data.floor, controller.signal, heightsSurface);
+
+      if (heights) post({ id: data.id, heights }, [heights.buffer]);
+      else post({ id: data.id, missing: true });
+    } else if (data.type === 'values') {
+      values.cache.capacity = data.cached;
+
+      const heights = await values.draw(data.job, controller.signal);
 
       if (heights) post({ id: data.id, heights }, [heights.buffer]);
       else post({ id: data.id, missing: true });

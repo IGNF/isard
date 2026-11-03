@@ -97,7 +97,9 @@ export type BasemapWork =
   | ({ type: 'street'; key: string } & StreetWork)
   /** A GRIB2 or NetCDF file (fetched from `url`, or its `bytes`) read into grids by the grid module (`module`) */
   | { type: 'grids'; module: string; url?: string; bytes?: ArrayBuffer }
-  | { type: 'reproject'; job: Job; cached: number };
+  | { type: 'reproject'; job: Job; cached: number }
+  /** The values of a Mercator tile of a COG (its first sample: the relief), from the tiles of its plan */
+  | { type: 'values'; job: Job; cached: number };
 
 export type BasemapRequest =
   /** The page's request headers (`setRequestHeaders`) */

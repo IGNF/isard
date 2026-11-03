@@ -11,6 +11,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   files, as PDAL wrench and QGIS write it) and opens its files in view as `files` does, from zoom 0 unless `minZoom`;
   `vpcFiles(vpc)` gives those `files` from its URL or from the VPC itself. The example A virtual point cloud, four
   tiles of LiDAR HD in the heart of Paris, in its five versions.
+- Cloud-Optimized GeoTIFF (#184): `addRaster({ url: '….tif' })` and `terrain: { url: '….tif' }` read a COG by range
+  requests, without a tile server: its head once, then the tiles of the overview of each Mercator tile's pixel size,
+  decoded and reprojected in the map's workers from its CRS (its GeoTIFF keys, or `crs`). Deflate, LZW, JPEG, WebP or
+  none, their predictors; bytes, integers and floats; TIFF and BigTIFF. RGB as it is, its no-data transparent; one
+  sample colored by `ramp` (by default grey over the values of its coarsest overview); the relief from its first
+  sample. The example Cloud-Optimized GeoTIFF, Sentinel-2 over the Copernicus DEM at the Mont Blanc, in its five
+  versions.
 
 ## [2.10.0] - 2026-11-02
 

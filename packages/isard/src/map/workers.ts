@@ -3,9 +3,11 @@
  * reprojects rasters off the page; and the loaders of the relief, one per tile source.
  */
 
+import { cogTerrainLoader, type RemoteValues } from '../basemap/cogloader.ts';
 import type { RemoteReprojection } from '../basemap/grid.ts';
 import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../basemap/terrain.ts';
 import { BasemapWorkers, defaultWorkerCount } from '../basemap/workerpool.ts';
+import type { CrsLike } from '../data/crs.ts';
 import { decodeGrids } from '../grid-module.ts';
 import { type Grid, gridOf } from '../grids.ts';
 import type { TerrainLoader } from '../settings.ts';
@@ -90,6 +92,23 @@ export class MapWorkers {
 
     return loader;
   };
+
+  /** The loader of the relief of a COG (one per URL; its CRS, if its own, given) */
+  readonly cogTerrainLoader = (url: string, crs?: CrsLike): TerrainLoader => {
+    const key = `cog ${url}`;
+    const cached = this.terrainLoaders.get(key);
+
+    if (cached) return cached;
+
+    const loader = cogTerrainLoader(url, crs, this.remoteValues);
+
+    this.terrainLoaders.set(key, loader);
+
+    return loader;
+  };
+
+  private readonly remoteValues: RemoteValues = (job, tile, signal) =>
+    this.decodingPool()?.values(job, tile, signal, this.owner);
 
   private readonly remoteHeights: RemoteHeights = (url, encoding, floor, tile, signal) =>
     this.decodingPool()?.heights(url, encoding, floor, tile, signal, this.owner);

@@ -43,6 +43,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 |---|---|
 | [Vector basemaps](vector/main.ts) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
 | [Relief and a ground shader](relief/main.ts) | your GLSL over the mountains |
+| [Cloud-Optimized GeoTIFF](cog/main.ts) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
 | [The Moon](moon/main.ts) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](mars/main.ts) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
 

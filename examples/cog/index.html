@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cloud-Optimized GeoTIFF · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Cloud-Optimized GeoTIFF</h1>
+      <p>The Mont Blanc from two COGs read by range requests, no tile server: an image of Sentinel-2 (UTM, 330 MB) over the relief of the Copernicus DEM (floats in longitudes and latitudes), or the DEM's altitudes colored.</p>
+      <p id="layers" class="buttons"></p>
+      <p class="credit">Copernicus Sentinel-2 (ESA); Copernicus DEM GLO-30 (ESA, Airbus), OpenTopography.</p>
+    </div>
+    <script type="module" src="../dist/cog/main.js"></script>
+  </body>
+</html>

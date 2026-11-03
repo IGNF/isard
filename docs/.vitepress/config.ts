@@ -98,6 +98,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['Vector basemaps', 'vector'],
       ['Relief and a ground shader', 'relief'],
+      ['Cloud-Optimized GeoTIFF', 'cog'],
       ['The Moon', 'moon'],
       ['Mars', 'mars'],
     ],
