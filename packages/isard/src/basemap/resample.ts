@@ -8,9 +8,11 @@
  * premultiplied). This code knows no projection.
  */
 
+import type { CogDecoding } from '../data/tiff.ts';
 import { httpError } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
 import { withHeaders } from '../util/requests.ts';
+import { cogImage } from './cog.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
 export const SOURCE_CACHE = 96;
@@ -22,6 +24,10 @@ export interface Placed {
   y: number;
   w: number;
   h: number;
+  /** A tile of a COG: where its bytes are in the file, and how many */
+  range?: [offset: number, length: number];
+  /** Its pixels within the image, from its top-left (a COG's tiles at the right and bottom edges go beyond) */
+  valid?: [width: number, height: number];
 }
 
 /** How to draw a Mercator tile of `size` pixels: the mosaic of the source images, and the mesh of `n` × `n` cells
@@ -34,6 +40,8 @@ export interface Job {
   sources: Placed[];
   n: number;
   mesh: Float32Array;
+  /** The sources are tiles of a COG, decoded so */
+  cog?: CogDecoding;
 }
 
 /**
@@ -159,9 +167,13 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       if (evicted.has(image)) close(image);
     }
   };
-  const fetchImage = (url: string): Image => {
+  const fetchImage = (s: Placed, cog: CogDecoding | undefined): Image => {
+    const { url } = s;
+    const key = s.range ? `${url}#${s.range[0]}` : url;
     const load = (): Image => {
       const loading = (async () => {
+        if (cog) return cogImage(s, cog);
+
         const response = await fetch(url, withHeaders(url));
 
         if (response.status === 404 || response.status === 204 || response.status === 410) return null;
@@ -171,19 +183,19 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       })();
 
       // A failure is not kept: the engine's retry fetches again
-      loading.catch(() => cache.delete(url));
-      cache.set(url, loading);
+      loading.catch(() => cache.delete(key));
+      cache.set(key, loading);
 
       return loading;
     };
-    const image = cache.get(url) ?? load();
+    const image = cache.get(key) ?? load();
 
     users.set(image, (users.get(image) ?? 0) + 1);
 
     return image;
   };
   const draw: DrawJob = async (job, signal) => {
-    const pending = job.sources.map((s) => [s, fetchImage(s.url)] as const);
+    const pending = job.sources.map((s) => [s, fetchImage(s, job.cog)] as const);
 
     try {
       const images = await Promise.all(pending.map(async ([s, image]) => [s, await image] as const));
@@ -196,7 +208,13 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
 
       if (!context) throw new Error('isard: no 2D canvas to reproject the tiles');
       images.forEach(([s, image]) => {
-        if (image) context.drawImage(image, s.x, s.y, s.w, s.h);
+        if (!image) return;
+        if (s.valid) {
+          // A COG's tile: its part within the image only
+          const [w, h] = s.valid;
+
+          context.drawImage(image, 0, 0, w, h, s.x, s.y, w, h);
+        } else context.drawImage(image, s.x, s.y, s.w, s.h);
       });
 
       const mosaic = context.getImageData(0, 0, job.width, job.height).data;

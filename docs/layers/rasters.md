@@ -50,6 +50,39 @@ AVIF) give a raster layer, vector tiles a [vector source](../guide/basemaps#vect
 lines and points in a color, the `name` of points as labels. The archive's `attribution` is credited, as text.
 `PMTiles` (the reader: `header()`, `metadata()`, `tile(z, x, y)`) is exported for other uses.
 
+## Cloud-Optimized GeoTIFF
+
+::: code-group
+
+```ts [TypeScript]
+map.addRaster({ url: 'https://…/ortho.tif' });                                // its colors
+map.addRaster({ url: 'https://…/dem.tif', ramp: [[0, '#2f6b3a'], [3000, '#ffffff']] }); // one sample colored
+map.addRaster({ url: 'https://…/swiss.tif', crs: proj4('EPSG:2056') });        // a CRS not built in
+```
+
+```python [Python]
+m.add("raster", url="https://…/ortho.tif")
+m.add("raster", url="https://…/dem.tif", ramp=[[0, "#2f6b3a"], [3000, "#ffffff"]])
+```
+
+:::
+
+A [Cloud-Optimized GeoTIFF](https://cogeo.org) (`.tif`, `.tiff`): one file read by HTTP range requests, with no tile
+server. Its head (the first 64 KiB, where a COG keeps its directories) gives its levels, the full image and its
+overviews, tiled; each Web Mercator tile of the map takes the overview of its pixel size, its tiles read in ranges,
+decoded and reprojected in the map's workers as [other grids](#other-grids) are. Its CRS comes from its GeoTIFF keys
+(Lambert-93, the CC zones, UTM, longitudes and latitudes, those registered), or `crs`.
+
+- Tiles compressed with Deflate, LZW, JPEG, WebP or not at all, their predictors (horizontal, floating point); bytes,
+  integers of 16 or 32 bits and floats; TIFF and BigTIFF, either byte order. Not read: separate planes, a rotation,
+  striped images (not a COG), ZSTD and LERC.
+- RGB as it is, its alpha kept; its no-data value (GDAL's) transparent.
+- One sample (elevations, a simulation's values) colored by `ramp`, `[[value, color], …]` in its units; by default
+  grey, from the least to the greatest value of its coarsest overview (bytes grey as they are).
+
+The relief can be a COG too: `terrain: { url: 'https://…/dem.tif' }` (see [relief](../guide/basemaps#relief)). See
+the example [Cloud-Optimized GeoTIFF](../examples/cog).
+
 ## Tiles drawn by your code
 
 ```ts

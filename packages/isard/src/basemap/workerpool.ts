@@ -241,6 +241,21 @@ export class BasemapWorkers {
     return this.request(worker, work, owner, signal).then((r) => ('image' in r ? r.image : null));
   }
 
+  /** The values of Mercator tile `z`/`x`/`y` of a COG drawn by a worker from the tiles of its plan (the relief) */
+  values(
+    job: Job,
+    [z, x, y]: [number, number, number],
+    signal: AbortSignal,
+    owner: object,
+  ): Promise<Float32Array | null> {
+    // As `reproject`: neighbours share source tiles
+    const worker = this.worker(Math.max(0, z - 2), x >> 2, y >> 2);
+    const cached = Math.max(16, Math.ceil(SOURCE_CACHE / this.workers.length));
+    const work: BasemapWork = { type: 'values', job, cached };
+
+    return this.request(worker, work, owner, signal).then((r) => ('heights' in r ? r.heights : null));
+  }
+
   /** A GRIB2 or NetCDF file (its URL, fetched by the worker, or its bytes, transferred) read into grids by the grid
    * module (`module`), in the next worker */
   grids(

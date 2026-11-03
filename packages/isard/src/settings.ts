@@ -11,7 +11,9 @@ import {
   TERRAIN_TILES_ATTRIBUTION,
   TERRAIN_URL,
 } from './basemap/basemaps.ts';
+import { isCog } from './basemap/cogloader.ts';
 import type { PngEncoding } from './basemap/terrain.ts';
+import type { CrsLike } from './data/crs.ts';
 import type {
   AtmosphereOptions,
   BodyOptions,
@@ -24,6 +26,13 @@ import { parseCssColor } from './util/color.ts';
 
 /** Decodes the relief tiles of a URL for the engine: 256 × 256 altitudes, null where there is no tile */
 export type TerrainLoader = (z: number, x: number, y: number, signal: AbortSignal) => Promise<Float32Array | null>;
+
+/** The loaders of the relief a map makes (its workers'): of PNG tiles in an encoding, the same for the same tiles (the
+ * engine keeps its tiles when only the exaggeration changes), and of a COG */
+export interface TerrainLoaders {
+  terrainLoader: (url: string, encoding: PngEncoding, floor?: number) => TerrainLoader;
+  cogTerrainLoader: (url: string, crs?: CrsLike) => TerrainLoader;
+}
 
 /** Settings replayed on a new engine after a WebGL context loss */
 export interface Settings {
@@ -90,8 +99,7 @@ export const haloSettings = (atmosphere: boolean | string): Float32Array | undef
 
 /** Relief settings from the option: undefined when off. On the Earth the Terrain Tiles by default (worldwide,
  * Terrarium PNGs decoded by `terrainLoader`) or the IGN terrain model (France, raised by the geoid); NASA's on the Moon
- * and Mars; an ArcGIS image service asked for in the body's Mercator. `terrainLoader`: the loader of PNG tiles in an
- * encoding, the same for the same tiles (the engine keeps its tiles when only the exaggeration changes) */
+ * and Mars; an ArcGIS image service asked for in the body's Mercator; a Cloud-Optimized GeoTIFF (`cogTerrainLoader`) */
 /** The relief options of the option on */
 const terrainOptions = (terrain: true | TerrainModel | TerrainOptions): TerrainOptions => {
   if (typeof terrain === 'string') return { model: terrain };
@@ -103,7 +111,7 @@ export const terrainSettings = (
   terrain: boolean | TerrainModel | TerrainOptions | undefined,
   body: CelestialBody | undefined,
   radius: number,
-  terrainLoader: (url: string, encoding: PngEncoding, floor?: number) => TerrainLoader,
+  { terrainLoader, cogTerrainLoader }: TerrainLoaders,
 ): Settings['terrain'] => {
   if (!terrain) return undefined;
 
@@ -133,6 +141,17 @@ export const terrainSettings = (
   const url = options.url ?? preset?.url;
 
   if (url === undefined) throw new Error('isard: the relief of this body needs a url');
+
+  // A Cloud-Optimized GeoTIFF: its tiles read by range requests, reprojected
+  if (isCog(url)) {
+    return {
+      url,
+      exaggeration,
+      maxZoom: options.maxZoom ?? 15,
+      geoid: options.geoid ?? false,
+      loader: cogTerrainLoader(url, options.crs),
+    };
+  }
 
   const encoding = options.encoding ?? 'float32';
 

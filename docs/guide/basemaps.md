@@ -232,6 +232,7 @@ tiles.furniture(); // Paris's: dark green cast iron, La Poste's yellow, glass sh
 GeoMap.create(container, { terrain: true });                              // worldwide
 GeoMap.create(container, { terrain: { model: 'ign', exaggeration: 1.6 } }); // France, RGE ALTI
 map.setTerrain({ url: 'https://…/{z}/{x}/{y}.png', encoding: 'mapbox' });
+map.setTerrain({ url: 'https://…/dem.tif' });                             // a Cloud-Optimized GeoTIFF
 ```
 
 The relief lifts the ground, three levels coarser than the imagery. Networks, lines, circles, labels and buildings
@@ -250,7 +251,10 @@ are taken as served (`geoid: true` raises them over France too).
 `{y}`, or an ArcGIS image service (a URL ending in `/ImageServer`), which the map asks for raw altitudes
 (`exportImage`, `format=bsq`, its validity mask marking the no-data). They are raw 32-bit floats, or the colors of PNG
 tiles with `encoding: 'terrarium'` or `'mapbox'` (Terrain-RGB), decoded in the map's workers (in the page with
-`workers: false`). On the Moon and Mars, `terrain: true` takes NASA's models (see
+`workers: false`). A Cloud-Optimized GeoTIFF (a `.tif` or `.tiff`) gives its first sample as altitudes in metres, in
+any CRS (its own from its GeoTIFF keys, or `crs`): its overview of each tile's pixel size read by range requests,
+decoded and reprojected in the workers, as a [raster](../layers/rasters#cloud-optimized-geotiff) is; its no-data and
+the land around it take the lowest altitude of the tile. On the Moon and Mars, `terrain: true` takes NASA's models (see
 [below](#relief-of-the-moon-and-mars)).
 
 ## Sky and fog

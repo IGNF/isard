@@ -85,7 +85,8 @@ const BUDGETS = {
   // 24    helpers shared (tile URLs, roofs read, things beside a line): less compressible        +0.1
   // 25    decoded tiles' coordinates in one buffer a layer, their cache weighed in bytes          +0.3
   // 25.5  their features' properties as indices into a layer's keys and values                   +0.2
-  'basemap.worker.js': 25.5,
+  // 27    Cloud-Optimized GeoTIFFs' tiles decoded (LZW, predictors), their values for the relief    +1.5
+  'basemap.worker.js': 27,
 } as const;
 
 const root = join(import.meta.dir, '..');

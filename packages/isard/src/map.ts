@@ -262,7 +262,7 @@ export class GeoMap {
     this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
     this.body = options.body;
-    this.settings = mapSettings(options, this.earth, this.workers.terrainLoader);
+    this.settings = mapSettings(options, this.earth, this.workers);
     this.frames = new FrameLoop(
       {
         engine: () => this.engine,
@@ -871,7 +871,7 @@ export class GeoMap {
    * on the Moon and Mars), one of the Earth's models by name (`'ign'`), its options, or false; on another body, its
    * options with a `url` */
   setTerrain(terrain: boolean | TerrainModel | TerrainOptions): void {
-    this.settings.terrain = terrainSettings(terrain, this.body, this.settings.body.radius, this.workers.terrainLoader);
+    this.settings.terrain = terrainSettings(terrain, this.body, this.settings.body.radius, this.workers);
 
     const t = this.settings.terrain;
 

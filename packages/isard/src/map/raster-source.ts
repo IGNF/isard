@@ -1,5 +1,6 @@
 /** Where a raster layer's tiles come from: a PMTiles archive, Web Mercator tiles, or tiles reprojected from a grid. */
 
+import { cogRasterLoader, isCog } from '../basemap/cogloader.ts';
 import { equirectangularGrid, gridLoader, gridZooms, type RemoteReprojection, resolveGrid } from '../basemap/grid.ts';
 import { pmtilesRasterLoader } from '../basemap/pmtileslayer.ts';
 import type { RasterOptions } from '../types.ts';
@@ -15,6 +16,11 @@ export interface RasterSource {
 export const rasterSource = (options: RasterOptions, remote: RemoteReprojection): RasterSource => {
   const { url, grid = 'mercator', size } = options;
   const { minZoom = 0, maxZoom = 19 } = options;
+  // A Cloud-Optimized GeoTIFF: its tiles read by range requests, reprojected from its grid
+  if (!options.loader && isCog(url)) {
+    return { loader: cogRasterLoader(url, options, size ?? 256, remote), minZoom, maxZoom };
+  }
+
   // A PMTiles archive (`pmtiles://…`): its tiles read by range requests
   const loader = options.loader ?? pmtilesRasterLoader(url, size ?? 256);
 

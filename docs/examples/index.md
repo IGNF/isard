@@ -39,6 +39,7 @@ Mars's come from NASA, no key needed.
 |---|---|
 | [Vector basemaps](./vector) | OpenFreeMap's styles, a restyled subset, the water drawn as geometry |
 | [Relief and a ground shader](./relief) | your WGSL over the mountains |
+| [Cloud-Optimized GeoTIFF](./cog) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
 | [The Moon](./moon) | another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D |
 | [Mars](./mars) | a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D |
 
