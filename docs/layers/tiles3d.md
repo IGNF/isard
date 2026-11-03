@@ -208,8 +208,8 @@ scene.stats().splats; // splats drawn in the last frame
 Each splat is a small translucent ellipsoid: its center, its 3D covariance (its scale and rotation through the glTF
 nodes and the tile's transform), its color of degree 0 and its opacity. The decoding workers inflate the SPZ streams
 (the browser's gzip) and decode them in the 3D Tiles module; the GPU holds two texels a splat. Each tile's splats are
-drawn back to front, sorted again when the view turns (moving along the same direction keeps their order), the tiles
-farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
+drawn back to front, sorted again when the view turns by more than a degree (moving along the same direction keeps
+their order; half a million splats a frame at most, the nearest tiles first), the tiles farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
 projection, on the plane as on the globe), its Gaussian blended over the meshes, points and ground drawn before it,
 which hide it where they are nearer. `opacity` fades the layer.
 

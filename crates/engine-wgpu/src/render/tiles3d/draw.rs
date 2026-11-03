@@ -515,7 +515,9 @@ pub struct Draws {
     /// The draws (their index in `tiles`) of the tiles with splats, the farthest first
     splatted: Vec<usize>,
     /// What the splats' sorting works in
-    sorting: (Vec<u32>, Vec<u32>),
+    sorting: (Vec<u32>, tiles3d::vertices::SplatSorting),
+    /// Tiles whose splats wait for a frame to be sorted (past `splats::BUDGET`)
+    pub unsorted: bool,
 }
 
 impl Draws {
@@ -588,13 +590,15 @@ impl Tiles3dLayer {
         self.draws = draws;
     }
 
-    /// The tiles with splats, the farthest first, each one's splats sorted again if the view turned
+    /// The tiles with splats, the farthest first; those the view turned from sorted again, the nearest first, up to
+    /// `splats::BUDGET` splats a frame (the others wait for the next)
     fn sort_splats(&mut self, frame: &Frame, draws: &mut Draws) {
         let view = frame.view;
-        let mut by_depth = Vec::new();
+        // Each tile's draw, depth (the clip w of its anchor) and view direction in its frame
+        let mut by_depth: Vec<(usize, f64, [f32; 3])> = Vec::new();
 
         for (k, d) in draws.tiles.iter().enumerate() {
-            let Some(State::Ready(mesh)) = self.states.get_mut(d.tile) else {
+            let Some(State::Ready(mesh)) = self.states.get(d.tile) else {
                 continue;
             };
 
@@ -602,19 +606,34 @@ impl Tiles3dLayer {
                 continue;
             }
 
-            // The clip w of the tile's points: their depth along the view
-            let m = view.view_proj * view.ecef_matrix(mesh.anchor);
-            let row = m.row(3);
-            let direction = row.truncate().normalize_or_zero().as_vec3().to_array();
+            let row = (view.view_proj * view.ecef_matrix(mesh.anchor)).row(3);
 
-            for s in &mut mesh.splats {
-                splats::resort(s, direction, frame.queue, &mut draws.sorting);
-            }
-            by_depth.push((k, row.w));
+            by_depth.push((k, row.w, row.truncate().normalize_or_zero().as_vec3().to_array()));
         }
         by_depth.sort_by(|a, b| b.1.total_cmp(&a.1));
+
+        let mut budget = splats::BUDGET;
+
+        draws.unsorted = false;
+        for &(k, _, direction) in by_depth.iter().rev() {
+            let Some(State::Ready(mesh)) = draws.tiles.get(k).and_then(|d| self.states.get_mut(d.tile)) else {
+                continue;
+            };
+
+            for s in &mut mesh.splats {
+                if !splats::turned(s, direction) {
+                    continue;
+                }
+                if budget == 0 {
+                    draws.unsorted = true;
+                    continue;
+                }
+                splats::resort(s, direction, frame.queue, &mut draws.sorting);
+                budget = budget.saturating_sub(s.count as usize);
+            }
+        }
         draws.splatted.clear();
-        draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
+        draws.splatted.extend(by_depth.into_iter().map(|(k, ..)| k));
     }
 
     /// The group (2) of each tile drawn: made again when its features' colors or its drape table changed

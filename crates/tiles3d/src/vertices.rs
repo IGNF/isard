@@ -134,40 +134,56 @@ pub fn half(v: f32) -> u16 {
     sign | ((e as u16) << 10) | (rounded >> 13) as u16
 }
 
-/// Bins of the counting sort
-const BINS: usize = 1 << 16;
+/// Bins of the counting sort at most: 16 bits of depth
+const MAX_BINS: usize = 1 << 16;
 
-/// The order of splats (`centers`) along the view's `direction`, farthest first, into `order`: a counting sort on 16
-/// bits of their depth, linear in their count; `counts` its bins
-pub fn sort_splats(centers: &[[f32; 3]], direction: [f32; 3], order: &mut Vec<u32>, counts: &mut Vec<u32>) {
-    let depth = |c: &[f32; 3]| c[0] * direction[0] + c[1] * direction[1] + c[2] * direction[2];
-    let (min, max) = centers
-        .iter()
-        .map(depth)
-        .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
+/// What `sort_splats` works in, kept from one sort to the next: each splat's bin, the bins' counts
+#[derive(Default)]
+pub struct SplatSorting {
+    keys: Vec<u32>,
+    counts: Vec<u32>,
+}
+
+/// The order of splats (`centers`) along the view's `direction`, farthest first, into `order`: a counting sort of
+/// their depth on as many bins as splats (16 bits at most), linear in their count
+pub fn sort_splats(centers: &[[f32; 3]], direction: [f32; 3], order: &mut Vec<u32>, sorting: &mut SplatSorting) {
+    let bins = centers.len().next_power_of_two().clamp(256, MAX_BINS);
+    let SplatSorting { keys, counts } = sorting;
+
+    // Farthest first: the deepest in the lowest bin
+    keys.clear();
+    keys.extend(
+        centers
+            .iter()
+            .map(|c| (-(c[0] * direction[0] + c[1] * direction[1] + c[2] * direction[2])).to_bits()),
+    );
+
+    let depths = || keys.iter().map(|&k| f32::from_bits(k));
+    let (min, max) = depths().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
     let scale = if max > min {
-        (BINS - 1) as f32 / (max - min)
+        (bins - 1) as f32 / (max - min)
     } else {
         0.0
     };
-    // Farthest first: the deepest in the lowest bin
-    let bin = |c: &[f32; 3]| ((max - depth(c)) * scale) as usize;
 
-    counts.clear();
-    counts.resize(BINS + 1, 0);
-    for c in centers {
-        counts[bin(c) + 1] += 1;
+    for k in keys.iter_mut() {
+        *k = ((f32::from_bits(*k) - min) * scale) as u32;
     }
-    for k in 1..=BINS {
-        counts[k] += counts[k - 1];
+    counts.clear();
+    counts.resize(bins + 1, 0);
+    for &k in keys.iter() {
+        counts[k as usize + 1] += 1;
+    }
+    for b in 1..=bins {
+        counts[b] += counts[b - 1];
     }
     order.clear();
     order.resize(centers.len(), 0);
-    for (i, c) in centers.iter().enumerate() {
-        let b = bin(c);
+    for (i, &k) in keys.iter().enumerate() {
+        let slot = &mut counts[k as usize];
 
-        order[counts[b] as usize] = i as u32;
-        counts[b] += 1;
+        order[*slot as usize] = i as u32;
+        *slot += 1;
     }
 }
 
@@ -233,14 +249,14 @@ mod tests {
     #[test]
     fn splats_farthest_first_along_the_view() {
         let centers = [[0.0, 0.0, 1.0], [0.0, 0.0, 5.0], [0.0, 0.0, -2.0], [0.0, 3.0, 5.0]];
-        let (mut order, mut counts) = (Vec::new(), Vec::new());
+        let (mut order, mut sorting) = (Vec::new(), super::SplatSorting::default());
 
         // Looking down z: the largest z farthest
-        super::sort_splats(&centers, [0.0, 0.0, 1.0], &mut order, &mut counts);
+        super::sort_splats(&centers, [0.0, 0.0, 1.0], &mut order, &mut sorting);
         assert_eq!(order, [1, 3, 0, 2]);
 
         // The other way
-        super::sort_splats(&centers, [0.0, 0.0, -1.0], &mut order, &mut counts);
+        super::sort_splats(&centers, [0.0, 0.0, -1.0], &mut order, &mut sorting);
         assert_eq!(order, [2, 0, 1, 3]);
     }
 }
