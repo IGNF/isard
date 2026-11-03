@@ -12,6 +12,7 @@ import {
   followFiles,
   type PointCloudFile,
   pointCloudCrs,
+  vpcFiles,
   wktCrs,
 } from '../../src/layers/pointclouds.ts';
 import type { LonLat } from '../../src/types.ts';
@@ -251,6 +252,62 @@ describe('lidarHdFiles', () => {
 
     controller.abort();
     await expect(lookup).rejects.toThrow();
+  });
+});
+
+describe('vpcFiles', () => {
+  const original = globalThis.fetch;
+  const view = { center: [2.35, 48.85] as LonLat, signal: new AbortController().signal };
+  /** Two files side by side, as PDAL wrench writes them (boxes of six), and an item without a box */
+  const vpc = {
+    type: 'FeatureCollection' as const,
+    features: [
+      { bbox: [2.33, 48.85, 20, 2.34, 48.86, 90], assets: { data: { href: 'west.copc.laz' } } },
+      { bbox: [2.34, 48.85, 2.35, 48.86], assets: { points: { href: 'https://example.org/east.copc.laz' } } },
+      { assets: { data: { href: 'none.copc.laz' } } },
+    ],
+  };
+
+  afterEach(() => {
+    globalThis.fetch = original;
+  });
+
+  test('the files over the view, their URLs against the VPC, read once', async () => {
+    const asked: string[] = [];
+
+    globalThis.fetch = (async (input: string) => {
+      asked.push(input);
+
+      return Response.json(vpc);
+    }) as unknown as typeof fetch;
+
+    const files = vpcFiles('https://example.org/survey/all.vpc');
+
+    expect(await files([2.3, 48.8, 2.4, 48.9], view)).toEqual([
+      { url: 'https://example.org/survey/west.copc.laz', bbox: [2.33, 48.85, 2.34, 48.86] },
+      { url: 'https://example.org/east.copc.laz', bbox: [2.34, 48.85, 2.35, 48.86] },
+    ]);
+    expect((await files([2.345, 48.8, 2.4, 48.9], view)).map((file) => file.url)).toEqual([
+      'https://example.org/east.copc.laz',
+    ]);
+    expect(await files([3, 48.8, 4, 48.9], view)).toEqual([]);
+    expect(asked).toEqual(['https://example.org/survey/all.vpc']);
+  });
+
+  test('a VPC given itself; one whose reading failed asked again', async () => {
+    expect((await vpcFiles(vpc)([2.3, 48.8, 2.4, 48.9], view)).map((file) => file.url)).toEqual([
+      'west.copc.laz',
+      'https://example.org/east.copc.laz',
+    ]);
+
+    const answers = [new Response('', { status: 503 }), Response.json(vpc)];
+
+    globalThis.fetch = (async () => answers.shift()) as unknown as typeof fetch;
+
+    const files = vpcFiles('https://example.org/all.vpc');
+
+    await expect(files([2.3, 48.8, 2.4, 48.9], view)).rejects.toThrow('HTTP 503');
+    expect(await files([2.3, 48.8, 2.4, 48.9], view)).toHaveLength(2);
   });
 });
 

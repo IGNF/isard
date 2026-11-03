@@ -41,7 +41,7 @@ fuzz_target!(|data: &[u8]| {
     camera.height = 400.0;
     camera.pitch = 50.0;
     let mut out = Selection::default();
-    select(&tree, &camera.view(), 1.5, 3_000_000, &|i| {
+    select(&[(0, &tree)], &camera.view(), 1.5, 3_000_000, &|(_, i)| {
         [Readiness::Ready, Readiness::Pending, Readiness::Unavailable][i % 3]
     }, &mut out);
 });

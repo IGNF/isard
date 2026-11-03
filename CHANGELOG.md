@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Virtual point clouds (#183): `addPointCloud({ url: 'survey.vpc' })` reads a VPC (a STAC ItemCollection of COPC
+  files, as PDAL wrench and QGIS write it) and opens its files in view as `files` does, from zoom 0 unless `minZoom`;
+  `vpcFiles(vpc)` gives those `files` from its URL or from the VPC itself. The example A virtual point cloud, four
+  tiles of LiDAR HD in the heart of Paris, in its five versions.
 - Cloud-Optimized GeoTIFF (#184): `addRaster({ url: '….tif' })` and `terrain: { url: '….tif' }` read a COG by range
   requests, without a tile server: its head once, then the tiles of the overview of each Mercator tile's pixel size,
   decoded and reprojected in the map's workers from its CRS (its GeoTIFF keys, or `crs`). Deflate, LZW, JPEG, WebP or

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A virtual point cloud (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3459,48.8563" zoom="15.6" pitch="55" bearing="-20" basemap="ign-ortho" terrain="ign" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>A virtual point cloud</h1>
+      <p>Four tiles of the IGN's LiDAR HD in the heart of Paris, four COPC files listed in a Virtual Point Cloud (<code>paris.vpc</code>) and read as one: the files in view opened, one point budget for all.</p>
+      <p><output id="stats">…</output></p>
+      <p class="credit">LiDAR HD, IGN (Licence Ouverte).</p>
+    </div>
+    <script type="module" src="../../dist/element/vpc/main.js"></script>
+  </body>
+</html>
