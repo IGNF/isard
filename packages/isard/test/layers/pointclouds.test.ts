@@ -157,6 +157,28 @@ describe('a cloud cut in tiles', () => {
     expect(map.listening()).toBe(0);
   });
 
+  test('the files open stay rather than give their place to others hardly nearer', async () => {
+    const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
+    const opened: string[][] = [];
+    const layer = { setFiles: (urls: string[]) => opened.push(urls), whenRemoved: [] as (() => void)[] };
+    // Five tiles in a row east of 2.35
+    const row = tiles([2.35, 48.85], 5);
+
+    followFiles(map, layer, { files: async () => row, maxFiles: 2 });
+    await settle();
+    expect(opened.at(-1)).toEqual(['0', '1'].map((i) => `https://example.org/${i}.copc.laz`));
+    // A tile east: tile 2 as near as tile 0 now, 0 stays open
+    map.camera.center = [2.365, 48.85];
+    map.stop();
+    await settle();
+    expect(opened.at(-1)).toEqual(['1', '0'].map((i) => `https://example.org/${i}.copc.laz`));
+    // Far east: those behind closed
+    map.camera.center = [2.395, 48.85];
+    map.stop();
+    await settle();
+    expect(opened.at(-1)).toEqual(['4', '3'].map((i) => `https://example.org/${i}.copc.laz`));
+  });
+
   test('a request overtaken by the next is dropped', async () => {
     const map = fakeMap({ center: [2.35, 48.85], zoom: 15, pitch: 0, bearing: 0 });
     const opened: string[][] = [];
