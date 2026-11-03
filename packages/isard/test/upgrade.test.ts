@@ -405,6 +405,30 @@ describe('point clouds', () => {
     expect(lidar.id).toBeGreaterThanOrEqual(0);
   });
 
+  test('a VPC: its files over the view opened, at any zoom', async () => {
+    const original = globalThis.fetch;
+
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith('.vpc')
+        ? Response.json({
+            type: 'FeatureCollection',
+            features: [{ bbox: [-180, -85, 0, 180, 85, 50], assets: { data: { href: 'a.copc.laz' } } }],
+          })
+        : original(input, init)) as unknown as typeof fetch;
+
+    try {
+      const map = await create();
+      const cloud = map.addPointCloud({ url: 'https://example.org/survey/all.vpc' });
+
+      expect(engineOf(map).last('addPointCloud')?.[0]).toEqual([]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(engineOf(map).last('setPointCloudFiles')).toEqual([cloud.id, ['https://example.org/survey/a.copc.laz']]);
+      expect(cloud.url).toBe('https://example.org/survey/all.vpc');
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   test('a picked point becomes a feature: its position and attributes; a context loss creates the layer again', async () => {
     const map = await create();
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });

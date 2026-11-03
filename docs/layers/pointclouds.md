@@ -91,6 +91,20 @@ map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTIO
 map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).raster({ minZoom: 11 });
 ```
 
+## A virtual point cloud
+
+A Virtual Point Cloud (`.vpc`, as PDAL wrench and QGIS write it) lists the COPC files of a survey: a STAC
+ItemCollection, a feature for each file with its box (degrees) and its file (the asset `data`, its URL relative to the
+VPC's). Its URL as the layer's reads it once and opens its files in view as `files` does, from zoom 0 unless `minZoom`;
+`vpcFiles` gives those `files` from its URL or from the VPC itself (read elsewhere, made in the page):
+
+```ts
+map.addPointCloud({ url: 'survey.vpc', colorBy: 'classification', edl: true });
+map.addPointCloud({ files: vpcFiles(await (await fetch('survey.vpc')).json()) });
+```
+
+See the example [a virtual point cloud](../examples/vpc).
+
 Point clouds are decoded in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights)), the LAZ
 decoder (`isard_points_bg.wasm`) loaded with the first chunk.
 
