@@ -1,7 +1,7 @@
 /**
  * Point clouds: a COPC file (Cloud Optimized Point Cloud: LAZ 1.4 with an octree, read by HTTP range requests, as the
- * IGN distributes LiDAR HD), many of them (a survey cut in tiles, opened as the camera moves: `files`) or a 3D Tiles
- * point cloud (`.pnts`, glTF points). The
+ * IGN distributes LiDAR HD), many of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual
+ * Point Cloud listing them, `.vpc`) or a 3D Tiles point cloud (`.pnts`, glTF points). The
  * COPC file's CRS comes from its WKT (built-in CRSs, or registered ones: `registerCrs`) or the `crs` option; altitudes
  * in NGF-IGN69 (Lambert-93, the CC zones) are raised by the RAF20 geoid height onto the ellipsoid of the relief and
  * the 3D Tiles.
@@ -10,6 +10,8 @@ import { type Crs, type CrsLike, epsgCode, getCrs } from '../data/crs.ts';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
+import { fetchOk } from '../util/fetch.ts';
+import { withHeaders } from '../util/requests.ts';
 import type {
   Engine,
   PointCloudCrs,
@@ -76,13 +78,24 @@ export type PointCloudFiles = (
   options: { center: LonLat; signal: AbortSignal },
 ) => Promise<PointCloudFile[]>;
 
+/**
+ * A Virtual Point Cloud (VPC, as PDAL wrench and QGIS write it): a STAC ItemCollection of COPC files, each with its box
+ * (degrees: west, south, east, north, or west, south, bottom, east, north, top) and its file (the asset `data`, else
+ * the first; relative to the VPC). `vpcFiles` reads it
+ */
+export interface VirtualPointCloud {
+  type: 'FeatureCollection';
+  features: { bbox?: number[]; assets: Record<string, { href: string }> }[];
+}
+
 export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
-  /** A COPC file (`.copc.laz`) or a 3D Tiles `tileset.json` of points; or `files` */
+  /** A COPC file (`.copc.laz`), a Virtual Point Cloud of them (`.vpc`: its files over the view opened as with
+   * `files`, from zoom 0 unless `minZoom`) or a 3D Tiles `tileset.json` of points; or `files` */
   url?: string;
   /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`): its files over the view, asked again each
    * time the camera stops; those nearest the center open (`maxFiles` at most), traversed as one, the others closed */
   files?: PointCloudFiles;
-  /** With `files`: no file open under this zoom (default 14) */
+  /** With `files`: no file open under this zoom (default 14; 0 for a VPC) */
   minZoom?: number;
   /** With `files`: files open at most, the nearest the center (default 36) */
   maxFiles?: number;
@@ -281,7 +294,8 @@ export class PointCloudLayer extends Layer {
   readonly url: string | undefined;
   readonly format: 'copc' | '3dtiles';
   private style: PointCloudStyle;
-  private readonly options: PointCloudOptions;
+  /** @internal Its options, the `files` of a VPC read from its URL */
+  readonly options: PointCloudOptions;
   /** The files open, the first opened first */
   private files: string[];
 
@@ -290,10 +304,12 @@ export class PointCloudLayer extends Layer {
     super(map);
     if (options.url === undefined && !options.files) throw new Error('isard: a point cloud wants `url` or `files`');
 
+    const vpc = /\.vpc(?:[?#]|$)/i.test(options.url ?? '');
+
     this.url = options.url === undefined ? undefined : absolute(options.url);
-    this.files = this.url === undefined ? [] : [this.url];
+    this.files = this.url === undefined || vpc ? [] : [this.url];
     this.format = options.format ?? (/\.json(?:[?#]|$)/i.test(options.url ?? '') ? '3dtiles' : 'copc');
-    this.options = options;
+    this.options = this.url !== undefined && vpc ? { minZoom: 0, ...options, files: vpcFiles(this.url) } : options;
 
     const tiles = this.format === '3dtiles';
 
@@ -396,6 +412,52 @@ export class PointCloudLayer extends Layer {
     return id;
   }
 }
+
+/** The files of a VPC, their URLs against `base` (the VPC's) */
+const vpcItems = (vpc: VirtualPointCloud, base: string | undefined): PointCloudFile[] =>
+  vpc.features.flatMap((item): PointCloudFile[] => {
+    const asset = item.assets.data ?? Object.values(item.assets)[0];
+    // West, south, east, north: the bottom and the top of a box of six left out
+    const [west, south, east, north] = (item.bbox?.length === 6 ? [0, 1, 3, 4] : [0, 1, 2, 3]).map(
+      (i) => item.bbox?.[i],
+    );
+
+    if (!asset || west === undefined || south === undefined || east === undefined || north === undefined) return [];
+
+    return [
+      { url: base === undefined ? asset.href : new URL(asset.href, base).href, bbox: [west, south, east, north] },
+    ];
+  });
+
+/** The files of the VPC at a URL */
+const readVpc = async (url: string): Promise<PointCloudFile[]> =>
+  vpcItems(await (await fetchOk(url, withHeaders(url))).json(), url);
+
+/** Two boxes (west, south, east, north) overlap */
+const overlaps = (a: PointCloudFile['bbox'], b: PointCloudFile['bbox']): boolean =>
+  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+/**
+ * The files of a Virtual Point Cloud over the view: `PointCloudOptions.files` (`url: '….vpc'` reads it so). From its
+ * URL, read once (asked again after a failure), or itself
+ */
+export const vpcFiles = (vpc: string | VirtualPointCloud): PointCloudFiles => {
+  const read: { files?: Promise<PointCloudFile[]> } = {};
+  const all = (): Promise<PointCloudFile[]> => {
+    if (read.files) return read.files;
+
+    const files = typeof vpc === 'string' ? readVpc(absolute(vpc)) : Promise.resolve(vpcItems(vpc, undefined));
+
+    read.files = files;
+    files.catch(() => {
+      delete read.files;
+    });
+
+    return files;
+  };
+
+  return async (bbox) => (await all()).filter((file) => overlaps(file.bbox, bbox));
+};
 
 /** The square of the distance from `center` to the middle of a box, in degrees of latitude */
 const distance2 = ([lon, lat]: LonLat, [west, south, east, north]: PointCloudFile['bbox']): number => {

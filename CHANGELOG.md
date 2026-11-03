@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Virtual point clouds (#183): `addPointCloud({ url: 'survey.vpc' })` reads a VPC (a STAC ItemCollection of COPC
+  files, as PDAL wrench and QGIS write it) and opens its files in view as `files` does, from zoom 0 unless `minZoom`;
+  `vpcFiles(vpc)` gives those `files` from its URL or from the VPC itself. The example A virtual point cloud, four
+  tiles of LiDAR HD in the heart of Paris, in its five versions.
+
 ## [2.10.0] - 2026-11-02
 
 With `isard-react-native` and `isard-map` (Python) 2.10.0.

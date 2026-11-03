@@ -1,0 +1,277 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "stac_version": "1.0.0",
+      "stac_extensions": [
+        "https://stac-extensions.github.io/pointcloud/v1.0.0/schema.json",
+        "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+      ],
+      "id": "LHD_FXX_0651_6863_PTS_LAMB93_IGN69",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              2.3321837,
+              48.8561729
+            ],
+            [
+              2.345812,
+              48.8562481
+            ],
+            [
+              2.345699,
+              48.865241
+            ],
+            [
+              2.3320684,
+              48.8651657
+            ],
+            [
+              2.3321837,
+              48.8561729
+            ]
+          ]
+        ]
+      },
+      "bbox": [
+        2.3320684,
+        48.8561729,
+        -15.56,
+        2.345812,
+        48.865241,
+        96.54
+      ],
+      "properties": {
+        "datetime": "2025-09-08T00:00:00Z",
+        "pc:count": 14552516,
+        "pc:encoding": "?",
+        "pc:type": "lidar",
+        "proj:epsg": 2154,
+        "proj:bbox": [
+          651000,
+          6862000,
+          -15.56,
+          652000,
+          6863000,
+          96.54
+        ]
+      },
+      "links": [],
+      "assets": {
+        "data": {
+          "href": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6863_PTS_LAMB93_IGN69.copc.laz",
+          "roles": [
+            "data"
+          ]
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "stac_version": "1.0.0",
+      "stac_extensions": [
+        "https://stac-extensions.github.io/pointcloud/v1.0.0/schema.json",
+        "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+      ],
+      "id": "LHD_FXX_0652_6863_PTS_LAMB93_IGN69",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              2.345812,
+              48.8562481
+            ],
+            [
+              2.3594403,
+              48.8563219
+            ],
+            [
+              2.3593297,
+              48.8653147
+            ],
+            [
+              2.345699,
+              48.865241
+            ],
+            [
+              2.345812,
+              48.8562481
+            ]
+          ]
+        ]
+      },
+      "bbox": [
+        2.345699,
+        48.8562481,
+        25.52,
+        2.3594403,
+        48.8653147,
+        98.36
+      ],
+      "properties": {
+        "datetime": "2025-09-09T00:00:00Z",
+        "pc:count": 16651967,
+        "pc:encoding": "?",
+        "pc:type": "lidar",
+        "proj:epsg": 2154,
+        "proj:bbox": [
+          652000,
+          6862000,
+          25.52,
+          653000,
+          6863000,
+          98.36
+        ]
+      },
+      "links": [],
+      "assets": {
+        "data": {
+          "href": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6863_PTS_LAMB93_IGN69.copc.laz",
+          "roles": [
+            "data"
+          ]
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "stac_version": "1.0.0",
+      "stac_extensions": [
+        "https://stac-extensions.github.io/pointcloud/v1.0.0/schema.json",
+        "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+      ],
+      "id": "LHD_FXX_0651_6862_PTS_LAMB93_IGN69",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              2.3322989,
+              48.8471799
+            ],
+            [
+              2.3459248,
+              48.8472552
+            ],
+            [
+              2.345812,
+              48.8562481
+            ],
+            [
+              2.3321837,
+              48.8561729
+            ],
+            [
+              2.3322989,
+              48.8471799
+            ]
+          ]
+        ]
+      },
+      "bbox": [
+        2.3321837,
+        48.8471799,
+        3.15,
+        2.3459248,
+        48.8562481,
+        107.08
+      ],
+      "properties": {
+        "datetime": "2025-09-11T00:00:00Z",
+        "pc:count": 17229090,
+        "pc:encoding": "?",
+        "pc:type": "lidar",
+        "proj:epsg": 2154,
+        "proj:bbox": [
+          651000,
+          6861000,
+          3.15,
+          652000,
+          6862000,
+          107.08
+        ]
+      },
+      "links": [],
+      "assets": {
+        "data": {
+          "href": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6862_PTS_LAMB93_IGN69.copc.laz",
+          "roles": [
+            "data"
+          ]
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "stac_version": "1.0.0",
+      "stac_extensions": [
+        "https://stac-extensions.github.io/pointcloud/v1.0.0/schema.json",
+        "https://stac-extensions.github.io/projection/v1.1.0/schema.json"
+      ],
+      "id": "LHD_FXX_0652_6862_PTS_LAMB93_IGN69",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              2.3459248,
+              48.8472552
+            ],
+            [
+              2.3595508,
+              48.8473289
+            ],
+            [
+              2.3594403,
+              48.8563219
+            ],
+            [
+              2.345812,
+              48.8562481
+            ],
+            [
+              2.3459248,
+              48.8472552
+            ]
+          ]
+        ]
+      },
+      "bbox": [
+        2.345812,
+        48.8472552,
+        22.21,
+        2.3595508,
+        48.8563219,
+        119.24
+      ],
+      "properties": {
+        "datetime": "2025-09-10T00:00:00Z",
+        "pc:count": 15511179,
+        "pc:encoding": "?",
+        "pc:type": "lidar",
+        "proj:epsg": 2154,
+        "proj:bbox": [
+          652000,
+          6861000,
+          22.21,
+          653000,
+          6862000,
+          119.24
+        ]
+      },
+      "links": [],
+      "assets": {
+        "data": {
+          "href": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz",
+          "roles": [
+            "data"
+          ]
+        }
+      }
+    }
+  ]
+}

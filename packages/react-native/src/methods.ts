@@ -600,6 +600,7 @@ export const METHODS = [
   'vectors',
   'vertices',
   'volumeLonLat',
+  'vpcFiles',
   'wantedTiles',
   'watchContext',
   'watchPixelRatio',

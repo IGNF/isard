@@ -1355,7 +1355,7 @@ export class GeoMap {
   addPointCloud(options: PointCloudOptions): PointCloudLayer {
     const layer = this.place(new PointCloudLayer(this, options), options.before);
 
-    followFiles(this, layer, options);
+    followFiles(this, layer, layer.options);
 
     return layer;
   }
