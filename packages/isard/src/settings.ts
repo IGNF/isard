@@ -12,6 +12,7 @@ import {
   TERRAIN_URL,
 } from './basemap/basemaps.ts';
 import { isCog } from './basemap/cogloader.ts';
+import { composedTerrainLoader, float32Loader } from './basemap/composed.ts';
 import type { PngEncoding } from './basemap/terrain.ts';
 import type { CrsLike } from './data/crs.ts';
 import type {
@@ -21,6 +22,7 @@ import type {
   LoadingMode,
   TerrainModel,
   TerrainOptions,
+  TerrainSource,
 } from './types.ts';
 import { parseCssColor } from './util/color.ts';
 
@@ -50,8 +52,8 @@ export interface Settings {
         geoid: boolean;
         /** Decodes the tiles of `url` for the engine (an encoding other than raw floats) */
         loader?: TerrainLoader;
-        /** Credits of the model */
-        attribution?: string;
+        /** Credits of its models */
+        attributions: string[];
       }
     | undefined;
   loading: LoadingMode;
@@ -97,9 +99,6 @@ export const haloSettings = (atmosphere: boolean | string): Float32Array | undef
   return color && Float32Array.from(color);
 };
 
-/** Relief settings from the option: undefined when off. On the Earth the Terrain Tiles by default (worldwide,
- * Terrarium PNGs decoded by `terrainLoader`) or the IGN terrain model (France, raised by the geoid); NASA's on the Moon
- * and Mars; an ArcGIS image service asked for in the body's Mercator; a Cloud-Optimized GeoTIFF (`cogTerrainLoader`) */
 /** The relief options of the option on */
 const terrainOptions = (terrain: true | TerrainModel | TerrainOptions): TerrainOptions => {
   if (typeof terrain === 'string') return { model: terrain };
@@ -107,30 +106,36 @@ const terrainOptions = (terrain: true | TerrainModel | TerrainOptions): TerrainO
   return terrain === true ? {} : terrain;
 };
 
-export const terrainSettings = (
-  terrain: boolean | TerrainModel | TerrainOptions | undefined,
+/** One source of relief: its URL, finest level, loader (an encoding other than raw floats), whether its altitudes
+ * take the geoid by default, its credits */
+interface SourceSettings {
+  url: string;
+  maxZoom: number;
+  loader?: TerrainLoader;
+  geoid: boolean;
+  attribution?: string;
+}
+
+/** A source of relief from its options. On the Earth the Terrain Tiles by default (worldwide, Terrarium PNGs decoded
+ * by `terrainLoader`) or the IGN terrain model (France, raised by the geoid); NASA's on the Moon and Mars; an ArcGIS
+ * image service asked for in the body's Mercator; a Cloud-Optimized GeoTIFF (`cogTerrainLoader`) */
+const sourceSettings = (
+  options: Omit<TerrainSource, 'height' | 'bounds' | 'mask' | 'mode'>,
   body: CelestialBody | undefined,
   radius: number,
   { terrainLoader, cogTerrainLoader }: TerrainLoaders,
-): Settings['terrain'] => {
-  if (!terrain) return undefined;
-
-  const options = terrainOptions(terrain);
+): SourceSettings => {
   const earth = (body ?? 'earth') === 'earth';
-  const exaggeration = options.exaggeration ?? 1;
 
   if (options.url === undefined && earth) {
     if (options.model === 'ign') {
-      const geoid = options.geoid ?? true;
-
-      return { url: TERRAIN_URL, exaggeration, maxZoom: options.maxZoom ?? 15, geoid, attribution: IGN_ATTRIBUTION };
+      return { url: TERRAIN_URL, maxZoom: options.maxZoom ?? 15, geoid: true, attribution: IGN_ATTRIBUTION };
     }
 
     return {
       url: TERRAIN_TILES.url,
-      exaggeration,
       maxZoom: options.maxZoom ?? TERRAIN_TILES.maxZoom,
-      geoid: options.geoid ?? false,
+      geoid: false,
       // The sea floor of the model at sea level: the oceans stay flat under the basemap's water
       loader: terrainLoader(TERRAIN_TILES.url, 'terrarium', 0),
       attribution: TERRAIN_TILES_ATTRIBUTION,
@@ -144,13 +149,7 @@ export const terrainSettings = (
 
   // A Cloud-Optimized GeoTIFF: its tiles read by range requests, reprojected
   if (isCog(url)) {
-    return {
-      url,
-      exaggeration,
-      maxZoom: options.maxZoom ?? 15,
-      geoid: options.geoid ?? false,
-      loader: cogTerrainLoader(url, options.crs),
-    };
+    return { url, maxZoom: options.maxZoom ?? 15, geoid: false, loader: cogTerrainLoader(url, options.crs) };
   }
 
   const encoding = options.encoding ?? 'float32';
@@ -165,12 +164,95 @@ export const terrainSettings = (
 
   return {
     url: IMAGE_SERVER.test(url) ? imageServerTerrain(url, earth, radius) : url,
-    exaggeration,
     maxZoom: options.maxZoom ?? (options.url === undefined && preset ? preset.maxZoom : 15),
-    geoid: options.geoid ?? false,
+    geoid: false,
     ...(encoding === 'float32' ? {} : { loader: terrainLoader(url, encoding) }),
     // NASA's credits for its models
     ...(options.url === undefined && preset ? { attribution: preset.attribution } : {}),
+  };
+};
+
+/** Below the lowest of a body's relief by this much, an altitude is no-data (the engine's margin) */
+const NO_DATA_MARGIN = 800;
+
+/** The composed loaders made for the same sources, kept: the engine keeps its tiles when only the exaggeration
+ * changes */
+const composedLoaders = new WeakMap<TerrainLoaders, Map<string, TerrainLoader>>();
+
+/** The relief composed of `sources`: one loader laying each source over those before it, the geoid taken by all of
+ * them if one takes it (no step at the edge of one), the credits of all */
+const composedSettings = (
+  sources: TerrainSource[],
+  options: TerrainOptions,
+  body: CelestialBody | undefined,
+  { radius, relief }: Required<BodyOptions>,
+  loaders: TerrainLoaders,
+): Omit<NonNullable<Settings['terrain']>, 'exaggeration'> => {
+  // A constant height is a source of its own, unless the source names a model or a URL
+  const composed = sources.map((source) => {
+    const settings =
+      source.height === undefined || source.url !== undefined || source.model !== undefined
+        ? sourceSettings(source, body, radius, loaders)
+        : undefined;
+    const where = {
+      ...(source.bounds ? { bounds: source.bounds } : {}),
+      ...(source.mask ? { mask: source.mask } : {}),
+      mode: source.mode ?? 'replace',
+    };
+
+    return {
+      settings,
+      source: settings
+        ? { load: settings.loader ?? float32Loader(settings.url, radius), maxZoom: settings.maxZoom, ...where }
+        : { height: source.height ?? 0, maxZoom: 15, ...where },
+    };
+  });
+  const settings = composed.map((c) => c.settings);
+  const key = JSON.stringify([sources, relief]);
+  const kept = composedLoaders.get(loaders) ?? new Map<string, TerrainLoader>();
+  const loader =
+    kept.get(key) ??
+    composedTerrainLoader(
+      composed.map((c) => c.source),
+      relief[0] - NO_DATA_MARGIN,
+    );
+  const credits = [...new Set(settings.flatMap((s) => (s?.attribution === undefined ? [] : [s.attribution])))];
+
+  kept.set(key, loader);
+  composedLoaders.set(loaders, kept);
+
+  return {
+    url: `composed:${key}`,
+    maxZoom: options.maxZoom ?? Math.max(...settings.map((s) => s?.maxZoom ?? 0)),
+    geoid: options.geoid ?? settings.some((s) => s?.geoid),
+    loader,
+    attributions: credits,
+  };
+};
+
+/** Relief settings from the option: undefined when off; one source, or several composed (`sources`) */
+export const terrainSettings = (
+  terrain: boolean | TerrainModel | TerrainOptions | undefined,
+  body: CelestialBody | undefined,
+  bodyOptions: Required<BodyOptions>,
+  loaders: TerrainLoaders,
+): Settings['terrain'] => {
+  if (!terrain) return undefined;
+
+  const options = terrainOptions(terrain);
+  const exaggeration = options.exaggeration ?? 1;
+
+  if (options.sources && options.sources.length > 0) {
+    return { ...composedSettings(options.sources, options, body, bodyOptions, loaders), exaggeration };
+  }
+
+  const { geoid, attribution, ...source } = sourceSettings(options, body, bodyOptions.radius, loaders);
+
+  return {
+    ...source,
+    exaggeration,
+    geoid: options.geoid ?? geoid,
+    attributions: attribution === undefined ? [] : [attribution],
   };
 };
 

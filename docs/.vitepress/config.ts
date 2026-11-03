@@ -87,6 +87,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Relief and rasters',
     [
       ['Relief and a ground shader', 'relief'],
+      ['A relief of several sources', 'relief-sources'],
       ['Cloud-Optimized GeoTIFF', 'cog'],
     ],
   ],

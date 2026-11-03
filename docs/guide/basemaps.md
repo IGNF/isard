@@ -233,6 +233,7 @@ GeoMap.create(container, { terrain: true });                              // wor
 GeoMap.create(container, { terrain: { model: 'ign', exaggeration: 1.6 } }); // France, RGE ALTI
 map.setTerrain({ url: 'https://…/{z}/{x}/{y}.png', encoding: 'mapbox' });
 map.setTerrain({ url: 'https://…/dem.tif' });                             // a Cloud-Optimized GeoTIFF
+map.setTerrain({ sources: [{ model: 'terrain-tiles' }, { model: 'ign' }] }); // composed (below)
 ```
 
 The relief lifts the ground, three levels coarser than the imagery. Networks, lines, circles, labels and buildings
@@ -256,6 +257,33 @@ any CRS (its own from its GeoTIFF keys, or `crs`): its overview of each tile's p
 decoded and reprojected in the workers, as a [raster](../layers/rasters#cloud-optimized-geotiff) is; its no-data and
 the land around it take the lowest altitude of the tile. On the Moon and Mars, `terrain: true` takes NASA's models (see
 [below](#relief-of-the-moon-and-mars)).
+
+### A relief of several sources
+
+`sources` composes several reliefs in order, each laid over those before it where it has altitudes: a finer model over
+an area, a bathymetry under the land, a pit dug, a project's earthworks over the current ground.
+
+```ts
+map.setTerrain({
+  sources: [
+    { model: 'terrain-tiles' },                     // worldwide
+    { model: 'ign' },                               // France, where it has altitudes
+    { url: 'https://…/project.tif', bounds: [6.1, 45.1, 6.2, 45.2] }, // a project within its box
+    { height: 12, mode: 'subtract', mask: pit },    // 12 m dug within a GeoJSON polygon
+  ],
+});
+```
+
+Each source is a model, a `url` (as above: tiles, a WMS, an image service, a COG) or a constant `height`. `bounds`
+(west, south, east, north in degrees) and `mask` (a GeoJSON polygon or multipolygon, its holes left out) keep it to an
+area; `mode` lays its altitudes (`'replace'`, the default) or adds or subtracts its values (`'add'`, `'subtract'`: a
+height, a depth). A source where it has no altitudes (no-data, outside its coverage) leaves those before it. Its
+`maxZoom` is its finest level: finer tiles interpolate its tiles of that level.
+
+The sources compose in the tiles of the relief, before the ground is drawn: every layer standing on it, the fills and
+ground shaders draped over it, and `elevationAt`, follow the composed surface. The geoid raises them all if one of them
+is the IGN's model (`geoid` decides it for all), so that there is no step at the edge of the French one. The credits are
+those of every model.
 
 ## Sky and fog
 

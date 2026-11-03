@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A relief of several sources (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="6.87,45.85" zoom="11.6" pitch="64" bearing="200" basemap="osm-positron" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>A relief of several sources</h1>
+      <p>The IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; then a pit dug within a polygon.</p>
+      <p id="reliefs" class="buttons"></p>
+      <p class="credit">IGN RGE ALTI; Terrain Tiles (Mapzen, AWS); Copernicus Sentinel-2 (ESA).</p>
+    </div>
+    <script type="module" src="../../dist/element/relief-sources/main.js"></script>
+  </body>
+</html>

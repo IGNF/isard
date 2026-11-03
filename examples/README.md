@@ -32,6 +32,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [Relief and a ground shader](relief/main.ts) | your WGSL over the mountains |
+| [A relief of several sources](relief-sources/main.ts) | the IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon |
 | [Cloud-Optimized GeoTIFF](cog/main.ts) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
 
 ## Data layers

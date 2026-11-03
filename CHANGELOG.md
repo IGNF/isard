@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A relief of several sources (#179): `terrain: { sources }` composes reliefs in order, each laid over those before it
+  where it has altitudes, within its `bounds` and `mask` (a GeoJSON polygon); `mode: 'add'` or `'subtract'` raises or
+  lowers them (a constant `height`: a pit dug, earthworks). Composed in the tiles of the relief: the layers on it and
+  `elevationAt` follow the composed surface. The example A relief of several sources, the IGN's model over the Terrain
+  Tiles at the Mont Blanc, in its five versions.
+
 ### Changed
 
 - The examples' groups split: Basemaps (the Moon and Mars with them), Relief and rasters, 3D Tiles and Point clouds

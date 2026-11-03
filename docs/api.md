@@ -28,7 +28,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `projection` | `'globe'` | or `'mercator'` |
 | `basemap` | `'osm-positron'` | `'osm-liberty'`, `'osm-bright'`, `'osm-dark'`, `'ign-plan-grey'`, `'ign-plan'`, `'ign-plan-grey-vector'`, `'ign-plan-vector'`, `'ign-ortho'`, `'none'` ([basemaps](./guide/basemaps)) |
 | `hillshade` | 0 | opacity of the IGN hillshade (France), 0 for none |
-| `terrain` | off | `true` (the worldwide Terrain Tiles; NASA's on the Moon and Mars), `'ign'` (France) or `{ model, url, encoding, crs, exaggeration, maxZoom, geoid }` (`url`: tiles, a WMS, an image service or a COG) ([relief](./guide/basemaps#relief)) |
+| `terrain` | off | `true` (the worldwide Terrain Tiles; NASA's on the Moon and Mars), `'ign'` (France) or `{ model, url, encoding, crs, sources, exaggeration, maxZoom, geoid }` (`url`: tiles, a WMS, an image service or a COG; `sources`: several composed) ([relief](./guide/basemaps#relief)) |
 | `atmosphere` | none | sky and ground fog: `{ skyColor, horizonColor, fogColor, skyHorizonBlend, horizonFogBlend, fogGroundBlend }` |
 | `sky` | true | stars and halo around the globe |
 | `background` | `#f2f2f0` | behind the map |
