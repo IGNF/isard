@@ -272,9 +272,9 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
 @group(3) @binding(0) var splat_data: texture_2d<u32>;
 
 const SPLAT_ROW: u32 = 2048u;
-// The quad of a splat reaches this many standard deviations at most; less for a fainter one, where its Gaussian
-// fades under 1/255 (fewer pixels blended)
-const SPLAT_EXTENT: f32 = 3.0;
+// The quad of a splat reaches this many standard deviations at most (√8, as the reference renderer); less for a
+// fainter one, where its Gaussian fades under 1/255 (fewer pixels blended)
+const SPLAT_EXTENT: f32 = 2.828427;
 // The longest axis of a splat on the screen (device pixels): a splat at the camera fills no more
 const SPLAT_LONGEST: f32 = 1024.0;
 

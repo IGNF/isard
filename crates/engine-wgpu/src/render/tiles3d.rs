@@ -481,7 +481,7 @@ impl Layer for Tiles3dLayer {
 
         let (in_flight, prefetching) = self.update_stats();
 
-        if !self.queue.is_empty() || colors_left {
+        if !self.queue.is_empty() || colors_left || self.draws.unsorted {
             (self.redraw)();
         }
 

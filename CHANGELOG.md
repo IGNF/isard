@@ -9,6 +9,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A survey cut in tiles keeps its files open as the camera goes to and fro: a file open stays rather than give its
   place to another hardly nearer (its distance counts half), instead of being closed and its hierarchy fetched again.
+- Gaussian splats smoother: each tile's splats sorted on as many bins as they are (not 65 536 each time), again only
+  when the view turns by more than a degree, half a million a frame at most (the nearest tiles first); their quads to
+  √8 standard deviations. On an integrated GPU, the example Gaussian splats turns at 30 fps instead of 18 (16 ms of
+  CPU a frame down to 3).
 
 ### Added
 
