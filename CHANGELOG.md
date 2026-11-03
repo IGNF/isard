@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-11-03
+
+With `isard-react-native` and `isard-map` (Python) 2.11.0.
+
 ### Added
 
 - Virtual point clouds (#183): `addPointCloud({ url: 'survey.vpc' })` reads a VPC (a STAC ItemCollection of COPC
