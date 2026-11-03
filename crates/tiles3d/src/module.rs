@@ -1,6 +1,6 @@
 //! The 3D Tiles module (`isard_tiles3d_bg.wasm`): what the decoding workers run on a tile's content, apart from the
 //! engines. The tile decoded into typed arrays ready for the GPU, transferred to the main thread without a copy; its
-//! Draco primitives listed for the Draco module first.
+//! Draco primitives listed for the Draco module first, its SPZ streams for the page's gzip.
 
 use crate::decode;
 use glam::DMat4;
@@ -32,6 +32,8 @@ export interface EncodedTile {
   primitives: EncodedPrimitive[];
   /** Its points (`.pnts`, glTF points), 20 bytes a vertex: x, y, z (f32) around the anchor, RGB, a normal */
   points: Uint8Array<ArrayBuffer>[];
+  /** Its Gaussian splats, 32 bytes each: x, y, z (f32) around the anchor, RGBA, the covariance in six half floats */
+  splats: Uint8Array<ArrayBuffer>[];
   /** The properties of its features, one object per feature */
   properties?: Record<string, unknown>[];
 }
@@ -164,6 +166,44 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     Ok(out)
 }
 
+/// The SPZ streams of a tile's splats, gzip-compressed, to inflate before `decodeTile`: `{ view, data }`
+#[wasm_bindgen(js_name = spzRequests, unchecked_return_type = "{ view: number; data: Uint8Array<ArrayBuffer> }[]")]
+pub fn spz_requests(bytes: &[u8]) -> Result<Array, JsValue> {
+    let out = Array::new();
+
+    for r in decode::spz_requests(bytes)? {
+        let request = Object::new();
+
+        Reflect::set(&request, &"view".into(), &(r.view as u32).into())?;
+        Reflect::set(&request, &"data".into(), &Uint8Array::from(&r.bytes[..]))?;
+        out.push(&request);
+    }
+
+    Ok(out)
+}
+
+/// The SPZ streams inflated in JavaScript: `{ view, data }`
+fn inflated(value: &JsValue) -> Result<Vec<decode::Inflated>, JsValue> {
+    if value.is_undefined() || value.is_null() {
+        return Ok(Vec::new());
+    }
+
+    Array::from(value)
+        .iter()
+        .map(|i| {
+            let view = Reflect::get(&i, &"view".into())?
+                .as_f64()
+                .ok_or("inflated stream without view")?;
+            let data = Reflect::get(&i, &"data".into())?.dyn_into::<Uint8Array>()?;
+
+            Ok(decode::Inflated {
+                view: view as usize,
+                bytes: data.to_vec(),
+            })
+        })
+        .collect()
+}
+
 /// Draco geometries handed over from JavaScript
 fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsValue> {
     if value.is_undefined() || value.is_null() {
@@ -210,18 +250,21 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
 
 /// Decodes a `.b3dm` / `.pnts` / `.glb` tile: `{ anchor: Float64Array(3), primitives: [{ vertices: Float32Array (x,
 /// y, z, u, v per vertex, relative to the anchor), indices: Uint32Array, image?: Uint8Array, mime?: string, color?:
-/// Float32Array (the material's base color, when not white) }], points: [Uint8Array] (the points' vertices) }`.
+/// Float32Array (the material's base color, when not white) }], points: [Uint8Array] (the points' vertices), splats:
+/// [Uint8Array] (the splats' vertices) }`.
 /// `transform`: the tile's world transform (16 numbers, column-major).
-/// `draco`: the decoded geometries of its Draco primitives (`dracoRequests`), if any.
+/// `draco`: the decoded geometries of its Draco primitives (`dracoRequests`), if any; `spz`: its SPZ streams
+/// inflated (`spzRequests`), if any.
 #[wasm_bindgen(js_name = decodeTile, unchecked_return_type = "EncodedTile")]
 pub fn decode_tile(
     bytes: &[u8],
     transform: &[f64],
     y_up: bool,
     #[wasm_bindgen(unchecked_param_type = "DracoGeometry[] | undefined")] draco: &JsValue,
+    #[wasm_bindgen(unchecked_param_type = "{ view: number; data: Uint8Array }[] | undefined")] spz: &JsValue,
 ) -> Result<Object, JsValue> {
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
-    let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?)?;
+    let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
     let out = Object::new();
     let set = |target: &Object, key: &str, value: &JsValue| Reflect::set(target, &JsValue::from_str(key), value);
 
@@ -261,6 +304,13 @@ pub fn decode_tile(
         points.push(&Uint8Array::from(&crate::vertices::points(p)[..]));
     }
     set(&out, "points", &points)?;
+
+    let splats = Array::new();
+
+    for s in &mesh.splats {
+        splats.push(&Uint8Array::from(&crate::vertices::splats(s)[..]));
+    }
+    set(&out, "splats", &splats)?;
     if let Some(properties) = &mesh.properties {
         set(&out, "properties", &crate::js::feature_properties(properties))?;
     }

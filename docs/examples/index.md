@@ -65,6 +65,7 @@ Mars's come from NASA, no key needed.
 | [3D Tiles](./tiles3d) | the Lille photomesh |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](./batiments-3d) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
+| [Gaussian splats](./splats) | a grain elevator captured as 2.8 million Gaussian splats in 3D Tiles (glTF KHR_gaussian_splatting, SPZ), each tile's splats blended back to front |
 | [An ortho on the roofs](./ortho-roofs) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
 
 ## Point clouds

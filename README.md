@@ -48,7 +48,7 @@ General-purpose map libraries spend their time on things these maps do not need.
   their trails animated on the globe and the relief, colored by speed; the model's hours along a clock, its own GRIB2
   or NetCDF files read in workers, and down to a city's streets, round its buildings.
 - 🏙️ **Buildings and 3D Tiles.** Buildings colored by a value or by a network's travel times, photomeshes and city
-  models in 3D Tiles (Draco, meshopt, KTX2).
+  models in 3D Tiles (Draco, meshopt, KTX2), Gaussian splats in 3D Tiles (SPZ).
 - ☁️ **Point clouds.** LiDAR in COPC read by range requests (the IGN's LiDAR HD, reprojected from Lambert-93 onto the
   relief), a survey of many files as one (a VPC, LiDAR HD over France), 3D Tiles points; colored by RGB, class, altitude or intensity, Eye-Dome Lighting, a point budget, picked.
 - 🧊 **Your own 3D.** glTF models at positions, instanced and picked; custom layers for your WebGPU code or a three.js

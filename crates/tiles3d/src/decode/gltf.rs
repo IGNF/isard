@@ -1,10 +1,11 @@
 //! The glTF of a tile: its scene's node hierarchy walked down to world positions, its triangle primitives with
 //! their texture coordinates and image, its point primitives with their colors and normals, its buffer views (sliced
-//! from the binary chunk or decompressed by meshopt).
+//! from the binary chunk or decompressed by meshopt). Its splats are read by `splats`.
 
 use super::container::parse_glb;
 use super::meshopt;
-use super::{DracoGeometry, Mesh, Points, Primitive, Properties, center, relative};
+use super::splats::{self, Stored};
+use super::{DracoGeometry, Inflated, Mesh, Points, Primitive, Properties, Splats, center, relative};
 use crate::bytes::slice;
 use glam::{DMat4, DQuat, DVec2, DVec3};
 use serde_json::Value;
@@ -76,14 +77,14 @@ fn numbers<const N: usize>(value: &Value, default: [f64; N]) -> Result<[f64; N],
 }
 
 /// Decodes a glTF binary into a mesh: its scene walked from the roots through the node transforms, then
-/// `transform` · `rtc` · the y-up to z-up rotation (`y_up`), to ECEF. `draco`: the Draco primitives decoded by the
-/// caller; `batch`: the b3dm's batch table and its length, for the features' properties without a property table
+/// `transform` · `rtc` · the y-up to z-up rotation (`y_up`), to ECEF. `draco`, `spz`: the Draco primitives decoded and
+/// the SPZ streams inflated by the caller; `batch`: the b3dm's batch table and its length, for the features' properties without a property table
 pub(super) fn decode_glb(
     bytes: &[u8],
     transform: &DMat4,
     y_up: bool,
     rtc: DVec3,
-    draco: &[DracoGeometry],
+    (draco, spz): (&[DracoGeometry], &[Inflated]),
     batch: Option<&(Value, usize)>,
 ) -> Result<Mesh, String> {
     let (json, bin) = parse_glb(bytes)?;
@@ -92,7 +93,7 @@ pub(super) fn decode_glb(
 
     // The legacy CESIUM_RTC (ContextCapture's exports): a center of the positions in the glTF itself, as RTC_CENTER
     let rtc = rtc + cesium_rtc(&json);
-    let gltf = Gltf::new(&json, bin, draco);
+    let gltf = Gltf::new(&json, bin, draco, spz);
     // glTF y-up → z-up: +90° about x
     let axis = if y_up {
         DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
@@ -125,6 +126,15 @@ pub(super) fn decode_glb(
             points
         })
         .collect();
+    let splats = out
+        .splats
+        .into_iter()
+        .map(|(mut splats, world)| {
+            splats.positions = relative(&world, anchor);
+
+            splats
+        })
+        .collect();
     let properties = feature_properties(&gltf, batch)?;
 
     Ok(Mesh {
@@ -137,6 +147,7 @@ pub(super) fn decode_glb(
             .map(|(_, bytes, mime)| (bytes, mime))
             .collect(),
         points,
+        splats,
         properties,
     })
 }
@@ -192,6 +203,7 @@ fn anchor(out: &Out) -> Option<DVec3> {
         .iter()
         .map(|(_, world)| world)
         .chain(out.points.iter().map(|(_, world)| world))
+        .chain(out.splats.iter().map(|(_, world)| world))
         .filter_map(|world| bounds(world))
         .flatten()
         .collect();
@@ -227,19 +239,22 @@ fn bounds(positions: &[DVec3]) -> Option<[DVec3; 2]> {
     (min.is_finite() && max.is_finite()).then_some([min, max])
 }
 
-/// The primitives of the scene with their world positions: triangles, points
+/// The primitives of the scene with their world positions: triangles, points, splats
 #[derive(Default)]
 struct Out {
     triangles: Vec<(Primitive, Vec<DVec3>)>,
     points: Vec<(Points, Vec<DVec3>)>,
+    splats: Vec<(Splats, Vec<DVec3>)>,
 }
 
 /// Positions and uv as stored (before the node transforms), triangle indices: shared by the nodes using a mesh
 type Geometry = (Rc<[f32]>, Rc<[f32]>, Rc<[u32]>);
 
 /// glTF extensions this decoder handles (a tile requiring another one is refused)
-const SUPPORTED: [&str; 7] = [
+const SUPPORTED: [&str; 9] = [
     "CESIUM_RTC",
+    splats::EXTENSION,
+    splats::SPZ,
     "EXT_meshopt_compression",
     "KHR_mesh_quantization",
     "KHR_texture_transform",
@@ -271,6 +286,8 @@ pub(super) struct Gltf<'a> {
     bin: &'a [u8],
     /// Draco primitives decoded by the caller
     draco: &'a [DracoGeometry],
+    /// SPZ streams inflated by the caller
+    spz: &'a [Inflated],
     /// Buffer views decompressed so far (`EXT_meshopt_compression`)
     views: RefCell<HashMap<usize, Rc<[u8]>>>,
     /// Accessors read so far, by index (`floats`, `indices`)
@@ -289,13 +306,14 @@ pub(super) struct Gltf<'a> {
 
 impl<'a> Gltf<'a> {
     /// A glTF from its chunks, nothing read yet, its node visits bounded by its node count
-    pub(super) fn new(json: &'a Value, bin: &'a [u8], draco: &'a [DracoGeometry]) -> Self {
+    pub(super) fn new(json: &'a Value, bin: &'a [u8], draco: &'a [DracoGeometry], spz: &'a [Inflated]) -> Self {
         let nodes = json["nodes"].as_array().map_or(0, Vec::len);
 
         Self {
             json,
             bin,
             draco,
+            spz,
             views: RefCell::default(),
             floats: RefCell::default(),
             indices: RefCell::default(),
@@ -355,7 +373,11 @@ impl<'a> Gltf<'a> {
                 .flatten()
                 .enumerate()
             {
-                if primitive["mode"].as_u64() == Some(0) {
+                if primitive["extensions"][splats::EXTENSION].is_object() {
+                    if let Some(stored) = self.splats(primitive)? {
+                        out.splats.push(stored.to_world(&world));
+                    }
+                } else if primitive["mode"].as_u64() == Some(0) {
                     if let Some(p) = self.points((mesh, index), primitive, &world)? {
                         out.points.push(p);
                     }
@@ -626,6 +648,20 @@ impl<'a> Gltf<'a> {
             },
             world_positions,
         )))
+    }
+
+    /// The splats of a primitive as stored: from its SPZ stream (inflated by the caller), or its accessors
+    fn splats(&self, primitive: &Value) -> Result<Option<Stored>, String> {
+        let Some(view) = splats::spz_view(primitive) else {
+            return splats::from_accessors(self, primitive);
+        };
+        let stream = self
+            .spz
+            .iter()
+            .find(|i| i.view == view)
+            .ok_or("SPZ stream not inflated (splats need the decoding workers)")?;
+
+        splats::from_spz(&stream.bytes, self).map(Some)
     }
 
     /// The bytes of a buffer view: a slice of the binary chunk, or decompressed (`EXT_meshopt_compression`)
@@ -937,6 +973,7 @@ mod tests {
             &DMat4::IDENTITY,
             false,
             &[],
+            &[],
         )
         .unwrap();
 
@@ -961,6 +998,7 @@ mod tests {
             include_bytes!("../../tests/data/helix_points_meshopt.glb"),
             &DMat4::IDENTITY,
             false,
+            &[],
             &[],
         )
         .unwrap();
@@ -1052,7 +1090,7 @@ mod tests {
             colors: vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
             ..DracoGeometry::default()
         };
-        let mesh = super::super::decode(&bytes, &DMat4::IDENTITY, false, &[geometry]).unwrap();
+        let mesh = super::super::decode(&bytes, &DMat4::IDENTITY, false, &[geometry], &[]).unwrap();
 
         assert_eq!(mesh.points[0].colors, [[255, 0, 0, 255], [0, 255, 0, 255]]);
         assert!((mesh.anchor - DVec3::X).length() < 1e-9);
@@ -1074,7 +1112,7 @@ mod tests {
 
         assert!(bytes.len() < 4096);
         assert_eq!(
-            super::super::decode(&bytes, &DMat4::IDENTITY, false, &[])
+            super::super::decode(&bytes, &DMat4::IDENTITY, false, &[], &[])
                 .err()
                 .as_deref(),
             Some("glTF tile too large")

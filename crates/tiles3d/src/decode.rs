@@ -11,7 +11,7 @@
 //!
 //! `container` opens the b3dm and glb containers, `gltf` walks the scene and builds the primitives, `accessor` reads
 //! their values, `meshopt` decompresses the `EXT_meshopt_compression` buffer views, `pnts` reads the point clouds of
-//! 3D Tiles 1.0.
+//! 3D Tiles 1.0, `splats` the Gaussian splats of glTF (`KHR_gaussian_splatting`).
 
 #![forbid(unsafe_code)]
 
@@ -21,6 +21,7 @@ mod gltf;
 pub mod meshopt;
 mod metadata;
 mod pnts;
+mod splats;
 
 pub use metadata::{Properties, Property};
 
@@ -57,8 +58,26 @@ pub struct Points {
     pub normals: Vec<[f32; 3]>,
 }
 
-/// A decoded tile: its triangle primitives, its points, their images and feature properties, all relative to one
-/// ECEF anchor
+/// Gaussian splats (glTF primitives of `KHR_gaussian_splatting`)
+pub struct Splats {
+    /// x, y, z relative to the anchor (ECEF axes, metres)
+    pub positions: Vec<f32>,
+    /// The 3D covariance of each (ECEF axes, square metres): xx, xy, xz, yy, yz, zz
+    pub covariances: Vec<[f32; 6]>,
+    /// RGB of degree 0 (display) and opacity, per splat
+    pub colors: Vec<[u8; 4]>,
+}
+
+/// A buffer view the caller inflated (an SPZ stream, gzip-compressed): its index in the glTF and its bytes
+pub struct Inflated {
+    /// The buffer view
+    pub view: usize,
+    /// Its bytes inflated
+    pub bytes: Vec<u8>,
+}
+
+/// A decoded tile: its triangle primitives, its points, its splats, their images and feature properties, all relative
+/// to one ECEF anchor
 pub struct Mesh {
     /// ECEF origin of the positions
     pub anchor: DVec3,
@@ -68,6 +87,8 @@ pub struct Mesh {
     pub images: Vec<(Rc<[u8]>, String)>,
     /// Point primitives (a `.pnts`, glTF primitives of mode 0)
     pub points: Vec<Points>,
+    /// Gaussian splats
+    pub splats: Vec<Splats>,
     /// The properties of its features (`Primitive::features` index them)
     pub properties: Option<Properties>,
 }
@@ -125,14 +146,21 @@ pub struct DracoGeometry {
 
 /// Decodes a `.b3dm` or `.glb` tile. `transform`: the tile's world transform; `y_up`: glTF y-up to 3D Tiles z-up
 /// (always for `.b3dm` of 3D Tiles 1.0, unless the tileset says `gltfUpAxis: Z`).
-/// Draco primitives are decoded beforehand by the caller (`draco_requests`) and passed in `draco`.
+/// Draco primitives are decoded beforehand by the caller (`draco_requests`) and passed in `draco`; the SPZ streams of
+/// splats inflated (`spz_requests`) and passed in `spz`.
 ///
 /// # Errors
 ///
 /// Errors on a malformed tile: a JSON document or an unsupported format (b3dm, pnts and glb only), a truncated or bad
 /// header, feature table or glTF chunk, or glTF content that does not decode (an unsupported required extension, bad
 /// accessors or views, Draco geometry missing from `draco`…); the error says which
-pub fn decode(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[DracoGeometry]) -> Result<Mesh, String> {
+pub fn decode(
+    bytes: &[u8],
+    transform: &DMat4,
+    y_up: bool,
+    draco: &[DracoGeometry],
+    spz: &[Inflated],
+) -> Result<Mesh, String> {
     if bytes.get(..4) == Some(b"pnts") {
         let (world, mut points) = pnts::decode(bytes, transform, draco)?;
         let anchor = center(&world).unwrap_or_else(|| transform.transform_point3(DVec3::ZERO));
@@ -144,13 +172,14 @@ pub fn decode(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[DracoGeometr
             primitives: Vec::new(),
             images: Vec::new(),
             points: vec![points],
+            splats: Vec::new(),
             properties: None,
         });
     }
 
     let (glb, rtc, batch) = split(bytes)?;
 
-    decode_glb(glb, transform, y_up, rtc, draco, batch.as_ref())
+    decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
 }
 
 /// The center of the bounds of positions, None if there is none (or one is not finite)
@@ -187,7 +216,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
 
     let (glb, _, _) = split(bytes)?;
     let (json, bin) = parse_glb(glb)?;
-    let gltf = Gltf::new(&json, bin, &[]);
+    let gltf = Gltf::new(&json, bin, &[], &[]);
     let mut out = Vec::new();
 
     for (m, mesh) in json["meshes"].as_array().into_iter().flatten().enumerate() {
@@ -222,6 +251,37 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
     Ok(out)
 }
 
+/// The SPZ streams of a tile's splats (`KHR_gaussian_splatting_compression_spz_2`), gzip-compressed: to inflate
+/// before `decode` (empty when there are none)
+///
+/// # Errors
+///
+/// Errors on a malformed container (as for `decode`), or on a stream whose view is out of the buffer
+pub fn spz_requests(bytes: &[u8]) -> Result<Vec<Inflated>, String> {
+    if bytes.get(..4) == Some(b"pnts") {
+        return Ok(Vec::new());
+    }
+
+    let (glb, _, _) = split(bytes)?;
+    let (json, bin) = parse_glb(glb)?;
+    let gltf = Gltf::new(&json, bin, &[], &[]);
+    let mut out: Vec<Inflated> = Vec::new();
+
+    for mesh in json["meshes"].as_array().into_iter().flatten() {
+        for primitive in mesh["primitives"].as_array().into_iter().flatten() {
+            // Each view once, however many primitives share it
+            if let Some(view) = splats::spz_view(primitive).filter(|&v| out.iter().all(|i| i.view != v)) {
+                out.push(Inflated {
+                    view,
+                    bytes: gltf.view(view)?.to_vec(),
+                });
+            }
+        }
+    }
+
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::container::{BIN_CHUNK, JSON_CHUNK};
@@ -234,7 +294,7 @@ mod tests {
 
     #[test]
     fn decodes_a_lille_tile() {
-        let mesh = decode(LILLE, &DMat4::IDENTITY, true, &[]).unwrap();
+        let mesh = decode(LILLE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
 
         assert_eq!(mesh.primitives.len(), 1);
 
@@ -261,7 +321,7 @@ mod tests {
     #[test]
     fn y_up_puts_the_mesh_on_the_ground() {
         // With the y-up rotation the vertices hug the ellipsoid; without it they would be kilometres off
-        let mesh = decode(LILLE, &DMat4::IDENTITY, true, &[]).unwrap();
+        let mesh = decode(LILLE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
         let p = &mesh.primitives[0].positions;
 
         for &[x, y, z] in p.as_chunks::<3>().0 {
@@ -275,7 +335,7 @@ mod tests {
     /// filter (`EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_transform`)
     #[test]
     fn meshopt_variants_decode_like_the_original() {
-        let original = decode(LILLE, &DMat4::IDENTITY, true, &[]).unwrap();
+        let original = decode(LILLE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
         let o = &original.primitives[0];
 
         for (name, bytes, tolerance) in [
@@ -289,7 +349,7 @@ mod tests {
                 202_047.449_822_138,
                 4_900_910.163_547_64,
             ));
-            let mesh = decode(bytes, &rtc, true, &[]).unwrap();
+            let mesh = decode(bytes, &rtc, true, &[], &[]).unwrap();
             let p = &mesh.primitives[0];
 
             assert_eq!(p.indices.len(), o.indices.len());
@@ -347,7 +407,7 @@ mod tests {
         assert_eq!((r.mesh, r.primitive, r.position, r.uv), (0, 0, 0, Some(1)));
         assert!(r.data.len() > 100);
         // Without the decoded geometry, the tile cannot be built
-        assert!(decode(bytes, &DMat4::IDENTITY, true, &[]).is_err());
+        assert!(decode(bytes, &DMat4::IDENTITY, true, &[], &[]).is_err());
 
         // With it (here a single triangle standing in for the Draco output), the usual path applies
         let geometry = DracoGeometry {
@@ -358,7 +418,7 @@ mod tests {
             indices: vec![0, 1, 2],
             ..DracoGeometry::default()
         };
-        let mesh = decode(bytes, &DMat4::IDENTITY, true, &[geometry]).unwrap();
+        let mesh = decode(bytes, &DMat4::IDENTITY, true, &[geometry], &[]).unwrap();
 
         assert_eq!(*mesh.primitives[0].indices, [0, 1, 2]);
         assert!(mesh.primitives[0].image.is_some());
@@ -372,6 +432,7 @@ mod tests {
             &DMat4::IDENTITY,
             true,
             &[],
+            &[],
         )
         .unwrap();
         let (bytes, mime) = mesh.image(&mesh.primitives[0]).unwrap();
@@ -382,8 +443,8 @@ mod tests {
 
     #[test]
     fn rejects_garbage() {
-        assert!(decode(b"nope", &DMat4::IDENTITY, true, &[]).is_err());
-        assert!(decode(&LILLE[..40], &DMat4::IDENTITY, true, &[]).is_err());
+        assert!(decode(b"nope", &DMat4::IDENTITY, true, &[], &[]).is_err());
+        assert!(decode(&LILLE[..40], &DMat4::IDENTITY, true, &[], &[]).is_err());
     }
 
     /// A glTF binary from its JSON and binary chunk
@@ -423,7 +484,7 @@ mod tests {
 
     /// One triangle: positions (x, y, z) then uv in a buffer, its accessors and node given by `json`
     pub(super) fn triangle(json: &Value, bin: &[u8]) -> Result<Mesh, String> {
-        decode(&glb(json, bin), &DMat4::IDENTITY, false, &[])
+        decode(&glb(json, bin), &DMat4::IDENTITY, false, &[], &[])
     }
 
     /// Vertex `i` of the first primitive, ECEF
@@ -527,7 +588,7 @@ mod tests {
     ];
 
     fn try_all(bytes: &[u8]) {
-        let _ = decode(bytes, &DMat4::IDENTITY, true, &[]);
+        let _ = decode(bytes, &DMat4::IDENTITY, true, &[], &[]);
 
         if let Ok(requests) = draco_requests(bytes) {
             // Stand-in geometry for the Draco primitives, possibly inconsistent
@@ -542,7 +603,7 @@ mod tests {
                     ..DracoGeometry::default()
                 })
                 .collect();
-            let _ = decode(bytes, &DMat4::IDENTITY, true, &draco);
+            let _ = decode(bytes, &DMat4::IDENTITY, true, &draco, &[]);
         }
     }
 
@@ -610,5 +671,87 @@ mod tests {
                 try_all(&glb(&json, bin));
             }
         }
+    }
+
+    /// An SPZ stream of version 3: two splats, at (1, 0, 0) and (0, 2, 0) metres, the second faint
+    fn spz_stream() -> Vec<u8> {
+        let mut out = Vec::new();
+
+        for v in [0x5053_474e_u32, 3, 2] {
+            out.extend(v.to_le_bytes());
+        }
+        // Degree 0, 12 fractional bits, no flags
+        out.extend([0, 12, 0, 0]);
+        for p in [[4096, 0, 0], [0, 8192, 0]] {
+            for c in p {
+                out.extend(&i32::to_le_bytes(c)[..3]);
+            }
+        }
+        out.extend([255, 64]);
+        out.extend([255, 0, 0, 0, 255, 0]);
+        // Scales e^(s/16 - 10): 160 is 1 metre
+        out.extend([160; 6]);
+        // The identity: w largest, the others zero
+        for _ in 0..2 {
+            out.extend((3u32 << 30).to_le_bytes());
+        }
+
+        out
+    }
+
+    #[test]
+    fn splats_of_spz_come_out_in_world_axes() {
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "extensionsRequired": ["KHR_gaussian_splatting", "KHR_gaussian_splatting_compression_spz_2"],
+            "buffers": [{"byteLength": 4}],
+            "bufferViews": [{"buffer": 0, "byteLength": 4}],
+            "meshes": [{"primitives": [{
+                "mode": 0,
+                "attributes": {"POSITION": 0},
+                "extensions": {"KHR_gaussian_splatting": {
+                    "kernel": "ellipse",
+                    "extensions": {"KHR_gaussian_splatting_compression_spz_2": {"bufferView": 0}}
+                }}
+            }]}],
+            "accessors": [{"componentType": 5126, "count": 2, "type": "VEC3"}],
+            "nodes": [{"mesh": 0, "translation": [10.0, 0.0, 0.0]}],
+            "scenes": [{"nodes": [0]}]
+        });
+        let bytes = glb(&json, &[0; 4]);
+
+        assert_eq!(spz_requests(&bytes).unwrap()[0].view, 0);
+        // Without the stream inflated: an error, not a panic
+        assert!(decode(&bytes, &DMat4::IDENTITY, false, &[], &[]).is_err());
+
+        let inflated = [Inflated {
+            view: 0,
+            bytes: spz_stream(),
+        }];
+        let mesh = decode(&bytes, &DMat4::IDENTITY, false, &[], &inflated).unwrap();
+        let s = &mesh.splats[0];
+        let at = |i: usize| mesh.anchor + DVec3::from(std::array::from_fn(|k| f64::from(s.positions[i * 3 + k])));
+
+        assert!((at(0) - DVec3::new(11.0, 0.0, 0.0)).length() < 1e-3);
+        assert!((at(1) - DVec3::new(10.0, 2.0, 0.0)).length() < 1e-3);
+        // Unit spheres: a covariance of the identity
+        assert!(
+            s.covariances[0]
+                .iter()
+                .zip([1.0, 0.0, 0.0, 1.0, 0.0, 1.0])
+                .all(|(a, b)| (a - b).abs() < 1e-3)
+        );
+        // Red, opaque; green, faint
+        assert_eq!(s.colors[0][3], 255);
+        assert!(s.colors[0][0] > 200 && s.colors[0][1] < 100);
+        assert_eq!(s.colors[1][3], 64);
+
+        // A truncated stream is an error
+        let short = [Inflated {
+            view: 0,
+            bytes: spz_stream()[..30].to_vec(),
+        }];
+
+        assert!(decode(&bytes, &DMat4::IDENTITY, false, &[], &short).is_err());
     }
 }

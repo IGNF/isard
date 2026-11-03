@@ -11,7 +11,7 @@ import { readAtMost } from '../util/read.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
-import initTiles3d, { decodeTile, dracoRequests } from '../wasm/isard_tiles3d.js';
+import initTiles3d, { decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
@@ -75,10 +75,12 @@ const load = async (
     const response = await fetchOk(url, withHeaders(url, init));
 
     const bytes = new Uint8Array(await response.arrayBuffer());
-    // Draco geometry first (its module loads on first use), then the tile itself
+    // Draco geometry first (its module loads on first use), the SPZ streams of splats inflated, then the tile itself
     const requests = dracoRequests(bytes);
     const draco = requests.length > 0 ? await decodeDraco(decoders, requests) : undefined;
-    const tile = decodeTile(bytes, transform, yUp, draco);
+    const streams = spzRequests(bytes);
+    const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
+    const tile = decodeTile(bytes, transform, yUp, draco, spz);
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;
@@ -101,6 +103,7 @@ const load = async (
       return pending;
     };
     const vertices = tile.points ?? [];
+    const splats = tile.splats ?? [];
     const primitives = await Promise.all(
       tile.primitives.map(
         async ({ vertices, indices, image, mime, color, features }): Promise<DecodedPrimitive> => ({
@@ -128,11 +131,15 @@ const load = async (
     vertices.forEach((v) => {
       transfer.add(v.buffer);
     });
+    splats.forEach((v) => {
+      transfer.add(v.buffer);
+    });
 
     const decodedTile = {
       anchor: tile.anchor,
       primitives,
       ...(vertices.length > 0 ? { points: vertices } : {}),
+      ...(splats.length > 0 ? { splats } : {}),
       ...(tile.properties ? { properties: tile.properties } : {}),
     };
 
@@ -142,6 +149,13 @@ const load = async (
   } finally {
     controllers.delete(id);
   }
+};
+
+/** An SPZ stream inflated (gzip, by the browser) */
+const gunzip = async ({ view, data }: { view: number; data: Uint8Array<ArrayBuffer> }) => {
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
+
+  return { view, data: new Uint8Array(await new Response(stream).arrayBuffer()) };
 };
 
 /** Attempts at a chunk the server turned away for too many requests (HTTP 429), and the first pause (ms, doubled) */

@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Gaussian splats in 3D Tiles (#186): `addTiles3d` reads glTF `KHR_gaussian_splatting`, its splats in accessors or
+  compressed in SPZ (`KHR_gaussian_splatting_compression_spz_2`, versions 2 and 3), inflated and decoded in the
+  workers; each splat projected as an ellipse from its 3D covariance, each tile's splats sorted back to front as the
+  view turns and blended over the scene, on WebGPU and the WebGL2 fallback; `stats().splats`. The example Gaussian
+  splats, a grain elevator of 2.8 million splats, in its five versions. The colors of degree 0 only.
 - A relief of several sources (#179): `terrain: { sources }` composes reliefs in order, each laid over those before it
   where it has altitudes, within its `bounds` and `mask` (a GeoJSON polygon); `mode: 'add'` or `'subtract'` raises or
   lowers them (a constant `height`: a pit dug, earthworks). Composed in the tiles of the relief: the layers on it and

@@ -105,6 +105,21 @@ describe('decoding worker', () => {
     expect(answer?.transfer).toEqual([vertices.buffer, indices.buffer]);
   });
 
+  test('the SPZ streams of splats inflated before the tile; its splats transferred', async () => {
+    const stream = new Uint8Array([7, 8, 9, 10]);
+    const splats = new Uint8Array(32);
+
+    tiles3dWasm.spzRequests.mockImplementationOnce(() => [{ view: 2, data: Bun.gzipSync(stream) }]);
+    tiles3dWasm.decodeTile.mockImplementation(() => ({ anchor: [0, 0, 0], primitives: [], splats: [splats] }));
+    load(7);
+
+    const [answer] = await answered(1);
+
+    expect(tiles3dWasm.decodeTile.mock.calls[0]?.[4]).toEqual([{ view: 2, data: stream }]);
+    expect(answer?.message).toMatchObject({ type: 'tile', id: 7, tile: { splats: [splats] } });
+    expect(answer?.transfer).toEqual([splats.buffer]);
+  });
+
   test('an image becomes a bitmap, transferred too', async () => {
     const vertices = new Float32Array(3);
     const indices = new Uint32Array(3);

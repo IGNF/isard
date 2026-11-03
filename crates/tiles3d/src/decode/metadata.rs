@@ -309,7 +309,7 @@ mod tests {
                 }}]
             }}
         });
-        let mesh = decode(&glb(&json, &bin), &DMat4::IDENTITY, false, &[]).unwrap();
+        let mesh = decode(&glb(&json, &bin), &DMat4::IDENTITY, false, &[], &[]).unwrap();
 
         assert_eq!(mesh.primitives[0].features.as_deref(), Some(&[0.0, 1.0, 1.0][..]));
 

@@ -267,6 +267,95 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color, layer.style.x);
 }
 
+// Gaussian splats: their data two texels of four u32 a splat (`gpu.rs`'s `SPLAT_ROW` a row): the center (f32), the
+// color and opacity (RGBA8), the 3D covariance in six half floats (xx, xy | xz, yy | yz, zz)
+@group(3) @binding(0) var splat_data: texture_2d<u32>;
+
+const SPLAT_ROW: u32 = 2048u;
+// The quad of a splat reaches this many standard deviations at most; less for a fainter one, where its Gaussian
+// fades under 1/255 (fewer pixels blended)
+const SPLAT_EXTENT: f32 = 3.0;
+// The longest axis of a splat on the screen (device pixels): a splat at the camera fills no more
+const SPLAT_LONGEST: f32 = 1024.0;
+
+struct SplatOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) color: vec4<f32>,
+  // Where in the quad, in standard deviations along its axes
+  @location(1) offset: vec2<f32>,
+}
+
+fn splat_texel(t: u32) -> vec4<u32> {
+  return textureLoad(splat_data, vec2<u32>(t % SPLAT_ROW, t / SPLAT_ROW), 0);
+}
+
+// A splat (its index in the tile, the order drawn back to front): its covariance projected on the screen by the
+// derivative of the tile's clip matrix at its center (EWA, a little blur against aliasing), a quad along the axes of
+// that ellipse
+@vertex
+fn vertex_splat(@builtin(vertex_index) vertex: u32, @location(0) index: u32) -> SplatOut {
+  var out: SplatOut;
+  let a = splat_texel(index * 2u);
+  let b = splat_texel(index * 2u + 1u);
+  let center = bitcast<vec3<f32>>(a.xyz);
+  let clip = tile.matrix * vec4<f32>(center, 1.0);
+  if (clip.w <= 0.0 || clipped((tile.local * vec4<f32>(center, 1.0)).xyz)) {
+    out.position = HIDDEN;
+    return out;
+  }
+  let c0 = unpack2x16float(b.x);
+  let c1 = unpack2x16float(b.y);
+  let c2 = unpack2x16float(b.z);
+  let sigma = mat3x3<f32>(vec3<f32>(c0.x, c0.y, c1.x), vec3<f32>(c0.y, c1.y, c2.x), vec3<f32>(c1.x, c2.x, c2.y));
+  let m = tile.matrix;
+  let ndc = clip.xy / clip.w;
+  let half_size = layer.drape.zw;
+  // The rows of the derivative of the device pixels by the position
+  let w_row = vec3<f32>(m[0].w, m[1].w, m[2].w);
+  let jx = (vec3<f32>(m[0].x, m[1].x, m[2].x) - ndc.x * w_row) / clip.w * half_size.x;
+  let jy = (vec3<f32>(m[0].y, m[1].y, m[2].y) - ndc.y * w_row) / clip.w * half_size.y;
+  let xx = dot(jx, sigma * jx) + 0.3;
+  let xy = dot(jx, sigma * jy);
+  let yy = dot(jy, sigma * jy) + 0.3;
+  // Its axes: the eigenvectors of the 2D covariance
+  let mid = 0.5 * (xx + yy);
+  let radius = length(vec2<f32>(0.5 * (xx - yy), xy));
+  let major = mid + radius;
+  let minor = max(mid - radius, 0.1);
+  var axis = vec2<f32>(1.0, 0.0);
+  if (abs(xy) > 1e-12) {
+    axis = normalize(vec2<f32>(xy, major - xx));
+  } else if (yy > xx) {
+    axis = vec2<f32>(0.0, 1.0);
+  }
+  let u = axis * min(sqrt(major), SPLAT_LONGEST);
+  let v = vec2<f32>(-axis.y, axis.x) * min(sqrt(minor), SPLAT_LONGEST);
+  let color = unpack4x8unorm(a.w);
+  let opacity = color.a * layer.style.x;
+  if (opacity < 1.0 / 255.0) {
+    out.position = HIDDEN;
+    return out;
+  }
+  let extent = min(SPLAT_EXTENT, sqrt(2.0 * log(255.0 * opacity)));
+  let corner = vec2<f32>(f32(vertex & 1u), f32(vertex >> 1u)) * 2.0 - 1.0;
+  let pixels = (corner.x * u + corner.y * v) * extent;
+  out.position = vec4<f32>(clip.xy + pixels / half_size * clip.w, clip.z, clip.w);
+  out.offset = corner * extent;
+  out.color = vec4<f32>(color.rgb, opacity);
+  return out;
+}
+
+// The splat's Gaussian, premultiplied
+@fragment
+fn fragment_splat(in: SplatOut) -> @location(0) vec4<f32> {
+  let d = dot(in.offset, in.offset);
+  let alpha = in.color.a * exp(-0.5 * d);
+  if (alpha < 1.0 / 255.0) {
+    discard;
+  }
+  return vec4<f32>(in.color.rgb * alpha, alpha);
+}
+
 // The picking pass: each feature of a tile its handle, the tile's first one plus the feature (24 bits in all)
 @fragment
 fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {

@@ -4,17 +4,17 @@
 
 ```ts [TypeScript]
 const mesh = map.addTiles3d({ url: 'https://…/tileset.json', maxScreenSpaceError: 8 });
-mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles }
+mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
 ```
 
 ```python [Python]
 mesh = m.js.add_tiles3d(url="https://…/tileset.json", max_screen_space_error=8)
-mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles }
+mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
 ```
 
 :::
 
-3D Tiles 1.0 (b3dm, and pnts point clouds) and 1.1 (glb, triangles and points), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
+3D Tiles 1.0 (b3dm, and pnts point clouds) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
 Draco geometry and KTX2 (Basis Universal) textures decoded in workers by the official modules, loaded on first use;
 KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). Traversal by screen-space error, children
@@ -195,10 +195,34 @@ the street.
 Examples: [An ortho on the roofs](../examples/ortho-roofs) (3D Tiles), [An ortho on the city's
 roofs](../examples/ortho-city) (a vector basemap's buildings), [A BIM building](../examples/bim) (a glTF model).
 
+## Gaussian splats
+
+A tileset of Gaussian splats (glTF `KHR_gaussian_splatting`, its splats in accessors or compressed in SPZ,
+`KHR_gaussian_splatting_compression_spz_2`) is read as any other: `addTiles3d({ url })`.
+
+```ts
+const scene = map.addTiles3d({ url: 'https://…/splats/tileset.json' });
+scene.stats().splats; // splats drawn in the last frame
+```
+
+Each splat is a small translucent ellipsoid: its center, its 3D covariance (its scale and rotation through the glTF
+nodes and the tile's transform), its color of degree 0 and its opacity. The decoding workers inflate the SPZ streams
+(the browser's gzip) and decode them in the 3D Tiles module; the GPU holds two texels a splat. Each tile's splats are
+drawn back to front, sorted again when the view turns (moving along the same direction keeps their order), the tiles
+farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
+projection, on the plane as on the globe), its Gaussian blended over the meshes, points and ground drawn before it,
+which hide it where they are nearer. `opacity` fades the layer.
+
+Not yet: the spherical harmonics of higher degrees (the colors that change with the direction they are seen from), a
+sort across tiles (each tile's splats are sorted, not two tiles' splats among each other), picking.
+
+<LiveExample slug="splats" height="440px" />
+
 ## Decoding and heights
 
 The engine draws 3D Tiles from the start: the first layer starts the decoding workers, which load the 3D Tiles
-module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as they are decoded.
+module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as they are decoded. Splats need
+the workers (`workers: false` decodes no SPZ).
 
 Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the RAF20 geoid height so
 that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on the mesh

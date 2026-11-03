@@ -270,7 +270,7 @@ enum Arrival {
 enum Model {
     /// The request number, and the controller of a download on this thread
     Loading(u32, Option<web_sys::AbortController>),
-    Ready(GpuMesh),
+    Ready(Box<GpuMesh>),
     Failed,
 }
 
@@ -392,7 +392,7 @@ impl ModelLayer {
 
         wasm_bindgen_futures::spawn_local(async move {
             let arrival = match fetch_bytes(&url, Some(&signal), false, "high").await {
-                Ok(bytes) => match decode::decode(&bytes, &DMat4::IDENTITY, true, &[]) {
+                Ok(bytes) => match decode::decode(&bytes, &DMat4::IDENTITY, true, &[], &[]) {
                     Ok(mesh) => {
                         let images = decode_images(&mesh).await;
 
@@ -428,6 +428,7 @@ impl ModelLayer {
             queue: frame.queue,
             mips: &tiles3d.mips,
             image_layout: &tiles3d.image_layout,
+            splat_layout: &tiles3d.splat_layout,
             encoder: &mut encoder,
             scratch: &mut scratch,
             copied: &mut copied,
@@ -460,7 +461,7 @@ impl ModelLayer {
             bitmap.close();
         }
         self.model = match uploaded {
-            Ok(mesh) => Model::Ready(mesh),
+            Ok(mesh) => Model::Ready(Box::new(mesh)),
             Err(e) => {
                 js::error(&format!("Model {}: {e}", self.url));
 
