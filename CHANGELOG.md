@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- A survey cut in tiles keeps its files open as the camera goes to and fro: a file open stays rather than give its
+  place to another hardly nearer (its distance counts half), instead of being closed and its hierarchy fetched again.
+
 ### Added
 
 - Gaussian splats in 3D Tiles (#186): `addTiles3d` reads glTF `KHR_gaussian_splatting`, its splats in accessors or
@@ -20,6 +25,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The example LiDAR HD over France chooses the model shaded from the whole country: the surface (MNS), the ground
+  (MNT) or the heights (MNH), in its five versions.
 - The examples' groups split: Basemaps (the Moon and Mars with them), Relief and rasters, 3D Tiles and Point clouds
   apart; Buildings in 3D city. The examples' page of the documentation lists every example, as the README.
 

@@ -459,6 +459,9 @@ export const vpcFiles = (vpc: string | VirtualPointCloud): PointCloudFiles => {
   return async (bbox) => (await all()).filter((file) => overlaps(file.bbox, bbox));
 };
 
+/** The square of the distance of a file open, divided by this: twice as far, it still goes before a file not open */
+const OPEN_BOOST = 4;
+
 /** The square of the distance from `center` to the middle of a box, in degrees of latitude */
 const distance2 = ([lon, lat]: LonLat, [west, south, east, north]: PointCloudFile['bbox']): number => {
   const dx = ((west + east) / 2 - lon) * Math.cos((lat * Math.PI) / 180);
@@ -483,13 +486,23 @@ export const followFiles = (
   if (!files) return;
 
   const asking: { controller?: AbortController } = {};
+  // The files open: they stay rather than give their place to others hardly nearer (closed, then opened and their
+  // hierarchy fetched again, as the camera goes to and fro)
+  const open = new Set<string>();
+  const show = (urls: string[]) => {
+    open.clear();
+    urls.forEach((url) => {
+      open.add(url);
+    });
+    layer.setFiles(urls);
+  };
   const refresh = () => {
     asking.controller?.abort();
 
     const { center, zoom } = map.getCamera();
 
     if (zoom < minZoom) {
-      layer.setFiles([]);
+      show([]);
 
       return;
     }
@@ -500,9 +513,9 @@ export const followFiles = (
     files(map.getBounds(), { center, signal: controller.signal })
       .then((found) => {
         if (controller.signal.aborted) return;
-        layer.setFiles(
+        show(
           found
-            .map((file) => ({ url: file.url, d: distance2(center, file.bbox) }))
+            .map((file) => ({ url: file.url, d: distance2(center, file.bbox) / (open.has(file.url) ? OPEN_BOOST : 1) }))
             .sort((a, b) => a.d - b.d)
             .slice(0, maxFiles)
             .map((file) => file.url),

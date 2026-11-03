@@ -77,7 +77,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [Point clouds](pointcloud/main.ts) | Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests |
-| [LiDAR HD over France](lidar-hd/main.ts) | the IGN's LiDAR HD over the whole of France, finer as you come down: its surface model shaded, then the points of the tiles around the center, opened as the camera moves |
+| [LiDAR HD over France](lidar-hd/main.ts) | the IGN's LiDAR HD over the whole of France, finer as you come down: one of its models shaded (the surface, the ground or the heights), then the points of the tiles around the center, opened as the camera moves |
 | [A virtual point cloud](vpc/main.ts) | four tiles of LiDAR HD in the heart of Paris, four COPC files listed in a VPC and read as one |
 
 ## Models in the scene
