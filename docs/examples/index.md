@@ -28,6 +28,7 @@ Mars's come from NASA, no key needed.
 | | |
 |---|---|
 | [Relief and a ground shader](./relief) | your WGSL over the mountains |
+| [A relief of several sources](./relief-sources) | the IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon |
 | [Cloud-Optimized GeoTIFF](./cog) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
 
 ## Data layers

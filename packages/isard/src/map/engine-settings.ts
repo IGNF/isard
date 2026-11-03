@@ -28,7 +28,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     globe: (options.projection ?? 'globe') === 'globe',
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
-    terrain: terrainSettings(options.terrain, options.body, body.radius, loaders),
+    terrain: terrainSettings(options.terrain, options.body, body, loaders),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),

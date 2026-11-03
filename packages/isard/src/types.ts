@@ -3,7 +3,7 @@
 import type { TileGrid } from './basemap/grid.ts';
 import type { CrsLike } from './data/crs.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
-import type { Feature, Ramp, Size } from './layers/features.ts';
+import type { Feature, Geometry, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
 import type { RasterLayer } from './layers/raster.ts';
 import type { QualitySettings } from './map/quality.ts';
@@ -46,6 +46,34 @@ export type TerrainModel = 'terrain-tiles' | 'ign';
  * grid); `'terrarium'`, the colors of a PNG, `R × 256 + G + B / 256 - 32768`; `'mapbox'`, those of Terrain-RGB,
  * `(R × 65536 + G × 256 + B) / 10 - 10000` */
 export type TerrainEncoding = 'float32' | 'terrarium' | 'mapbox';
+
+/** How a source of a composed relief (`TerrainOptions.sources`) lays its altitudes over those before it: `'replace'`
+ * them, or `'add'` or `'subtract'` its values (a height, a depth) */
+export type TerrainMode = 'replace' | 'add' | 'subtract';
+
+/** A source of a composed relief: a model, the altitudes of a `url`, or a constant `height`; where it applies
+ * (`bounds`, `mask`) and how (`mode`) */
+export interface TerrainSource {
+  /** One of the Earth's named models (default `'terrain-tiles'` on the Earth, without `url` or `height`) */
+  model?: TerrainModel;
+  /** Altitudes of 256 × 256 tiles, as `TerrainOptions.url` */
+  url?: string;
+  /** The CRS of a COG `url` whose CRS is not built in */
+  crs?: CrsLike;
+  /** How the tiles of `url` encode their altitudes (default `'float32'`) */
+  encoding?: TerrainEncoding;
+  /** A constant in metres instead of a model: an altitude (a platform, a pit's floor), or with `'add'` and
+   * `'subtract'` a height or a depth */
+  height?: number;
+  /** Finest level of its tiles; finer, its tiles of this level are interpolated (default the model's, else 15) */
+  maxZoom?: number;
+  /** Where it applies: west, south, east, north in degrees (default everywhere) */
+  bounds?: [west: number, south: number, east: number, north: number];
+  /** Where it applies: within a polygon (its holes left out) */
+  mask?: Extract<Geometry, { type: 'Polygon' | 'MultiPolygon' }>;
+  /** (default `'replace'`) */
+  mode?: TerrainMode;
+}
 
 /**
  * How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.
@@ -205,12 +233,17 @@ export interface TerrainOptions {
   encoding?: TerrainEncoding;
   /** Vertical exaggeration, 1 for the true relief (default 1) */
   exaggeration?: number;
+  /** Several sources composed in order, each laid over those before it where it has altitudes, within its bounds and
+   * mask: a finer model over an area, a bathymetry under the land, a pit dug, a project's earthworks. The layers on the
+   * relief and `elevationAt` follow the composed surface. With sources, `model`, `url`, `crs` and `encoding` are
+   * unused */
+  sources?: TerrainSource[];
   /** Finest level of the relief, up to 15 (default 15; 14 for the Terrain Tiles, 8 for the Moon's and Mars's models). It
    * starts at level 6 on the Earth, coarser on bodies of a larger relief for their size (3 on the Moon and Mars) */
   maxZoom?: number;
   /** Altitudes over mainland France raised by the height of the RAF20 geoid (the French one, 0 away from France), to
    * heights above the ellipsoid (those of 3D Tiles); false keeps the altitudes as served (NGF-IGN69 for the IGN's)
-   * (default true for the `'ign'` model, false otherwise) */
+   * (default true for the `'ign'` model, or `sources` with it; false otherwise) */
   geoid?: boolean;
 }
 

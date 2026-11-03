@@ -173,6 +173,25 @@ describe('options', () => {
     expect(loader).toBeInstanceOf(Function);
   });
 
+  test('terrain sources composed in one loader: the finest level of all, the geoid of one for all, kept', async () => {
+    const sources = [
+      { model: 'terrain-tiles' as const },
+      { model: 'ign' as const, bounds: [-5, 41, 10, 51] as [number, number, number, number] },
+      { height: 20, mode: 'subtract' as const },
+    ];
+    const { engine, map } = await create({ terrain: { sources } });
+    const [url, exaggeration, maxZoom, geoid, loader] = engine.last('setTerrain') ?? [];
+
+    expect(String(url)).toStartWith('composed:');
+    expect([exaggeration, maxZoom, geoid]).toEqual([1, 15, true]);
+    expect(loader).toBeInstanceOf(Function);
+    expect(map.attributions()).toEqual(expect.arrayContaining([TERRAIN_TILES_ATTRIBUTION, IGN_ATTRIBUTION]));
+    map.setTerrain({ sources, exaggeration: 2 });
+    expect(engine.last('setTerrain')?.[4]).toBe(loader);
+    map.setTerrain({ sources: sources.slice(0, 1), geoid: false });
+    expect(engine.last('setTerrain')?.slice(2, 4)).toEqual([14, false]);
+  });
+
   test('atmosphere: colors as RGB 0-1, then the three blends', async () => {
     const { engine, map } = await create({ atmosphere: { skyColor: '#ff0000', fogGroundBlend: 0.25 } });
     const sky = engine.last('setAtmosphere')?.[0] as Float32Array;

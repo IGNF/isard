@@ -871,7 +871,7 @@ export class GeoMap {
    * on the Moon and Mars), one of the Earth's models by name (`'ign'`), its options, or false; on another body, its
    * options with a `url` */
   setTerrain(terrain: boolean | TerrainModel | TerrainOptions): void {
-    this.settings.terrain = terrainSettings(terrain, this.body, this.settings.body.radius, this.workers);
+    this.settings.terrain = terrainSettings(terrain, this.body, this.settings.body, this.workers);
 
     const t = this.settings.terrain;
 
@@ -887,7 +887,7 @@ export class GeoMap {
 
   /** @internal The credits of the raster layers (the basemap first) and of the relief in use, each once */
   attributions(): string[] {
-    return this.credits.of(this.layers, this.settings.terrain?.attribution);
+    return this.credits.of(this.layers, this.settings.terrain?.attributions ?? []);
   }
 
   /** @internal Calls `listener` when the credits change; returns what stops it */

@@ -17,9 +17,9 @@ export class Credits {
     if (this.byLayer.delete(layer)) this.changed();
   }
 
-  /** The credits of `layers` (in their order) and of the relief, each once */
-  of(layers: readonly object[], relief: string | undefined): string[] {
-    const credits = [...layers.map((layer) => this.byLayer.get(layer)), relief];
+  /** The credits of `layers` (in their order) and of the relief's models, each once */
+  of(layers: readonly object[], relief: readonly string[]): string[] {
+    const credits = [...layers.map((layer) => this.byLayer.get(layer)), ...relief];
 
     return [...new Set(credits.filter((c): c is string => c !== undefined))];
   }
