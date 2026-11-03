@@ -1,8 +1,8 @@
 //! The vertices of a tile as the GPU takes them, made by the engines (a tile decoded on the main thread) and by the
 //! decoding module (in the workers): a primitive's x, y, z, u, v; its points as a point cloud's (`pointcloud::points`),
-//! their RGB, their normal oct-encoded in the intensity (flagged in the returns)
+//! their RGB, their normal oct-encoded in the intensity (flagged in the returns); its splats' (`SPLAT_STRIDE`)
 
-use crate::decode::{Points, Primitive};
+use crate::decode::{Points, Primitive, Splats};
 use pointcloud::points::{Attributes, STRIDE, push};
 
 /// The vertices of a primitive: x, y, z, u, v
@@ -64,6 +64,113 @@ pub fn oct_encode(n: [f32; 3]) -> [u8; 2] {
     [byte(x), byte(y)]
 }
 
+/// Bytes of a splat as the GPU takes them: x, y, z (f32) around the anchor, its RGBA, then its covariance's six values
+/// as half floats (xx, xy | xz, yy | yz, zz), four bytes left: two texels of four u32
+pub const SPLAT_STRIDE: usize = 32;
+
+/// The vertices of a tile's splats (`SPLAT_STRIDE` bytes each)
+#[must_use]
+pub fn splats(splats: &Splats) -> Vec<u8> {
+    let mut out = Vec::with_capacity(splats.colors.len() * SPLAT_STRIDE);
+
+    for ((p, c), v) in splats
+        .positions
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(&splats.colors)
+        .zip(&splats.covariances)
+    {
+        for x in p {
+            out.extend_from_slice(&x.to_le_bytes());
+        }
+        out.extend_from_slice(c);
+        for pair in v.as_chunks::<2>().0 {
+            out.extend_from_slice(&half(pair[0]).to_le_bytes());
+            out.extend_from_slice(&half(pair[1]).to_le_bytes());
+        }
+        out.extend_from_slice(&[0; 4]);
+    }
+
+    out
+}
+
+/// The bits of a half float nearest `v` (rounded to nearest even, subnormals kept, infinite past 65504)
+#[must_use]
+pub fn half(v: f32) -> u16 {
+    let bits = v.to_bits();
+    let sign = ((bits >> 16) & 0x8000) as u16;
+    let exponent = ((bits >> 23) & 0xff) as i32;
+    let mantissa = bits & 0x7f_ffff;
+
+    if exponent == 0xff {
+        return sign | 0x7c00 | if mantissa == 0 { 0 } else { 0x200 };
+    }
+
+    let e = exponent - 127 + 15;
+
+    if e >= 0x1f {
+        return sign | 0x7c00;
+    }
+    if e <= 0 {
+        if e < -10 {
+            return sign;
+        }
+
+        // Subnormal: the implicit bit made explicit, shifted down
+        let m = mantissa | 0x80_0000;
+        let shift = (14 - e) as u32;
+        let rounded = (m + (1 << (shift - 1)) - 1 + ((m >> shift) & 1)) >> shift;
+
+        return sign | rounded as u16;
+    }
+
+    let rounded = mantissa + 0xfff + ((mantissa >> 13) & 1);
+
+    if rounded & 0x80_0000 != 0 {
+        return sign | (((e + 1) as u16) << 10);
+    }
+
+    sign | ((e as u16) << 10) | (rounded >> 13) as u16
+}
+
+/// Bins of the counting sort
+const BINS: usize = 1 << 16;
+
+/// The order of splats (`centers`) along the view's `direction`, farthest first, into `order`: a counting sort on 16
+/// bits of their depth, linear in their count; `counts` its bins
+pub fn sort_splats(centers: &[[f32; 3]], direction: [f32; 3], order: &mut Vec<u32>, counts: &mut Vec<u32>) {
+    let depth = |c: &[f32; 3]| c[0] * direction[0] + c[1] * direction[1] + c[2] * direction[2];
+    let (min, max) = centers
+        .iter()
+        .map(depth)
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
+    let scale = if max > min {
+        (BINS - 1) as f32 / (max - min)
+    } else {
+        0.0
+    };
+    // Farthest first: the deepest in the lowest bin
+    let bin = |c: &[f32; 3]| ((max - depth(c)) * scale) as usize;
+
+    counts.clear();
+    counts.resize(BINS + 1, 0);
+    for c in centers {
+        counts[bin(c) + 1] += 1;
+    }
+    for k in 1..=BINS {
+        counts[k] += counts[k - 1];
+    }
+    order.clear();
+    order.resize(centers.len(), 0);
+    for (i, c) in centers.iter().enumerate() {
+        let b = bin(c);
+
+        order[counts[b] as usize] = i as u32;
+        counts[b] += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,5 +217,30 @@ mod tests {
         });
 
         assert_eq!(plain[RETURNS], 0);
+    }
+
+    #[test]
+    fn half_floats_round_to_nearest() {
+        assert_eq!(super::half(1.0), 0x3c00);
+        assert_eq!(super::half(-2.0), 0xc000);
+        assert_eq!(super::half(65504.0), 0x7bff);
+        assert_eq!(super::half(1e6), 0x7c00);
+        assert_eq!(super::half(5.960_464_5e-8), 0x0001);
+        assert_eq!(super::half(1e-9), 0);
+        assert_eq!(super::half(0.333_333_34), 0x3555);
+    }
+
+    #[test]
+    fn splats_farthest_first_along_the_view() {
+        let centers = [[0.0, 0.0, 1.0], [0.0, 0.0, 5.0], [0.0, 0.0, -2.0], [0.0, 3.0, 5.0]];
+        let (mut order, mut counts) = (Vec::new(), Vec::new());
+
+        // Looking down z: the largest z farthest
+        super::sort_splats(&centers, [0.0, 0.0, 1.0], &mut order, &mut counts);
+        assert_eq!(order, [1, 3, 0, 2]);
+
+        // The other way
+        super::sort_splats(&centers, [0.0, 0.0, -1.0], &mut order, &mut counts);
+        assert_eq!(order, [2, 0, 1, 3]);
     }
 }

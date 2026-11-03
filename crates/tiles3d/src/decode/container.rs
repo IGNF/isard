@@ -126,7 +126,7 @@ mod tests {
         b3dm.extend(binary);
         b3dm.extend(&inner);
 
-        let mesh = decode(&b3dm, &DMat4::IDENTITY, false, &[]).unwrap();
+        let mesh = decode(&b3dm, &DMat4::IDENTITY, false, &[], &[]).unwrap();
 
         assert!(
             (mesh.anchor - DVec3::new(1000.5, 2000.5, 3000.0)).length() < 1e-6,
@@ -138,29 +138,29 @@ mod tests {
         let mut bad = b3dm.clone();
 
         bad[28 + table.len() - 7] = b'9';
-        assert!(decode(&bad, &DMat4::IDENTITY, false, &[]).is_err());
+        assert!(decode(&bad, &DMat4::IDENTITY, false, &[], &[]).is_err());
 
         // Header sizes that overflow
         let mut bad = b3dm;
 
         bad[12..28].fill(0xff);
-        assert!(decode(&bad, &DMat4::IDENTITY, false, &[]).is_err());
+        assert!(decode(&bad, &DMat4::IDENTITY, false, &[], &[]).is_err());
     }
 
     #[test]
     fn only_a_bin_chunk_is_the_binary() {
         let mut bytes = with_nodes_glb();
 
-        assert!(decode(&bytes, &DMat4::IDENTITY, false, &[]).is_ok());
+        assert!(decode(&bytes, &DMat4::IDENTITY, false, &[], &[]).is_ok());
 
         // Change the type of the second chunk: no binary any more, the accessor is out of range
         let json_length = u32_at(&bytes, 12).unwrap();
 
         bytes[20 + json_length + 4] = b'X';
-        assert!(decode(&bytes, &DMat4::IDENTITY, false, &[]).is_err());
+        assert!(decode(&bytes, &DMat4::IDENTITY, false, &[], &[]).is_err());
         // A JSON document is told apart
         assert!(
-            decode(b"  {\"asset\":{}}", &DMat4::IDENTITY, false, &[])
+            decode(b"  {\"asset\":{}}", &DMat4::IDENTITY, false, &[], &[])
                 .err()
                 .unwrap()
                 .contains("JSON")

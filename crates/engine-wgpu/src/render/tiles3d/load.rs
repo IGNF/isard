@@ -131,6 +131,7 @@ impl Tiles3dLayer {
             queue: frame.queue,
             mips: &pipelines.mips,
             image_layout: &pipelines.image_layout,
+            splat_layout: &pipelines.splat_layout,
             encoder: &mut encoder,
             scratch: &mut bytes,
             copied: &mut copied,
@@ -331,7 +332,7 @@ impl Tiles3dLayer {
                 Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
                     Arrival::Tileset(bytes, url)
                 }
-                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[]) {
+                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[], &[]) {
                     Ok(mesh) => {
                         let images = decode_images(&mesh).await;
 

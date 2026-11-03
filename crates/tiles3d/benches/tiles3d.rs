@@ -25,14 +25,16 @@ fn decoding(c: &mut Criterion) {
     let mut group = c.benchmark_group("decode");
 
     group.bench_function("b3dm", |b| {
-        b.iter(|| decode::decode(black_box(B3DM), &DMat4::IDENTITY, true, &[]));
+        b.iter(|| decode::decode(black_box(B3DM), &DMat4::IDENTITY, true, &[], &[]));
     });
     for (name, bytes) in [
         ("glb meshopt", NOQ),
         ("glb meshopt quantized", Q),
         ("glb meshopt filtered", VPF),
     ] {
-        group.bench_function(name, |b| b.iter(|| decode::decode(black_box(bytes), &rtc, true, &[])));
+        group.bench_function(name, |b| {
+            b.iter(|| decode::decode(black_box(bytes), &rtc, true, &[], &[]));
+        });
     }
     group.finish();
 }

@@ -18,7 +18,8 @@ import { join } from 'node:path';
 const BUDGETS = {
   /** The engine through WebGPU, which maps load where the browser has it (3D Tiles included) */
   // 596  set at the switch from the WebGL2 engine (#146): 567.3 KB measured
-  'isard_webgpu_bg.wasm': 596,
+  // 605  Gaussian splats in 3D Tiles: their decoding (SPZ) and their pipeline, sorted back to front       +7.9
+  'isard_webgpu_bg.wasm': 605,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -27,7 +28,8 @@ const BUDGETS = {
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
-  'isard_tiles3d_bg.wasm': 66,
+  // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
+  'isard_tiles3d_bg.wasm': 72.5,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5

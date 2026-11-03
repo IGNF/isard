@@ -21,6 +21,7 @@ pub mod draw;
 pub(crate) mod fetch;
 pub(crate) mod gpu;
 mod load;
+mod splats;
 
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::draped::DrapeStyle;
@@ -129,6 +130,8 @@ pub struct Tiles3dStats {
     pub gpu_bytes: usize,
     /// Tiles known in the tree (external tilesets included once loaded)
     pub tiles: usize,
+    /// Gaussian splats drawn
+    pub splats: usize,
 }
 
 /// A 3D Tiles layer: the tile tree (grown by external tilesets), the state of each tile's content, its requests and
@@ -435,6 +438,7 @@ impl Tiles3dLayer {
             prefetching,
             gpu_bytes,
             tiles: self.tree.nodes.len(),
+            splats: self.draws.splats_drawn(&self.states),
         };
 
         (in_flight, prefetching)
@@ -580,5 +584,7 @@ export interface Tiles3dStats {
   gpuMb: number;
   /** Tiles known in the tree (external tilesets included once loaded) */
   tiles: number;
+  /** Gaussian splats drawn in the last frame */
+  splats: number;
 }
 ";

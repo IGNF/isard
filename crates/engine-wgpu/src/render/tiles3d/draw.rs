@@ -1,9 +1,10 @@
 //! The drawing half of a 3D Tiles layer: its pipelines, the frame's draws (a slot of uniforms a tile, its matrix
 //! worked out in f64; the finest tiles, then their stand-in parents sorted by the stencil) and their encoding, the
-//! meshes then their points
+//! meshes then their points, then their Gaussian splats (blended back to front, over the depth of the rest)
 
 use super::Tiles3dLayer;
 use super::gpu::GpuMesh;
+use super::splats;
 use super::state::State;
 use crate::layer::{Encode, Frame, FramePass};
 use crate::render::draped::{self, DrapeStyle};
@@ -53,6 +54,8 @@ pub struct Pipelines {
     tile_layout: wgpu::BindGroupLayout,
     /// Group 3: a primitive's texture
     pub image_layout: wgpu::BindGroupLayout,
+    /// Group 3 of the splats: their data
+    pub splat_layout: wgpu::BindGroupLayout,
     draws: Clippable<DrawPipelines>,
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
@@ -66,7 +69,7 @@ pub struct Pipelines {
 
 impl Pipelines {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
-        let [layer_layout, tile_layout, image_layout] = group_layouts(device);
+        let [layer_layout, tile_layout, image_layout, splat_layout] = group_layouts(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("3d tiles"),
             source: wgpu::ShaderSource::Wgsl(
@@ -81,11 +84,18 @@ impl Pipelines {
             ),
         });
         let layout = shared.pipeline_layout(device, "3d tiles", &[&layer_layout, &tile_layout, &image_layout]);
+        let splat_pipeline_layout =
+            shared.pipeline_layout(device, "3d tiles splats", &[&layer_layout, &tile_layout, &splat_layout]);
         let for_draws = device.clone();
         let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
         let format = shared.format;
         let draws = Clippable::new(move |clipped| {
-            DrawPipelines::new(&for_draws, (&module, &layout), (&targets, format), clipped)
+            DrawPipelines::new(
+                &for_draws,
+                (&module, &layout, &splat_pipeline_layout),
+                (&targets, format),
+                clipped,
+            )
         });
         let texel = |label, rgba| texel(device, queue, label, rgba);
         let white_view = texel("white", [255; 4]);
@@ -105,6 +115,7 @@ impl Pipelines {
             layer_layout,
             tile_layout,
             image_layout,
+            splat_layout,
             draws,
             mips: Mips::new(device),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -131,6 +142,8 @@ struct DrawPipelines {
     /// The meshes by [with features][textured]
     meshes: [[wgpu::RenderPipeline; 2]; 2],
     points: wgpu::RenderPipeline,
+    /// The splats: blended (premultiplied), tested against the depth without writing it
+    splats: wgpu::RenderPipeline,
     /// The picking pass's meshes, by [with features]
     pick: [wgpu::RenderPipeline; 2],
     /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
@@ -148,7 +161,7 @@ impl DrawPipelines {
     )]
     fn new(
         device: &wgpu::Device,
-        (module, layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
+        (module, layout, splat_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout, &wgpu::PipelineLayout),
         (targets, format): (
             &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
             wgpu::TextureFormat,
@@ -263,6 +276,48 @@ impl DrawPipelines {
                 cache: None,
             })
         });
+        let splats = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("3d tiles splats"),
+            layout: Some(splat_layout),
+            vertex: wgpu::VertexState {
+                module,
+                entry_point: Some("vertex_splat"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[crate::render::clip_constant(clipped)],
+                    ..Default::default()
+                },
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 4,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0 => Uint32],
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module,
+                entry_point: Some("fragment_splat"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                depth_write_enabled: Some(false),
+                stencil: wgpu::StencilState {
+                    write_mask: 0,
+                    ..depth_stencil().stencil
+                },
+                ..depth_stencil()
+            }),
+            multisample: targets[0].1,
+            multiview_mask: None,
+            cache: None,
+        });
         let pick = [
             pipeline("vertex_plain", &plain, "fragment_pick", false, false),
             pipeline("vertex", &with, "fragment_pick", false, false),
@@ -271,6 +326,7 @@ impl DrawPipelines {
         Self {
             meshes,
             points,
+            splats,
             pick,
             depth,
             lights,
@@ -303,8 +359,9 @@ const POINT: [wgpu::VertexAttribute; 3] = [
 ];
 
 /// The layouts of the layer's group (1: the tiles' uniforms with a dynamic offset, the layer's, the drape's pool, the
-/// sampler), a tile's (2: its features' colors and drape table) and a primitive's (3: its texture)
-fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 3] {
+/// sampler), a tile's (2: its features' colors and drape table), a primitive's (3: its texture) and splats' (3: their
+/// data, read by the vertex shader)
+fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 4] {
     let texture = |binding, sample_type, view_dimension| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -356,7 +413,15 @@ fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 3] {
         entries: &[texture(0, filterable, wgpu::TextureViewDimension::D2)],
     });
 
-    [layer_layout, tile_layout, image_layout]
+    let splat_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("3d tiles splats"),
+        entries: &[wgpu::BindGroupLayoutEntry {
+            visibility: wgpu::ShaderStages::VERTEX,
+            ..texture(0, wgpu::TextureSampleType::Uint, wgpu::TextureViewDimension::D2)
+        }],
+    });
+
+    [layer_layout, tile_layout, image_layout, splat_layout]
 }
 
 /// A texture of one RGBA8 texel
@@ -447,6 +512,23 @@ pub struct Draws {
     uniforms: Option<wgpu::Buffer>,
     /// The layer's group (1), and the drape's pool it binds
     group: Option<(Option<wgpu::TextureView>, wgpu::BindGroup)>,
+    /// The draws (their index in `tiles`) of the tiles with splats, the farthest first
+    splatted: Vec<usize>,
+    /// What the splats' sorting works in
+    sorting: (Vec<u32>, Vec<u32>),
+}
+
+impl Draws {
+    /// The splats of the frame's tiles
+    pub fn splats_drawn(&self, states: &super::state::States<GpuMesh>) -> usize {
+        self.splatted
+            .iter()
+            .filter_map(|&k| match states.get(self.tiles.get(k)?.tile) {
+                Some(State::Ready(mesh)) => Some(mesh.splats.iter().map(|s| s.count as usize).sum::<usize>()),
+                _ => None,
+            })
+            .sum()
+    }
 }
 
 impl Tiles3dLayer {
@@ -501,8 +583,38 @@ impl Tiles3dLayer {
             draws.tiles.push(TileDraw { tile, reference });
         }
         self.tile_groups(frame.device, &draws.tiles, drape.is_some());
+        self.sort_splats(frame, &mut draws);
         self.write_draws(frame, &mut draws, drape);
         self.draws = draws;
+    }
+
+    /// The tiles with splats, the farthest first, each one's splats sorted again if the view turned
+    fn sort_splats(&mut self, frame: &Frame, draws: &mut Draws) {
+        let view = frame.view;
+        let mut by_depth = Vec::new();
+
+        for (k, d) in draws.tiles.iter().enumerate() {
+            let Some(State::Ready(mesh)) = self.states.get_mut(d.tile) else {
+                continue;
+            };
+
+            if mesh.splats.is_empty() {
+                continue;
+            }
+
+            // The clip w of the tile's points: their depth along the view
+            let m = view.view_proj * view.ecef_matrix(mesh.anchor);
+            let row = m.row(3);
+            let direction = row.truncate().normalize_or_zero().as_vec3().to_array();
+
+            for s in &mut mesh.splats {
+                splats::resort(s, direction, frame.queue, &mut draws.sorting);
+            }
+            by_depth.push((k, row.w));
+        }
+        by_depth.sort_by(|a, b| b.1.total_cmp(&a.1));
+        draws.splatted.clear();
+        draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
     }
 
     /// The group (2) of each tile drawn: made again when its features' colors or its drape table changed
@@ -688,18 +800,38 @@ impl Tiles3dLayer {
         self.record_meshes(pass, |features, textured| {
             Some(&pipelines.meshes[usize::from(features)][usize::from(textured)])
         });
-        if meshes().all(|(_, _, mesh)| mesh.points.is_empty()) {
+        if meshes().any(|(_, _, mesh)| !mesh.points.is_empty()) {
+            pass.set_pipeline(&pipelines.points);
+            pass.set_bind_group(3, &self.pipelines.white, &[]);
+            for (k, d, mesh) in meshes() {
+                if mesh.points.is_empty() || !bind(pass, k, d, mesh) {
+                    continue;
+                }
+                for points in &mesh.points {
+                    pass.set_vertex_buffer(0, points.buffer.slice(..));
+                    pass.draw(0..4, 0..points.count);
+                }
+            }
+        }
+        if draws.splatted.is_empty() {
             return;
         }
-        pass.set_pipeline(&pipelines.points);
-        pass.set_bind_group(3, &self.pipelines.white, &[]);
-        for (k, d, mesh) in meshes() {
-            if mesh.points.is_empty() || !bind(pass, k, d, mesh) {
+        pass.set_pipeline(&pipelines.splats);
+        for &k in &draws.splatted {
+            let Some(d) = draws.tiles.get(k) else {
+                continue;
+            };
+            let Some(State::Ready(mesh)) = self.states.get(d.tile) else {
+                continue;
+            };
+
+            if !bind(pass, k, d, mesh) {
                 continue;
             }
-            for points in &mesh.points {
-                pass.set_vertex_buffer(0, points.buffer.slice(..));
-                pass.draw(0..4, 0..points.count);
+            for s in &mesh.splats {
+                pass.set_bind_group(3, &s.group, &[]);
+                pass.set_vertex_buffer(0, s.order.slice(..));
+                pass.draw(0..4, 0..s.count);
             }
         }
     }

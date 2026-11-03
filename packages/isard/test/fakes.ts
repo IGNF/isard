@@ -167,10 +167,11 @@ export const wasm = {
 export const tiles3dWasm = {
   init: mock(async (_input?: unknown) => ({})),
   decodeTile: mock(
-    (_bytes: Uint8Array, _transform: Float64Array, _yUp: boolean, _draco: unknown) =>
+    (_bytes: Uint8Array, _transform: Float64Array, _yUp: boolean, _draco: unknown, _spz?: unknown) =>
       ({ anchor: [0, 0, 0], primitives: [] }) as unknown,
   ),
   dracoRequests: mock((_bytes: Uint8Array): unknown[] => []),
+  spzRequests: mock((_bytes: Uint8Array): { view: number; data: Uint8Array }[] => []),
 };
 
 const bindings = (Engine: typeof FakeEngine) => () => ({
@@ -181,6 +182,7 @@ mock.module('../src/wasm/isard_tiles3d.js', () => ({
   default: (input?: unknown) => tiles3dWasm.init(input),
   decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
+  spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
 }));
 mock.module('../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 mock.module('../src/wasm/isard_webgl2.js', bindings(GpuFakeEngine));

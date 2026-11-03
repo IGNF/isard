@@ -200,6 +200,7 @@ impl Engine {
                 ("prefetching", s.prefetching.into()),
                 ("gpuMb", (s.gpu_bytes as f64 / 1_048_576.0).into()),
                 ("tiles", s.tiles.into()),
+                ("splats", s.splats.into()),
             ])
         })
     }

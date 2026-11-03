@@ -9,6 +9,7 @@ use super::state::Resident;
 use crate::render::mips::Mips;
 use glam::DVec3;
 use tiles3d::decode::Mesh;
+use tiles3d::vertices::SPLAT_STRIDE;
 use wasm_bindgen::{JsCast, JsValue};
 use wgpu::util::DeviceExt;
 
@@ -26,18 +27,35 @@ pub struct GpuPrimitive {
     pub color: [f32; 4],
 }
 
+/// Texels a row of a splats' texture (two a splat)
+pub const SPLAT_ROW: u32 = 2048;
+
 /// A tile's points (`.pnts`, glTF points): their vertices (`pointcloud::points::STRIDE` bytes each), a quad each
 pub struct GpuPoints {
     pub buffer: wgpu::Buffer,
     pub count: u32,
 }
 
-/// A tile's content on the GPU: its primitives and points, relative to its anchor
+/// A tile's Gaussian splats: their data in a texture (`SPLAT_STRIDE` bytes a splat, two texels of four u32), the order
+/// they are drawn in (back to front, sorted as the camera turns: an instance buffer of their indices), their centers
+/// kept for the sorting
+pub struct GpuSplats {
+    pub group: wgpu::BindGroup,
+    pub order: wgpu::Buffer,
+    pub count: u32,
+    pub centers: Vec<[f32; 3]>,
+    /// The view direction (in the tile's frame) the order was sorted for, none yet
+    pub sorted_for: Option<[f32; 3]>,
+    _texture: wgpu::Texture,
+}
+
+/// A tile's content on the GPU: its primitives, points and splats, relative to its anchor
 pub struct GpuMesh {
     /// The origin of the mesh's vertices (ECEF metres): kept in f64, the matrices made relative to the camera
     pub anchor: DVec3,
     pub primitives: Vec<GpuPrimitive>,
     pub points: Vec<GpuPoints>,
+    pub splats: Vec<GpuSplats>,
     /// The properties of its features, a JavaScript array of one object per feature (`GpuPrimitive::features` index
     /// it)
     pub properties: Option<JsValue>,
@@ -78,6 +96,7 @@ pub struct Upload<'a> {
     pub queue: &'a wgpu::Queue,
     pub mips: &'a Mips,
     pub image_layout: &'a wgpu::BindGroupLayout,
+    pub splat_layout: &'a wgpu::BindGroupLayout,
     pub encoder: &'a mut wgpu::CommandEncoder,
     pub scratch: &'a mut Vec<u8>,
     pub copied: &'a mut Vec<web_sys::ImageBitmap>,
@@ -89,6 +108,7 @@ impl GpuMesh {
             anchor,
             primitives: Vec::new(),
             points: Vec::new(),
+            splats: Vec::new(),
             properties: None,
             feature_count: 0,
             colors: None,
@@ -177,6 +197,9 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
 
         gpu.add_points(up, &vertices);
     }
+    for s in &mesh.splats {
+        gpu.add_splats(up, &tiles3d::vertices::splats(s));
+    }
 
     gpu
 }
@@ -237,6 +260,16 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
         gpu.add_points(up, &scratch);
         *up.scratch = scratch;
     }
+    for vertices in get_array(tile, "splats").iter() {
+        let vertices = vertices
+            .dyn_into::<js_sys::Uint8Array>()
+            .map_err(|_| JsValue::from_str("decoded tile: splats of no Uint8Array"))?;
+        let mut scratch = std::mem::take(up.scratch);
+
+        copy_into(&mut scratch, &vertices);
+        gpu.add_splats(up, &scratch);
+        *up.scratch = scratch;
+    }
 
     Ok(gpu)
 }
@@ -282,6 +315,83 @@ impl GpuMesh {
         self.points.push(GpuPoints {
             buffer: buffer(up.device, "3d tiles points", wgpu::BufferUsages::VERTEX, vertices),
             count,
+        });
+    }
+
+    /// Splats of the mesh, their vertices (`SPLAT_STRIDE` bytes each): a texture of `SPLAT_ROW` texels a row, two a
+    /// splat, and their order, first as they come
+    fn add_splats(&mut self, up: &Upload, vertices: &[u8]) {
+        let count = vertices.len() / SPLAT_STRIDE;
+
+        if count == 0 {
+            return;
+        }
+
+        let rows = (count * 2).div_ceil(SPLAT_ROW as usize) as u32;
+        let size = wgpu::Extent3d {
+            width: SPLAT_ROW,
+            height: rows,
+            depth_or_array_layers: 1,
+        };
+        let texture = up.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("3d tiles splats"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba32Uint,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut texels = vertices[..count * SPLAT_STRIDE].to_vec();
+
+        texels.resize(SPLAT_ROW as usize * rows as usize * 16, 0);
+        up.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &texels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(SPLAT_ROW * 16),
+                rows_per_image: Some(rows),
+            },
+            size,
+        );
+
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let group = up.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("3d tiles splats"),
+            layout: up.splat_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }],
+        });
+        let order: Vec<u32> = (0..count as u32).collect();
+        let centers = vertices
+            .as_chunks::<SPLAT_STRIDE>()
+            .0
+            .iter()
+            .map(|v| std::array::from_fn(|i| f32::from_le_bytes([v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]])))
+            .collect();
+
+        self.bytes += texels.len() + count * 4;
+        self.splats.push(GpuSplats {
+            group,
+            order: buffer(
+                up.device,
+                "3d tiles splats order",
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                bytemuck::cast_slice(&order),
+            ),
+            count: count as u32,
+            centers,
+            sorted_for: None,
+            _texture: texture,
         });
     }
 

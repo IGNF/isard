@@ -323,7 +323,7 @@ mod tests {
     const RGB: &[u8] = include_bytes!("../../tests/data/pointCloudRGB.pnts");
 
     fn points(bytes: &[u8]) -> Mesh {
-        decode_tile(bytes, &DMat4::IDENTITY, true, &[]).unwrap()
+        decode_tile(bytes, &DMat4::IDENTITY, true, &[], &[]).unwrap()
     }
 
     /// The point `i` of a decoded tile, ECEF
@@ -429,7 +429,7 @@ mod tests {
         assert!(r.points);
         assert_eq!((r.position, r.color, r.normal, r.uv), (0, Some(1), Some(2), None));
         assert_eq!(r.data.len(), 15_300);
-        assert!(decode_tile(bytes, &DMat4::IDENTITY, true, &[]).is_err());
+        assert!(decode_tile(bytes, &DMat4::IDENTITY, true, &[], &[]).is_err());
 
         // Stand-in output of the Draco module: positions, colors as bytes in floats, normals
         let geometry = DracoGeometry {
@@ -441,7 +441,7 @@ mod tests {
             colors: [255.0, 0.0, 128.0].repeat(1000),
             normals: [0.0, 0.0, 1.0].repeat(1000),
         };
-        let mesh = decode_tile(bytes, &DMat4::IDENTITY, true, &[geometry]).unwrap();
+        let mesh = decode_tile(bytes, &DMat4::IDENTITY, true, &[geometry], &[]).unwrap();
         let p = &mesh.points[0];
 
         assert_eq!(p.colors[5], [255, 0, 128, 255]);
@@ -455,13 +455,13 @@ mod tests {
         let text = String::from_utf8_lossy(&bad[28..28 + 148]).replace("1000", "9000");
 
         bad[28..28 + 148].copy_from_slice(text.as_bytes());
-        assert!(decode_tile(&bad, &DMat4::IDENTITY, true, &[]).is_err());
-        assert!(decode_tile(&RGB[..100], &DMat4::IDENTITY, true, &[]).is_err());
+        assert!(decode_tile(&bad, &DMat4::IDENTITY, true, &[], &[]).is_err());
+        assert!(decode_tile(&RGB[..100], &DMat4::IDENTITY, true, &[], &[]).is_err());
 
         let mut bad = RGB.to_vec();
 
         bad[12..16].copy_from_slice(&u32::MAX.to_le_bytes());
-        assert!(decode_tile(&bad, &DMat4::IDENTITY, true, &[]).is_err());
+        assert!(decode_tile(&bad, &DMat4::IDENTITY, true, &[], &[]).is_err());
     }
 
     #[test]
@@ -494,7 +494,7 @@ mod tests {
                     bytes.truncate(next(fixture.len()));
                 }
 
-                let _ = decode_tile(&bytes, &DMat4::IDENTITY, true, &[]);
+                let _ = decode_tile(&bytes, &DMat4::IDENTITY, true, &[], &[]);
                 let _ = draco_requests(&bytes);
             }
         }
