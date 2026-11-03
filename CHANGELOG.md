@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-11-03
+
+With `isard-react-native` and `isard-map` (Python) 2.12.0.
+
 ### Fixed
 
 - A survey cut in tiles keeps its files open as the camera goes to and fro: a file open stays rather than give its
