@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-11-04
+
+With `isard-react-native` and `isard-map` (Python) 2.13.1.
+
 ### Added
 
 - The benchmark's 3D scenes against iTowns (#178): Bâtiments 3D colored by their height, a COPC file of the LiDAR HD
