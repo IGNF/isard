@@ -9,9 +9,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The benchmark's 3D scenes against iTowns (#178): Bâtiments 3D colored by their height, a COPC file of the LiDAR HD
   over the relief, the relief under the orthophotos, beside the Lille photomesh (`/bench/?scenario=`); the time to the
-  first image, JavaScript and WebAssembly in every worker, the GPU memory each engine allocates; `bun run bench
-  <scene>` plays a scene from the command line, the bytes downloaded in each phase too. The results in the Performance
-  guide.
+  first image, JavaScript and WebAssembly in every worker, the GPU memory each engine allocates;
+  `bun run bench <scene>` plays a scene from the command line, the bytes downloaded in each phase too. The results in
+  the Performance guide.
 - The example A square of Paris in splats: 10 million Gaussian splats cut into 3D Tiles with levels of detail by
   `bun run splats:tiles`, served from isard-data (CC BY 4.0), in its five versions.
 - The examples' diagrams name what each card runs, for the developers: the Rust crate and the file each module is
