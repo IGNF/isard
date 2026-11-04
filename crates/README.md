@@ -4,23 +4,58 @@ isard's core is a Rust workspace (`Cargo.toml` at the root) compiled to WebAssem
 (`packages/isard`) loads the modules it builds and drives them; the [architecture](../docs/architecture.md) shows how
 the two sides work together.
 
-| Crate | Package | What it holds | WebGL, browser |
+```mermaid
+flowchart TB
+  subgraph browser["Needs the browser and the GPU (wasm32 only)"]
+    engine["<b>engine-wgpu</b><br/>the engine: WebGPU or WebGL2"]
+  end
+  subgraph pure["Pure Rust: no GPU, no I/O, tested natively"]
+    tiles3d["<b>tiles3d</b><br/>3D Tiles: tree, traversal, decoding"]
+    pointcloud["<b>pointcloud</b><br/>COPC: octree, traversal, LAZ"]
+    tess["<b>tess</b><br/>vector tiles → GPU geometry"]
+    geo["<b>geo</b><br/>camera, projections, tiles in view,<br/>labels, polygons and lines"]
+    grid["<b>grid</b><br/>GRIB2 and NetCDF → grids"]
+  end
+  engine --> geo
+  engine --> tiles3d
+  engine --> pointcloud
+  tiles3d --> geo
+  pointcloud --> geo
+  tess --> geo
+```
+
+| Crate | Package | In one line | Browser |
 |---|---|---|---|
-| [`geo`](geo/) | `isard-geo` | camera and projections, bodies and geoid, tile selection, label placement, polygons and lines made ready for the GPU | no |
-| [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb | no |
+| [`geo`](geo/) | `isard-geo` | where things are, and what the GPU gets from them: camera, projections, bodies and geoid, tiles in view, labels, polygons and lines | no |
+| [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats) | no |
 | [`pointcloud`](pointcloud/) | `isard-pointcloud` | COPC point clouds: header, octree hierarchy, traversal, LAZ chunks | no |
 | [`engine-wgpu`](engine-wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
 | [`tess`](tess/) | `isard-tess` | the tessellation module run by the basemap workers | no |
-| [`grid`](grid/) | `isard-grid` | GRIB2 and NetCDF files read into grids (a model's wind), the grid module of the basemap workers | no |
-
-- `engine-wgpu` → `geo`, `tiles3d`, `pointcloud`
-- `tiles3d`, `pointcloud`, `tess` → `geo`
+| [`grid`](grid/) | `isard-grid` | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets | no |
 
 `grid` depends on nothing of the others. Nothing depends on `engine-wgpu`.
 
 ## The six modules
 
-`bun run build` (`scripts/build.ts`) compiles the crates to six WebAssembly modules, each loaded only when needed:
+`bun run build` (`scripts/build.ts`) compiles the crates to six WebAssembly modules. Each module is loaded only when
+it is needed, by the page or by its workers:
+
+```mermaid
+flowchart LR
+  subgraph page["The page (main thread)"]
+    webgpu["isard_webgpu_bg.wasm<br/><i>engine-wgpu</i>"]
+    webgl2["isard_webgl2_bg.wasm<br/><i>engine-wgpu + webgl</i>"]
+  end
+  subgraph decoding["Decoding workers"]
+    t3d["isard_tiles3d_bg.wasm<br/><i>tiles3d + module</i>"]
+    pts["isard_points_bg.wasm<br/><i>pointcloud + module</i>"]
+  end
+  subgraph basemap["Basemap workers"]
+    tessm["isard_tess_bg.wasm<br/><i>tess</i>"]
+    gridm["isard_grid_bg.wasm<br/><i>grid + module</i>"]
+  end
+  webgpu -. "no WebGPU in the browser" .-> webgl2
+```
 
 | Module | Built from | Loaded |
 |---|---|---|
@@ -31,18 +66,17 @@ the two sides work together.
 | `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
 | `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
 
-Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
+Each module's gzipped size has a budget in `scripts/size.ts`, and the build fails when a module goes over its budget.
 
 ## Where to start
 
-- **A new layer drawn over the ground**: `engine-wgpu/src/render/` (one module per layer, implementing
-  `layer::Layer`, its shaders in `.wgsl` files next to it; the other modules there are the ground pass and what the
-  layers share, see `render.rs` and [its README](engine-wgpu/README.md)), its pure geometry in `geo` if it needs no
-  GPU (as `geo::mesh::shapes` for fills, `geo::mesh::pieces` for lines).
-- **The camera, a projection, the tiles in view**: `geo/src/view/camera.rs`, `geo/src/view/tiles.rs`.
-- **A 3D Tiles format or extension**: `tiles3d/src/decode/` (content), `tiles3d/src/tileset/` (the tree).
-- **Something the workers should do instead of the main thread**: write it in `geo` (or `pointcloud`), call it from
-  the engine and from a small module of its own, as `tess` does for the vector tiles.
+| I want to… | Look in |
+|---|---|
+| draw a new layer over the ground | `engine-wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](engine-wgpu/README.md)); its pure geometry in `geo` (as `geo::mesh::shapes` for fills, `geo::mesh::pieces` for lines) |
+| change the camera, a projection, the tiles in view | `geo/src/view/camera.rs`, `geo/src/view/tiles.rs` |
+| read a new 3D Tiles format or extension | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree) |
+| move work off the main thread | write it in `geo` (or `pointcloud`), call it from the engine and from a small module of its own, as `tess` does for the vector tiles |
+| read a new file format from the network | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md) |
 
 ## Rules the crates follow
 
@@ -58,7 +92,7 @@ Their gzipped sizes have budgets (`scripts/size.ts`): a build over one fails.
 - Errors are `Result<_, String>` inside the crates, a `JsValue` at the boundary with JavaScript (`#[wasm_bindgen]`
   methods); a layer that cannot load says so in the console (`js::warn`, `js::error`) rather than failing the frame.
 - Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,
-  never a panic (the decoders are fuzzed, see `fuzz/`).
+  never a panic (the decoders are fuzzed, see [`fuzz/`](../fuzz/README.md)).
 - f64 on the CPU, f32 relative to the camera on the GPU: centimetres at any zoom.
 - Every `unsafe` block says why it is sound in a `// SAFETY:` comment.
 

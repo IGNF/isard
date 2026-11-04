@@ -1,10 +1,20 @@
 # isard-tess
 
-The tessellation module (`isard_tess_bg.wasm`): `geo::mesh::vector_tiles` exported for the basemap workers. When the page
-draws vector tiles as geometry (`vectorTiles().vectors()`), the workers cut each tile into polygons and lines, then run
-this module on them: the fills triangulated (with their prisms over the relief), the lines cut into pieces, the
-buildings extruded. The main thread only uploads what comes out (`setVectorTileMesh`).
+> **The tessellation module** (`isard_tess_bg.wasm`): `geo::mesh::vector_tiles` exported for the basemap workers, so
+> that the main thread only uploads geometry.
 
-It is the same code the engine runs when the module is missing (`setVectorTile`): the two paths cannot drift apart.
-Loaded by the workers with the first tile of geometry; built by `scripts/build.ts`, its gzipped size budgeted in
-`scripts/size.ts`.
+When the page draws vector tiles as geometry (`vectorTiles().vectors()`), each tile goes through the workers:
+
+```mermaid
+flowchart LR
+  tile["vector tile (MVT)"] --> worker
+  subgraph worker["basemap worker"]
+    cut["cut into polygons and lines"] --> tess["isard-tess<br/>fills triangulated (and their prisms over the relief)<br/>lines cut into pieces<br/>buildings extruded"]
+  end
+  worker -->|"setVectorTileMesh"| engine["engine (main thread)<br/>uploads only"]
+```
+
+When the module is missing, the engine runs the same code itself (`setVectorTile`): the two paths cannot drift apart.
+
+The workers load it with the first tile drawn as geometry. `scripts/build.ts` builds it, and `scripts/size.ts`
+budgets its gzipped size.
