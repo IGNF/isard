@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-11-04
+
+With `isard-react-native` and `isard-map` (Python) 2.14.0.
+
 ### Added
 
 - `map.report({ seconds })` (#191): where a map spends its time, recorded for a few seconds: its frames (their
