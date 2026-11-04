@@ -113,7 +113,8 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * IGN's relief (the rising water's terrain grid, 4 MB of floats; the profile's orthophotos and relief of the Alps; the measure's Bâtiments 3D), the orthophotos on Bâtiments 3D's roofs, the building found in it (the BD TOPO's WFS, Bâtiments 3D), the private stream (nothing of its own without an account), LiDAR HD over France (a WMTS over the country, the points
  * found by the WFS as the camera moves), the virtual point cloud (four tiles of LiDAR HD, some 64 million points), the
  * COGs over the Mont Blanc (Sentinel-2 and the Copernicus DEM, read from their buckets), the relief of several sources
- * there (the IGN's model and the Terrain Tiles under Sentinel-2), the Gaussian splats (a sample of 3D Tiles on GitHub).
+ * there (the IGN's model and the Terrain Tiles under Sentinel-2), the Gaussian splats (a sample of 3D Tiles on GitHub; the
+ * square of Paris, 770 tiles on isard-data).
  * three.js too: a custom layer is drawn through WebGPU only, and the tests run on the engine's WebGL2 fallback.
  */
 const OPT_IN = new Set([
@@ -138,6 +139,7 @@ const OPT_IN = new Set([
   'cog',
   'relief-sources',
   'splats',
+  'splats-paris',
   'ifc',
   'ifc-scene',
   'section-box',

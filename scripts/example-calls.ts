@@ -43,6 +43,7 @@ const SERVICES: [RegExp, string][] = [
   [/\.ovh\.net$/, 'Géoplateforme storage (IGN)'],
   [/^tiles\.openfreemap\.org$/, 'OpenFreeMap'],
   [/^raw\.githubusercontent\.com$/, 'GitHub (sample files)'],
+  [/^cdn\.jsdelivr\.net$/, 'jsDelivr (isard-data)'],
   [/^trek\.nasa\.gov$/, 'NASA Trek'],
   [/^sentinel-cogs\./, 'Sentinel-2 on AWS'],
   [/opentopography/, 'OpenTopography'],
@@ -66,6 +67,7 @@ const LIBRARIES: [RegExp, (m: RegExpExecArray) => string][] = [
 const IMPLIED: [RegExp, string][] = [
   [/^addPointCloud$/, 'isard_points'],
   [/^(addTiles3d|addModels|loadIfc)$/, 'isard_tiles3d'],
+  [/^addSplats$/, 'isard_sog'],
   [/^vectors$/, 'isard_tess'],
   [/^(readGrids|streetWind)$/, 'isard_grid'],
 ];
@@ -74,6 +76,7 @@ const IMPLIED: [RegExp, string][] = [
 const WORKER: Record<string, string> = {
   isard_points: 'decoding',
   isard_tiles3d: 'decoding',
+  isard_sog: 'decoding',
   isard_tess: 'basemap',
   isard_grid: 'basemap',
 };

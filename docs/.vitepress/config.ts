@@ -126,6 +126,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Bâtiments 3D', 'batiments-3d'],
       ['An ortho on the roofs', 'ortho-roofs'],
       ['Gaussian splats', 'splats'],
+      ['A square of Paris in splats', 'splats-paris'],
     ],
   ],
   [

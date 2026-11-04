@@ -345,6 +345,15 @@
     "services": ["GitHub (sample files)", "OpenFreeMap"],
     "libraries": []
   },
+  "splats-paris": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["jsDelivr (isard-data)"],
+    "libraries": []
+  },
   "swipe": {
     "api": ["GeoMap.create", "addRaster"],
     "page": ["isard_webgpu"],
