@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The benchmark's 3D scenes against iTowns (#178): Bâtiments 3D colored by their height, a COPC file of the LiDAR HD
+  over the relief, the relief under the orthophotos, beside the Lille photomesh (`/bench/?scenario=`); the time to the
+  first image, JavaScript and WebAssembly in every worker, the GPU memory each engine allocates; `bun run bench
+  <scene>` plays a scene from the command line, the bytes downloaded in each phase too. The results in the Performance
+  guide.
+
 ## [2.13.0] - 2026-11-04
 
 With `isard-react-native` and `isard-map` (Python) 2.13.0.

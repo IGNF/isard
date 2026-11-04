@@ -1,5 +1,6 @@
 /** Runner page: plays a scenario (`?scenario=`) with each of its engines in turn, then compares them phase by phase */
-import { type BenchResult, LILLE_MESH, type PhaseResult, scenario } from './scenario.ts';
+import { type BenchResult, LILLE_MESH, type PhaseResult, type Scenario, scenario } from './scenario.ts';
+import { SCENES, type SceneName } from './scenes.ts';
 
 /** The engines' pages, and the names their results start with */
 const ENGINE_NAMES = { isard: 'isard', itowns: 'iTowns', 'tiles-renderer': '3DTilesRendererJS', maplibre: 'MapLibre' };
@@ -23,7 +24,7 @@ interface ScenarioSpec {
   title: string;
   description: string;
   engines: readonly Engine[];
-  /** The phases where the camera moves */
+  /** The phases where the camera moves, by their number */
   motion: readonly string[];
   summary: SummaryLine[];
   metrics: Metric[];
@@ -148,7 +149,8 @@ const phase = (result: BenchResult, name: string): PhaseResult | undefined => {
 };
 
 /** The phases of a result where the camera moves */
-const moving = (result: BenchResult): PhaseResult[] => result.phases.filter((p) => SPEC.motion.includes(p.phase));
+const moving = (result: BenchResult): PhaseResult[] =>
+  result.phases.filter((p) => SPEC.motion.includes(p.phase.split(' ')[0] ?? ''));
 
 /** Frame-weighted average of a metric over the motion phases */
 const motion = (result: BenchResult, key: 'fps' | 'slowFrames'): number | undefined => {
@@ -209,22 +211,75 @@ const MEMORY: SummaryLine = {
   missing: 'n/a (Chrome only)',
 };
 
-/** The summary of the 3D Tiles scenario */
-const TILES3D_SUMMARY: SummaryLine[] = [
-  { label: 'Smoothness while moving', unit: 'fps', higher: true, value: (r) => motion(r, 'fps') },
-  { label: 'Stutter while moving', unit: '% slow frames', higher: false, value: (r) => motion(r, 'slowFrames') },
-  MAIN_THREAD,
-  { label: 'France basemap shown', unit: 's', higher: false, value: (r) => seconds(phase(r, '1')?.groundAfterMs) },
-  {
-    label: 'Lille complete after the flight',
-    unit: 's',
-    higher: false,
-    value: (r) => seconds(phase(r, '3')?.idleAfterMs),
-  },
-  { label: '3D mesh half shown (jump)', unit: 's', higher: false, value: (r) => seconds(phase(r, '7')?.meshHalfMs) },
-  { label: '3D mesh complete (jump)', unit: 's', higher: false, value: (r) => seconds(phase(r, '7')?.meshAfterMs) },
-  MEMORY,
-];
+/** JavaScript and WebAssembly in the page and its workers, where the page is cross-origin isolated */
+const ALL_MEMORY: SummaryLine = {
+  label: 'JavaScript + WebAssembly, workers included',
+  unit: 'MB',
+  higher: false,
+  value: (r) => r.jsMb,
+  missing: 'n/a (isolated Chrome page only)',
+};
+
+const GPU_MEMORY: SummaryLine = {
+  label: 'GPU memory allocated',
+  unit: 'MB',
+  higher: false,
+  value: (r) => r.gpuMb,
+  missing: 'n/a',
+};
+
+const FIRST_IMAGE: SummaryLine = {
+  label: 'First image',
+  unit: 's',
+  higher: false,
+  value: (r) => seconds(r.firstImageMs),
+};
+
+/** The summary of a 3D scene: its flight's and its jump's names in the lines */
+const sceneSummary = (scene: SceneName): SummaryLine[] => {
+  const { targetName, jumpName } = SCENES[scene];
+  const data = { lidar: 'Points', relief: 'Relief' }[scene as string] ?? '3D data';
+
+  return [
+    { label: 'Smoothness while moving', unit: 'fps', higher: true, value: (r) => motion(r, 'fps') },
+    { label: 'Stutter while moving', unit: '% slow frames', higher: false, value: (r) => motion(r, 'slowFrames') },
+    MAIN_THREAD,
+    FIRST_IMAGE,
+    { label: 'France basemap shown', unit: 's', higher: false, value: (r) => seconds(phase(r, '1')?.groundAfterMs) },
+    {
+      label: `${targetName[0]?.toUpperCase()}${targetName.slice(1)} complete after the flight`,
+      unit: 's',
+      higher: false,
+      value: (r) => seconds(phase(r, '3')?.idleAfterMs),
+    },
+    ...(scene === 'relief'
+      ? [
+          {
+            label: `${jumpName} complete (jump)`,
+            unit: 's',
+            higher: false,
+            value: (r: BenchResult) => seconds(phase(r, '7')?.idleAfterMs),
+          },
+        ]
+      : [
+          {
+            label: `${data} half shown (jump)`,
+            unit: 's',
+            higher: false,
+            value: (r: BenchResult) => seconds(phase(r, '7')?.meshHalfMs),
+          },
+          {
+            label: `${data} complete (jump)`,
+            unit: 's',
+            higher: false,
+            value: (r: BenchResult) => seconds(phase(r, '7')?.meshAfterMs),
+          },
+        ]),
+    MEMORY,
+    ALL_MEMORY,
+    GPU_MEMORY,
+  ];
+};
 
 /** The phases of the camera moves where the zoom changes: issue #138's worst hitches */
 const ZOOMS = ['3 zoom out', '5 zoom in'];
@@ -265,9 +320,14 @@ const MOVES_SUMMARY: SummaryLine[] = [
     value: (r) => glMotion(r, (p) => p.gl?.uploadMb),
   },
   MEMORY,
+  ALL_MEMORY,
+  GPU_MEMORY,
 ];
 
-const SCENARIOS: Record<'tiles3d' | 'moves', ScenarioSpec> = {
+/** The motion phases of the 3D scenes */
+const SCENE_MOTION = ['2', '4', '6'];
+
+const SCENARIOS: Record<Scenario, ScenarioSpec> = {
   tiles3d: {
     title: 'isard vs iTowns vs 3DTilesRendererJS',
     description:
@@ -276,10 +336,46 @@ const SCENARIOS: Record<'tiles3d' | 'moves', ScenarioSpec> = {
       'spot never seen. Two rounds: the first warms the servers and caches, the second (reverse order) is the ' +
       'reference. In green, the best engine on each line. Takes about 10 minutes.',
     engines: ['isard', 'itowns', 'tiles-renderer'],
-    motion: ['2 flight to Lille', '4 orbit 360°', '6 back to France'],
-    summary: TILES3D_SUMMARY,
+    motion: SCENE_MOTION,
+    summary: sceneSummary('tiles3d'),
     metrics: TILES3D_METRICS,
     warmUp,
+  },
+  buildings: {
+    title: 'Bâtiments 3D: isard vs iTowns',
+    description:
+      "The IGN's Bâtiments 3D (3D Tiles 1.1, untextured) colored by their height to the eaves, over the ortho and " +
+      'the relief: view of France, flight to the Opéra, orbit, back to France, then a jump to Montmartre. Same ' +
+      'screen-space error (16 px). Two rounds, the second (reverse order) the reference. About 6 minutes.',
+    engines: ['isard', 'itowns'],
+    motion: SCENE_MOTION,
+    summary: sceneSummary('buildings'),
+    metrics: TILES3D_METRICS,
+    warmUp: async () => {},
+  },
+  lidar: {
+    title: 'LiDAR HD: isard vs iTowns',
+    description:
+      "One COPC file of the IGN's LiDAR HD (the Île de la Cité's square kilometre, 29 million points) over the ortho " +
+      'and the relief: view of France, flight to it, orbit, back to France, then a jump close to Notre-Dame. Same ' +
+      'point budget (2 million), size (2 px) and screen-space error. Two rounds, the second the reference. About 6 ' +
+      'minutes.',
+    engines: ['isard', 'itowns'],
+    motion: SCENE_MOTION,
+    summary: sceneSummary('lidar'),
+    metrics: TILES3D_METRICS,
+    warmUp: async () => {},
+  },
+  relief: {
+    title: 'Relief and orthophotos: isard vs iTowns',
+    description:
+      "The IGN's orthophotos over its relief (RGE ALTI), on the globe: view of France, flight to the Mont Blanc, " +
+      'orbit, back to France, then a jump to the Écrins. Two rounds, the second the reference. About 6 minutes.',
+    engines: ['isard', 'itowns'],
+    motion: SCENE_MOTION,
+    summary: sceneSummary('relief'),
+    metrics: TILES3D_METRICS,
+    warmUp: async () => {},
   },
   moves: {
     title: 'Camera moves: isard vs MapLibre',
@@ -289,7 +385,7 @@ const SCENARIOS: Record<'tiles3d' | 'moves', ScenarioSpec> = {
       'to 60°, back; the camera set each frame, the WebGL calls counted. The goal: p95 ≤ 33 ms, no frame over 100 ms ' +
       'while zooming. Two rounds, the second (reverse order) the reference. About 2 minutes.',
     engines: ['isard', 'maplibre'],
-    motion: ['2 pan', '3 zoom out', '4 pan to Paris', '5 zoom in', '6 rotate', '7 tilt', '8 back'],
+    motion: ['2', '3', '4', '5', '6', '7', '8'],
     summary: MOVES_SUMMARY,
     metrics: MOVES_METRICS,
     warmUp: async () => {},
