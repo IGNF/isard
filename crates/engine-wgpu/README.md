@@ -6,6 +6,27 @@ is acceptable (the custom layers are not drawn there). Built for `wasm32` only: 
 workspace's native checks do not build `wgpu`. What needs no GPU is in `crates/geo` (and the workers' modules), tested
 natively.
 
+## A frame at a glance
+
+```mermaid
+flowchart TB
+  camera["camera moved, tile arrived → redraw"] --> place
+  place["Layer::place<br/>labels, top layer down"] --> prepare
+  prepare["Layer::prepare<br/>select · load · write buffers"] --> offscreen
+  subgraph gpu["one command encoder"]
+    offscreen["Layer::offscreen<br/>heat map · EDL · splats' projection (compute)"] --> depths
+    depths["scene depths<br/>from the sun, from the camera"] --> frame
+    frame["the frame's pass (4× MSAA)<br/>backdrop → ground → layers → shadows → lights → labels"]
+  end
+  frame --> submit["submit, present"]
+  pick["requestPick"] -.-> pickpass["picking pass → buffer → pollPick"]
+```
+
+| Built twice from one crate | Module | Where |
+|---|---|---|
+| `isard_webgpu` | `isard_webgpu_bg.wasm` | browsers with WebGPU: the renderer that counts |
+| `isard_webgl2` (feature `webgl`) | `isard_webgl2_bg.wasm` | the others: much larger, without compute or custom layers |
+
 ## Where things are
 
 - One crate (`isard-wgpu`, `wgpu =30.0.1`, wasm32 only) built twice, `isard_webgpu` and `isard_webgl2` (feature

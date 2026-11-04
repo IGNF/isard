@@ -1,15 +1,44 @@
 # isard-tiles3d
 
-3D Tiles without WebGL nor I/O: the tileset tree, its traversal for a view, and the decoding of the content into
-meshes the engine uploads as they are. The decoding workers run it (through the engine's module), the engine holds
-the tree; tested natively (`cargo test -p isard-tiles3d`, benchmarks with `cargo bench -p isard-tiles3d`).
+> **3D Tiles without the GPU or I/O**: the tileset tree, its traversal for a view, and the decoding of the tiles into
+> meshes the engine uploads as they are. The decoding workers run the decoding, and the engine holds the tree.
+
+```mermaid
+flowchart LR
+  json["tileset.json<br/>subtrees"] --> tree
+  subgraph engine["engine (main thread)"]
+    tree["tileset::Tree"] --> traversal["traversal<br/>screen-space error,<br/>memory budget"]
+    traversal --> state["state<br/>loading · ready · unloaded"]
+  end
+  traversal -->|tiles to load| fetch["fetch .glb / .b3dm / .pnts"]
+  fetch --> decode
+  subgraph worker["decoding worker: isard_tiles3d_bg.wasm"]
+    decode["decode<br/>container · glTF · accessors ·<br/>meshopt · metadata · splats"] --> vertices["vertices<br/>as the GPU takes them"]
+  end
+  draco["Draco, KTX2<br/>(their official decoders)"] -.-> decode
+  vertices --> upload["engine-wgpu uploads"]
+```
+
+```sh
+cargo test -p isard-tiles3d      # the tests
+cargo bench -p isard-tiles3d     # the benchmarks
+```
+
+## What is where
 
 | Module | |
 |---|---|
-| `tileset` | the tileset JSON (`tileset/json`), its bounding volumes (`volume`), implicit tiling and its subtrees (`implicit`), the traversal by screen-space error within a memory budget (`traversal`) |
-| `decode` | the b3dm, glb and pnts containers (`container`, `pnts`), glTF primitives and materials (`gltf`), accessors and quantization (`accessor`), meshopt (`meshopt`), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`) |
+| `tileset` | the tileset JSON (`json`), the bounding volumes (`volume`), implicit tiling and its subtrees (`implicit`), the traversal by screen-space error within a memory budget (`traversal`) |
+| `decode` | the b3dm, glb and pnts containers (`container`, `pnts`), glTF primitives and materials (`gltf`), accessors and quantization (`accessor`), meshopt (`meshopt`), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`), Gaussian splats (`KHR_gaussian_splatting`, SPZ: `splats`) |
+| `state` | the loading state of each tile, its counts kept as the states change |
+| `vertices` | a tile's vertices as the GPU takes them; the back-to-front sort of a tile's splats |
 | `bytes` | bounds-checked reads of little-endian data |
+| `js` (feature `js`) | what the engines and the module read and make in JavaScript |
+| `module` (feature `module`) | the 3D Tiles module (`isard_tiles3d_bg.wasm`) the decoding workers run |
 
-Draco geometry and KTX2 textures are decoded by their official modules in the workers and handed over. Every size
-and offset read from a file is checked first: a malformed tile is an error, never a panic (`fuzz/`: `decode`,
-`meshopt`, `pnts`, `subtree`, `tileset`).
+Draco geometry and KTX2 textures are decoded by their official modules in the workers and handed over.
+
+## Safe on any input
+
+Every size and offset read from a file is checked first: a malformed tile is an error, never a panic. Fuzzed in
+[`fuzz/`](../../fuzz/README.md): `decode`, `meshopt`, `pnts`, `subtree`, `tileset`.
