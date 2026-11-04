@@ -4,6 +4,8 @@ OpenFreeMap's styles (Positron, OSM Liberty, OSM Bright) drawn from its vector t
 
 <LiveExample slug="vector" react height="520px" />
 
+<ExampleCalls slug="vector" />
+
 In React, the water drawn as geometry is a `<VectorGeometry>`.
 
 ::: code-group

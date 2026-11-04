@@ -26,6 +26,8 @@ IGN's sites only.
 
 <LiveExample slug="find-building" react height="560px" />
 
+<ExampleCalls slug="find-building" />
+
 ::: code-group
 
 <<< @/../examples/find-building/main.ts [TypeScript]

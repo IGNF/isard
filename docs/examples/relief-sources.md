@@ -13,6 +13,8 @@ The Sentinel-2 image draped over the ground, and `elevationAt`, follow the compo
 
 <LiveExample slug="relief-sources" react height="560px" />
 
+<ExampleCalls slug="relief-sources" />
+
 ::: code-group
 
 <<< @/../examples/relief-sources/main.ts [TypeScript]

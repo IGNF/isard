@@ -12,6 +12,8 @@ See [Cloud-Optimized GeoTIFF](../layers/rasters#cloud-optimized-geotiff).
 
 <LiveExample slug="cog" react height="560px" />
 
+<ExampleCalls slug="cog" />
+
 ::: code-group
 
 <<< @/../examples/cog/main.ts [TypeScript]

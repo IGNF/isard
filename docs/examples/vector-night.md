@@ -7,6 +7,8 @@ option), or `night` sets it by hand; a clock goes through the day (its hour hand
 
 <LiveExample slug="vector-night" react height="560px" />
 
+<ExampleCalls slug="vector-night" />
+
 ::: code-group
 
 <<< @/../examples/vector-night/main.ts [TypeScript]

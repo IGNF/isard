@@ -7,6 +7,8 @@ under the cursor is picked. See [point clouds](../layers/pointclouds).
 
 <LiveExample slug="pointcloud" react height="520px" />
 
+<ExampleCalls slug="pointcloud" />
+
 ::: code-group
 
 <<< @/../examples/pointcloud/main.ts [TypeScript]

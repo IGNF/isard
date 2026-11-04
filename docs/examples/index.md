@@ -6,6 +6,11 @@ in React, with components (`examples/react/`): each page shows both sources, a t
 OpenFreeMap's (OpenStreetMap data); the French examples take the IGN's data from the Géoplateforme, the Moon's and
 Mars's come from NASA, no key needed.
 
+Each example's page says whether it needs another library than isard, and shows a small diagram of what it calls:
+its script's functions, the modules and workers they load, the services its data comes from. Most need isard alone;
+the [IFC examples](./ifc) download web-ifc when they run, [Space Shuttle Discovery](./smithsonian) Google's Draco decoder, and
+[three.js](./threejs) bundles three.js with its script.
+
 ## Getting started
 
 | | |

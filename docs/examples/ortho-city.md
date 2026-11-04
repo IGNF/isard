@@ -13,6 +13,8 @@ its photos, the tall buildings lean, and the edges of their roofs catch some of 
 
 <LiveExample slug="ortho-city" react height="560px" />
 
+<ExampleCalls slug="ortho-city" />
+
 ::: code-group
 
 <<< @/../examples/ortho-city/main.ts [TypeScript]

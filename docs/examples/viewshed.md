@@ -4,6 +4,8 @@ What can be seen from a point (`map.setViewshed`, a prototype): from the forecou
 
 <LiveExample slug="viewshed" react height="560px" />
 
+<ExampleCalls slug="viewshed" />
+
 ::: code-group
 
 <<< @/../examples/viewshed/main.ts [TypeScript]

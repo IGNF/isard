@@ -8,6 +8,8 @@ it. See [Panoramax](../guide/streetview#panoramax).
 
 <LiveExample slug="panoramax" react height="560px" />
 
+<ExampleCalls slug="panoramax" />
+
 ::: code-group
 
 <<< @/../examples/panoramax/main.ts [TypeScript]

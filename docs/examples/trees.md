@@ -8,6 +8,8 @@ them. See [trees](../guide/basemaps#trees).
 
 <LiveExample slug="trees" react height="520px" />
 
+<ExampleCalls slug="trees" />
+
 In React, the trees are a small component calling `trees()` once the map is there.
 
 ::: code-group

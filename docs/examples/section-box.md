@@ -10,6 +10,8 @@ change by the `'clipvolume'` event. Standing inside (`setFirstPerson`), the eye 
 
 <LiveExample slug="section-box" react height="560px" />
 
+<ExampleCalls slug="section-box" />
+
 In Python and React Native the IFC files are read in the page too (`m.module("isard").load_ifc(url)`), their places
 and storeys kept there as handles (`model.get("storeys").at(0).load()`) and given to the map without coming back.
 

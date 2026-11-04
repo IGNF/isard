@@ -9,6 +9,8 @@ they fit together. Each file shown or hidden; an element clicked highlighted, it
 
 <LiveExample slug="ifc-scene" react height="560px" />
 
+<ExampleCalls slug="ifc-scene" />
+
 TypeScript and React only here: in Python and React Native the IFC files are read in the page too, their storeys given
 to the map as handles, as in [a section box](./section-box).
 

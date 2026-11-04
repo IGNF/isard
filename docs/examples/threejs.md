@@ -6,6 +6,8 @@ anchor; `frame.matrixAt(anchor)` is its camera's matrix, exact at any zoom. See 
 
 <LiveExample slug="threejs" react height="520px" />
 
+<ExampleCalls slug="threejs" />
+
 TypeScript and React only: three.js draws in the map's frame from the page, which the [notebook widget](../python/) cannot drive from Python.
 
 ::: code-group

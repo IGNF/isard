@@ -12,6 +12,8 @@ The file, `gfs-wind-10m.grib2` next to the example (790 KB), is the model's own 
 
 <LiveExample slug="wind" react height="600px" />
 
+<ExampleCalls slug="wind" />
+
 ::: code-group
 
 <<< @/../examples/wind/main.ts [TypeScript]

@@ -4,6 +4,8 @@ The communes around Paris (ADMIN EXPRESS) as fills colored by their population t
 
 <LiveExample slug="geojson" react height="520px" />
 
+<ExampleCalls slug="geojson" />
+
 ::: code-group
 
 <<< @/../examples/geojson/main.ts [TypeScript]

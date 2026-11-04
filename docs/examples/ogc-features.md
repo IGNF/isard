@@ -8,6 +8,8 @@ and outlines; a vineyard clicked gives its properties. In Python, `ogc_features`
 
 <LiveExample slug="ogc-features" react height="520px" />
 
+<ExampleCalls slug="ogc-features" />
+
 ::: code-group
 
 <<< @/../examples/ogc-features/main.ts [TypeScript]

@@ -30,6 +30,7 @@
     "release:prepare": "bun scripts/release-prepare.ts",
     "docs:dev": "bun run build && bun scripts/docs.ts && bun --filter @isard/docs dev",
     "docs:build": "bun run build && bun scripts/docs.ts && bun --filter @isard/docs build",
+    "docs:calls": "bun scripts/example-calls.ts",
     "docs:check": "bun --filter @isard/docs check"
   },
   "devDependencies": {

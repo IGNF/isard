@@ -8,6 +8,8 @@ street-level view](../guide/streetview).
 
 <LiveExample slug="panoramas" react height="560px" />
 
+<ExampleCalls slug="panoramas" />
+
 ::: code-group
 
 <<< @/../examples/panoramas/main.ts [TypeScript]

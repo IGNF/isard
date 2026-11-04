@@ -14,6 +14,8 @@ as they come.
 
 <LiveExample slug="wind-france" react height="600px" />
 
+<ExampleCalls slug="wind-france" />
+
 ::: code-group
 
 <<< @/../examples/wind-france/main.ts [TypeScript]

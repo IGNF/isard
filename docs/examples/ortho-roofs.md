@@ -15,6 +15,8 @@ IGN's sites only.
 
 <LiveExample slug="ortho-roofs" react height="560px" />
 
+<ExampleCalls slug="ortho-roofs" />
+
 ::: code-group
 
 <<< @/../examples/ortho-roofs/main.ts [TypeScript]

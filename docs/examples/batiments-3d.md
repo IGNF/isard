@@ -14,6 +14,8 @@ IGN's sites only.
 
 <LiveExample slug="batiments-3d" react height="560px" />
 
+<ExampleCalls slug="batiments-3d" />
+
 ::: code-group
 
 <<< @/../examples/batiments-3d/main.ts [TypeScript]

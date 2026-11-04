@@ -11,6 +11,8 @@ page with `vpc_files`.
 
 <LiveExample slug="vpc" react height="520px" />
 
+<ExampleCalls slug="vpc" />
+
 ::: code-group
 
 <<< @/../examples/vpc/main.ts [TypeScript]

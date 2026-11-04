@@ -15,6 +15,8 @@ section, a texture of a few KB updated at each step, would draw the same way (se
 
 <LiveExample slug="flood" react height="600px" />
 
+<ExampleCalls slug="flood" />
+
 ::: code-group
 
 <<< @/../examples/flood/main.ts [TypeScript]
