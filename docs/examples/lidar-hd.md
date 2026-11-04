@@ -21,6 +21,8 @@ at once). See [a survey cut in tiles](../layers/pointclouds#a-survey-cut-in-tile
 
 <LiveExample slug="lidar-hd" react height="560px" />
 
+<ExampleCalls slug="lidar-hd" />
+
 ::: code-group
 
 <<< @/../examples/lidar-hd/main.ts [TypeScript]

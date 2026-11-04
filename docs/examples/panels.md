@@ -6,6 +6,8 @@ their stem down to it (`Marker`'s `height`). Turn the map around them.
 
 <LiveExample slug="panels" react height="520px" />
 
+<ExampleCalls slug="panels" />
+
 ::: code-group
 
 <<< @/../examples/panels/main.ts [TypeScript]

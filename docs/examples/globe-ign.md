@@ -8,6 +8,8 @@ flies there).
 
 <LiveExample slug="globe-ign" react height="560px" />
 
+<ExampleCalls slug="globe-ign" />
+
 In React, the layers are `<Layer>` components and the scale, minimap, navigation and search `<Control>`.
 
 ::: code-group

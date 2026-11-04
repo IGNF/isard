@@ -4,6 +4,8 @@ What can be seen from a point over a textured mesh: the photomesh of the Euromé
 
 <LiveExample slug="viewshed-mesh" react height="560px" />
 
+<ExampleCalls slug="viewshed-mesh" />
+
 ::: code-group
 
 <<< @/../examples/viewshed-mesh/main.ts [TypeScript]

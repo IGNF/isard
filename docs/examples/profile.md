@@ -12,6 +12,8 @@ metres lower than it stands. Zoom in on it and the profile follows.
 
 <LiveExample slug="profile" react height="600px" />
 
+<ExampleCalls slug="profile" />
+
 ::: code-group
 
 <<< @/../examples/profile/main.ts [TypeScript]

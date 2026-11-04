@@ -7,6 +7,8 @@ its tile's batch table (`pickFeature` on a 3D Tiles layer; in 3D Tiles 1.1, the 
 
 <LiveExample slug="tiles3d-features" react height="520px" />
 
+<ExampleCalls slug="tiles3d-features" />
+
 ::: code-group
 
 <<< @/../examples/tiles3d-features/main.ts [TypeScript]

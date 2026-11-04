@@ -4,6 +4,8 @@ BD TOPO buildings raised to their height and colored by it through a ramp, with 
 
 <LiveExample slug="buildings" react height="520px" />
 
+<ExampleCalls slug="buildings" />
+
 ::: code-group
 
 <<< @/../examples/buildings/main.ts [TypeScript]

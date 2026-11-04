@@ -8,6 +8,8 @@ Drag the line, turn and tilt the map.
 
 <LiveExample slug="swipe-mesh" react height="520px" />
 
+<ExampleCalls slug="swipe-mesh" />
+
 In React, the 2022 mesh is in a `<SwipeOther>`.
 
 ::: code-group

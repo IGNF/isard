@@ -8,6 +8,8 @@ its bridges, parsed by `parseGpx`. See [Projections](../guide/projections).
 
 <LiveExample slug="lambert93" react height="520px" />
 
+<ExampleCalls slug="lambert93" />
+
 ::: code-group
 
 <<< @/../examples/lambert93/main.ts [TypeScript]

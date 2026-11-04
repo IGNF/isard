@@ -4,6 +4,8 @@ The IGN relief (RGE ALTI, `terrain: { model: 'ign' }`) and PLAN.IGN under the Mo
 
 <LiveExample slug="relief" react height="520px" />
 
+<ExampleCalls slug="relief" />
+
 ::: code-group
 
 <<< @/../examples/relief/main.ts [TypeScript]

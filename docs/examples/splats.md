@@ -11,6 +11,8 @@ The sample of the 3DGS plugin of 3d-tiles-renderer (William Liu, Apache-2.0). Se
 
 <LiveExample slug="splats" react height="560px" />
 
+<ExampleCalls slug="splats" />
+
 ::: code-group
 
 <<< @/../examples/splats/main.ts [TypeScript]

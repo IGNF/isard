@@ -22,6 +22,8 @@ all it needs.
 
 <LiveExample slug="measure" react height="560px" />
 
+<ExampleCalls slug="measure" />
+
 ::: code-group
 
 <<< @/../examples/measure/main.ts [TypeScript]

@@ -9,6 +9,8 @@ and [Rasters draped on them](../layers/models#rasters-draped-on-them).
 
 <LiveExample slug="bim" react height="520px" />
 
+<ExampleCalls slug="bim" />
+
 ::: code-group
 
 <<< @/../examples/bim/main.ts [TypeScript]

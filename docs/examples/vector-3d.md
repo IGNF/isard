@@ -8,6 +8,8 @@ picks a building, a road or a park and names its style layer. See [vector tiles 
 
 <LiveExample slug="vector-3d" react height="560px" />
 
+<ExampleCalls slug="vector-3d" />
+
 In React, the city is a `<VectorGeometry>`; the trees and the labels a small component calling them once the map is
 there.
 

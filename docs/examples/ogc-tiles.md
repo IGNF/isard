@@ -7,6 +7,8 @@ geometry. See [OGC APIs](../guide/ogcapi).
 
 <LiveExample slug="ogc-tiles" react height="520px" />
 
+<ExampleCalls slug="ogc-tiles" />
+
 ::: code-group
 
 <<< @/../examples/ogc-tiles/main.ts [TypeScript]

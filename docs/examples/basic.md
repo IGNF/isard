@@ -4,6 +4,8 @@ The default basemap (OpenFreeMap's Positron, OpenStreetMap data), the navigation
 
 <LiveExample slug="basic" react height="520px" />
 
+<ExampleCalls slug="basic" />
+
 ::: code-group
 
 <<< @/../examples/basic/main.ts [TypeScript]

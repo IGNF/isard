@@ -5,6 +5,8 @@ over Saint-Denis and the Stade de France built since (`map.setSwipe`). Drag the 
 
 <LiveExample slug="swipe" react height="520px" />
 
+<ExampleCalls slug="swipe" />
+
 ::: code-group
 
 <<< @/../examples/swipe/main.ts [TypeScript]

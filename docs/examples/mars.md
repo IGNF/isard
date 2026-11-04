@@ -9,6 +9,8 @@ on Mars): the buttons fly to Olympus Mons, 21 km high, and down the canyons of V
 
 <LiveExample slug="mars" react height="520px" />
 
+<ExampleCalls slug="mars" />
+
 ::: code-group
 
 <<< @/../examples/mars/main.ts [TypeScript]

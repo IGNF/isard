@@ -8,6 +8,8 @@ Copernicus, 4 to 5 km deep (`#tycho`, `#copernicus` in the URL open them). A cli
 
 <LiveExample slug="moon" react height="520px" />
 
+<ExampleCalls slug="moon" />
+
 ::: code-group
 
 <<< @/../examples/moon/main.ts [TypeScript]

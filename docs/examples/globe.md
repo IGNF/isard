@@ -5,6 +5,8 @@ along van Wijk and Nuij's path (MapLibre's `flyTo`), the sphere blending into We
 
 <LiveExample slug="globe" react height="520px" />
 
+<ExampleCalls slug="globe" />
+
 ::: code-group
 
 <<< @/../examples/globe/main.ts [TypeScript]

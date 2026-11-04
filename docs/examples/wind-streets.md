@@ -10,6 +10,8 @@ wind turns, the streets' flow turns with it at once (`setWind`, nothing computed
 
 <LiveExample slug="wind-streets" react height="600px" />
 
+<ExampleCalls slug="wind-streets" />
+
 ::: code-group
 
 <<< @/../examples/wind-streets/main.ts [TypeScript]

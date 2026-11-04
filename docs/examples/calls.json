@@ -1,0 +1,490 @@
+{
+  "basic": {
+    "api": ["GeoMap.create"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "batiments-3d": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "bim": {
+    "api": ["GeoMap.create", "addModels", "addRaster"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "buildings": {
+    "api": ["GeoMap.create", "addExtrusions"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "cog": {
+    "api": ["GeoMap.create", "addRaster"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap", "OpenTopography", "Sentinel-2 on AWS"],
+    "libraries": []
+  },
+  "find-building": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)"],
+    "libraries": []
+  },
+  "flood": {
+    "api": ["GeoMap.create", "vectorTiles", "addGround"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "geojson": {
+    "api": ["GeoMap.create", "addFills", "addLines", "addSymbols"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "globe": {
+    "api": ["GeoMap.create"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "globe-ign": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "ifc": {
+    "api": ["GeoMap.create", "addModels", "loadIfc"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "OpenFreeMap"],
+    "libraries": [
+      {
+        "name": "web-ifc 0.0.78",
+        "how": "downloaded"
+      }
+    ]
+  },
+  "ifc-scene": {
+    "api": ["GeoMap.create", "addModels", "loadIfc"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "OpenFreeMap"],
+    "libraries": [
+      {
+        "name": "web-ifc 0.0.78",
+        "how": "downloaded"
+      }
+    ]
+  },
+  "lambert93": {
+    "api": ["GeoMap.create", "addRaster", "addLines", "addCircles", "addSymbols"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "lidar-hd": {
+    "api": ["GeoMap.create", "addRaster", "vectorTiles", "addPointCloud"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_points"]
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "mall": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "mars": {
+    "api": ["GeoMap.create", "addRaster", "addCircles", "addSymbols"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["NASA Trek", "OpenFreeMap"],
+    "libraries": []
+  },
+  "measure": {
+    "api": ["GeoMap.create", "vectorTiles", "addLines", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "models": {
+    "api": ["GeoMap.create", "addModels"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "moon": {
+    "api": ["GeoMap.create", "addRaster", "addCircles", "addSymbols"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["NASA Trek", "OpenFreeMap"],
+    "libraries": []
+  },
+  "network": {
+    "api": ["GeoMap.create", "addNetwork"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "ogc-features": {
+    "api": ["GeoMap.create", "addFills", "addLines"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap", "ldproxy (OGC API demo)"],
+    "libraries": []
+  },
+  "ogc-tiles": {
+    "api": ["GeoMap.create", "addRaster", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["CubeWerx (OGC API demo)"],
+    "libraries": []
+  },
+  "ortho-city": {
+    "api": ["GeoMap.create", "addRaster", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "ortho-roofs": {
+    "api": ["GeoMap.create", "addRaster", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)"],
+    "libraries": []
+  },
+  "panels": {
+    "api": ["GeoMap.create"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)", "iTowns samples"],
+    "libraries": []
+  },
+  "panoramas": {
+    "api": ["GeoMap.create", "addExtrusions", "addPanoramas"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "iTowns samples"],
+    "libraries": []
+  },
+  "panoramax": {
+    "api": ["GeoMap.create", "vectorTiles", "addPanoramas", "addPhoto", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme storage (IGN)", "OpenFreeMap", "Panoramax (IGN)"],
+    "libraries": []
+  },
+  "panoramax-360": {
+    "api": ["GeoMap.create", "vectorTiles", "addPanoramas", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme storage (IGN)", "OpenFreeMap", "Panoramax (IGN)"],
+    "libraries": []
+  },
+  "pointcloud": {
+    "api": ["GeoMap.create", "addPointCloud"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_points"]
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "private-sources": {
+    "api": ["GeoMap.create", "vectorTiles"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "profile": {
+    "api": ["GeoMap.create", "addLines", "addCircles"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "relief": {
+    "api": ["GeoMap.create", "addGround"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "relief-sources": {
+    "api": ["GeoMap.create", "addRaster", "setTerrain"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Amazon S3", "Géoplateforme (IGN)", "OpenFreeMap", "Sentinel-2 on AWS"],
+    "libraries": []
+  },
+  "section-box": {
+    "api": ["GeoMap.create", "addModels", "loadIfc"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "OpenFreeMap"],
+    "libraries": [
+      {
+        "name": "web-ifc 0.0.78",
+        "how": "downloaded"
+      }
+    ]
+  },
+  "smithsonian": {
+    "api": ["GeoMap.create", "vectorTiles", "addModels", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": [
+      {
+        "name": "Draco decoder",
+        "how": "downloaded"
+      }
+    ]
+  },
+  "splats": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "swipe": {
+    "api": ["GeoMap.create", "addRaster"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "swipe-mesh": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Wasabi storage"],
+    "libraries": []
+  },
+  "threejs": {
+    "api": ["GeoMap.create", "addExtrusions", "addCustomLayer"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": [
+      {
+        "name": "three",
+        "how": "bundled"
+      }
+    ]
+  },
+  "tiles3d": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Métropole Européenne de Lille"],
+    "libraries": []
+  },
+  "tiles3d-features": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "trees": {
+    "api": ["GeoMap.create", "vectorTiles"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Amazon S3", "OpenFreeMap"],
+    "libraries": []
+  },
+  "vector": {
+    "api": ["GeoMap.create", "vectorTiles", "setTerrain", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "vector-3d": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "vector-night": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "viewshed": {
+    "api": ["GeoMap.create", "addExtrusions"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "viewshed-mesh": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Wasabi storage"],
+    "libraries": []
+  },
+  "vpc": {
+    "api": ["GeoMap.create", "addPointCloud"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_points"]
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
+  "wind": {
+    "api": ["GeoMap.create", "readGrids", "addFlow"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_grid"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "wind-france": {
+    "api": ["GeoMap.create", "readGrids", "addFlow"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_grid"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "wind-streets": {
+    "api": ["GeoMap.create", "vectorTiles", "readGrids", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_grid", "isard_tess"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  }
+}

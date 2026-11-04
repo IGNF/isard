@@ -8,6 +8,8 @@ instance is pitched up a quarter turn. The shuttle under the cursor is picked. S
 
 <LiveExample slug="smithsonian" react height="560px" />
 
+<ExampleCalls slug="smithsonian" />
+
 ::: code-group
 
 <<< @/../examples/smithsonian/main.ts [TypeScript]

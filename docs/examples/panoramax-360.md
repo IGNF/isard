@@ -8,6 +8,8 @@ buttons go to the next photos; **Leave** goes up, the photo still projected onto
 
 <LiveExample slug="panoramax-360" react height="560px" />
 
+<ExampleCalls slug="panoramax-360" />
+
 ::: code-group
 
 <<< @/../examples/panoramax-360/main.ts [TypeScript]

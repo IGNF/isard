@@ -6,6 +6,8 @@ from GitHub, three times its size. The instance under the cursor is picked. See 
 
 <LiveExample slug="models" react height="520px" />
 
+<ExampleCalls slug="models" />
+
 ::: code-group
 
 <<< @/../examples/models/main.ts [TypeScript]

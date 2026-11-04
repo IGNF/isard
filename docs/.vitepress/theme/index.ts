@@ -1,6 +1,7 @@
 import DefaultTheme from 'vitepress/theme';
 import { h } from 'vue';
 import ArchitectureDiagram from './ArchitectureDiagram.vue';
+import ExampleCalls from './ExampleCalls.vue';
 import HomeAtlas from './HomeAtlas.vue';
 import HomeGlobe from './HomeGlobe.vue';
 import HomeStacks from './HomeStacks.vue';
@@ -14,6 +15,7 @@ export default {
   Layout: () => h(DefaultTheme.Layout, null, { 'home-hero-after': () => h(HomeGlobe) }),
   enhanceApp({ app }) {
     app.component('ArchitectureDiagram', ArchitectureDiagram);
+    app.component('ExampleCalls', ExampleCalls);
     app.component('HomeAtlas', HomeAtlas);
     app.component('HomeStacks', HomeStacks);
     app.component('LiveExample', LiveExample);

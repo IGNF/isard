@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Each example's page of the documentation says whether it needs another library than isard (web-ifc, Draco,
+  three.js), and shows in plain words what it does, what runs in the page and in the background, and where its data
+  comes from; `bun run docs:calls` makes them, each example opened in Chrome (`docs/examples/calls.json`).
+
 ## [2.12.1] - 2026-11-04
 
 With `isard-react-native` and `isard-map` (Python) 2.12.1.

@@ -14,6 +14,8 @@ band along its outline, each escalator and staircase cut into steps between its 
 
 <LiveExample slug="mall" react height="600px" />
 
+<ExampleCalls slug="mall" />
+
 ::: code-group
 
 <<< @/../examples/mall/main.ts [TypeScript]

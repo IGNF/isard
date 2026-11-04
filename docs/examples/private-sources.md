@@ -23,6 +23,8 @@ Géoplateforme only.
 
 <LiveExample slug="private-sources" react height="520px" />
 
+<ExampleCalls slug="private-sources" />
+
 ::: code-group
 
 <<< @/../examples/private-sources/main.ts [TypeScript]

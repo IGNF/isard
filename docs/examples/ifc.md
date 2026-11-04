@@ -7,6 +7,8 @@ sets. See [IFC models](../layers/models#ifc-models).
 
 <LiveExample slug="ifc" react height="560px" />
 
+<ExampleCalls slug="ifc" />
+
 TypeScript and React only here: in Python and React Native the IFC files are read in the page too, their storeys given
 to the map as handles, as in [a section box](./section-box).
 
