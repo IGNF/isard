@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.12.1] - 2026-11-04
+
+With `isard-react-native` and `isard-map` (Python) 2.12.1.
+
 ### Changed
 
 - Gaussian splats smoother again: on WebGPU a compute pass projects each splat once a frame, in the order drawn,
