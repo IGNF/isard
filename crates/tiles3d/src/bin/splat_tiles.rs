@@ -22,6 +22,8 @@ const SPZ_COLOR_SCALE: f32 = 0.15;
 const SPZ_MAGIC: u32 = 0x5053_474e;
 /// The deepest octree: a node this deep is a leaf, however many splats
 const MAX_DEPTH: u32 = 12;
+/// A level of detail's geometric error in cells of its merged splats (`node`)
+const ERROR_PER_CELL: f32 = 8.0;
 
 struct Options {
     input: PathBuf,
@@ -546,12 +548,14 @@ fn node(
         .filter(|(_, o)| !o.is_empty())
         .map(|(k, o)| node(frame, o, depth + 1, &format!("{name}-{k}"), leaf, out))
         .collect::<Result<Vec<_>, _>>()?;
-    // Its error: the spacing of its level of detail's splats over the box's largest face (`thinned`), twice
+    // Its error: its level of detail's merged splats, as wide as their cells (the splats' spacing over the box's largest
+    // face, `merged`), eight times: replaced by its children once a cell is past two pixels at the layer's usual
+    // screen-space error (16), a blur no coarser than the splats' own
     let mut sizes = half;
 
     sizes.sort_by(f32::total_cmp);
 
-    let error = 2.0 * (4.0 * sizes[1] * sizes[2] / leaf as f32).sqrt();
+    let error = ERROR_PER_CELL * (4.0 * sizes[1] * sizes[2] / leaf as f32).sqrt();
 
     Ok(serde_json::json!({
         "boundingVolume": box_volume(volume),
@@ -599,7 +603,9 @@ fn main() -> Result<(), String> {
 
     let tree = node(&frame, &scene, 0, "0", options.leaf, &options.output)?;
     let all: Vec<usize> = (0..frame.centers.len()).collect();
-    let error = tree["geometricError"].as_f64().unwrap_or(0.0) * 2.0;
+    // The root's error past any view's: always refined into the scene under it (its own content, the background, added)
+    let (_, whole) = bounds(&frame, &scene);
+    let error = 4.0 * f64::from(whole.iter().map(|h| h * h).sum::<f32>().sqrt());
     // The background over the scene, thinned to a leaf's size: kilometres away, never refined
     let root = if background.is_empty() {
         serde_json::json!({ "boundingVolume": box_volume(bounds(&frame, &all)), "geometricError": error, "refine": "ADD", "children": [tree] })
@@ -699,6 +705,42 @@ mod tests {
         );
         assert!(xy.abs() < 1e-3 && xz.abs() < 1e-3 && yz.abs() < 1e-3);
         assert!(splats.colors[0][2] > splats.colors[0][0]);
+    }
+
+    #[test]
+    fn a_turned_splat_reads_back_turned() {
+        let frame = frame();
+        let tile = glb(&spz(&frame, [0.0; 3]), [0.0; 3]);
+        let streams: Vec<Inflated> = spz_requests(&tile)
+            .unwrap()
+            .into_iter()
+            .map(|r| {
+                let mut bytes = Vec::new();
+
+                GzDecoder::new(&r.bytes[..]).read_to_end(&mut bytes).unwrap();
+
+                Inflated { view: r.view, bytes }
+            })
+            .collect();
+        let mesh = decode(&tile, &DMat4::IDENTITY, true, &[], &streams).unwrap();
+        // The second splat's covariance as written: R diag(s²) Rᵀ
+        let r = rotation(frame.rotations[1]);
+        let s2 = frame.scales[1].map(|v| f64::from(v * v));
+        let sigma = |a: usize, b: usize| (0..3).map(|k| r[a][k] * s2[k] * r[b][k]).sum::<f64>();
+        let expected = [
+            sigma(0, 0),
+            sigma(0, 1),
+            sigma(0, 2),
+            sigma(1, 1),
+            sigma(1, 2),
+            sigma(2, 2),
+        ];
+        let got = mesh.splats[0].covariances[1].map(f64::from);
+
+        assert!(
+            expected.iter().zip(got).all(|(e, g)| (e - g).abs() < 0.02),
+            "{expected:?} {got:?}"
+        );
     }
 
     #[test]

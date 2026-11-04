@@ -257,7 +257,7 @@ the whole file draws at 5.
 On WebGPU each tile's splats are sorted back to front on the GPU (a counting sort of their depths in a compute pass)
 and projected once a frame, then drawn into a target of their own, single-sampled (the frame's four samples would
 blend each of their pixels four times), hidden by the scene's depth, and laid over the frame. A layer of splats keeps
-to a budget (a million a frame): past it, its tiles are refined less, until it is under it again. The WebGL2 fallback
+to a budget (3 million a frame): past it, its tiles are refined less, until it is under it again. The WebGL2 fallback
 sorts them on the CPU and draws them in the frame's pass.
 
 ## Decoding and heights
