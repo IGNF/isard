@@ -14,7 +14,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
 | <Badge type="tip" text="P3" /> | later | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)), [video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Composable effects over the frame](#first-what-digital-twin-applications-need) ([#182](https://github.com/IGNF/isard/issues/182)) | engine |
-| <Badge type="info" text="P4" /> | when time allows | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)), [Gaussian splats as models](#immersive-views-and-new-captures) | engine |
+| <Badge type="info" text="P4" /> | when time allows | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)), [Gaussian splats, further](#immersive-views-and-new-captures) | engine |
 | <Badge type="info" text="P4" /> | when time allows | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors), [a 3D vector map to walk through](#a-3d-vector-map-to-walk-through), [Panoramax](#panoramax-s-street-level-photos), [fluids](#fluids-on-the-globe), [projections](#several-projections-on-the-globe), [smaller items](#smaller-items) | engine |
 
 **P1**: the next work. **P2**: once P1 is done, in this order. **P3**: later. **P4**: when the others leave time. A
@@ -235,9 +235,10 @@ and the poles beyond 85° are out of reach.
 
 ## Immersive views and new captures <Badge type="info" text="P4" />
 
-- **Gaussian splats as models**: today splats come in 3D Tiles (`KHR_gaussian_splatting`, SPZ; since 2.12, #186), each
-  tile's sorted back to front on the CPU, projected by a compute pass on WebGPU; next a splat glTF placed as a model
-  (`addModels`), the sort across tiles and on the GPU, the colors' spherical harmonics past degree 0.
+- **Gaussian splats, further**: today splats come in 3D Tiles (`KHR_gaussian_splatting`, SPZ; since 2.12, #186) and
+  in a SOG file placed by hand (`addSplats`), a capture of millions cut into 3D Tiles with levels of detail by
+  `bun run splats:tiles`; sorted and projected on the GPU on WebGPU. Next: a PLY or a splat glTF read directly, the
+  sort across tiles, the colors' spherical harmonics past degree 0.
 - **WebXR** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
   table or in place), the scene drawn per eye, the controllers' rays picking, teleporting and scaling.
 

@@ -35,6 +35,7 @@ It ships as six WebAssembly modules, loaded only when needed:
 | `isard_webgl2_bg.wasm` | ~1490 KB | instead, where the browser has no WebGPU: the same engine on wgpu's WebGL2 backend (shaders translated to GLSL by naga) |
 | `isard_points_bg.wasm` | ~43 KB | in the decoding workers, with the first COPC chunk: the LAZ decoder |
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
+| `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
 | `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
 

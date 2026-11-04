@@ -35,9 +35,9 @@ flowchart TB
 
 `grid` depends on nothing of the others. Nothing depends on `engine-wgpu`.
 
-## The six modules
+## The seven modules
 
-`bun run build` (`scripts/build.ts`) compiles the crates to six WebAssembly modules. Each module is loaded only when
+`bun run build` (`scripts/build.ts`) compiles the crates to seven WebAssembly modules. Each module is loaded only when
 it is needed, by the page or by its workers:
 
 ```mermaid
@@ -48,6 +48,7 @@ flowchart LR
   end
   subgraph decoding["Decoding workers"]
     t3d["isard_tiles3d_bg.wasm<br/><i>tiles3d + module</i>"]
+    sog["isard_sog_bg.wasm<br/><i>tiles3d + module + sog</i>"]
     pts["isard_points_bg.wasm<br/><i>pointcloud + module</i>"]
   end
   subgraph basemap["Basemap workers"]
@@ -63,6 +64,7 @@ flowchart LR
 | `isard_webgl2_bg.wasm` | `engine-wgpu` with `webgl` | instead, where the browser has no WebGPU |
 | `isard_points_bg.wasm` | `pointcloud` with `module` | by the decoding workers, with the first point cloud |
 | `isard_tiles3d_bg.wasm` | `tiles3d` with `module` | by the decoding workers, with the first tile of a 3D Tiles layer or a model |
+| `isard_sog_bg.wasm` | `tiles3d` with `module` and `sog` | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
 | `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
 | `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
 
@@ -104,7 +106,7 @@ cargo test -p isard-geo                      # one crate
 cargo bench -p isard-geo                     # benchmarks: geo, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --features webgl)
-bun run build                                # the six modules, their bindings, the package
+bun run build                                # the seven modules, their bindings, the package
 ```
 
 The toolchain is pinned by `rust-toolchain.toml` (rustup installs it with the `wasm32-unknown-unknown` target);

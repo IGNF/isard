@@ -23,12 +23,17 @@ const SPZ_MAGIC: u32 = 0x5053_474e;
 /// Splats as stored, before the node transforms: centers, unit quaternions (x, y, z, w), linear scales, colors of
 /// degree 0 (0-1, display) and opacities (0-1)
 #[derive(Default)]
-pub(super) struct Stored {
-    pub(super) centers: Vec<[f32; 3]>,
-    pub(super) rotations: Vec<[f32; 4]>,
-    pub(super) scales: Vec<[f32; 3]>,
-    pub(super) colors: Vec<[f32; 3]>,
-    pub(super) opacities: Vec<f32>,
+pub struct Stored {
+    /// In the scene's axes
+    pub centers: Vec<[f32; 3]>,
+    /// Unit quaternions: x, y, z, w
+    pub rotations: Vec<[f32; 4]>,
+    /// Linear, along the splat's axes
+    pub scales: Vec<[f32; 3]>,
+    /// Of degree 0, 0 to 1 (display)
+    pub colors: Vec<[f32; 3]>,
+    /// 0 to 1
+    pub opacities: Vec<f32>,
 }
 
 impl Stored {

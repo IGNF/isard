@@ -37,6 +37,8 @@ export class TileLoader implements TileLoaderLike {
     private readonly formats: TextureFormats,
     /** URL of the point cloud module, for the workers */
     private readonly points: string = '',
+    /** URL of the SOG module, for the workers */
+    private readonly sog: string = '',
   ) {}
 
   /** Called by the engine: fetch and decode off the main thread, on the least busy worker */
@@ -121,9 +123,9 @@ export class TileLoader implements TileLoaderLike {
         worker.onmessageerror = () =>
           this.fail(worker, `the decoding worker ${this.workerUrl} sent an unreadable message`);
 
-        const { tiles3d, decoders, formats, points } = this;
+        const { tiles3d, decoders, formats, points, sog } = this;
 
-        this.send(worker, { type: 'init', tiles3d, decoders, formats, points });
+        this.send(worker, { type: 'init', tiles3d, decoders, formats, points, sog });
 
         const rules = headerRules();
 

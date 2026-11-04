@@ -473,7 +473,9 @@ impl Engine {
             clipped: self.clip_volume.is_some(),
         };
 
-        // What the layers draw off the frame, before its pass; the solid scene's depth from the sun and the camera
+        // The solid scene's depth from the sun and the camera, then what the layers draw off the frame, before its pass
+        // (the splats hidden by that depth)
+        self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
         for step in steps {
             if let Step::Layer(i) = step
                 && let Some((_, Slot::Layer(layer))) = self.layers.get(*i)
@@ -481,7 +483,6 @@ impl Engine {
                 layer.offscreen(&mut encoder, &encode);
             }
         }
-        self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
 
         self.encode_viewshed(&mut encoder, &encode, parts.as_mut());
 

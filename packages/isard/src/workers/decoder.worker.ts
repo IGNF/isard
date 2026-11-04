@@ -10,6 +10,7 @@ import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';
+import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
 import initTiles3d, { decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
 
@@ -18,6 +19,9 @@ let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
 let decoders: DecoderUrls = DEFAULT_DECODERS;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
+/** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
+let sogUrl = '';
+let sog: Promise<unknown> | undefined;
 /** The point cloud module: its URL, and its instance once loaded */
 let pointsUrl = '';
 let points: Promise<unknown> | undefined;
@@ -37,6 +41,7 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       decoders = message.decoders;
       formats = message.formats;
       pointsUrl = message.points;
+      sogUrl = message.sog;
       break;
     case 'points':
       void loadPoints(message);
@@ -75,12 +80,20 @@ const load = async (
     const response = await fetchOk(url, withHeaders(url, init));
 
     const bytes = new Uint8Array(await response.arrayBuffer());
+    // A zip: a SOG file of splats (`addSplats`), by its own module
+    const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
+
+    sog ??= zip ? initSog({ module_or_path: sogUrl }) : undefined;
     // Draco geometry first (its module loads on first use), the SPZ streams of splats inflated, then the tile itself
-    const requests = dracoRequests(bytes);
+    const requests = zip ? [] : dracoRequests(bytes);
     const draco = requests.length > 0 ? await decodeDraco(decoders, requests) : undefined;
-    const streams = spzRequests(bytes);
+    const streams = zip ? [] : spzRequests(bytes);
     const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
-    const tile = decodeTile(bytes, transform, yUp, draco, spz);
+    if (zip) await sog;
+
+    const tile = zip
+      ? decodeSog(bytes, transform, yUp, undefined, undefined)
+      : decodeTile(bytes, transform, yUp, draco, spz);
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;

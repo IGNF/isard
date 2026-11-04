@@ -19,7 +19,9 @@ const BUDGETS = {
   /** The engine through WebGPU, which maps load where the browser has it (3D Tiles included) */
   // 596  set at the switch from the WebGL2 engine (#146): 567.3 KB measured
   // 605  Gaussian splats in 3D Tiles: their decoding (SPZ) and their pipeline, sorted back to front       +7.9
-  'isard_webgpu_bg.wasm': 605,
+  // 608 Gaussian splats sorted on the GPU (a counting sort in four compute dispatches)                +2.4
+  // 610 splats drawn off the frame's pass, single-sampled, laid over it                               +1.8
+  'isard_webgpu_bg.wasm': 610,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -30,6 +32,10 @@ const BUDGETS = {
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
   'isard_tiles3d_bg.wasm': 72.5,
+  /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
+   * workers with the first SOG file only */
+  // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
+  'isard_sog_bg.wasm': 136.5,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -66,7 +72,8 @@ const BUDGETS = {
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
   // 16  extrusion layers' roofs                                                                   +0.1
   // 5.5 the 3D Tiles module's bindings in place of the engine's                                  -11
-  'decoder.worker.js': 5.5,
+  // 6   the SOG module's bindings beside the 3D Tiles module's (`addSplats`)                         +0.5
+  'decoder.worker.js': 6,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -113,6 +120,7 @@ export const checkSizes = (): boolean => {
     'isard_webgl2_bg.wasm': ['isard_webgl2_bg.wasm'],
     'isard_points_bg.wasm': ['isard_points_bg.wasm'],
     'isard_tiles3d_bg.wasm': ['isard_tiles3d_bg.wasm'],
+    'isard_sog_bg.wasm': ['isard_sog_bg.wasm'],
     'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     modules,

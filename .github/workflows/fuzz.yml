@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [decode, meshopt, tileset, subtree, shapes, pnts, copc, grid]
+        target: [decode, meshopt, tileset, subtree, shapes, pnts, copc, grid, sog]
     defaults:
       run:
         working-directory: fuzz

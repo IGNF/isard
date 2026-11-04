@@ -58,6 +58,12 @@ pub struct Pipelines {
     pub splat_layout: wgpu::BindGroupLayout,
     /// Group 2 of the splats' projection (WebGPU): a tile's order, its splats projected
     pub projection_layout: Option<wgpu::BindGroupLayout>,
+    /// The splats' sort on the GPU (WebGPU)
+    pub sort: Option<splats::GpuSort>,
+    /// The splats drawn off the frame's pass, then laid over it (WebGPU)
+    alone: Option<splats::AlonePipelines>,
+    /// The frame's format, the splats' own target's
+    format: wgpu::TextureFormat,
     draws: Clippable<DrawPipelines>,
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
@@ -82,7 +88,7 @@ impl Pipelines {
                     include_str!("tiles3d.wgsl"),
                     draped::wgsl("drape_page", "drape_pool", "linear"),
                     if splats::PROJECTED {
-                        include_str!("splats.wgsl")
+                        concat!(include_str!("splats.wgsl"), "\n", include_str!("sort.wgsl"))
                     } else {
                         ""
                     }
@@ -99,6 +105,18 @@ impl Pipelines {
                 device,
                 "3d tiles splats projection",
                 &[&layer_layout, projection, &splat_layout],
+            )
+        });
+        let sort =
+            splats::PROJECTED.then(|| splats::GpuSort::new(device, &module, shared, (&layer_layout, &splat_layout)));
+        let frame_target = shared.color_target(false);
+        let alone = splats::PROJECTED.then(|| {
+            splats::AlonePipelines::new(
+                device,
+                &module,
+                shared,
+                (&layer_layout, &splat_layout),
+                (&frame_target, shared.multisample(false)),
             )
         });
         let for_draws = device.clone();
@@ -137,6 +155,9 @@ impl Pipelines {
             image_layout,
             splat_layout,
             projection_layout,
+            sort,
+            alone,
+            format: shared.format,
             draws,
             mips: Mips::new(device),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -573,6 +594,8 @@ pub struct Draws {
     sorting: (Vec<u32>, tiles3d::vertices::SplatSorting),
     /// Tiles whose splats wait for a frame to be sorted (past `splats::BUDGET`)
     pub unsorted: bool,
+    /// The splats' own target (WebGPU), while the layer draws some
+    alone: Option<splats::Alone>,
 }
 
 impl Draws {
@@ -641,6 +664,24 @@ impl Tiles3dLayer {
         }
         self.tile_groups(frame.device, &draws.tiles, drape.is_some());
         self.sort_splats(frame, &mut draws);
+        // Splats drawn off the frame's pass, single-sampled, hidden by the scene's depth (WebGPU)
+        draws.alone = match (&self.pipelines.alone, frame.scene_depth) {
+            (Some(pipelines), Some(depth)) if !draws.splatted.is_empty() => {
+                let size = (
+                    (frame.camera.width * frame.pixel_ratio).round() as u32,
+                    (frame.camera.height * frame.pixel_ratio).round() as u32,
+                );
+
+                Some(splats::Alone::of(
+                    frame.device,
+                    pipelines,
+                    draws.alone.take(),
+                    (depth, size),
+                    self.pipelines.format,
+                ))
+            }
+            _ => None,
+        };
         self.write_draws(frame, &mut draws, drape);
         self.draws = draws;
     }
@@ -677,6 +718,29 @@ impl Tiles3dLayer {
 
             if let Some(layout) = &self.pipelines.projection_layout {
                 mesh.project_splats(frame.device, layout);
+            }
+            // Each piece by the depth of its box's farthest corner: a capture's background, kilometres across, before
+            // the scene in front of it
+            for s in &mut mesh.splats {
+                let [lo, hi] = s.bounds;
+
+                s.depth = (0..3)
+                    .map(|i| lo[i].mul_add(direction[i], 0.0).max(hi[i] * direction[i]))
+                    .sum();
+            }
+            // A file's pieces (`addSplats`) in the order they draw, the farthest first: a few, by insertion
+            for i in 1..mesh.splats.len() {
+                let mut j = i;
+
+                while j > 0 && mesh.splats[j - 1].depth < mesh.splats[j].depth {
+                    mesh.splats.swap(j - 1, j);
+                    j -= 1;
+                }
+            }
+            // On WebGPU, sorted on the GPU, as many as there are
+            if let Some(sort) = &self.pipelines.sort {
+                mesh.sort_splats_on_gpu(direction, (frame.device, frame.queue), sort);
+                continue;
             }
             for s in &mut mesh.splats {
                 if !splats::turned(s, direction) {
@@ -893,6 +957,12 @@ impl Tiles3dLayer {
         if draws.splatted.is_empty() {
             return;
         }
+        // Drawn off the frame already: laid over it
+        if let (Some(alone), Some(laid)) = (&draws.alone, &self.pipelines.alone) {
+            alone.compose(pass, laid);
+
+            return;
+        }
         pass.set_pipeline(&pipelines.splats);
         for &k in &draws.splatted {
             let Some(d) = draws.tiles.get(k) else {
@@ -905,6 +975,7 @@ impl Tiles3dLayer {
             if !bind(pass, k, d, mesh) {
                 continue;
             }
+            // A file's pieces in their order, the farthest first (`sort_splats`)
             for s in &mesh.splats {
                 pass.set_bind_group(3, &s.group, &[]);
                 match &s.projection {
@@ -943,7 +1014,32 @@ impl Tiles3dLayer {
 
             pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
             for s in &mesh.splats {
-                splats::dispatch(&mut pass, s);
+                splats::dispatch(&mut pass, s, (project, self.pipelines.sort.as_ref()));
+            }
+        }
+        drop(pass);
+
+        // Then drawn into their own target, back to front, the farthest tiles first
+        let (Some(alone), Some(pipelines)) = (&draws.alone, &self.pipelines.alone) else {
+            return;
+        };
+        let mut pass = alone.begin(encoder, pipelines);
+
+        pass.set_bind_group(0, encode.view_group, &[]);
+        for &k in &draws.splatted {
+            let Some(State::Ready(mesh)) = draws.tiles.get(k).and_then(|d| self.states.get(d.tile)) else {
+                continue;
+            };
+
+            pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
+            for s in &mesh.splats {
+                let Some(projection) = &s.projection else {
+                    continue;
+                };
+
+                pass.set_bind_group(3, &s.group, &[]);
+                pass.set_vertex_buffer(0, projection.buffer.slice(..));
+                pass.draw(0..4, 0..s.count);
             }
         }
     }
