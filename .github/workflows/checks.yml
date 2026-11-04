@@ -77,6 +77,9 @@ jobs:
           cache-dependency-glob: packages/python/uv.lock
       - run: bun run test:python
       - run: bun run docs:check
+      # The site built as the Documentation workflow builds it once merged (a page that does not compile: a `<tag>` of
+      # the changelog read as an element), the engines and the package built above
+      - run: bun run docs:site
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
       # The tree a pull request's run tested (its merge commit's): main skips the checks of a push with that tree

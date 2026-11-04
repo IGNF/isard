@@ -31,7 +31,8 @@
     "release:dry": "bun scripts/release.ts",
     "release:prepare": "bun scripts/release-prepare.ts",
     "docs:dev": "bun run build && bun scripts/docs.ts && bun --filter @isard/docs dev",
-    "docs:build": "bun run build && bun scripts/docs.ts && bun --filter @isard/docs build",
+    "docs:build": "bun run build && bun run docs:site",
+    "docs:site": "bun scripts/docs.ts && bun --filter @isard/docs build",
     "docs:calls": "bun scripts/example-calls.ts",
     "docs:check": "bun --filter @isard/docs check"
   },
