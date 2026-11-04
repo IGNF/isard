@@ -189,8 +189,7 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 By priority:
 
 - **P1**, next: the memory budget measured on a phone (a phone closes a page past about a gigabyte).
-- **P2**, then: measured against iTowns on 3D data (#178, under way); rasters draped within an area (#190); a
-  performance report (#191).
+- **P2**, then: rasters draped within an area (#190).
 - **P3**, later: a time for layers (#180); objects moving along paths (#181); photos projected onto the meshes (#187)
   and video in the scene (#192); composable effects over the frame (#182).
 - **P4**, when time allows: WebXR (#185), Gaussian splats further (a PLY read directly, the colors' harmonics), the

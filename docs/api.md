@@ -127,6 +127,8 @@ configuration](./layers/#from-a-configuration)).
 | `pick(point, radius, layers)` | `{ layer: id, index }`, the same way |
 | `pickSurface(point)`, `surfaceAt(lonLat)` | what is drawn under a point, or the top of what stands at a position (a roof, a mesh), and its height above the relief ([surfaces](./guide/events#surfaces)) |
 | `hoverPicking = { radius, layers }` | what the `hoverfeature` event looks for under the pointer, picked without waiting for the GPU |
+| `report({ seconds })` | where the map spends its time, recorded for `seconds` (default 5): its frames, the GPU by layer, the long tasks, the requests by server, the layers, and the causes of slowness with what to do ([a report](./guide/performance#a-report-of-a-running-map)) |
+| `setGpuTiming(on)`, `gpuTimings()` | the GPU time of each part of the last frames (WebGPU's `timestamp-query`) |
 | `stats()` | tile counters of the raster layers |
 | `memory()` | `{ budget, held, layers }`: the GPU memory the layers' tiles hold (bytes), each layer's, within `memory` ([GPU memory](./guide/devices#gpu-memory)) |
 

@@ -134,6 +134,12 @@ the [IFC examples](./ifc) download web-ifc when they run, [Space Shuttle Discove
 | [Swipe](./swipe) | the orthophotos of 1950-1965 against today's, either side of a line |
 | [Swipe on a mesh](./swipe-mesh) | the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line |
 
+## Performance
+
+| | |
+|---|---|
+| [Performance report](./perf-report) | what holds a map back (the GPU, the main thread, the network or something else), measured as it turns (`map.report()`): its frames, the GPU by layer, the servers, the causes of slowness with what to do |
+
 ## Mobile apps
 
 | | |

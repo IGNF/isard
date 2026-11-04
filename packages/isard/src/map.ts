@@ -68,6 +68,7 @@ import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
 import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
+import { record } from './map/report.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
 import { applyViewshed } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
@@ -89,6 +90,8 @@ import type {
   MapEvents,
   MapGpuTimings,
   MapMemory,
+  MapReport,
+  MapReportOptions,
   NetworkOptions,
   PickOptions,
   Point,
@@ -140,14 +143,6 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number):
 /** A map (see `GeoMap.create`); layers take it as their host */
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
 const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed'] as const;
-
-/** Turns the GPU timing of an engine on or off: whether it times, false for an engine built without it (only a build to
- * profile has `setGpuTiming`) */
-const engineGpuTiming = (engine: Engine, on: boolean): boolean => {
-  const set: unknown = Reflect.get(engine, 'setGpuTiming');
-
-  return typeof set === 'function' && Reflect.apply(set, engine, [on]) === true;
-};
 
 export class GeoMap {
   readonly canvas: HTMLCanvasElement;
@@ -468,7 +463,7 @@ export class GeoMap {
     this.lost = false;
     this.watchDevice(engine);
     // Still timed (profiling)
-    if (this.gpuTiming) engineGpuTiming(engine, true);
+    if (this.gpuTiming) engine.setGpuTiming(true);
     this.setCamera(camera);
     this.atlases.attach(this.#engine);
     this.stack.reattach(this.#engine);
@@ -922,16 +917,37 @@ export class GeoMap {
     };
   }
 
+  /**
+   * Where the map spends its time: records it for `seconds` (default 5; move it meanwhile, a map standing still draws
+   * nothing), then reads its layers. Its frames, their GPU time by layer, the main thread's long tasks, the requests
+   * of the page and its workers by server, the layers' counters and memory, and the causes found, each with what to
+   * do about it. Costs nothing outside a report; the GPU times the last third, slower.
+   */
+  report(options: MapReportOptions = {}): Promise<MapReport> {
+    return record(
+      {
+        renderer: this.renderer,
+        layers: this.layers,
+        watch: (watcher) => this.frames.watch(watcher),
+        gpuTiming: () => this.gpuTiming,
+        setGpuTiming: (on) => this.setGpuTiming(on),
+        gpuTimings: () => this.gpuTimings(),
+        rasterStats: () => this.stats(),
+        memory: () => this.memory(),
+      },
+      options.seconds,
+    );
+  }
+
   /** Tile counters of the raster layers, for diagnostics */
   stats(): RasterLayerStats[] {
     return this.engine.stats();
   }
 
-  /** Times the parts of each frame on the GPU, for profiling (`gpuTimings`): timer queries, read a few frames later.
-   * An engine built to profile only (`PROFILE=1 bun run build`); false without one, or if the browser cannot
-   * (`EXT_disjoint_timer_query_webgl2`) */
+  /** Times the parts of each frame on the GPU (`gpuTimings`): timestamps, read a few frames later, each part drawn in
+   * a pass of its own meanwhile (slower); false where the device cannot (`timestamp-query`: not the WebGL2 fallback) */
   setGpuTiming(on: boolean): boolean {
-    this.gpuTiming = engineGpuTiming(this.engine, on);
+    this.gpuTiming = this.engine.setGpuTiming(on);
 
     return this.gpuTiming;
   }
@@ -940,10 +956,9 @@ export class GeoMap {
    * layers over the relief), each layer, the shadows, the panorama, the viewshed (ms) */
   gpuTimings(): MapGpuTimings | undefined {
     // The frame's number, then each part's code, layer id (-1 for none) and milliseconds
-    const read: unknown = Reflect.get(this.engine, 'gpuTimings');
-    const flat: unknown = typeof read === 'function' ? Reflect.apply(read, this.engine, []) : undefined;
+    const flat = this.engine.gpuTimings();
 
-    if (!(flat instanceof Float64Array) || flat.length === 0) return undefined;
+    if (flat.length === 0) return undefined;
 
     const parts = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => {
       const [code = 0, id = -1, ms = 0] = flat.subarray(1 + k * 3, 4 + k * 3);

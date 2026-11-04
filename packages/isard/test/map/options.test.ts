@@ -16,7 +16,7 @@ const {
 } = await import('../../src/basemap/basemaps.ts');
 
 describe('options', () => {
-  test('GPU timing: none without an engine built to profile; its flat timings read as parts, the layers as handles', async () => {
+  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles', async () => {
     const { map, engine } = await create();
 
     expect(map.setGpuTiming(true)).toBe(false);

@@ -5,6 +5,22 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `map.report({ seconds })` (#191): where a map spends its time, recorded for a few seconds: its frames (their
+  intervals, the engine's time on the main thread, those drawn while nothing changed), the GPU's time by layer, the
+  main thread's long tasks, the requests of the page and of its workers by server (durations, bytes, failures, WMS),
+  the layers' counters and GPU memory, what holds the map back (`limit`: the GPU, the main thread, the network,
+  something else) and the causes of slowness found, each with what to do about it (a WMS to serve
+  as WMTS, 3D Tiles without coarse levels, frames asked for in a loop, a slow server…); `JSON.stringify` gives it
+  whole for an issue. Nothing costs outside a report. The example Performance report, in its five versions.
+
+### Changed
+
+- The engines published time the frames' parts on the GPU (`setGpuTiming`, `gpuTimings`, read by `map.report()` and
+  `bun run profile`) where WebGPU has `timestamp-query`: no longer a `PROFILE=1` build only, which now keeps the
+  functions' names alone.
+
 ## [2.13.1] - 2026-11-04
 
 With `isard-react-native` and `isard-map` (Python) 2.13.1.

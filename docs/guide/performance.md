@@ -99,6 +99,44 @@ trial branch), on an Intel UHD (TGL GT1), Chromium, 1280 × 800:
 | Hover sweep, 95th percentile | 30 – 37 ms | 18 – 35 ms |
 | JavaScript downloaded | 1.25 MB + 508 KB worker | 285 KB + 654 KB of WebAssembly |
 
+## A report of a running map
+
+`map.report()` tells where a map built on isard spends its time, for its users and its developers: it records the map
+for a few seconds (`{ seconds: 5 }` by default; move it meanwhile, a map standing still draws nothing), then reads its
+layers, and names the causes of slowness it finds, each with what to do about it.
+
+```ts
+const report = await map.report({ seconds: 5 });
+
+report.limit; // { by: 'gpu' | 'main-thread' | 'network' | 'other' | 'none', message }: what holds the map back
+report.frames; // frames a second, their intervals, the engine's time a frame on the main thread, those drawn for nothing
+report.gpu; // the GPU's time a frame by part: the backdrop, the ground, each layer, the shadows
+report.requests.hosts; // each server: requests, bytes, failures, durations; whether it serves WMS
+report.causes; // [{ code: 'wms', severity: 'medium', message: '…', remedy: 'the same layer as WMTS…' }, …]
+JSON.stringify(report); // whole, its layers by id and kind: for an issue
+```
+
+`limit` says where to look first: the GPU (the frames wait on it), the main thread (the engine's work a frame, or
+long tasks), the network (the frames are fine, the data waits on its servers), or something else: frames slow while
+neither the GPU nor the engine works, the page's own work between frames, a browser slowing the tab down, or a
+machine busy elsewhere (a shared or remote desktop, another heavy tab).
+
+| Cause | Found when | What to do |
+|---|---|---|
+| `slow-frames`, `gpu-bound`, `cpu-bound` | the frames are under 40 a second, and the GPU or the main thread takes them | lower the quality, lighten the costliest layer; work of the page's each frame to a shader or a worker |
+| `gpu-layer` | a layer takes most of the GPU's time | by its kind: a coarser `maxScreenSpaceError`, a lower `pointBudget`, fewer raster layers stacked… |
+| `long-tasks` | the main thread is held (Chromium only) | large data decoded or computed in a worker, long work cut into pieces |
+| `still-frames` | frames are drawn while nothing moves nor loads | `requestRender` only when something changed, not in an animation loop |
+| `slow-server`, `wms`, `failed-requests`, `heavy-requests` | a server answers slowly, draws WMS on request, fails, sends heavy tiles | a CDN or tiles made in advance; WMTS for WMS; the URLs and access checked; compressed data |
+| `many-tiles` | a 3D Tiles layer draws hundreds of tiles at once | the dataset built with coarse levels of detail |
+| `rasters-waiting`, `memory-full`, `webgl2` | tiles waiting on their server, the GPU memory budget full, no WebGPU | a faster server, a larger `memory`, a browser with WebGPU |
+
+It costs nothing outside a report. While it records, the page and its workers observe their requests (resource
+timings: a server hides their bytes without `Timing-Allow-Origin`), and the GPU times the frames' parts over the last
+third, each part drawn in a pass of its own: slower, which is why the frames are measured before. The GPU's time needs
+WebGPU's `timestamp-query` (not the WebGL2 fallback), its parts adding up to more than the frame on a GPU drawing by
+tiles (Apple's). The example [Performance report](../examples/perf-report) shows a report after another.
+
 ## Profiling
 
 `bun run profile` tells whether a scene is bound by the CPU and the WebGL API or by the GPU. It plays camera moves on a
@@ -107,16 +145,16 @@ their intervals, the draw calls, programs, textures bound and other state change
 and its GPU time a frame, in all and by part: the backdrop, the ground, each layer, the shadows.
 
 ```sh
-PROFILE=1 bun run build                         # an engine that times its frames on the GPU, its functions named
 bun run profile vector-3d --angle=vulkan        # an example, headless on the GPU (Linux)
 bun run profile --url=http://127.0.0.1:5173/    # any page using isard, an application's
+PROFILE=1 bun run build                         # an engine whose functions keep their names
 ```
 
 Many draws and state changes and milliseconds of CPU a frame point to the API; a GPU time over 16 ms with a few
-milliseconds of CPU points to the GPU, and its parts say which layer. The GPU's parts need the engine built with
-`PROFILE=1` (timer queries, `EXT_disjoint_timer_query_webgl2`); the engines published leave them out. In a page, the
-same from code: `map.setGpuTiming(true)`, then `map.gpuTimings()` after a few frames. The script finds a page's map by
-a hook: with `window.__isardProfile` set before isard loads, every map made is kept in `window.__isardMaps`.
+milliseconds of CPU points to the GPU, and its parts say which layer. The GPU's parts need WebGPU's `timestamp-query`
+(not the WebGL2 fallback). In a page, the same from code: `map.setGpuTiming(true)`, then `map.gpuTimings()` after a few
+frames. The script finds a page's map by a hook: with `window.__isardProfile` set before isard loads, every map made is
+kept in `window.__isardMaps`.
 
 The functions of the engine keep their names in a `PROFILE=1` build: the browser's performance panel then shows the
 Rust functions of the WebAssembly by name.

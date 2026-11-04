@@ -7,9 +7,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
-| <Badge type="warning" text="P2" /> | under way | [Measured against iTowns on 3D data](#first-what-digital-twin-applications-need) ([#178](https://github.com/IGNF/isard/issues/178)) | the benchmark |
 | <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) ([#190](https://github.com/IGNF/isard/issues/190)) | engine (an application can today) |
-| <Badge type="warning" text="P2" /> | then | [A performance report](#first-what-digital-twin-applications-need) ([#191](https://github.com/IGNF/isard/issues/191)) | engine, shown by an example panel |
 | <Badge type="tip" text="P3" /> | later | [A time for layers](#first-what-digital-twin-applications-need) ([#180](https://github.com/IGNF/isard/issues/180)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
 | <Badge type="tip" text="P3" /> | later | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)), [video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
@@ -20,10 +18,11 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 **P1**: the next work. **P2**: once P1 is done, in this order. **P3**: later. **P4**: when the others leave time. A
 priority changes as needs do; within a priority, the order of the table. The items with an issue are discussed there.
 
-Why this order: a phone must hold the map first (P1). Then what digital twin applications ask of the engine first,
-measured against iTowns on the same 3D data (P2): the data where it is served now (the LiDAR HD's surveys, one COPC
-file a square kilometre, and Cloud-Optimized GeoTIFFs) is read since 2.11, the elevations of projects composed since
-2.12. Time and motion come after (P3); immersive views when the rest leaves time (P4).
+Why this order: a phone must hold the map first (P1). Then what digital twin applications ask of the engine first
+(P2): the data where it is served now (the LiDAR HD's surveys, one COPC file a square kilometre, and Cloud-Optimized
+GeoTIFFs) is read since 2.11, the elevations of projects composed since 2.12; the engine is measured against iTowns on
+the same 3D data since 2.13 (#178, the Performance guide), and a map reports where it spends its time since 2.14
+(`map.report()`, #191). Time and motion come after (P3); immersive views when the rest leaves time (P4).
 
 ## On phones: a memory budget <Badge type="danger" text="P1" />
 
@@ -73,19 +72,9 @@ sources](../examples/relief-sources)).
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="warning" text="P2" /> **Measured against iTowns on 3D data** ([#178](https://github.com/IGNF/isard/issues/178)), under way: the benchmark's scenes
-  with iTowns side by side on the same camera paths (a photomesh, Bâtiments 3D colored by an attribute, the LiDAR HD
-  over the relief, the relief under the orthophotos): first image, view complete, frame times, long tasks, memory,
-  bytes downloaded, in the Performance guide. Today the Lille photomesh is measured against iTowns and
-  3DTilesRendererJS.
-
 - <Badge type="warning" text="P2" /> **Rasters draped within an area** ([#190](https://github.com/IGNF/isard/issues/190)): a raster layer shown inside (or outside) polygons only, a nautical chart at sea
   and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
   `addGround` or a tile `loader`).
-- <Badge type="warning" text="P2" /> **A performance report** ([#191](https://github.com/IGNF/isard/issues/191)): where a slow map spends its time, for its users and its developers: each layer's GPU time
-  (timer queries), the main thread's long tasks, the tiles waiting for their server and for how long, the 3D Tiles'
-  levels of detail (tiles drawn, screen-space error, a dataset without coarse levels), the instances drawn; read by an
-  application (`map.report()`) and shown by an example panel, with what to do about each cause.
 - <Badge type="tip" text="P3" /> **A time for layers** ([#180](https://github.com/IGNF/isard/issues/180)): a map clock and its control, the layers
   following it (WMTS and WMS `TIME`, features by a time property, 3D Tiles' features by their dates), then tilesets
   changing in time (3D+T).

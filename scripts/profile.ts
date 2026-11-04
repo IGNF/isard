@@ -4,9 +4,9 @@
  * all and by part (the backdrop, the ground, each layer, the shadows: `GeoMap.gpuTimings`). What tells whether a scene
  * is bound by the CPU and the API (many draws and state changes, milliseconds of CPU) or by the GPU (its time a frame).
  *
- * The GPU's parts need an engine built to profile (`PROFILE=1 bun run build`: its timer queries, its functions' names);
- * without one, the GPU column stays empty. The page's map is found by the profiling hook (`window.__isardProfile` set
- * before isard loads: every map made is kept in `window.__isardMaps`), so any page using isard works, an application's
+ * The GPU's parts need WebGPU's `timestamp-query` (not the WebGL2 fallback); without it, the GPU column stays empty.
+ * The page's map is found by the profiling hook (`window.__isardProfile` set before isard loads: every map made is kept
+ * in `window.__isardMaps`), so any page using isard works, an application's
  * included. The moves are relative to its camera when loaded: a pan of a third of the screen, a zoom out of three levels
  * and back, a turn of 60°, a tilt of 15°, back to the start.
  *
@@ -197,7 +197,7 @@ for (const target of pages) {
     continue;
   }
   console.log(
-    `${target}${result.gpu ? '' : ' (no GPU timing: PROFILE=1 bun run build)'}\n` +
+    `${target}${result.gpu ? '' : ' (no GPU timing: no timestamp-query)'}\n` +
       '  phase       fps   frame p50/p95 ms   draws  programs  textures  state   CPU p50/p95 ms  GPU p50/p95 ms',
   );
   result.phases.forEach(({ name, frames, cpu }) => {

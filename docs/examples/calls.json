@@ -266,6 +266,15 @@
     "services": ["Géoplateforme storage (IGN)", "OpenFreeMap", "Panoramax (IGN)"],
     "libraries": []
   },
+  "perf-report": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Métropole Européenne de Lille"],
+    "libraries": []
+  },
   "pointcloud": {
     "api": ["GeoMap.create", "addPointCloud"],
     "page": ["isard_webgpu"],

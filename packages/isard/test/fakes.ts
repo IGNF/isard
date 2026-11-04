@@ -88,6 +88,9 @@ export class FakeEngine {
         return west > east ? undefined : { center: [(west + east) / 2, (south + north) / 2], zoom: 15, pitch, bearing };
       },
       memory: () => this.memoryValue,
+      // A device without `timestamp-query`: no GPU timing
+      setGpuTiming: () => false,
+      gpuTimings: () => new Float64Array(),
       render: () => {
         this.onRender?.();
 

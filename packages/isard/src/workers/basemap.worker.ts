@@ -23,6 +23,7 @@ import { fetchHeights, type Surface } from '../basemap/terrain.ts';
 import { vectorKind } from '../basemap/vectorstyle.ts';
 import { decodeGrids } from '../grid-module.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { postRequestTimings } from '../util/request-timing.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
 import { furniture } from './basemap/furniture.ts';
 import { polygons, tess, tessellate, tessellator, tileStyles, tileVectors } from './basemap/geometry.ts';
@@ -156,6 +157,9 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
 /** Runs the job of a work of type `type` */
 const run = <T extends TileWork>(r: Renderer, type: T, work: WorkOf<T>): Promise<Answer> => jobs[type](r, work);
+
+// Its requests, while a page's report records
+postRequestTimings();
 
 self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'headers') {

@@ -65,16 +65,12 @@ impl Gpu {
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 // The compressed formats the adapter has: the KTX2 textures of 3D Tiles transcoded to one of them
-                // and, in a build to profile, timestamps (`setGpuTiming`)
+                // and timestamps (`setGpuTiming`, off until asked for)
                 required_features: adapter.features()
                     & (wgpu::Features::TEXTURE_COMPRESSION_BC
                         | wgpu::Features::TEXTURE_COMPRESSION_ETC2
                         | wgpu::Features::TEXTURE_COMPRESSION_ASTC
-                        | if cfg!(feature = "gpu-timing") {
-                            wgpu::Features::TIMESTAMP_QUERY
-                        } else {
-                            wgpu::Features::empty()
-                        }),
+                        | wgpu::Features::TIMESTAMP_QUERY),
                 // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
                 required_limits: if cfg!(feature = "webgl") {
                     wgpu::Limits::downlevel_webgl2_defaults()

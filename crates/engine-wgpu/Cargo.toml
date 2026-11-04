@@ -16,9 +16,6 @@ crate-type = ["cdylib", "rlib"]
 default = []
 # wgpu's WebGL2 fallback: a module of its own, loaded where a device has no WebGPU
 webgl = ["wgpu/webgl"]
-# The GPU time of each part of a frame (`setGpuTiming`, timestamps), for profiling: built by `PROFILE=1 bun run build`
-# only, the engines shipped without it
-gpu-timing = []
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bytemuck = { version = "1", features = ["derive"] }
