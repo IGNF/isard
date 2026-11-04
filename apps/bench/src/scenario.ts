@@ -1,9 +1,14 @@
 /**
  * The benchmark scenarios, the same for every engine, driven frame by frame, with the main-thread frame times, long
- * tasks and loading times measured per phase. `tiles3d` (the default): poses in engine-neutral terms (target, distance,
- * tilt, heading) over the Lille photomesh. `moves` (`?scenario=moves`): camera moves over the PLAN IGN vector basemap,
- * in MapLibre's terms (center, zoom, pitch, bearing), the WebGL calls and the bytes sent to the GPU counted per frame.
+ * tasks and loading times measured per phase. The 3D scenes (`scenes.ts`): poses in engine-neutral terms (target,
+ * distance, tilt, heading), `tiles3d` (the default) over the Lille photomesh, `buildings`, `lidar` and `relief` over the
+ * IGN's data (`?scenario=`). `moves` (`?scenario=moves`): camera moves over the PLAN IGN vector basemap, in MapLibre's
+ * terms (center, zoom, pitch, bearing), the WebGL calls and the bytes sent to the GPU counted per frame. Each run also
+ * gives the time to its first image and the memory held at its end: JavaScript and WebAssembly (in every worker, where
+ * the page is cross-origin isolated), and the GPU's as the engine allocates it (`gpu-memory.ts`).
  */
+import { gpuMb } from './gpu-memory.ts';
+import { FRANCE, SCENES, type Scene, type SceneName } from './scenes.ts';
 
 /** Camera looking at a ground point */
 export interface Pose {
@@ -26,11 +31,16 @@ export interface View {
 }
 
 /** The scenarios, by `?scenario=` */
-export type Scenario = 'tiles3d' | 'moves';
+export type Scenario = SceneName | 'moves';
+
+const isScenario = (name: string | null): name is Scenario => name === 'moves' || (name !== null && name in SCENES);
 
 /** The scenario of the page (`?scenario=`, `tiles3d` by default) */
-export const scenario = (): Scenario =>
-  new URLSearchParams(location.search).get('scenario') === 'moves' ? 'moves' : 'tiles3d';
+export const scenario = (): Scenario => {
+  const name = new URLSearchParams(location.search).get('scenario');
+
+  return isScenario(name) ? name : 'tiles3d';
+};
 
 /** What the scenario needs from an engine */
 export interface BenchEngine {
@@ -40,6 +50,8 @@ export interface BenchEngine {
   setView?(view: View): void;
   /** Nothing left to load or to refine for the current view: the ground (basemap) and the 3D mesh */
   idle(): { ground: boolean; mesh: boolean };
+  /** Something of the ground drawn: the first image */
+  shown(): boolean;
   /** 3D mesh tiles drawn in the last frame */
   meshTiles(): number;
   /** Engine-specific counters, shown with the results */
@@ -75,7 +87,15 @@ export interface PhaseResult {
 export interface BenchResult {
   engine: string;
   phases: PhaseResult[];
+  /** The page's JavaScript heap (Chrome), MB */
   heapMb?: number;
+  /** JavaScript and WebAssembly in the page and its workers (`measureUserAgentSpecificMemory`, cross-origin isolated
+   * pages only), MB */
+  jsMb?: number;
+  /** The GPU memory the engine allocated, MB (`gpu-memory.ts`) */
+  gpuMb?: number;
+  /** From the page's start to its first image, ms */
+  firstImageMs?: number;
   info: string;
 }
 
@@ -97,11 +117,6 @@ export const ORTHO = {
   tileMatrixSet: 'PM',
   format: 'image/jpeg',
 };
-
-const FRANCE: Pose = { lon: 2.5, lat: 46.6, range: 3_000_000, tilt: 0, heading: 0 };
-const LILLE: Pose = { lon: 3.0632, lat: 50.6369, range: 1500, tilt: 60, heading: 20 };
-/** Vieux-Lille close up, never seen before in the scenario: the mesh loads from nothing */
-const VIEUX_LILLE: Pose = { lon: 3.0598, lat: 50.6435, range: 600, tilt: 55, heading: 200 };
 
 export const START = FRANCE;
 
@@ -315,6 +330,7 @@ const settle = async (engine: BenchEngine, phase: string, maxMs: number): Promis
   for (let now = start; now - start < maxMs; now = await frame()) {
     times.push(now);
     counts.push([now, engine.meshTiles()]);
+    firstImage ??= engine.shown() ? now : undefined;
 
     const idle = engine.idle();
 
@@ -346,6 +362,9 @@ const settle = async (engine: BenchEngine, phase: string, maxMs: number): Promis
   return result;
 };
 
+/** The first frame something of the ground was drawn on, from the page's start (ms) */
+let firstImage: number | undefined;
+
 /** The bytes of the JavaScript heap: Chrome's `performance.memory`, non-standard (undefined elsewhere) */
 const usedHeap = (): number | undefined => {
   const memory: unknown = 'memory' in performance ? performance.memory : undefined;
@@ -356,6 +375,32 @@ const usedHeap = (): number | undefined => {
     typeof memory.usedJSHeapSize === 'number'
     ? memory.usedJSHeapSize
     : undefined;
+};
+
+/** JavaScript and WebAssembly in the page and its workers, MB: where the page is cross-origin isolated (Chrome) */
+const allMemory = async (): Promise<number | undefined> => {
+  const measure: unknown = Reflect.get(performance, 'measureUserAgentSpecificMemory');
+
+  if (!crossOriginIsolated || typeof measure !== 'function') return undefined;
+
+  const result: unknown = await measure.call(performance);
+
+  return typeof result === 'object' && result !== null && 'bytes' in result && typeof result.bytes === 'number'
+    ? Math.round(result.bytes / 1048576)
+    : undefined;
+};
+
+/** What a run holds at its end and how soon it showed something */
+const finish = async (engine: BenchEngine, phases: PhaseResult[]): Promise<BenchResult> => {
+  const result: BenchResult = { engine: engine.name, phases, info: engine.info(), gpuMb: gpuMb() };
+  const heap = usedHeap();
+  const js = await allMemory().catch(() => undefined);
+
+  if (heap !== undefined) result.heapMb = Math.round(heap / 1048576);
+  if (js !== undefined) result.jsMb = js;
+  if (firstImage !== undefined) result.firstImageMs = Math.round(firstImage);
+
+  return result;
 };
 
 /** The `moves` scenario: the basemap loaded at the start, then the moves one after the other, without a pause (the
@@ -373,50 +418,42 @@ export const runMoves = async (engine: BenchEngine): Promise<BenchResult> => {
     from = to;
   }
 
-  const result: BenchResult = { engine: engine.name, phases, info: engine.info() };
-  const heap = usedHeap();
-
-  if (heap !== undefined) result.heapMb = Math.round(heap / 1048576);
-
-  return result;
+  return finish(engine, phases);
 };
 
-export const run = async (engine: BenchEngine): Promise<BenchResult> => {
+/** A 3D scene: France, a flight to it, an orbit, back to France, then a jump to a spot of it never seen */
+export const run = async (engine: BenchEngine, scene: Scene): Promise<BenchResult> => {
   const phases: PhaseResult[] = [];
+  const { target, targetName, jump, jumpName } = scene;
 
   engine.setPose(FRANCE);
   phases.push(await settle(engine, '1 load France', 30_000));
-  phases.push(await animate(engine, '2 flight to Lille', FRANCE, LILLE, 6000));
-  phases.push(await settle(engine, '3 settle Lille', 40_000));
-  phases.push(await animate(engine, '4 orbit 360°', LILLE, { ...LILLE, heading: LILLE.heading + 360 }, 10_000));
+  phases.push(await animate(engine, `2 flight to ${targetName}`, FRANCE, target, 6000));
+  phases.push(await settle(engine, `3 settle ${targetName}`, 40_000));
+  phases.push(await animate(engine, '4 orbit 360°', target, { ...target, heading: target.heading + 360 }, 10_000));
   phases.push(await settle(engine, '5 settle orbit', 20_000));
-  phases.push(await animate(engine, '6 back to France', LILLE, FRANCE, 6000));
-  // The mesh alone: a jump (no flight) to a spot never seen, nothing of it loaded
-  engine.setPose(VIEUX_LILLE);
-  phases.push(await settle(engine, '7 jump to Vieux-Lille', 40_000));
+  phases.push(await animate(engine, '6 back to France', target, FRANCE, 6000));
+  // The 3D data alone: a jump (no flight) to a spot never seen, nothing of it loaded
+  engine.setPose(jump);
+  phases.push(await settle(engine, `7 jump to ${jumpName}`, 40_000));
 
-  const result: BenchResult = { engine: engine.name, phases, info: engine.info() };
-  const heap = usedHeap();
-
-  if (heap !== undefined) result.heapMb = Math.round(heap / 1048576);
-
-  return result;
+  return finish(engine, phases);
 };
 
-/** Runs the scenario and hands the result to the runner page; `?still=lille` or `?still=france` only holds a pose
- * (to check what an engine shows; `moves`: any `still` holds its start) */
+/** Runs the scenario and hands the result to the runner page; `?still=target`, `?still=jump` or `?still=france` only
+ * holds a pose (to check what an engine shows; `moves`: any `still` holds its start) */
 export const benchmark = async (engine: BenchEngine): Promise<void> => {
   const still = new URLSearchParams(location.search).get('still');
-  const moves = scenario() === 'moves';
+  const name = scenario();
 
   if (still) {
-    if (moves) engine.setView?.(MOVES_START);
-    else engine.setPose(still === 'lille' ? LILLE : FRANCE);
+    if (name === 'moves') engine.setView?.(MOVES_START);
+    else engine.setPose({ france: FRANCE, jump: SCENES[name].jump }[still] ?? SCENES[name].target);
 
     return;
   }
 
-  const result = await (moves ? runMoves(engine) : run(engine));
+  const result = await (name === 'moves' ? runMoves(engine) : run(engine, SCENES[name]));
 
   parent.postMessage({ type: 'bench-result', result }, '*');
   window.benchResult = result;

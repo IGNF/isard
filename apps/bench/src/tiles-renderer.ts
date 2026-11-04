@@ -11,11 +11,14 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { countGpuMemory } from './gpu-memory.ts';
 import { benchmark, FOV, LILLE_MESH, ORTHO, type Pose, SSE } from './scenario.ts';
 
 const found = document.getElementById('view');
 if (!(found instanceof HTMLDivElement)) throw new Error('#view missing');
 const container: HTMLDivElement = found;
+
+countGpuMemory();
 
 // ?logdepth=1: logarithmic depth buffer, as in the library's globe examples (black at close range with software
 // rendering, hence off by default)
@@ -104,6 +107,8 @@ await benchmark({
   name: '3DTilesRendererJS 0.5.3',
   setPose,
   idle: () => ({ ground: ground.loadProgress === 1, mesh: mesh.loadProgress === 1 }),
+  // Some ground tile drawn
+  shown: () => renderer.info.render.triangles > 0,
   meshTiles: () => mesh.visibleTiles.size,
   info: () => `3D tiles: ${mesh.visibleTiles.size} visible, load ${Math.round(mesh.loadProgress * 100)} %`,
 });

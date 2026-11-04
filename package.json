@@ -13,6 +13,7 @@
     "build": "bun scripts/build.ts",
     "build:bench": "bun scripts/build.ts --bench",
     "splats:tiles": "cargo run --release -q -p isard-tiles3d --features cli --bin splat-tiles --",
+    "bench": "bun scripts/bench.ts",
     "dev": "bun scripts/build.ts --bench && bun scripts/serve.ts",
     "typecheck": "tsc -p packages/isard && tsc -p packages/isard/tsconfig.worker.json && tsc -p packages/isard/tsconfig.test.json && tsc -p apps/demo && tsc -p apps/bench && tsc -p apps/viewer && tsc -p examples && tsc -p scripts && tsc -p packages/react-native && tsc -p packages/python && bun --filter @isard/mobile examples && tsc -p apps/mobile && tsc -p apps/mobile/scripts",
     "lint": "biome check . && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown -- -D warnings && cargo clippy -p isard-wgpu --target wasm32-unknown-unknown --features webgl -- -D warnings && cargo clippy -p isard-tiles3d --target wasm32-unknown-unknown --features module -- -D warnings && cargo clippy -p isard-pointcloud --target wasm32-unknown-unknown --features module -- -D warnings && cargo clippy -p isard-grid --target wasm32-unknown-unknown --features module -- -D warnings",
