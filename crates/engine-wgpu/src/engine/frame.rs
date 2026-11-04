@@ -182,7 +182,7 @@ impl Engine {
             if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
                 loading |= layer.prepare(&Frame {
                     drape,
-                    ..self.frame_state(ctx.view)
+                    ..self.frame_state(ctx)
                 });
                 steps.push(Step::Layer(i));
                 i += 1;
@@ -224,7 +224,7 @@ impl Engine {
 
         grid.reset(width, height);
         {
-            let frame = self.frame_state(ctx.view);
+            let frame = self.frame_state(ctx);
 
             for (_, slot) in layers.iter_mut().rev() {
                 if let Slot::Layer(layer) = slot {
@@ -293,7 +293,9 @@ impl Engine {
     }
 
     /// What a layer gets to prepare this frame
-    fn frame_state<'a>(&'a self, view: &'a View) -> Frame<'a> {
+    fn frame_state<'a>(&'a self, ctx: &DrawContext<'a>) -> Frame<'a> {
+        let view = ctx.view;
+
         Frame {
             device: &self.gpu.device,
             queue: &self.gpu.queue,
@@ -308,6 +310,7 @@ impl Engine {
             icons: self.icons.as_ref(),
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
             number: self.frame,
+            moving: ctx.moving,
             loading: self.loading,
             memory: Memory {
                 held: self.tiles_held,

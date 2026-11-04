@@ -86,6 +86,9 @@ const URGENT_REQUESTS: usize = 4;
 /// Tiles whose features' colors are asked for and uploaded in a frame (`color_features`): a city's colors changed at
 /// once spread over a few frames
 const COLORS_PER_FRAME: usize = 24;
+/// While the camera moves, a layer of Gaussian splats is refined to this many times its error: about half as many
+/// splats to sort and blend, the detail back once it stops
+const MOVING_SPLATS_ERROR: f64 = 2.0;
 
 /// (tile, request number, arrival)
 type Inbox = Rc<RefCell<Vec<(usize, u32, Arrival)>>>;
@@ -369,8 +372,8 @@ impl Tiles3dLayer {
     }
 
     /// Selects the tiles of the view from `root` (`tileset::select_into`, into the selection of the last frame), and
-    /// aborts the downloads of tiles that left the view
-    fn select_tiles(&mut self, view: &camera::View, root: usize) {
+    /// aborts the downloads of tiles that left the view; `coarse`: to `MOVING_SPLATS_ERROR` times the error
+    fn select_tiles(&mut self, view: &camera::View, root: usize, coarse: bool) {
         let now = js_sys::Date::now();
         let states = &self.states;
         let ready = |i| states.readiness(i, now);
@@ -380,7 +383,11 @@ impl Tiles3dLayer {
             root,
             view,
             tileset::Refinement {
-                max_error: self.max_error,
+                max_error: if coarse {
+                    self.max_error * MOVING_SPLATS_ERROR
+                } else {
+                    self.max_error
+                },
                 focus: self.focus,
             },
             &ready,
@@ -457,7 +464,10 @@ impl Layer for Tiles3dLayer {
             Root::Failed => return false,
         };
 
-        self.select_tiles(frame.view, root);
+        // Splats drawn in the last frame: a layer of them
+        let coarse = frame.moving && self.stats.splats > 0;
+
+        self.select_tiles(frame.view, root, coarse);
         self.request_tiles(frame.loading.mesh_requests, frame.memory);
 
         // Every tile of the view is kept, those loaded and waiting for their siblings too (a parent stands in until all
@@ -481,11 +491,16 @@ impl Layer for Tiles3dLayer {
 
         let (in_flight, prefetching) = self.update_stats();
 
-        if !self.queue.is_empty() || colors_left || self.draws.unsorted {
+        // Coarse while moving: a frame once the camera stops, to the full detail
+        if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse {
             (self.redraw)();
         }
 
         in_flight > prefetching || !self.queue.is_empty()
+    }
+
+    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+        self.encode_projection(encoder, encode);
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {

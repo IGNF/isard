@@ -285,22 +285,34 @@ struct SplatOut {
   @location(1) offset: vec2<f32>,
 }
 
+// A splat projected on the screen: its center (clip), the half axes of its ellipse (device pixels), its color and
+// opacity, the standard deviations its quad reaches (0: hidden)
+struct Projected {
+  clip: vec4<f32>,
+  u: vec2<f32>,
+  v: vec2<f32>,
+  color: vec4<f32>,
+  extent: f32,
+}
+
 fn splat_texel(t: u32) -> vec4<u32> {
   return textureLoad(splat_data, vec2<u32>(t % SPLAT_ROW, t / SPLAT_ROW), 0);
 }
 
-// A splat (its index in the tile, the order drawn back to front): its covariance projected on the screen by the
-// derivative of the tile's clip matrix at its center (EWA, a little blur against aliasing), a quad along the axes of
-// that ellipse
-@vertex
-fn vertex_splat(@builtin(vertex_index) vertex: u32, @location(0) index: u32) -> SplatOut {
-  var out: SplatOut;
+// A splat (its index in the tile) projected: its covariance projected on the screen by the derivative of the tile's
+// clip matrix at its center (EWA, a little blur against aliasing), the axes of that ellipse
+fn project_splat(index: u32) -> Projected {
+  var out: Projected;
   let a = splat_texel(index * 2u);
   let b = splat_texel(index * 2u + 1u);
   let center = bitcast<vec3<f32>>(a.xyz);
   let clip = tile.matrix * vec4<f32>(center, 1.0);
   if (clip.w <= 0.0 || clipped((tile.local * vec4<f32>(center, 1.0)).xyz)) {
-    out.position = HIDDEN;
+    return out;
+  }
+  let color = unpack4x8unorm(a.w);
+  let opacity = color.a * layer.style.x;
+  if (opacity < 1.0 / 255.0) {
     return out;
   }
   let c0 = unpack2x16float(b.x);
@@ -328,21 +340,48 @@ fn vertex_splat(@builtin(vertex_index) vertex: u32, @location(0) index: u32) -> 
   } else if (yy > xx) {
     axis = vec2<f32>(0.0, 1.0);
   }
-  let u = axis * min(sqrt(major), SPLAT_LONGEST);
-  let v = vec2<f32>(-axis.y, axis.x) * min(sqrt(minor), SPLAT_LONGEST);
-  let color = unpack4x8unorm(a.w);
-  let opacity = color.a * layer.style.x;
-  if (opacity < 1.0 / 255.0) {
+  out.clip = clip;
+  out.u = axis * min(sqrt(major), SPLAT_LONGEST);
+  out.v = vec2<f32>(-axis.y, axis.x) * min(sqrt(minor), SPLAT_LONGEST);
+  out.color = vec4<f32>(color.rgb, opacity);
+  out.extent = min(SPLAT_EXTENT, sqrt(2.0 * log(255.0 * opacity)));
+  return out;
+}
+
+// A corner of a projected splat's quad (`vertex`: 0 to 3, a strip)
+fn splat_corner(vertex: u32, clip: vec4<f32>, u: vec2<f32>, v: vec2<f32>, color: vec4<f32>, extent: f32) -> SplatOut {
+  var out: SplatOut;
+  if (extent <= 0.0) {
     out.position = HIDDEN;
     return out;
   }
-  let extent = min(SPLAT_EXTENT, sqrt(2.0 * log(255.0 * opacity)));
   let corner = vec2<f32>(f32(vertex & 1u), f32(vertex >> 1u)) * 2.0 - 1.0;
   let pixels = (corner.x * u + corner.y * v) * extent;
-  out.position = vec4<f32>(clip.xy + pixels / half_size * clip.w, clip.z, clip.w);
+  out.position = vec4<f32>(clip.xy + pixels / layer.drape.zw * clip.w, clip.z, clip.w);
   out.offset = corner * extent;
-  out.color = vec4<f32>(color.rgb, opacity);
+  out.color = color;
   return out;
+}
+
+// A splat (its index in the tile, the order drawn back to front) projected at each corner of its quad: the WebGL2
+// fallback's, which has no compute
+@vertex
+fn vertex_splat(@builtin(vertex_index) vertex: u32, @location(0) index: u32) -> SplatOut {
+  let p = project_splat(index);
+  return splat_corner(vertex, p.clip, p.u, p.v, p.color, p.extent);
+}
+
+// A splat projected once by the compute (`splats.wgsl`), in the order drawn: its quad's corner
+@vertex
+fn vertex_projected(
+  @builtin(vertex_index) vertex: u32,
+  @location(0) clip: vec4<f32>,
+  @location(1) u: vec2<f32>,
+  @location(2) v: vec2<f32>,
+  @location(3) color: vec4<f32>,
+  @location(4) extent: f32,
+) -> SplatOut {
+  return splat_corner(vertex, clip, u, v, color, extent);
 }
 
 // The splat's Gaussian, premultiplied

@@ -46,6 +46,8 @@ pub struct GpuSplats {
     pub centers: Vec<[f32; 3]>,
     /// The view direction (in the tile's frame) the order was sorted for, none yet
     pub sorted_for: Option<[f32; 3]>,
+    /// Projected for the frame by a compute pass (WebGPU), once they are drawn
+    pub projection: Option<super::splats::Projection>,
     _texture: wgpu::Texture,
 }
 
@@ -72,6 +74,15 @@ pub struct GpuMesh {
     pub textures: Vec<(wgpu::Texture, wgpu::BindGroup)>,
     bytes: usize,
     used: u64,
+}
+
+impl GpuMesh {
+    /// Its splats' projections (`splats::project`), counted in its memory
+    pub fn project_splats(&mut self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) {
+        for s in &mut self.splats {
+            self.bytes += super::splats::project(s, device, layout);
+        }
+    }
 }
 
 impl Resident for GpuMesh {
@@ -385,12 +396,18 @@ impl GpuMesh {
             order: buffer(
                 up.device,
                 "3d tiles splats order",
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                wgpu::BufferUsages::COPY_DST
+                    | if super::splats::PROJECTED {
+                        wgpu::BufferUsages::STORAGE
+                    } else {
+                        wgpu::BufferUsages::VERTEX
+                    },
                 bytemuck::cast_slice(&order),
             ),
             count: count as u32,
             centers,
             sorted_for: None,
+            projection: None,
             _texture: texture,
         });
     }

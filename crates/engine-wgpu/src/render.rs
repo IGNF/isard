@@ -510,13 +510,21 @@ pub fn multisample(samples: u32) -> wgpu::MultisampleState {
     }
 }
 
-/// The layout of a group of one uniform buffer (binding 0, both stages)
+/// The stages reading the groups of uniforms: the vertex and fragment shaders, and the compute ones on WebGPU (the
+/// projection of the 3D Tiles' splats; the WebGL2 fallback has none)
+pub const UNIFORM_STAGES: wgpu::ShaderStages = if cfg!(feature = "webgl") {
+    wgpu::ShaderStages::VERTEX_FRAGMENT
+} else {
+    wgpu::ShaderStages::VERTEX_FRAGMENT.union(wgpu::ShaderStages::COMPUTE)
+};
+
+/// The layout of a group of one uniform buffer (binding 0, `UNIFORM_STAGES`)
 pub fn uniform_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
         entries: &[wgpu::BindGroupLayoutEntry {
             binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            visibility: UNIFORM_STAGES,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset: false,

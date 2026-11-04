@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- Gaussian splats smoother again: on WebGPU a compute pass projects each splat once a frame, in the order drawn,
+  instead of at each corner of its quad (the WebGL2 fallback as before); while the camera moves, a layer of splats is
+  refined to twice its `maxScreenSpaceError`, about half as many splats, its full detail back once the camera stops.
+  The example Gaussian splats needs about half the GPU time in motion (Apple M5: 27 → 15 ms panning, 32 → 17
+  turning).
+
 ## [2.12.0] - 2026-11-03
 
 With `isard-react-native` and `isard-map` (Python) 2.12.0.

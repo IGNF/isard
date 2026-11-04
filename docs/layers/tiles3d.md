@@ -211,7 +211,10 @@ nodes and the tile's transform), its color of degree 0 and its opacity. The deco
 drawn back to front, sorted again when the view turns by more than a degree (moving along the same direction keeps
 their order; half a million splats a frame at most, the nearest tiles first), the tiles farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
 projection, on the plane as on the globe), its Gaussian blended over the meshes, points and ground drawn before it,
-which hide it where they are nearer. `opacity` fades the layer.
+which hide it where they are nearer. On WebGPU a compute pass projects each splat once a frame; the WebGL2 fallback,
+without compute, projects it at each corner of its quad. While the camera moves, a layer of splats is refined to twice
+its `maxScreenSpaceError` (about half as many splats), its full detail back once the camera stops. `opacity` fades
+the layer.
 
 Not yet: the spherical harmonics of higher degrees (the colors that change with the direction they are seen from), a
 sort across tiles (each tile's splats are sorted, not two tiles' splats among each other), picking.
