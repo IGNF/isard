@@ -83,6 +83,7 @@ bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm), warnin
 bun run typecheck    # strict TypeScript
 bun run docs:dev     # this site, with the examples live and the API reference generated
 bun run docs:check   # the API reference: every type a public signature uses is exported
+bun run docs:site    # after build: the site built as once merged (each page compiles)
 bun run docs:calls   # after build: what each example loads and calls, for its page (docs/examples/calls.json)
 ```
 
