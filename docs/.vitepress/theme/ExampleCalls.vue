@@ -59,9 +59,10 @@ const WORKERS: Record<string, string> = {
   decoding: 'unpacks the 3D data',
 };
 
+/** How the other library's code comes: fetched by isard as the example needs it, or built into the example */
 const HOW = {
-  downloaded: 'downloaded from the internet when the example runs',
-  bundled: 'shipped with the example',
+  downloaded: 'loaded only when needed',
+  bundled: 'included with the example',
 };
 
 const entry = computed(() => (calls as Record<string, Calls>)[props.slug]);
@@ -79,30 +80,36 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
     <div class="flow">
       <div class="lane">
         <div class="title">What it does</div>
-        <div v-for="f in entry.api" :key="f" class="box">
-          {{ ACTIONS[f] ?? f }}
-          <code>{{ f }}</code>
+        <div class="cards">
+          <div v-for="f in entry.api" :key="f" class="box">
+            {{ ACTIONS[f] ?? f }}
+            <code>{{ f }}</code>
+          </div>
         </div>
       </div>
       <div class="arrow" aria-hidden="true">→</div>
       <div class="lane">
         <div class="title">In your browser</div>
-        <div class="box">
-          isard
-          <div v-for="m in entry.page" :key="m" class="sub">{{ MODULES[m] ?? m }}</div>
-        </div>
-        <div v-for="lib in entry.libraries" :key="lib.name" class="box lib">
-          {{ lib.name }}
-          <div class="sub">{{ HOW[lib.how] }}</div>
+        <div class="cards">
+          <div class="box">
+            isard
+            <div v-for="m in entry.page" :key="m" class="sub">{{ MODULES[m] ?? m }}</div>
+          </div>
+          <div v-for="lib in entry.libraries" :key="lib.name" class="box lib">
+            {{ lib.name }}
+            <div class="sub">{{ HOW[lib.how] }}</div>
+          </div>
         </div>
       </div>
       <template v-if="workers.length">
         <div class="arrow" aria-hidden="true">→</div>
         <div class="lane">
           <div class="title">In the background</div>
-          <div v-for="[worker, modules] in workers" :key="worker" class="box">
-            {{ WORKERS[worker] ?? worker }}
-            <div v-for="m in modules" :key="m" class="sub">{{ MODULES[m] ?? m }}</div>
+          <div class="cards">
+            <div v-for="[worker, modules] in workers" :key="worker" class="box">
+              {{ WORKERS[worker] ?? worker }}
+              <div v-for="m in modules" :key="m" class="sub">{{ MODULES[m] ?? m }}</div>
+            </div>
           </div>
         </div>
       </template>
@@ -110,7 +117,9 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
         <div class="arrow" aria-hidden="true">→</div>
         <div class="lane">
           <div class="title">Its data comes from</div>
-          <div v-for="s in entry.services" :key="s" class="box service">{{ s }}</div>
+          <div class="cards">
+            <div v-for="s in entry.services" :key="s" class="box service">{{ s }}</div>
+          </div>
         </div>
       </template>
     </div>
@@ -165,6 +174,14 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+/* The cards in the middle of their lane, the lanes as tall as the longest */
+.cards {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
 }
 .title {
   color: var(--vp-c-text-2);
