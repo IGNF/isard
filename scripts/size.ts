@@ -59,7 +59,8 @@ const BUDGETS = {
   /** The engine's JavaScript bindings through WebGPU and the point cloud module's (wasm-bindgen), their doc comments
    * included: wasm-bindgen copies them as JSDoc */
   // 36   set at the switch from the WebGL2 engine (#146): 34.4 KB measured
-  bindings: 36,
+  // 36.5 WebGPU's compute passes (the projection of the 3D Tiles' splats)                         +0.1
+  bindings: 36.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

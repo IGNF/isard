@@ -73,6 +73,8 @@ pub struct Frame<'a> {
     pub fog: Option<([f32; 3], [f32; 2])>,
     /// The frame's number, and how tiles load and show
     pub number: u64,
+    /// The camera moved during the last frames
+    pub moving: bool,
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
     pub memory: Memory,

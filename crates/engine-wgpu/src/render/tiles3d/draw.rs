@@ -56,6 +56,8 @@ pub struct Pipelines {
     pub image_layout: wgpu::BindGroupLayout,
     /// Group 3 of the splats: their data
     pub splat_layout: wgpu::BindGroupLayout,
+    /// Group 2 of the splats' projection (WebGPU): a tile's order, its splats projected
+    pub projection_layout: Option<wgpu::BindGroupLayout>,
     draws: Clippable<DrawPipelines>,
     pub mips: Mips,
     pub sampler: wgpu::Sampler,
@@ -74,11 +76,16 @@ impl Pipelines {
             label: Some("3d tiles"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}",
                     view::WGSL,
                     table::WGSL,
                     include_str!("tiles3d.wgsl"),
-                    draped::wgsl("drape_page", "drape_pool", "linear")
+                    draped::wgsl("drape_page", "drape_pool", "linear"),
+                    if splats::PROJECTED {
+                        include_str!("splats.wgsl")
+                    } else {
+                        ""
+                    }
                 )
                 .into(),
             ),
@@ -86,13 +93,26 @@ impl Pipelines {
         let layout = shared.pipeline_layout(device, "3d tiles", &[&layer_layout, &tile_layout, &image_layout]);
         let splat_pipeline_layout =
             shared.pipeline_layout(device, "3d tiles splats", &[&layer_layout, &tile_layout, &splat_layout]);
+        let projection_layout = splats::PROJECTED.then(|| splats::projection_layout(device));
+        let projection_pipeline_layout = projection_layout.as_ref().map(|projection| {
+            shared.pipeline_layout(
+                device,
+                "3d tiles splats projection",
+                &[&layer_layout, projection, &splat_layout],
+            )
+        });
         let for_draws = device.clone();
         let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
         let format = shared.format;
         let draws = Clippable::new(move |clipped| {
             DrawPipelines::new(
                 &for_draws,
-                (&module, &layout, &splat_pipeline_layout),
+                (
+                    &module,
+                    &layout,
+                    &splat_pipeline_layout,
+                    projection_pipeline_layout.as_ref(),
+                ),
                 (&targets, format),
                 clipped,
             )
@@ -116,6 +136,7 @@ impl Pipelines {
             tile_layout,
             image_layout,
             splat_layout,
+            projection_layout,
             draws,
             mips: Mips::new(device),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -144,6 +165,8 @@ struct DrawPipelines {
     points: wgpu::RenderPipeline,
     /// The splats: blended (premultiplied), tested against the depth without writing it
     splats: wgpu::RenderPipeline,
+    /// Their projection, a compute pass before the frame's (WebGPU)
+    project: Option<wgpu::ComputePipeline>,
     /// The picking pass's meshes, by [with features]
     pick: [wgpu::RenderPipeline; 2],
     /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
@@ -161,7 +184,12 @@ impl DrawPipelines {
     )]
     fn new(
         device: &wgpu::Device,
-        (module, layout, splat_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout, &wgpu::PipelineLayout),
+        (module, layout, splat_layout, projection_layout): (
+            &wgpu::ShaderModule,
+            &wgpu::PipelineLayout,
+            &wgpu::PipelineLayout,
+            Option<&wgpu::PipelineLayout>,
+        ),
         (targets, format): (
             &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
             wgpu::TextureFormat,
@@ -281,15 +309,23 @@ impl DrawPipelines {
             layout: Some(splat_layout),
             vertex: wgpu::VertexState {
                 module,
-                entry_point: Some("vertex_splat"),
+                entry_point: Some(if splats::PROJECTED {
+                    "vertex_projected"
+                } else {
+                    "vertex_splat"
+                }),
                 compilation_options: wgpu::PipelineCompilationOptions {
                     constants: &[crate::render::clip_constant(clipped)],
                     ..Default::default()
                 },
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 4,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![0 => Uint32],
+                buffers: &[Some(if splats::PROJECTED {
+                    splats::PROJECTED_VERTICES
+                } else {
+                    wgpu::VertexBufferLayout {
+                        array_stride: 4,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &wgpu::vertex_attr_array![0 => Uint32],
+                    }
                 })],
             },
             fragment: Some(wgpu::FragmentState {
@@ -323,10 +359,25 @@ impl DrawPipelines {
             pipeline("vertex", &with, "fragment_pick", false, false),
         ];
 
+        let project = projection_layout.map(|layout| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some("3d tiles splats projection"),
+                layout: Some(layout),
+                module,
+                entry_point: Some("project"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[crate::render::clip_constant(clipped)],
+                    ..Default::default()
+                },
+                cache: None,
+            })
+        });
+
         Self {
             meshes,
             points,
             splats,
+            project,
             pick,
             depth,
             lights,
@@ -374,7 +425,7 @@ fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 4] {
     };
     let uniform = |binding, dynamic| wgpu::BindGroupLayoutEntry {
         binding,
-        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        visibility: crate::render::UNIFORM_STAGES,
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
             has_dynamic_offset: dynamic,
@@ -416,7 +467,11 @@ fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 4] {
     let splat_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("3d tiles splats"),
         entries: &[wgpu::BindGroupLayoutEntry {
-            visibility: wgpu::ShaderStages::VERTEX,
+            visibility: if splats::PROJECTED {
+                wgpu::ShaderStages::COMPUTE
+            } else {
+                wgpu::ShaderStages::VERTEX
+            },
             ..texture(0, wgpu::TextureSampleType::Uint, wgpu::TextureViewDimension::D2)
         }],
     });
@@ -620,6 +675,9 @@ impl Tiles3dLayer {
                 continue;
             };
 
+            if let Some(layout) = &self.pipelines.projection_layout {
+                mesh.project_splats(frame.device, layout);
+            }
             for s in &mut mesh.splats {
                 if !splats::turned(s, direction) {
                     continue;
@@ -849,8 +907,43 @@ impl Tiles3dLayer {
             }
             for s in &mesh.splats {
                 pass.set_bind_group(3, &s.group, &[]);
-                pass.set_vertex_buffer(0, s.order.slice(..));
+                match &s.projection {
+                    Some(projection) => pass.set_vertex_buffer(0, projection.buffer.slice(..)),
+                    None if splats::PROJECTED => continue,
+                    None => pass.set_vertex_buffer(0, s.order.slice(..)),
+                }
                 pass.draw(0..4, 0..s.count);
+            }
+        }
+    }
+
+    /// Records the projection of the frame's splats (WebGPU), a compute pass before the frame's
+    pub(super) fn encode_projection(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+        let draws = &self.draws;
+        let (Some(project), Some((_, group))) = (&self.pipelines.draws.get(encode.clipped).project, &draws.group)
+        else {
+            return;
+        };
+
+        if draws.splatted.is_empty() {
+            return;
+        }
+
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("3d tiles splats projection"),
+            timestamp_writes: None,
+        });
+
+        pass.set_pipeline(project);
+        pass.set_bind_group(0, encode.view_group, &[]);
+        for &k in &draws.splatted {
+            let Some(State::Ready(mesh)) = draws.tiles.get(k).and_then(|d| self.states.get(d.tile)) else {
+                continue;
+            };
+
+            pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
+            for s in &mesh.splats {
+                splats::dispatch(&mut pass, s);
             }
         }
     }

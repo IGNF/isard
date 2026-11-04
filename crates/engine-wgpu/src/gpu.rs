@@ -75,7 +75,13 @@ impl Gpu {
                         } else {
                             wgpu::Features::empty()
                         }),
-                required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+                // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
+                required_limits: if cfg!(feature = "webgl") {
+                    wgpu::Limits::downlevel_webgl2_defaults()
+                } else {
+                    wgpu::Limits::downlevel_defaults()
+                }
+                .using_resolution(adapter.limits()),
                 ..Default::default()
             })
             .await
