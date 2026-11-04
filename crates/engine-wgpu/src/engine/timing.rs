@@ -1,17 +1,15 @@
-//! The GPU time of the parts of a frame (`setGpuTiming`), for profiling: WebGPU writes timestamps at the start and the
+//! The GPU time of the parts of a frame (`setGpuTiming`, read by `map.report()` and `bun run profile`): WebGPU writes timestamps at the start and the
 //! end of a pass only, so a timed frame draws each part in a pass of its own (the backdrop, the ground, each layer, the
 //! shadows; the scene's depths are passes already), its samples kept from one to the next: slower than a frame drawn
 //! in one pass. The timestamps are resolved into a buffer read a few
-//! frames later, without waiting for the GPU. Built with the `gpu-timing` feature only (`PROFILE=1 bun run build`), on
-//! a device with `timestamp-query` (WebGPU; not the WebGL2 fallback). On a GPU drawing by tiles (Apple's) the passes
+//! frames later, without waiting for the GPU. On a device with `timestamp-query` (WebGPU; not the WebGL2 fallback),
+//! off until asked for: a frame drawn untimed costs nothing more. On a GPU drawing by tiles (Apple's) the passes
 //! overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a move to
 //! another
 
-#[cfg(feature = "gpu-timing")]
 use super::Engine;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-#[cfg(feature = "gpu-timing")]
 use wasm_bindgen::prelude::*;
 
 /// Parts of a frame timed at most
@@ -37,7 +35,6 @@ pub(super) enum Part {
 impl Part {
     /// Its code and its layer's id (-1 for none), as `gpuTimings` gives them: backdrop 0, ground 1, layer 2, shadows 3,
     /// panorama 4, viewshed 5
-    #[cfg_attr(not(feature = "gpu-timing"), expect(dead_code, reason = "read by `gpuTimings` only"))]
     fn code(self) -> [f64; 2] {
         match self {
             Self::Backdrop => [0.0, -1.0],
@@ -94,10 +91,6 @@ pub(super) struct Timing {
 }
 
 impl Timing {
-    #[cfg_attr(
-        not(feature = "gpu-timing"),
-        expect(dead_code, reason = "made by `setGpuTiming` only")
-    )]
     fn new(device: &wgpu::Device) -> Self {
         Self {
             queries: device.create_query_set(&wgpu::QuerySetDescriptor {
@@ -206,10 +199,9 @@ impl Timing {
     }
 }
 
-#[cfg(feature = "gpu-timing")]
 #[wasm_bindgen]
 impl Engine {
-    /// Times the parts of each frame on the GPU (`gpuTimings`), for profiling; false if the device cannot
+    /// Times the parts of each frame on the GPU (`gpuTimings`); false if the device cannot
     /// (`timestamp-query`)
     #[wasm_bindgen(js_name = setGpuTiming)]
     pub fn set_gpu_timing(&mut self, on: bool) -> bool {

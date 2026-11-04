@@ -35,16 +35,15 @@ if (!installed || installed !== locked) {
   process.exit(1);
 }
 
-// PROFILE=1: a build to profile, not to ship: the engines time their frames' parts on the GPU (`setGpuTiming`) and keep
-// their functions' names (a profile of the browser names them), the sizes not checked
+// PROFILE=1: a build to profile, not to ship: the engines keep their functions' names (a profile of the browser names
+// them), the sizes not checked
 const profile = Boolean(process.env.PROFILE);
-const timing = profile ? ['--features', 'gpu-timing'] : [];
 // The engine twice: through WebGPU, and with wgpu's WebGL2 fallback (a module of its own, much larger). The same output
 // file: built and bound in turn
 const gpuTarget = 'target/wasm32-unknown-unknown/release/isard_wgpu.wasm';
-await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release ${timing}`;
+await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgpu ${gpuTarget}`;
-await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release --features ${profile ? 'webgl,gpu-timing' : 'webgl'}`;
+await $`cargo build -p isard-wgpu --target wasm32-unknown-unknown --release --features webgl`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgl2 ${gpuTarget}`;
 // The point cloud module: the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud
 // (the engines do not hold it)
@@ -236,5 +235,5 @@ if (process.argv.includes('--bench')) {
 await Promise.all(bundles);
 
 // What the package ships, gzipped, against its budgets (scripts/size.ts): over one, the build fails
-if (profile) console.log('PROFILE: the engines time their frames on the GPU and keep their names, sizes not checked');
+if (profile) console.log('PROFILE: the engines keep their names, sizes not checked');
 else if (!checkSizes()) process.exit(1);

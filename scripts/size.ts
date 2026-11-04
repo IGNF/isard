@@ -21,7 +21,8 @@ const BUDGETS = {
   // 605  Gaussian splats in 3D Tiles: their decoding (SPZ) and their pipeline, sorted back to front       +7.9
   // 608 Gaussian splats sorted on the GPU (a counting sort in four compute dispatches)                +2.4
   // 610 splats drawn off the frame's pass, single-sampled, laid over it                               +1.8
-  'isard_webgpu_bg.wasm': 610,
+  // 611 GPU timing in the engines published (`map.report()`: each layer's GPU time)                   +0.7
+  'isard_webgpu_bg.wasm': 611,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -73,7 +74,8 @@ const BUDGETS = {
   // 16  extrusion layers' roofs                                                                   +0.1
   // 5.5 the 3D Tiles module's bindings in place of the engine's                                  -11
   // 6   the SOG module's bindings beside the 3D Tiles module's (`addSplats`)                         +0.5
-  'decoder.worker.js': 6,
+  // 6.5 its requests timed while a report records (`map.report()`)                                   +0.2
+  'decoder.worker.js': 6.5,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -96,7 +98,8 @@ const BUDGETS = {
   // 25    decoded tiles' coordinates in one buffer a layer, their cache weighed in bytes          +0.3
   // 25.5  their features' properties as indices into a layer's keys and values                   +0.2
   // 27    Cloud-Optimized GeoTIFFs' tiles decoded (LZW, predictors), their values for the relief    +1.5
-  'basemap.worker.js': 27,
+  // 27.5  its requests timed while a report records (`map.report()`)                               +0.2
+  'basemap.worker.js': 27.5,
 } as const;
 
 const root = join(import.meta.dir, '..');

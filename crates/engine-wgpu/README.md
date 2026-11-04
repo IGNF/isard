@@ -76,7 +76,7 @@ flowchart TB
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
   camera without relief settles on. The viewshed (`engine/viewshed.rs`), the panoramas (`engine/panorama.rs`), the
   custom layers (`render/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
-  timings of a build to profile (`engine/timing.rs`, `PROFILE=1 bun run build`).
+  timings of the frames' parts (`engine/timing.rs`, read by `map.report()` and `bun run profile`).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (the engine made asynchronously).
 
 ## Pitfalls met

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Performance report (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="3.0635,50.6366" zoom="17" pitch="55" bearing="30" basemap="ign-ortho" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>Performance report</h1>
+      <p>Where the map spends its time, measured as it turns: its frames, the GPU by layer, the servers, and the causes of slowness with what to do.</p>
+      <div id="report"><p>Recording…</p></div>
+      <div class="buttons"><button id="copy" type="button">Copy as JSON</button></div>
+    </div>
+    <script type="module" src="../../dist/element/perf-report/main.js"></script>
+  </body>
+</html>

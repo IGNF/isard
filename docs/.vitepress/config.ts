@@ -189,6 +189,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Swipe on a mesh', 'swipe-mesh'],
     ],
   ],
+  ['Performance', [['Performance report', 'perf-report']]],
 ];
 
 export default defineConfigWithTheme<ThemeConfig>({

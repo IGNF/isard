@@ -8,6 +8,7 @@ import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '
 import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
 import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
+import { postRequestTimings } from '../util/request-timing.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
 import initPoints, { decodeCopc } from '../wasm/isard_points.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
@@ -26,6 +27,9 @@ let sog: Promise<unknown> | undefined;
 let pointsUrl = '';
 let points: Promise<unknown> | undefined;
 const controllers = new Map<number, AbortController>();
+
+// Its requests, while a page's report records
+postRequestTimings();
 
 const reply = (message: WorkerReply, transfer: Transferable[] = []): void => postMessage(message, transfer);
 

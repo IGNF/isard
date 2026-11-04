@@ -8,7 +8,14 @@ import type { Layer } from './layers/layers.ts';
 import type { RasterLayer } from './layers/raster.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { AttributionOptions } from './ui/controls.ts';
-import type { Camera, Engine } from './wasm/isard_webgpu.js';
+import type {
+  Camera,
+  Engine,
+  NetworkStats,
+  PointCloudStats,
+  RasterLayerStats,
+  Tiles3dStats,
+} from './wasm/isard_webgpu.js';
 
 export type LonLat = [lon: number, lat: number];
 export type Point = [x: number, y: number];
@@ -586,6 +593,107 @@ export interface MapGpuTimings {
   /** The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the
    * shadows, the panorama, the viewshed */
   parts: { part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed'; layer?: Layer; ms: number }[];
+}
+
+/** How long `GeoMap.report` records: `seconds` (default 5), the map moved meanwhile to measure its frames */
+export interface MapReportOptions {
+  seconds?: number;
+}
+
+/** Milliseconds: the median, the 95th percentile, the worst */
+export interface MapReportSpread {
+  median: number;
+  p95: number;
+  worst: number;
+}
+
+/** A server the map fetched from while it recorded: its requests, bytes (0 where it hides them: no
+ * `Timing-Allow-Origin`), failures, durations (ms); `wms`: some were WMS `GetMap` */
+export interface MapReportHost {
+  host: string;
+  requests: number;
+  bytes: number;
+  failed: number;
+  ms: MapReportSpread;
+  wms: boolean;
+}
+
+/** A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU
+ * memory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`) */
+export interface MapReportLayer {
+  layer: Layer;
+  kind: string;
+  gpuMs?: number;
+  bytes?: number;
+  stats?: RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats;
+}
+
+/** What holds a map back (`MapReport.limit`): `'gpu'`, the frames wait on the GPU; `'main-thread'`, on the engine's
+ * work or the page's long tasks; `'network'`, the frames are fine but the data waits on its servers; `'other'`, the
+ * frames are slow with neither the GPU nor the main thread busy: the page's own work between frames, the browser
+ * slowing the tab down, the machine busy with something else; `'none'`, nothing */
+export interface MapReportLimit {
+  by: 'gpu' | 'main-thread' | 'network' | 'other' | 'none';
+  message: string;
+}
+
+/** A cause of slowness the report found: what it is, how bad, what to do about it, and its layer if it has one */
+export interface MapReportCause {
+  code:
+    | 'slow-frames'
+    | 'gpu-bound'
+    | 'cpu-bound'
+    | 'gpu-layer'
+    | 'long-tasks'
+    | 'still-frames'
+    | 'slow-server'
+    | 'wms'
+    | 'failed-requests'
+    | 'heavy-requests'
+    | 'many-tiles'
+    | 'rasters-waiting'
+    | 'memory-full'
+    | 'webgl2';
+  severity: 'high' | 'medium' | 'low';
+  message: string;
+  remedy: string;
+  layer?: Layer;
+}
+
+/**
+ * Where a map spent its time while `GeoMap.report` recorded: its frames (their intervals while drawn one after the
+ * other, the engine's time on the main thread, those drawn while nothing changed), its GPU time by part (WebGPU with
+ * `timestamp-query`, the last third of the recording), the main thread's long tasks (Chromium), the requests of the
+ * page and its workers by server, its layers, its GPU memory, and the causes found with what to do. `JSON.stringify`
+ * gives it whole, its layers by id and kind, for an issue.
+ */
+export interface MapReport {
+  seconds: number;
+  renderer: 'webgpu' | 'webgl2';
+  frames: {
+    count: number;
+    /** Frames a second while drawn one after the other, 0 if the map stood still */
+    fps: number;
+    interval: MapReportSpread;
+    /** The engine's work on the main thread a frame */
+    cpuMs: MapReportSpread;
+    /** Frames drawn with the camera still and nothing loading */
+    still: number;
+  };
+  gpu?: {
+    frames: number;
+    /** The parts' mean a frame: on a GPU drawing by tiles (Apple's), more than the frame */
+    ms: number;
+    parts: MapGpuTimings['parts'];
+  };
+  longTasks?: { count: number; ms: number; worst: number };
+  requests: { count: number; bytes: number; failed: number; hosts: MapReportHost[] };
+  layers: MapReportLayer[];
+  memory: { budget: number; held: number };
+  /** What holds the map back, in a word and a sentence with its numbers */
+  limit: MapReportLimit;
+  causes: MapReportCause[];
+  toJSON(): unknown;
 }
 
 /** What a pick looks at: within `radius` CSS pixels of the point (default 0), among `layers` (default every layer;

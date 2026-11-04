@@ -27,6 +27,14 @@ export interface FrameHost {
   drawn(hovered: Point | undefined): void;
 }
 
+/** A frame drawn, as a report sees it (`watch`): when, the engine's time on the main thread (ms), and whether it
+ * changed nothing (the camera still, nothing loading, no animation) */
+export interface DrawnFrame {
+  now: number;
+  ms: number;
+  still: boolean;
+}
+
 /** The frames of a map, asked for and drawn */
 export class FrameLoop {
   private readonly host: FrameHost;
@@ -42,6 +50,8 @@ export class FrameLoop {
   private moving = false;
   #settled = false;
   #camera: Camera | undefined;
+  /** Told of each frame drawn (`watch`) */
+  private readonly watchers = new Set<(frame: DrawnFrame) => void>();
 
   /** `listeners`: the map's, told of the frame's events */
   constructor(host: FrameHost, listeners: MapListeners) {
@@ -84,6 +94,13 @@ export class FrameLoop {
   /** The pointer's position for the next frame (undefined: none) */
   hover(point: Point | undefined): void {
     this.hoverPoint = point;
+  }
+
+  /** Tells `watcher` of each frame drawn until the end returned */
+  watch(watcher: (frame: DrawnFrame) => void): () => void {
+    this.watchers.add(watcher);
+
+    return () => this.watchers.delete(watcher);
   }
 
   /** Draws a frame now, in place of the one asked for (a resized canvas is cleared: waiting one frame would flash) */
@@ -162,9 +179,18 @@ export class FrameLoop {
     };
     const loading = render();
 
+    const ms = performance.now() - t0;
+
     this.inFrame = true;
     host.drawn(hovered);
-    listeners.emit('render', { ms: performance.now() - t0 });
+    listeners.emit('render', { ms });
+    if (this.watchers.size > 0) {
+      const frame = { now, ms, still: !moved && !loading && !this.animation && !host.working() };
+
+      this.watchers.forEach((watcher) => {
+        watcher(frame);
+      });
+    }
     this.inFrame = false;
     // A move goes on until a frame finds the camera still: that frame sends 'moveend'
     if (this.animation || (moved && this.moving)) this.request();
