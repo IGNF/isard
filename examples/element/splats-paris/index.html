@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A square of Paris in splats (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3488,48.8534" zoom="17.6" pitch="55" bearing="30" basemap="none" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>A square of Paris in splats</h1>
+      <p>A square captured as 10 million Gaussian splats, cut into 3D Tiles with levels of detail: only the detail the view needs is drawn, smoothly.</p>
+      <p id="splats"></p>
+      <p class="credit">Splats: © their authors, CC BY 4.0.</p>
+    </div>
+    <script type="module" src="../../dist/element/splats-paris/main.js"></script>
+  </body>
+</html>

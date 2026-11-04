@@ -34,6 +34,7 @@ const ACTIONS: Record<string, string> = {
   addPhoto: 'Lays a photo over the scene',
   addPointCloud: 'Adds a point cloud',
   addRaster: 'Adds an image layer (photos, maps, relief)',
+  addSplats: 'Places a file of Gaussian splats',
   addSymbols: 'Writes labels and icons',
   addTiles3d: 'Adds a 3D city or object',
   loadIfc: 'Reads a building model (IFC)',
@@ -48,12 +49,30 @@ const MODULES: Record<string, string> = {
   isard_webgpu: 'draws the map on the graphics card (WebGPU)',
   isard_webgl2: 'draws the map on the graphics card (WebGL2)',
   isard_tiles3d: 'reads the 3D tiles and models',
+  isard_sog: 'reads the Gaussian splats of a SOG file',
   isard_points: 'reads the point clouds',
   isard_tess: 'turns the map into shapes',
   isard_grid: 'reads the weather files',
 };
 
 /** The workers: work done in the background, so that the map stays smooth */
+/** What each module is built from, for the developers: its Rust crate (`crates/`), and the file the browser loads */
+const CRATES: Record<string, string> = {
+  isard_webgpu: 'isard-wgpu + isard-geo · isard_webgpu_bg.wasm',
+  isard_webgl2: 'isard-wgpu (webgl) + isard-geo · isard_webgl2_bg.wasm',
+  isard_tiles3d: 'isard-tiles3d · isard_tiles3d_bg.wasm',
+  isard_sog: 'isard-tiles3d (sog) · isard_sog_bg.wasm',
+  isard_points: 'isard-pointcloud · isard_points_bg.wasm',
+  isard_tess: 'isard-tess · isard_tess_bg.wasm',
+  isard_grid: 'isard-grid · isard_grid_bg.wasm',
+};
+
+/** The workers' scripts, for the developers */
+const WORKER_FILES: Record<string, string> = {
+  basemap: 'basemap.worker.js',
+  decoding: 'decoder.worker.js',
+};
+
 const WORKERS: Record<string, string> = {
   basemap: 'prepares the map tiles',
   decoding: 'unpacks the 3D data',
@@ -93,7 +112,11 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
         <div class="cards">
           <div class="box">
             isard
-            <div v-for="m in entry.page" :key="m" class="sub">{{ MODULES[m] ?? m }}</div>
+            <code>isard · packages/isard (TypeScript)</code>
+            <template v-for="m in entry.page" :key="m">
+              <div class="sub">{{ MODULES[m] ?? m }}</div>
+              <code v-if="CRATES[m]">{{ CRATES[m] }}</code>
+            </template>
           </div>
           <div v-for="lib in entry.libraries" :key="lib.name" class="box lib">
             {{ lib.name }}
@@ -108,7 +131,11 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
           <div class="cards">
             <div v-for="[worker, modules] in workers" :key="worker" class="box">
               {{ WORKERS[worker] ?? worker }}
-              <div v-for="m in modules" :key="m" class="sub">{{ MODULES[m] ?? m }}</div>
+              <code v-if="WORKER_FILES[worker]">{{ WORKER_FILES[worker] }}</code>
+              <template v-for="m in modules" :key="m">
+                <div class="sub">{{ MODULES[m] ?? m }}</div>
+                <code v-if="CRATES[m]">{{ CRATES[m] }}</code>
+              </template>
             </div>
           </div>
         </div>

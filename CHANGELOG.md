@@ -12,6 +12,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   first image, JavaScript and WebAssembly in every worker, the GPU memory each engine allocates; `bun run bench
   <scene>` plays a scene from the command line, the bytes downloaded in each phase too. The results in the Performance
   guide.
+- The example A square of Paris in splats: 10 million Gaussian splats cut into 3D Tiles with levels of detail by
+  `bun run splats:tiles`, served from isard-data (CC BY 4.0), in its five versions.
+- The examples' diagrams name what each card runs, for the developers: the Rust crate and the file each module is
+  built into (`isard-tiles3d · isard_tiles3d_bg.wasm`), the workers' scripts, under the plain words.
 
 ## [2.13.0] - 2026-11-04
 
