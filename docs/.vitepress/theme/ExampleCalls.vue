@@ -59,9 +59,10 @@ const WORKERS: Record<string, string> = {
   decoding: 'unpacks the 3D data',
 };
 
+/** How the other library's code comes: fetched by isard as the example needs it, or built into the example */
 const HOW = {
-  downloaded: 'downloaded from the internet when the example runs',
-  bundled: 'shipped with the example',
+  downloaded: 'loaded only when needed',
+  bundled: 'included with the example',
 };
 
 const entry = computed(() => (calls as Record<string, Calls>)[props.slug]);
