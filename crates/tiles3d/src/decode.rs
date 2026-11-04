@@ -21,7 +21,16 @@ mod gltf;
 pub mod meshopt;
 mod metadata;
 mod pnts;
+#[cfg(feature = "sog")]
+mod sog;
 mod splats;
+
+/// A SOG file's splats as stored, in its scene's axes (`bun run splats:tiles`)
+#[cfg(feature = "sog")]
+pub use sog::{core as splats_core, decode as read_sog};
+/// Splats as a file stores them: centers, unit quaternions (x, y, z, w), linear scales, colors of degree 0 (0-1) and
+/// opacities (0-1)
+pub use splats::Stored as StoredSplats;
 
 pub use metadata::{Properties, Property};
 
@@ -177,9 +186,66 @@ pub fn decode(
         });
     }
 
+    // A zip: SOG splats, decoded in the workers only
+    if bytes.get(..4) == Some(b"PK\x03\x04") {
+        #[cfg(feature = "sog")]
+        return decode_sog(bytes, transform, y_up);
+        #[cfg(not(feature = "sog"))]
+        return Err("SOG splats need the decoding workers".to_owned());
+    }
+
     let (glb, rtc, batch) = split(bytes)?;
 
     decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
+}
+
+/// Splats a piece of a SOG file (`decode_sog`): 32 MB of each of its GPU buffers
+#[cfg(feature = "sog")]
+const SOG_PIECE: usize = 1 << 20;
+
+/// A SOG file's splats as a tile's content (`addSplats`): its scene's axes as a glTF's, y up unless `y_up` is false
+#[cfg(feature = "sog")]
+fn decode_sog(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, String> {
+    let axis = if y_up {
+        DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
+    } else {
+        DMat4::IDENTITY
+    };
+    let stored = sog::decode(bytes)?;
+    // The scene's own box, its far splats (a capture's background, kilometres away) apart: in the same piece as the
+    // scene's, they would spread its sort's bins over kilometres
+    let core = sog::core(&stored.centers);
+    let (all, world) = stored.to_world(&(*transform * axis));
+    let (near, far): (Vec<usize>, Vec<usize>) = (0..all.colors.len()).partition(|&i| core[i]);
+    // Anchored at the scene's middle, not at the background's: the tile is placed about its anchor
+    let middle: Vec<DVec3> = near.iter().map(|&i| world[i]).collect();
+    let anchor = center(&middle)
+        .or_else(|| center(&world))
+        .unwrap_or_else(|| transform.transform_point3(DVec3::ZERO));
+    let positions = relative(&world, anchor);
+    // In pieces of consecutive splats, neighbours in space (SOG orders them along a space-filling curve): each sorted
+    // on its own and drawn back to front with the others, its buffers within what every GPU holds
+    let splats = near
+        .chunks(SOG_PIECE)
+        .chain(far.chunks(SOG_PIECE))
+        .map(|piece| Splats {
+            positions: piece
+                .iter()
+                .flat_map(|&i| [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])
+                .collect(),
+            covariances: piece.iter().map(|&i| all.covariances[i]).collect(),
+            colors: piece.iter().map(|&i| all.colors[i]).collect(),
+        })
+        .collect();
+
+    Ok(Mesh {
+        anchor,
+        primitives: Vec::new(),
+        images: Vec::new(),
+        points: Vec::new(),
+        splats,
+        properties: None,
+    })
 }
 
 /// The center of the bounds of positions, None if there is none (or one is not finite)

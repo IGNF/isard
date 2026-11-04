@@ -151,6 +151,7 @@ export type {
 } from './layers/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './layers/pointclouds.ts';
 export { RasterLayer } from './layers/raster.ts';
+export type { SplatsOptions } from './layers/splats.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './layers/symbols.ts';
 export { SymbolLayer } from './layers/symbols.ts';
 export { Tiles3dLayer } from './layers/tiles3d.ts';

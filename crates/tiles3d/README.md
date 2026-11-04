@@ -32,13 +32,15 @@ cargo bench -p isard-tiles3d     # the benchmarks
 | `decode` | the b3dm, glb and pnts containers (`container`, `pnts`), glTF primitives and materials (`gltf`), accessors and quantization (`accessor`), meshopt (`meshopt`), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`), Gaussian splats (`KHR_gaussian_splatting`, SPZ: `splats`) |
 | `state` | the loading state of each tile, its counts kept as the states change |
 | `vertices` | a tile's vertices as the GPU takes them; the back-to-front sort of a tile's splats |
+| `decode::sog` (feature `sog`) | SOG files of splats (PlayCanvas's, version 2): their zip, `meta.json` and lossless WebP images (`read_sog`), the scene's box apart from its background (`splats_core`) |
 | `bytes` | bounds-checked reads of little-endian data |
 | `js` (feature `js`) | what the engines and the module read and make in JavaScript |
-| `module` (feature `module`) | the 3D Tiles module (`isard_tiles3d_bg.wasm`) the decoding workers run |
+| `module` (feature `module`) | the 3D Tiles module (`isard_tiles3d_bg.wasm`) the decoding workers run; with `sog` too, the SOG module (`isard_sog_bg.wasm`) |
+| `bin/splat_tiles` (feature `cli`) | `splat-tiles`, native: a file of splats cut into 3D Tiles with levels of detail, merged cell by cell, in SPZ (`bun run splats:tiles`) |
 
 Draco geometry and KTX2 textures are decoded by their official modules in the workers and handed over.
 
 ## Safe on any input
 
 Every size and offset read from a file is checked first: a malformed tile is an error, never a panic. Fuzzed in
-[`fuzz/`](../../fuzz/README.md): `decode`, `meshopt`, `pnts`, `subtree`, `tileset`.
+[`fuzz/`](../../fuzz/README.md): `decode`, `meshopt`, `pnts`, `subtree`, `tileset`, `sog`.

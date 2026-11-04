@@ -47,6 +47,7 @@ import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/pa
 import { addPhoto, type PhotoOptions } from './layers/photos.ts';
 import { followFiles, PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { RasterLayer } from './layers/raster.ts';
+import { type SplatsOptions, splatsTileset } from './layers/splats.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
 import { Tiles3dLayer } from './layers/tiles3d.ts';
 import { addTrees, type TreeOptions } from './layers/trees.ts';
@@ -1330,10 +1331,14 @@ export class GeoMap {
       drape,
     } = options;
 
+    // Absolute against the page: the decoding workers resolve its tiles' URIs against it, elsewhere than the page
+    const base = typeof document === 'undefined' ? undefined : document.baseURI;
+    const absolute = URL.canParse(url, base) ? new URL(url, base).href : url;
+
     return this.place(
       new Tiles3dLayer(
         this,
-        url,
+        absolute,
         geoid,
         {
           maxScreenSpaceError,
@@ -1346,6 +1351,19 @@ export class GeoMap {
       ),
       options.before,
     );
+  }
+
+  /**
+   * Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes set at a
+   * position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over the scene; under `before`
+   * if given
+   */
+  addSplats(options: SplatsOptions): Tiles3dLayer {
+    return this.addTiles3d({
+      url: splatsTileset(options),
+      ...(options.opacity !== undefined && { opacity: options.opacity }),
+      ...(options.before && { before: options.before }),
+    });
   }
 
   /**

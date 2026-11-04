@@ -221,6 +221,45 @@ sort across tiles (each tile's splats are sorted, not two tiles' splats among ea
 
 <LiveExample slug="splats" height="440px" />
 
+### A file of splats
+
+A scene captured in a file of its own, outside any tileset, its splats in its own axes: `addSplats` places it on the
+globe by hand, at a position, turned and scaled, and draws it as the splats of 3D Tiles are. It reads SOG (version
+2, PlayCanvas's compressed splats, as `splat-transform` writes them: a zip of lossless WebP images), in the decoding
+workers by a module of its own (`isard_sog_bg.wasm`, 136 KB, loaded with the first SOG file only); the higher degrees
+of its spherical harmonics are left out.
+
+```ts
+const scene = map.addSplats({
+  url: 'https://…/scene.sog',
+  position: [2.3424, 48.8865, 130], // longitude, latitude, height over the ellipsoid (metres)
+  heading: 20, // its x axis turned clockwise from the east
+  scale: 20, // metres a unit of the scene
+  up: '-y', // its up axis: 'y' (PlayCanvas's), '-y' (the 3DGS trainers', COLMAP's), 'z'
+});
+```
+
+The file is drawn whole, every splat every frame: fine for a scene of a few hundred thousand. A capture of millions
+is cut first into 3D Tiles with its levels of detail, then drawn as any tileset, the detail the view needs only:
+
+```sh
+bun run splats:tiles scene.sog out/ --position 2.3424,48.8865,130 --heading 20 --scale 20 --up -y
+```
+
+`splat-tiles` (`crates/tiles3d/src/bin/splat_tiles.rs`) cuts the scene's own box as an octree: a node of more than
+65 536 splats (`--leaf`) holds a level of detail, its splats merged cell by cell (each cell's splats one Gaussian of
+their weighed center, covariance and color, its opacity covering as much), its eight children replacing it; its
+background (the splats far outside its box, a capture's sky) a tile of its own over it. Each tile is a glb of
+`KHR_gaussian_splatting` compressed in SPZ, the placement in the root's transform. A capture of 10 million splats
+(137 MB of SOG) makes 770 tiles (248 MB) in about 12 seconds, and draws at 60 frames a second on an Apple M5 where
+the whole file draws at 5.
+
+On WebGPU each tile's splats are sorted back to front on the GPU (a counting sort of their depths in a compute pass)
+and projected once a frame, then drawn into a target of their own, single-sampled (the frame's four samples would
+blend each of their pixels four times), hidden by the scene's depth, and laid over the frame. A layer of splats keeps
+to a budget (a million a frame): past it, its tiles are refined less, until it is under it again. The WebGL2 fallback
+sorts them on the CPU and draws them in the frame's pass.
+
 ## Decoding and heights
 
 The engine draws 3D Tiles from the start: the first layer starts the decoding workers, which load the 3D Tiles

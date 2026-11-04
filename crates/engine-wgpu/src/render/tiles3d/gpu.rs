@@ -27,8 +27,23 @@ pub struct GpuPrimitive {
     pub color: [f32; 4],
 }
 
-/// Texels a row of a splats' texture (two a splat)
-pub const SPLAT_ROW: u32 = 2048;
+/// Texels a row of a splats' texture (two a splat), at least: wider for a tile of more splats than this many rows
+/// hold (a single file's millions), the rows kept within the 8192 every WebGPU device has (`splat_row`)
+const SPLAT_ROW: u32 = 2048;
+/// The rows of a texture every device has
+const MAX_ROWS: usize = 8192;
+
+/// The texels a row of the texture of `count` splats: `SPLAT_ROW`, doubled until its rows fit (8192 wide at most, 32
+/// million splats)
+fn splat_row(count: usize) -> u32 {
+    let mut row = SPLAT_ROW;
+
+    while (count * 2).div_ceil(row as usize) > MAX_ROWS && row < 8192 {
+        row *= 2;
+    }
+
+    row
+}
 
 /// A tile's points (`.pnts`, glTF points): their vertices (`pointcloud::points::STRIDE` bytes each), a quad each
 pub struct GpuPoints {
@@ -43,7 +58,14 @@ pub struct GpuSplats {
     pub group: wgpu::BindGroup,
     pub order: wgpu::Buffer,
     pub count: u32,
+    /// Their centers, for the sort on the CPU (the WebGL2 fallback's; empty on WebGPU, which sorts on the GPU)
     pub centers: Vec<[f32; 3]>,
+    /// The box of their centers (tile frame): the depths the sort on the GPU spreads its bins between
+    pub bounds: [[f32; 3]; 2],
+    /// The depth of the box's farthest corner along the last frame's view: a tile's pieces drawn the farthest first
+    pub depth: f32,
+    /// Their sort on the GPU (WebGPU), made the first time they are sorted
+    pub sort: Option<super::splats::TileSort>,
     /// The view direction (in the tile's frame) the order was sorted for, none yet
     pub sorted_for: Option<[f32; 3]>,
     /// Projected for the frame by a compute pass (WebGPU), once they are drawn
@@ -81,6 +103,21 @@ impl GpuMesh {
     pub fn project_splats(&mut self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) {
         for s in &mut self.splats {
             self.bytes += super::splats::project(s, device, layout);
+        }
+    }
+
+    /// Its splats sorted again on the GPU where the view turned from their order (`splats::resort_on_gpu`), what
+    /// their sorts hold counted in its memory
+    pub fn sort_splats_on_gpu(
+        &mut self,
+        direction: [f32; 3],
+        gpu: (&wgpu::Device, &wgpu::Queue),
+        sort: &super::splats::GpuSort,
+    ) {
+        for s in &mut self.splats {
+            if super::splats::turned(s, direction) {
+                self.bytes += super::splats::resort_on_gpu(s, direction, gpu, sort);
+            }
         }
     }
 }
@@ -329,7 +366,7 @@ impl GpuMesh {
         });
     }
 
-    /// Splats of the mesh, their vertices (`SPLAT_STRIDE` bytes each): a texture of `SPLAT_ROW` texels a row, two a
+    /// Splats of the mesh, their vertices (`SPLAT_STRIDE` bytes each): a texture of `splat_row` texels a row, two a
     /// splat, and their order, first as they come
     fn add_splats(&mut self, up: &Upload, vertices: &[u8]) {
         let count = vertices.len() / SPLAT_STRIDE;
@@ -338,9 +375,10 @@ impl GpuMesh {
             return;
         }
 
-        let rows = (count * 2).div_ceil(SPLAT_ROW as usize) as u32;
+        let row = splat_row(count);
+        let rows = (count * 2).div_ceil(row as usize) as u32;
         let size = wgpu::Extent3d {
-            width: SPLAT_ROW,
+            width: row,
             height: rows,
             depth_or_array_layers: 1,
         };
@@ -356,7 +394,7 @@ impl GpuMesh {
         });
         let mut texels = vertices[..count * SPLAT_STRIDE].to_vec();
 
-        texels.resize(SPLAT_ROW as usize * rows as usize * 16, 0);
+        texels.resize(row as usize * rows as usize * 16, 0);
         up.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
@@ -367,7 +405,7 @@ impl GpuMesh {
             &texels,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(SPLAT_ROW * 16),
+                bytes_per_row: Some(row * 16),
                 rows_per_image: Some(rows),
             },
             size,
@@ -383,12 +421,24 @@ impl GpuMesh {
             }],
         });
         let order: Vec<u32> = (0..count as u32).collect();
-        let centers = vertices
-            .as_chunks::<SPLAT_STRIDE>()
-            .0
+        let center = |v: &[u8; SPLAT_STRIDE]| -> [f32; 3] {
+            std::array::from_fn(|i| f32::from_le_bytes([v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]]))
+        };
+        let chunks = vertices.as_chunks::<SPLAT_STRIDE>().0;
+        let bounds = chunks
             .iter()
-            .map(|v| std::array::from_fn(|i| f32::from_le_bytes([v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]])))
-            .collect();
+            .map(center)
+            .fold([[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]], |[lo, hi], c| {
+                [
+                    std::array::from_fn(|i| lo[i].min(c[i])),
+                    std::array::from_fn(|i| hi[i].max(c[i])),
+                ]
+            });
+        let centers = if super::splats::PROJECTED {
+            Vec::new()
+        } else {
+            chunks.iter().map(center).collect()
+        };
 
         self.bytes += texels.len() + count * 4;
         self.splats.push(GpuSplats {
@@ -407,6 +457,9 @@ impl GpuMesh {
             count: count as u32,
             centers,
             sorted_for: None,
+            bounds,
+            depth: 0.0,
+            sort: None,
             projection: None,
             _texture: texture,
         });

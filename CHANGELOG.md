@@ -7,6 +7,28 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Gaussian splats of a file of their own: `map.addSplats({ url, position, heading, scale, up })` places a SOG file
+  (version 2, PlayCanvas's compressed splats) on the globe and draws it as the splats of 3D Tiles are; read in the
+  decoding workers by a module of its own (`isard_sog_bg.wasm`, loaded with the first SOG file only), its far
+  background apart from the scene.
+- `bun run splats:tiles scene.sog out/ --position … --scale … --up …` (`splat-tiles`): a capture of millions of
+  splats cut into 3D Tiles with levels of detail, its splats merged cell by cell for the coarse levels, compressed in
+  SPZ; 10 million splats draw at 60 frames a second on an Apple M5, against 5 for the whole file.
+
+### Changed
+
+- Gaussian splats on WebGPU sorted on the GPU (a counting sort of their depths in a compute pass, any count) and drawn
+  into a target of their own, single-sampled, laid over the frame: about four times less GPU time (the example
+  Gaussian splats from 15–20 ms a frame to 6–8 on an Apple M5). A layer of splats keeps to a million a frame, its
+  tiles refined less past it.
+
+### Fixed
+
+- A 3D Tiles layer given a relative URL (`./tileset.json`) found its tiles: their URIs were resolved against the
+  decoding workers' address instead of the page's.
+
+### Added
+
 - Each example's page of the documentation says whether it needs another library than isard (web-ifc, Draco,
   three.js), and shows in plain words what it does, what runs in the page and in the background, and where its data
   comes from; `bun run docs:calls` makes them, each example opened in Chrome (`docs/examples/calls.json`).

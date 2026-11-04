@@ -74,7 +74,7 @@ describe('workers', () => {
     FakeWorker.all.forEach((w) => {
       expect(w.url).toBe('decoder.js');
       expect(w.options).toEqual({ type: 'module' });
-      expect(w.messages[0]).toEqual({ type: 'init', tiles3d, decoders, formats, points: 'points.wasm' });
+      expect(w.messages[0]).toEqual({ type: 'init', tiles3d, decoders, formats, points: 'points.wasm', sog: '' });
     });
     quiet(l.load(2, 'b.glb', transform, true, false));
     expect(FakeWorker.all.length).toBe(3);

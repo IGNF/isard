@@ -60,6 +60,7 @@ describe('decoding worker', () => {
       decoders: { draco: 'd.js', basis: 'b.js' } as never,
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       points: 'https://example.org/isard_points_bg.wasm',
+      sog: 'https://example.org/isard_sog_bg.wasm',
     });
     expect(tiles3dWasm.init).not.toHaveBeenCalled();
     load(1);

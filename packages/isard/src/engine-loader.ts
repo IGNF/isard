@@ -60,6 +60,7 @@ export type AssetFile =
   | 'isard_webgl2_bg.wasm'
   | 'isard_points_bg.wasm'
   | 'isard_tiles3d_bg.wasm'
+  | 'isard_sog_bg.wasm'
   | 'isard_tess_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'decoder.worker.js'
@@ -100,6 +101,8 @@ export const assetUrl = (
       return new URL('./isard_points_bg.wasm', import.meta.url);
     case 'isard_tiles3d_bg.wasm':
       return new URL('./isard_tiles3d_bg.wasm', import.meta.url);
+    case 'isard_sog_bg.wasm':
+      return new URL('./isard_sog_bg.wasm', import.meta.url);
     case 'isard_tess_bg.wasm':
       return new URL('./isard_tess_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
@@ -195,6 +198,20 @@ export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'asse
   return base ? new URL(url, base).href : String(url);
 };
 
+/** Where the decoding workers load the SOG module from (`isard_sog_bg.wasm`: the 3D Tiles module with SOG splats'
+ * WebP images decoded, for `addSplats`): beside the 3D Tiles module's, or in `assetsUrl` (absolute, the workers being
+ * elsewhere) */
+export const sogUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>): string => {
+  const beside = options.tiles3dWasmUrl ? tiles3dUrl(options) : undefined;
+  const url =
+    beside && URL.canParse('isard_sog_bg.wasm', beside)
+      ? new URL('isard_sog_bg.wasm', beside)
+      : assetUrl('isard_sog_bg.wasm', undefined, options.assetsUrl);
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : String(url);
+};
+
 /** Where the basemap workers load the tessellation module from (`isard_tess_bg.wasm`: the vector tiles of `vectors()`
  * made ready for the GPU off the main thread): the option, or next to the module; absolute, the workers being
  * elsewhere */
@@ -235,6 +252,7 @@ export const startTileLoader = (
     { ...DEFAULT_DECODERS, ...decoders },
     engine.textureFormats(),
     pointsUrl(options),
+    sogUrl(options),
   );
 };
 

@@ -1,0 +1,15 @@
+// The splats drawn off the frame (`splats::Alone`) laid over it in the frame's pass: a triangle over the screen, each
+// pixel's premultiplied color read where it stands (the same size)
+
+@group(0) @binding(0) var splats: texture_2d<f32>;
+
+@vertex
+fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+  return textureLoad(splats, vec2<i32>(position.xy), 0);
+}

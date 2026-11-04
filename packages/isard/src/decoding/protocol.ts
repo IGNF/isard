@@ -15,6 +15,8 @@ export type WorkerRequest =
       formats: TextureFormats;
       /** URL of the point cloud module (`isard_points_bg.wasm`), loaded with the first COPC chunk */
       points: string;
+      /** URL of the SOG module (`isard_sog_bg.wasm`), loaded with the first SOG file */
+      sog: string;
     }
   | {
       type: 'load';

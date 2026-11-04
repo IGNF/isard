@@ -267,11 +267,11 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
   return vec4<f32>(in.color, layer.style.x);
 }
 
-// Gaussian splats: their data two texels of four u32 a splat (`gpu.rs`'s `SPLAT_ROW` a row): the center (f32), the
-// color and opacity (RGBA8), the 3D covariance in six half floats (xx, xy | xz, yy | yz, zz)
+// Gaussian splats: their data two texels of four u32 a splat, as many a row as the texture is wide (`gpu.rs`'s
+// `splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six half floats (xx, xy | xz,
+// yy | yz, zz)
 @group(3) @binding(0) var splat_data: texture_2d<u32>;
 
-const SPLAT_ROW: u32 = 2048u;
 // The quad of a splat reaches this many standard deviations at most (√8, as the reference renderer); less for a
 // fainter one, where its Gaussian fades under 1/255 (fewer pixels blended)
 const SPLAT_EXTENT: f32 = 2.828427;
@@ -296,7 +296,8 @@ struct Projected {
 }
 
 fn splat_texel(t: u32) -> vec4<u32> {
-  return textureLoad(splat_data, vec2<u32>(t % SPLAT_ROW, t / SPLAT_ROW), 0);
+  let row = textureDimensions(splat_data).x;
+  return textureLoad(splat_data, vec2<u32>(t % row, t / row), 0);
 }
 
 // A splat (its index in the tile) projected: its covariance projected on the screen by the derivative of the tile's
@@ -384,15 +385,19 @@ fn vertex_projected(
   return splat_corner(vertex, clip, u, v, color, extent);
 }
 
-// The splat's Gaussian, premultiplied
-@fragment
-fn fragment_splat(in: SplatOut) -> @location(0) vec4<f32> {
+// The splat's Gaussian, premultiplied (discarded where it fades under 1/255)
+fn splat_gaussian(in: SplatOut) -> vec4<f32> {
   let d = dot(in.offset, in.offset);
   let alpha = in.color.a * exp(-0.5 * d);
   if (alpha < 1.0 / 255.0) {
     discard;
   }
   return vec4<f32>(in.color.rgb * alpha, alpha);
+}
+
+@fragment
+fn fragment_splat(in: SplatOut) -> @location(0) vec4<f32> {
+  return splat_gaussian(in);
 }
 
 // The picking pass: each feature of a tile its handle, the tile's first one plus the feature (24 bits in all)

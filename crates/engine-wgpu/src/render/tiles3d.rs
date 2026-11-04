@@ -89,6 +89,10 @@ const COLORS_PER_FRAME: usize = 24;
 /// While the camera moves, a layer of Gaussian splats is refined to this many times its error: about half as many
 /// splats to sort and blend, the detail back once it stops
 const MOVING_SPLATS_ERROR: f64 = 2.0;
+/// Gaussian splats a layer draws a frame at most: past them its error grows a little each frame (up to
+/// `MAX_SPLATS_ERROR` times), coarser tiles drawn, and shrinks back once well under them, the frames kept smooth
+const SPLAT_BUDGET: usize = 1_000_000;
+const MAX_SPLATS_ERROR: f64 = 16.0;
 
 /// (tile, request number, arrival)
 type Inbox = Rc<RefCell<Vec<(usize, u32, Arrival)>>>;
@@ -162,6 +166,8 @@ pub struct Tiles3dLayer {
     tables: Vec<Option<Drape>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
     pub max_error: f64,
+    /// The factor of the error that keeps its splats within `SPLAT_BUDGET` (1 under it)
+    splat_error: f64,
     /// A box loaded to its finest tiles, first, in view or not (`setTiles3dFocus`)
     pub focus: Option<tileset::Focus>,
     /// The tiles were selected with `focus` since it was set: `focus_pending` counts its tiles
@@ -247,6 +253,7 @@ impl Tiles3dLayer {
             drape: None,
             tables: Vec::new(),
             max_error,
+            splat_error: 1.0,
             focus: None,
             focus_selected: false,
             opacity: 1.0,
@@ -383,11 +390,7 @@ impl Tiles3dLayer {
             root,
             view,
             tileset::Refinement {
-                max_error: if coarse {
-                    self.max_error * MOVING_SPLATS_ERROR
-                } else {
-                    self.max_error
-                },
+                max_error: self.max_error * self.splat_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 },
                 focus: self.focus,
             },
             &ready,
@@ -490,9 +493,20 @@ impl Layer for Tiles3dLayer {
         self.prepare_draws(frame, drape);
 
         let (in_flight, prefetching) = self.update_stats();
+        // Within the splats' budget: coarser past it, finer again well under it (a frame asked while it moves)
+        let splats = self.stats.splats;
+        let before = self.splat_error;
+
+        if splats > SPLAT_BUDGET {
+            self.splat_error = (self.splat_error * 1.15).min(MAX_SPLATS_ERROR);
+        } else if splats < SPLAT_BUDGET * 6 / 10 {
+            self.splat_error = (self.splat_error / 1.05).max(1.0);
+        }
+
+        let adjusting = (self.splat_error - before).abs() > f64::EPSILON;
 
         // Coarse while moving: a frame once the camera stops, to the full detail
-        if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse {
+        if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse || adjusting {
             (self.redraw)();
         }
 

@@ -24,6 +24,7 @@ flowchart LR
 | `subtree` | `tiles3d` | the scheme byte, then a subtree file (binary `subt` or JSON) | `Tree::add` under a quadtree or octree placeholder, expanded, traversed |
 | `copc` | `pointcloud` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
 | `grid` | `grid` | a GRIB2 or NetCDF file | `grid::read` |
+| `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
 | `shapes` | `geo` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `shapes::extrude` |
 
 ## Running a target
@@ -38,6 +39,7 @@ cargo fuzz list                              # the targets
 cargo fuzz run decode corpus/decode seeds/decode ../crates/tiles3d/tests/data -- -max_total_time=300
 cargo fuzz run grid corpus/grid ../crates/grid/tests/data -- -max_total_time=300
 cargo fuzz run copc corpus/copc seeds/copc   # the others: their own seeds
+cargo fuzz run sog corpus/sog seeds/sog
 ```
 
 The first folder given is the corpus, which libFuzzer grows. The folders after it are only read: the seeds and the
