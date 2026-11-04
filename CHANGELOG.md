@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-11-04
+
+With `isard-react-native` and `isard-map` (Python) 2.13.0.
+
 ### Added
 
 - Gaussian splats of a file of their own: `map.addSplats({ url, position, heading, scale, up })` places a SOG file
