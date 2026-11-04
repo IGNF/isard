@@ -4,9 +4,9 @@ import { computed } from 'vue';
 import calls from '../../examples/calls.json';
 
 /** What an example does and where its data comes from, from `docs/examples/calls.json` (`bun run docs:calls`), in
- * words a reader who does not code follows: whether it needs another library than isard, then a small diagram (the
- * architecture's lanes, lighter) from what it adds to the map to the services its data comes from, each function's
- * name under its words */
+ * words a reader who does not code follows: whether it needs another library than isard, then each function it
+ * calls, step by step (who does what: isard in the page, a worker in the background, the graphics card), each step's
+ * code under its words for the developers, then the services its data comes from */
 
 interface Calls {
   api: string[];
@@ -39,43 +39,172 @@ const ACTIONS: Record<string, string> = {
   addTiles3d: 'Adds a 3D city or object',
   loadIfc: 'Reads a building model (IFC)',
   readGrids: 'Reads weather data',
+  lidarHdFiles: 'Finds the LiDAR HD files in view',
+  report: 'Measures where the time goes',
   setTerrain: 'Adds the relief',
+  streetWind: 'Computes the wind in the streets',
   vectorTiles: 'Adds a vector map',
   vectors: 'Draws the map as shapes (not images)',
+  vpcFiles: 'Reads a virtual point cloud',
 };
 
-/** What the engine and each module do, in plain words */
-const MODULES: Record<string, string> = {
-  isard_webgpu: 'draws the map on the graphics card (WebGPU)',
-  isard_webgl2: 'draws the map on the graphics card (WebGL2)',
-  isard_tiles3d: 'reads the 3D tiles and models',
-  isard_sog: 'reads the Gaussian splats of a SOG file',
-  isard_points: 'reads the point clouds',
-  isard_tess: 'turns the map into shapes',
-  isard_grid: 'reads the weather files',
+/** Who does a step: the page's TypeScript, a worker, the engine on the GPU, or another library */
+type Who = 'page' | 'engine' | 'basemap' | 'decoding' | 'gpu' | 'web-ifc' | 'three.js';
+
+/** Each function, step by step: who does what, in plain words */
+const STEPS: Record<string, [Who, string, string?][]> = {
+  'GeoMap.create': [
+    ['page', 'sets up the map, its camera and the mouse and touch gestures'],
+    ['gpu', 'draws the sky, the globe and the ground at each frame'],
+  ],
+  addRaster: [
+    ['page', 'asks the server for the image tiles in view, finer as you zoom in'],
+    ['gpu', 'drapes them over the ground, the relief included'],
+  ],
+  setTerrain: [
+    [
+      'basemap',
+      'downloads the relief tiles and turns their pixels into heights',
+      'basemap.worker.js · basemap/terrain.ts',
+    ],
+    ['gpu', 'raises the ground to them, the images draped over'],
+  ],
+  vectorTiles: [
+    [
+      'basemap',
+      'downloads the vector tiles and paints them with the style, as images',
+      'basemap.worker.js · basemap/raster.ts',
+    ],
+    ['gpu', 'drapes the images over the ground'],
+  ],
+  vectors: [
+    [
+      'basemap',
+      'cuts the vector tiles into shapes: areas, lines, buildings, labels',
+      'basemap.worker.js · isard-tess · isard_tess_bg.wasm',
+    ],
+    ['gpu', 'draws the shapes in 3D, sharp at any zoom'],
+  ],
+  addLines: [
+    ['engine', 'turns the lines into strips of triangles'],
+    ['gpu', 'draws them with their width and color'],
+  ],
+  addCircles: [
+    ['engine', 'places one circle at each point'],
+    ['gpu', 'draws them all in one go'],
+  ],
+  addFills: [
+    ['engine', 'cuts the areas into triangles'],
+    ['gpu', 'colors them over the ground'],
+  ],
+  addExtrusions: [
+    ['engine', 'raises each footprint into walls and a roof'],
+    ['gpu', 'draws the buildings with light and shadows'],
+  ],
+  addSymbols: [
+    ['engine', 'places the labels and icons so they do not overlap'],
+    ['gpu', 'draws their text and images'],
+  ],
+  addTiles3d: [
+    [
+      'engine',
+      'reads the tileset and picks the tiles the view needs, coarser far away',
+      'isard-tiles3d in isard_webgpu_bg.wasm',
+    ],
+    [
+      'decoding',
+      'downloads each tile and unpacks it: meshes, compressed geometry and textures',
+      'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
+    ],
+    ['gpu', 'draws the tiles, the finer ones replacing the coarser'],
+  ],
+  addSplats: [
+    [
+      'decoding',
+      'downloads the SOG file and decodes its images into millions of splats',
+      'decoder.worker.js · isard-tiles3d (sog) · isard_sog_bg.wasm',
+    ],
+    ['gpu', 'sorts the splats back to front and blends them'],
+  ],
+  addPointCloud: [
+    [
+      'engine',
+      'reads the index of the file and picks the parts the view needs',
+      'isard-pointcloud in isard_webgpu_bg.wasm',
+    ],
+    [
+      'decoding',
+      'downloads each part and decompresses its points (LAZ)',
+      'decoder.worker.js · isard-pointcloud · isard_points_bg.wasm',
+    ],
+    ['gpu', 'draws the points with their colors'],
+  ],
+  addModels: [
+    [
+      'decoding',
+      'downloads the 3D models and unpacks them',
+      'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
+    ],
+    ['gpu', 'draws each copy where it is placed'],
+  ],
+  loadIfc: [
+    ['web-ifc', 'reads the building file (IFC) into walls, slabs and windows'],
+    ['gpu', 'draws them as 3D models'],
+  ],
+  readGrids: [
+    [
+      'basemap',
+      'reads the weather files (GRIB2, NetCDF) into grids of values',
+      'basemap.worker.js · isard-grid · isard_grid_bg.wasm',
+    ],
+    ['gpu', 'colors the map from them'],
+  ],
+  addFlow: [['gpu', 'moves thousands of particles along the wind, on the graphics card']],
+  addGround: [['gpu', "paints the ground with the example's own shader"]],
+  addNetwork: [
+    ['engine', 'cuts the network into pieces it can show or hide quickly'],
+    ['gpu', 'draws the roads with their widths'],
+  ],
+  addPanoramas: [
+    ['page', 'downloads the photos around the camera'],
+    ['gpu', 'draws them as a sphere you look out from'],
+  ],
+  addPhoto: [
+    ['page', 'downloads the photo and the camera it was taken from'],
+    ['gpu', 'projects it onto the scene'],
+  ],
+  addCustomLayer: [['three.js', "draws its own scene with the map's graphics card and camera"]],
+  streetWind: [
+    [
+      'basemap',
+      'lays the streets and buildings on a grid and works out the wind between them',
+      'basemap.worker.js · street-wind.ts',
+    ],
+    ['gpu', 'animates it along the streets'],
+  ],
+  lidarHdFiles: [['page', "asks the IGN's catalogue which LiDAR HD files cover the view", 'geoplateforme.ts']],
+  vpcFiles: [['page', 'reads the virtual point cloud (VPC) and lists the files it gathers', 'layers/pointclouds.ts']],
+  report: [
+    ['page', 'records the frames, the downloads and the stalls for a few seconds', 'map/report.ts'],
+    ['gpu', 'times each layer on the graphics card', 'isard-wgpu · engine/timing.rs'],
+    ['page', 'names what holds the map back, and what to do', 'map/report.ts'],
+  ],
 };
 
-/** The workers: work done in the background, so that the map stays smooth */
-/** What each module is built from, for the developers: its Rust crate (`crates/`), and the file the browser loads */
-const CRATES: Record<string, string> = {
-  isard_webgpu: 'isard-wgpu + isard-geo · isard_webgpu_bg.wasm',
-  isard_webgl2: 'isard-wgpu (webgl) + isard-geo · isard_webgl2_bg.wasm',
-  isard_tiles3d: 'isard-tiles3d · isard_tiles3d_bg.wasm',
-  isard_sog: 'isard-tiles3d (sog) · isard_sog_bg.wasm',
-  isard_points: 'isard-pointcloud · isard_points_bg.wasm',
-  isard_tess: 'isard-tess · isard_tess_bg.wasm',
-  isard_grid: 'isard-grid · isard_grid_bg.wasm',
-};
+/** The vector tiles of a map drawn as shapes (`vectors`): read only, the shapes cut and drawn by `vectors`' steps */
+const AS_SHAPES: [Who, string, string?][] = [
+  ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · basemap/vectorstyle.ts'],
+];
 
-/** The workers' scripts, for the developers */
-const WORKER_FILES: Record<string, string> = {
-  basemap: 'basemap.worker.js',
-  decoding: 'decoder.worker.js',
-};
-
-const WORKERS: Record<string, string> = {
-  basemap: 'prepares the map tiles',
-  decoding: 'unpacks the 3D data',
+/** Who, for the developers: the code that does it (its crate, its file) */
+const WHO: Record<Who, { name: string; code: string }> = {
+  page: { name: 'isard', code: 'packages/isard (TypeScript)' },
+  engine: { name: 'isard engine', code: 'isard-wgpu + isard-geo · isard_webgpu_bg.wasm' },
+  gpu: { name: 'graphics card', code: 'isard-wgpu · WebGPU' },
+  basemap: { name: 'in the background', code: 'basemap.worker.js' },
+  decoding: { name: 'in the background', code: 'decoder.worker.js' },
+  'web-ifc': { name: 'web-ifc', code: 'web-ifc (loaded only when needed)' },
+  'three.js': { name: 'three.js', code: 'three (included with the example)' },
 };
 
 /** How the other library's code comes: fetched by isard as the example needs it, or built into the example */
@@ -85,7 +214,15 @@ const HOW = {
 };
 
 const entry = computed(() => (calls as Record<string, Calls>)[props.slug]);
-const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
+// The report last: it measures what the others do
+const steps = computed(() =>
+  [...(entry.value?.api ?? [])]
+    .sort((a, b) => Number(a === 'report') - Number(b === 'report'))
+    .map((f) => ({
+      f,
+      steps: (f === 'vectorTiles' && entry.value?.api.includes('vectors') ? AS_SHAPES : STEPS[f]) ?? [],
+    })),
+);
 </script>
 
 <template>
@@ -96,63 +233,29 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
         Also uses {{ lib.name }} <small>({{ HOW[lib.how] }})</small>
       </span>
     </div>
-    <div class="flow">
-      <div class="lane">
-        <div class="title">What it does</div>
-        <div class="cards">
-          <div v-for="f in entry.api" :key="f" class="box">
-            {{ ACTIONS[f] ?? f }}
-            <code>{{ f }}</code>
-          </div>
+    <div class="rows">
+      <div v-for="{ f, steps: row } in steps" :key="f" class="row">
+        <div class="box call">
+          {{ ACTIONS[f] ?? f }}
+          <code>{{ f }}</code>
         </div>
+        <template v-for="([who, does, code], i) in row" :key="i">
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="box step" :class="who">
+            <div class="who">{{ WHO[who].name }}</div>
+            {{ does }}
+            <code>{{ code ?? WHO[who].code }}</code>
+          </div>
+        </template>
       </div>
-      <div class="arrow" aria-hidden="true">→</div>
-      <div class="lane">
-        <div class="title">In your browser</div>
-        <div class="cards">
-          <div class="box">
-            isard
-            <code>isard · packages/isard (TypeScript)</code>
-            <template v-for="m in entry.page" :key="m">
-              <div class="sub">{{ MODULES[m] ?? m }}</div>
-              <code v-if="CRATES[m]">{{ CRATES[m] }}</code>
-            </template>
-          </div>
-          <div v-for="lib in entry.libraries" :key="lib.name" class="box lib">
-            {{ lib.name }}
-            <div class="sub">{{ HOW[lib.how] }}</div>
-          </div>
-        </div>
-      </div>
-      <template v-if="workers.length">
-        <div class="arrow" aria-hidden="true">→</div>
-        <div class="lane">
-          <div class="title">In the background</div>
-          <div class="cards">
-            <div v-for="[worker, modules] in workers" :key="worker" class="box">
-              {{ WORKERS[worker] ?? worker }}
-              <code v-if="WORKER_FILES[worker]">{{ WORKER_FILES[worker] }}</code>
-              <template v-for="m in modules" :key="m">
-                <div class="sub">{{ MODULES[m] ?? m }}</div>
-                <code v-if="CRATES[m]">{{ CRATES[m] }}</code>
-              </template>
-            </div>
-          </div>
-        </div>
-      </template>
-      <template v-if="entry.services.length">
-        <div class="arrow" aria-hidden="true">→</div>
-        <div class="lane">
-          <div class="title">Its data comes from</div>
-          <div class="cards">
-            <div v-for="s in entry.services" :key="s" class="box service">{{ s }}</div>
-          </div>
-        </div>
-      </template>
+    </div>
+    <div v-if="entry.services.length" class="services">
+      <span class="title">Its data comes from</span>
+      <span v-for="s in entry.services" :key="s" class="box service">{{ s }}</span>
     </div>
     <div class="note">
-      Read left to right: what the example asks for, what runs in the page, what runs in the background so that the
-      map stays smooth, and the servers it downloads from. How it all fits:
+      Each line: what the example asks for, then who does it, step by step: isard in the page, its workers in the
+      background (so that the map stays smooth), the graphics card. How it all fits:
       <a :href="withBase('/architecture')">architecture</a>.
     </div>
   </div>
@@ -189,26 +292,48 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
 .badge small {
   font-weight: 400;
 }
-.flow {
+.rows {
   display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
+  flex-direction: column;
   gap: 8px;
 }
-.lane {
-  display: flex;
-  flex: 1 1 140px;
-  flex-direction: column;
+/* A call, then its steps: as wide as they need, wrapped on a narrow page */
+.row {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) auto repeat(3, minmax(0, 1.6fr) auto);
+  align-items: stretch;
   gap: 6px;
-  min-width: 0;
 }
-/* The cards in the middle of their lane, the lanes as tall as the longest */
-.cards {
+.row > .arrow:last-child {
+  display: none;
+}
+.services {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+  margin-top: 10px;
+}
+.who {
+  color: var(--vp-c-text-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.box.call {
+  font-weight: 600;
+}
+.box.step.gpu {
+  border-color: var(--vp-c-brand-soft);
+}
+.box.step.basemap,
+.box.step.decoding {
+  border-style: dashed;
+}
+.box.step.web-ifc,
+.box.step.three\.js {
+  border-color: var(--vp-c-yellow-1);
 }
 .title {
   color: var(--vp-c-text-2);
@@ -230,15 +355,8 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
   border-radius: 8px;
   background: var(--vp-c-bg);
 }
-.box.lib {
-  border-color: var(--vp-c-yellow-1);
-}
 .box.service {
   color: var(--vp-c-text-2);
-}
-.sub {
-  color: var(--vp-c-text-2);
-  font-size: 12px;
 }
 .arrow {
   align-self: center;
@@ -251,6 +369,9 @@ const workers = computed(() => Object.entries(entry.value?.workers ?? {}));
   font-size: 12px;
 }
 @media (max-width: 640px) {
+  .row {
+    grid-template-columns: 1fr;
+  }
   .arrow {
     display: none;
   }

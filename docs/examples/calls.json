@@ -267,7 +267,7 @@
     "libraries": []
   },
   "perf-report": {
-    "api": ["GeoMap.create", "addTiles3d"],
+    "api": ["GeoMap.create", "report", "addTiles3d"],
     "page": ["isard_webgpu"],
     "workers": {
       "decoding": ["isard_tiles3d"]
