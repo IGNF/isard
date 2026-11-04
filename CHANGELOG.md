@@ -17,6 +17,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The examples' diagrams name what each card runs, for the developers: the Rust crate and the file each module is
   built into (`isard-tiles3d · isard_tiles3d_bg.wasm`), the workers' scripts, under the plain words.
 
+### Changed
+
+- A layer of Gaussian splats keeps to 3 million a frame (was 1 million): the levels of detail of a capture of
+  millions no longer stopped coarse a few hundred metres away, still 60 frames a second on an Apple M5.
+- `splat-tiles` gives each level of detail four times the geometric error (eight of its merged cells), and the root
+  one past any view's: tiles refined as soon as their blur shows. The example A square of Paris in splats reconverted
+  (isard-data v2) and opened from above, as the drone filmed it: seen low, the space between the camera and the
+  street is full of the capture's floaters (splats no photo constrained).
+
 ## [2.13.0] - 2026-11-04
 
 With `isard-react-native` and `isard-map` (Python) 2.13.0.

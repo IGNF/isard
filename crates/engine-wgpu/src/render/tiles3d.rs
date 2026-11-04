@@ -91,7 +91,7 @@ const COLORS_PER_FRAME: usize = 24;
 const MOVING_SPLATS_ERROR: f64 = 2.0;
 /// Gaussian splats a layer draws a frame at most: past them its error grows a little each frame (up to
 /// `MAX_SPLATS_ERROR` times), coarser tiles drawn, and shrinks back once well under them, the frames kept smooth
-const SPLAT_BUDGET: usize = 1_000_000;
+const SPLAT_BUDGET: usize = 3_000_000;
 const MAX_SPLATS_ERROR: f64 = 16.0;
 
 /// (tile, request number, arrival)
