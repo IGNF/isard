@@ -123,25 +123,84 @@ Rust functions of the WebAssembly by name.
 
 ## The benchmark of the repository
 
-`bun run dev`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo) and press **Run the
-benchmark**. The same scenario plays with each engine in turn, in a 1280 × 800 frame:
+`bun run dev`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo), pick a scene and press
+**Run the benchmark**; or from the command line, `bun run build:bench`, then `bun run bench <scene>`. The same scenario
+plays with each engine in turn, in a 1280 × 800 frame:
 
 | Engine | Setup |
 |---|---|
 | Isard | this repository |
-| iTowns 2.46.1-next.72 | the version of junn-apps, with 3d-tiles-renderer 0.5.3 forced as junn-apps does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
-| 3DTilesRendererJS 0.5.3 | three.js 0.182, ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples |
+| iTowns 2.46.1-next.74 | the version of junn-apps, with 3d-tiles-renderer 0.5.3 forced as junn-apps does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
+| 3DTilesRendererJS 0.5.3 | three.js 0.182, ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples (the Lille photomesh only) |
 
-Same data (Géoplateforme ortho, Lille photomesh), same screen-space error (8 px), same field of view (36.87°), poses
-given as target, distance, tilt and heading and converted for each engine. Phases: view of France until complete,
-6 s flight to Lille, wait until complete, 10 s orbit, wait until complete, 6 s flight back.
+**The 3D scenes** (issue #178), each the same data and poses for every engine, given as target, distance, tilt and
+heading and converted for each, the same field of view (36.87°):
+
+| Scene | `?scenario=` | Data | Same settings |
+|---|---|---|---|
+| Lille photomesh | `tiles3d` (default) | the Géoplateforme's ortho, the MEL's photomesh (3D Tiles) | screen-space error 8 px |
+| Bâtiments 3D | `buildings` | the ortho over the IGN's relief, Bâtiments 3D colored by their height to the eaves | screen-space error 16 px, the same ramp |
+| LiDAR HD | `lidar` | the ortho over the relief, one COPC file of the LiDAR HD (the Île de la Cité, 29 million points) | 2 million points, 2 px, screen-space error 1.5 |
+| Relief | `relief` | the ortho over the IGN's relief (RGE ALTI; iTowns: the SRTM3 far, the RGE ALTI from level 11, as its Géoplateforme examples) | — |
+
+Phases: the view of France until complete, a 6 s flight to the scene, wait until complete, a 10 s orbit, wait until
+complete, a 6 s flight back, then a jump to a spot of the scene never seen (Vieux-Lille, Montmartre, Notre-Dame, the
+Écrins), until complete.
 
 Measured per phase on the main thread: frames per second, frame interval (median, 95th and 99th percentiles), share of
-frames over 33 ms, long tasks (over 50 ms), time until the basemap, the 3D mesh and both are complete; and the
-JavaScript heap.
+frames over 33 ms, long tasks (over 50 ms), time until the basemap, the 3D data and both are complete. For the whole
+run: the time to the first image (a tile of the ground drawn, from the page's start), the JavaScript heap, JavaScript
+and WebAssembly in the page and its workers (`measureUserAgentSpecificMemory`: the benchmark's pages are cross-origin
+isolated), and the GPU memory each engine allocates, counted at the API the same way for all (`gpu-memory.ts`: WebGPU's
+buffers and textures, WebGL's buffers, textures and renderbuffers, a multisampled WebGL canvas's samples). `bun run
+bench` adds the bytes downloaded in each phase, the workers' included, as Chrome counts them on the wire.
 
-Two rounds, about 10 minutes: the first warms the servers and the browser cache (the Lille mesh server answers a cold
-file in about 15 s, which would penalize whichever engine runs first), the second, in reverse order, is the reference.
+Two rounds: the first warms the servers, the second, in reverse order, is the reference; `bun run bench` opens each run
+in a browser context of its own (an empty cache: what an engine shows, it downloads). The IGN's Bâtiments 3D answer the
+pages of a few origins only: the benchmark's servers relay them (`/proxy/bat3/`), the same for every engine.
+
+### Results
+
+Measured on an Apple M5 (Chrome, headless, WebGPU for isard, WebGL2 for the others), 1280 × 800, `bun run bench`,
+the second round, on 2026-11-04. The loading times follow the servers' load: from a run to the next they changed by up
+to five times (isard complete after the flight over the Mont Blanc: 10.9 s, then 2.2 s); the frames and the memory
+hold.
+
+| Lille photomesh | isard | iTowns | 3DTilesRendererJS |
+|---|---|---|---|
+| Frames while moving (mean of the moves) | 60 fps | 57 fps | 60 fps |
+| Worst move's frame p95 | 16.7 ms | 33.3 ms | 16.7 ms |
+| Main thread blocked (long tasks) | 0 ms | 105 ms | 0 ms |
+| First image | 0.1 s | 0.2 s | 0.2 s |
+| France complete | 3.8 s | 4.8 s | 12.7 s |
+| Lille complete after the flight | 0.8 s | 5.5 s | 26.0 s |
+| Vieux-Lille complete after the jump | 1.7 s | 1.6 s | 14.2 s |
+| Downloaded (whole run) | 66 MB | 65 MB | 63 MB |
+| JavaScript + WebAssembly, workers included | 13 MB | 177 MB | 629 MB |
+| GPU memory allocated | 466 MB | 539 MB | 275 MB |
+
+| Bâtiments 3D, LiDAR HD, relief | isard | iTowns |
+|---|---|---|
+| **Bâtiments 3D** (iTowns draws none: 3DTilesRendererJS 0.5.3 shows 3 of the 327 tiles it loads, the cause not found; two of the tileset's tiles answer 403) | | |
+| Frames while moving, worst p95 | 60 fps, 16.7 ms | 58 fps, 16.7 ms |
+| France complete, the Opéra after the flight, Montmartre after the jump | 1.5 s, 4.7 s, 1.6 s | 6.2 s, 7.0 s, 3.5 s |
+| Downloaded; JavaScript + WebAssembly; GPU | 200 MB; 44 MB; 612 MB | 219 MB; 956 MB; 285 MB |
+| **LiDAR HD** (2 million points, 2 px) | | |
+| Frames while moving, worst p95; main thread blocked | 60 fps, 16.7 ms; 0 ms | 60 fps, 16.7 ms; 58 ms |
+| France complete; Notre-Dame after the jump | 0.9 s; 4.1 s | 11.4 s; not within 40 s |
+| Downloaded; JavaScript + WebAssembly; GPU | 63 MB; 9 MB; 214 MB | 43 MB; 151 MB; 194 MB |
+| **Relief and orthophotos** | | |
+| Frames while moving, worst p95; main thread blocked | 60 fps, 16.7 ms; 0 ms | 58 fps, 33.3 ms; 160 ms |
+| France complete, the Mont Blanc after the flight, the Écrins after the jump | 0.4 s, 2.2 s, 2.5 s | 4.3 s, 12.2 s, 9.3 s |
+| Downloaded; JavaScript + WebAssembly; GPU | 43 MB; 8 MB; 159 MB | 85 MB; 240 MB; 380 MB |
+
+What it says: isard keeps its frames at 60 without blocking its main thread (its decoding in workers, in
+WebAssembly), shows its first image and completes its views sooner, and holds far less JavaScript (its data on the
+GPU and in WebAssembly); it holds more GPU memory where it keeps more tiles (the Lille mesh and Bâtiments 3D: within
+its `memory` budget, the tiles drawn least recently given back first). Over the point cloud, isard's view after the
+flight keeps refining past 40 s (more nodes within its budget than iTowns draws: 2 against 1.5 million points). To be
+measured on a modest GPU (an integrated Intel, `--angle=vulkan`) and in a window.
+
 
 **Camera moves** (`/bench/?scenario=moves`, issue #138): isard against MapLibre GL JS 6.14 over PLAN IGN grey drawn
 from its vector tiles (the Géoplateforme's style, flat, no hillshade), from Saint-Mandé: a pan, a zoom out to 12, a pan
@@ -151,4 +210,5 @@ from the command line (`--headed` in a window, `--angle=vulkan` headless on the 
 
 Run it on a real GPU: in a headless browser rendering on the CPU (SwiftShader), the GPU-heavy engines are penalized
 far beyond reality, and 3DTilesRendererJS sometimes draws a black frame there. Pages can be opened alone, holding a pose
-to check what an engine shows: `/bench/itowns.html?still=lille` (`still=france`, `?logdepth=1` for 3DTilesRendererJS).
+to check what an engine shows: `/bench/itowns.html?scenario=relief&still=target` (`still=jump`, `still=france`,
+`?logdepth=1` for 3DTilesRendererJS).
