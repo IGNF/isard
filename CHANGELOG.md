@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-11-05
+
+With `isard-react-native` and `isard-map` (Python) 2.15.0.
+
 ### Added
 
 - A raster within an area (#190): `addRaster({ mask: { polygons, outside } })` shows a raster layer within polygons
@@ -17,6 +21,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `bun run perf --renderer=webgl2`, the examples on the WebGL2 fallback (WebGPU hidden from the page, as
   `bun run port`); `bun run perf --report`, a `map.report()` recorded during the drag: what it costs, the last third
   (the GPU timed) apart, its limit.
+
+### Changed
+
+- earcut 0.4.12 (the polygons' holes bridged through an index of chunks: faster on polygons of many holes) and glam
+  0.34.2 in the engines; maplibre-gl 6.16, three.js 0.187 and Biome 2.6.4 among the tools and the benchmark.
 
 ### Fixed
 
