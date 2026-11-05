@@ -23,7 +23,7 @@ pub(crate) mod gpu;
 mod load;
 mod splats;
 
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::draped::DrapeStyle;
 use crate::render::overlay::{DRAPE_MARGIN, Drape};
 use crate::render::raster::RasterSource;
@@ -513,8 +513,8 @@ impl Layer for Tiles3dLayer {
         in_flight > prefetching || !self.queue.is_empty()
     }
 
-    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
-        self.encode_projection(encoder, encode);
+    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
+        self.encode_projection(encoder, encode, times);
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {

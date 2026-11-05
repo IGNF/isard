@@ -4,6 +4,7 @@
 //! the streets drawn over each other: on a region, the halo's pass from 10–13 ms to 4–5.5 ms (#146's prototype).
 //! Its blur and opacity fitted to the halo drawn directly (`fragment_halo`) over four views
 
+use crate::layer::PassTimes;
 use crate::render::Shared;
 
 /// The heat map's format: weights summed over many lines
@@ -243,18 +244,23 @@ impl Heat {
     }
 
     /// The pass the heat map's lines are summed into (its first target, cleared); None before `prepare`
-    pub fn lines_pass<'a>(&self, encoder: &'a mut wgpu::CommandEncoder) -> Option<wgpu::RenderPass<'a>> {
+    pub fn lines_pass<'a>(
+        &self,
+        encoder: &'a mut wgpu::CommandEncoder,
+        times: &mut PassTimes<'_, '_>,
+    ) -> Option<wgpu::RenderPass<'a>> {
         let targets = self.targets.as_ref()?;
 
         Some(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("heat"),
             color_attachments: &[Some(cleared(&targets.views[0]))],
+            timestamp_writes: times.render(),
             ..Default::default()
         }))
     }
 
     /// Blurs the lines summed: across into the second target, down back into the first
-    pub fn blur(&self, encoder: &mut wgpu::CommandEncoder, pipelines: &Pipelines) {
+    pub fn blur(&self, encoder: &mut wgpu::CommandEncoder, pipelines: &Pipelines, times: &mut PassTimes<'_, '_>) {
         let Some(targets) = &self.targets else {
             return;
         };
@@ -266,6 +272,7 @@ impl Heat {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("blur"),
                 color_attachments: &[Some(cleared(into))],
+                timestamp_writes: times.render(),
                 ..Default::default()
             });
 

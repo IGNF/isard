@@ -960,8 +960,21 @@ export class GeoMap {
 
     if (flat.length === 0) return undefined;
 
-    const parts = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => {
-      const [code = 0, id = -1, ms = 0] = flat.subarray(1 + k * 3, 4 + k * 3);
+    // A part timed in several passes (a layer's passes off the frame, the scene's depths and its shadows): their sum,
+    // where it came first
+    const summed = Array.from({ length: (flat.length - 1) / 3 }, (_, k) => flat.subarray(1 + k * 3, 4 + k * 3)).reduce(
+      (sums, [code = 0, id = -1, ms = 0]) => {
+        const key = `${code}|${id}`;
+        const sum = sums.get(key);
+
+        if (sum) sum.ms += ms;
+        else sums.set(key, { code, id, ms });
+
+        return sums;
+      },
+      new Map<string, { code: number; id: number; ms: number }>(),
+    );
+    const parts = [...summed.values()].map(({ code, id, ms }) => {
       const layer = id >= 0 ? this.layers.find((l) => l.id === id) : undefined;
 
       return { part: GPU_PARTS[code] ?? 'layer', ms, ...(layer && { layer }) };

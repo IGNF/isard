@@ -1,6 +1,6 @@
 //! What the layers share: how tiles load and show, what they get to prepare and encode a frame, what they do
 
-pub use crate::engine::FramePass;
+pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
 use crate::render::grid::Grid;
 use crate::render::raster::{RasterPass, RasterSource};
@@ -116,8 +116,9 @@ pub trait Layer: Any {
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;
 
-    /// Records what it draws off the frame, before the frame's pass: a target it lays over the frame in `encode`
-    fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode) {}
+    /// Records what it draws off the frame, before the frame's pass: a target it lays over the frame in `encode`; each
+    /// pass with its timestamps from `times` (a timed frame)
+    fn offscreen(&self, _encoder: &mut wgpu::CommandEncoder, _encode: &Encode, _times: &mut PassTimes<'_, '_>) {}
 
     /// Records its draws into the frame's pass
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode);

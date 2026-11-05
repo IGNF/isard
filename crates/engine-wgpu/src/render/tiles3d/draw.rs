@@ -6,7 +6,7 @@ use super::Tiles3dLayer;
 use super::gpu::GpuMesh;
 use super::splats;
 use super::state::State;
-use crate::layer::{Encode, Frame, FramePass};
+use crate::layer::{Encode, Frame, FramePass, PassTimes};
 use crate::render::draped::{self, DrapeStyle};
 use crate::render::mips::Mips;
 use crate::render::overlay::Drape;
@@ -989,7 +989,12 @@ impl Tiles3dLayer {
     }
 
     /// Records the projection of the frame's splats (WebGPU), a compute pass before the frame's
-    pub(super) fn encode_projection(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+    pub(super) fn encode_projection(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        times: &mut PassTimes<'_, '_>,
+    ) {
         let draws = &self.draws;
         let (Some(project), Some((_, group))) = (&self.pipelines.draws.get(encode.clipped).project, &draws.group)
         else {
@@ -1002,7 +1007,7 @@ impl Tiles3dLayer {
 
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("3d tiles splats projection"),
-            timestamp_writes: None,
+            timestamp_writes: times.compute(),
         });
 
         pass.set_pipeline(project);
@@ -1023,7 +1028,7 @@ impl Tiles3dLayer {
         let (Some(alone), Some(pipelines)) = (&draws.alone, &self.pipelines.alone) else {
             return;
         };
-        let mut pass = alone.begin(encoder, pipelines);
+        let mut pass = alone.begin(encoder, pipelines, times.render());
 
         pass.set_bind_group(0, encode.view_group, &[]);
         for &k in &draws.splatted {
