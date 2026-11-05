@@ -472,11 +472,15 @@ fn group_layouts(device: &wgpu::Device) -> [wgpu::BindGroupLayout; 4] {
     let tile_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("3d tiles tile"),
         entries: &[
-            texture(
-                0,
-                wgpu::TextureSampleType::Float { filterable: false },
-                wgpu::TextureViewDimension::D2,
-            ),
+            // The features' colors, read by the vertex shader too (a feature hidden)
+            wgpu::BindGroupLayoutEntry {
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ..texture(
+                    0,
+                    wgpu::TextureSampleType::Float { filterable: false },
+                    wgpu::TextureViewDimension::D2,
+                )
+            },
             texture(1, wgpu::TextureSampleType::Uint, wgpu::TextureViewDimension::D2),
         ],
     });

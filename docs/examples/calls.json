@@ -419,6 +419,15 @@
     "services": ["GitHub (sample files)", "OpenFreeMap"],
     "libraries": []
   },
+  "time-series": {
+    "api": ["GeoMap.create", "addRaster", "play"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
   "trees": {
     "api": ["GeoMap.create", "vectorTiles"],
     "page": ["isard_webgpu"],

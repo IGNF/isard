@@ -25,7 +25,8 @@ const BUDGETS = {
   // 616 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code    +4.6
   // 623 raster masks: the rings clipped to each tile, the stencil pass clearing what they leave out      +7.3
   // 624 the masks' polygons joined: counted one by one, marked kept over their boxes                      +0.8
-  'isard_webgpu_bg.wasm': 624,
+  // 626 a raster's source changed in place (its stale tiles kept until replaced), 3D Tiles' features hidden  +1.5
+  'isard_webgpu_bg.wasm': 626,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -71,7 +72,8 @@ const BUDGETS = {
    * included: wasm-bindgen copies them as JSDoc */
   // 36   set at the switch from the WebGL2 engine (#146): 34.4 KB measured
   // 36.5 WebGPU's compute passes (the projection of the 3D Tiles' splats)                         +0.1
-  bindings: 36.5,
+  // 37   the raster masks and sources (`setRasterMask`, `setRasterSource`)                          +0.1
+  bindings: 37,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

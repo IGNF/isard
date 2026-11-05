@@ -6,6 +6,7 @@ import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
 import type { RasterLayer } from './layers/raster.ts';
+import type { Clock } from './map/clock.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type {
@@ -137,6 +138,8 @@ export interface GeoMapOptions extends Partial<Camera> {
   background?: string;
   /** Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true) */
   sky?: boolean;
+  /** The time of the map's clock (`setTime`), what the layers that follow it show (default now) */
+  time?: Date | number;
   /** The sun casting the shadows of buildings, trees, models and the relief (`setSun`); none by default */
   sun?: SunOptions;
   /** What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
@@ -275,6 +278,8 @@ export interface AtmosphereOptions {
 export interface SunOptions {
   /** The time: the sun where it stands then over the map's center (default now, unless `azimuth` and `altitude`) */
   date?: Date;
+  /** The sun at the map's time (`setTime`), following it as it runs (`play`), rather than at `date` */
+  clock?: boolean;
   /** Degrees clockwise from north, with `altitude`: the sun placed by hand */
   azimuth?: number;
   /** Degrees above the horizon; at or under it, no shadows */
@@ -494,6 +499,29 @@ export interface RasterOptions extends Placement {
   ground?: boolean;
   /** Shown within polygons only, or outside them: on the ground and on what it is draped on (default everywhere) */
   mask?: RasterMask;
+  /** Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the
+   * time before drawn until those of the new one replace them */
+  time?: RasterTime;
+}
+
+/** When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date
+ * in `start` on, until the one in `end` (excluded); shown at the map's time only (`setTime`, `play`). A date is a year
+ * (up to 9999), milliseconds since 1970 or a date in text (`'1889-03-31'`); a feature without one stands from always,
+ * or for ever */
+export interface FeatureTime {
+  /** The property of the date it stands from: a building's construction */
+  start?: string;
+  /** The property of the date it stands until: its demolition */
+  end?: string;
+}
+
+/** A raster of a series in time (`RasterOptions.time`): the orthophotos of several years, a model's hours */
+export interface RasterTime {
+  /** The times it has: the one shown is the latest at or before the map's (the first, before them all); without,
+   * the map's time itself, as `format` gives it */
+  times?: (Date | number)[];
+  /** `{time}` as the server takes it (default the day, `YYYY-MM-DD` in UTC): an ISO time, a year, a layer's name */
+  format?: (time: Date) => string;
 }
 
 /** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
@@ -557,6 +585,9 @@ export interface Tiles3dStyle {
    * CSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and
    * again for every tile when it changes (in React, keep the same function from one render to the next) */
   featureColor?: FeatureColor | undefined;
+  /** Its features shown at the map's time only, by the dates of their properties (default all, whatever the time):
+   * the buildings of a city as it grew */
+  time?: FeatureTime | undefined;
 }
 
 /** A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`) */
@@ -755,6 +786,19 @@ export interface MapEvents {
   leave: Record<string, never>;
   /** The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set */
   clipvolume: ClipVolume;
+  /** The map's time changed (`setTime`, once a frame while it runs), or its clock started or stopped (`play`,
+   * `pause`) */
+  time: { time: Date; playing: boolean };
+}
+
+/** How the map's clock runs (`GeoMap.play`) */
+export interface ClockOptions {
+  /** The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before) */
+  speed?: number;
+  /** The times it runs between, and the times `setTime` is held within (default none, or the one set before) */
+  range?: [start: Date | number, end: Date | number];
+  /** At the end of the range, it starts again from its start rather than stopping (default true) */
+  loop?: boolean;
 }
 
 /** What a layer handle needs from its map */
@@ -769,6 +813,8 @@ export interface LayerHost {
   replaceLayer(layer: Layer, old: number): void;
   /** Resolves once the map is idle (everything in view loaded and drawn) */
   whenIdle(): Promise<void>;
+  /** The map's clock: the time the layers that follow it show */
+  readonly clock: Clock;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */

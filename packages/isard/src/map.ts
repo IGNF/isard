@@ -56,6 +56,7 @@ import { BasemapLayers } from './map/basemap-layers.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
 import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
+import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
@@ -79,6 +80,7 @@ import type {
   Basemap,
   CelestialBody,
   ClipVolume,
+  ClockOptions,
   FeatureHit,
   FirstPersonView,
   FitBoundsOptions,
@@ -173,6 +175,8 @@ export class GeoMap {
   private lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
+  /** @internal The map's clock (`setTime`, `play`): the time the layers that follow it show */
+  readonly clock: Clock;
   /** Frames drawn on demand, with their events */
   private readonly frames: FrameLoop;
   private readonly resizeObserver: ResizeObserver;
@@ -288,6 +292,9 @@ export class GeoMap {
       () => this.gpuLost(),
       () => this.restore(),
     );
+
+    this.clock = new Clock(options.time);
+    this.clock.watch(() => this.timeChanged());
 
     const start = this.earth ? EARTH_START : BODY_START;
 
@@ -769,6 +776,52 @@ export class GeoMap {
     this.requestRender();
   }
 
+  // ── Time ──
+
+  /** The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their dates,
+   * winds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event */
+  setTime(time: Date | number): void {
+    this.clock.set(time);
+  }
+
+  /** The map's time */
+  getTime(): Date {
+    return new Date(this.clock.time);
+  }
+
+  /** Runs the map's clock: from its time, at `speed` over `range` (from its start when the time is past it), looping
+   * unless `loop: false`; a `'time'` event a frame */
+  play(options: ClockOptions = {}): void {
+    this.clock.play(options);
+  }
+
+  /** Stops the map's clock where it is */
+  pause(): void {
+    this.clock.pause();
+  }
+
+  /** The map's clock runs (`play`) */
+  isPlaying(): boolean {
+    return this.clock.playing;
+  }
+
+  /** How the map's clock runs (`play`, `setClock`): its speed, its range, its looping */
+  getClock(): { speed: number; range: [Date, Date] | undefined; loop: boolean } {
+    return this.clock.options;
+  }
+
+  /** Sets how the map's clock runs without starting or stopping it */
+  setClock(options: ClockOptions): void {
+    this.clock.configure(options);
+    this.clock.set(this.clock.time);
+  }
+
+  /** The time changed, or the clock started or stopped: the sun following it, the listeners told */
+  private timeChanged(): void {
+    if (this.sun?.clock) this.setSun(this.sun);
+    this.emit('time', { time: this.getTime(), playing: this.clock.playing });
+  }
+
   /** The viewshed set, set again in a new engine */
   private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
 
@@ -796,7 +849,7 @@ export class GeoMap {
     const { azimuth, altitude } =
       options.azimuth !== undefined && options.altitude !== undefined
         ? { azimuth: options.azimuth, altitude: options.altitude }
-        : sunPosition(options.date ?? new Date(), this.getCamera().center);
+        : sunPosition(options.clock ? this.getTime() : (options.date ?? new Date()), this.getCamera().center);
     // The twilight: from 6° above the horizon to 6° under it, smoothly
     const dusk = Math.min(1, Math.max(0, (6 - altitude) / 12));
     const night = Math.min(1, Math.max(0, options.night ?? dusk * dusk * (3 - 2 * dusk)));
@@ -1144,9 +1197,13 @@ export class GeoMap {
   /** Raster tiles ({z}, {x}, {y} URL; Web Mercator, or reprojected from another `grid`: longitudes and latitudes,
    * Lambert-93, UTM…), over the layers already added */
   addRaster(options: RasterOptions): RasterLayer {
-    const { url, opacity = 1, saturation = 1, size, before, ground = true, mask } = options;
-    const { loader, minZoom, maxZoom } = rasterSource(options, this.workers.remoteReprojection);
-    const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader, ground, mask });
+    const { url, opacity = 1, saturation = 1, size, before, ground = true, mask, time } = options;
+    const remote = this.workers.remoteReprojection;
+    const { loader, minZoom, maxZoom } = rasterSource(options, remote);
+    const raster = { url, minZoom, maxZoom, opacity, saturation, size, loader, ground, mask, time };
+    // A series in time: the loader of each time's URL (a grid's, a COG's)
+    const loaderFor = time ? (at: string) => rasterSource({ ...options, url: at }, remote).loader : undefined;
+    const layer = new RasterLayer(this, raster, loaderFor);
 
     this.place(layer, before);
     if (options.attribution) this.credits.set(layer, options.attribution);
@@ -1357,6 +1414,8 @@ export class GeoMap {
       geoid = false,
       facades = false,
       drape,
+      featureColor,
+      time,
     } = options;
 
     // Absolute against the page: the decoding workers resolve its tiles' URIs against it, elsewhere than the page
@@ -1373,6 +1432,8 @@ export class GeoMap {
           opacity,
           ...(pointSize !== undefined ? { pointSize } : {}),
           ...(color !== undefined ? { color } : {}),
+          ...(featureColor !== undefined ? { featureColor } : {}),
+          ...(time !== undefined ? { time } : {}),
         },
         facades,
         drape,
@@ -1506,6 +1567,7 @@ export class GeoMap {
     const camera = this.getCamera();
 
     this.frames.stop();
+    this.clock.stop();
     this.hoverPick.cancel();
     this.basemaps.destroy();
     [...this.vectorSets].forEach((tiles) => {

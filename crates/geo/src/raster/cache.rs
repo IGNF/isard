@@ -4,7 +4,7 @@
 
 use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS, RANGE_CELLS};
 use crate::view::tiles::{Selected, TileId};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Missing tiles (404) remembered at most: past it, the oldest are forgotten (asked again if wanted again). Browsing
 /// the world over a regional source would otherwise remember every tile outside its region
@@ -154,6 +154,9 @@ pub struct Cache {
     missing: HashMap<TileId, u64>,
     missing_order: VecDeque<(u64, TileId)>,
     missing_count: u64,
+    /// Tiles of the pool from before the source changed (`make_stale`): drawn until their new image replaces them in
+    /// their slot, asked for again meanwhile
+    stale: HashSet<TileId>,
 }
 
 impl Cache {
@@ -173,6 +176,7 @@ impl Cache {
             missing: HashMap::new(),
             missing_order: VecDeque::new(),
             missing_count: 0,
+            stale: HashSet::new(),
         }
     }
 
@@ -180,6 +184,21 @@ impl Cache {
     #[must_use]
     pub fn contains(&self, tile: TileId) -> bool {
         self.slots.contains_key(&tile)
+    }
+
+    /// Whether the tile is in the pool and of the source as it is (not stale)
+    #[must_use]
+    pub fn is_fresh(&self, tile: TileId) -> bool {
+        self.contains(tile) && !self.stale.contains(&tile)
+    }
+
+    /// The source changed (another time, another URL): the tiles of the pool kept and drawn, each asked for again
+    /// and replaced in its slot as its new image arrives; the failures forgotten
+    pub fn make_stale(&mut self) {
+        self.stale = self.slots.keys().copied().collect();
+        self.failed.clear();
+        self.missing.clear();
+        self.missing_order.clear();
     }
 
     /// Tiles in the pool
@@ -215,7 +234,15 @@ impl Cache {
     /// A slot for an arrived tile: a free one, else the least recently used one not drawn in `frame`. `heights`: the
     /// coarse copy of an elevation tile; `now`: the upload time (ms)
     pub fn install(&mut self, tile: TileId, heights: Option<Coarse>, frame: u64, now: f64) -> Install {
-        if self.slots.contains_key(&tile) {
+        if let Some(loaded) = self.slots.get_mut(&tile) {
+            // A stale tile's new image, in its own slot (fading in over what stands in for it)
+            if self.stale.remove(&tile) {
+                loaded.heights = heights;
+                loaded.at = now;
+
+                return Install::Slot(loaded.slot, None);
+            }
+
             return Install::Duplicate;
         }
 
@@ -250,6 +277,7 @@ impl Cache {
             return None;
         }
         self.lru.remove(&(used, tile));
+        self.stale.remove(&tile);
 
         self.slots.remove(&tile).map(|l| (l.slot, tile))
     }
@@ -260,8 +288,11 @@ impl Cache {
         self.missing.remove(&tile);
     }
 
-    /// No tile there (404): never asked again, while among the last `MAX_MISSING` missing tiles
-    pub fn missing(&mut self, tile: TileId) {
+    /// No tile there (404): never asked again, while among the last `MAX_MISSING` missing tiles. A stale tile is
+    /// dropped from the pool (its old image is not this source's): true then
+    pub fn missing(&mut self, tile: TileId) -> bool {
+        let dropped = self.stale.remove(&tile) && self.drop_tile(tile);
+
         self.failed.remove(&tile);
         self.missing_count += 1;
         self.missing.insert(tile, self.missing_count);
@@ -277,6 +308,20 @@ impl Cache {
                 self.missing.remove(&old);
             }
         }
+
+        dropped
+    }
+
+    /// Takes a tile out of the pool, its slot freed; whether it was there
+    fn drop_tile(&mut self, tile: TileId) -> bool {
+        let Some(loaded) = self.slots.remove(&tile) else {
+            return false;
+        };
+
+        self.lru.remove(&(loaded.used, tile));
+        self.free.push(loaded.slot);
+
+        true
     }
 
     /// A transient error after the retries: asked again after a delay doubled at each new failure; returns that delay
@@ -383,6 +428,10 @@ impl Cache {
             if self.hold(tile, frame) {
                 held += 1;
                 plan.tiles.push(tile);
+                // Drawn as it was until its new image replaces it
+                if self.stale.contains(&tile) && !self.is_failed(tile, now) {
+                    plan.want(tile, selected.central);
+                }
                 continue;
             }
 
@@ -746,6 +795,29 @@ mod tests {
         cache.sample(c, 5, 0.0, 0.0);
         assert_eq!(cache.install(b, None, 5, 0.0), Install::Full);
         assert_eq!(cache.len(), 2);
+    }
+
+    #[test]
+    fn stale_tiles_are_drawn_asked_again_and_replaced_in_their_slot() {
+        let mut cache = Cache::new(0, 20, 4);
+        let (a, b) = (TileId::new(4, 1, 1), TileId::new(4, 2, 1));
+        let mut plan = Plan::default();
+
+        cache.install(a, None, 1, 0.0);
+        cache.install(b, None, 1, 0.0);
+        cache.make_stale();
+        assert!(cache.contains(a) && !cache.is_fresh(a));
+        // Drawn as they were, and asked for again
+        cache.plan(&mut plan, &[selected(a), selected(b)], &[], 2, 0.0, Motion::default());
+        assert_eq!(plan.tiles, [a, b]);
+        assert_eq!(plan.missing, [a, b]);
+        // The new image of `a` in its own slot; `b` not served any more: dropped
+        assert_eq!(cache.install(a, None, 3, 10.0), Install::Slot(0, None));
+        assert!(cache.is_fresh(a));
+        assert!(cache.missing(b));
+        assert!(!cache.contains(b));
+        cache.plan(&mut plan, &[selected(a)], &[], 4, 20.0, Motion::default());
+        assert_eq!(plan.missing, []);
     }
 
     #[test]

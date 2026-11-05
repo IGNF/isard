@@ -180,9 +180,11 @@ export type {
   ClipCylinder,
   ClipPolygon,
   ClipVolume,
+  ClockOptions,
   Drape,
   FeatureColor,
   FeatureHit,
+  FeatureTime,
   FirstPersonView,
   FitBoundsOptions,
   FitBox,
@@ -213,6 +215,7 @@ export type {
   RasterMask,
   RasterOptions,
   RasterStyle,
+  RasterTime,
   SunOptions,
   SwipeOptions,
   TerrainEncoding,
@@ -247,6 +250,7 @@ export {
 } from './ui/overlay.ts';
 export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
 export { SearchControl, type SearchOptions } from './ui/search.ts';
+export { TimeControl, type TimeControlOptions } from './ui/time.ts';
 export { setRequestHeaders } from './util/requests.ts';
 export type { RoofMode } from './util/roofs.ts';
 export { sunPosition } from './util/sun.ts';

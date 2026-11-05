@@ -50,6 +50,10 @@ const CSS = `
 .isard-ctrl-group button.active { background: var(--isard-ctrl-active); color: var(--isard-ctrl-active-fg); }
 .isard-ctrl-group button svg { display: block; margin: auto; pointer-events: none; }
 .isard-ctrl-compass svg { transition: transform 0.05s; }
+.isard-ctrl-time { display: flex; align-items: center; gap: 6px; padding: 0 8px 0 0; font: 12px/1.4 system-ui, sans-serif; color: var(--isard-ctrl-fg); }
+.isard-ctrl-time button { width: 29px; height: 29px; border-radius: 4px 0 0 4px; }
+.isard-ctrl-time input { width: min(160px, 30vw); accent-color: var(--isard-ctrl-active); }
+.isard-ctrl-time-label { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .isard-ctrl-scale {
   box-sizing: border-box; padding: 0 5px; border: 2px solid var(--isard-ctrl-fg); border-top: 0;
   background: var(--isard-attrib-bg); color: var(--isard-ctrl-fg); font: 11px/1.4 system-ui, sans-serif; white-space: nowrap;

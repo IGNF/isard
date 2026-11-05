@@ -52,6 +52,8 @@ export interface FlowOptions extends Partial<FlowStyle>, Placement {
   fields?: readonly TimedField[];
   /** The time the fields are mixed at (default the first one's) */
   time?: Date | number;
+  /** The fields mixed at the map's time (`GeoMap.setTime`, `play`), following it, rather than at `time` */
+  clock?: boolean;
   /** Particles moving, rounded up to a multiple of 4096 (default 16384) */
   particles?: number;
   /** Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw */
@@ -105,6 +107,10 @@ export class FlowLayer extends Layer {
     };
     this.#playing = options.playing ?? true;
     if (this.#playing) this.loop();
+    if (options.clock) {
+      this.time = map.clock.time;
+      this.whenRemoved.push(map.clock.watch((now) => this.setTime(now)));
+    }
   }
 
   /** Whether the particles move */

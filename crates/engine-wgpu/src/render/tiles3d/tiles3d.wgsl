@@ -73,6 +73,14 @@ fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
   out.world = (tile.local * vec4<f32>(m.position, 1.0)).xyz;
   out.drape = vec2<f32>(dot(tile.frame[2].xyz, m.position) + tile.frame[2].w, dot(tile.frame[3].xyz, m.position) + tile.frame[3].w);
   out.feature = feature;
+  // A feature the page hides (its color's alpha 1/255: not at the map's time): its triangles out of view, in every
+  // pass (the frame, the shadows, the picking)
+  if (tile.own.x > 0.5) {
+    let own = textureLoad(feature_colors, table_texel(u32(max(feature, 0.0) + 0.5)), 0);
+    if (own.a > 0.0 && own.a < 1.5 / 255.0) {
+      out.position = HIDDEN;
+    }
+  }
   return out;
 }
 
@@ -164,7 +172,7 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   var plain = select(vec4<f32>(0.8, 0.8, 0.8, 1.0), vec4<f32>(layer.color.rgb, 1.0), layer.color.a > 0.5);
   if (tile.own.x > 0.5) {
     let own = textureLoad(feature_colors, table_texel(u32(max(in.feature, 0.0) + 0.5)), 0);
-    if (own.a > 0.0) {
+    if (own.a > 1.5 / 255.0) {
       tint = own.rgb;
       plain = vec4<f32>(own.rgb, 1.0);
     }

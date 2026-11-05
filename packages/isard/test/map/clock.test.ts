@@ -1,0 +1,159 @@
+/** The map's clock: its time set and run, the 'time' event, and the layers following it */
+import { describe, expect, test } from 'bun:test';
+import type { Feature } from '../../src/layers/features.ts';
+import { formatTime } from '../../src/layers/raster.ts';
+import { dateOf, spansOf, standsAt } from '../../src/util/feature-time.ts';
+import { mapHarness } from '../map-harness.ts';
+
+const { frames, create } = await mapHarness();
+
+const YEAR_2000 = Date.UTC(2000, 0, 1);
+const YEAR_2010 = Date.UTC(2010, 0, 1);
+
+describe('the clock', () => {
+  test('set, held within its range, told by the time event; the map made at its time', async () => {
+    const { map } = await create({ time: YEAR_2000 });
+    const told: { time: Date; playing: boolean }[] = [];
+
+    map.on('time', (event) => told.push(event));
+    expect(map.getTime().getTime()).toBe(YEAR_2000);
+    map.setTime(new Date(YEAR_2010));
+    expect(told.at(-1)).toEqual({ time: new Date(YEAR_2010), playing: false });
+    map.setClock({ range: [YEAR_2000, Date.UTC(2005, 0, 1)] });
+    expect(map.getTime().getTime()).toBe(Date.UTC(2005, 0, 1));
+    map.setTime(0);
+    expect(map.getTime().getTime()).toBe(YEAR_2000);
+  });
+
+  test('runs at its speed, loops over its range or stops at its end; paused where it is', async () => {
+    const { map } = await create({ time: 0 });
+    const start = performance.now();
+
+    map.play({ speed: 1000, range: [0, 10_000] });
+    expect(map.isPlaying()).toBe(true);
+    frames.run(start + 4);
+    // Four milliseconds of the page, four seconds of the map (give or take the page's time since `play`)
+    expect(map.getTime().getTime()).toBeGreaterThanOrEqual(3_000);
+    expect(map.getTime().getTime()).toBeLessThan(10_000);
+    // Past the end: from the start again
+    frames.run(start + 12);
+    expect(map.getTime().getTime()).toBeLessThan(10_000);
+    expect(map.isPlaying()).toBe(true);
+    map.setClock({ loop: false });
+    frames.run(start + 40);
+    expect(map.getTime().getTime()).toBe(10_000);
+    expect(map.isPlaying()).toBe(false);
+    // Played again past its end: from its start
+    map.play();
+    expect(map.getTime().getTime()).toBe(0);
+    map.pause();
+    expect(map.isPlaying()).toBe(false);
+    expect(frames.pending).toBe(0);
+  });
+});
+
+describe('dates of features', () => {
+  test('a year, milliseconds, a date in text; nothing else', () => {
+    expect(dateOf(1889)).toBe(Date.UTC(1889, 0, 1));
+    expect(dateOf('1889')).toBe(Date.UTC(1889, 0, 1));
+    expect(dateOf('1889-03-31')).toBe(Date.UTC(1889, 2, 31));
+    expect(dateOf(YEAR_2000)).toBe(YEAR_2000);
+    expect(dateOf('')).toBeUndefined();
+    expect(dateOf('soon')).toBeUndefined();
+    expect(dateOf(null)).toBeUndefined();
+  });
+
+  test('a feature stands from its start, until its end excluded; without one, from always or for ever', () => {
+    const spans = spansOf([{ built: 1900, gone: '2000' }, { built: 1950 }, {}], { start: 'built', end: 'gone' });
+
+    expect(standsAt(spans, 0, Date.UTC(1899, 0, 1))).toBe(false);
+    expect(standsAt(spans, 0, Date.UTC(1900, 0, 1))).toBe(true);
+    expect(standsAt(spans, 0, YEAR_2000)).toBe(false);
+    expect(standsAt(spans, 1, YEAR_2010)).toBe(true);
+    expect(standsAt(spans, 2, 0)).toBe(true);
+  });
+});
+
+describe('layers following the time', () => {
+  const building = (built: number): Feature => ({
+    type: 'Feature',
+    properties: { built },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [2.3, 48.8],
+          [2.31, 48.8],
+          [2.31, 48.81],
+          [2.3, 48.8],
+        ],
+      ],
+    },
+  });
+
+  test('fills and extrusions: their features masked by the time, sent again only when the mask changes', async () => {
+    const { map, engine } = await create({ time: Date.UTC(1920, 0, 1) });
+    const data = [building(1900), building(1950)];
+    const fills = map.addFills({ data, time: { start: 'built' } });
+    const blocks = map.addExtrusions({ data, time: { start: 'built' } });
+    const masks = (id: number) => engine.args('setFeatureMask').filter(([i]) => i === id);
+
+    expect(masks(fills.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 0));
+    expect(masks(blocks.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 0));
+
+    const sent = masks(fills.id).length;
+
+    map.setTime(Date.UTC(1930, 0, 1));
+    expect(masks(fills.id).length).toBe(sent);
+    map.setTime(Date.UTC(1960, 0, 1));
+    expect(masks(fills.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 255));
+    expect(masks(blocks.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 255));
+  });
+
+  test("a raster's {time}: the latest of its times at or before the map's, its source changed only then", async () => {
+    const times = [YEAR_2000, YEAR_2010];
+    const year = (t: Date) => String(t.getUTCFullYear());
+
+    expect(formatTime({ times, format: year }, Date.UTC(2005, 0, 1))).toBe('2000');
+    expect(formatTime({ times, format: year }, Date.UTC(1990, 0, 1))).toBe('2000');
+    expect(formatTime({}, Date.UTC(2005, 5, 6, 12))).toBe('2005-06-06');
+
+    const { map, engine } = await create({ time: Date.UTC(2005, 0, 1) });
+
+    map.addRaster({ url: 'https://tiles.example/ortho{time}/{z}/{x}/{y}.png', time: { times, format: year } });
+    expect(engine.last('addRaster')?.[0]).toBe('https://tiles.example/ortho2000/{z}/{x}/{y}.png');
+    map.setTime(Date.UTC(2006, 0, 1));
+    expect(engine.args('setRasterSource')).toEqual([]);
+    map.setTime(Date.UTC(2011, 0, 1));
+    expect(engine.last('setRasterSource')?.[1]).toBe('https://tiles.example/ortho2010/{z}/{x}/{y}.png');
+  });
+
+  test("3D Tiles: their features' colors made again when the time crosses one of their dates", async () => {
+    const { map, engine } = await create({ time: Date.UTC(1920, 0, 1) });
+    const tiles = map.addTiles3d({ url: 't.json', time: { start: 'built' } });
+    const colors = engine.last('setTiles3dFeatureColors')?.[1];
+
+    if (typeof colors !== 'function') throw new Error('no colors');
+    // Built in 1900 and 1950: the second hidden (alpha 1)
+    expect([...colors([{ built: 1900 }, { built: 1950 }], 2)]).toEqual([0, 0, 0, 0, 0, 0, 0, 1]);
+
+    const sent = engine.args('setTiles3dFeatureColors').length;
+
+    map.setTime(Date.UTC(1930, 0, 1));
+    expect(engine.args('setTiles3dFeatureColors').length).toBe(sent);
+    map.setTime(Date.UTC(1960, 0, 1));
+    expect(engine.args('setTiles3dFeatureColors').length).toBe(sent + 1);
+    expect(tiles.id).toBeGreaterThanOrEqual(0);
+  });
+
+  test('a sun following the clock: placed again at each time', async () => {
+    const { map, engine } = await create({ time: Date.UTC(2024, 5, 21, 12) });
+
+    map.setSun({ clock: true });
+
+    const noon = engine.last('setSun');
+
+    map.setTime(Date.UTC(2024, 5, 21, 18));
+    expect(engine.last('setSun')).not.toEqual(noon);
+  });
+});

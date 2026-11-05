@@ -177,7 +177,7 @@ pub struct Tiles3dLayer {
     /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
     pub color: Option<[f32; 3]>,
     /// The page's colors of a tile's features (`setTiles3dFeatureColors`): `(properties, count) → Uint8Array`, RGBA
-    /// for each feature (alpha 0: the layer's color); none: the layer's color for all
+    /// for each feature (alpha 0: the layer's color, 1: hidden); none: the layer's color for all
     pub feature_colors: Option<js_sys::Function>,
     /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
     pub colors_version: u32,

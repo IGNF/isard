@@ -5,7 +5,8 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
-import type { Drape, LayerHost, Placement } from '../types.ts';
+import type { Drape, FeatureTime, LayerHost, Placement } from '../types.ts';
+import { sameMask, spansOf, standsAt } from '../util/feature-time.ts';
 import { metresAt } from '../util/geo.ts';
 import { roofNumber } from '../util/roofs.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
@@ -75,6 +76,9 @@ interface Tile<P> {
   arrays: PolygonArrays | undefined;
   values: Float32Array | undefined;
   anchors: Float32Array | undefined;
+  /** When each building stands (`style.time`), read for that `time`; the mask last sent */
+  spans?: { time: FeatureTime; spans: Float64Array };
+  sent?: Uint8Array;
 }
 
 /** TileKey of the set given as `data` */
@@ -93,6 +97,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     private drape: Drape | undefined = undefined,
   ) {
     super(map);
+    this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
     if (data) {
       const features = featuresOf(data);
       const properties = features.map((f) => f.properties);
@@ -216,7 +221,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
   setFilter(filter: ((properties: P, index: number) => boolean) | undefined): void {
     this.style = { ...this.style, filter };
     this.tiles.forEach((tile) => {
-      this.map.engine.setFeatureMask(this.id, this.mask(tile), tile.batch);
+      this.sendMask(this.map.engine, this.id, tile);
     });
     this.map.requestRender();
   }
@@ -277,16 +282,47 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.map.requestRender();
   }
 
+  /** The buildings of a tile drawn: kept by the filter, standing at the map's time */
   private mask(tile: Tile<P>): Uint8Array {
-    const { filter } = this.style;
+    const { filter, time } = this.style;
     const mask = new Uint8Array(tile.properties.length).fill(255);
+    const now = this.map.clock.time;
 
     if (filter)
       tile.properties.forEach((p, i) => {
         if (!filter(p, i)) mask[i] = 0;
       });
+    if (time) {
+      const spans = tile.spans?.time === time ? tile.spans.spans : spansOf(tile.properties, time);
+
+      tile.spans = { time, spans };
+      mask.forEach((_, i) => {
+        if (!standsAt(spans, i, now)) mask[i] = 0;
+      });
+    }
 
     return mask;
+  }
+
+  private sendMask(engine: Engine, id: number, tile: Tile<P>, mask = this.mask(tile)): void {
+    tile.sent = mask;
+    engine.setFeatureMask(id, mask, tile.batch);
+  }
+
+  /** The map's time changed: the buildings of each tile standing then, if others */
+  private timeChanged(): void {
+    if (!this.style.time || this.id < 0) return;
+
+    let changed = false;
+
+    this.tiles.forEach((tile) => {
+      const mask = this.mask(tile);
+
+      if (sameMask(tile.sent, mask)) return;
+      this.sendMask(this.map.engine, this.id, tile, mask);
+      changed = true;
+    });
+    if (changed) this.map.requestRender();
   }
 
   private sendTile(engine: Engine, id: number, tile: Tile<P>): void {
@@ -346,7 +382,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
       out.set(stops(evaluate(base, p, i)), o + STYLE.size2);
     });
     engine.setFeatureStyle(id, out, tile.batch);
-    engine.setFeatureMask(id, this.mask(tile), tile.batch);
+    this.sendMask(engine, id, tile);
   }
 
   private sendLayer(engine: Engine, id: number): void {
@@ -397,6 +433,7 @@ export const extrusionStyle = <P>(options: ExtrusionOptions<P>): ExtrusionStyle<
     maxZoom: 24,
     visible: true,
     filter: undefined,
+    time: undefined,
     ramp: undefined,
     color: '#e4e1dc',
     height: 6,
