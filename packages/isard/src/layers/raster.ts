@@ -47,15 +47,15 @@ export class RasterLayer extends Layer {
   }
 }
 
-/** The rings of polygons, wherever they stand in a geometry */
-const ringsOf = (geometry: Geometry | null): Position[][] => {
+/** The polygons of a geometry (each its rings: its outline, then its holes), wherever they stand in it */
+const polygonsOf = (geometry: Geometry | null): Position[][][] => {
   switch (geometry?.type) {
     case 'Polygon':
-      return geometry.coordinates;
+      return [geometry.coordinates];
     case 'MultiPolygon':
-      return geometry.coordinates.flat();
+      return geometry.coordinates;
     case 'GeometryCollection':
-      return geometry.geometries.flatMap(ringsOf);
+      return geometry.geometries.flatMap(polygonsOf);
     default:
       return [];
   }
@@ -70,23 +70,28 @@ const geometriesOf = (polygons: RasterMask['polygons']): (Geometry | null)[] => 
   return [polygons];
 };
 
-/** @internal The rings of a mask's polygons, their points in pairs and the points of each ring */
-export const maskRings = ({ polygons }: RasterMask): { coordinates: Float64Array; lengths: Uint32Array } => {
-  const rings = geometriesOf(polygons).flatMap(ringsOf);
+/** @internal The rings of a mask's polygons: their points in pairs, the points of each ring, the rings of each
+ * polygon */
+export const maskRings = ({
+  polygons,
+}: RasterMask): { coordinates: Float64Array; lengths: Uint32Array; rings: Uint32Array } => {
+  const all = geometriesOf(polygons).flatMap(polygonsOf);
+  const rings = all.flat();
 
   return {
     // Longitude and latitude, a third coordinate left out
     coordinates: Float64Array.from(rings.flatMap((ring) => ring.flatMap((p) => p.slice(0, 2)))),
     lengths: Uint32Array.from(rings.map((ring) => ring.length)),
+    rings: Uint32Array.from(all.map((polygon) => polygon.length)),
   };
 };
 
 const sendMask = (engine: Engine, id: number, mask: RasterMask | undefined): void => {
-  const { coordinates, lengths } = mask
+  const { coordinates, lengths, rings } = mask
     ? maskRings(mask)
-    : { coordinates: new Float64Array(), lengths: new Uint32Array() };
+    : { coordinates: new Float64Array(), lengths: new Uint32Array(), rings: new Uint32Array() };
 
-  engine.setRasterMask(id, coordinates, lengths, mask?.outside ?? false);
+  engine.setRasterMask(id, coordinates, lengths, rings, mask?.outside ?? false);
 };
 
 /** @internal Sends the raster draped on 3D layer `id` (3D Tiles, extrusions): none until its raster is on the map */

@@ -25,8 +25,8 @@ draped on ([3D Tiles](./tiles3d#rasters-draped-on-them)), a solar potential on t
 
 `mask` shows a raster within polygons only, or `outside` them: a nautical chart at sea and the orthophotos on land, a
 detailed survey within its footprint. The polygons are a GeoJSON geometry, a feature or features in longitudes and
-latitudes (other geometries ignored); their rings count even-odd, as GeoJSON's holes: two polygons that overlap leave
-their overlap out.
+latitudes (other geometries ignored): each polygon's holes are left out, and polygons that overlap are joined (their
+union kept), as communes or parcels side by side or a footprint drawn twice.
 
 ::: code-group
 
@@ -53,7 +53,7 @@ chart = m.add_raster(
 
 The mask is applied once a tile, as it arrives, in the GPU memory the layer's tiles are kept in: a tile it leaves out
 is not fetched, a tile it keeps whole is drawn as it arrives, a tile its edges cross has its pixels left out cleared
-(the rings counted in a stencil, nothing per frame). The ground, the stand-ins of loading tiles and the 3D layers a
+(each polygon's rings counted in a stencil, the polygons joined in it; nothing per frame). The ground, the stand-ins of loading tiles and the 3D layers a
 raster is draped on show the same cut, as sharp as the tiles' pixels: past the raster's `maxZoom`, its tiles stretched,
 the edge stretches with them. `setMask` loads the layer's tiles again. [Example](../examples/raster-mask).
 

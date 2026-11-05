@@ -426,7 +426,12 @@ impl RasterSource {
                 );
                 // Left out whole too: an image fetched before the mask changed
                 match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
-                    Some((Cover::Cut(triangles), outside)) => self.masking.push(Job::Cut(slot, triangles, outside)),
+                    Some((Cover::Cut { vertices, counts }, outside)) => self.masking.push(Job::Cut {
+                        slot,
+                        vertices,
+                        counts,
+                        outside,
+                    }),
                     Some((Cover::Cleared, _)) => self.masking.push(Job::Clear(slot)),
                     Some((Cover::Kept, _)) | None => {}
                 }

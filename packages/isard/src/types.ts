@@ -499,7 +499,8 @@ export interface RasterOptions extends Placement {
 /** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
  * along their edges, as sharp as the tiles' pixels */
 export interface RasterMask {
-  /** Polygons in longitudes and latitudes, their holes left out: a geometry or features, other geometries ignored */
+  /** Polygons in longitudes and latitudes, their holes left out, those that overlap joined: a geometry or features,
+   * other geometries ignored */
   polygons: Geometry | FeatureData;
   /** Shown outside the polygons rather than within them (default false): a nautical chart at sea, the polygons the
    * land */

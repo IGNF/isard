@@ -1,7 +1,8 @@
 //! A raster layer shown within polygons only, or outside them (`RasterOptions.mask`): what the polygons leave of each
 //! tile. A tile they wholly keep is drawn as it arrives, a tile they wholly leave out is never fetched (its slot
-//! cleared), a tile their edges cross gets triangles the GPU counts in the stencil (even-odd, as the holes of `GeoJSON`) to
-//! clear its texels left out: its rings clipped to the tile, in its clip space.
+//! cleared), a tile their edges cross gets, for each polygon crossing it, triangles the GPU counts in the stencil
+//! (even-odd: the polygon's holes left out) and the box it marks kept from that count: the polygons joined, their
+//! union kept. Their rings are clipped to the tile, in its clip space.
 
 use crate::view::camera::mercator;
 use crate::view::tiles::TileId;
@@ -20,48 +21,77 @@ pub enum Cover {
     Kept,
     /// Nothing: not fetched, its slot cleared
     Cleared,
-    /// Its texels cleared where the stencil counts these triangles an even number of times (`Mask::outside`: odd),
-    /// their vertices in the tile's clip space (y up)
-    Cut(Vec<[f32; 2]>),
+    /// Cut by the polygons crossing it
+    Cut {
+        /// Each polygon's triangles in turn, each followed by the six of its box; in the tile's clip space (y up)
+        vertices: Vec<[f32; 2]>,
+        /// The vertices of each polygon's triangles
+        counts: Vec<u32>,
+    },
 }
 
-/// A ring of the mask in Mercator, and its box
+/// A ring of the mask in Mercator
 struct Ring {
     points: Vec<DVec2>,
+}
+
+/// A polygon of the mask: its rings (the first its outline, the others its holes, counted even-odd) and its box
+struct Polygon {
+    rings: Vec<Ring>,
     min: DVec2,
     max: DVec2,
 }
 
-/// The polygons of a raster layer's mask (rings even-odd: holes, islands within them), and which side is kept
+/// What a polygon leaves of a tile
+enum Part {
+    /// Nothing of the tile
+    Off,
+    /// All of it
+    Whole,
+    /// Its rings clipped to the tile, crossing it
+    Crossing(Vec<Vec<DVec2>>),
+}
+
+/// The polygons of a raster layer's mask (each one's holes left out, the polygons joined), and which side is kept
 pub struct Mask {
-    rings: Vec<Ring>,
+    polygons: Vec<Polygon>,
     /// The layer kept outside the polygons rather than within them
     pub outside: bool,
 }
 
 impl Mask {
-    /// The mask of rings of longitudes and latitudes (degrees): `coordinates` in pairs, `lengths` the points of each
-    /// ring in turn; rings of fewer than three points left out
+    /// The mask of polygons of longitudes and latitudes (degrees): `coordinates` in pairs, `lengths` the points of each
+    /// ring in turn, `rings` the rings of each polygon in turn; rings of fewer than three points left out
     #[must_use]
-    pub fn new(coordinates: &[f64], lengths: &[u32], outside: bool) -> Self {
+    pub fn new(coordinates: &[f64], lengths: &[u32], rings: &[u32], outside: bool) -> Self {
         let mut points = coordinates
             .as_chunks::<2>()
             .0
             .iter()
             .map(|&[lon, lat]| mercator(lon, lat));
-        let rings = lengths
+        let mut all = lengths
             .iter()
-            .map(|&n| points.by_ref().take(n as usize).collect::<Vec<_>>())
-            .filter(|points| points.len() >= 3)
-            .map(|points| {
-                let min = points.iter().copied().reduce(DVec2::min).unwrap_or_default();
-                let max = points.iter().copied().reduce(DVec2::max).unwrap_or_default();
+            .map(|&n| points.by_ref().take(n as usize).collect::<Vec<_>>());
+        let polygons = rings
+            .iter()
+            .map(|&n| {
+                all.by_ref()
+                    .take(n as usize)
+                    .filter(|points| points.len() >= 3)
+                    .map(|points| Ring { points })
+                    .collect::<Vec<_>>()
+            })
+            .filter(|rings| !rings.is_empty())
+            .map(|rings| {
+                let points = || rings.iter().flat_map(|r| r.points.iter().copied());
+                let min = points().reduce(DVec2::min).unwrap_or_default();
+                let max = points().reduce(DVec2::max).unwrap_or_default();
 
-                Ring { points, min, max }
+                Polygon { rings, min, max }
             })
             .collect();
 
-        Self { rings, outside }
+        Self { polygons, outside }
     }
 
     /// What the mask leaves of `tile`
@@ -70,47 +100,78 @@ impl Mask {
         let (min, max) = tile.bounds();
         let scale = 2.0 / (max.x - min.x);
         let margin = MARGIN / scale;
-        // The rings that reach the tile, in its clip space, clipped to it
-        let clipped: Vec<Vec<DVec2>> = self
-            .rings
-            .iter()
-            .filter(|r| r.max.x >= min.x - margin && r.min.x <= max.x + margin)
-            .filter(|r| r.max.y >= min.y - margin && r.min.y <= max.y + margin)
-            .map(|r| {
-                let local = r
-                    .points
-                    .iter()
-                    .map(|&p| DVec2::new((p.x - min.x) * scale - 1.0, 1.0 - (p.y - min.y) * scale));
+        let to_clip = |p: DVec2| DVec2::new((p.x - min.x) * scale - 1.0, 1.0 - (p.y - min.y) * scale);
+        let mut crossing = Vec::new();
 
-                clip(local)
-            })
-            .filter(|ring| area(ring).abs() > 1e-12)
-            .collect();
-        // A ring clipped to the whole square holds the tile; any other crosses it
-        let whole = |ring: &Vec<DVec2>| area(ring).abs() >= SIDE * SIDE * (1.0 - 1e-9);
-        let crossing = clipped.iter().any(|ring| !whole(ring));
+        for polygon in &self.polygons {
+            let near = polygon.max.x >= min.x - margin
+                && polygon.min.x <= max.x + margin
+                && polygon.max.y >= min.y - margin
+                && polygon.min.y <= max.y + margin;
 
-        if !crossing {
-            let within = clipped.len() % 2 == 1;
-
-            return if within == self.outside {
-                Cover::Cleared
-            } else {
-                Cover::Kept
-            };
+            if !near {
+                continue;
+            }
+            match part(polygon, to_clip) {
+                Part::Off => {}
+                // One polygon holding the tile keeps it all, whatever the others
+                Part::Whole => return if self.outside { Cover::Cleared } else { Cover::Kept },
+                Part::Crossing(rings) => crossing.push(rings),
+            }
+        }
+        if crossing.is_empty() {
+            return if self.outside { Cover::Kept } else { Cover::Cleared };
         }
 
-        let triangles = clipped
+        let mut vertices = Vec::new();
+        let counts = crossing
             .iter()
-            .flat_map(|ring| {
-                let apex = ring[0];
+            .map(|rings| {
+                let before = vertices.len();
+                let fans = rings.iter().flat_map(|ring| {
+                    let apex = ring[0];
 
-                ring[1..].windows(2).flat_map(move |edge| [apex, edge[0], edge[1]])
+                    ring[1..].windows(2).flat_map(move |edge| [apex, edge[0], edge[1]])
+                });
+
+                vertices.extend(fans.map(|p| [p.x as f32, p.y as f32]));
+
+                let count = (vertices.len() - before) as u32;
+                // Its box, within the square, as two triangles
+                let points = || rings.iter().flatten().copied();
+                let (lo, hi) = (
+                    points().reduce(DVec2::min).unwrap_or_default(),
+                    points().reduce(DVec2::max).unwrap_or_default(),
+                );
+                let [a, b, c, d] =
+                    [[lo.x, lo.y], [hi.x, lo.y], [hi.x, hi.y], [lo.x, hi.y]].map(|[x, y]| [x as f32, y as f32]);
+
+                vertices.extend([a, b, c, a, c, d]);
+                count
             })
-            .map(|p| [p.x as f32, p.y as f32])
             .collect();
 
-        Cover::Cut(triangles)
+        Cover::Cut { vertices, counts }
+    }
+}
+
+/// What a polygon leaves of a tile: its rings clipped to it (`to_clip`: a Mercator point in the tile's clip space)
+fn part(polygon: &Polygon, to_clip: impl Fn(DVec2) -> DVec2) -> Part {
+    let clipped: Vec<Vec<DVec2>> = polygon
+        .rings
+        .iter()
+        .map(|r| clip(r.points.iter().map(|&p| to_clip(p))))
+        .filter(|ring| area(ring).abs() > 1e-12)
+        .collect();
+    // A ring clipped to the whole square holds the tile; any other crosses it
+    let whole = |ring: &Vec<DVec2>| area(ring).abs() >= SIDE * SIDE * (1.0 - 1e-9);
+
+    if clipped.iter().any(|ring| !whole(ring)) {
+        Part::Crossing(clipped)
+    } else if clipped.len() % 2 == 1 {
+        Part::Whole
+    } else {
+        Part::Off
     }
 }
 
@@ -187,12 +248,12 @@ mod tests {
         let (min, max) = tile.bounds();
         let side = max - min;
         let ring = square(min - side, max + side);
-        let mask = Mask::new(&ring, &[4], false);
+        let mask = Mask::new(&ring, &[4], &[1], false);
 
         assert_eq!(mask.cover(tile), Cover::Kept);
         assert_eq!(mask.cover(TileId::new(10, 600, 340)), Cover::Cleared);
 
-        let outside = Mask::new(&ring, &[4], true);
+        let outside = Mask::new(&ring, &[4], &[1], true);
 
         assert_eq!(outside.cover(tile), Cover::Cleared);
         assert_eq!(outside.cover(TileId::new(10, 600, 340)), Cover::Kept);
@@ -209,7 +270,7 @@ mod tests {
         ]
         .concat();
 
-        assert_eq!(Mask::new(&ring, &[4, 4], false).cover(tile), Cover::Cleared);
+        assert_eq!(Mask::new(&ring, &[4, 4], &[2], false).cover(tile), Cover::Cleared);
     }
 
     #[test]
@@ -219,12 +280,19 @@ mod tests {
         let side = max - min;
         // The west half of the tile, and far past it on the other sides
         let ring = square(min - side, DVec2::new(min.x + side.x * 0.5, max.y + side.y));
-        let Cover::Cut(triangles) = Mask::new(&ring, &[4], false).cover(tile) else {
+        let Cover::Cut {
+            vertices: triangles,
+            counts,
+        } = Mask::new(&ring, &[4], &[1], false).cover(tile)
+        else {
             panic!("the tile is cut");
         };
         let xs: Vec<f32> = triangles.iter().map(|p| p[0]).collect();
 
-        assert_eq!(triangles.len() % 3, 0);
+        // One polygon: its triangles, then its box
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts[0] % 3, 0);
+        assert_eq!(triangles.len(), counts[0] as usize + 6);
         // Its east edge through the middle of the tile, x 0 in its clip space; nothing past the margin
         assert!(xs.iter().any(|x| x.abs() < 1e-4));
         assert!(
@@ -236,8 +304,33 @@ mod tests {
     }
 
     #[test]
+    fn two_polygons_that_overlap_join() {
+        let tile = TileId::new(10, 512, 340);
+        let (min, max) = tile.bounds();
+        let side = max - min;
+        // Each holds the tile: as one ring of two, even-odd would leave it out
+        let rings = [
+            square(min - side, max + side),
+            square(min - side * 2.0, max + side * 2.0),
+        ]
+        .concat();
+
+        assert_eq!(Mask::new(&rings, &[4, 4], &[1, 1], false).cover(tile), Cover::Kept);
+        assert_eq!(Mask::new(&rings, &[4, 4], &[1, 1], true).cover(tile), Cover::Cleared);
+        // A polygon whose hole holds the tile, and another polygon holding it: kept
+        let holed = [
+            square(min - side * 2.0, max + side * 2.0),
+            square(min - side, max + side),
+            square(min - side * 0.5, max + side * 0.5),
+        ]
+        .concat();
+
+        assert_eq!(Mask::new(&holed, &[4, 4, 4], &[2, 1], false).cover(tile), Cover::Kept);
+    }
+
+    #[test]
     fn rings_of_fewer_than_three_points_are_left_out() {
-        let mask = Mask::new(&[0.0, 0.0, 1.0, 1.0], &[2], false);
+        let mask = Mask::new(&[0.0, 0.0, 1.0, 1.0], &[2], &[1], false);
 
         assert_eq!(mask.cover(TileId::new(0, 0, 0)), Cover::Cleared);
     }
