@@ -444,6 +444,22 @@ impl Engine {
         self.push(Slot::Raster(Box::new(layer)))
     }
 
+    /// Another URL or loader for a raster layer, its tiles kept until replaced
+    #[wasm_bindgen(js_name = setRasterSource)]
+    pub fn set_raster_source(
+        &mut self,
+        id: u32,
+        url: String,
+        #[wasm_bindgen(
+            unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
+        )]
+        loader: Option<js_sys::Function>,
+    ) {
+        if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
+            layer.set_source(url, loader);
+        }
+    }
+
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id
     #[wasm_bindgen(js_name = setRasterStyle)]
     pub fn set_raster_style(&mut self, id: u32, opacity: f32, saturation: f32) {

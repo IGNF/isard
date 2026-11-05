@@ -1,6 +1,6 @@
 /** Raster tiles (basemaps, overlays) as a layer */
 
-import type { Drape, LayerHost, RasterMask, RasterOptions, RasterStyle } from '../types.ts';
+import type { Drape, LayerHost, RasterMask, RasterOptions, RasterStyle, RasterTime } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { Geometry, Position } from './features.ts';
 import { Layer } from './layers.ts';
@@ -11,14 +11,49 @@ export class RasterLayer extends Layer {
   constructor(
     map: LayerHost,
     private readonly options: Required<
-      Omit<RasterOptions, 'size' | 'loader' | 'grid' | 'attribution' | 'before' | 'ramp' | 'crs' | 'mask'>
+      Omit<RasterOptions, 'size' | 'loader' | 'grid' | 'attribution' | 'before' | 'ramp' | 'crs' | 'mask' | 'time'>
     > & {
       size: number | undefined;
       loader: RasterOptions['loader'] | undefined;
       mask: RasterMask | undefined;
+      time: RasterTime | undefined;
     },
+    /** The loader of the tiles of a URL (its `{time}` replaced), none where the engine fetches them */
+    private readonly loaderFor: (url: string) => RasterOptions['loader'] | undefined = () => options.loader,
   ) {
     super(map);
+    if (options.time) this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
+  }
+
+  /** The time it shows, as `{time}` takes it (undefined: it does not follow the map's time) */
+  #shown: string | undefined;
+
+  /** `{time}` at the map's time */
+  private timeKey(): string | undefined {
+    const { time } = this.options;
+
+    return time && formatTime(time, this.map.clock.time);
+  }
+
+  /** The URL of the tiles at the time shown */
+  private url(): string {
+    const key = this.#shown;
+
+    return key === undefined ? this.options.url : this.options.url.replaceAll(/\{time\}|%7Btime%7D/gi, key);
+  }
+
+  /** The map's time changed: the tiles of the time it falls on, if another */
+  private timeChanged(): void {
+    const key = this.timeKey();
+
+    if (key === this.#shown) return;
+    this.#shown = key;
+    if (this.id < 0) return;
+
+    const url = this.url();
+
+    this.map.engine.setRasterSource(this.id, url, this.loaderFor(url));
+    this.map.requestRender();
   }
 
   /** Changes the opacity or saturation, the other kept */
@@ -38,14 +73,30 @@ export class RasterLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    const { url, minZoom, maxZoom, opacity, saturation, size, loader, ground, mask } = this.options;
-    const id = engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader, ground);
+    const { minZoom, maxZoom, opacity, saturation, size, ground, mask } = this.options;
+
+    this.#shown = this.timeKey();
+
+    const url = this.url();
+    const id = engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, this.loaderFor(url), ground);
 
     if (mask) sendMask(engine, id, mask);
 
     return id;
   }
 }
+
+/** The day of a time in UTC, `YYYY-MM-DD` */
+const isoDay = (time: Date): string => time.toISOString().slice(0, 10);
+
+/** @internal `{time}` of a raster of a series at time `now` (ms): the latest of its times at or before it (the first,
+ * before them all), formatted */
+export const formatTime = ({ times, format = isoDay }: RasterTime, now: number): string => {
+  const sorted = (times ?? []).map(Number).sort((a, b) => a - b);
+  const shown = sorted.reduce((found, t) => (t <= now ? t : found), sorted[0] ?? now);
+
+  return format(new Date(shown));
+};
 
 /** The polygons of a geometry (each its rings: its outline, then its holes), wherever they stand in it */
 const polygonsOf = (geometry: Geometry | null): Position[][][] => {

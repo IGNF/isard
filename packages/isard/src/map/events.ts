@@ -21,6 +21,7 @@ export class MapListeners {
     idle: new Set(),
     leave: new Set(),
     clipvolume: new Set(),
+    time: new Set(),
   };
 
   /** Listens to an event; returns the function that stops listening */

@@ -72,7 +72,7 @@ impl Engine {
 
     /// Each feature of a 3D Tiles layer its color (null: the layer's)
     // `colors(properties, count) → Uint8Array`: called once a tile with its properties (one object per feature,
-    // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color); called
+    // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1: hidden); called
     // again for every tile when set again. (A `//` comment: the `///` ones are copied into the JavaScript bindings)
     #[wasm_bindgen(js_name = setTiles3dFeatureColors)]
     pub fn set_tiles3d_feature_colors(

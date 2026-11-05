@@ -5,11 +5,28 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A time for the map (#180): a clock (`setTime`, `getTime`, `play({ speed, range, loop })`, `pause`, `setClock`, the
+  `time` option and the `'time'` event) and its control (`TimeControl`: the time, play and pause, a slider over the
+  range), and layers following it: a raster of a series (`RasterOptions.time`: `{time}` in its URL the latest of its
+  times at or before the map's, its tiles of the time before drawn until replaced in place, without a hole), the
+  features of lines, fills, circles and extrusions and those of 3D Tiles by the dates of their properties
+  (`time: { start, end }`, a mask sent only when it changes; the 3D Tiles' features out of the frame, the shadows and
+  the picking), the winds' hours (`FlowOptions.clock`) and the sun (`setSun({ clock: true })`). In React, `onTime` and
+  the `time` prop. The guide's page Time and the example A map in time: the IGN's orthophotos through the decades
+  over Marne-la-Vallée, in its five versions.
+
 ### Changed
 
 - A raster's mask (`RasterOptions.mask`) joins its polygons: those that overlap are kept, their union, rather than
   their overlap left out as their rings counted even-odd together did; each polygon's holes still left out. The
   engines' `setRasterMask` takes the rings of each polygon.
+
+### Fixed
+
+- `addTiles3d({ featureColor })` colors the features from the start: the option was left out at creation (only
+  `setStyle` took it).
 
 ## [2.15.0] - 2026-11-05
 

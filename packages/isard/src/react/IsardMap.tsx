@@ -31,6 +31,7 @@ export interface MapEventProps {
   onIdle?: () => void;
   onLeave?: () => void;
   onClipVolume?: (event: MapEvents['clipvolume']) => void;
+  onTime?: (event: MapEvents['time']) => void;
 }
 
 const EVENT_PROPS = {
@@ -47,6 +48,7 @@ const EVENT_PROPS = {
   onIdle: 'idle',
   onLeave: 'leave',
   onClipVolume: 'clipvolume',
+  onTime: 'time',
 } as const satisfies Record<keyof MapEventProps, keyof MapEvents>;
 
 export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEventProps {

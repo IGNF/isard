@@ -28,7 +28,7 @@ import { codes, DEFAULT_FONT, type Glyph, type Glyphs, type Shaping, shape, type
 import { type Icons, layoutIcon } from './icons.ts';
 import { Layer } from './layers.ts';
 
-export interface SymbolStyle<P = Properties> extends Omit<FeatureLayerStyle<P>, 'ramp'> {
+export interface SymbolStyle<P = Properties> extends Omit<FeatureLayerStyle<P>, 'ramp' | 'time'> {
   /** Metres over the ground the label stands at (default 0): on a floor of a building, over a roof */
   height: Styled<number, P>;
   /** The labels hidden by what stands before them on a flat map too: the buildings, trees and models (default false:

@@ -324,7 +324,13 @@ impl RasterSource {
                         pixels.close();
                     }
                 }
-                Err(Fetch::Missing) => self.cache.missing(tile),
+                Err(Fetch::Missing) => {
+                    // A stale tile not served any more: gone from the pool, what reads it told
+                    if self.cache.missing(tile) {
+                        self.generation = next_generation();
+                        self.changes.push_back((self.generation, tile));
+                    }
+                }
                 Err(Fetch::Transient) => self.cooldowns.push(self.cache.failed(tile, now)),
             }
         }
@@ -700,6 +706,27 @@ impl RasterSource {
         self.forget_tiles();
     }
 
+    /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
+    /// until each one's new image replaces it, the requests of the old source given up
+    pub fn set_source(&mut self, url: String, loader: Option<js_sys::Function>) {
+        self.options.url = url;
+        self.options.loader = loader;
+        for (controller, _) in self.in_flight.drain().map(|(_, request)| request) {
+            controller.abort();
+        }
+        for (_, pixels) in self.queue.drain(..) {
+            pixels.close();
+        }
+        self.queued.clear();
+        // The images that arrived from the old source, not uploaded
+        for (_, pixels) in self.inbox.borrow_mut().drain(..) {
+            if let Ok(pixels) = pixels {
+                pixels.close();
+            }
+        }
+        self.cache.make_stale();
+    }
+
     /// Clears or cuts the slots the mask changed since the last frame, after their copies (`pass` made with the
     /// first)
     pub fn apply_mask(&mut self, pass: &mut Option<MaskPass>, gpu: (&wgpu::Device, &wgpu::Queue)) {
@@ -776,7 +803,7 @@ impl RasterSource {
             }
 
             // Neither loading, nor arrived and waiting for its upload, nor uploaded since the plan
-            if self.in_flight.contains_key(&tile) || self.queued.contains(&tile) || self.cache.contains(tile) {
+            if self.in_flight.contains_key(&tile) || self.queued.contains(&tile) || self.cache.is_fresh(tile) {
                 continue;
             }
             // Left out by the mask: cleared in its slot by the next frame, never fetched

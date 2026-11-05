@@ -34,6 +34,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | [Relief and a ground shader](relief/main.ts) | your WGSL over the mountains |
 | [A relief of several sources](relief-sources/main.ts) | the IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon |
 | [Cloud-Optimized GeoTIFF](cog/main.ts) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
+| [A map in time](time-series/main.ts) | the IGN's orthophotos through the decades over Marne-la-Vallée, from the fields of the 1950s to Disneyland Paris and Val d'Europe, a time control running the clock |
 | [A raster within an area](raster-mask/main.ts) | the coastal chart of the SHOM and the IGN at sea, the orthophotos on land around Saint-Malo, the chart masked by the communes of the coast |
 
 ## Data layers

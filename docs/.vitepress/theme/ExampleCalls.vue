@@ -40,6 +40,7 @@ const ACTIONS: Record<string, string> = {
   loadIfc: 'Reads a building model (IFC)',
   readGrids: 'Reads weather data',
   lidarHdFiles: 'Finds the LiDAR HD files in view',
+  play: "Runs the map's clock",
   report: 'Measures where the time goes',
   setTerrain: 'Adds the relief',
   streetWind: 'Computes the wind in the streets',
@@ -184,6 +185,14 @@ const STEPS: Record<string, [Who, string, string?][]> = {
   ],
   lidarHdFiles: [['page', "asks the IGN's catalogue which LiDAR HD files cover the view", 'geoplateforme.ts']],
   vpcFiles: [['page', 'reads the virtual point cloud (VPC) and lists the files it gathers', 'layers/pointclouds.ts']],
+  play: [
+    ['page', 'moves the time on each frame, and tells the layers that follow it', 'map/clock.ts'],
+    [
+      'engine',
+      "asks for another time's tiles, drawing the old ones until each new one replaces it",
+      'isard-wgpu · render/raster.rs',
+    ],
+  ],
   report: [
     ['page', 'records the frames, the downloads and the stalls for a few seconds', 'map/report.ts'],
     ['gpu', 'times each layer on the graphics card', 'isard-wgpu · engine/timing.rs'],

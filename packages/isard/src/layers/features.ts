@@ -6,8 +6,9 @@
  */
 
 import { crsOf, reproject } from '../data/crs.ts';
-import type { LayerHost, Placement } from '../types.ts';
+import type { FeatureTime, LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
+import { sameMask, spansOf, standsAt } from '../util/feature-time.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -62,6 +63,8 @@ export interface FeatureLayerStyle<P = Properties> {
   visible: boolean;
   /** Features drawn; the others hidden (default all) */
   filter: ((properties: P, index: number) => boolean) | undefined;
+  /** The features shown at the map's time only, by the dates of their properties (default all, whatever the time) */
+  time: FeatureTime | undefined;
   /** Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep theirs */
   ramp: Ramp | undefined;
 }
@@ -114,6 +117,7 @@ const BASE = {
   maxZoom: 24,
   visible: true,
   filter: undefined,
+  time: undefined,
   ramp: undefined,
 } satisfies FeatureLayerStyle;
 
@@ -307,6 +311,28 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
   ) {
     super(map);
     this.list = featuresOf(data);
+    this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
+  }
+
+  /** When each feature stands (`style.time`), read once a set of features and a `time` */
+  #spans: { list: Feature<P>[]; time: FeatureTime; spans: Float64Array } | undefined;
+  /** The mask last sent */
+  #sent: Uint8Array | undefined;
+
+  /** The map's time changed: the features standing then, if others */
+  private timeChanged(): void {
+    if (!this.style.time || this.id < 0) return;
+
+    const mask = this.mask();
+
+    if (sameMask(this.#sent, mask)) return;
+    this.sendMask(this.map.engine, this.id, mask);
+    this.map.requestRender();
+  }
+
+  private sendMask(engine: Engine, id: number, mask = this.mask()): void {
+    this.#sent = mask;
+    engine.setFeatureMask(id, mask);
   }
 
   /** The features, in the order of the data (their index is what `pick` returns) */
@@ -350,7 +376,7 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
   /** Shows only the features the predicate keeps; undefined shows them all */
   setFilter(filter: ((properties: P, index: number) => boolean) | undefined): void {
     this.style = { ...this.style, filter };
-    this.map.engine.setFeatureMask(this.id, this.mask());
+    this.sendMask(this.map.engine, this.id);
     this.map.requestRender();
   }
 
@@ -358,14 +384,31 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
     this.setStyle({ visible } as Partial<S>);
   }
 
+  /** The features drawn: kept by the filter, standing at the map's time */
   private mask(): Uint8Array {
-    const { filter } = this.style;
+    const { filter, time } = this.style;
     const mask = new Uint8Array(this.list.length).fill(255);
+    const now = this.map.clock.time;
 
     if (filter)
       this.list.forEach((f, i) => {
         if (!filter(f.properties, i)) mask[i] = 0;
       });
+    if (time) {
+      const known = this.#spans;
+      const spans =
+        known && known.list === this.list && known.time === time
+          ? known.spans
+          : spansOf(
+              this.list.map((f) => f.properties),
+              time,
+            );
+
+      this.#spans = { list: this.list, time, spans };
+      mask.forEach((_, i) => {
+        if (!standsAt(spans, i, now)) mask[i] = 0;
+      });
+    }
 
     return mask;
   }
@@ -415,7 +458,7 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
       out.set(stops(size2), o + STYLE.size2);
     });
     engine.setFeatureStyle(id, out);
-    engine.setFeatureMask(id, this.mask());
+    this.sendMask(engine, id);
 
     const { ramp, opacity, minZoom, maxZoom, visible } = this.style;
     const r = ramp && rampTexels(ramp);

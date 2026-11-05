@@ -35,6 +35,7 @@ const guide = [
       { text: 'Géoplateforme (IGN) data', link: '/guide/geoplateforme' },
       { text: 'OGC APIs', link: '/guide/ogcapi' },
       { text: 'Projections', link: '/guide/projections' },
+      { text: 'Time', link: '/guide/time' },
     ],
   },
   {
@@ -90,6 +91,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['A relief of several sources', 'relief-sources'],
       ['Cloud-Optimized GeoTIFF', 'cog'],
       ['A raster within an area', 'raster-mask'],
+      ['A map in time', 'time-series'],
     ],
   ],
   [
