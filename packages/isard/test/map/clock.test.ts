@@ -146,6 +146,38 @@ describe('layers following the time', () => {
     expect(tiles.id).toBeGreaterThanOrEqual(0);
   });
 
+  test("models along paths: their paths sent once, the time at each of the clock's changes", async () => {
+    const { map, engine } = await create({ time: 5 });
+    const trucks = map.addModels({
+      url: 'truck.glb',
+      instances: [
+        { lonLat: [2, 48] },
+        {
+          path: {
+            points: [
+              [2, 48],
+              [2.01, 48, 4],
+            ],
+            times: [0, 10],
+          },
+          heading: 90,
+        },
+      ],
+    });
+    const [id, indices, times, points, lengths] = engine.last('setModelPaths') ?? [];
+
+    expect(id).toBe(trucks.id);
+    expect(indices).toEqual(Uint32Array.of(1));
+    expect(times).toEqual(Float64Array.of(0, 10));
+    expect(points).toEqual(Float64Array.of(2, 48, 0, 2.01, 48, 4));
+    expect(lengths).toEqual(Uint32Array.of(2));
+    // The instance on a path stands at its first point until placed
+    expect(engine.last('addModels')?.[1]).toEqual(Float64Array.of(2, 48, 0, 0, 0, 0, 1, 2, 48, 0, 90, 0, 0, 1));
+    expect(engine.last('setModelTime')).toEqual([trucks.id, 5]);
+    map.setTime(7);
+    expect(engine.last('setModelTime')).toEqual([trucks.id, 7]);
+  });
+
   test('a sun following the clock: placed again at each time', async () => {
     const { map, engine } = await create({ time: Date.UTC(2024, 5, 21, 12) });
 

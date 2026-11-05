@@ -189,8 +189,8 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     ['page', 'moves the time on each frame, and tells the layers that follow it', 'map/clock.ts'],
     [
       'engine',
-      "asks for another time's tiles, drawing the old ones until each new one replaces it",
-      'isard-wgpu · render/raster.rs',
+      "shows what follows the time: another time's tiles over the old ones, models along their paths",
+      'isard-wgpu · render/raster.rs · render/models.rs',
     ],
   ],
   report: [

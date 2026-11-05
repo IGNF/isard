@@ -32,10 +32,10 @@ describe('trees at points', () => {
     expect(made).toHaveLength(2);
     expect(layer.companions).toHaveLength(1);
     // A plane tree twice the model's height, another broadleaved of the default height; a pine of 10 m
-    expect(made[0]?.instances.map((i) => [i.lonLat[0], i.scale])).toEqual([
+    expect(made[0]?.instances.map((i) => [i.lonLat?.[0], i.scale])).toEqual([
       [2, 2],
       [4, 10 / 10.2],
     ]);
-    expect(made[1]?.instances.map((i) => [i.lonLat[0], i.scale])).toEqual([[3, 10 / 11]]);
+    expect(made[1]?.instances.map((i) => [i.lonLat?.[0], i.scale])).toEqual([[3, 10 / 11]]);
   });
 });

@@ -2,7 +2,7 @@
 
 A map has a clock: a time, set by hand or running at a speed over a range. The layers that follow it show that time:
 a raster of a series (the orthophotos of several years, a model's hours), features and 3D Tiles by their dates (a city
-as it grew), the winds' hours, the sun.
+as it grew), models along paths, the winds' hours, the sun.
 
 ::: code-group
 
@@ -52,6 +52,8 @@ m.play()
 - **3D Tiles** (`Tiles3dOptions.time`): the same, by the properties of each tile's features (their batch table, their
   metadata); a feature not standing is taken out of the frame, the shadows and the picking. The tiles' features are
   colored again only when the time crosses one of their dates.
+- **Models along paths** (`ModelInstance.path`): each instance between the points of its path at their times, turned
+  along it ([Along paths](../layers/models#along-paths)).
 - **Winds** (`FlowOptions.clock`): the model's hours mixed at the map's time.
 - **The sun** (`setSun({ clock: true })`): placed at the map's time over its center, its light and the night with it.
 

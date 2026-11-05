@@ -26,7 +26,8 @@ const BUDGETS = {
   // 623 raster masks: the rings clipped to each tile, the stencil pass clearing what they leave out      +7.3
   // 624 the masks' polygons joined: counted one by one, marked kept over their boxes                      +0.8
   // 626 a raster's source changed in place (its stale tiles kept until replaced), 3D Tiles' features hidden  +1.5
-  'isard_webgpu_bg.wasm': 626,
+  // 628 models along paths: the paths kept, the instances placed at each time                          +2
+  'isard_webgpu_bg.wasm': 628,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

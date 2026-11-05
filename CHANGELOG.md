@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Models along paths (#181): an instance with a `path` (its points and their times) moves along it at the map's time,
+  its heading the path's bearing (plus its own), turned smoothly at its points; the engine keeps the paths and places
+  the instances at each change of the time (`setModelTime`, one call a frame while the clock runs). `ModelLayer.position`
+  gives where an instance stands now: a camera following it. The example Models along paths: milk trucks going round
+  the Place Charles-de-Gaulle, in its five versions.
 - A time for the map (#180): a clock (`setTime`, `getTime`, `play({ speed, range, loop })`, `pause`, `setClock`, the
   `time` option and the `'time'` event) and its control (`TimeControl`: the time, play and pause, a slider over the
   range), and layers following it: a raster of a series (`RasterOptions.time`: `{time}` in its URL the latest of its

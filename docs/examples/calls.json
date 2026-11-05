@@ -164,6 +164,15 @@
     "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)", "OpenFreeMap"],
     "libraries": []
   },
+  "model-paths": {
+    "api": ["GeoMap.create", "addModels", "play"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "Géoplateforme (IGN)"],
+    "libraries": []
+  },
   "models": {
     "api": ["GeoMap.create", "addModels"],
     "page": ["isard_webgpu"],
