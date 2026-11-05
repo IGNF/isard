@@ -23,8 +23,8 @@ const BUDGETS = {
   // 610 splats drawn off the frame's pass, single-sampled, laid over it                               +1.8
   // 611 GPU timing in the engines published (`map.report()`: each layer's GPU time)                   +0.7
   // 616 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code    +4.6
-  // 619 raster masks: the rings clipped to each tile, the stencil pass clearing what they leave out      +2.4
-  'isard_webgpu_bg.wasm': 619,
+  // 623 raster masks: the rings clipped to each tile, the stencil pass clearing what they leave out      +7.3
+  'isard_webgpu_bg.wasm': 623,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
