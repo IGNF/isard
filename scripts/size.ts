@@ -22,7 +22,8 @@ const BUDGETS = {
   // 608 Gaussian splats sorted on the GPU (a counting sort in four compute dispatches)                +2.4
   // 610 splats drawn off the frame's pass, single-sampled, laid over it                               +1.8
   // 611 GPU timing in the engines published (`map.report()`: each layer's GPU time)                   +0.7
-  'isard_webgpu_bg.wasm': 611,
+  // 616 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code    +4.6
+  'isard_webgpu_bg.wasm': 616,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -43,7 +44,8 @@ const BUDGETS = {
   // 37  bends of the lines' pieces (for their joins and offset)                                   +0.6
   // 38  buildings' roofs                                                                          +5.7
   // 44  roofs over concave outlines                                                               +2.7
-  'isard_tess_bg.wasm': 47,
+  // 51.5 earcut 0.4.12: its holes bridged through an index of chunks (faster on many holes), more code   +4.3
+  'isard_tess_bg.wasm': 51.5,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
