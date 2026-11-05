@@ -5,6 +5,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `bun run perf --renderer=webgl2`, the examples on the WebGL2 fallback (WebGPU hidden from the page, as
+  `bun run port`); `bun run perf --report`, a `map.report()` recorded during the drag: what it costs, the last third
+  (the GPU timed) apart, its limit.
+
+### Fixed
+
+- The GPU's time of a layer (`map.report()`, `gpuTimings`) counts its passes off the frame too: the Gaussian splats'
+  projection and their own target, the point clouds' EDL, the heat map of a network. A scene of splats was read as
+  under a millisecond of GPU, its frames held back by "something else".
+
 ## [2.14.0] - 2026-11-04
 
 With `isard-react-native` and `isard-map` (Python) 2.14.0.

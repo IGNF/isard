@@ -23,7 +23,8 @@ release.
    ```
 
    `bun run perf` is not a test (its numbers depend on the machine and the network): run it before and after a change
-   of the drawing or of the workers (`--headed` to draw in a window, example names to pick them).
+   of the drawing or of the workers (`--headed` to draw in a window, example names to pick them, `--renderer=webgl2`
+   on the WebGL2 fallback, `--report` with a `map.report()` recorded during the drag).
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
    (`scripts/size.ts`): raise it deliberately, with a line saying why.

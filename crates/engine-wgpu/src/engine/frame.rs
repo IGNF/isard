@@ -478,9 +478,9 @@ impl Engine {
         self.encode_scene_depths(&mut encoder, &encode, parts.as_mut());
         for step in steps {
             if let Step::Layer(i) = step
-                && let Some((_, Slot::Layer(layer))) = self.layers.get(*i)
+                && let Some((id, Slot::Layer(layer))) = self.layers.get(*i)
             {
-                layer.offscreen(&mut encoder, &encode);
+                layer.offscreen(&mut encoder, &encode, &mut timing::PassTimes::new(parts.as_mut(), *id));
             }
         }
 

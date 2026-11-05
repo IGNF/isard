@@ -27,7 +27,7 @@ mod source;
 mod upload;
 
 use super::PointDraws;
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::tiles3d::gpu::GpuPoints;
 use crate::render::tiles3d::state::{Resident, State, Unloadable};
 use glam::DVec3;
@@ -302,8 +302,8 @@ impl Layer for PointCloudLayer {
         self.prepare_cloud(frame)
     }
 
-    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
-        self.draws.offscreen(encoder, encode, self.drawn());
+    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
+        self.draws.offscreen(encoder, encode, times, self.drawn());
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {

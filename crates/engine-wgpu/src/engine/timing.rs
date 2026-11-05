@@ -1,6 +1,7 @@
 //! The GPU time of the parts of a frame (`setGpuTiming`, read by `map.report()` and `bun run profile`): WebGPU writes timestamps at the start and the
 //! end of a pass only, so a timed frame draws each part in a pass of its own (the backdrop, the ground, each layer, the
-//! shadows; the scene's depths are passes already), its samples kept from one to the next: slower than a frame drawn
+//! shadows; the scene's depths and the layers' passes off the frame are passes already, each counted to its part), its
+//! samples kept from one to the next: slower than a frame drawn
 //! in one pass. The timestamps are resolved into a buffer read a few
 //! frames later, without waiting for the GPU. On a device with `timestamp-query` (WebGPU; not the WebGL2 fallback),
 //! off until asked for: a frame drawn untimed costs nothing more. On a GPU drawing by tiles (Apple's) the passes
@@ -53,21 +54,59 @@ pub(super) struct FrameParts<'a> {
     pub(super) parts: Vec<Part>,
 }
 
-impl FrameParts<'_> {
-    /// The timestamps of the pass of a new part; None past `PARTS`
-    pub(super) fn next(&mut self, part: Part) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+impl<'a> FrameParts<'a> {
+    /// The first of the two timestamps of a new part's pass; None past `PARTS`
+    fn slot(&mut self, part: Part) -> Option<u32> {
         let k = self.parts.len() as u32;
 
-        if k >= PARTS {
-            return None;
-        }
-        self.parts.push(part);
-
-        Some(wgpu::RenderPassTimestampWrites {
-            query_set: self.queries,
-            beginning_of_pass_write_index: Some(2 * k),
-            end_of_pass_write_index: Some(2 * k + 1),
+        (k < PARTS).then(|| {
+            self.parts.push(part);
+            2 * k
         })
+    }
+
+    /// The timestamps of the pass of a new part; None past `PARTS`
+    pub(super) fn next(&mut self, part: Part) -> Option<wgpu::RenderPassTimestampWrites<'a>> {
+        self.slot(part).map(|k| wgpu::RenderPassTimestampWrites {
+            query_set: self.queries,
+            beginning_of_pass_write_index: Some(k),
+            end_of_pass_write_index: Some(k + 1),
+        })
+    }
+}
+
+/// The timestamps of the passes a layer records off the frame (`Layer::offscreen`: a compute pass, a target of its
+/// own), each timed as a part of that layer while the frame is timed; none otherwise
+pub struct PassTimes<'p, 'a> {
+    parts: Option<&'p mut FrameParts<'a>>,
+    layer: u32,
+}
+
+impl<'p, 'a> PassTimes<'p, 'a> {
+    pub(super) fn new(parts: Option<&'p mut FrameParts<'a>>, layer: u32) -> Self {
+        Self { parts, layer }
+    }
+
+    /// The timestamps of a render pass
+    pub fn render(&mut self) -> Option<wgpu::RenderPassTimestampWrites<'a>> {
+        let layer = self.layer;
+
+        self.parts.as_mut()?.next(Part::Layer(layer))
+    }
+
+    /// The timestamps of a compute pass
+    pub fn compute(&mut self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
+        let layer = self.layer;
+        let parts = self.parts.as_mut()?;
+        let queries = parts.queries;
+
+        parts
+            .slot(Part::Layer(layer))
+            .map(|k| wgpu::ComputePassTimestampWrites {
+                query_set: queries,
+                beginning_of_pass_write_index: Some(k),
+                end_of_pass_write_index: Some(k + 1),
+            })
     }
 }
 

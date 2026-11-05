@@ -13,6 +13,7 @@ mod timing;
 mod viewshed;
 
 pub use frame::FramePass;
+pub use timing::PassTimes;
 
 use crate::gpu::{Gpu, js};
 use crate::layer::{Layer, Loading};

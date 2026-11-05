@@ -16,7 +16,7 @@ const {
 } = await import('../../src/basemap/basemaps.ts');
 
 describe('options', () => {
-  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles', async () => {
+  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles, a part of several passes summed', async () => {
     const { map, engine } = await create();
 
     expect(map.setGpuTiming(true)).toBe(false);
@@ -35,6 +35,18 @@ describe('options', () => {
       parts: [
         { part: 'ground', ms: 1.5 },
         { part: 'layer', ms: 2.5, layer: lines },
+      ],
+    });
+
+    // A part timed in several passes (a layer's passes off the frame, its draws in the frame's): their sum, where it
+    // came first
+    fake.gpuTimings = () => Float64Array.of(8, 2, lines.id, 3, 1, -1, 1.5, 2, lines.id, 0.5);
+    expect(map.gpuTimings()).toEqual({
+      frame: 8,
+      ms: 5,
+      parts: [
+        { part: 'layer', ms: 3.5, layer: lines },
+        { part: 'ground', ms: 1.5 },
       ],
     });
   });

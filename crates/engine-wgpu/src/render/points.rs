@@ -551,6 +551,7 @@ impl PointDraws {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &crate::layer::Encode,
+        times: &mut crate::layer::PassTimes<'_, '_>,
         points: impl Iterator<Item = &'a GpuPoints>,
     ) {
         let Some(targets) = self.edl.as_ref().filter(|_| self.edl_on) else {
@@ -578,6 +579,7 @@ impl PointDraws {
                 }),
                 stencil_ops: None,
             }),
+            timestamp_writes: times.render(),
             ..Default::default()
         });
 

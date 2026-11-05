@@ -499,7 +499,12 @@ impl Alone {
     }
 
     /// Begins the pass drawing into the target, cleared; its pipeline and the scene's depth set (groups 0 and 1 to set)
-    pub fn begin<'a>(&self, encoder: &'a mut wgpu::CommandEncoder, pipelines: &AlonePipelines) -> wgpu::RenderPass<'a> {
+    pub fn begin<'a>(
+        &self,
+        encoder: &'a mut wgpu::CommandEncoder,
+        pipelines: &AlonePipelines,
+        timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'_>>,
+    ) -> wgpu::RenderPass<'a> {
         let mut pass = encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("3d tiles splats alone"),
@@ -513,7 +518,7 @@ impl Alone {
                     },
                 })],
                 depth_stencil_attachment: None,
-                timestamp_writes: None,
+                timestamp_writes,
                 occlusion_query_set: None,
                 multiview_mask: None,
             })

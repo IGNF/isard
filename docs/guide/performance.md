@@ -133,7 +133,8 @@ machine busy elsewhere (a shared or remote desktop, another heavy tab).
 
 It costs nothing outside a report. While it records, the page and its workers observe their requests (resource
 timings: a server hides their bytes without `Timing-Allow-Origin`), and the GPU times the frames' parts over the last
-third, each part drawn in a pass of its own: slower, which is why the frames are measured before. The GPU's time needs
+third, each part drawn in a pass of its own (a layer's passes off the frame, the splats' projection or the points' EDL,
+counted to its layer): slower, which is why the frames are measured before. The GPU's time needs
 WebGPU's `timestamp-query` (not the WebGL2 fallback), its parts adding up to more than the frame on a GPU drawing by
 tiles (Apple's). The example [Performance report](../examples/perf-report) shows a report after another.
 

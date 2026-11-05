@@ -16,7 +16,7 @@ mod bindings;
 mod heat;
 
 use crate::engine::Engine;
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::features;
 use crate::render::features::lines::{RELIEF_SEGMENTS, buffer};
 use crate::render::overlay::{self, Overlay};
@@ -532,15 +532,15 @@ impl Layer for NetworkLayer {
         false
     }
 
-    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
+    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
         if self.halo != Halo::Heat || self.ranges.is_empty() {
             return;
         }
-        if let Some(mut pass) = self.heat.lines_pass(encoder) {
+        if let Some(mut pass) = self.heat.lines_pass(encoder, times) {
             pass.set_pipeline(&self.pipelines.heat_lines);
             self.draw(&mut pass, encode.view_group, 1, 1);
         }
-        self.heat.blur(encoder, &self.pipelines.heat);
+        self.heat.blur(encoder, &self.pipelines.heat, times);
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
