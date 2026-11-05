@@ -6,24 +6,40 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
-| <Badge type="tip" text="P3" /> | later | [A time for layers](#first-what-digital-twin-applications-need) ([#180](https://github.com/IGNF/isard/issues/180)) | engine |
-| <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
-| <Badge type="tip" text="P3" /> | later | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)), [video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
-| <Badge type="tip" text="P3" /> | later | [Composable effects over the frame](#first-what-digital-twin-applications-need) ([#182](https://github.com/IGNF/isard/issues/182)) | engine |
-| <Badge type="info" text="P4" /> | when time allows | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)), [Gaussian splats, further](#immersive-views-and-new-captures) | engine |
-| <Badge type="info" text="P4" /> | when time allows | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors), [a 3D vector map to walk through](#a-3d-vector-map-to-walk-through), [Panoramax](#panoramax-s-street-level-photos), [fluids](#fluids-on-the-globe), [projections](#several-projections-on-the-globe), [smaller items](#smaller-items) | engine |
+| <Badge type="danger" text="P1" /> | next | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
+| <Badge type="danger" text="P1" /> | next | [Video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
+| <Badge type="danger" text="P1" /> | next | [3D Tiles colored by an attribute, checked never to flicker](#first-what-digital-twin-applications-need) ([#249](https://github.com/IGNF/isard/issues/249)) | engine, an example |
+| <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
+| <Badge type="danger" text="P1" /> | next | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)) | engine |
+| <Badge type="danger" text="P1" /> | next | [A time for layers](#first-what-digital-twin-applications-need) ([#180](https://github.com/IGNF/isard/issues/180)) | engine |
+| <Badge type="danger" text="P1" /> | next | [Composable effects over the frame](#first-what-digital-twin-applications-need) ([#182](https://github.com/IGNF/isard/issues/182)) | engine |
+| <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
+| <Badge type="warning" text="P2" /> | then | [On a closed network: every asset self-hosted, an audited build](#defence-and-civil-security) ([#262](https://github.com/IGNF/isard/issues/262)) | engine |
+| <Badge type="warning" text="P2" /> | then | [MGRS and UTM, a grid over the map](#defence-and-civil-security) ([#263](https://github.com/IGNF/isard/issues/263)) | engine |
+| <Badge type="warning" text="P2" /> | then | [Lines of sight and sensor coverage](#defence-and-civil-security) ([#264](https://github.com/IGNF/isard/issues/264)) | engine |
+| <Badge type="warning" text="P2" /> | then | [Volumes between a floor and a ceiling](#defence-and-civil-security) ([#265](https://github.com/IGNF/isard/issues/265)) | engine |
+| <Badge type="warning" text="P2" /> | then | [Military symbols and tactical graphics](#defence-and-civil-security) ([#266](https://github.com/IGNF/isard/issues/266)) | engine |
+| <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
+| <Badge type="warning" text="P2" /> | then | [A raster's mask from another raster or from vector tiles](#smaller-items) ([#250](https://github.com/IGNF/isard/issues/250)) | engine |
+| <Badge type="warning" text="P2" /> | then | [The fills of GeoJSON layers held to the ground](#smaller-items) ([#251](https://github.com/IGNF/isard/issues/251)) | engine |
+| <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
+| <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)), [custom layers on the WebGL2 fallback](#smaller-items) ([#254](https://github.com/IGNF/isard/issues/254)) | engine |
+| <Badge type="tip" text="P3" /> | later | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors) ([#255](https://github.com/IGNF/isard/issues/255)) | engine |
+| <Badge type="tip" text="P3" /> | later | [Flood maps by river section](#smaller-items) ([#256](https://github.com/IGNF/isard/issues/256)), [BIM, further](#smaller-items) ([#257](https://github.com/IGNF/isard/issues/257)) | engine, an example |
+| <Badge type="info" text="P4" /> | when time allows | [A 3D vector map to walk through](#a-3d-vector-map-to-walk-through) ([#258](https://github.com/IGNF/isard/issues/258)), [Panoramax](#panoramax-s-street-level-photos) ([#259](https://github.com/IGNF/isard/issues/259)), [fluids](#fluids-on-the-globe) ([#260](https://github.com/IGNF/isard/issues/260)) | engine |
 
-**P1**: the next work. **P2**: once P1 is done, in this order (none now). **P3**: later. **P4**: when the others
-leave time. A priority changes as needs do; within a priority, the order of the table. The items with an issue are
-discussed there.
+**P1**: the next work, what digital twin applications ask of the engine. **P2**: once P1 is done. **P3**: later. **P4**:
+when the others leave time. A priority changes as needs do; within a priority, the order of the table. Each item is
+discussed in its issue.
 
-Why this order: a phone must hold the map first (P1). Then what digital twin applications ask of the engine first
-(P2, done): the data where it is served now (the LiDAR HD's surveys, one COPC file a square kilometre, and
-Cloud-Optimized GeoTIFFs) is read since 2.11, the elevations of projects composed since 2.12; the engine is measured
-against iTowns on the same 3D data since 2.13 (#178, the Performance guide), a map reports where it spends its time
-since 2.14 (`map.report()`, #191), and a raster shows within an area since 2.15 (`mask`, #190). Time and motion come
-after (P3); immersive views when the rest leaves time (P4).
+Why this order: the requirements of digital twin applications first (P1). Of their list for a 3D engine, the picker on
+every layer, the rotation around a roof, the raster draped on some objects, the cut volume, the trees scaled by an
+attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done; objects along paths
+and video in the scene remain, and the thematic map's flicker reported on another engine is to be checked. Then their
+work programme: a phone holding the map, conical photos projected onto the meshes, time and 3D+T, composable effects,
+WebXR. Then what defence and civil security ask of a 3D map, anticipated (P2: closed networks, their coordinates,
+symbols, terrain analysis and formats), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
+cost over the relief, grids other than Web Mercator), the rest later (P3) or when time allows (P4).
 
 ## On phones: a memory budget <Badge type="danger" text="P1" />
 
@@ -39,13 +55,14 @@ with all it had to load again.
 
 **Next:**
 
-- <Badge type="danger" text="P1" /> **The budget measured on a phone**: the page kept under its limit through long
+- <Badge type="danger" text="P1" /> **The budget measured on a phone** ([#248](https://github.com/IGNF/isard/issues/248)): the page kept under its limit through long
   moves over a city with its 3D Tiles, `'auto'`'s 256 MB set from it. Paris by night on an iPhone: the basemap's
   workers collected their heaps 570 times in 39 s (18 s of it), a decoded tile of the city's middle 14 MB of them; its
   coordinates now in a buffer a layer (some 5 MB) and the workers' cache counted in megabytes, the page holds some 420
   MB in iOS's simulator against 540. The iPhone's timeline again with 2.1.2: the workers' collections 4.5 s of 28 s,
   iOS's memory warnings 6 against 13; the features' properties now in buffers too (a tile some 4 MB). Next: the
   timeline with its Memory instrument.
+
 ## First: what digital twin applications need
 
 Tools a 3D city or territory application is expected to have, as other engines' applications show them (Cesium's,
@@ -75,20 +92,53 @@ tiles left out not fetched ([A raster within an area](../examples/raster-mask)).
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="tip" text="P3" /> **A time for layers** ([#180](https://github.com/IGNF/isard/issues/180)): a map clock and its control, the layers
+- <Badge type="danger" text="P1" /> **A time for layers** ([#180](https://github.com/IGNF/isard/issues/180)): a map clock and its control, the layers
   following it (WMTS and WMS `TIME`, features by a time property, 3D Tiles' features by their dates), then tilesets
   changing in time (3D+T).
-- <Badge type="tip" text="P3" /> **Objects moving along paths** ([#181](https://github.com/IGNF/isard/issues/181)): glTF animations (skins, morph targets) played, and a model carried along a line at a
+- <Badge type="danger" text="P1" /> **3D Tiles colored by an attribute, checked never to flicker** ([#249](https://github.com/IGNF/isard/issues/249)): a thematic
+  map of the Bâtiments 3D tileset recolored at run time, on integrated and discrete GPUs, WebGPU and the fallback (a
+  flicker was reported with another engine), kept so by a visual test.
+- <Badge type="danger" text="P1" /> **Objects moving along paths** ([#181](https://github.com/IGNF/isard/issues/181)): glTF animations (skins, morph targets) played, and a model carried along a line at a
   speed, turned along it (a vehicle, a drone, a person), a frame interpolated in the engine rather than instances set
   again at every frame.
-- <Badge type="tip" text="P3" /> **Photos projected onto the meshes** ([#187](https://github.com/IGNF/isard/issues/187)): oblique, terrestrial or
+- <Badge type="danger" text="P1" /> **Photos projected onto the meshes** ([#187](https://github.com/IGNF/isard/issues/187)): oblique, terrestrial or
   historical photos projected through their camera onto the 3D Tiles, models and terrain, hidden where their camera
   does not see, the best one a pixel among several; their cameras read from STAC (`perspective-imagery`).
-- <Badge type="tip" text="P3" /> **Composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): an application's pass over
+- <Badge type="danger" text="P1" /> **Composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): an application's pass over
   the frame in WGSL (an outline of the selection, an ambient occlusion), reading its color, depth and feature IDs;
   Eye-Dome Lighting, the viewshed's tint and the swipe moved onto it, ordered.
-- <Badge type="tip" text="P3" /> **Video in the scene** ([#192](https://github.com/IGNF/isard/issues/192)): a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
+- <Badge type="danger" text="P1" /> **Video in the scene** ([#192](https://github.com/IGNF/isard/issues/192)): a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
   camera's position and orientation, as the panoramas are (a street camera on the buildings it sees).
+
+## Defence and civil security <Badge type="warning" text="P2" />
+
+Anticipated: no request yet, but what armed forces, firefighters and crisis cells ask of a 3D map, on networks of
+their own. Most of it is shared with the P1: tracks moving along their paths and replayed in time (#181, #180), a
+drone's video projected onto the meshes from its camera's KLV metadata (#192, #187), effects for night or thermal
+views (#182), WebXR for training (#185).
+
+**Today.** The map reads any CRS through proj4, PMTiles and KML; `setViewshed` shows what observers see on the relief
+and the 3D Tiles, the [Elevation profile](../examples/profile) and [Measure](../examples/measure) examples read the
+ground, `setClipVolume` cuts the scene; the engine's assets are self-hosted (`assetsUrl`), not yet every decoder's.
+
+**Next:**
+
+- <Badge type="warning" text="P2" /> **On a closed network** ([#262](https://github.com/IGNF/isard/issues/262)): no request outside the allowed
+  origins, the Draco, Basis and web-ifc decoders, fonts and styles bundled with the package, a test with the network
+  cut; an SBOM in each release, a strict CSP, no telemetry.
+- <Badge type="warning" text="P2" /> **MGRS and UTM** ([#263](https://github.com/IGNF/isard/issues/263)): positions read under the pointer and typed,
+  a grid of MGRS squares and graticules over the globe and the relief.
+- <Badge type="warning" text="P2" /> **Lines of sight and sensor coverage** ([#264](https://github.com/IGNF/isard/issues/264)): whether a point sees
+  another and the first obstacle, a radar's coverage volume and its footprint at an altitude, masked by the relief.
+- <Badge type="warning" text="P2" /> **Volumes between a floor and a ceiling** ([#265](https://github.com/IGNF/isard/issues/265)): airspace,
+  corridors and range rings, translucent, hidden by the relief, picked, tracks tested against them.
+- <Badge type="warning" text="P2" /> **Military symbols** ([#266](https://github.com/IGNF/isard/issues/266)): APP-6 and MIL-STD-2525 symbols from
+  their codes, decluttered as labels are, and tactical graphics of lines and areas.
+- <Badge type="warning" text="P2" /> **Formats** ([#267](https://github.com/IGNF/isard/issues/267)): DTED elevations, GeoPackage (DGIWG profile) and
+  MBTiles carried as files, NITF with CADRG and CIB.
+
+**Standards.** NATO APP-6, MIL-STD-2525, MGRS, DTED, the DGIWG GeoPackage profile, NITF (STANAG 4545), MISB ST 0601
+(STANAG 4609).
 
 ## Data where it is served
 
@@ -103,7 +153,7 @@ GPX, KML, TopoJSON, glTF, IFC and COLLADA.
 [COPC](https://copc.io) and the [VPC](https://github.com/PDAL/wrench/blob/main/vpc-spec.md),
 [Cloud-Optimized GeoTIFF](https://www.cogeo.org).
 
-## The whole MapLibre style drawn as vectors <Badge type="info" text="P4" />
+## The whole MapLibre style drawn as vectors <Badge type="tip" text="P3" />
 
 **Today.** `vectorTiles().vectors()` draws the fills, lines and circles of the tiles as geometry on the globe and the relief
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
@@ -117,7 +167,7 @@ source's deepest level, its tiles are cut again into deeper ones down to level 1
 their level, no wall rising where a building is cut at a tile's edge. The rest of the style is still drawn into images
 by `raster()`.
 
-**Next.** The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
+**Next** ([#255](https://github.com/IGNF/isard/issues/255)). The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
 
 - the fills' patterns over the relief on the globe (their average color there today);
 - the translations along the ground in a tilted view (on the screen today).
@@ -142,7 +192,7 @@ windows and the streets. Street lamps line the streets, lit at night (`lamps()`)
 the points of interest say (`furniture()`: bus shelters, waste baskets, post boxes, drinking fountains, bicycle racks,
 benches along the pedestrian streets and the parks' paths).
 
-**Next.** As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
+**Next** ([#258](https://github.com/IGNF/isard/issues/258)). As Mapbox GL's Standard style shows it, one vector map to walk through at street level, everything drawn as
 geometry from the tiles:
 
 - more kinds of trees (palms, poplars, shrubs);
@@ -163,7 +213,7 @@ and the eye in its place compares it with the 3D map (`setFirstPerson`, `setSwip
 example); its 360° photos are panoramas (`addPanoramas({ photos })`, `panoramaxSequence`): projected onto the city
 around, walked along their sequence.
 
-**Next.** [Panoramax](https://panoramax.ign.fr), the IGN's and OpenStreetMap France's open street-level imagery, on the
+**Next** ([#259](https://github.com/IGNF/isard/issues/259)). [Panoramax](https://panoramax.ign.fr), the IGN's and OpenStreetMap France's open street-level imagery, on the
 map and at street level:
 
 - its photos filtered by date or kind (360° or flat);
@@ -184,7 +234,7 @@ classic NetCDF with the CF conventions. In a city, the wind blows through
 the streets round the buildings of the vector tiles (`vectorTiles().streetWind`: a potential flow, computed in a worker,
 its particles at street level).
 
-**Next.** Wakes and eddies in the streets, and more of the models' files:
+**Next** ([#260](https://github.com/IGNF/isard/issues/260)). Wakes and eddies in the streets, and more of the models' files:
 
 - GRIB2 packed in JPEG 2000 (some national services' models) and other grids (Lambert conformal, rotated
   latitude/longitude: ECMWF's and DWD's models on their native grids), NetCDF-4 (HDF5), Zarr; the fields at heights;
@@ -196,13 +246,13 @@ its particles at street level).
 **Standards.** GRIB2 and NetCDF (CF conventions) for the fields of weather and ocean models (Météo-France's AROME,
 ECMWF), [OGC API - Environmental Data Retrieval](https://ogcapi.ogc.org/edr/), Zarr for the large grids.
 
-## Several projections on the globe <Badge type="info" text="P4" />
+## Several projections on the globe <Badge type="warning" text="P2" />
 
 **Today.** The map is Web Mercator, or the globe built on Web Mercator tiles. Data in another projection (Lambert-93
 WMTS, GeoJSON in EPSG:2154) is reprojected into it by the workers or the layer (see [Projections](./projections)),
-and the poles beyond 85° are out of reach.
+and the poles beyond 85° are out of reach; OGC API - Tiles reads only the tilesets in Web Mercator.
 
-**Next.**
+**Next** ([#252](https://github.com/IGNF/isard/issues/252)).
 
 - Tile grids other than Web Mercator taken as they are on the globe: EPSG:4326, Lambert-93, the polar grids, the poles
   included, each tile placed by its own grid rather than reprojected into Web Mercator first.
@@ -211,26 +261,28 @@ and the poles beyond 85° are out of reach.
 **Standards.** [OGC Two Dimensional Tile Matrix Set](https://docs.ogc.org/is/17-083r4/17-083r4.html) (17-083r4),
 [OGC API - Tiles](https://ogcapi.ogc.org/tiles/), WMTS 1.0.
 
-## Smaller items <Badge type="info" text="P4" />
+## Smaller items
 
-- Flood maps from a flood model's levels by river section (the example [Rising water](../examples/flood) has one flat
-  level).
-- A raster's mask from another raster (its alpha, a range of its values), or from a vector tiles layer's polygons
-  (today GeoJSON polygons, [Rasters](../layers/rasters#within-an-area)).
-- The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
-  shadow volumes still span the body's whole relief).
-- BIM models (today IFC by web-ifc: each element picked, highlighted and its properties shown, the storeys meshed one
+- <Badge type="warning" text="P2" /> A raster's mask from another raster (its alpha, a range of its values), or from a
+  vector tiles layer's polygons (today GeoJSON polygons, [Rasters](../layers/rasters#within-an-area); [#250](https://github.com/IGNF/isard/issues/250)).
+- <Badge type="warning" text="P2" /> The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
+  shadow volumes still span the body's whole relief; [#251](https://github.com/IGNF/isard/issues/251)).
+- <Badge type="tip" text="P3" /> Custom layers on the WebGL2 fallback (not drawn there today, [Custom layers](../layers/custom);
+  [#254](https://github.com/IGNF/isard/issues/254)).
+- <Badge type="tip" text="P3" /> Flood maps from a flood model's levels by river section (the example
+  [Rising water](../examples/flood) has one flat level; [#256](https://github.com/IGNF/isard/issues/256)).
+- <Badge type="tip" text="P3" /> BIM models (today IFC by web-ifc: each element picked, highlighted and its properties shown, the storeys meshed one
   at a time, the model placed by its `IfcMapConversion`, see [IFC models](../examples/ifc) and the
   [georeferenced BIM scene](../examples/ifc-scene); COLLADA): IFC5 (`.ifcx`), a storey's elements by class (walls,
-  windows) shown or hidden, the models' sections cut by a plane.
+  windows) shown or hidden, the models' sections cut by a plane ([#257](https://github.com/IGNF/isard/issues/257)).
 
-## Immersive views and new captures <Badge type="info" text="P4" />
+## Immersive views and new captures
 
-- **Gaussian splats, further**: today splats come in 3D Tiles (`KHR_gaussian_splatting`, SPZ; since 2.12, #186) and
+- <Badge type="tip" text="P3" /> **Gaussian splats, further** ([#253](https://github.com/IGNF/isard/issues/253)): today splats come in 3D Tiles (`KHR_gaussian_splatting`, SPZ; since 2.12, #186) and
   in a SOG file placed by hand (`addSplats`), a capture of millions cut into 3D Tiles with levels of detail by
   `bun run splats:tiles`; sorted and projected on the GPU on WebGPU. Next: a PLY or a splat glTF read directly, the
-  sort across tiles, the colors' spherical harmonics past degree 0.
-- **WebXR** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
+  sort across tiles, the colors' spherical harmonics past degree 0, picking.
+- <Badge type="danger" text="P1" /> **WebXR** ([#185](https://github.com/IGNF/isard/issues/185)): immersive VR (a headset walking in a city model) and AR (a building or a network laid on a
   table or in place), the scene drawn per eye, the controllers' rays picking, teleporting and scaling.
 
 **Standards.** [WebXR](https://www.w3.org/TR/webxr/), glTF's `KHR_gaussian_splatting`.
