@@ -1,9 +1,10 @@
 //! The bookkeeping of the raster tiles, shared by the engines: which tile is in which slot of a pool and what to draw
-//! and load each frame (`cache`), what arrives in a tile made ready for the pool and the URL of a tile (`data`). Pure
-//! logic, the time given by the caller: tested natively.
+//! and load each frame (`cache`), what arrives in a tile made ready for the pool and the URL of a tile (`data`), what
+//! a layer's mask leaves of a tile (`mask`). Pure logic, the time given by the caller: tested natively.
 
 pub mod cache;
 pub mod data;
+pub mod mask;
 
 /// Side of a raster tile, pixels
 pub const TILE: i32 = 256;

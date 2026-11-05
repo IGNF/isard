@@ -3,7 +3,7 @@
 import type { TileGrid } from './basemap/grid.ts';
 import type { CrsLike } from './data/crs.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
-import type { Feature, Geometry, Ramp, Size } from './layers/features.ts';
+import type { Feature, FeatureData, Geometry, Ramp, Size } from './layers/features.ts';
 import type { Layer } from './layers/layers.ts';
 import type { RasterLayer } from './layers/raster.ts';
 import type { QualitySettings } from './map/quality.ts';
@@ -492,6 +492,18 @@ export interface RasterOptions extends Placement {
   /** Drawn on the ground (default true); false: only on the 3D layers it is draped on (`Tiles3dOptions.drape`), its
    * tiles still loaded as the ground's would be: a solar potential on the roofs only */
   ground?: boolean;
+  /** Shown within polygons only, or outside them: on the ground and on what it is draped on (default everywhere) */
+  mask?: RasterMask;
+}
+
+/** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
+ * along their edges, as sharp as the tiles' pixels */
+export interface RasterMask {
+  /** Polygons in longitudes and latitudes, their holes left out: a geometry or features, other geometries ignored */
+  polygons: Geometry | FeatureData;
+  /** Shown outside the polygons rather than within them (default false): a nautical chart at sea, the polygons the
+   * land */
+  outside?: boolean;
 }
 
 export interface NetworkStyle {

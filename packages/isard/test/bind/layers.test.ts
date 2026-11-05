@@ -58,6 +58,11 @@ describe('layerChange', () => {
     const models: LayerSpec = { type: 'models', url: 'm.glb', instances: [] };
 
     expect(layerChange(models, { ...models, drape })).toEqual({ rebuild: false, style: {}, own: { drape } });
+
+    // A raster's mask by its own setter (`setMask`)
+    const mask = { polygons: data };
+
+    expect(layerChange(raster, { ...raster, mask })).toEqual({ rebuild: false, style: {}, own: { mask } });
   });
 
   test('the instances of models and the uniforms of a ground shader: their own setters', () => {

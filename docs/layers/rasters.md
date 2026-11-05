@@ -21,6 +21,42 @@ covered by their ancestor.
 `ground: false` keeps a raster off the ground: its tiles still load as the ground's would, for the 3D layers it is
 draped on ([3D Tiles](./tiles3d#rasters-draped-on-them)), a solar potential on the roofs only.
 
+## Within an area
+
+`mask` shows a raster within polygons only, or `outside` them: a nautical chart at sea and the orthophotos on land, a
+detailed survey within its footprint. The polygons are a GeoJSON geometry, a feature or features in longitudes and
+latitudes (other geometries ignored); their rings count even-odd, as GeoJSON's holes: two polygons that overlap leave
+their overlap out.
+
+::: code-group
+
+```ts [TypeScript]
+const land = await geoplateformeWfs('ADMINEXPRESS-COG.LATEST:commune', [-2.2, 48.55, -1.85, 48.72]);
+const chart = map.addRaster({
+  ...geoplateformeWmts('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS', { matrixSet: 'PM_6_16', minZoom: 6 }),
+  mask: { polygons: land, outside: true },
+});
+
+chart.setMask({ polygons: land }); // the chart on the land; undefined: everywhere
+```
+
+```python [Python]
+land = geoplateforme_wfs("ADMINEXPRESS-COG.LATEST:commune", (-2.2, 48.55, -1.85, 48.72))
+chart = m.add_raster(
+    m.module("isard").geoplateforme_wmts(
+        "GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS", matrix_set="PM_6_16", min_zoom=6, mask={"polygons": land, "outside": True}
+    )
+)
+```
+
+:::
+
+The mask is applied once a tile, as it arrives, in the GPU memory the layer's tiles are kept in: a tile it leaves out
+is not fetched, a tile it keeps whole is drawn as it arrives, a tile its edges cross has its pixels left out cleared
+(the rings counted in a stencil, nothing per frame). The ground, the stand-ins of loading tiles and the 3D layers a
+raster is draped on show the same cut, as sharp as the tiles' pixels: past the raster's `maxZoom`, its tiles stretched,
+the edge stretches with them. `setMask` loads the layer's tiles again. [Example](../examples/raster-mask).
+
 ## PMTiles
 
 ::: code-group

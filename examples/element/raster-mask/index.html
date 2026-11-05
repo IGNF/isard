@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A raster within an area (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 240px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" center="-2.03,48.63" zoom="13.2" basemap="ign-ortho" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>A raster within an area</h1>
+      <p>Around Saint-Malo, the coastal chart of the SHOM and the IGN at sea, the orthophotos on land: the chart is masked by the communes of the coast.</p>
+      <button id="turn" type="button">The chart on the land</button>
+    </div>
+    <script type="module" src="../../dist/element/raster-mask/main.js"></script>
+  </body>
+</html>

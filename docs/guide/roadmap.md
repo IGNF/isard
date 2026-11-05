@@ -7,7 +7,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) | engine |
-| <Badge type="warning" text="P2" /> | then | [Rasters draped within an area](#first-what-digital-twin-applications-need) ([#190](https://github.com/IGNF/isard/issues/190)) | engine (an application can today) |
 | <Badge type="tip" text="P3" /> | later | [A time for layers](#first-what-digital-twin-applications-need) ([#180](https://github.com/IGNF/isard/issues/180)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
 | <Badge type="tip" text="P3" /> | later | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)), [video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
@@ -15,14 +14,16 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="info" text="P4" /> | when time allows | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)), [Gaussian splats, further](#immersive-views-and-new-captures) | engine |
 | <Badge type="info" text="P4" /> | when time allows | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors), [a 3D vector map to walk through](#a-3d-vector-map-to-walk-through), [Panoramax](#panoramax-s-street-level-photos), [fluids](#fluids-on-the-globe), [projections](#several-projections-on-the-globe), [smaller items](#smaller-items) | engine |
 
-**P1**: the next work. **P2**: once P1 is done, in this order. **P3**: later. **P4**: when the others leave time. A
-priority changes as needs do; within a priority, the order of the table. The items with an issue are discussed there.
+**P1**: the next work. **P2**: once P1 is done, in this order (none now). **P3**: later. **P4**: when the others
+leave time. A priority changes as needs do; within a priority, the order of the table. The items with an issue are
+discussed there.
 
 Why this order: a phone must hold the map first (P1). Then what digital twin applications ask of the engine first
-(P2): the data where it is served now (the LiDAR HD's surveys, one COPC file a square kilometre, and Cloud-Optimized
-GeoTIFFs) is read since 2.11, the elevations of projects composed since 2.12; the engine is measured against iTowns on
-the same 3D data since 2.13 (#178, the Performance guide), and a map reports where it spends its time since 2.14
-(`map.report()`, #191). Time and motion come after (P3); immersive views when the rest leaves time (P4).
+(P2, done): the data where it is served now (the LiDAR HD's surveys, one COPC file a square kilometre, and
+Cloud-Optimized GeoTIFFs) is read since 2.11, the elevations of projects composed since 2.12; the engine is measured
+against iTowns on the same 3D data since 2.13 (#178, the Performance guide), a map reports where it spends its time
+since 2.14 (`map.report()`, #191), and a raster shows within an area since 2.15 (`mask`, #190). Time and motion come
+after (P3); immersive views when the rest leaves time (P4).
 
 ## On phones: a memory budget <Badge type="danger" text="P1" />
 
@@ -67,14 +68,13 @@ listed by an application is brought into view and shown in its 3D Tiles: its box
 properties (`find`) and colored, as the [Find a building](../examples/find-building) example does. The relief composes
 several sources (`terrain: { sources }`): a fine terrain over an area, within a polygon, added or subtracted (a
 project's earthworks, a pit dug), every layer standing on the result ([A relief of several
-sources](../examples/relief-sources)).
+sources](../examples/relief-sources)). A raster layer shows within polygons only, or outside them (`mask`: a nautical
+chart at sea, the orthophotos on land, the cut along the coast on the ground and on what the raster is draped on), its
+tiles left out not fetched ([A raster within an area](../examples/raster-mask)).
 
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="warning" text="P2" /> **Rasters draped within an area** ([#190](https://github.com/IGNF/isard/issues/190)): a raster layer shown inside (or outside) polygons only, a nautical chart at sea
-  and the orthophoto on land, the cut following the coast at any zoom (today an application can do it with
-  `addGround` or a tile `loader`).
 - <Badge type="tip" text="P3" /> **A time for layers** ([#180](https://github.com/IGNF/isard/issues/180)): a map clock and its control, the layers
   following it (WMTS and WMS `TIME`, features by a time property, 3D Tiles' features by their dates), then tilesets
   changing in time (3D+T).
@@ -215,6 +215,8 @@ and the poles beyond 85° are out of reach.
 
 - Flood maps from a flood model's levels by river section (the example [Rising water](../examples/flood) has one flat
   level).
+- A raster's mask from another raster (its alpha, a range of its values), or from a vector tiles layer's polygons
+  (today GeoJSON polygons, [Rasters](../layers/rasters#within-an-area)).
 - The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
   shadow volumes still span the body's whole relief).
 - BIM models (today IFC by web-ifc: each element picked, highlighted and its properties shown, the storeys meshed one

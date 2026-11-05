@@ -21,9 +21,10 @@ use crate::render::Shared;
 use crate::render::backdrop::globe::GlobeBase;
 use crate::render::backdrop::sky::Sky;
 use crate::render::grid::Grid;
-use crate::render::raster::{RasterOptions, RasterPass, RasterSource};
+use crate::render::raster::{MaskPass, RasterOptions, RasterPass, RasterSource};
 use crate::render::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::view::ViewBinding;
+use geo::raster::mask::Mask;
 use geo::view::camera::{Camera, View};
 use glam::DVec2;
 use std::any::Any;
@@ -155,6 +156,8 @@ pub struct Engine {
     label_grid: Option<geo::collision::Grid>,
     placed_at: f64,
     raster_pass: RasterPass,
+    /// The raster layers' masks applied in their pools, made with the first mask
+    raster_masks: Option<MaskPass>,
     layers: Vec<(u32, Slot)>,
     next_id: u32,
     /// Relief under the raster layers: the elevation source and its vertical exaggeration
@@ -209,6 +212,7 @@ impl Engine {
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
             raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
+            raster_masks: None,
             shared: Rc::new(Shared::new(
                 &gpu.device,
                 (target, gpu.float_targets),
@@ -446,6 +450,15 @@ impl Engine {
         if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
             layer.options.opacity = opacity;
             layer.options.saturation = saturation;
+        }
+    }
+
+    /// A raster layer shown within polygons only, or `outside` them: rings of longitudes and latitudes (`coordinates`
+    /// in pairs, `lengths` the points of each ring), even-odd; no ring: everywhere. Its tiles load again
+    #[wasm_bindgen(js_name = setRasterMask)]
+    pub fn set_raster_mask(&mut self, id: u32, coordinates: &[f64], lengths: &[u32], outside: bool) {
+        if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
+            layer.set_mask((!lengths.is_empty()).then(|| Mask::new(coordinates, lengths, outside)));
         }
     }
 

@@ -1,6 +1,6 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal, networks, flows */
 import { describe, expect, test } from 'bun:test';
-import type { Feature, Position } from '../../src/layers/features.ts';
+import type { Feature, FeatureCollection, Position } from '../../src/layers/features.ts';
 import { mapHarness } from '../map-harness.ts';
 
 const { frames, create } = await mapHarness();
@@ -47,6 +47,43 @@ describe('layers', () => {
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0.5]);
     raster.setStyle({ saturation: 0 });
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0]);
+  });
+
+  test("a raster's mask: the rings of its polygons in pairs, their lengths, the side kept; changed, none", async () => {
+    const { map, engine } = await create();
+    const square: Position[] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 0],
+    ];
+    const hole: Position[] = [
+      [0.2, 0.2],
+      [0.4, 0.2],
+      [0.2, 0.4],
+    ];
+    const polygons: FeatureCollection = {
+      type: 'FeatureCollection',
+      features: [
+        { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [square, hole] } },
+        // Not a polygon: left out
+        { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [5, 5] } },
+        { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [[hole]] } },
+      ],
+    };
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { polygons } });
+    const [id, coordinates, lengths, outside] = engine.last('setRasterMask') ?? [];
+
+    expect(id).toBe(raster.id);
+    expect([...(coordinates as Float64Array)]).toEqual([...square, ...hole, ...hole].flat());
+    expect([...(lengths as Uint32Array)]).toEqual([4, 3, 3]);
+    expect(outside).toBe(false);
+
+    raster.setMask({ polygons: { type: 'Polygon', coordinates: [hole] }, outside: true });
+    expect(engine.last('setRasterMask')?.[2]).toEqual(Uint32Array.from([3]));
+    expect(engine.last('setRasterMask')?.[3]).toBe(true);
+    raster.setMask(undefined);
+    expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
   });
 
   test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {

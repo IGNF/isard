@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A raster within an area (#190): `addRaster({ mask: { polygons, outside } })` shows a raster layer within polygons
+  only, or outside them (GeoJSON geometries or features, their rings even-odd), and `RasterLayer.setMask` changes it.
+  The cut is made once a tile, in the layer's pool on the GPU (the rings counted in a stencil): sharp to the tiles'
+  pixels, the same on the ground, on the stand-ins of loading tiles and on the 3D layers the raster is draped on,
+  nothing more per frame; the tiles it leaves out are not fetched. In the framework bindings, `mask` changes the
+  layer without making it anew. The example A raster within an area: the coastal chart of the SHOM and the IGN at sea,
+  the orthophotos on land around Saint-Malo, in its five versions.
 - `bun run perf --renderer=webgl2`, the examples on the WebGL2 fallback (WebGPU hidden from the page, as
   `bun run port`); `bun run perf --report`, a `map.report()` recorded during the drag: what it costs, the last third
   (the GPU timed) apart, its limit.

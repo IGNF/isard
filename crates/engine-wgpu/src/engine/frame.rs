@@ -103,6 +103,7 @@ impl Engine {
 
         let (steps, loading) = self.prepare_slots(&ctx);
 
+        self.apply_masks();
         self.keep_to_budget();
 
         self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
@@ -329,6 +330,17 @@ impl Engine {
             frame: self.frame,
             now: ctx.now,
             fade_ms: self.loading.fade_ms,
+        }
+    }
+
+    /// The raster layers' masks in the slots their tiles were just copied into
+    fn apply_masks(&mut self) {
+        let gpu = (&self.gpu.device, &self.gpu.queue);
+
+        for (_, slot) in &mut self.layers {
+            if let Slot::Raster(source) = slot {
+                source.apply_mask(&mut self.raster_masks, gpu);
+            }
         }
     }
 
