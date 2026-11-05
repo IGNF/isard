@@ -17,7 +17,7 @@
   },
   "peerDependencies": {
     "react": ">=18",
-    "react-native": "0.88.0",
+    "react-native": "0.88.1",
     "react-native-webview": ""
   },
   "peerDependenciesMeta": {
@@ -29,7 +29,7 @@
     "@types/react": "^19.1.0",
     "isard": "workspace:*",
     "react": "^19.3.1",
-    "react-native": "0.88.0",
+    "react-native": "0.88.1",
     "react-native-web": "^0.21.4",
     "react-native-webview": "^14.0.1"
   }
