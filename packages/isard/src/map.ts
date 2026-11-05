@@ -1144,9 +1144,9 @@ export class GeoMap {
   /** Raster tiles ({z}, {x}, {y} URL; Web Mercator, or reprojected from another `grid`: longitudes and latitudes,
    * Lambert-93, UTM…), over the layers already added */
   addRaster(options: RasterOptions): RasterLayer {
-    const { url, opacity = 1, saturation = 1, size, before, ground = true } = options;
+    const { url, opacity = 1, saturation = 1, size, before, ground = true, mask } = options;
     const { loader, minZoom, maxZoom } = rasterSource(options, this.workers.remoteReprojection);
-    const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader, ground });
+    const layer = new RasterLayer(this, { url, minZoom, maxZoom, opacity, saturation, size, loader, ground, mask });
 
     this.place(layer, before);
     if (options.attribution) this.credits.set(layer, options.attribution);

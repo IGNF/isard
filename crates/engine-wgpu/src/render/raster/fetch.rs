@@ -13,6 +13,8 @@ pub enum Pixels {
     Image(web_sys::ImageBitmap),
     /// 256 × 256 altitudes, rows from the north
     Heights(Vec<f32>),
+    /// Nothing: a tile the layer's mask leaves out, never fetched
+    Empty,
 }
 
 impl Pixels {

@@ -210,6 +210,7 @@ export type {
   Projection,
   Quality,
   RasterGrid,
+  RasterMask,
   RasterOptions,
   RasterStyle,
   SunOptions,

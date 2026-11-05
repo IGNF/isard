@@ -12,11 +12,16 @@
 //!
 //! - `geo::raster::cache`: which tile is in which slot, failures, what to draw and load (pure, shared)
 //! - `geo::raster::data`: the altitudes made ready for the pool, the URLs of the tiles (pure, shared)
+//! - `geo::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: the downloads
+//! - `mask`: the masks applied in the pools
 //! - `pass`: the GPU pass, its shader `ground.wgsl`
 
 mod fetch;
+mod mask;
 mod pass;
+
+pub use mask::MaskPass;
 
 pub use geo::raster::data::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
@@ -28,9 +33,11 @@ pub const VERTEX: &str = include_str!("raster/vertex.wgsl");
 use crate::layer::Loading;
 use fetch::{Fetch, Pixels};
 use geo::raster::cache::{Cache, Install, Motion, Plan, Sample};
+use geo::raster::mask::{Cover, Mask};
 use geo::raster::{DESCENDANT_LEVELS, TILE, data};
 use geo::view::camera::View;
 use geo::view::tiles::{self, Selected, TileId};
+use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -207,6 +214,10 @@ pub struct RasterSource {
     forgotten: u64,
     /// Counters of the last frame
     pub stats: RasterStats,
+    /// Where it shows (`set_mask`): within polygons, or outside them
+    mask: Option<Mask>,
+    /// The slots to clear or cut by the mask since the last frame, once their images are copied in (`apply_mask`)
+    masking: Vec<Job>,
 }
 
 /// Source of `RasterSource::generation`
@@ -286,6 +297,8 @@ impl RasterSource {
             changes: VecDeque::new(),
             forgotten: generation,
             stats: RasterStats::default(),
+            mask: None,
+            masking: Vec::new(),
         }
     }
 
@@ -360,7 +373,7 @@ impl RasterSource {
     fn upload(&mut self, queue: &wgpu::Queue, tile: TileId, pixels: &Pixels, frame: u64, now: f64) {
         let heights = match pixels {
             Pixels::Heights(heights) => Some(data::coarse(heights)),
-            Pixels::Image(_) => None,
+            Pixels::Image(_) | Pixels::Empty => None,
         };
 
         self.queued.remove(&tile);
@@ -411,7 +424,14 @@ impl RasterSource {
                         depth_or_array_layers: 1,
                     },
                 );
+                // Left out whole too: an image fetched before the mask changed
+                match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
+                    Some((Cover::Cut(triangles), outside)) => self.masking.push(Job::Cut(slot, triangles, outside)),
+                    Some((Cover::Cleared, _)) => self.masking.push(Job::Clear(slot)),
+                    Some((Cover::Kept, _)) | None => {}
+                }
             }
+            Pixels::Empty => self.masking.push(Job::Clear(slot)),
             Pixels::Heights(heights) => queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &self.pool,
@@ -669,6 +689,42 @@ impl RasterSource {
         !self.in_flight.is_empty() || !self.queue.is_empty()
     }
 
+    /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again
+    pub fn set_mask(&mut self, mask: Option<Mask>) {
+        self.mask = mask;
+        self.forget_tiles();
+    }
+
+    /// Clears or cuts the slots the mask changed since the last frame, after their copies (`pass` made with the
+    /// first)
+    pub fn apply_mask(&mut self, pass: &mut Option<MaskPass>, gpu: (&wgpu::Device, &wgpu::Queue)) {
+        if self.masking.is_empty() {
+            return;
+        }
+
+        let jobs = std::mem::take(&mut self.masking);
+
+        pass.get_or_insert_with(|| MaskPass::new(gpu.0))
+            .apply(gpu, &self.pool, self.options.size as u32, &jobs);
+    }
+
+    /// Forgets every tile, those loading and those waiting for their upload: the pool is read again from nothing
+    fn forget_tiles(&mut self) {
+        for (controller, _) in self.in_flight.drain().map(|(_, request)| request) {
+            controller.abort();
+        }
+        for (_, pixels) in self.queue.drain(..) {
+            pixels.close();
+        }
+        self.queued.clear();
+        self.masking.clear();
+        self.cache = Cache::new(self.options.min_z, self.options.max_z, self.options.slots());
+        // What reads the pool looks at it again whole
+        self.generation = next_generation();
+        self.forgotten = self.generation;
+        self.changes.clear();
+    }
+
     /// Frees the images copied into the pool this frame, once the frame is submitted (the copies read them then)
     pub fn release(&mut self) {
         for pixels in self.uploaded.drain(..) {
@@ -715,9 +771,17 @@ impl RasterSource {
             }
 
             // Neither loading, nor arrived and waiting for its upload, nor uploaded since the plan
-            if !self.in_flight.contains_key(&tile) && !self.queued.contains(&tile) && !self.cache.contains(tile) {
-                self.request(tile, urgent.get(k).copied().unwrap_or(false), redraw, now);
+            if self.in_flight.contains_key(&tile) || self.queued.contains(&tile) || self.cache.contains(tile) {
+                continue;
             }
+            // Left out by the mask: cleared in its slot by the next frame, never fetched
+            if self.mask.as_ref().is_some_and(|m| m.cover(tile) == Cover::Cleared) {
+                self.queued.insert(tile);
+                self.queue.push_back((tile, Pixels::Empty));
+                redraw();
+                continue;
+            }
+            self.request(tile, urgent.get(k).copied().unwrap_or(false), redraw, now);
         }
     }
 }
