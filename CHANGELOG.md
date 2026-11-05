@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `bun run perf --renderer=webgl2`, the examples on the WebGL2 fallback (WebGPU hidden from the page, as
+  `bun run port`); `bun run perf --report`, a `map.report()` recorded during the drag: what it costs, the last third
+  (the GPU timed) apart, its limit.
+
 ### Fixed
 
 - The GPU's time of a layer (`map.report()`, `gpuTimings`) counts its passes off the frame too: the Gaussian splats'

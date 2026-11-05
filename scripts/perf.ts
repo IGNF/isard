@@ -13,6 +13,9 @@
  *                                       frames and WebGL calls (`bun run build:bench` first)
  *   bun run perf --angle=vulkan         headless on the GPU through ANGLE's Vulkan (Linux: its GL backends give no
  *                                       WebGL2 headless)
+ *   bun run perf --report               a report (`map.report()`) recorded during the drag: what it costs, the drag's
+ *                                       last third (GPU timed) apart
+ *   bun run perf --renderer=webgl2      on the engine's WebGL2 fallback (WebGPU hidden from the page, as `bun run port`)
  *
  * Chrome: CHROME_PATH, else the macOS default.
  */
@@ -30,6 +33,8 @@ const DEFAULT_EXAMPLES = ['vector-3d', 'vector-night', 'react/vector-3d', 'wind'
 const chosen = named.length ? named : DEFAULT_EXAMPLES;
 const examples = moves ? [] : chosen;
 const angle = args.find((a) => a.startsWith('--angle='))?.slice('--angle='.length);
+const fallback = args.includes('--renderer=webgl2');
+const reporting = args.includes('--report');
 // Chrome takes the proxy without the trailing slash `https_proxy` often has
 const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 
@@ -155,6 +160,14 @@ for (const example of examples) {
   const page = await browser.newPage();
 
   await page.evaluateOnNewDocument(PROBE);
+  // The WebGL2 fallback: WebGPU hidden from the page
+  if (fallback) {
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
+    });
+  }
+  // A report: the profiling hook keeps the page's maps (`window.__isardMaps`)
+  if (reporting) await page.evaluateOnNewDocument(() => Reflect.set(globalThis, '__isardProfile', true));
   await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/`, { waitUntil: 'load' });
   await new Promise((r) => setTimeout(r, LOAD_MS));
   // The main thread's busy time (tasks, scripts), from Chrome's own counters
@@ -170,6 +183,12 @@ for (const example of examples) {
   const busyBefore = await busy();
 
   await page.evaluate('window.__perf.start = performance.now()');
+  // The report recorded over the drag (not awaited: the drag starts now), its end and its reading timed
+  if (reporting) {
+    await page.evaluate(`window.__report = window.__isardMaps[0].report({ seconds: ${DRAG_MS / 1000} }).then((r) => {
+      window.__reported = { ms: Math.round(performance.now() - window.__perf.start), renderer: r.renderer, gpuMs: r.gpu?.ms, limit: r.limit.by };
+    }); undefined`);
+  }
 
   // A slow drag across the map and back: the tiles follow, the trees and labels too
   const [cx, cy] = [WIDTH / 2, HEIGHT / 2];
@@ -204,6 +223,22 @@ for (const example of examples) {
     `draws/frame ${(draws / Math.max(frames.length, 1)).toFixed(0)}`,
     `main thread ${(busyMs / Math.max(frames.length, 1)).toFixed(1)} ms/frame`,
   );
+  if (reporting) {
+    // The drag's last third, its frames GPU timed, apart
+    const since = (frames[0] ?? 0) + (seconds * 2000) / 3;
+    const last = frames.filter((t) => t >= since);
+    const lastGaps = last
+      .slice(1)
+      .map((t, i) => t - (last[i] ?? t))
+      .sort((a, b) => a - b);
+    const reported: unknown = await page.evaluate('window.__report.then(() => window.__reported)');
+
+    console.log(
+      ''.padEnd(20),
+      `last third ${(lastGaps.length / Math.max(seconds / 3, 1e-3)).toFixed(0)} fps p95 ${(percentile(lastGaps, 0.95) ?? 0).toFixed(1)} ms;`,
+      `report ${JSON.stringify(reported)}`,
+    );
+  }
 
   // Left alone: a still map draws nothing; a playing flow draws each frame, unless its particles are out of sight
   const idle = await idleFrames(page);
