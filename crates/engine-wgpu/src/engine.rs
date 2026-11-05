@@ -453,12 +453,12 @@ impl Engine {
         }
     }
 
-    /// A raster layer shown within polygons only, or `outside` them: rings of longitudes and latitudes (`coordinates`
-    /// in pairs, `lengths` the points of each ring), even-odd; no ring: everywhere. Its tiles load again
+    /// A raster layer shown within polygons only, or `outside` them: `coordinates` in pairs, `lengths` the points of
+    /// each ring, `rings` the rings of each polygon; none: everywhere
     #[wasm_bindgen(js_name = setRasterMask)]
-    pub fn set_raster_mask(&mut self, id: u32, coordinates: &[f64], lengths: &[u32], outside: bool) {
+    pub fn set_raster_mask(&mut self, id: u32, coordinates: &[f64], lengths: &[u32], rings: &[u32], outside: bool) {
         if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
-            layer.set_mask((!lengths.is_empty()).then(|| Mask::new(coordinates, lengths, outside)));
+            layer.set_mask((!lengths.is_empty()).then(|| Mask::new(coordinates, lengths, rings, outside)));
         }
     }
 

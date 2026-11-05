@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- A raster's mask (`RasterOptions.mask`) joins its polygons: those that overlap are kept, their union, rather than
+  their overlap left out as their rings counted even-odd together did; each polygon's holes still left out. The
+  engines' `setRasterMask` takes the rings of each polygon.
+
 ## [2.15.0] - 2026-11-05
 
 With `isard-react-native` and `isard-map` (Python) 2.15.0.

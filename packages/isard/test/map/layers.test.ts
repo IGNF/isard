@@ -49,7 +49,7 @@ describe('layers', () => {
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0]);
   });
 
-  test("a raster's mask: the rings of its polygons in pairs, their lengths, the side kept; changed, none", async () => {
+  test("a raster's mask: the rings of its polygons in pairs, their lengths, the rings of each polygon, the side kept; changed, none", async () => {
     const { map, engine } = await create();
     const square: Position[] = [
       [0, 0],
@@ -72,16 +72,19 @@ describe('layers', () => {
       ],
     };
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { polygons } });
-    const [id, coordinates, lengths, outside] = engine.last('setRasterMask') ?? [];
+    const [id, coordinates, lengths, rings, outside] = engine.last('setRasterMask') ?? [];
 
     expect(id).toBe(raster.id);
     expect([...(coordinates as Float64Array)]).toEqual([...square, ...hole, ...hole].flat());
     expect([...(lengths as Uint32Array)]).toEqual([4, 3, 3]);
+    // The square with its hole, then the polygon of the MultiPolygon
+    expect([...(rings as Uint32Array)]).toEqual([2, 1]);
     expect(outside).toBe(false);
 
     raster.setMask({ polygons: { type: 'Polygon', coordinates: [hole] }, outside: true });
     expect(engine.last('setRasterMask')?.[2]).toEqual(Uint32Array.from([3]));
-    expect(engine.last('setRasterMask')?.[3]).toBe(true);
+    expect(engine.last('setRasterMask')?.[3]).toEqual(Uint32Array.from([1]));
+    expect(engine.last('setRasterMask')?.[4]).toBe(true);
     raster.setMask(undefined);
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
   });
