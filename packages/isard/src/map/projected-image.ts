@@ -3,7 +3,8 @@
  * again in a new engine. */
 
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { cameraNumbers, type InScene, type ProjectorCamera, type VideoHost } from './video.ts';
+import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from './in-scene.ts';
+import { cameraNumbers, type ProjectorCamera } from './video.ts';
 
 export interface ProjectedImageOptions {
   /** The photo: a URL (from another origin, it must allow it: CORS), an image of the page, a file or an image bitmap */
@@ -25,11 +26,12 @@ export class ProjectedImage implements InScene {
   private camera: ProjectorCamera;
   private opacity: number;
   private id = -1;
-  private engine: Engine | undefined;
-  private readonly host: VideoHost;
+  /** The engine's calls for it, a projector's; none while it has no engine */
+  private target: SceneTarget | undefined;
+  private readonly host: SceneHost;
 
   /** @internal */
-  constructor(host: VideoHost, bitmap: ImageBitmap, { camera, opacity = 1 }: ProjectedImageOptions) {
+  constructor(host: SceneHost, bitmap: ImageBitmap, { camera, opacity = 1 }: ProjectedImageOptions) {
     this.host = host;
     this.bitmap = bitmap;
     this.camera = camera;
@@ -58,26 +60,28 @@ export class ProjectedImage implements InScene {
   /** @internal Given to `engine`, a new one (the GPU lost and given back) or the first: the photo copied to it */
   attach(engine: Engine): void {
     this.detach();
-    this.engine = engine;
-    this.id = engine.addProjector(this.numbers(), this.opacity);
-    engine.setProjectorImage(this.id, this.bitmap);
+
+    const target = sceneTarget(engine, false);
+
+    this.target = target;
+    this.id = target.add(this.numbers(), this.opacity);
+    target.image(this.id, this.bitmap);
   }
 
   /** @internal */
   drop(): void {
-    this.engine = undefined;
+    this.target = undefined;
     this.id = -1;
   }
 
   private detach(): void {
-    if (this.engine && this.id >= 0) this.engine.removeProjector(this.id);
-    this.engine = undefined;
-    this.id = -1;
+    if (this.target && this.id >= 0) this.target.remove(this.id);
+    this.drop();
   }
 
   private send(): void {
-    if (!this.engine || this.id < 0) return;
-    this.engine.setProjector(this.id, this.numbers(), this.opacity);
+    if (!this.target || this.id < 0) return;
+    this.target.set(this.id, this.numbers(), this.opacity);
     this.host.requestRender();
   }
 

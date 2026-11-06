@@ -64,6 +64,28 @@ pub struct View {
 }
 
 impl View {
+    /// A perspective view in the local frame of this one (sharing its frame, its globe, its body): from `eye` along
+    /// `forward` (`up` its up), `fov_y` radians up and down, `aspect` across over up, from `near` to `far`. The
+    /// viewshed's faces, a projector's view, a line of sight's
+    #[must_use]
+    pub fn looking(
+        &self,
+        (eye, forward, up): (DVec3, DVec3, DVec3),
+        (fov_y, aspect): (f64, f64),
+        (near, far): (f64, f64),
+    ) -> Self {
+        let projection = glam::dcamera::rh::proj::opengl::perspective(fov_y, aspect, near, far);
+        let mut looking = self.clone();
+
+        looking.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(eye, forward, up);
+        looking.inverse = looking.view_proj.inverse();
+        looking.eye = eye;
+        looking.near = near;
+        looking.far = far;
+
+        looking
+    }
+
     /// Position in the local frame of a Mercator point. `shift`: whole worlds added to x on the plane, to draw a
     /// tile on the copy of the world nearest to the center.
     #[must_use]

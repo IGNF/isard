@@ -4,6 +4,7 @@
 mod camera;
 mod clip;
 mod frame;
+mod images;
 mod panorama;
 mod pick;
 mod projectors;

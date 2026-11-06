@@ -63,6 +63,7 @@ import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
+import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type LayerSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
@@ -81,7 +82,7 @@ import {
   type SightHost,
 } from './map/sight.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
-import { type InScene, Video, type VideoOptions } from './map/video.ts';
+import { Video, type VideoOptions } from './map/video.ts';
 import { applyViewshed } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
@@ -847,6 +848,11 @@ export class GeoMap {
   private readonly inScene = new Set<InScene>();
   /** The lines of sight drawn, given again to a new engine */
   private readonly sightLines = new Set<LineOfSight>();
+  /** What the videos and the photos need of the map */
+  private readonly sceneHost: SceneHost = {
+    requestRender: () => this.requestRender(),
+    forget: (item) => this.inScene.delete(item),
+  };
 
   /** The sun set, set again in a new engine */
   private sun: SunOptions | undefined;
@@ -898,13 +904,7 @@ export class GeoMap {
    * On `corners`, laid on a quad in space (a screen, a façade), hidden behind what stands before it. Its frames are
    * copied as they come; `remove()` takes it off */
   addVideo(options: VideoOptions): Video {
-    const video = new Video(
-      {
-        requestRender: () => this.requestRender(),
-        forget: (item) => this.inScene.delete(item),
-      },
-      options,
-    );
+    const video = new Video(this.sceneHost, options);
 
     this.inScene.add(video);
     video.attach(this.engine);
@@ -933,7 +933,7 @@ export class GeoMap {
   }
 
   /** What a line of sight needs of the map */
-  private readonly sightHost: SightHost & { requestRender(): void } = {
+  private readonly sightHost: SightHost = {
     engine: () => this.engine,
     elevationAt: (lonLat) => this.elevationAt(lonLat),
     requestRender: () => this.requestRender(),
@@ -948,14 +948,7 @@ export class GeoMap {
    * at most); `remove()` takes it off */
   async addProjectedImage(options: ProjectedImageOptions): Promise<ProjectedImage> {
     const bitmap = await readPhoto(options.image);
-    const photo = new ProjectedImage(
-      {
-        requestRender: () => this.requestRender(),
-        forget: (item) => this.inScene.delete(item),
-      },
-      bitmap,
-      options,
-    );
+    const photo = new ProjectedImage(this.sceneHost, bitmap, options);
 
     if (this.gone) {
       bitmap.close();

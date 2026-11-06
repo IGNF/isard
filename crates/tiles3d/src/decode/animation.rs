@@ -47,6 +47,20 @@ enum Interpolation {
     CubicSpline,
 }
 
+impl Target {
+    /// Numbers of a value: a quaternion's four, a vector's three
+    fn width(self) -> usize {
+        if self == Self::Rotation { 4 } else { 3 }
+    }
+}
+
+impl Interpolation {
+    /// Values a key: a cubic spline's in-tangent, value and out-tangent, else the value alone
+    fn parts(self) -> usize {
+        if self == Self::CubicSpline { 3 } else { 1 }
+    }
+}
+
 /// A channel of a clip: the node it moves (in `Rig::nodes`), its keys' times (seconds) and values
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Channel {
@@ -140,7 +154,7 @@ impl Rig {
 impl Channel {
     /// Its value at `t` (seconds) put in the node's local transform; before its first key and after its last, theirs
     fn apply(&self, t: f32, (translation, rotation, scale): &mut (Vec3, Quat, Vec3)) {
-        let width = if self.target == Target::Rotation { 4 } else { 3 };
+        let width = self.target.width();
         let keys = self.times.len();
 
         if keys == 0 {
@@ -159,11 +173,7 @@ impl Channel {
         };
         let value = |key: usize, part: usize| -> [f32; 4] {
             // Cubic splines: an in-tangent, the value, an out-tangent a key
-            let at = if self.interpolation == Interpolation::CubicSpline {
-                (key * 3 + part) * width
-            } else {
-                key * width
-            };
+            let at = (key * self.interpolation.parts() + part) * width;
             let mut v = [0.0; 4];
 
             for (i, slot) in v.iter_mut().take(width).enumerate() {
@@ -221,13 +231,13 @@ enum Entry {
 }
 
 /// The rig being made while the decoder walks the scene: the nodes in the order met, the first of each glTF node (by
-/// its index, `u32::MAX` for none), the palette's entries and the bindings already made (a skin or a node alone, at a
+/// its index, None for none), the palette's entries and the bindings already made (a skin or a node alone, at a
 /// node: its first entry; a model has a few)
 #[cfg(feature = "animation")]
 #[derive(Default)]
 pub(super) struct Builder {
     nodes: Vec<Node>,
-    first: Vec<u32>,
+    first: Vec<Option<u32>>,
     entries: Vec<Entry>,
     bindings: Vec<((Option<usize>, u32), u16)>,
 }
@@ -250,18 +260,16 @@ impl Builder {
             scale,
         });
         if self.first.len() <= index {
-            self.first.resize(index + 1, u32::MAX);
+            self.first.resize(index + 1, None);
         }
-        if self.first[index] == u32::MAX {
-            self.first[index] = at;
-        }
+        self.first[index].get_or_insert(at);
 
         at
     }
 
     /// The first place in the tree of glTF node `index`, None if it is not in the scene
     fn first(&self, index: usize) -> Option<u32> {
-        self.first.get(index).copied().filter(|&at| at != u32::MAX)
+        self.first.get(index).copied().flatten()
     }
 
     /// The first palette entry of the primitives of node `at` (`world` its world transform): its skin's joints (their
@@ -357,12 +365,7 @@ pub(super) fn channel(path: &str, interpolation: &str, times: Vec<f32>, values: 
         "CUBICSPLINE" => Interpolation::CubicSpline,
         _ => Interpolation::Linear,
     };
-    let width = if target == Target::Rotation { 4 } else { 3 };
-    let per_key = if interpolation == Interpolation::CubicSpline {
-        3
-    } else {
-        1
-    } * width;
+    let per_key = interpolation.parts() * target.width();
 
     (values.len() == times.len() * per_key && times.is_sorted()).then_some(Channel {
         node: 0,

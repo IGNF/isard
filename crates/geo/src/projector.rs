@@ -66,16 +66,8 @@ impl Projector {
     pub fn view(&self, view: &View, eye: &Eye) -> View {
         let [_, up, forward] = self.axes();
         let (x, y) = self.cone.tangents();
-        let projection = glam::dcamera::rh::proj::opengl::perspective(2.0 * y.atan(), x / y, eye.near, eye.far);
-        let mut from = view.clone();
 
-        from.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(eye.eye, forward, up);
-        from.inverse = from.view_proj.inverse();
-        from.eye = eye.eye;
-        from.near = eye.near;
-        from.far = eye.far;
-
-        from
+        view.looking((eye.eye, forward, up), (2.0 * y.atan(), x / y), (eye.near, eye.far))
     }
 
     /// Its eye in the local frame of `view`, `ground` the relief's altitude under it (metres, 0 without)

@@ -1,10 +1,10 @@
 //! Quads (`addQuad`): an image (a video's frames, a photo) laid on four corners in space, drawn in the frame's pass once
 //! the layers are drawn, behind what stands before it (the frame's depth, not written). Its corners are put in the local
 //! frame at each frame, metres above the ground under their middle; its texture coordinates are projective
-//! (`geo::projector::projective`, `quads/quad.wgsl`). The image is copied as a projector's (`projectors::copy_image`)
+//! (`geo::projector::projective`, `quads/quad.wgsl`). The image is copied as a projector's (`images::copy_image`)
 
 use super::Engine;
-use super::projectors::copy_image;
+use super::images::copy_image;
 use super::viewshed::{texture_entry, uniform_entry};
 use geo::view::camera::View;
 use glam::{DVec2, DVec3};
@@ -45,6 +45,11 @@ fn corners(numbers: &[f64]) -> [DVec3; 4] {
 }
 
 impl Quads {
+    /// The quad `id`, if there is one
+    fn slot_mut(&mut self, id: u32) -> Option<&mut Slot> {
+        self.slots.iter_mut().find(|s| s.id == id)
+    }
+
     fn new(engine: &Engine) -> Self {
         let device = &engine.gpu.device;
         let shared = &engine.shared;
@@ -181,11 +186,7 @@ impl Engine {
     /// Moves a quad's corners, or changes its opacity (as `addQuad`)
     #[wasm_bindgen(js_name = setQuad)]
     pub fn set_quad(&mut self, id: u32, corners: &[f64], opacity: f32) {
-        if let Some(slot) = self
-            .quads
-            .as_mut()
-            .and_then(|q| q.slots.iter_mut().find(|s| s.id == id))
-        {
+        if let Some(slot) = self.quads.as_mut().and_then(|q| q.slot_mut(id)) {
             slot.corners = self::corners(corners);
             slot.opacity = opacity.clamp(0.0, 1.0);
             (self.redraw)();
@@ -202,6 +203,7 @@ impl Engine {
         let Some(quads) = &mut self.quads else {
             return;
         };
+        // The slot borrowed apart from the layout its group is made with
         let Some(slot) = quads.slots.iter_mut().find(|s| s.id == id) else {
             return;
         };
@@ -231,7 +233,7 @@ impl Engine {
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.shared.linear),
+                        resource: wgpu::BindingResource::Sampler(&self.shared.images),
                     },
                 ],
             }));

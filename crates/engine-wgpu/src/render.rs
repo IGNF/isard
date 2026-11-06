@@ -59,8 +59,10 @@ pub struct Shared {
     pub tiles3d: OnceCell<Rc<tiles3d::draw::Pipelines>>,
     pub models: OnceCell<Rc<models::Pipelines>>,
     pub points: OnceCell<Rc<points::Pipelines>>,
-    /// The mipmaps of the still images thrown or laid in the scene (`engine::projectors::copy_image`)
+    /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
+    /// reading them (trilinear: a video's single level as well)
     pub mips: OnceCell<mips::Mips>,
+    pub images: wgpu::Sampler,
 }
 
 impl Shared {
@@ -133,6 +135,13 @@ impl Shared {
             models: OnceCell::new(),
             points: OnceCell::new(),
             mips: OnceCell::new(),
+            images: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("images"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            }),
         }
     }
 

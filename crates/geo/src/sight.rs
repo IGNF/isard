@@ -24,16 +24,8 @@ pub fn view(view: &View, (from, to): (DVec3, DVec3), per_metre: f64) -> Option<V
     let up = if forward.z.abs() > 0.99 { DVec3::NEG_Y } else { DVec3::Z };
     let near = (0.1 * per_metre).max(length / 2000.0).min(length / 2.0);
     let far = length * 1.02 + per_metre;
-    let projection = glam::dcamera::rh::proj::opengl::perspective(ANGLE.to_radians(), 1.0, near, far);
-    let mut sight = view.clone();
 
-    sight.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(from, forward, up);
-    sight.inverse = sight.view_proj.inverse();
-    sight.eye = from;
-    sight.near = near;
-    sight.far = far;
-
-    Some(sight)
+    Some(view.looking((from, forward, up), (ANGLE.to_radians(), 1.0), (near, far)))
 }
 
 /// The fraction of the line from `from` to `to` before the surface at `depth` (0 to 1, WebGL's depth of `sight`) seen at
