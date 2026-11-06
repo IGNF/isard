@@ -339,13 +339,13 @@ impl Engine {
     pub fn custom_matrix(lon: f64, lat: f64, altitude: f64) -> Option<Vec<f32>> {
         // Taken out and put back: no borrow to track
         let view = VIEW.take();
-        let m = view
-            .as_ref()
-            .map(|v| crate::render::clip_matrix(&(v.view_proj * v.enu_matrix(glam::DVec3::new(lon, lat, altitude)))));
+        let matrix = view.as_ref().map(|view| {
+            crate::render::clip_matrix(&(view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude))))
+        });
 
         VIEW.set(view);
 
-        Some(m?.to_vec())
+        Some(matrix?.to_vec())
     }
 
     /// The `GPUDevice` the engine draws with, for the custom layers' objects; undefined on the WebGL2 fallback

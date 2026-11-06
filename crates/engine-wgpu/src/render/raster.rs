@@ -75,17 +75,17 @@ const ELEVATION_SCALE: f64 = 8.0;
 
 /// Whether a tile is a descendant of a wanted tile close enough to stand in for it (`DESCENDANT_LEVELS`)
 fn stands_in_for(tile: TileId, wanted: &HashSet<TileId>) -> bool {
-    let mut t = tile.parent();
+    let mut ancestor = tile.parent();
 
     for _ in 0..DESCENDANT_LEVELS {
-        let Some(a) = t else {
+        let Some(tile) = ancestor else {
             return false;
         };
 
-        if wanted.contains(&a) {
+        if wanted.contains(&tile) {
             return true;
         }
-        t = a.parent();
+        ancestor = tile.parent();
     }
 
     false
@@ -200,7 +200,7 @@ pub struct RasterSource {
     keep: HashSet<TileId>,
     fading: bool,
     /// A redraw is scheduled for the deferred tiles
-    wake: Rc<std::cell::Cell<bool>>,
+    wake: Rc<Cell<bool>>,
     /// Cooldowns begun since the last frame (ms): a frame is asked for at their end, a still map drawing none
     cooldowns: Vec<f64>,
     /// Flight destination: generation and its tiles
@@ -566,8 +566,8 @@ impl RasterSource {
                 };
 
                 match fetched {
-                    Ok(p) => {
-                        pixels = Ok(p);
+                    Ok(fetched) => {
+                        pixels = Ok(fetched);
                         break;
                     }
                     Err(Fetch::Missing) => {
@@ -604,13 +604,13 @@ impl RasterSource {
     fn abort_stale(&mut self, now: f64) {
         self.keep.clear();
         for &tile in &self.wanted_set {
-            let mut t = Some(tile);
+            let mut ancestor = Some(tile);
 
-            while let Some(a) = t {
-                if !self.keep.insert(a) {
+            while let Some(tile) = ancestor {
+                if !self.keep.insert(tile) {
                     break;
                 }
-                t = a.parent();
+                ancestor = tile.parent();
             }
         }
 
@@ -711,19 +711,9 @@ impl RasterSource {
     pub fn set_source(&mut self, url: String, loader: Option<js_sys::Function>) {
         self.options.url = url;
         self.options.loader = loader;
-        for (controller, _) in self.in_flight.drain().map(|(_, request)| request) {
-            controller.abort();
-        }
-        for (_, pixels) in self.queue.drain(..) {
-            pixels.close();
-        }
-        self.queued.clear();
+        self.abort_requests();
         // The images that arrived from the old source, not uploaded
-        for (_, pixels) in self.inbox.borrow_mut().drain(..) {
-            if let Ok(pixels) = pixels {
-                pixels.close();
-            }
-        }
+        self.close_inbox();
         self.cache.make_stale();
     }
 
@@ -742,6 +732,17 @@ impl RasterSource {
 
     /// Forgets every tile, those loading and those waiting for their upload: the pool is read again from nothing
     fn forget_tiles(&mut self) {
+        self.abort_requests();
+        self.masking.clear();
+        self.cache = Cache::new(self.options.min_z, self.options.max_z, self.options.slots());
+        // What reads the pool looks at it again whole
+        self.generation = next_generation();
+        self.forgotten = self.generation;
+        self.changes.clear();
+    }
+
+    /// Aborts the requests in flight and drops the tiles waiting for their upload, their images freed
+    fn abort_requests(&mut self) {
         for (controller, _) in self.in_flight.drain().map(|(_, request)| request) {
             controller.abort();
         }
@@ -749,12 +750,15 @@ impl RasterSource {
             pixels.close();
         }
         self.queued.clear();
-        self.masking.clear();
-        self.cache = Cache::new(self.options.min_z, self.options.max_z, self.options.slots());
-        // What reads the pool looks at it again whole
-        self.generation = next_generation();
-        self.forgotten = self.generation;
-        self.changes.clear();
+    }
+
+    /// Frees the images arrived and not yet taken (`take_arrivals`)
+    fn close_inbox(&self) {
+        for (_, pixels) in self.inbox.borrow_mut().drain(..) {
+            if let Ok(pixels) = pixels {
+                pixels.close();
+            }
+        }
     }
 
     /// Frees the images copied into the pool this frame, once the frame is submitted (the copies read them then)
@@ -797,7 +801,7 @@ impl RasterSource {
 
     /// Starts the requests, in order, within the in-flight limit; `urgent`: which ones get a high fetch priority
     fn request_all(&mut self, tiles: &[TileId], urgent: &[bool], redraw: &Rc<dyn Fn()>, max_requests: usize, now: f64) {
-        for (k, &tile) in tiles.iter().enumerate() {
+        for (index, &tile) in tiles.iter().enumerate() {
             if self.in_flight.len() >= max_requests {
                 break;
             }
@@ -813,7 +817,7 @@ impl RasterSource {
                 redraw();
                 continue;
             }
-            self.request(tile, urgent.get(k).copied().unwrap_or(false), redraw, now);
+            self.request(tile, urgent.get(index).copied().unwrap_or(false), redraw, now);
         }
     }
 }
@@ -828,12 +832,7 @@ impl Drop for RasterSource {
         for (_, pixels) in self.queue.drain(..) {
             pixels.close();
         }
-
-        for (_, pixels) in self.inbox.borrow_mut().drain(..) {
-            if let Ok(pixels) = pixels {
-                pixels.close();
-            }
-        }
+        self.close_inbox();
     }
 }
 

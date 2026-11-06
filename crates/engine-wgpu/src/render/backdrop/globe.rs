@@ -4,7 +4,7 @@
 //! canyon floor or a basin forming the horizon (Valles Marineris seen along its length).
 
 use crate::render::grid::Grid;
-use crate::render::{self, BLEND, clip_matrix};
+use crate::render::{self, BLEND, axis, clip_matrix};
 use geo::view::camera::View;
 use wgpu::util::DeviceExt;
 
@@ -116,25 +116,24 @@ impl GlobeBase {
 
     /// Writes the uniforms of the frame; `depth`: how far under the datum it lies (pixels, `depth`)
     pub fn prepare(&mut self, queue: &wgpu::Queue, view: &View, depth: f64) {
-        let g = &view.globe;
+        let globe = &view.globe;
 
-        self.drawn = g.factor > 0.0;
+        self.drawn = globe.factor > 0.0;
         if !self.drawn {
             return;
         }
 
-        let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
-        let [r, gr, b] = self.color;
+        let [red, green, blue] = self.color;
 
         queue.write_buffer(
             &self.uniforms,
             0,
             bytemuck::bytes_of(&GlobeUniforms {
                 matrix: clip_matrix(&view.view_proj),
-                east: axis(g.east, g.radius),
-                north: axis(g.north, depth),
-                up: axis(g.up, 0.0),
-                color: [r, gr, b, g.factor as f32],
+                east: axis(globe.east, globe.radius),
+                north: axis(globe.north, depth),
+                up: axis(globe.up, 0.0),
+                color: [red, green, blue, globe.factor as f32],
             }),
         );
     }

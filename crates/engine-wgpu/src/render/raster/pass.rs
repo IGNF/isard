@@ -16,6 +16,9 @@ use std::ops::Range;
 /// only grow smaller than the relief's own detail
 const GROUND_MAX_Z: u8 = 20;
 
+/// Bytes of an instance
+const INSTANCE_STRIDE: u64 = (INSTANCE * 4) as u64;
+
 /// The instance attributes: the rects (locations 1, 2), then per layer its uv, its stand-in's and its slots (3 each),
 /// then the heights (15)
 const ATTRIBUTES: [wgpu::VertexAttribute; 3 + 3 * STACK] = attributes();
@@ -34,18 +37,20 @@ const fn attributes() -> [wgpu::VertexAttribute; 3 + 3 * STACK] {
 
     out[1] = at(x4, 16, 2);
 
-    let mut k = 0;
+    // A layer's 11 floats, after the two rects
+    let layer_bytes = 11 * 4;
+    let mut layer = 0;
 
-    while k < STACK {
-        let base = 32 + k as u64 * 44;
-        let location = 3 + 3 * k as u32;
+    while layer < STACK {
+        let base = 32 + layer as u64 * layer_bytes;
+        let location = 3 + 3 * layer as u32;
 
-        out[2 + 3 * k] = at(x4, base, location);
-        out[3 + 3 * k] = at(x4, base + 16, location + 1);
-        out[4 + 3 * k] = at(x3, base + 32, location + 2);
-        k += 1;
+        out[2 + 3 * layer] = at(x4, base, location);
+        out[3 + 3 * layer] = at(x4, base + 16, location + 1);
+        out[4 + 3 * layer] = at(x3, base + 32, location + 2);
+        layer += 1;
     }
-    out[2 + 3 * STACK] = at(x4, 32 + STACK as u64 * 44, 15);
+    out[2 + 3 * STACK] = at(x4, 32 + STACK as u64 * layer_bytes, 15);
 
     out
 }
@@ -54,7 +59,7 @@ const fn attributes() -> [wgpu::VertexAttribute; 3 + 3 * STACK] {
 pub const VERTEX_BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 2] = [
     Some(Grid::LAYOUT),
     Some(wgpu::VertexBufferLayout {
-        array_stride: (INSTANCE * 4) as u64,
+        array_stride: INSTANCE_STRIDE,
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &ATTRIBUTES,
     }),
@@ -231,13 +236,13 @@ impl RasterPass {
         };
         let mut runs: Vec<Range<u32>> = Vec::new();
 
-        for (i, &(a, b)) in (0u32..).zip(&ground.tiles) {
-            if !keep(a, b) {
+        for (tile, &(min, max)) in (0u32..).zip(&ground.tiles) {
+            if !keep(min, max) {
                 continue;
             }
             match runs.last_mut() {
-                Some(run) if run.end == i => run.end = i + 1,
-                _ => runs.push(i..i + 1),
+                Some(run) if run.end == tile => run.end = tile + 1,
+                _ => runs.push(tile..tile + 1),
             }
         }
 
@@ -253,15 +258,12 @@ impl RasterPass {
         let Some(group) = &ground.group else {
             return;
         };
-        let stride = (INSTANCE * 4) as u64;
 
         pass.set_bind_group(1, group, &[]);
         pass.set_vertex_buffer(0, grid.vertices.slice(..));
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
         for run in runs {
-            let (first, last) = (u64::from(ground.first + run.start), u64::from(ground.first + run.end));
-
-            pass.set_vertex_buffer(1, self.instances.slice(first * stride..last * stride));
+            pass.set_vertex_buffer(1, self.instances_of(ground.first + run.start, ground.first + run.end));
             pass.draw_indexed(indices(ground.lifted, view), 0, 0..run.end - run.start);
         }
     }
@@ -282,12 +284,12 @@ impl RasterPass {
         clock: Clock,
         fog: Option<([f32; 3], [f32; 2])>,
     ) -> Option<usize> {
-        let n = sources.len().min(STACK);
+        let layers = sources.len().min(STACK);
         // The tiles of the source with the finest ones (each samples its own level there, enlarged past its deepest):
         // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the stack where
         // the first starts deeper (a region's) than the view
         let base = finest(
-            sources[..n]
+            sources[..layers]
                 .iter()
                 .map(|s| (!s.plan.tiles.is_empty()).then_some(s.options.max_z)),
         )?;
@@ -297,7 +299,7 @@ impl RasterPass {
         self.write_instances(
             view,
             &tiles,
-            &mut sources[..n],
+            &mut sources[..layers],
             terrain.as_mut().map(|(s, _)| &mut **s),
             clock,
         );
@@ -310,17 +312,17 @@ impl RasterPass {
             saturation: [1.0; 4],
             clip: [0.0; 8],
             fog: [r, g, b, relief],
-            range: [start, end, n as f32, 0.0],
+            range: [start, end, layers as f32, 0.0],
         };
 
-        for (k, source) in sources.iter().take(n).enumerate() {
-            uniforms.opacity[k] = source.options.opacity;
-            uniforms.saturation[k] = source.options.saturation;
-            uniforms.clip[2 * k..2 * k + 2].copy_from_slice(&source.clip);
+        for (layer, source) in sources.iter().take(layers).enumerate() {
+            uniforms.opacity[layer] = source.options.opacity;
+            uniforms.saturation[layer] = source.options.saturation;
+            uniforms.clip[2 * layer..2 * layer + 2].copy_from_slice(&source.clip);
         }
 
         // Unused bindings get the base pool, so that every texture bound is one of the right kind
-        let pools = std::array::from_fn(|k| sources[if k < n { k } else { base }].pool().clone());
+        let pools = std::array::from_fn(|layer| sources[if layer < layers { layer } else { base }].pool().clone());
 
         self.draws.push(Draw {
             first,
@@ -400,17 +402,12 @@ impl RasterPass {
         let Some(group) = &draw.group else {
             return;
         };
-        let stride = (INSTANCE * 4) as u64;
 
         pass.set_pipeline(if draw.lifted { &self.lifted } else { &self.flat });
         pass.set_bind_group(0, view_group, &[]);
         pass.set_bind_group(1, group, &[]);
         pass.set_vertex_buffer(0, grid.vertices.slice(..));
-        pass.set_vertex_buffer(
-            1,
-            self.instances
-                .slice(u64::from(draw.first) * stride..u64::from(draw.first + draw.count) * stride),
-        );
+        pass.set_vertex_buffer(1, self.instances_of(draw.first, draw.first + draw.count));
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
         pass.draw_indexed(indices(draw.lifted, view), 0, 0..draw.count);
     }
@@ -441,8 +438,6 @@ impl RasterPass {
 
     /// Records the relief's tiles, the pipeline set
     fn record_relief(&self, pass: &mut wgpu::RenderPass<'_>, view: &View, view_group: &wgpu::BindGroup, grid: &Grid) {
-        let stride = (INSTANCE * 4) as u64;
-
         pass.set_bind_group(0, view_group, &[]);
         pass.set_vertex_buffer(0, grid.vertices.slice(..));
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
@@ -452,13 +447,15 @@ impl RasterPass {
             };
 
             pass.set_bind_group(1, group, &[]);
-            pass.set_vertex_buffer(
-                1,
-                self.instances
-                    .slice(u64::from(draw.first) * stride..u64::from(draw.first + draw.count) * stride),
-            );
+            pass.set_vertex_buffer(1, self.instances_of(draw.first, draw.first + draw.count));
             pass.draw_indexed(indices(true, view), 0, 0..draw.count);
         }
+    }
+
+    /// The frame's instances from `first` to `end` (excluded)
+    fn instances_of(&self, first: u32, end: u32) -> wgpu::BufferSlice<'_> {
+        self.instances
+            .slice(u64::from(first) * INSTANCE_STRIDE..u64::from(end) * INSTANCE_STRIDE)
     }
 
     /// The instances of a draw added to `data`, one per tile of the base source: its rect on the plane and in
@@ -475,11 +472,15 @@ impl RasterPass {
             let (min, max) = tile.bounds();
             let shift = tile.shift(view.center);
             // Plane positions here; the sphere ones are computed on the GPU from the Mercator rect
-            let plane = |m: glam::DVec2| (glam::DVec2::new(m.x + shift, m.y) - view.center) * view.world_size;
-            let (a, b) = (plane(min), plane(max));
+            let plane = |m: DVec2| (DVec2::new(m.x + shift, m.y) - view.center) * view.world_size;
+            let (plane_min, plane_max) = (plane(min), plane(max));
 
-            self.data
-                .extend_from_slice(&[a.x as f32, a.y as f32, b.x as f32, b.y as f32]);
+            self.data.extend_from_slice(&[
+                plane_min.x as f32,
+                plane_min.y as f32,
+                plane_max.x as f32,
+                plane_max.y as f32,
+            ]);
             self.data
                 .extend_from_slice(&[min.x as f32, min.y as f32, max.x as f32, max.y as f32]);
             for source in sources.iter_mut() {
