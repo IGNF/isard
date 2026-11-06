@@ -16,8 +16,9 @@
 //! the world (a veil with a hole) keeps its edges to the centimetre at any zoom, the GPU subtracting the camera center
 //! part by part.
 //!
-//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square) and
-//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square) `roofs` (the shapes of the roofs) and `pick` (the polygons as the picking tests them, the prisms' range).
+//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square),
+//! `extrusion` (extruded blocks: roofs, shaded walls, their chunks by square), `roofs` (the shapes of the roofs) and
+//! `pick` (the polygons as the picking tests them, the prisms' range).
 
 mod extrusion;
 mod pick;
@@ -91,7 +92,7 @@ impl Polygons<'_> {
     pub fn rings(&self, rings: std::ops::Range<usize>) -> impl Iterator<Item = &[DVec2]> {
         let mut end = 0;
 
-        rings.map(move |r| ring(self, r, &mut end))
+        rings.map(move |index| ring(self, index, &mut end))
     }
 }
 
@@ -115,14 +116,15 @@ pub fn polygon_rings(polygons: &Polygons) -> impl Iterator<Item = std::ops::Rang
 
 /// Points of a ring without its closing point, from `end` on (the end of the previous rings, moved to this one's);
 /// empty if its bounds are off or a point is not finite
-fn ring<'a>(polygons: &Polygons<'a>, r: usize, end: &mut usize) -> &'a [DVec2] {
-    let (Some(&s), Some(&e)) = (polygons.ring_start.get(r), polygons.ring_start.get(r + 1)) else {
+fn ring<'a>(polygons: &Polygons<'a>, index: usize, end: &mut usize) -> &'a [DVec2] {
+    let (Some(&start), Some(&stop)) = (polygons.ring_start.get(index), polygons.ring_start.get(index + 1)) else {
         return &[];
     };
-    let e = (e as usize).min(polygons.points.len());
-    let points = &polygons.points[(s as usize).max(*end).min(e)..e];
+    let stop = (stop as usize).min(polygons.points.len());
+    let start = (start as usize).max(*end).min(stop);
+    let points = &polygons.points[start..stop];
 
-    *end = (*end).max(e);
+    *end = (*end).max(stop);
 
     if !points.iter().all(|p| p.is_finite()) {
         return &[];

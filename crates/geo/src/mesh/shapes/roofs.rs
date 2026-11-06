@@ -91,6 +91,10 @@ const HIPPED_AREA: f64 = 450.0;
 const MANSARD_AREA: f64 = 3000.0;
 /// A generated roof's small building at least this long for its width (its smallest bounding rectangle): gabled
 const GABLED_ASPECT: f64 = 1.4;
+/// Lengths, heights and areas under this count as none (metres, square metres: a micrometre)
+const TOLERANCE: f64 = 1e-6;
+/// The sine of a turn under which a ring goes straight on (a corner neither turning left nor inwards)
+const STRAIGHT: f64 = 1e-9;
 
 /// A roof's generated shape over an outline of no `roof:shape` (`metres`: metres per Mercator unit there): a small
 /// building's hipped roof (gabled if it is long), a middling one's mansard, a large one's flat roof
@@ -144,7 +148,7 @@ pub fn roof(ring: &[DVec2], shape: RoofShape, metres: f64, height: Option<f64>) 
         .collect();
     let top = built.iter().fold(0.0, |m: f64, r| m.max(r.peak));
 
-    if built.is_empty() || top.is_nan() || top <= 1e-6 {
+    if built.is_empty() || top.is_nan() || top <= TOLERANCE {
         return None;
     }
 
@@ -156,14 +160,14 @@ pub fn roof(ring: &[DVec2], shape: RoofShape, metres: f64, height: Option<f64>) 
         ..Roof::default()
     };
 
-    for r in &built {
-        for (face, plane) in &r.faces {
+    for part in &built {
+        for (face, plane) in &part.faces {
             out.faces.push(RoofFace {
                 points: face.iter().map(|&q| point(q, height_on(*plane, q))).collect(),
                 normal: DVec3::new(-plane.0.x, -plane.0.y, 1.0).normalize(),
             });
         }
-        for (profile, normal) in &r.gables {
+        for (profile, normal) in &part.gables {
             out.gables.push(RoofFace {
                 points: profile.iter().map(|&(q, h)| point(q, h)).collect(),
                 normal: DVec3::new(normal.x, normal.y, 0.0),
@@ -185,37 +189,66 @@ struct PartRoof {
 /// The roof of `shape` over a convex part, counterclockwise: a plane rising from each of its edges but the
 /// `interior` ones (shared with another part) and, for a gabled roof, the short ones; gable walls along those
 fn part_roof(local: &[DVec2], interior: &[bool], shape: RoofShape) -> Option<PartRoof> {
-    let n = local.len();
-    let (axis, _) = long_axis(local);
-    let edge = |i: usize| (local[i], local[(i + 1) % n]);
-    // The planes z = a·q + b: one per sloped edge (rising into the part, on the left of a counterclockwise ring), a
-    // mansard's flat top
-    let mut planes: Vec<Plane> = Vec::new();
-    let mut sloped = vec![false; n];
+    let (planes, sloped) = planes(local, interior, shape);
 
-    for (i, s) in sloped.iter_mut().enumerate() {
-        let (a, b) = edge(i);
-        let d = (b - a).normalize();
+    if planes.len() < 2 {
+        return None;
+    }
+
+    let faces = envelope(local, &planes);
+    let mut peak: f64 = 0.0;
+
+    for (face, plane) in &faces {
+        for &q in face {
+            peak = peak.max(height_on(*plane, q));
+        }
+    }
+    if peak.is_nan() || peak <= TOLERANCE {
+        return None;
+    }
+
+    let gables = gables(local, &sloped, &faces);
+
+    Some(PartRoof { faces, gables, peak })
+}
+
+/// The edge of a ring from its point `i` to the next
+fn edge(ring: &[DVec2], i: usize) -> (DVec2, DVec2) {
+    (ring[i], ring[(i + 1) % ring.len()])
+}
+
+/// The planes of a convex part's roof, z = a·q + b: one per sloped edge (rising into the part, on the left of a
+/// counterclockwise ring), a mansard's flat top; and which of its edges are sloped
+fn planes(local: &[DVec2], interior: &[bool], shape: RoofShape) -> (Vec<Plane>, Vec<bool>) {
+    let (axis, _) = long_axis(local);
+    let mut planes: Vec<Plane> = Vec::new();
+    let mut sloped = vec![false; local.len()];
+
+    for (i, is_sloped) in sloped.iter_mut().enumerate() {
+        let (a, b) = edge(local, i);
+        let direction = (b - a).normalize();
         let slope = match shape {
             _ if interior.get(i).copied().unwrap_or(false) => continue,
-            RoofShape::Gabled if d.dot(axis).abs() < std::f64::consts::FRAC_1_SQRT_2 => continue,
+            RoofShape::Gabled if direction.dot(axis).abs() < std::f64::consts::FRAC_1_SQRT_2 => continue,
             RoofShape::Gabled => GABLED_SLOPE,
             RoofShape::Mansard => MANSARD_SLOPE,
             _ => HIPPED_SLOPE,
         };
-        let inward = DVec2::new(-d.y, d.x);
+        let inward = DVec2::new(-direction.y, direction.x);
 
-        *s = true;
+        *is_sloped = true;
         planes.push((inward * slope, -inward.dot(a) * slope));
     }
     if shape == RoofShape::Mansard {
         planes.push((DVec2::ZERO, MANSARD_HEIGHT));
     }
-    if planes.len() < 2 {
-        return None;
-    }
 
-    // Each plane's face: the part where it lies under every other plane
+    (planes, sloped)
+}
+
+/// The lower envelope of planes over a convex part: each plane's face, the part where it lies under every other
+/// plane (none for a plane lying under no other anywhere)
+fn envelope(local: &[DVec2], planes: &[Plane]) -> Vec<(Vec<DVec2>, Plane)> {
     let mut faces: Vec<(Vec<DVec2>, Plane)> = Vec::with_capacity(planes.len());
 
     'planes: for (k, &plane) in planes.iter().enumerate() {
@@ -232,48 +265,47 @@ fn part_roof(local: &[DVec2], interior: &[bool], shape: RoofShape) -> Option<Par
 
         let face = distinct(face);
 
-        if face.len() >= 3 && area(&face) / 2.0 > 1e-6 {
+        if face.len() >= 3 && area(&face) / 2.0 > TOLERANCE {
             faces.push((face, plane));
         }
     }
 
-    let mut peak: f64 = 0.0;
+    faces
+}
 
-    for (face, plane) in &faces {
-        for &q in face {
-            peak = peak.max(height_on(*plane, q));
-        }
-    }
-    if peak.is_nan() || peak <= 1e-6 {
-        return None;
-    }
-
-    // A gable wall over each edge without a slope: the roof's points on the edge, from end to end (none where a slope
-    // in line with it rises from the edge, as along a cut carrying a wall on)
+/// A gable wall over each edge of a convex part without a slope: the roof's points on the edge from end to end, and
+/// the wall's outward normal (none where a slope in line with it rises from the edge, as along a cut carrying a wall
+/// on)
+fn gables(local: &[DVec2], sloped: &[bool], faces: &[(Vec<DVec2>, Plane)]) -> Vec<(Vec<(DVec2, f64)>, DVec2)> {
     let mut gables = Vec::new();
 
-    for i in (0..n).filter(|&i| !sloped[i]) {
-        let (a, b) = edge(i);
-        let (d, length) = ((b - a).normalize(), a.distance(b));
+    for i in (0..local.len()).filter(|&i| !sloped[i]) {
+        let (a, b) = edge(local, i);
+        let direction = (b - a).normalize();
+        let length = a.distance(b);
+        // The roof's points on the edge: how far along it, the point, its height
         let mut profile: Vec<(f64, DVec2, f64)> = Vec::new();
 
-        for (face, plane) in &faces {
+        for (face, plane) in faces {
             for &q in face {
-                let along = (q - a).dot(d);
+                let along = (q - a).dot(direction);
+                let on_edge = (q - a).perp_dot(direction).abs() < TOLERANCE;
 
-                if (q - a).perp_dot(d).abs() < 1e-6 && (-1e-6..=length + 1e-6).contains(&along) {
+                if on_edge && (-TOLERANCE..=length + TOLERANCE).contains(&along) {
                     profile.push((along, q, height_on(*plane, q)));
                 }
             }
         }
         sort_few(&mut profile, |p| p.0);
-        profile.dedup_by(|x, y| (x.0 - y.0).abs() < 1e-6);
-        if profile.len() >= 3 && profile.iter().any(|&(.., h)| h > 1e-6) {
-            gables.push((profile.iter().map(|&(_, q, h)| (q, h)).collect(), DVec2::new(d.y, -d.x)));
+        profile.dedup_by(|x, y| (x.0 - y.0).abs() < TOLERANCE);
+        if profile.len() >= 3 && profile.iter().any(|&(.., h)| h > TOLERANCE) {
+            let points = profile.iter().map(|&(_, q, h)| (q, h)).collect();
+
+            gables.push((points, DVec2::new(direction.y, -direction.x)));
         }
     }
 
-    Some(PartRoof { faces, gables, peak })
+    gables
 }
 
 /// A handful of items sorted in place by a key (the standard sort would weigh on the WebAssembly modules)
@@ -327,14 +359,15 @@ fn cleaned(ring: &[DVec2]) -> Option<Vec<DVec2>> {
 /// The sine of the turn of a ring at its point `i` (positive to the left of a counterclockwise ring)
 fn turn(points: &[DVec2], i: usize) -> f64 {
     let n = points.len();
-    let (a, b) = (points[i] - points[(i + n - 1) % n], points[(i + 1) % n] - points[i]);
+    let a = points[i] - points[(i + n - 1) % n];
+    let b = points[(i + 1) % n] - points[i];
 
     a.perp_dot(b) / (a.length() * b.length()).max(f64::MIN_POSITIVE)
 }
 
 /// Whether a counterclockwise ring turns left at every point (or goes straight on, as where a part was cut)
 fn is_convex(ring: &[DVec2]) -> bool {
-    (0..ring.len()).all(|i| turn(ring, i) > -1e-9)
+    (0..ring.len()).all(|i| turn(ring, i) > -STRAIGHT)
 }
 
 /// A counterclockwise ring if convex, or its convex hull if it covers nine tenths of it (a porch, a notch); none
@@ -378,59 +411,65 @@ fn decompose(ring: &[DVec2]) -> Option<Vec<Part>> {
 
 /// A part cut in two from its corner turning inwards along the shortest of the walls it carries on there, to the
 /// first edge met; none if convex
-fn cut((points, interior): &Part) -> Option<(Part, Part)> {
+fn cut(part: &Part) -> Option<(Part, Part)> {
+    let (points, interior) = part;
     let n = points.len();
     // The shortest cut: its length, the corner, the edge it meets and where
     let mut best: Option<(f64, usize, usize, DVec2)> = None;
 
-    for i in (0..n).filter(|&i| turn(points, i) < -1e-9) {
-        let r = points[i];
+    for i in (0..n).filter(|&i| turn(points, i) < -STRAIGHT) {
+        let corner = points[i];
 
-        for d in [r - points[(i + n - 1) % n], r - points[(i + 1) % n]] {
-            let d = d.normalize();
+        // Each of the two walls meeting at the corner, carried on past it
+        for wall in [corner - points[(i + n - 1) % n], corner - points[(i + 1) % n]] {
+            let direction = wall.normalize();
 
             for j in (0..n).filter(|&j| j != i && (j + 1) % n != i) {
-                let (a, b) = (points[j], points[(j + 1) % n]);
-                let e = b - a;
-                let across = d.perp_dot(e);
+                let (a, b) = edge(points, j);
+                let side = b - a;
+                let across = direction.perp_dot(side);
 
                 if across.abs() < 1e-12 {
                     continue;
                 }
-                // r + t·d = a + u·e
-                let t = (a - r).perp_dot(e) / across;
-                let u = (a - r).perp_dot(d) / across;
 
-                if t > 1e-9 && (-1e-9..=1.0 + 1e-9).contains(&u) && best.is_none_or(|(l, ..)| t < l) {
-                    best = Some((t, i, j, a + e * u.clamp(0.0, 1.0)));
+                // corner + t·direction = a + u·side
+                let t = (a - corner).perp_dot(side) / across;
+                let u = (a - corner).perp_dot(direction) / across;
+
+                if t > 1e-9 && (-1e-9..=1.0 + 1e-9).contains(&u) && best.is_none_or(|(length, ..)| t < length) {
+                    best = Some((t, i, j, a + side * u.clamp(0.0, 1.0)));
                 }
             }
         }
     }
 
-    let (_, i, j, h) = best?;
+    let (_, i, j, hit) = best?;
     // From the corner round to the edge met then back across the cut, and from there round to the corner
-    let mut a: Part = (Vec::new(), Vec::new());
-    let mut b: Part = (vec![h], vec![interior[j]]);
-    let mut k = i;
+    let mut first: Part = (Vec::new(), Vec::new());
 
-    while k != j {
-        a.0.push(points[k]);
-        a.1.push(interior[k]);
-        k = (k + 1) % n;
-    }
-    a.0.extend([points[j], h]);
-    a.1.extend([interior[j], true]);
-    k = (j + 1) % n;
-    while k != i {
-        b.0.push(points[k]);
-        b.1.push(interior[k]);
-        k = (k + 1) % n;
-    }
-    b.0.push(points[i]);
-    b.1.push(true);
+    push_round(&mut first, part, i, (j + 1) % n);
+    first.0.push(hit);
+    first.1.push(true);
 
-    Some((without_repeats(a), without_repeats(b)))
+    let mut second: Part = (vec![hit], vec![interior[j]]);
+
+    push_round(&mut second, part, (j + 1) % n, i);
+    second.0.push(points[i]);
+    second.1.push(true);
+
+    Some((without_repeats(first), without_repeats(second)))
+}
+
+/// The points of a part from `from` round to `to` (excluded), each with its edge's flag, pushed onto another
+fn push_round(onto: &mut Part, (points, interior): &Part, from: usize, to: usize) {
+    let mut k = from;
+
+    while k != to {
+        onto.0.push(points[k]);
+        onto.1.push(interior[k]);
+        k = (k + 1) % points.len();
+    }
 }
 
 /// A part without its points repeated (a cut meeting a corner), each edge left keeping its flag
@@ -491,41 +530,43 @@ fn hull(points: &[DVec2]) -> Vec<DVec2> {
 /// The direction of a ring's longest side as its smallest bounding rectangle over its edges' directions has it, and
 /// that rectangle's length over its width
 fn long_axis(ring: &[DVec2]) -> (DVec2, f64) {
-    let n = ring.len();
-    let mut best = (f64::INFINITY, DVec2::X, 1.0);
+    // The smallest rectangle so far: its area, its long side's direction, its length over its width
+    let mut smallest = f64::INFINITY;
+    let mut axis = DVec2::X;
+    let mut aspect = 1.0;
 
-    for i in 0..n {
-        let d = ring[(i + 1) % n] - ring[i];
+    for i in 0..ring.len() {
+        let (a, b) = edge(ring, i);
+        let side = b - a;
 
-        if d.length_squared() <= 0.0 {
+        if side.length_squared() <= 0.0 {
             continue;
         }
 
-        let d = d.normalize();
-        let across = DVec2::new(-d.y, d.x);
-        let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
+        // The rectangle along this edge
+        let along = side.normalize();
+        let across = DVec2::new(-along.y, along.x);
+        let mut lo = DVec2::INFINITY;
+        let mut hi = DVec2::NEG_INFINITY;
 
         for p in ring {
-            let at = DVec2::new(p.dot(d), p.dot(across));
+            let at = DVec2::new(p.dot(along), p.dot(across));
 
             lo = lo.min(at);
             hi = hi.max(at);
         }
 
         let span = hi - lo;
+        let rectangle = span.x * span.y;
 
-        if span.x * span.y < best.0 {
-            let axis = if span.x >= span.y { d } else { across };
-
-            best = (
-                span.x * span.y,
-                axis,
-                span.max_element() / span.min_element().max(1e-12),
-            );
+        if rectangle < smallest {
+            smallest = rectangle;
+            axis = if span.x >= span.y { along } else { across };
+            aspect = span.max_element() / span.min_element().max(1e-12);
         }
     }
 
-    (best.1, best.2)
+    (axis, aspect)
 }
 
 /// A polygon's points without those that repeat the one before (the cuts through a roof's top all pass there), the
