@@ -69,13 +69,11 @@ impl Grid {
     /// The square holding a point (the nearest one for a point outside)
     #[must_use]
     pub fn square(&self, m: DVec2) -> u32 {
-        let c = ((m - self.min) / self.size).floor();
-        let (i, j) = (
-            (c.x.max(0.0) as u32).min(self.cols - 1),
-            (c.y.max(0.0) as u32).min(self.rows - 1),
-        );
+        let cell = ((m - self.min) / self.size).floor();
+        let column = (cell.x.max(0.0) as u32).min(self.cols - 1);
+        let row = (cell.y.max(0.0) as u32).min(self.rows - 1);
 
-        j * self.cols + i
+        row * self.cols + column
     }
 }
 
@@ -123,10 +121,11 @@ fn line_of<'a>(
     if let Some(lines) = lines
         && e + 1 < lines.start.len()
     {
-        let (s, t) = (lines.start[e] as usize, lines.start[e + 1] as usize);
+        let first = lines.start[e] as usize;
+        let end = lines.start[e + 1] as usize;
 
-        if t >= s + 2 && t <= lines.points.len() {
-            return &lines.points[s..t];
+        if end >= first + 2 && end <= lines.points.len() {
+            return &lines.points[first..end];
         }
     }
     *ends = [nodes[edges[e * 2] as usize], nodes[edges[e * 2 + 1] as usize]];
@@ -488,11 +487,13 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
     let hi = grid.min + (DVec2::new(f64::from(x1), f64::from(y1)) + reach) * grid.size;
     let mut corners = [DVec3::ZERO; 18];
 
+    // Three by three points across the block, at the lowest then the highest altitude
     for (k, corner) in corners.iter_mut().enumerate() {
-        let (i, j, h) = (k % 3, (k / 3) % 3, if k < 9 { heights.0 } else { heights.1 });
+        let (i, j) = (k % 3, (k / 3) % 3);
+        let height = if k < 9 { heights.0 } else { heights.1 };
         let m = lo + (hi - lo) * DVec2::new(i as f64, j as f64) / 2.0;
 
-        *corner = view.position(m, shift) + DVec3::Z * h;
+        *corner = view.position(m, shift) + DVec3::Z * height;
     }
     if !in_planes(view, &corners, planes) {
         return;
