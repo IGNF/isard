@@ -1,10 +1,10 @@
 /**
- * Models along paths in React: Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h and people
- * walking round the Arc de Triomphe, each along its path at the map's time (the layers' instances with a `path`),
- * turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its
- * loop again and again (`play` once the map is there). A truck clicked is followed by the camera (`position`, at each
- * `onTime`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among
- * them), the trees, lamps and street names.
+ * Models along paths in React: Cesium's milk trucks driving loops of a few blocks round the Étoile (OpenStreetMap's
+ * streets) and people walking round the Arc de Triomphe, each along its path at the map's time (the layers' instances
+ * with a `path`), turned along it, their animations played with the clock (`animation`: the wheels, the steps), the
+ * clock running its loop again and again (`play` once the map is there). A truck clicked is followed by the camera
+ * (`position`, at each `onTime`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised
+ * (the arch among them), the trees, lamps and street names.
  */
 import { type GeoMap, type ModelLayer, OPENFREEMAP_STYLES } from 'isard';
 import { Geometry, IsardMap, Labels, Lamps, Layer, Trees, VectorTiles } from 'isard/react';
@@ -60,7 +60,7 @@ const App = () => {
       <div className="panel">
         <h1>Models along paths</h1>
         <p>
-          Milk trucks going round the Place Charles-de-Gaulle at 30 km/h, people walking round the arch, each along its
+          Milk trucks driving loops of a few blocks along the streets, people walking round the arch, each along its
           path at the map's time.
         </p>
         <p>{followed === undefined ? 'Click a truck to follow it' : `Following truck ${followed + 1}`}</p>

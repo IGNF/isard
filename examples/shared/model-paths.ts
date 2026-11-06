@@ -1,24 +1,24 @@
-/** Trucks going round the Place Charles-de-Gaulle and people walking round the Arc de Triomphe: paths of models at the
- * map's time, their animations played with it (the trucks' wheels, the walkers' steps) */
-import type { ModelAnimation, ModelInstance } from 'isard';
+/** Trucks driving loops of a few blocks in the streets round the Étoile and people walking round the Arc de Triomphe:
+ * paths of models at the map's time, their animations played with it (the trucks' wheels, the walkers' steps). The
+ * streets are OpenStreetMap's (ODbL), their one-way streets kept: a graph of the stretches between junctions, each
+ * truck's loop a few stretches at random from a junction and the shortest drive back to it */
+import type { LonLat, ModelAnimation, ModelInstance } from 'isard';
+import STREETS from './etoile-streets.json';
 
 /** The Arc de Triomphe */
 const CENTER: [number, number] = [2.29504, 48.87378];
-/** The ring of the roundabout the trucks drive on (metres from the arch) */
-const RADIUS = 62;
 /** 30 km/h */
 const SPEED = 30 / 3.6;
-/** A truck's lap, in milliseconds */
-const LAP = ((2 * Math.PI * RADIUS) / SPEED) * 1000;
-/** The clock's loop: four laps of the trucks, one of the walkers */
-export const LOOP = 4 * LAP;
+/** The clock's loop (ms): a few laps of each truck (each a little faster or slower, so that a whole number of laps
+ * fills it), one of the walkers */
+export const LOOP = 180_000;
 /** A walker's pace (m/s), and the circle round the arch it makes in a loop (metres from the arch) */
 const PACE = 1.4;
 const WALK = (PACE * LOOP) / 1000 / (2 * Math.PI);
 /** Points of a lap */
 const STEPS = 90;
 /** Trucks on the ring, walkers round the arch */
-const TRUCKS = 12;
+const TRUCKS = 20;
 const WALKERS = 10;
 
 /** The arch seen from above the avenue Kléber, tilted */
@@ -50,14 +50,252 @@ const circle = (radius: number, laps: number, start: number, anticlockwise = tru
   times: Array.from({ length: laps * STEPS + 1 }, (_, i) => (i / (laps * STEPS)) * LOOP),
 });
 
-/** Each truck from its own place on the ring, anticlockwise (the way round a French roundabout) */
-export const INSTANCES: ModelInstance[] = Array.from({ length: TRUCKS }, (_, k) => ({
-  path: circle(RADIUS, 4, k / TRUCKS),
-  heading: 0,
-  scale: 1.5,
-}));
-
 /** Each walker from its own place round the arch, the other way */
 export const WALKING: ModelInstance[] = Array.from({ length: WALKERS }, (_, k) => ({
   path: circle(WALK, 1, k / WALKERS, false),
 }));
+
+/** A street: its points, whether it is driven along them only */
+interface Street {
+  points: LonLat[];
+  oneway: boolean;
+}
+
+/** A stretch of street from a junction to the next, its points from the one to the other */
+interface Edge {
+  to: string;
+  points: LonLat[];
+  metres: number;
+}
+
+/** Metres from the arch a loop starts within */
+const NEAR = 350;
+/** Metres a degree of latitude, and of longitude at the Étoile */
+const NORTH = 110_540;
+const EAST = 111_320 * Math.cos((48.874 * Math.PI) / 180);
+
+const key = ([lon, lat]: LonLat) => `${lon},${lat}`;
+
+const isLonLat = (c: readonly number[]): c is LonLat => c.length === 2;
+
+const length = (points: readonly LonLat[]) =>
+  points.slice(1).reduce((sum, [lon, lat], i) => {
+    const [x, y] = points[i] ?? [lon, lat];
+
+    return sum + Math.hypot((lon - x) * EAST, (lat - y) * NORTH);
+  }, 0);
+
+/** The streets' graph: from each junction, the stretches driven out of it */
+const graphOf = (lines: readonly Street[]): Map<string, Edge[]> => {
+  // A junction: a point of several streets, or a street's end
+  const seen = new Map<string, number>();
+
+  lines.forEach(({ points }) => {
+    points.forEach((p, i) => {
+      seen.set(key(p), (seen.get(key(p)) ?? 0) + (i === 0 || i === points.length - 1 ? 2 : 1));
+    });
+  });
+
+  const graph = new Map<string, Edge[]>();
+  const add = (points: LonLat[]) => {
+    const from = points[0];
+    const to = points.at(-1);
+
+    if (!from || !to || key(from) === key(to)) return;
+    graph.set(key(from), [...(graph.get(key(from)) ?? []), { to: key(to), points, metres: length(points) }]);
+    if (!graph.has(key(to))) graph.set(key(to), []);
+  };
+
+  lines.forEach(({ points, oneway }) => {
+    // Cut at each junction
+    const cuts = points.flatMap((p, i) =>
+      i === 0 || i === points.length - 1 || (seen.get(key(p)) ?? 0) > 1 ? [i] : [],
+    );
+
+    cuts.slice(1).forEach((end, k) => {
+      const stretch = points.slice(cuts[k], end + 1);
+
+      add(stretch);
+      if (!oneway) add([...stretch].reverse());
+    });
+  });
+
+  return graph;
+};
+
+/** The junctions reachable from `start`, along the stretches or against them */
+const reach = (graph: Map<string, Edge[]>, start: string, backwards: boolean): Set<string> => {
+  const into = new Map<string, string[]>();
+
+  if (backwards) {
+    graph.forEach((edges, from) => {
+      edges.forEach((e) => {
+        into.set(e.to, [...(into.get(e.to) ?? []), from]);
+      });
+    });
+  }
+
+  const found = new Set([start]);
+  const queue = [start];
+
+  while (queue.length > 0) {
+    const at = queue.pop() ?? start;
+    const next = backwards ? (into.get(at) ?? []) : (graph.get(at) ?? []).map((e) => e.to);
+
+    next
+      .filter((n) => !found.has(n))
+      .forEach((n) => {
+        found.add(n);
+        queue.push(n);
+      });
+  }
+
+  return found;
+};
+
+/** A seeded random number in [0, 1) (mulberry32): the same loops at each load */
+const random = (seed: number) => {
+  let state = seed;
+
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+};
+
+/** The shortest drive from `from` to `to` (Dijkstra), its stretches */
+const shortest = (graph: Map<string, Edge[]>, from: string, to: string): Edge[] => {
+  const distance = new Map([[from, 0]]);
+  const via = new Map<string, [string, Edge]>();
+  const open = new Set([from]);
+
+  while (open.size > 0) {
+    const at = [...open].reduce((a, b) => ((distance.get(a) ?? Infinity) <= (distance.get(b) ?? Infinity) ? a : b));
+
+    open.delete(at);
+    if (at === to) break;
+    (graph.get(at) ?? []).forEach((e) => {
+      const d = (distance.get(at) ?? 0) + e.metres;
+
+      if (d < (distance.get(e.to) ?? Infinity)) {
+        distance.set(e.to, d);
+        via.set(e.to, [at, e]);
+        open.add(e.to);
+      }
+    });
+  }
+
+  const route: Edge[] = [];
+
+  for (let at = to; at !== from; ) {
+    const step = via.get(at);
+
+    if (!step) return [];
+    route.unshift(step[1]);
+    at = step[0];
+  }
+
+  return route;
+};
+
+/** A loop from `start`: a few stretches at random (no turning back), then the shortest drive back to it */
+const loopFrom = (graph: Map<string, Edge[]>, start: string, next: () => number, stretches: number): Edge[] => {
+  const out: Edge[] = [];
+  let at = start;
+  let from = '';
+
+  for (let k = 0; k < stretches; k += 1) {
+    const all = graph.get(at) ?? [];
+    const ahead = all.filter((e) => e.to !== from);
+    const choices = ahead.length > 0 ? ahead : all;
+    const edge = choices[Math.floor(next() * choices.length)];
+
+    if (!edge) break;
+    out.push(edge);
+    from = at;
+    at = edge.to;
+  }
+
+  return [...out, ...shortest(graph, at, start)];
+};
+
+/** The points of `edges` one after another, each `metres` to the right of the street's middle (the lane driven) */
+const lane = (edges: readonly Edge[], metres: number): LonLat[] => {
+  const points = edges.flatMap((e, i) => (i === 0 ? e.points : e.points.slice(1)));
+
+  return points.map(([lon, lat], i) => {
+    const [ax, ay] = points[Math.max(0, i - 1)] ?? [lon, lat];
+    const [bx, by] = points[Math.min(points.length - 1, i + 1)] ?? [lon, lat];
+    const [dx, dy] = [(bx - ax) * EAST, (by - ay) * NORTH];
+    const d = Math.hypot(dx, dy) || 1;
+
+    // The right of the way driven: (dy, -dx)
+    return [lon + ((dy / d) * metres) / EAST, lat + ((-dx / d) * metres) / NORTH];
+  });
+};
+
+/** `count` vehicles, each driving its own loop of a few blocks again and again over the clock's `loop` (ms), at about
+ * `speed` m/s (each a little faster or slower, so that a whole number of laps fills the loop) */
+const vehicles = (
+  streets: readonly Street[],
+  { count, loop, speed, seed = 7 }: { count: number; loop: number; speed: number; seed?: number },
+): ModelInstance[] => {
+  const all = graphOf(streets);
+  const next = random(seed);
+  // The junctions every other can be driven to and back from: the streets cut at the area's edge left out
+  const middle = [...all.keys()].reduce((best, k) =>
+    (all.get(k)?.length ?? 0) > (all.get(best)?.length ?? 0) ? k : best,
+  );
+  const ahead = reach(all, middle, false);
+  const back = reach(all, middle, true);
+  const kept = new Map(
+    [...all]
+      .filter(([k]) => ahead.has(k) && back.has(k))
+      .map(([k, edges]): [string, Edge[]] => [k, edges.filter((e) => ahead.has(e.to) && back.has(e.to))]),
+  );
+  // The loops start near the arch, in view
+  const junctions = [...kept.keys()].filter((k) => {
+    const [lon = 0, lat = 0] = k.split(',').map(Number);
+
+    return Math.hypot((lon - CENTER[0]) * EAST, (lat - CENTER[1]) * NORTH) < NEAR;
+  });
+
+  return Array.from({ length: count }, () => {
+    const start = junctions[Math.floor(next() * junctions.length)] ?? middle;
+    const points = lane(loopFrom(kept, start, next, 3 + Math.floor(next() * 4)), 2.5);
+    const metres = length(points);
+    const laps = Math.max(1, Math.round((speed * loop) / 1000 / metres));
+    const lap = loop / laps;
+    // Times along a lap, by the distance driven
+    // Metres driven at each point of a lap
+    const along = points.map((_, i) => length(points.slice(Math.max(0, i - 1), i + 1)));
+
+    along.forEach((d, i) => {
+      along[i] = d + (along[i - 1] ?? 0);
+    });
+    const path = Array.from({ length: laps }, (_, l) => points.slice(l === 0 ? 0 : 1)).flat();
+    const times = Array.from({ length: laps }, (_, l) =>
+      along.slice(l === 0 ? 0 : 1).map((d) => l * lap + (d / metres) * lap),
+    ).flat();
+
+    return { path: { points: path, times }, heading: 0, scale: 1.5 };
+  });
+};
+
+/** The trucks, each its own loop from its own junction, on the right of the street */
+export const INSTANCES: ModelInstance[] = vehicles(
+  STREETS.features.map((f) => ({
+    points: f.geometry.coordinates.flatMap((c) => (isLonLat(c) ? [c] : [])),
+    oneway: f.properties.oneway === 1,
+  })),
+  {
+    count: TRUCKS,
+    loop: LOOP,
+    speed: SPEED,
+  },
+);

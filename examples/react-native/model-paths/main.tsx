@@ -1,9 +1,10 @@
 /**
- * Models along paths in a React Native app: Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h and
- * people walking round the Arc de Triomphe, each along its path at the map's time (`<IsardMapView>`'s `layers`: models
- * whose instances have a `path`), turned along it, their animations played with the clock (`animation`), the clock
- * running its loop again and again (`play`, through isard's API from the app). Over a 3D vector map: OpenFreeMap's
- * Liberty style as geometry, its buildings raised (the arch among them), the trees, lamps and street names.
+ * Models along paths in a React Native app: Cesium's milk trucks driving loops of a few blocks round the Étoile
+ * (OpenStreetMap's streets) and people walking round the Arc de Triomphe, each along its path at the map's time
+ * (`<IsardMapView>`'s `layers`: models whose instances have a `path`), turned along it, their animations played with
+ * the clock (`animation`), the clock running its loop again and again (`play`, through isard's API from the app). Over
+ * a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among them), the trees,
+ * lamps and street names.
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, ref } from 'isard-react-native';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
