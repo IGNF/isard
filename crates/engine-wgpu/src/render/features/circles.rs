@@ -259,6 +259,7 @@ impl Layer for CircleLayer {
         if self.ranges.is_empty() {
             return;
         }
+
         pass.set_pipeline(&self.pipelines.pick);
         self.record(pass, encode);
     }

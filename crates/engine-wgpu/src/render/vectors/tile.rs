@@ -107,6 +107,21 @@ impl Tile {
             .map_or([(0, 0); 2], |&[top, rest]| [top, if volume { rest } else { (0, 0) }])
     }
 
+    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
+    pub(super) fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
+        shown_range(&self.line_ranges, s, self.shown.1)
+    }
+
+    /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
+    pub(super) fn circles_shown(&self, s: usize) -> Option<(u32, u32)> {
+        shown_range(&self.circle_ranges, s, self.shown.1)
+    }
+
+    /// The blocks' triangles of sublayer `s` (first, end) if it has some and the tile's blocks are in view
+    pub(super) fn blocks_shown(&self, s: usize) -> Option<(u32, u32)> {
+        shown_range(&self.block_ranges, s, self.shown.2)
+    }
+
     /// Makes its group (2) again if the layer's uniforms changed (`generation`): its tables, the sublayers' feature
     /// uniforms (`slots`, a dynamic offset a sublayer), its line table
     pub(super) fn bind(&mut self, device: &wgpu::Device, shared: &Shared, slots: &wgpu::Buffer, generation: u64) {
@@ -146,4 +161,9 @@ impl Tile {
 
         self.group = Some((generation, group));
     }
+}
+
+/// The range of sublayer `s` among `ranges`, if it is not empty and `shown`
+fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32)> {
+    ranges.get(s).copied().filter(|&(first, end)| shown && end > first)
 }

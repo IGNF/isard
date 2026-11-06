@@ -261,9 +261,10 @@ impl FillLayer {
         let chunks = shapes::chunk(&mut mesh, square);
 
         // Polygon numbers to features
-        for v in &mut mesh.vertices {
-            v.feature = self.picks.get(v.feature as usize).map_or(u32::MAX, |p| p.feature);
+        for vertex in &mut mesh.vertices {
+            vertex.feature = self.picks.get(vertex.feature as usize).map_or(u32::MAX, |p| p.feature);
         }
+
         self.grid = chunks.grid;
         self.top_start = chunks.top;
         self.rest_start = chunks.rest;
@@ -302,9 +303,9 @@ impl Layer for FillLayer {
         let exaggeration = frame.relief.map_or(1.0, |(_, e)| e.max(1.0));
         let (bottom, top) = prism_range(&view.body);
         let heights = if self.volume {
-            let k = view.vertical * f64::from(exaggeration);
+            let scale = view.vertical * f64::from(exaggeration);
 
-            (bottom * k, top * k)
+            (bottom * scale, top * scale)
         } else {
             (0.0, 0.0)
         };

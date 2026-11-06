@@ -32,6 +32,8 @@ const PIECE_ATTRIBUTES: [wgpu::VertexAttribute; 3] =
 const HEIGHT_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Float32x2];
 /// Bytes per piece
 const STRIDE: u64 = size_of::<Piece>() as u64;
+/// Bytes per piece's heights: two f32, one per end
+const HEIGHT_STRIDE: u64 = 8;
 /// The line shaders, after the declarations of `line` and `line_table` (`DECLARATIONS`): also the vector tiles' lines
 pub const WGSL: &str = include_str!("lines.wgsl");
 /// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
@@ -129,7 +131,7 @@ impl Pipelines {
                 attributes: &PIECE_ATTRIBUTES,
             };
             let heights = wgpu::VertexBufferLayout {
-                array_stride: 8,
+                array_stride: HEIGHT_STRIDE,
                 step_mode: wgpu::VertexStepMode::Instance,
                 attributes: &HEIGHT_ATTRIBUTES,
             };
@@ -300,13 +302,13 @@ impl LineLayer {
 
         Ok(())
     }
+}
 
-    /// Mercator bounds of the grid the pieces are sorted by: the extent the relief is read over
-    fn extent(&self) -> (DVec2, DVec2) {
-        let size = DVec2::new(f64::from(self.grid.cols), f64::from(self.grid.rows)) * self.grid.size;
+/// Mercator bounds of the grid pieces are sorted by: the extent the relief is read over
+pub(crate) fn grid_extent(grid: &Grid) -> (DVec2, DVec2) {
+    let size = DVec2::new(f64::from(grid.cols), f64::from(grid.rows)) * grid.size;
 
-        (self.grid.min, self.grid.min + size)
-    }
+    (grid.min, grid.min + size)
 }
 
 /// The group (3) of a line layer: its uniforms and its line table
@@ -364,7 +366,7 @@ impl Layer for LineLayer {
         self.relief = frame.relief.is_some();
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         self.translucent = self.features.translucent();
-        self.overlay.prepare(frame, self.origin, self.extent());
+        self.overlay.prepare(frame, self.origin, grid_extent(&self.grid));
         self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
 
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
@@ -404,6 +406,7 @@ impl Layer for LineLayer {
         if self.ranges.is_empty() {
             return;
         }
+
         pass.set_pipeline(&self.pipelines.pick[usize::from(self.heights.is_some())]);
         self.record(pass, encode);
     }
@@ -422,7 +425,10 @@ impl LineLayer {
         for &(first, end) in &self.ranges {
             pass.set_vertex_buffer(0, self.pieces.slice(u64::from(first) * STRIDE..u64::from(end) * STRIDE));
             if let Some(heights) = &self.heights {
-                pass.set_vertex_buffer(1, heights.slice(u64::from(first) * 8..u64::from(end) * 8));
+                pass.set_vertex_buffer(
+                    1,
+                    heights.slice(u64::from(first) * HEIGHT_STRIDE..u64::from(end) * HEIGHT_STRIDE),
+                );
             }
             pass.draw(0..2 * (segments + 1), 0..end - first);
         }

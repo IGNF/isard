@@ -2,7 +2,7 @@
 //! here) or as the tessellation module made them ready
 
 use super::tile::Tile;
-use super::{VectorLayer, tile_grid};
+use super::{EMPTY_SIZE, VectorLayer, tile_grid};
 use crate::engine::Engine;
 use crate::gpu::js;
 use crate::render::Shared;
@@ -132,12 +132,12 @@ impl VectorLayer {
         let Some(tile) = self.tiles.get_mut(&key) else {
             return;
         };
-        let merc = vector_tiles::points(points);
-        let count = merc.len().min(feature.len());
+        let mercator = vector_tiles::points(points);
+        let count = mercator.len().min(feature.len());
 
         // No fill nor line: its extent is nowhere yet
-        if tile.grid.size <= 1e-9
-            && let Some((min, max)) = vector_tiles::bounds(&merc[..count])
+        if tile.grid.size <= EMPTY_SIZE
+            && let Some((min, max)) = vector_tiles::bounds(&mercator[..count])
         {
             tile.origin = (min + max) / 2.0;
             tile.grid = tile_grid(min, max);
@@ -145,7 +145,7 @@ impl VectorLayer {
         }
 
         let origin = tile.origin;
-        let data: Vec<Point> = merc[..count]
+        let data: Vec<Point> = mercator[..count]
             .iter()
             .zip(feature)
             .map(|(p, &feature)| Point::new(*p - origin, feature))
@@ -295,14 +295,14 @@ impl Engine {
             let ready = ReadyTile {
                 vertices: bytemuck::cast_slice(&mesh.vertices),
                 indices: &mesh.indices,
-                fill_ranges: mesh.fill_ranges.clone(),
+                fill_ranges: mesh.fill_ranges,
                 prism: mesh.prism,
                 pieces: bytemuck::cast_slice(&mesh.pieces),
                 line_table: &mesh.line_table,
-                line_ranges: mesh.line_ranges.clone(),
+                line_ranges: mesh.line_ranges,
                 blocks: bytemuck::cast_slice(&mesh.blocks),
                 block_indices: &mesh.block_indices,
-                block_ranges: mesh.block_ranges.clone(),
+                block_ranges: mesh.block_ranges,
                 min: mesh.min,
                 max: mesh.max,
             };
