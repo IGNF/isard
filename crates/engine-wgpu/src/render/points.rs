@@ -22,8 +22,9 @@ const SLOT: usize = 256;
 /// The format of the EDL's depth buffer, and of its targets: the points' color, their depth packed in 24 bits
 const EDL_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const EDL_TARGET: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-/// A point's attributes: its position, its color and class, its intensity and returns
-const POINT: [wgpu::VertexAttribute; 3] = [
+/// A point's attributes: its position, its color and class, its intensity and returns (a 3D Tiles point's: its normal,
+/// and whether it has one); the point clouds' and the 3D Tiles'
+pub(crate) const POINT: [wgpu::VertexAttribute; 3] = [
     wgpu::VertexAttribute {
         format: wgpu::VertexFormat::Float32x3,
         offset: 0,
@@ -381,18 +382,19 @@ impl PointDraws {
             }),
         );
         self.bytes.clear();
-        for d in draws {
-            let s = if look.adaptive { d.spacing * ratio } else { 0.0 };
+        for draw in draws {
+            let spacing = if look.adaptive { draw.spacing * ratio } else { 0.0 };
             let uniforms = NodeUniforms {
-                matrix: crate::render::clip_matrix(&d.matrix),
-                local: d.local.as_mat4().to_cols_array(),
-                up: [d.up.x as f32, d.up.y as f32, d.up.z as f32, d.base as f32],
-                spacing: [s as f32, d.first as f32, 0.0, 0.0],
+                matrix: crate::render::clip_matrix(&draw.matrix),
+                local: draw.local.as_mat4().to_cols_array(),
+                up: [draw.up.x as f32, draw.up.y as f32, draw.up.z as f32, draw.base as f32],
+                spacing: [spacing as f32, draw.first as f32, 0.0, 0.0],
             };
 
             self.bytes.extend_from_slice(bytemuck::bytes_of(&uniforms));
             self.bytes.resize(self.bytes.len().next_multiple_of(SLOT), 0);
         }
+
         self.count = draws.len();
         self.write_nodes(device, queue);
 
@@ -539,10 +541,10 @@ impl PointDraws {
         };
 
         pass.set_bind_group(0, view_group, &[]);
-        for (k, p) in points.take(self.count).enumerate() {
+        for (k, node) in points.take(self.count).enumerate() {
             pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
-            pass.set_vertex_buffer(0, p.buffer.slice(..));
-            pass.draw(0..4, 0..p.count);
+            pass.set_vertex_buffer(0, node.buffer.slice(..));
+            pass.draw(0..4, 0..node.count);
         }
     }
 

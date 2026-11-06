@@ -28,7 +28,7 @@ use crate::render::draped::DrapeStyle;
 use crate::render::overlay::{DRAPE_MARGIN, Drape};
 use crate::render::raster::RasterSource;
 use draw::{Draws, Pipelines};
-use fetch::{close, get_array, js_get};
+use fetch::{close, close_decoded};
 use geo::body::geodesy;
 use geo::view::camera;
 use gpu::GpuMesh;
@@ -308,7 +308,7 @@ impl Tiles3dLayer {
             let node = &self.tree.nodes[tile];
             let center = camera::mercator(node.geodetic.x, node.geodetic.y);
             // The sphere's radius in Mercator units at its latitude
-            let r = node.radius
+            let radius = node.radius
                 / (std::f64::consts::TAU * geodesy::Body::EARTH.radius * node.geodetic.y.to_radians().cos().max(1e-6))
                 + DRAPE_MARGIN;
 
@@ -318,7 +318,7 @@ impl Tiles3dLayer {
             self.tables[tile].get_or_insert_with(Drape::default).update(
                 frame.device,
                 frame.queue,
-                (center - r, center + r),
+                (center - radius, center + radius),
                 source,
             );
         }
@@ -458,6 +458,21 @@ impl Tiles3dLayer {
 
         (in_flight, prefetching)
     }
+
+    /// The error's factor kept within the splats' budget, from the splats of this frame: coarser past it, finer again
+    /// well under it; whether it changed (a frame asked while it moves)
+    fn keep_splats_to_budget(&mut self) -> bool {
+        let splats = self.stats.splats;
+        let before = self.splat_error;
+
+        if splats > SPLAT_BUDGET {
+            self.splat_error = (self.splat_error * 1.15).min(MAX_SPLATS_ERROR);
+        } else if splats < SPLAT_BUDGET * 6 / 10 {
+            self.splat_error = (self.splat_error / 1.05).max(1.0);
+        }
+
+        (self.splat_error - before).abs() > f64::EPSILON
+    }
 }
 
 impl Layer for Tiles3dLayer {
@@ -500,17 +515,7 @@ impl Layer for Tiles3dLayer {
         self.prepare_draws(frame, drape);
 
         let (in_flight, prefetching) = self.update_stats();
-        // Within the splats' budget: coarser past it, finer again well under it (a frame asked while it moves)
-        let splats = self.stats.splats;
-        let before = self.splat_error;
-
-        if splats > SPLAT_BUDGET {
-            self.splat_error = (self.splat_error * 1.15).min(MAX_SPLATS_ERROR);
-        } else if splats < SPLAT_BUDGET * 6 / 10 {
-            self.splat_error = (self.splat_error / 1.05).max(1.0);
-        }
-
-        let adjusting = (self.splat_error - before).abs() > f64::EPSILON;
+        let adjusting = self.keep_splats_to_budget();
 
         // Coarse while moving: a frame once the camera stops, to the full detail
         if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse || adjusting {
@@ -575,13 +580,7 @@ impl Layer for Tiles3dLayer {
 fn discard(arrival: Arrival) {
     match arrival {
         Arrival::Mesh(_, images) => close(images),
-        Arrival::Decoded(tile) => {
-            for p in get_array(&tile, "primitives").iter() {
-                if let Ok(bitmap) = js_get(&p, "bitmap").dyn_into::<web_sys::ImageBitmap>() {
-                    bitmap.close();
-                }
-            }
-        }
+        Arrival::Decoded(tile) => close_decoded(&tile),
         Arrival::Tileset(..) | Arrival::NotMesh | Arrival::Failed => {}
     }
 }
@@ -597,7 +596,6 @@ impl Drop for Tiles3dLayer {
         for (_, arrival) in self.queue.drain(..) {
             discard(arrival);
         }
-
         for (_, _, arrival) in self.inbox.borrow_mut().drain(..) {
             discard(arrival);
         }

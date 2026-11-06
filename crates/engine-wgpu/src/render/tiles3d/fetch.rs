@@ -39,10 +39,26 @@ pub fn load_in_worker(
     load.apply(loader, &args).ok()?.dyn_into().ok()
 }
 
+/// Stops a request of the worker pool (its `abort(id)`), if the loader has one
+pub fn abort_in_worker(loader: &JsValue, id: u32) {
+    if let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>() {
+        let _ = abort.call1(loader, &JsValue::from(id));
+    }
+}
+
 /// Releases the decoded images of a tile that will not be uploaded (`ImageBitmap::close`)
 pub fn close(images: Vec<Option<web_sys::ImageBitmap>>) {
     for image in images.into_iter().flatten() {
         image.close();
+    }
+}
+
+/// Releases the bitmaps of a tile a worker decoded that will not be uploaded: `{ primitives: [{ bitmap }] }`
+pub fn close_decoded(tile: &JsValue) {
+    for primitive in get_array(tile, "primitives").iter() {
+        if let Ok(bitmap) = js_get(&primitive, "bitmap").dyn_into::<web_sys::ImageBitmap>() {
+            bitmap.close();
+        }
     }
 }
 

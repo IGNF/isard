@@ -2,6 +2,7 @@
 //! drawn, with Eye-Dome Lighting when the style asks for it
 
 use super::PointCloudLayer;
+use super::source::Cloud;
 use crate::js;
 use crate::layer::Frame;
 use crate::render::PICK_ID_MAX;
@@ -19,10 +20,10 @@ impl PointCloudLayer {
     /// The look of the style: its colors (by RGB when the files have colors, else by class) and the range of its ramp
     /// (the altitudes of the files open, lowest to highest)
     fn look(&self) -> Look {
-        let s = &self.style;
-        let clouds = || self.open_sources().filter_map(|(_, s)| s.cloud.as_ref());
-        let rgb = clouds().next().is_some_and(|c| c.layout.format >= 7);
-        let color_by = s
+        let style = &self.style;
+        let clouds = || self.open_sources().filter_map(|(_, source)| source.cloud.as_ref());
+        let rgb = clouds().next().is_some_and(Cloud::has_colors);
+        let color_by = style
             .color_by
             .unwrap_or(if rgb { ColorBy::Rgb } else { ColorBy::Classification });
         let file = |range: [f64; 2], fallback: [f64; 2]| {
@@ -34,27 +35,28 @@ impl PointCloudLayer {
         };
         let range = match color_by {
             ColorBy::Elevation => {
-                let z = clouds()
-                    .map(|c| {
-                        let h = &c.copc.header;
+                let altitudes = clouds()
+                    .map(|cloud| {
+                        let header = &cloud.copc.header;
+                        let vertical = cloud.crs.units.vertical;
 
-                        [h.min[2] * c.crs.units.vertical, h.max[2] * c.crs.units.vertical]
+                        [header.min[2] * vertical, header.max[2] * vertical]
                     })
-                    .reduce(|[a, b], [c, d]| [a.min(c), b.max(d)])
+                    .reduce(|[low, high], [min, max]| [low.min(min), high.max(max)])
                     .unwrap_or([0.0, 100.0]);
 
-                file(s.elevation, z)
+                file(style.elevation, altitudes)
             }
-            ColorBy::Intensity => file(s.intensity, self.auto_intensity.unwrap_or([0.0, 65535.0])),
+            ColorBy::Intensity => file(style.intensity, self.auto_intensity.unwrap_or([0.0, 65535.0])),
             _ => [0.0, 1.0],
         };
 
         Look {
             color_by,
-            size: s.size,
-            max_size: s.max_size,
-            adaptive: s.adaptive,
-            round: s.round,
+            size: style.size,
+            max_size: style.max_size,
+            adaptive: style.adaptive,
+            round: style.round,
             range,
         }
     }
@@ -67,13 +69,13 @@ impl PointCloudLayer {
         self.selection
             .draw
             .iter()
-            .filter_map(|&((slot, i), level)| {
+            .filter_map(|&((slot, index), level)| {
                 let source = self.source(slot)?;
                 let cloud = source.cloud.as_ref()?;
-                let Some(State::Ready(node)) = source.states.get(i) else {
+                let Some(State::Ready(node)) = source.states.get(index) else {
                     return None;
                 };
-                let lat = cloud.hierarchy.nodes[i].geodetic.y;
+                let lat = cloud.hierarchy.nodes[index].geodetic.y;
                 let spacing = cloud.hierarchy.info.spacing * cloud.crs.units.metres / f64::from(1u32 << level.min(31));
                 let handle = first;
                 let local = view.ecef_matrix(node.anchor);
@@ -89,7 +91,7 @@ impl PointCloudLayer {
                         spacing: spacing * view.pixels_per_metre(lat) * view.center_distance,
                         first: handle,
                     },
-                    ((slot, i), handle),
+                    ((slot, index), handle),
                 ))
             })
             .unzip()
@@ -97,47 +99,61 @@ impl PointCloudLayer {
 
     /// The node of the point with picking handle `index`, and its rank there
     pub(super) fn picked_point(&self, index: u32) -> Option<(NodeId, u32)> {
-        let k = self
+        let last = self
             .picked
             .partition_point(|&(_, first)| first <= index)
             .checked_sub(1)?;
-        let ((slot, node), first) = self.picked[k];
-        let Some(State::Ready(n)) = self.source(slot)?.states.get(node) else {
+        let ((slot, node), first) = self.picked[last];
+        let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
             return None;
         };
 
-        (index - first < n.points.count).then_some(((slot, node), index - first))
+        (index - first < node_points.points.count).then_some(((slot, node), index - first))
     }
 
     /// The point with picking handle `index` from its vertex's `bytes` (read back from its node): where it is, its
     /// class, intensity and returns, its color
-    pub(super) fn point(&self, index: u32, v: &[u8]) -> Option<JsValue> {
+    pub(super) fn point(&self, index: u32, vertex: &[u8]) -> Option<JsValue> {
         let ((slot, node), _) = self.picked_point(index)?;
         let source = self.source(slot)?;
         let cloud = source.cloud.as_ref()?;
-        let Some(State::Ready(n)) = source.states.get(node) else {
+        let Some(State::Ready(node_points)) = source.states.get(node) else {
             return None;
         };
 
-        if v.len() < pointcloud::points::STRIDE {
+        if vertex.len() < pointcloud::points::STRIDE {
             return None;
         }
 
-        let f = |at: usize| f64::from(f32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]]));
-        let offset = DVec3::new(f(0), f(4), f(8));
-        let g = geodesy::from_ecef(n.anchor + offset);
+        let float = |at: usize| {
+            f64::from(f32::from_le_bytes([
+                vertex[at],
+                vertex[at + 1],
+                vertex[at + 2],
+                vertex[at + 3],
+            ]))
+        };
+        let offset = DVec3::new(float(0), float(4), float(8));
+        let geodetic = geodesy::from_ecef(node_points.anchor + offset);
         let mut entries = vec![
-            ("lonLat", js::pair(g.x, g.y)),
-            ("height", g.z.into()),
-            ("altitude", (n.base + offset.dot(n.up)).into()),
-            ("classification", v[COLOR + 3].into()),
-            ("intensity", u16::from_le_bytes([v[INTENSITY], v[INTENSITY + 1]]).into()),
-            ("returnNumber", v[RETURNS].into()),
-            ("numberOfReturns", v[RETURNS + 1].into()),
+            ("lonLat", js::pair(geodetic.x, geodetic.y)),
+            ("height", geodetic.z.into()),
+            ("altitude", (node_points.base + offset.dot(node_points.up)).into()),
+            ("classification", vertex[COLOR + 3].into()),
+            (
+                "intensity",
+                u16::from_le_bytes([vertex[INTENSITY], vertex[INTENSITY + 1]]).into(),
+            ),
+            ("returnNumber", vertex[RETURNS].into()),
+            ("numberOfReturns", vertex[RETURNS + 1].into()),
         ];
 
-        if cloud.layout.format >= 7 {
-            let rgb = js_sys::Array::of3(&v[COLOR].into(), &v[COLOR + 1].into(), &v[COLOR + 2].into());
+        if cloud.has_colors() {
+            let rgb = js_sys::Array::of3(
+                &vertex[COLOR].into(),
+                &vertex[COLOR + 1].into(),
+                &vertex[COLOR + 2].into(),
+            );
 
             entries.push(("rgb", rgb.into()));
         }
@@ -150,7 +166,7 @@ impl PointCloudLayer {
         self.selection
             .draw
             .iter()
-            .filter_map(|&((slot, i), _)| match self.source(slot)?.states.get(i) {
+            .filter_map(|&((slot, node), _)| match self.source(slot)?.states.get(node) {
                 Some(State::Ready(node)) => Some(&node.points),
                 _ => None,
             })

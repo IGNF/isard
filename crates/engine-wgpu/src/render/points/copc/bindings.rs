@@ -51,16 +51,16 @@ impl Engine {
     #[must_use]
     pub fn point_cloud_stats(&self, id: u32) -> JsValue {
         self.layer::<PointCloudLayer>(id).map_or(JsValue::UNDEFINED, |layer| {
-            let s = layer.stats;
+            let stats = layer.stats;
 
             js::object(&[
-                ("points", (s.points as f64).into()),
-                ("nodes", s.nodes.into()),
-                ("loaded", s.loaded.into()),
-                ("inFlight", s.in_flight.into()),
-                ("gpuMb", (s.gpu_bytes as f64 / 1_048_576.0).into()),
-                ("known", s.known.into()),
-                ("files", s.files.into()),
+                ("points", (stats.points as f64).into()),
+                ("nodes", stats.nodes.into()),
+                ("loaded", stats.loaded.into()),
+                ("inFlight", stats.in_flight.into()),
+                ("gpuMb", (stats.gpu_bytes as f64 / 1_048_576.0).into()),
+                ("known", stats.known.into()),
+                ("files", stats.files.into()),
             ])
         })
     }
@@ -72,15 +72,16 @@ impl Engine {
         let Some(cloud) = self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::first_cloud) else {
             return JsValue::UNDEFINED;
         };
-        let h = &cloud.copc.header;
+        let header = &cloud.copc.header;
+        let vertical = cloud.crs.units.vertical;
         let root = &cloud.hierarchy.nodes[0].geodetic;
         let mut entries = vec![
-            ("points", (h.point_count as f64).into()),
-            ("format", h.point_format.into()),
+            ("points", (header.point_count as f64).into()),
+            ("format", header.point_format.into()),
             ("center", js::pair(root.x, root.y)),
             (
                 "altitudes",
-                js::pair(h.min[2] * cloud.crs.units.vertical, h.max[2] * cloud.crs.units.vertical),
+                js::pair(header.min[2] * vertical, header.max[2] * vertical),
             ),
         ];
 

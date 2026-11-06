@@ -13,7 +13,10 @@ use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::draped::DrapeStyle;
 use crate::render::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_get, load_in_worker};
+use crate::render::tiles3d::draw::{FEATURE, MESH};
+use crate::render::tiles3d::fetch::{
+    abort_in_worker, close, close_decoded, decode_images, fetch_bytes, get_array, js_get, load_in_worker,
+};
 use crate::render::tiles3d::gpu::{GpuMesh, GpuPrimitive, Upload, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
 use crate::render::{Clippable, Shared, view};
@@ -36,9 +39,6 @@ const INSTANCE: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x3, 8 => Float32x2, 9 => Float32x4
 ];
 const _: () = assert!(INSTANCE_FLOATS == 21);
-/// A mesh's attributes (position, uv), the feature of its vertices
-const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
-const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
 /// The skin of a vertex of a model with animations (`tiles3d::vertices::skin`): its palette entries, their weights, its
 /// feature
 const SKIN: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![10 => Uint16x4, 11 => Unorm16x4, 2 => Float32];
@@ -442,10 +442,8 @@ impl ModelLayer {
             redraw();
         };
 
-        if let Some(promise) = self
-            .loader
-            .as_ref()
-            .and_then(|l| load_in_worker(l, id, &url, &DMat4::IDENTITY, (true, false), "high"))
+        if let Some(loader) = &self.loader
+            && let Some(promise) = load_in_worker(loader, id, &url, &DMat4::IDENTITY, (true, false), "high")
         {
             wasm_bindgen_futures::spawn_local(async move {
                 deliver(match JsFuture::from(promise).await {
@@ -626,10 +624,10 @@ impl ModelLayer {
         let under: Vec<Option<f64>> = self
             .instances
             .iter()
-            .map(|i| {
+            .map(|instance| {
                 *known
-                    .entry([i.lon.to_bits(), i.lat.to_bits()])
-                    .or_insert_with(|| source.altitude(geo::view::camera::mercator(i.lon, i.lat)))
+                    .entry([instance.lon.to_bits(), instance.lat.to_bits()])
+                    .or_insert_with(|| source.altitude(geo::view::camera::mercator(instance.lon, instance.lat)))
             })
             .collect();
 
@@ -638,10 +636,10 @@ impl ModelLayer {
             let here: HashSet<[u64; 2]> = self
                 .instances
                 .iter()
-                .map(|i| [i.lon.to_bits(), i.lat.to_bits()])
+                .map(|instance| [instance.lon.to_bits(), instance.lat.to_bits()])
                 .collect();
 
-            known.retain(|k, _| here.contains(k));
+            known.retain(|position, _| here.contains(position));
         }
         self.heights = Some((generation, under));
     }
@@ -747,15 +745,16 @@ impl ModelLayer {
         let night = frame.night;
         let mut bytes = vec![0u8; mesh.primitives.len() * SLOT];
 
-        for (k, p) in mesh.primitives.iter().enumerate() {
+        for (k, primitive) in mesh.primitives.iter().enumerate() {
             let uniforms = PrimitiveUniforms {
-                color: p.color,
+                color: primitive.color,
                 highlight: [feature, r, g, b],
                 pick: [if mesh.feature_count > 0 { 1.0 } else { 0.0 }, night, 0.0, 0.0],
                 glow: [glow[0], glow[1], glow[2], from],
             };
+            let offset = k * SLOT;
 
-            bytes[k * SLOT..k * SLOT + size_of::<PrimitiveUniforms>()].copy_from_slice(bytemuck::bytes_of(&uniforms));
+            bytes[offset..offset + size_of::<PrimitiveUniforms>()].copy_from_slice(bytemuck::bytes_of(&uniforms));
         }
         frame.queue.write_buffer(buffer, 0, &bytes);
     }
@@ -854,20 +853,21 @@ impl ModelLayer {
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_vertex_buffer(1, instances.slice(..));
-        let glass = |p: &GpuPrimitive| p.color[3] < 1.0;
+
+        let glass = |primitive: &GpuPrimitive| primitive.color[3] < 1.0;
         let opaque = mesh.primitives.iter().enumerate().filter(|(_, p)| !glass(p));
         let translucent = mesh.primitives.iter().enumerate().filter(|(_, p)| glass(p));
 
-        for (k, p) in opaque.chain(translucent) {
+        for (k, primitive) in opaque.chain(translucent) {
             // An empty primitive (a buffer of no bytes cannot be bound) is left out, empty features are none
-            if p.count == 0 || p.vertices.size() == 0 || p.indices.size() == 0 {
+            if primitive.count == 0 || primitive.vertices.size() == 0 || primitive.indices.size() == 0 {
                 continue;
             }
 
-            let texture = p.texture.and_then(|t| mesh.textures.get(t));
+            let texture = primitive.texture.and_then(|t| mesh.textures.get(t));
             // A model with animations: its vertices moved by their skin (which holds their feature)
-            let skin = p.skin.as_ref().filter(|s| self.rig.is_some() && s.size() > 0);
-            let features = skin.or(p.features.as_ref().filter(|f| f.size() > 0));
+            let skin = primitive.skin.as_ref().filter(|s| self.rig.is_some() && s.size() > 0);
+            let features = skin.or(primitive.features.as_ref().filter(|f| f.size() > 0));
             let (draws, variant) = if skin.is_some() {
                 (self.pipelines.skinned(encode.clipped), 0)
             } else {
@@ -876,19 +876,19 @@ impl ModelLayer {
                     usize::from(features.is_some()),
                 )
             };
-            let Some(pipeline) = pipeline(draws, variant, texture.is_some(), glass(p)) else {
+            let Some(pipeline) = pipeline(draws, variant, texture.is_some(), glass(primitive)) else {
                 continue;
             };
 
             pass.set_pipeline(pipeline);
             pass.set_bind_group(2, group, &[(k * SLOT) as u32]);
             pass.set_bind_group(3, texture.map_or(&tiles3d.white, |(_, g)| g), &[]);
-            pass.set_vertex_buffer(0, p.vertices.slice(..));
+            pass.set_vertex_buffer(0, primitive.vertices.slice(..));
             if let Some(features) = features {
                 pass.set_vertex_buffer(2, features.slice(..));
             }
-            pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..p.count, 0, 0..count);
+            pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..primitive.count, 0, 0..count);
         }
     }
 }
@@ -899,10 +899,8 @@ impl ModelLayer {
         match &self.model {
             Model::Loading(_, Some(controller)) => controller.abort(),
             Model::Loading(id, None) => {
-                if let Some(loader) = &self.loader
-                    && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
-                {
-                    let _ = abort.call1(loader, &JsValue::from(*id));
+                if let Some(loader) = &self.loader {
+                    abort_in_worker(loader, *id);
                 }
             }
             Model::Ready(_) | Model::Failed => {}
@@ -953,14 +951,8 @@ fn decoded_reach(tile: &JsValue) -> f64 {
 /// Frees what an arrival holds outside the wasm heap (decoded images)
 fn discard(arrival: Arrival) {
     match arrival {
-        Arrival::Mesh(_, images) => images.into_iter().flatten().for_each(|i| i.close()),
-        Arrival::Decoded(tile) => {
-            for p in get_array(&tile, "primitives").iter() {
-                if let Ok(bitmap) = js_get(&p, "bitmap").dyn_into::<web_sys::ImageBitmap>() {
-                    bitmap.close();
-                }
-            }
-        }
+        Arrival::Mesh(_, images) => close(images),
+        Arrival::Decoded(tile) => close_decoded(&tile),
         Arrival::Failed(_) => {}
     }
 }
