@@ -18,7 +18,7 @@ mod heat;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::features;
-use crate::render::features::lines::{RELIEF_SEGMENTS, buffer};
+use crate::render::features::lines::{RELIEF_SEGMENTS, buffer, grid_extent};
 use crate::render::overlay::{self, Overlay};
 use crate::render::{Shared, table, view};
 use geo::mesh::network::{self, NetworkStyle};
@@ -224,12 +224,12 @@ impl NetworkLayer {
 
         let edge_count = edges.len() / 2;
         // The points as they came, no copy (millions for a region): pairs of f64 are a DVec2
-        let merc: &[DVec2] = bytemuck::cast_slice(&mercator[..nodes * 2]);
+        let positions: &[DVec2] = bytemuck::cast_slice(&mercator[..nodes * 2]);
         let lines = lines.map(|(start, line)| Lines {
             start,
             points: bytemuck::cast_slice(&line[..line.len() / 2 * 2]),
         });
-        let origin = geo::view::anchor::bounds(merc).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
+        let origin = geo::view::anchor::bounds(positions).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
         let pipelines = Pipelines::of(device, shared);
         let table = |label, format, entries| table::texture(device, label, format, entries);
         let values = table("network values", wgpu::TextureFormat::R32Float, nodes)?;
@@ -253,7 +253,7 @@ impl NetworkLayer {
             &uniforms,
             [&values, &nodes_table, &costs_table, &scales, &ramp],
         );
-        let levels: Vec<Level> = network::levels(merc, edges, lines.as_ref(), origin)
+        let levels: Vec<Level> = network::levels(positions, edges, lines.as_ref(), origin)
             .into_iter()
             .map(|level| Level {
                 pieces: buffer(
@@ -268,11 +268,7 @@ impl NetworkLayer {
                 visible: Visible::default(),
             })
             .collect();
-        let grid = &levels[0].grid;
-        let extent = (
-            grid.min,
-            grid.min + DVec2::new(f64::from(grid.cols), f64::from(grid.rows)) * grid.size,
-        );
+        let extent = grid_extent(&levels[0].grid);
         let mut layer = Self {
             style,
             overlay: Overlay::new(device, shared),
@@ -351,7 +347,7 @@ impl NetworkLayer {
     pub fn counts(&self) -> (usize, u32) {
         (
             self.levels.first().map_or(0, |l| l.count),
-            self.ranges.iter().map(|(a, b)| b - a).sum(),
+            self.ranges.iter().map(|(first, end)| end - first).sum(),
         )
     }
 
@@ -403,6 +399,7 @@ fn group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         },
         count: None,
     };
+
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("network"),
         entries: &[
@@ -512,6 +509,7 @@ impl Layer for NetworkLayer {
             Halo::None
         } else if relief || !frame.shared.float_targets {
             self.write_pass(frame.queue, 1, (halo_width * ratio, self.style.halo_opacity), segments);
+
             Halo::Direct
         } else {
             let canvas = (
@@ -526,6 +524,7 @@ impl Layer for NetworkLayer {
                 canvas,
                 (halo_width * ratio * 0.5 + 1.0, f64::from(self.style.halo_opacity)),
             );
+
             Halo::Heat
         };
 
@@ -536,6 +535,7 @@ impl Layer for NetworkLayer {
         if self.halo != Halo::Heat || self.ranges.is_empty() {
             return;
         }
+
         if let Some(mut pass) = self.heat.lines_pass(encoder, times) {
             pass.set_pipeline(&self.pipelines.heat_lines);
             self.draw(&mut pass, encode.view_group, 1, 1);
@@ -570,6 +570,7 @@ impl Layer for NetworkLayer {
         if self.ranges.is_empty() {
             return;
         }
+
         pass.set_pipeline(&self.pipelines.pick);
         self.draw(pass, encode.view_group, 0, self.segments);
     }

@@ -189,8 +189,9 @@ impl Heat {
             pad: [0.0; 3],
         };
 
-        for (i, step) in [[1, 0], [0, 1], [0, 0]].into_iter().enumerate() {
-            queue.write_buffer(&self.uniforms, i as u64 * SLOT, bytemuck::bytes_of(&pass(step)));
+        // The blur across, down, then the laying
+        for (slot, step) in [[1, 0], [0, 1], [0, 0]].into_iter().enumerate() {
+            queue.write_buffer(&self.uniforms, slot as u64 * SLOT, bytemuck::bytes_of(&pass(step)));
         }
     }
 

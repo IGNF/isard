@@ -42,6 +42,8 @@ const SLOT: u64 = 256;
 const MAX_HEIGHT: f64 = 1000.0;
 /// How far the light of a lit street spreads past its width at night (CSS pixels)
 const STREET_GLOW_PX: f64 = 10.0;
+/// The side of the grid of a tile with no extent yet (no fill nor line: its points come after it)
+const EMPTY_SIZE: f64 = 1e-9;
 
 /// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the
 /// zoom range it shows over, then the color at the last zoom of the tile's range
@@ -145,7 +147,7 @@ fn sublayer_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 /// The pipelines of the vector tile layers, made with the first: fills (flat, a shadow volume's two halves), lines
 /// (opaque, through the stencil), circles, blocks (solid, a translucent layer's depth then colors)
 pub struct Pipelines {
-    /// Group 3: a sublayer's uniforms (dynamic offset), the icon atlas
+    /// Group 3: a sublayer's uniforms (dynamic offset), the icon atlas, the relief's ground depth
     layout: wgpu::BindGroupLayout,
     fill: [wgpu::RenderPipeline; 3],
     line: [wgpu::RenderPipeline; 2],
@@ -313,7 +315,6 @@ impl Pipelines {
                 attributes,
             })]
         };
-        // `picking`: into the picking pass, else the frame
         let make = |module: &wgpu::ShaderModule, parts| {
             crate::render::pipeline(device, &pipeline_layout, module, shared.target(), parts)
         };
@@ -335,6 +336,7 @@ impl Pipelines {
         };
         let (count, color) = fills::volume();
         let line_buffers = instances(size_of::<TilePiece>(), &PIECE_ATTRIBUTES);
+        // `picking`: into the picking pass, else the frame
         let line = |stencil, picking: bool| {
             make(
                 &line_module,
@@ -446,10 +448,10 @@ pub struct VectorLayer {
     generation: u64,
     /// Group 3, and the icon atlas and the relief's ground depth it binds
     group: Option<(Bound, wgpu::BindGroup)>,
-    /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
-    draw: bool,
     /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations on the screen
     bearing: f64,
+    /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
+    draw: bool,
     relief: bool,
     shows: Vec<(bool, bool)>,
 }
@@ -576,7 +578,7 @@ impl VectorLayer {
         let atlas = [atlas.0 as f32, atlas.1 as f32, 0.0, 0.0];
         let whole = camera.zoom.floor();
         let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
-        let parts = if self.relief { RELIEF_SEGMENTS } else { 1 } as f32;
+        let segments = if self.relief { RELIEF_SEGMENTS } else { 1 } as f32;
         let mut features = Vec::with_capacity(self.sublayers.len() * SLOT as usize);
         let mut own = Vec::with_capacity(2 * self.sublayers.len() * SLOT as usize);
 
@@ -595,7 +597,7 @@ impl VectorLayer {
             let [tx, ty] = sublayer.clip_translation(camera.bearing, (width, height));
             let line = LineSlot {
                 dash: sublayer.dash,
-                params: [parts, f32::from(sublayer.cap.min(2)), 0.0, 0.0],
+                params: [segments, f32::from(sublayer.cap.min(2)), 0.0, 0.0],
                 joins: [f32::from(sublayer.join.min(2)), sublayer.miter_limit, tx, ty],
                 atlas,
             };
@@ -633,7 +635,7 @@ impl VectorLayer {
             // strength)
             own.extend(slot(&if sublayer.kind == Kind::Line && sublayer.lit {
                 LineSlot {
-                    params: [parts, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
+                    params: [segments, 1.0, (STREET_GLOW_PX * frame.pixel_ratio) as f32, 0.0],
                     atlas: [atlas[0], atlas[1], 0.55 * frame.night, 0.0],
                     ..line
                 }
@@ -641,6 +643,7 @@ impl VectorLayer {
                 line
             }));
         }
+
         frame.queue.write_buffer(&self.feature_slots, 0, &features);
         frame.queue.write_buffer(&self.sublayer_slots, 0, &own);
     }
@@ -653,11 +656,11 @@ impl VectorLayer {
         let drape = frame.drape.zip(self.drape);
         let relief = frame.relief;
         let volume = relief.is_some();
-        let whole = relief.map_or((0.0, 0.0), |(_, e)| {
-            let e = f64::from(e.max(1.0));
+        let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
+            let exaggeration = f64::from(exaggeration.max(1.0));
             let (bottom, top) = geo::mesh::shapes::prism_range(&view.body);
 
-            (bottom * e, top * e)
+            (bottom * exaggeration, top * exaggeration)
         });
         let heights = anchor::heights(view, relief.map(|(_, e)| e));
         // The blocks stand on the relief, up to `MAX_HEIGHT` above it
@@ -672,16 +675,17 @@ impl VectorLayer {
         for tile in self.tiles.values_mut() {
             tile.overlay.pick_base = base;
             base = base.wrapping_add(tile.features.count as u32);
+
             if volume && !tile.prism {
                 tile.build_prisms(frame.device);
             }
             // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
             // loads more
-            tile.heights = relief.map_or((0.0, 0.0), |(source, e)| {
+            tile.heights = relief.map_or((0.0, 0.0), |(source, exaggeration)| {
                 let generation = source.generation();
                 let min = tile.grid.min;
                 let ground = match tile.ground {
-                    Some((g, ground)) if g == generation => ground,
+                    Some((read_at, ground)) if read_at == generation => ground,
                     _ => {
                         let ground = source.height_range(min, min + DVec2::splat(tile.grid.size));
 
@@ -691,7 +695,7 @@ impl VectorLayer {
                     }
                 };
 
-                prism_heights(ground, e, tile.grid.size, view.body.radius, whole)
+                prism_heights(ground, exaggeration, tile.grid.size, view.body.radius, whole)
             });
 
             // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
@@ -787,9 +791,7 @@ impl VectorLayer {
 
     /// Encodes the lines of sublayer `s` (`outline`: a fill sublayer's outlines)
     fn encode_lines(&self, frame: &mut FramePass<'_>, (s, outline): (usize, bool), view: &wgpu::BindGroup) {
-        let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
-
-        if !self.tiles.values().any(|t| ranges(t).is_some()) {
+        if !self.tiles.values().any(|t| t.lines_shown(s).is_some()) {
             return;
         }
 
@@ -806,18 +808,17 @@ impl VectorLayer {
 
     /// Records the lines of sublayer `s` (`outline`: a fill sublayer's outlines), the pipeline set
     fn record_lines(&self, pass: &mut wgpu::RenderPass<'_>, (s, outline): (usize, bool), view: &wgpu::BindGroup) {
-        let ranges = |t: &Tile| t.line_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
-        let parts = if self.relief { RELIEF_SEGMENTS } else { 1 };
+        let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
         let stride = size_of::<TilePiece>() as u64;
 
         self.each_tile(
             pass,
             (s, outline, view),
-            |t| ranges(t).is_some(),
+            |tile| tile.lines_shown(s).is_some(),
             |pass, tile| {
-                if let Some((first, end)) = ranges(tile) {
+                if let Some((first, end)) = tile.lines_shown(s) {
                     pass.set_vertex_buffer(0, tile.pieces.slice(u64::from(first) * stride..u64::from(end) * stride));
-                    pass.draw(0..2 * (parts + 1), 0..end - first);
+                    pass.draw(0..2 * (segments + 1), 0..end - first);
                 }
             },
         );
@@ -825,9 +826,7 @@ impl VectorLayer {
 
     /// Encodes the circles of sublayer `s`, facing the screen
     fn encode_circles(&self, frame: &mut FramePass<'_>, s: usize, view: &wgpu::BindGroup) {
-        let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
-
-        if !self.tiles.values().any(|t| ranges(t).is_some()) {
+        if !self.tiles.values().any(|t| t.circles_shown(s).is_some()) {
             return;
         }
 
@@ -839,15 +838,14 @@ impl VectorLayer {
 
     /// Records the circles of sublayer `s`, the pipeline set
     fn record_circles(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, view: &wgpu::BindGroup) {
-        let ranges = |t: &Tile| t.circle_ranges.get(s).copied().filter(|r| t.shown.1 && r.1 > r.0);
         let stride = size_of::<Point>() as u64;
 
         self.each_tile(
             pass,
             (s, false, view),
-            |t| ranges(t).is_some(),
+            |tile| tile.circles_shown(s).is_some(),
             |pass, tile| {
-                if let Some((first, end)) = ranges(tile) {
+                if let Some((first, end)) = tile.circles_shown(s) {
                     pass.set_vertex_buffer(0, tile.points.slice(u64::from(first) * stride..u64::from(end) * stride));
                     pass.draw(0..4, 0..end - first);
                 }
@@ -859,9 +857,8 @@ impl VectorLayer {
     /// the depth first, so that each pixel shows its nearest face only
     fn encode_blocks(&self, frame: &mut FramePass<'_>, s: usize, encode: &Encode) {
         let view = encode.view_group;
-        let range = |t: &Tile| t.block_ranges.get(s).copied().filter(|r| t.shown.2 && r.1 > r.0);
 
-        if !self.tiles.values().any(|t| range(t).is_some()) {
+        if !self.tiles.values().any(|t| t.blocks_shown(s).is_some()) {
             return;
         }
 
@@ -881,14 +878,12 @@ impl VectorLayer {
 
     /// Records the blocks of a raised sublayer `s`, the pipeline set
     fn record_blocks(&self, pass: &mut wgpu::RenderPass<'_>, s: usize, view: &wgpu::BindGroup) {
-        let range = |t: &Tile| t.block_ranges.get(s).copied().filter(|r| t.shown.2 && r.1 > r.0);
-
         self.each_tile(
             pass,
             (s, false, view),
-            |tile| range(tile).is_some(),
+            |tile| tile.blocks_shown(s).is_some(),
             |pass, tile| {
-                if let Some((first, end)) = range(tile) {
+                if let Some((first, end)) = tile.blocks_shown(s) {
                     pass.set_vertex_buffer(0, tile.blocks.slice(..));
                     pass.set_index_buffer(tile.block_indices.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(first..end, 0, 0..1);
@@ -914,6 +909,7 @@ impl Layer for VectorLayer {
         if !self.draw {
             return false;
         }
+
         self.relief = frame.relief.is_some();
         self.bearing = frame.camera.bearing;
         self.reserve(frame.device);
@@ -942,6 +938,7 @@ impl Layer for VectorLayer {
         if !self.draw {
             return;
         }
+
         let view = encode.view_group;
 
         for (s, sublayer) in self.sublayers.iter().enumerate() {
@@ -969,6 +966,7 @@ impl Layer for VectorLayer {
         if !self.draw {
             return;
         }
+
         for (s, sublayer) in self.sublayers.iter().enumerate() {
             if !self.shows.get(s).is_some_and(|&(shows, _)| shows) {
                 continue;
@@ -1002,6 +1000,7 @@ impl Layer for VectorLayer {
         if !self.draw {
             return;
         }
+
         for (s, sublayer) in self.sublayers.iter().enumerate() {
             if sublayer.kind == Kind::Extrusion && self.shows.get(s).is_some_and(|&(shows, _)| shows) {
                 pass.set_pipeline(&self.pipelines.blocks.get(encode.clipped).depth);
@@ -1015,6 +1014,7 @@ impl Layer for VectorLayer {
         if !self.draw {
             return;
         }
+
         let view = encode.view_group;
 
         for (s, sublayer) in self.sublayers.iter().enumerate() {
@@ -1077,7 +1077,7 @@ fn tile_grid(min: DVec2, max: DVec2) -> Grid {
 
     Grid {
         min,
-        size: if size > 0.0 { size } else { 1e-9 },
+        size: if size > 0.0 { size } else { EMPTY_SIZE },
         cols: 1,
         rows: 1,
     }
