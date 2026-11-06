@@ -134,6 +134,7 @@ impl Engine {
         {
             self.prepare_projectors(&view, (w, h), &depth);
         }
+        self.prepare_quads(&view);
         self.encode(&view, &steps, (now, moving));
         for image in self.copied_images.drain(..) {
             image.close();
@@ -598,8 +599,12 @@ impl Engine {
             }
         }
 
-        // A panorama's images over the scene, the projectors' images, then what can be seen from the viewshed's
-        // observers, over everything
+        // The quads' images, behind what stands before them; a panorama's images over the scene, the projectors'
+        // images, then what can be seen from the viewshed's observers, over everything
+        if self.wants_quads() {
+            pass.part(Part::Projectors);
+            self.draw_quads(pass.render());
+        }
         if self.wants_panorama() {
             pass.part(Part::Panorama);
             self.draw_panorama(pass.render());

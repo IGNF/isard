@@ -58,4 +58,43 @@ describe('videos in the scene', () => {
     callbacks.shift()?.();
     expect(copies()).toBe(before + 1);
   });
+
+  test('a quad: its corners as numbers, its frames copied to it; moved to a camera and back', async () => {
+    const { map, engine } = await create();
+    const { video, callbacks } = fakeVideo();
+    const shown = map.addVideo({
+      video: video as unknown as HTMLVideoElement,
+      corners: [
+        [2.35, 48.86, 10],
+        [2.36, 48.86, 10],
+        [2.36, 48.85],
+        [2.35, 48.85],
+      ],
+    });
+    const [numbers, opacity] = engine.last('addQuad') ?? [];
+
+    expect(numbers instanceof Float64Array && Array.from(numbers)).toEqual([
+      2.35, 48.86, 10, 2.36, 48.86, 10, 2.36, 48.85, 0, 2.35, 48.85, 0,
+    ]);
+    expect(opacity).toBe(1);
+    video.readyState = 2;
+    callbacks.shift()?.();
+    expect(engine.args('setQuadImage').length).toBeGreaterThan(0);
+    expect(engine.args('addProjector')).toHaveLength(0);
+
+    // From a camera: the quad removed, a projector made
+    shown.setCamera({ position: [2.35, 48.85] });
+    expect(engine.args('removeQuad')).toHaveLength(1);
+    expect(engine.args('addProjector')).toHaveLength(1);
+    shown.setCorners([
+      [2.35, 48.86],
+      [2.36, 48.86],
+      [2.36, 48.85],
+      [2.35, 48.85],
+    ]);
+    expect(engine.args('removeProjector')).toHaveLength(1);
+    expect(engine.args('addQuad')).toHaveLength(2);
+    shown.setOpacity(0.5);
+    expect(engine.last('setQuad')?.[2]).toBe(0.5);
+  });
 });

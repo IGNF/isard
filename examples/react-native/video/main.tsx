@@ -2,12 +2,13 @@
  * A video in the scene in a React Native app: MDN's sample video (CC0) thrown onto the Hôtel de Ville of Paris from the
  * middle of its square, as a projector would at a show (`addVideo` through isard's API from the app, its camera): on
  * the building's front and the square the projector sees, the BD TOPO's buildings (read by isard's API from the app:
- * the view's `module`) raised so that they catch it and hide what lies behind them.
+ * the view's `module`) raised so that they catch it and hide what lies behind them; and on a screen standing in the
+ * square (its corners), hidden behind what stands before it.
  */
 import { IsardMapView, type IsardMapViewHandle, js, type MapLayer } from 'isard-react-native';
 import { useMemo, useState } from 'react';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
-import { AROUND, CAMERA, PROJECTOR, VIDEO } from '../../shared/video.ts';
+import { AROUND, CAMERA, PROJECTOR, SCREEN, VIDEO } from '../../shared/video.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', projection: 'mercator' };
 
@@ -37,9 +38,10 @@ const App = () => {
   const [buildings, setBuildings] = useState<Features>();
   const layers = useMemo(() => (buildings ? layersOf(buildings) : []), [buildings]);
 
-  // The video thrown from its camera; the buildings, read by isard in the page once and given back to the app
+  // The video thrown from its camera and on the screen; the buildings, read by isard in the page once and given back to the app
   const ready = (view: IsardMapViewHandle) => {
     view.api.addVideo({ video: VIDEO, camera: PROJECTOR });
+    view.api.addVideo({ video: VIDEO, corners: SCREEN });
     view
       .valueOf(view.module('isard/geoplateforme').geoplateformeWfs('BDTOPO_V3:batiment', AROUND))
       .then((value) => {

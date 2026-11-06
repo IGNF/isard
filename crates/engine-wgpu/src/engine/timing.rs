@@ -31,7 +31,7 @@ pub(super) enum Part {
     Panorama,
     /// A viewshed's cubes, comparisons and tint
     Viewshed,
-    /// The projectors' depths and images
+    /// The projectors' depths and images, the quads'
     Projectors,
 }
 

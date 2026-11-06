@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A video on a quad in space (#192): `map.addVideo({ video, corners })` lays a video on four corners (a screen, a
+  billboard, a façade: longitude, latitude and metres above the ground under its middle each), drawn with the scene
+  and hidden behind what stands before it, its image in perspective on a quad that is not a parallelogram (projective
+  coordinates). `Video.setCorners`; `setCamera` and `setCorners` move a video from a camera to a quad and back. The
+  example A video in the scene: a screen standing in the square.
+
 ## [2.17.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.17.0.

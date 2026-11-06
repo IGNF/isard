@@ -42,3 +42,39 @@ The engine draws the solid scene's depth from the camera once a frame (1024 × 1
 the video's colors on the pixels that view sees, compared as the [viewshed](../examples/viewshed) compares; the video's
 frames are copied as they come (`requestVideoFrameCallback`), not at every frame of the map. As for the viewshed, only
 what the map has loaded for its own view hides anything. [Example](../examples/video).
+
+## On a quad
+
+A video laid on four corners in space instead: a screen standing in a square, a billboard, a façade. It is drawn with
+the scene, hidden behind what stands before it, seen from both sides.
+
+::: code-group
+
+```ts [TypeScript]
+const screen = map.addVideo({
+  video: 'https://example.org/show.mp4',
+  // From the image's top left, clockwise: longitude, latitude, metres above the ground under the quad's middle
+  corners: [
+    [2.3514, 48.856922, 11],
+    [2.3514, 48.856778, 11],
+    [2.3514, 48.856778, 2],
+    [2.3514, 48.856922, 2],
+  ],
+});
+
+screen.setCorners(corners); // moved
+screen.setCamera(camera); // thrown from a camera instead
+```
+
+```python [Python]
+m.add_video(
+    video="https://example.org/show.mp4",
+    corners=[[2.3514, 48.856922, 11], [2.3514, 48.856778, 11], [2.3514, 48.856778, 2], [2.3514, 48.856922, 2]],
+)
+```
+
+:::
+
+The corners lie in a plane: a rectangle, or a quad the image is laid on in perspective (a rectangle seen at an angle,
+drawn as a trapezoid); their heights are measured from the ground under the quad's middle, so that it stays flat on
+relief. A quad costs the pixels it covers, no pass of its own.
