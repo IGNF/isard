@@ -553,7 +553,8 @@ fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Textu
         view_formats: &[],
     });
 
-    up.queue.copy_external_image_to_texture(
+    crate::gpu::copy_external_image(
+        up.queue,
         &wgpu::CopyExternalImageSourceInfo {
             source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
             origin: wgpu::Origin2d::ZERO,

@@ -21,6 +21,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The WebGL2 fallback in Firefox (#288): raster tiles missing, or drawn in another tile's place (after a zoom out and
+  back), a second map's (Globe IGN's minimap) blank. `wgpu` left the layout of the last texture written from a buffer
+  to the context and Firefox applied it to the images copied next, refusing them; each image's layout is set before
+  its copy.
 - A viewshed's observers stand on the relief as drawn (measured once, and again as finer tiles arrive), not its copy:
   the copy averages its cells, and an observer on a sharp summit stood inside the rock, seeing nothing.
 
