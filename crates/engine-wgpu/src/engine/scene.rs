@@ -12,6 +12,7 @@
 //! darker than their roofs. The labels are drawn over all of it (`Layer::above_shadows`).
 
 use super::Engine;
+use super::viewshed::{texture_entry, uniform_entry};
 use crate::render::view;
 use geo::view::camera::View;
 use geo::view::sun::{sun_light, sun_view, toward_sun};
@@ -181,47 +182,21 @@ fn depth_texture(device: &wgpu::Device, label: &str, size: (u32, u32)) -> (wgpu:
 /// The layout of the darkening pass's group: its uniforms, the camera's depth and its sampler, the sun's map and its
 /// comparison sampler
 fn shade_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let depth = |binding| wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Depth,
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    };
+    let d2 = wgpu::TextureViewDimension::D2;
     let sampler = |binding, kind| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Sampler(kind),
         count: None,
     };
+
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("shade"),
         entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            },
+            uniform_entry(0, wgpu::ShaderStages::FRAGMENT, false),
+            texture_entry(1, wgpu::TextureSampleType::Float { filterable: false }, d2),
             sampler(2, wgpu::SamplerBindingType::NonFiltering),
-            depth(3),
+            texture_entry(3, wgpu::TextureSampleType::Depth, d2),
             sampler(4, wgpu::SamplerBindingType::Comparison),
         ],
     })
@@ -334,10 +309,16 @@ impl Scene {
             self.group = None;
         }
 
+        let Sun {
+            toward,
+            opacity,
+            night,
+            light: [[sun_r, sun_g, sun_b], [sky_r, sky_g, sky_b]],
+        } = self.sun;
+        let direction = toward.unwrap_or(DVec3::Z).normalize();
+        // The width of a texel of the sun's map (the local frame's units), and over the sun's depth range
         let radius = view.center_distance * REACH;
-        let texel = 2.0 * radius / f64::from(MAP) / sun.far.max(1e-9);
-        let t = self.sun.toward.unwrap_or(DVec3::Z).normalize();
-        let s = self.sun;
+        let texel = 2.0 * radius / f64::from(MAP);
 
         queue.write_buffer(
             &self.uniforms,
@@ -346,21 +327,21 @@ impl Scene {
                 inverse: crate::render::matrix(&view.inverse),
                 light: crate::render::clip_matrix(&sun.view_proj),
                 sun: [
-                    t.x as f32,
-                    t.y as f32,
-                    t.z as f32,
-                    if s.toward.is_some() { 1.0 } else { 0.0 },
+                    direction.x as f32,
+                    direction.y as f32,
+                    direction.z as f32,
+                    if toward.is_some() { 1.0 } else { 0.0 },
                 ],
-                eye: [view.eye.x as f32, view.eye.y as f32, view.eye.z as f32, s.night],
-                area: [0.0, 0.0, (2.0 * radius / f64::from(MAP)) as f32, radius as f32],
+                eye: [view.eye.x as f32, view.eye.y as f32, view.eye.z as f32, night],
+                area: [0.0, 0.0, texel as f32, radius as f32],
                 params: [
-                    texel as f32,
-                    s.opacity,
+                    (texel / sun.far.max(1e-9)) as f32,
+                    opacity,
                     if flat { 1.0 } else { 0.0 },
                     (SKY_METRES * view.vertical) as f32,
                 ],
-                sun_light: [s.light[0][0], s.light[0][1], s.light[0][2], 0.0],
-                sky_light: [s.light[1][0], s.light[1][1], s.light[1][2], 0.0],
+                sun_light: [sun_r, sun_g, sun_b, 0.0],
+                sky_light: [sky_r, sky_g, sky_b, 0.0],
                 size: [size.0 as f32, size.1 as f32, 0.0, 0.0],
             }),
         );

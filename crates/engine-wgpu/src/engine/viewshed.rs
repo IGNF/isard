@@ -1,10 +1,10 @@
 //! Viewshed: what can be seen from points (`setViewshed`). The solid scene is drawn from each observer into the six
-//! faces of a cube of depths (six layers of a texture, each with its face's view, the depths in colors), as for the shadows of a point
-//! light; the camera's depth of the solid scene (`scene::SceneDepth`) is the other side. A pass over the screen puts
-//! each pixel back in the local frame and compares its distance to the observer with the cube's: nearer or as near, it
-//! is seen. Each observer's comparison goes into an accumulation target by maximum (how much of a pixel lies within
-//! one's reach, how much is seen by one); at the end of the frame, over everything, a pass tints the frame from it, and
-//! the cones' outline is drawn over the frame's depth.
+//! faces of a cube of depths (six layers of a texture, each with its face's view, the depths in colors), as for the
+//! shadows of a point light; the camera's depth of the solid scene (`scene::SceneDepth`) is the other side. A pass over
+//! the screen puts each pixel back in the local frame and compares its distance to the observer with the cube's: nearer
+//! or as near, it is seen. Each observer's comparison goes into an accumulation target by maximum (how much of a pixel
+//! lies within one's reach, how much is seen by one); at the end of the frame, over everything, a pass tints the frame
+//! from it, and the cones' outline is drawn over the frame's depth.
 //!
 //! The scene drawn from an observer is the one the frame selected: tiles out of the camera's view are not there to
 //! hide anything. Observers, cones and outlines: `geo::viewshed`
@@ -121,7 +121,7 @@ pub(super) fn screen_pipeline(
     })
 }
 
-/// A bind group layout entry of a texture, its samples floats not filtered (read with `textureLoad`) or depths
+/// A bind group layout entry of a texture read by the fragment stage, of `sample_type`
 pub(super) fn texture_entry(
     binding: u32,
     sample_type: wgpu::TextureSampleType,
@@ -449,25 +449,30 @@ impl Viewshed {
             self.views.push(frame.views.pick_group(device));
         }
         self.faces.clear();
-        for (k, (observer, eye)) in self.settings.observers.iter().zip(eyes).enumerate() {
+        for (index, (observer, eye)) in self.settings.observers.iter().zip(eyes).enumerate() {
             let faces: [View; 6] = std::array::from_fn(|face| face_view(view, eye.eye, face as u32, eye.near, eye.far));
             let (axes, cone) = observer.cone.map_or(([DVec3::ZERO; 3], [0.0; 4]), |cone| {
                 let (x, y) = cone.tangents();
 
                 (cone.axes(), [x as f32, y as f32, 1.0, 0.0])
             });
-            let e = eye.eye;
+            let at = eye.eye;
 
-            for (face, (buffer, _)) in faces.iter().zip(&self.views[6 * k..6 * k + 6]) {
+            for (face, (buffer, _)) in faces.iter().zip(&self.views[6 * index..6 * index + 6]) {
                 crate::render::view::write_as(queue, buffer, face, (0, true), &crate::render::view::NO_CLIP);
             }
             queue.write_buffer(
                 &self.uniforms.0,
-                k as u64 * SLOT,
+                index as u64 * SLOT,
                 bytemuck::bytes_of(&CompareUniforms {
                     inverse: crate::render::matrix(&view.inverse),
                     faces: faces.each_ref().map(|f| crate::render::clip_matrix(&f.view_proj)),
-                    observer: [e.x as f32, e.y as f32, e.z as f32, if frame.flat { 1.0 } else { 0.0 }],
+                    observer: [
+                        at.x as f32,
+                        at.y as f32,
+                        at.z as f32,
+                        if frame.flat { 1.0 } else { 0.0 },
+                    ],
                     range: [eye.range as f32, eye.near as f32, eye.far as f32, eye.per_metre as f32],
                     axes: axes.map(|a| [a.x as f32, a.y as f32, a.z as f32, 0.0]),
                     cone,
@@ -477,22 +482,22 @@ impl Viewshed {
             self.faces.push(faces);
         }
 
-        let s = &self.settings;
-        let [vr, vg, vb] = s.visible;
-        let [hr, hg, hb] = s.hidden;
+        let settings = &self.settings;
+        let [vr, vg, vb] = settings.visible;
+        let [hr, hg, hb] = settings.hidden;
 
         queue.write_buffer(
             &self.uniforms.1,
             0,
             bytemuck::bytes_of(&TintUniforms {
                 visible: [vr, vg, vb, 0.0],
-                hidden: [hr, hg, hb, s.opacity],
+                hidden: [hr, hg, hb, settings.opacity],
             }),
         );
-        self.bands = s.outline.and_then(|[r, g, b]| {
+        self.bands = settings.outline.and_then(|[r, g, b]| {
             let mut segments = Vec::new();
 
-            for (observer, eye) in s.observers.iter().zip(eyes) {
+            for (observer, eye) in settings.observers.iter().zip(eyes) {
                 if let Some(cone) = &observer.cone {
                     cone.outline(eye.eye, eye.range, &mut segments);
                 }
@@ -628,7 +633,7 @@ impl Engine {
             return;
         };
 
-        for (k, faces) in viewshed.faces.iter().enumerate() {
+        for (observer, faces) in viewshed.faces.iter().enumerate() {
             for (face, view) in faces.iter().enumerate() {
                 let writes = parts.as_mut().and_then(|p| p.next(Part::Viewshed));
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -658,7 +663,7 @@ impl Engine {
                 });
                 let encode = Encode {
                     view,
-                    view_group: &viewshed.views[6 * k + face].1,
+                    view_group: &viewshed.views[6 * observer + face].1,
                     // The scene as it stands (`NO_CLIP`)
                     clipped: false,
                     ..*encode
@@ -675,7 +680,7 @@ impl Engine {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: if k == 0 {
+                        load: if observer == 0 {
                             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
                         } else {
                             wgpu::LoadOp::Load
@@ -688,7 +693,7 @@ impl Engine {
             });
 
             pass.set_pipeline(&viewshed.compare.0);
-            pass.set_bind_group(0, group, &[(k as u64 * SLOT) as u32]);
+            pass.set_bind_group(0, group, &[(observer as u64 * SLOT) as u32]);
             pass.draw(0..3, 0..1);
         }
     }

@@ -9,7 +9,7 @@
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
 //! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudPoint` then gives at once.
 
-use super::{Engine, Slot};
+use super::{Engine, Slot, map_to_read};
 use crate::js;
 use crate::layer::Encode;
 use crate::render::{PICK_FORMAT, view};
@@ -42,6 +42,15 @@ export interface PickResult {
 /// Requests in flight at most: an older one is given up past them
 const IN_FLIGHT: usize = 8;
 
+/// A picking pass drawn: the ids of the layers drawn, by ordinal - 1, and the block of pixels read back with its buffer
+/// and padded row (bytes)
+struct Drawn {
+    layers: Vec<u32>,
+    block: Block,
+    buffer: wgpu::Buffer,
+    row: u32,
+}
+
 /// A picking request: its pixels on the way back, what it needs to answer
 struct Pending {
     id: u32,
@@ -49,9 +58,8 @@ struct Pending {
     at: (f64, f64),
     /// Layers looked in (all if None)
     only: Option<Vec<u32>>,
-    /// The ids of the layers drawn, by ordinal - 1, and the block of pixels read back with its buffer and padded row
-    /// (bytes); None without a layer to draw
-    drawn: Option<(Vec<u32>, Block, wgpu::Buffer, u32)>,
+    /// The pass drawn; None without a layer to draw
+    drawn: Option<Drawn>,
     /// Set once the buffer is mapped (whether it could be)
     mapped: Rc<Cell<Option<bool>>>,
     /// The ground position under the point when asked (Mercator)
@@ -90,21 +98,13 @@ impl Engine {
         let mapped = Rc::new(Cell::new(None));
 
         match &drawn {
-            Some((_, _, buffer, _)) => {
-                let flag = mapped.clone();
-
-                buffer
-                    .slice(..)
-                    .map_async(wgpu::MapMode::Read, move |result| flag.set(Some(result.is_ok())));
-            }
+            Some(drawn) => map_to_read(&drawn.buffer, &mapped),
             None => mapped.set(Some(true)),
         }
 
-        let picking = &mut self.picking;
+        self.picking.next = self.picking.next.wrapping_add(1).max(1);
 
-        picking.next = picking.next.wrapping_add(1).max(1);
-
-        let id = picking.next;
+        let id = self.picking.next;
         let ground = self.ground_mercator(x, y);
 
         if self.picking.pending.len() >= IN_FLIGHT {
@@ -132,7 +132,7 @@ impl Engine {
         // The WebGL2 fallback maps its buffers when polled
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
 
-        let Some(k) = self
+        let Some(index) = self
             .picking
             .pending
             .iter()
@@ -140,7 +140,8 @@ impl Engine {
         else {
             return JsValue::UNDEFINED;
         };
-        let mut pending = self.picking.pending.remove(k);
+        let mut pending = self.picking.pending.remove(index);
+
         if !pending.read {
             pending.hit = self.hit_of(&pending);
             pending.read = true;
@@ -174,10 +175,7 @@ impl Engine {
             ),
         ])
     }
-}
 
-#[wasm_bindgen]
-impl Engine {
     /// The point of a point cloud picked by `pollPick` (its index there): read back with the answer; undefined for
     /// another
     #[wasm_bindgen(js_name = pointCloudPoint, unchecked_return_type = "PointCloudPoint | undefined")]
@@ -199,15 +197,16 @@ impl Engine {
             .drawn
             .as_ref()
             .filter(|_| pending.mapped.get() == Some(true))
-            .and_then(|(layers, block, buffer, row)| {
-                let pixels = buffer
+            .and_then(|drawn| {
+                let pixels = drawn
+                    .buffer
                     .slice(..)
                     .get_mapped_range()
                     .ok()
-                    .map(|range| unpad(&range, *row, block));
+                    .map(|range| unpad(&range, drawn.row, &drawn.block));
 
-                buffer.unmap();
-                block.hit(&pixels?, layers)
+                drawn.buffer.unmap();
+                drawn.block.hit(&pixels?, &drawn.layers)
             })
             // A layer removed meanwhile is no hit
             .filter(|(layer, _)| self.layers.iter().any(|(id, _)| id == layer))
@@ -246,12 +245,9 @@ impl Engine {
                 encoder.copy_buffer_to_buffer(&source, offset, &buffer, 0, size);
                 self.gpu.queue.submit([encoder.finish()]);
 
-                let mapped: Rc<Cell<Option<bool>>> = Rc::default();
-                let flag = mapped.clone();
+                let mapped = Rc::default();
 
-                buffer
-                    .slice(..)
-                    .map_async(wgpu::MapMode::Read, move |result| flag.set(Some(result.is_ok())));
+                map_to_read(&buffer, &mapped);
                 pending.detail = Some((buffer, mapped));
 
                 false
@@ -275,21 +271,7 @@ impl Engine {
             }
         }
     }
-}
 
-/// The block's pixels from the rows of the buffer (each `row` bytes, WebGPU's alignment)
-fn unpad(bytes: &[u8], row: u32, block: &Block) -> Vec<u8> {
-    let width = block.width as usize * 4;
-
-    bytes
-        .chunks(row as usize)
-        .take(block.height as usize)
-        .flat_map(|r| &r[..width.min(r.len())])
-        .copied()
-        .collect()
-}
-
-impl Engine {
     /// The topmost layer picked on the ground holding a Mercator position, and its feature there
     fn fill_at(&self, m: glam::DVec2, only: Option<&[u32]>) -> Option<(u32, u32)> {
         let zoom = self.camera.zoom;
@@ -302,15 +284,9 @@ impl Engine {
         })
     }
 
-    /// Draws the picking pass around a screen point and copies its pixels into a buffer: the layers drawn (their ids
-    /// by ordinal - 1), the block, the buffer and its rows' bytes; None with no layer to draw, or off the canvas
-    fn draw_pick(
-        &mut self,
-        x: f64,
-        y: f64,
-        radius: f64,
-        only: Option<&[u32]>,
-    ) -> Option<(Vec<u32>, Block, wgpu::Buffer, u32)> {
+    /// Draws the picking pass around a screen point and copies its pixels into a buffer; None with no layer to draw,
+    /// or off the canvas
+    fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
         let slots: Vec<(u32, usize)> = self
             .layers
             .iter()
@@ -342,6 +318,7 @@ impl Engine {
         while self.picking.views.len() < slots.len() {
             self.picking.views.push(self.view_binding.pick_group(device));
         }
+
         let clip = self.clip_in(&view);
 
         for (k, (buffer, _)) in self.picking.views.iter().take(slots.len()).enumerate() {
@@ -409,8 +386,25 @@ impl Engine {
 
         self.gpu.queue.submit([encoder.finish()]);
 
-        Some((slots.into_iter().map(|(id, _)| id).collect(), block, buffer, row))
+        Some(Drawn {
+            layers: slots.into_iter().map(|(id, _)| id).collect(),
+            block,
+            buffer,
+            row,
+        })
     }
+}
+
+/// The block's pixels from the rows of the buffer (each `row` bytes, WebGPU's alignment)
+fn unpad(bytes: &[u8], row: u32, block: &Block) -> Vec<u8> {
+    let width = block.width as usize * 4;
+
+    bytes
+        .chunks(row as usize)
+        .take(block.height as usize)
+        .flat_map(|r| &r[..width.min(r.len())])
+        .copied()
+        .collect()
 }
 
 impl Picking {

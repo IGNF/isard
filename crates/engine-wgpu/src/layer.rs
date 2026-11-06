@@ -71,10 +71,11 @@ pub struct Frame<'a> {
     pub icons: Option<&'a IconAtlas>,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
-    /// The frame's number, and how tiles load and show
+    /// The frame's number
     pub number: u64,
     /// The camera moved during the last frames
     pub moving: bool,
+    /// How tiles load and show
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
     pub memory: Memory,
@@ -128,9 +129,8 @@ pub trait Layer: Any {
 
     /// Records its solid surfaces' depth (blocks, meshes, models) into a scene's depth (`engine::scene`: the sun's map,
     /// the camera's, a probe's, a viewshed's cube): the view's group of `encode` is the camera's or another sharing its
-    /// local frame (`off_camera()` in WGSL), what is drawn is
-    /// what the frame selected. The pass has no color, its depth the frame's format, single sampled
-    /// (`render::depth_pipeline`)
+    /// local frame (`off_camera()` in WGSL), what is drawn is what the frame selected. The pass has no color, its depth
+    /// the frame's format, single sampled (`render::depth_pipeline`)
     fn encode_depth(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 
     /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
