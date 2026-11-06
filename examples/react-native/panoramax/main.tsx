@@ -88,7 +88,7 @@ const App = () => {
       fov: known.fov,
       distance: 15,
     });
-    view.setCamera({ center: ahead(known, 25), zoom: 18.6, pitch: 70, bearing: known.heading });
+    void view.setCamera({ center: ahead(known, 25), zoom: 18.6, pitch: 70, bearing: known.heading });
     setPicture(known);
   };
 
