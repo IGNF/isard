@@ -36,6 +36,7 @@ struct CompareUniforms {
     axes: [[f32; 4]; 3],
     cone: [f32; 4],
     size: [f32; 4],
+    plane: [f32; 4],
 }
 
 /// The tint's uniforms (`tint.wgsl`'s `Tint`)
@@ -449,6 +450,9 @@ impl Viewshed {
             self.views.push(frame.views.pick_group(device));
         }
         self.faces.clear();
+
+        let coverage = coverage_plane(view, self.settings.altitude.map(|a| a * frame.exaggeration));
+
         for (index, (observer, eye)) in self.settings.observers.iter().zip(eyes).enumerate() {
             let faces: [View; 6] = std::array::from_fn(|face| face_view(view, eye.eye, face as u32, eye.near, eye.far));
             let (axes, cone) = observer.cone.map_or(([DVec3::ZERO; 3], [0.0; 4]), |cone| {
@@ -476,7 +480,8 @@ impl Viewshed {
                     range: [eye.range as f32, eye.near as f32, eye.far as f32, eye.per_metre as f32],
                     axes: axes.map(|a| [a.x as f32, a.y as f32, a.z as f32, 0.0]),
                     cone,
-                    size: [frame.size.0 as f32, frame.size.1 as f32, CUBE as f32, 0.0],
+                    size: [frame.size.0 as f32, frame.size.1 as f32, CUBE as f32, coverage.0],
+                    plane: coverage.1,
                 }),
             );
             self.faces.push(faces);
@@ -542,6 +547,33 @@ impl Viewshed {
     }
 }
 
+/// The coverage's surface in the local frame of `view` (`altitude`: metres, as the relief's altitudes) as the comparison
+/// takes it: its kind (0 none, 1 the plane, 2 the shell round the globe) and the plane's height (z) or the shell's
+/// center and radius
+fn coverage_plane(view: &View, altitude: Option<f64>) -> (f32, [f32; 4]) {
+    let Some(altitude) = altitude else {
+        return (0.0, [0.0; 4]);
+    };
+    let center = geo::view::camera::lon_lat(view.center);
+    let at = view.geodetic(DVec3::new(center.x, center.y, altitude));
+
+    if view.globe.factor > 0.0 {
+        let sphere = view.sphere_center();
+
+        (
+            2.0,
+            [
+                sphere.x as f32,
+                sphere.y as f32,
+                sphere.z as f32,
+                (at - sphere).length() as f32,
+            ],
+        )
+    } else {
+        (1.0, [0.0, 0.0, 0.0, at.z as f32])
+    }
+}
+
 /// What a frame gives the viewshed: the canvas's size (device pixels), its pixel ratio, whether the ground is the
 /// plane z = 0 where nothing was drawn, the view binding the faces' groups are made from
 #[derive(Clone, Copy)]
@@ -549,6 +581,8 @@ struct Frame<'a> {
     size: (u32, u32),
     pixel_ratio: f32,
     flat: bool,
+    /// The relief's exaggeration (1 without relief): a coverage's altitude raised as the relief is
+    exaggeration: f64,
     views: &'a crate::render::view::ViewBinding,
 }
 
@@ -602,15 +636,16 @@ impl Engine {
             .observers
             .iter()
             .map(|o| {
-                let ground = self.relief_at(geo::view::camera::mercator(o.position.x, o.position.y));
+                let ground = self.relief_drawn(o.position.x, o.position.y);
 
-                o.eye(view, ground.unwrap_or(0.0))
+                o.eye(view, ground)
             })
             .collect();
         let frame = Frame {
             size,
             pixel_ratio: self.pixel_ratio as f32,
             flat: self.terrain.is_none() && view.globe.factor <= 0.0,
+            exaggeration: self.terrain.as_ref().map_or(1.0, |(_, e)| f64::from(*e)),
             views: &self.view_binding,
         };
 
@@ -669,7 +704,7 @@ impl Engine {
                     ..*encode
                 };
 
-                self.encode_solid_depth(&mut pass, &encode, false);
+                self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::All);
             }
 
             let writes = parts.as_mut().and_then(|p| p.next(Part::Viewshed));
@@ -708,14 +743,27 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// Shows what can be seen from points, each within its range: `observers` holds 8 numbers per observer
-    /// (16 at most): longitude, latitude (degrees), metres above the ground, range (metres), then to look one way
-    /// only heading, tilt, angles of view across and up (degrees), the heading NaN to look all around. What some
-    /// observer sees is tinted with `visible`, what is hidden from all those that reach it with `hidden` (RGB 0-1),
-    /// at `opacity`; `outline` (RGB 0-1, or empty) the color of the cones' edges drawn in 3D
+    // Shows what can be seen from points, each within its range: `observers` holds 8 numbers per observer (16 at
+    // most): longitude, latitude (degrees), metres above the ground, range (metres), then to look one way only heading,
+    // tilt, angles of view across and up (degrees), the heading NaN to look all around. What some observer sees is
+    // tinted with `visible`, what is hidden from all those that reach it with `hidden` (RGB 0-1), at `opacity`;
+    // `outline` (RGB 0-1, or empty) the color of the cones' edges drawn in 3D; `altitude` (metres, as the relief's
+    // altitudes) the coverage at that altitude in place of the surfaces' tint. (A `//` comment: the `///` ones are
+    // copied into the JavaScript bindings)
+    /// What can be seen from points, or their coverage at an altitude
     #[wasm_bindgen(js_name = setViewshed)]
-    pub fn set_viewshed(&mut self, observers: &[f64], visible: &[f32], hidden: &[f32], opacity: f32, outline: &[f32]) {
-        let settings = Settings::new(observers, visible, hidden, opacity, outline);
+    pub fn set_viewshed(
+        &mut self,
+        observers: &[f64],
+        visible: &[f32],
+        hidden: &[f32],
+        opacity: f32,
+        outline: &[f32],
+        altitude: Option<f64>,
+    ) {
+        let mut settings = Settings::new(observers, visible, hidden, opacity, outline);
+
+        settings.altitude = altitude.filter(|a| a.is_finite());
 
         match &mut self.viewshed {
             Some(viewshed) => viewshed.settings = settings,

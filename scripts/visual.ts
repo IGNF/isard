@@ -108,7 +108,7 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * down to 5 cm tiles under its pitched camera whatever the viewport, ~110 b3dm (~12 MB even gzipped), too heavy for the
  * fixtures in the repository. Its fixtures and baseline are not committed. Valles Marineris likewise (~4 MB more of Mars
  * tiles): the relief of Mars is tested over Olympus Mons. The viewshed too while it is a prototype (the relief and the
- * BD TOPO buildings of Montmartre), and the examples of external data heavy to record: the panoramas (iTowns' sample
+ * BD TOPO buildings of Montmartre; a radar's coverage over Grenoble), and the examples of external data heavy to record: the panoramas (iTowns' sample
  * images; Panoramax's tiles of Paris, 0.5 to 0.7 MB each gzipped; web-ifc's 6 MB of script for the IFC models and the section box), the swipes (two orthophotos, two photomeshes of Strasbourg), the Globe IGN (orthophotos, vector tiles, a WFS, the geocoding), the 3D Tiles features (Cesium's samples), the 3D panels, and the analyses of the
  * IGN's relief (the rising water's terrain grid, 4 MB of floats; the profile's orthophotos and relief of the Alps; the measure's Bâtiments 3D), the orthophotos on Bâtiments 3D's roofs, the building found in it (the BD TOPO's WFS, Bâtiments 3D), the private stream (nothing of its own without an account), LiDAR HD over France (a WMTS over the country, the points
  * found by the WFS as the camera moves), the virtual point cloud (four tiles of LiDAR HD, some 64 million points), the
@@ -124,6 +124,7 @@ const OPT_IN = new Set([
   'viewshed',
   'viewshed-mesh',
   'line-of-sight',
+  'coverage',
   'diagnostics',
   'swipe-mesh',
   'globe-ign',

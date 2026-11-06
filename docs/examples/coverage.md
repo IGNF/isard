@@ -1,0 +1,39 @@
+# A radar's coverage
+
+From the Croix de Chamrousse (2253 m), a radar 15 m up covering 40 km all round: where an aircraft flying at 1500,
+2500 or 4000 m over the valley of Grenoble is seen (green), and where the relief hides it (red), over the IGN relief
+(RGE ALTI). The altitude is chosen in the panel.
+
+It is a viewshed (`map.setViewshed`) with an `altitude`: the scene is drawn from the radar into a depth cube, as for
+any observer, but the screen's pixels are not compared at the surface they show. The camera's ray through each pixel
+is met with the plane of that altitude (on the globe, the sphere of the Earth's radius plus that altitude), where it
+lies in front of the scene, and that point is compared with the radar's depths: seen if nothing stands between them.
+The tint is laid on what is under that point, so the coverage reads on the map. Where the relief rises over the
+altitude, nothing is tinted: an aircraft there would be in the rock.
+
+The radar's settings bound it as they bound an observer: `range`, the azimuths (`direction`, `fov`) and the elevations
+(`tilt`, `verticalFov`). Its height is over the relief as drawn there, measured by the engine, not the relief's
+averaged copy: on a summit, the copy is lower than the rock drawn. As for the viewshed, only what the map has loaded for
+its view stands in the way.
+
+<LiveExample slug="coverage" react height="560px" />
+
+<ExampleCalls slug="coverage" />
+
+::: code-group
+
+<<< @/../examples/coverage/main.ts [TypeScript]
+
+<<< @/../examples/react/coverage/main.tsx [React]
+
+<<< @/../examples/python/coverage.py [Python]
+
+<<< @/../examples/react-native/coverage/main.tsx [React Native]
+
+<<< @/../examples/element/coverage/index.html [Web component]
+
+<<< @/../examples/element/coverage/main.ts [Web component (script)]
+
+<<< @/../examples/shared/coverage.ts [The radar]
+
+:::

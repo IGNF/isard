@@ -7,12 +7,22 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Coverage at an altitude (#264): `setViewshed({ …, altitude })` tints where a point at that altitude (metres, as the
+  relief's) is seen from the observers, in place of the scene: a radar's coverage of aircraft, within its range, its
+  fields of view and its elevations (`tilt`, `verticalFov`). The camera's ray is met with the plane, or on the globe the
+  sphere, of that altitude, and compared there with the observers' depths of the scene. The example A radar's coverage,
+  over the valley of Grenoble.
 - `?renderer=webgl2` (or `webgpu`) in an example's address: its maps drawn through that renderer, to compare the WebGL2
   fallback with WebGPU where one misbehaves (#288).
 - A diagnostics page (`examples/diagnostics`, #288): the browser, its GPU adapter (vendor, architecture, limits,
   features), the orthophotos under PLAN IGN's vectors through WebGPU or the WebGL2 fallback, with the workers or not;
   the renderer taken, the frames a second, the tiles loading, the GPU's errors; a report to copy. To compare browsers
   and machines (Firefox).
+
+### Fixed
+
+- A viewshed's observers stand on the relief as drawn (measured once, and again as finer tiles arrive), not its copy:
+  the copy averages its cells, and an observer on a sharp summit stood inside the rock, seeing nothing.
 
 ## [2.19.0] - 2026-11-06
 

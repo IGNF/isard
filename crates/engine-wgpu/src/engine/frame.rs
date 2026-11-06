@@ -695,26 +695,41 @@ impl Engine {
                 ..*encode
             };
 
-            self.encode_solid_depth(&mut pass, &encode, false);
+            self.encode_solid_depth(&mut pass, &encode, Solid::All);
         }
     }
 
     /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a
-    /// probe's, a viewshed's cube): the relief and the layers' solid surfaces (`Layer::encode_depth`); `ground_only`:
-    /// the layers carrying their own ground alone (`Layer::carries_ground`), the relief left out
-    pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, ground_only: bool) {
-        if !ground_only && self.terrain.is_some() {
+    /// probe's, a viewshed's cube): of the relief and the layers' solid surfaces (`Layer::encode_depth`), what `solid`
+    /// says
+    pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, solid: Solid) {
+        if solid != Solid::Floor && self.terrain.is_some() {
             self.raster_pass
                 .encode_depth(pass, encode.view, encode.view_group, &self.grid);
         }
         for (_, slot) in &self.layers {
             if let Slot::Layer(layer) = slot
-                && (!ground_only || layer.carries_ground())
+                && match solid {
+                    Solid::All => true,
+                    Solid::Floor => layer.carries_ground(),
+                    Solid::Relief => false,
+                }
             {
                 layer.encode_depth(pass, encode);
             }
         }
     }
+}
+
+/// What of the solid scene a depth is drawn of (`Engine::encode_solid_depth`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Solid {
+    /// The relief and every layer's solid surfaces
+    All,
+    /// The layers carrying their own ground alone (`Layer::carries_ground`: a mesh's streets), the relief left out
+    Floor,
+    /// The relief alone, as drawn
+    Relief,
 }
 
 /// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference
