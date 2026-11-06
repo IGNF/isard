@@ -20,9 +20,12 @@ export class Clock {
   /** The page's time of the last step (ms) */
   #last = 0;
   readonly #watchers = new Set<(time: number) => void>();
+  /** After each step, with the page's frame time: the map draws what changed in that frame */
+  readonly #stepped: (now: number) => void;
 
-  constructor(time: Date | number = Date.now()) {
+  constructor(time: Date | number = Date.now(), stepped: (now: number) => void = () => {}) {
     this.#time = timeOf(time);
+    this.#stepped = stepped;
   }
 
   /** The time (ms since 1970) */
@@ -113,6 +116,7 @@ export class Clock {
         // Stopped at the end: told once, as stopped
         this.#frame = 0;
         this.set(range[1]);
+        this.#stepped(now);
 
         return;
       }
@@ -120,5 +124,6 @@ export class Clock {
     }
     this.#frame = requestAnimationFrame((t) => this.step(t));
     this.set(next);
+    this.#stepped(now);
   }
 }

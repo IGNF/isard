@@ -144,6 +144,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Models in the scene',
     [
       ['glTF models', 'models'],
+      ['Models along paths', 'model-paths'],
       ['Space Shuttle Discovery', 'smithsonian'],
       ['3D panels', 'panels'],
       ['three.js in the map', 'threejs'],

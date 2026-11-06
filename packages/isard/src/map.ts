@@ -293,7 +293,7 @@ export class GeoMap {
       () => this.restore(),
     );
 
-    this.clock = new Clock(options.time);
+    this.clock = new Clock(options.time, (now) => this.frames.flush(now));
     this.clock.watch(() => this.timeChanged());
 
     const start = this.earth ? EARTH_START : BODY_START;

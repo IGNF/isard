@@ -1,6 +1,8 @@
 //! The instances of a model layer (a glTF model drawn at many positions): where and how each stands, as the page gives
 //! them, and as the engines' vertex shaders read them (their offsets from the layer's origin, their model matrices)
 
+pub mod paths;
+
 use crate::view::anchor::split;
 use crate::view::camera::mercator;
 use glam::{DMat4, DVec2, DVec3};

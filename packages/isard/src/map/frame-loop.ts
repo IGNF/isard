@@ -41,6 +41,8 @@ export class FrameLoop {
   private readonly listeners: MapListeners;
   /** Frame asked for, 0 if none */
   private requested = 0;
+  /** The time of the page's frame the map last drew in (its `requestAnimationFrame` time) */
+  private drawnAt = Number.NaN;
   private inFrame = false;
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
@@ -103,6 +105,14 @@ export class FrameLoop {
     return () => this.watchers.delete(watcher);
   }
 
+  /** Draws now the frame asked for during the page's frame `now` (the map's clock stepped in it, a layer changed),
+   * unless the map already drew in that frame: what changed shows in this frame, not the next */
+  flush(now: number): void {
+    if (this.requested === 0 || this.drawnAt === now) return;
+    cancelAnimationFrame(this.requested);
+    this.frame(now);
+  }
+
   /** Draws a frame now, in place of the one asked for (a resized canvas is cleared: waiting one frame would flash) */
   drawNow(): void {
     cancelAnimationFrame(this.requested);
@@ -122,6 +132,7 @@ export class FrameLoop {
 
   private frame(now: number): void {
     this.requested = 0;
+    this.drawnAt = now;
     try {
       this.inFrame = true;
       this.draw(now);

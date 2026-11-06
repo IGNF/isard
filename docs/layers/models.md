@@ -58,6 +58,38 @@ layer shows once its file is there. A file that cannot be loaded is reported in 
 
 <LiveExample slug="models" height="480px" />
 
+## Along paths
+
+An instance with a `path` moves along it at the map's time ([Time](../guide/time)): its points (longitude, latitude,
+an altitude) and the times it passes them, in increasing order; it waits at its first point before them and stays at
+its last after. Its heading is the bearing of the segment it is on, plus its own `heading` (a model whose front is not
+glTF's +Z), turned smoothly at each point. The engine keeps the paths and places the instances at each change of the
+time: one call a frame while the clock runs, whatever their number.
+
+::: code-group
+
+```ts [TypeScript]
+const trucks = map.addModels({
+  url: 'truck.glb',
+  instances: [{ path: { points: [[2.295, 48.873], [2.296, 48.874]], times: [0, 60_000] } }],
+});
+
+map.play({ range: [0, 60_000] });
+map.on('time', () => {
+  const at = trucks.position(0); // where it stands now: a camera following it
+  if (at) map.setCamera({ center: at.lonLat, bearing: at.heading });
+});
+```
+
+```python [Python]
+m.add_models(url="truck.glb", instances=[{"path": {"points": [[2.295, 48.873], [2.296, 48.874]], "times": [0, 60_000]}}])
+m.play(range=[0, 60_000])
+```
+
+:::
+
+A moving instance is picked as a standing one (`hit.index`). [Example](../examples/model-paths).
+
 ## Rasters draped on them
 
 `drape` (in `addModels`, or `setDrape`) lays a raster layer on the models, as on [3D

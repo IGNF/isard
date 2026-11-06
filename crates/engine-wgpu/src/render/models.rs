@@ -17,6 +17,7 @@ use crate::render::tiles3d::fetch::{decode_images, fetch_bytes, get_array, js_ge
 use crate::render::tiles3d::gpu::{GpuMesh, GpuPrimitive, Upload, upload, upload_decoded};
 use crate::render::tiles3d::next_request;
 use crate::render::{Clippable, Shared, view};
+use geo::models::paths::Path;
 use geo::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of};
 use glam::{DMat4, DVec2, DVec3};
 use std::cell::RefCell;
@@ -290,6 +291,9 @@ pub struct ModelLayer {
     loader: Option<JsValue>,
     /// Where the model stands
     pub instances: Vec<Instance>,
+    /// The instances moving along paths (`setModelPaths`): their index, their path and their heading from it (the
+    /// instance's own, added to the path's bearing)
+    paths: Vec<(usize, Path, f64)>,
     /// Altitudes above the relief (else above the ellipsoid)
     pub ground: bool,
     /// The glow at night: the part of the model it lights, metres from its foot up, and its light (none: no glow,
@@ -338,6 +342,7 @@ impl ModelLayer {
             inbox: Rc::default(),
             loader,
             instances,
+            paths: Vec::new(),
             ground,
             glow: None,
             highlight: None,
@@ -468,6 +473,34 @@ impl ModelLayer {
                 Model::Failed
             }
         };
+    }
+
+    /// The instances on paths placed where they stand at `time` (ms); whether one moved
+    fn place_at(&mut self, time: f64) -> bool {
+        let mut moved = false;
+
+        for (i, path, heading) in &self.paths {
+            let (Some(place), Some(instance)) = (path.at(time), self.instances.get_mut(*i)) else {
+                continue;
+            };
+            let next = Instance {
+                lon: place.lon,
+                lat: place.lat,
+                altitude: place.altitude,
+                heading: place.heading + heading,
+                ..*instance
+            };
+
+            moved |= next != *instance;
+            *instance = next;
+        }
+        if moved {
+            self.version += 1;
+            // Moved: the relief under them looked up again (the positions seen so far kept, `known`)
+            self.heights = None;
+        }
+
+        moved
     }
 
     /// The relief's altitude under each instance, looked up again when the relief loaded more: of the positions seen at
@@ -862,8 +895,42 @@ impl Engine {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
             layer.instances = Instance::parse(instances);
             layer.ground = ground;
+            layer.paths.clear();
             layer.heights = None;
             layer.version += 1;
+            (self.redraw)();
+        }
+    }
+
+    /// Instances of a model layer moving along paths: `indices` the instance of each path, `times` (ms) and `points`
+    /// (longitude, latitude, altitude) of every path in turn, `lengths` the points of each; placed at `setModelTime`
+    #[wasm_bindgen(js_name = setModelPaths)]
+    pub fn set_model_paths(&mut self, id: u32, indices: &[u32], times: &[f64], points: &[f64], lengths: &[u32]) {
+        if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
+            let headings: Vec<f64> = layer.instances.iter().map(|i| i.heading).collect();
+
+            layer.paths = indices
+                .iter()
+                .zip(Path::parse(times, points, lengths))
+                .map(|(&i, path)| (i as usize, path, headings.get(i as usize).copied().unwrap_or(0.0)))
+                .collect();
+        }
+    }
+
+    /// Where an instance of a model layer stands: longitude, latitude, altitude, heading (none for another)
+    #[wasm_bindgen(js_name = modelInstance)]
+    pub fn model_instance(&self, id: u32, index: usize) -> Option<Vec<f64>> {
+        let instance = self.layer::<ModelLayer>(id)?.instances.get(index)?;
+
+        Some(vec![instance.lon, instance.lat, instance.altitude, instance.heading])
+    }
+
+    /// The time (ms) the instances of a model layer stand at along their paths
+    #[wasm_bindgen(js_name = setModelTime)]
+    pub fn set_model_time(&mut self, id: u32, time: f64) {
+        if let Some(layer) = self.layer_mut::<ModelLayer>(id)
+            && layer.place_at(time)
+        {
             (self.redraw)();
         }
     }

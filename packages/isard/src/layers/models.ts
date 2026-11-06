@@ -1,14 +1,28 @@
-/** glTF models drawn at many positions as a layer: their instances, their glow, their highlight */
+/** glTF models drawn at many positions as a layer: their instances (standing, or moving along paths at the map's
+ * time), their glow, their highlight */
 
 import type { Drape, LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import type { Position } from './features.ts';
 import { Layer } from './layers.ts';
 import { sendDrape } from './raster.ts';
 
+/** A path a model moves along, at the map's time (`GeoMap.setTime`, `play`): its points and the times it passes them,
+ * in increasing order; before its first time it waits at its first point, after its last it stays at its last */
+export interface ModelPath {
+  /** Longitude, latitude and an altitude (metres, as the instance's `altitude`; 0 without) */
+  points: readonly Position[];
+  times: readonly (Date | number)[];
+}
+
 /** Where and how a model stands */
 export interface ModelInstance {
-  lonLat: LonLat;
+  /** Where it stands; along its `path` instead when it has one */
+  lonLat?: LonLat;
+  /** Moves along it at the map's time, its heading the path's bearing (plus its own `heading`: a model whose front is
+   * not glTF's +Z), turning smoothly at its points */
+  path?: ModelPath;
   /** Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default */
   altitude?: number;
   /** Degrees clockwise from the north of the model's front (glTF +Z); 0 by default */
@@ -36,11 +50,27 @@ export interface ModelOptions extends Placement {
 const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {
   const out = new Float64Array(instances.length * 7);
 
-  instances.forEach(({ lonLat, altitude = 0, heading = 0, pitch = 0, roll = 0, scale = 1 }, i) => {
-    out.set([lonLat[0], lonLat[1], altitude, heading, pitch, roll, scale], i * 7);
+  instances.forEach(({ lonLat, path, altitude = 0, heading = 0, pitch = 0, roll = 0, scale = 1 }, i) => {
+    const [lon, lat] = lonLat ?? path?.points[0] ?? [Number.NaN, Number.NaN];
+
+    out.set([lon, lat, altitude, heading, pitch, roll, scale], i * 7);
   });
 
   return out;
+};
+
+/** The paths of instances for the engine: the instance of each, the times and points of all, the points of each */
+const pathNumbers = (instances: readonly ModelInstance[]) => {
+  const moving = instances.flatMap(({ path }, i) => (path ? [{ i, path }] : []));
+
+  return {
+    indices: Uint32Array.from(moving.map(({ i }) => i)),
+    times: Float64Array.from(moving.flatMap(({ path }) => path.times.map(Number))),
+    points: Float64Array.from(
+      moving.flatMap(({ path }) => path.points.flatMap(([lon, lat, altitude = 0]) => [lon, lat, altitude])),
+    ),
+    lengths: Uint32Array.from(moving.map(({ path }) => Math.min(path.points.length, path.times.length))),
+  };
 };
 
 /** A glTF model drawn at positions, in one instanced draw; `pickFeature` gives the instance's index */
@@ -75,17 +105,49 @@ export class ModelLayer extends Layer {
       throw new Error('isard: a model needs a url or data');
     }
     this.instances = instanceNumbers(options.instances);
+    this.paths = pathNumbers(options.instances);
     this.ground = options.altitudeReference !== 'sea';
     this.drape = options.drape;
+    this.whenRemoved.push(map.clock.watch((time) => this.timeChanged(time)));
+  }
+
+  /** The instances' paths, as the engine takes them */
+  private paths: ReturnType<typeof pathNumbers>;
+
+  /** The map's time changed: the instances on paths placed then */
+  private timeChanged(time: number): void {
+    if (this.paths.indices.length === 0 || this.id < 0) return;
+    this.map.engine.setModelTime(this.id, time);
+  }
+
+  private sendPaths(engine: Engine, id: number): void {
+    const { indices, times, points, lengths } = this.paths;
+
+    if (indices.length === 0) return;
+    engine.setModelPaths(id, indices, times, points, lengths);
+    engine.setModelTime(id, this.map.clock.time);
+  }
+
+  /** Where instance `index` stands now (on its path at the map's time): its longitude and latitude, its altitude and
+   * heading; undefined for none (a camera following a vehicle: `setCamera` from it at each `'time'` event) */
+  position(index: number): { lonLat: LonLat; altitude: number; heading: number } | undefined {
+    const at = this.id < 0 ? undefined : this.map.engine.modelInstance(this.id, index);
+    const [lon, lat, altitude, heading] = at ?? [];
+
+    if (lon === undefined || lat === undefined || altitude === undefined || heading === undefined) return undefined;
+
+    return { lonLat: [lon, lat], altitude, heading };
   }
 
   /** Replaces the instances (and what their altitudes are above, kept if not given) */
   setInstances(instances: readonly ModelInstance[], altitudeReference?: 'ground' | 'sea'): void {
     this.instances = instanceNumbers(instances);
+    this.paths = pathNumbers(instances);
     if (altitudeReference) this.ground = altitudeReference === 'ground';
     // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
     if (this.id < 0) return;
     this.map.engine.setModelInstances(this.id, this.instances, this.ground);
+    this.sendPaths(this.map.engine, this.id);
     this.map.requestRender();
   }
 
@@ -130,6 +192,7 @@ export class ModelLayer extends Layer {
   /** @internal The instances as the engine takes them (`instanceNumbers`: seven numbers each), above the ground */
   setInstanceNumbers(numbers: Float64Array): void {
     this.instances = numbers;
+    this.paths = pathNumbers([]);
     this.ground = true;
     if (this.id < 0) return;
     this.map.engine.setModelInstances(this.id, this.instances, this.ground);
@@ -149,6 +212,8 @@ export class ModelLayer extends Layer {
   /** @internal */
   protected create(engine: Engine): number {
     const id = engine.addModels(this.url, this.instances, this.ground);
+
+    this.sendPaths(engine, id);
 
     if (this.glow) this.sendGlow(engine, id);
     if (this.highlight) this.sendHighlight(engine, id);

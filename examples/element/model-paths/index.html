@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Models along paths (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 240px;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <isard-map id="map" center="2.29504,48.87378" zoom="17.6" pitch="55" bearing="-30" basemap="ign-ortho" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>Models along paths</h1>
+      <p>Milk trucks going round the Place Charles-de-Gaulle at 30 km/h, each along its path at the map's time.</p>
+      <p id="info">Click a truck to follow it</p>
+    </div>
+    <script type="module" src="../../dist/element/model-paths/main.js"></script>
+  </body>
+</html>
