@@ -5,12 +5,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-11-06
+
+With `isard-react-native` and `isard-map` (Python) 2.19.0.
+
 ### Fixed
 
 - 3D Tiles colored by their features (#249): a tile is colored in the frame it is first drawn in, whatever the count of
   new tiles, and the tiles drawn under their loading children are colored too (they were skipped in a frame with tiles
   left to recolor): never a frame in the layer's color as the tiles refine. Only a theme changed spreads its
   recoloring over a few frames.
+- Videos and photos in the scene across a lost GPU: each lets go of the engine before it is freed and is attached
+  again to the next one (their frame loop and the map's recovery threw on the freed engine, `destroy()` too).
+- A model layer's animation stops with its map (`destroy()`), not only with `remove()`.
+- Lines of sight drawn let the map rest: a frame is asked for only when a measure changes; a line under a centimetre
+  is answered at once (it asked for frames for ever).
+- A projected image's texture is made again when its size or kind changes (a stream changing its resolution was
+  cropped).
+- `Tiles3dLayer.bounds()` stops once the layer is removed; a SOG zip entry's end is checked (a size read from the file
+  could wrap on wasm32).
 
 ### Added
 
@@ -31,6 +44,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The example Bâtiments 3D by an attribute: the IGN's buildings colored by their use, height or age, recolored at run
   time. `bun run feature-colors` checks it frame by frame (its layer in magenta, none shown while moving, recoloring
   and still), on WebGPU and the WebGL2 fallback.
+
+### Changed
+
+- The Rust code read again for any developer: steps grouped, long functions split into named ones, names that say what
+  things are, repeated constants named, duplicates written once, stale comments fixed; behaviour unchanged (the visual
+  tests the same). One perspective view helper (`View::looking`), the projected images' copy in its own module.
 
 ## [2.18.0] - 2026-11-06
 
