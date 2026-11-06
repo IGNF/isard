@@ -19,6 +19,8 @@ export class Clock {
   /** The times it steps through, sorted; none running at its speed */
   #steps: number[] = [];
   #hold = 1500;
+  /** Its range set from its steps (let go of with them), not given */
+  #rangeOfSteps = false;
   /** The page's time the step shown was reached (ms) */
   #reached = 0;
   /** The page's frame asked for while it runs, 0 if none */
@@ -100,12 +102,20 @@ export class Clock {
       const [first] = this.#steps;
       const last = this.#steps.at(-1);
 
-      if (range === undefined && first !== undefined && last !== undefined) this.#range = [first, last];
+      // From the first to the last unless a range is given; none again once the steps that set it are gone
+      if (range === undefined && first !== undefined && last !== undefined) {
+        this.#range = [first, last];
+        this.#rangeOfSteps = true;
+      } else if (range === undefined && this.#rangeOfSteps) {
+        this.#range = undefined;
+        this.#rangeOfSteps = false;
+      }
     }
     if (range !== undefined) {
       const [start, end] = range.map(timeOf).sort((a, b) => a - b);
 
       this.#range = start !== undefined && end !== undefined ? [start, end] : undefined;
+      this.#rangeOfSteps = false;
     }
     if (loop !== undefined) this.#loop = loop;
     if (hold !== undefined && hold > 0) this.#hold = hold;
@@ -168,7 +178,10 @@ export class Clock {
       return;
     }
 
-    const next = this.#steps.find((t) => t > this.#time);
+    // The steps within the range, when one narrower is given: past its end, its first again
+    const range = this.#range;
+    const steps = range ? this.#steps.filter((t) => t >= range[0] && t <= range[1]) : this.#steps;
+    const next = steps.find((t) => t > this.#time);
 
     if (next === undefined && !this.#loop) {
       this.#frame = 0;
@@ -179,7 +192,7 @@ export class Clock {
     }
     this.#reached = now;
     this.#frame = requestAnimationFrame((t) => this.step(t));
-    this.set(next ?? this.#steps[0] ?? this.#time);
+    this.set(next ?? steps[0] ?? this.#time);
     this.#stepped(now);
   }
 }

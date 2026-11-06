@@ -77,9 +77,16 @@ describe('dates of features', () => {
     frames.run(start + 4400);
     expect(map.isPlaying()).toBe(false);
     expect(map.getTime().getTime()).toBe(third);
-    // No steps: at its speed again
-    map.play({ steps: [], speed: 1000, range: [0, 10_000], loop: true });
+    // A range narrower than the steps: those within it only, from its first again past its end
+    map.play({ range: [first, second], loop: true });
+    map.setTime(second);
+    frames.run(start + 5500);
+    expect(map.getTime().getTime()).toBe(first);
+    // No steps: at its speed again, the range they set let go of
+    map.play({ steps: [first, second] });
+    map.setClock({ steps: [] });
     expect(map.getClock().steps).toEqual([]);
+    expect(map.getClock().range).toBeUndefined();
   });
 
   test('a year, milliseconds, a date in text; nothing else', () => {
