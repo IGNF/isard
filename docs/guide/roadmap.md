@@ -6,17 +6,12 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
-| <Badge type="danger" text="P1" /> | next | [Objects moving along paths](#first-what-digital-twin-applications-need) ([#181](https://github.com/IGNF/isard/issues/181)) | engine, an example |
-| <Badge type="danger" text="P1" /> | next | [Video in the scene](#first-what-digital-twin-applications-need) ([#192](https://github.com/IGNF/isard/issues/192)) | engine |
-| <Badge type="danger" text="P1" /> | next | [3D Tiles colored by an attribute, checked never to flicker](#first-what-digital-twin-applications-need) ([#249](https://github.com/IGNF/isard/issues/249)) | engine, an example |
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
-| <Badge type="danger" text="P1" /> | next | [Photos projected onto the meshes](#first-what-digital-twin-applications-need) ([#187](https://github.com/IGNF/isard/issues/187)) | engine |
-| <Badge type="danger" text="P1" /> | next | [A time for layers](#first-what-digital-twin-applications-need) ([#180](https://github.com/IGNF/isard/issues/180)) | engine |
 | <Badge type="danger" text="P1" /> | next | [Composable effects over the frame](#first-what-digital-twin-applications-need) ([#182](https://github.com/IGNF/isard/issues/182)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
 | <Badge type="warning" text="P2" /> | then | [On a closed network: every asset self-hosted, an audited build](#defence-and-civil-security) ([#262](https://github.com/IGNF/isard/issues/262)) | engine |
 | <Badge type="warning" text="P2" /> | then | [MGRS and UTM, a grid over the map](#defence-and-civil-security) ([#263](https://github.com/IGNF/isard/issues/263)) | engine |
-| <Badge type="warning" text="P2" /> | then | [Lines of sight and sensor coverage](#defence-and-civil-security) ([#264](https://github.com/IGNF/isard/issues/264)) | engine |
+| <Badge type="warning" text="P2" /> | then | [A sensor's coverage volume in 3D](#defence-and-civil-security) ([#264](https://github.com/IGNF/isard/issues/264)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Volumes between a floor and a ceiling](#defence-and-civil-security) ([#265](https://github.com/IGNF/isard/issues/265)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Military symbols and tactical graphics](#defence-and-civil-security) ([#266](https://github.com/IGNF/isard/issues/266)) | engine |
 | <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
@@ -34,10 +29,10 @@ discussed in its issue.
 
 Why this order: the requirements of digital twin applications first (P1). Of their list for a 3D engine, the picker on
 every layer, the rotation around a roof, the raster draped on some objects, the cut volume, the trees scaled by an
-attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done; objects along paths
-and video in the scene remain, and the thematic map's flicker reported on another engine is to be checked. Then their
-work programme: a phone holding the map, conical photos projected onto the meshes, time and 3D+T, composable effects,
-WebXR. Then what defence and civil security ask of a 3D map, anticipated (P2: closed networks, their coordinates,
+attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done, and since then
+their work programme's time (2.16, #180), objects along paths (2.16, #181), photos and video thrown onto the meshes
+(2.17 and 2.18, #187, #192) and the thematic map checked never to flicker (2.19, #249). A phone holding the map,
+composable effects and WebXR remain. Then what defence and civil security ask of a 3D map, anticipated (P2: closed networks, their coordinates,
 symbols, terrain analysis and formats), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
 cost over the relief, grids other than Web Mercator), the rest later (P3) or when time allows (P4).
 
@@ -87,39 +82,33 @@ several sources (`terrain: { sources }`): a fine terrain over an area, within a 
 project's earthworks, a pit dug), every layer standing on the result ([A relief of several
 sources](../examples/relief-sources)). A raster layer shows within polygons only, or outside them (`mask`: a nautical
 chart at sea, the orthophotos on land, the cut along the coast on the ground and on what the raster is draped on), its
-tiles left out not fetched ([A raster within an area](../examples/raster-mask)).
+tiles left out not fetched ([A raster within an area](../examples/raster-mask)). The map has a clock: layers follow
+it (WMTS and WMS `TIME`, features by a time property; [Time series](../examples/time-series)), models play their glTF
+animations and move along paths at its time ([Models along paths](../examples/model-paths)). Photos and videos are
+thrown onto the scene from their camera, hidden where it does not see ([Projected photos](../examples/projected-image),
+[Video in the scene](../examples/video)), or a video laid on a quad. 3D Tiles colored by their features' properties
+never show a tile uncolored, checked by `bun run feature-colors` ([Bâtiments 3D by an
+attribute](../examples/batiments-3d-theme)).
 
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="danger" text="P1" /> **A time for layers** ([#180](https://github.com/IGNF/isard/issues/180)): a map clock and its control, the layers
-  following it (WMTS and WMS `TIME`, features by a time property, 3D Tiles' features by their dates), then tilesets
-  changing in time (3D+T).
-- <Badge type="danger" text="P1" /> **3D Tiles colored by an attribute, checked never to flicker** ([#249](https://github.com/IGNF/isard/issues/249)): a thematic
-  map of the Bâtiments 3D tileset recolored at run time, on integrated and discrete GPUs, WebGPU and the fallback (a
-  flicker was reported with another engine), kept so by a visual test.
-- <Badge type="danger" text="P1" /> **Objects moving along paths** ([#181](https://github.com/IGNF/isard/issues/181)): glTF animations (skins, morph targets) played, and a model carried along a line at a
-  speed, turned along it (a vehicle, a drone, a person), a frame interpolated in the engine rather than instances set
-  again at every frame.
-- <Badge type="danger" text="P1" /> **Photos projected onto the meshes** ([#187](https://github.com/IGNF/isard/issues/187)): oblique, terrestrial or
-  historical photos projected through their camera onto the 3D Tiles, models and terrain, hidden where their camera
-  does not see, the best one a pixel among several; their cameras read from STAC (`perspective-imagery`).
 - <Badge type="danger" text="P1" /> **Composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): an application's pass over
   the frame in WGSL (an outline of the selection, an ambient occlusion), reading its color, depth and feature IDs;
   Eye-Dome Lighting, the viewshed's tint and the swipe moved onto it, ordered.
-- <Badge type="danger" text="P1" /> **Video in the scene** ([#192](https://github.com/IGNF/isard/issues/192)): a video as a texture on a quad hidden by the scene, or projected onto the meshes from a
-  camera's position and orientation, as the panoramas are (a street camera on the buildings it sees).
 
 ## Defence and civil security <Badge type="warning" text="P2" />
 
 Anticipated: no request yet, but what armed forces, firefighters and crisis cells ask of a 3D map, on networks of
-their own. Most of it is shared with the P1: tracks moving along their paths and replayed in time (#181, #180), a
-drone's video projected onto the meshes from its camera's KLV metadata (#192, #187), effects for night or thermal
-views (#182), WebXR for training (#185).
+their own. Much of it is shared with the digital twins': tracks moving along their paths and replayed in time (#181,
+#180, done), a drone's video thrown onto the meshes from its camera (#192, #187, done; its KLV metadata read, #278),
+effects for night or thermal views (#182), WebXR for training (#185).
 
 **Today.** The map reads any CRS through proj4, PMTiles and KML; `setViewshed` shows what observers see on the relief
 and the 3D Tiles, the [Elevation profile](../examples/profile) and [Measure](../examples/measure) examples read the
-ground, `setClipVolume` cuts the scene; the engine's assets are self-hosted (`assetsUrl`), not yet every decoder's.
+ground, `setClipVolume` cuts the scene; `lineOfSight` and `addLineOfSight` tell whether a point sees another and the
+first obstacle ([Lines of sight](../examples/line-of-sight)), and `setViewshed` with an `altitude` a radar's coverage
+at that altitude ([A radar's coverage](../examples/coverage)); the engine's assets are self-hosted (`assetsUrl`), not yet every decoder's.
 
 **Next:**
 
@@ -128,8 +117,8 @@ ground, `setClipVolume` cuts the scene; the engine's assets are self-hosted (`as
   cut; an SBOM in each release, a strict CSP, no telemetry.
 - <Badge type="warning" text="P2" /> **MGRS and UTM** ([#263](https://github.com/IGNF/isard/issues/263)): positions read under the pointer and typed,
   a grid of MGRS squares and graticules over the globe and the relief.
-- <Badge type="warning" text="P2" /> **Lines of sight and sensor coverage** ([#264](https://github.com/IGNF/isard/issues/264)): whether a point sees
-  another and the first obstacle, a radar's coverage volume and its footprint at an altitude, masked by the relief.
+- <Badge type="warning" text="P2" /> **A sensor's coverage volume in 3D** ([#264](https://github.com/IGNF/isard/issues/264)): the volume a
+  radar covers, drawn in space and masked by the relief (its footprint at an altitude done).
 - <Badge type="warning" text="P2" /> **Volumes between a floor and a ceiling** ([#265](https://github.com/IGNF/isard/issues/265)): airspace,
   corridors and range rings, translucent, hidden by the relief, picked, tracks tested against them.
 - <Badge type="warning" text="P2" /> **Military symbols** ([#266](https://github.com/IGNF/isard/issues/266)): APP-6 and MIL-STD-2525 symbols from

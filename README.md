@@ -188,12 +188,12 @@ More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/gu
 
 By priority:
 
-- **P1**, next, what digital twin applications ask of the engine: objects moving along paths (#181), video in the scene
-  (#192), 3D Tiles colored by an attribute checked never to flicker (#249), the memory budget measured on a phone
-  (#248), photos projected onto the meshes (#187), a time for layers (#180), composable effects over the frame (#182),
-  WebXR (#185).
-- **P2**, then: for defence and civil security, on a closed network (#262), MGRS and UTM (#263), lines of sight and
-  sensor coverage (#264), volumes between a floor and a ceiling (#265), military symbols (#266), DTED, GeoPackage,
+- **P1**, next, what digital twin applications ask of the engine: the memory budget measured on a phone (#248),
+  composable effects over the frame (#182), WebXR (#185). Done: a time for layers (#180), objects moving along paths
+  (#181), photos projected onto the meshes (#187) and video in the scene (#192), 3D Tiles colored by an attribute
+  checked never to flicker (#249).
+- **P2**, then: for defence and civil security, on a closed network (#262), MGRS and UTM (#263), a sensor's coverage
+  volume in 3D (#264; lines of sight and the coverage at an altitude done), volumes between a floor and a ceiling (#265), military symbols (#266), DTED, GeoPackage,
   MBTiles and NITF (#267); a raster's mask from another raster or from vector tiles (#250), the fills of GeoJSON layers
   held to the ground (#251), several projections on the globe (#252).
 - **P3**, later: Gaussian splats further (#253), custom layers on the WebGL2 fallback (#254), the whole MapLibre style
