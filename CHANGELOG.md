@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-11-06
+
+With `isard-react-native` and `isard-map` (Python) 2.17.0.
+
 ### Added
 
 - A video in the scene (#192): `map.addVideo({ video, camera })` throws a video (a URL, or a video element of the page:
@@ -15,8 +19,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`requestVideoFrameCallback`). `setCamera`, `setOpacity`, `remove`; the GPU's time of it in `map.report()`
   (`projectors`). The guide's page Videos in the scene and the example A video in the scene: MDN's sample video on the
   Hôtel de Ville of Paris from its square, in its five versions.
-
-### Added
 
 - glTF models' animations (#181): `addModels({ animation: { clip, speed, clock } })` plays a clip of the file (by its
   name, else its first), at the page's time or the map's (`clock`: with the clock, wheels turning as fast as the
