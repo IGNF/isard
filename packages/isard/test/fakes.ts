@@ -31,6 +31,8 @@ export class FakeEngine {
   boundsValue = Float64Array.of(1, 2, 3, 4);
   /** What `tiles3dFocusPending` answers: the tiles of a 3D Tiles layer's focus box still to load */
   focusPending: number | undefined = 0;
+  /** What `tiles3dBounds` answers: the box of a 3D Tiles layer's root, undefined before its tileset */
+  tilesetBounds: Float64Array | undefined;
   /** What `memory` answers: two numbers a layer, its id and its bytes */
   memoryValue = new Float64Array();
   freed = false;
@@ -74,6 +76,7 @@ export class FakeEngine {
       },
       bounds: () => this.boundsValue,
       tiles3dFocusPending: () => this.focusPending,
+      tiles3dBounds: () => this.tilesetBounds,
       // The box's middle at zoom 15, its pitch and bearing; none for west past east
       fitCamera: (
         bounds: Float64Array,

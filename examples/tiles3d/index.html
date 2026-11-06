@@ -10,7 +10,12 @@
     <div id="map"></div>
     <div class="panel">
       <h1>3D Tiles</h1>
-      <p>The photomesh of the Métropole Européenne de Lille (2020, 5 cm, open data), streamed as 3D Tiles.</p><p><output id="tiles">…</output></p>
+      <p>The photomesh of the Métropole Européenne de Lille (2020, 5 cm, open data), streamed as 3D Tiles.</p>
+      <form id="load" class="account">
+        <input id="url" type="url" placeholder="Or a tileset.json of your own: its URL" aria-label="A tileset's URL" />
+        <button type="submit">Show</button>
+      </form>
+      <p><output id="tiles">…</output></p>
     </div>
     <script type="module" src="../dist/tiles3d/main.js"></script>
   </body>

@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `Tiles3dLayer.bounds()`: the box of its root tile once its tileset is read (`tiles3dBounds` in the engine, about the
+  root's bounding sphere), as `fitBounds` takes it. The example 3D Tiles shows a tileset of any URL (its form, or
+  `?url=` in its address), framed once read: production tilesets checked in a link.
 - A video on a quad in space (#192): `map.addVideo({ video, corners })` lays a video on four corners (a screen, a
   billboard, a façade: longitude, latitude and metres above the ground under its middle each), drawn with the scene
   and hidden behind what stands before it, its image in perspective on a quad that is not a parallelogram (projective
