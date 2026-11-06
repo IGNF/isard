@@ -286,11 +286,7 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
         return (0..points)
             .map(|i| match bitmap {
                 None => Ok(constant),
-                Some(bits) => {
-                    let on = bits.get(i / 8).ok_or("bitmap too short")? & (0x80 >> (i % 8)) != 0;
-
-                    Ok(if on { constant } else { f32::NAN })
-                }
+                Some(bits) => Ok(if bitmap_has(bits, i)? { constant } else { f32::NAN }),
             })
             .collect();
     }
@@ -313,15 +309,18 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
 
     (0..points)
         .map(|i| {
-            let on = bits.get(i / 8).ok_or("bitmap too short")? & (0x80 >> (i % 8)) != 0;
-
-            Ok(if on {
+            Ok(if bitmap_has(bits, i)? {
                 value(*packed.next().ok_or("fewer values than the bitmap's")?)
             } else {
                 f32::NAN
             })
         })
         .collect()
+}
+
+/// Whether the bitmap (section 6) has a value at point `i`: its bit, from the top of each octet down
+fn bitmap_has(bits: &[u8], i: usize) -> Result<bool, String> {
+    Ok(bits.get(i / 8).ok_or("bitmap too short")? & (0x80 >> (i % 8)) != 0)
 }
 
 /// 5.0: `points` integers of `bits` bits
@@ -433,7 +432,7 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
             } else {
                 (u64::from(x), all(width))
             };
-            let missing = p.missing != 0 && packed == ones || p.missing == 2 && ones > 0 && packed == ones - 1;
+            let missing = (p.missing != 0 && packed == ones) || (p.missing == 2 && ones > 0 && packed == ones - 1);
 
             values.push((!missing).then(|| i64::from(reference) + i64::from(x)));
         }

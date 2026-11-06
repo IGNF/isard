@@ -28,8 +28,10 @@ pub const RESTRICTED: u8 = 16;
 /// libaec's flag `AEC_PAD_RSI`
 pub const PAD_RSI: u8 = 32;
 
-/// Zero blocks up to the end of the segment of 64 blocks (or of the reference interval): the "remainder of segment"
+/// Blocks of a segment, the most a run of zero blocks spans
 const SEGMENT: usize = 64;
+/// The run of zero blocks (its fundamental sequence plus one) meaning: up to the end of the segment (or of the
+/// reference interval), the "remainder of segment"
 const ROS: usize = 5;
 
 /// `count` samples decoded from `data`, as unsigned integers of `bits` bits
@@ -189,15 +191,15 @@ fn unmap(mapped: &[u32], references: &[usize], bits: u8) -> Result<Vec<u32>, Str
     let mut starts = references.iter().peekable();
     let mut last = 0u32;
 
-    for (i, &d) in mapped.iter().enumerate() {
+    for (i, &coded) in mapped.iter().enumerate() {
         if starts.peek() == Some(&&i) {
             starts.next();
-            last = d;
-            out.push(d);
+            last = coded;
+            out.push(coded);
             continue;
         }
 
-        let (x, delta) = (i64::from(last), i64::from(d));
+        let (x, delta) = (i64::from(last), i64::from(coded));
         // The room from the prediction to the nearer end of the range
         let room = x.min(i64::from(max) - x);
         let value = if delta <= 2 * room {

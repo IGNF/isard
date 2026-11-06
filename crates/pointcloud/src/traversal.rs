@@ -129,9 +129,9 @@ pub fn select(
             continue;
         }
 
-        for &c in &node.children {
-            if let Some((_, priority)) = measure(tree, c, view, &planes) {
-                queue.push(Queued(priority, (key, c)));
+        for &child in &node.children {
+            if let Some((_, priority)) = measure(tree, child, view, &planes) {
+                queue.push(Queued(priority, (key, child)));
             }
         }
     }
@@ -196,8 +196,8 @@ fn level(tree: &Hierarchy, key: usize, i: usize, drawn: &HashMap<NodeId, usize>)
     let depth = tree.nodes[i].key.depth;
     let mut deepest = u32::MAX;
 
-    for &c in &tree.nodes[i].children {
-        match cover(tree, key, c, drawn) {
+    for &child in &tree.nodes[i].children {
+        match cover(tree, key, child, drawn) {
             Some(l) => deepest = deepest.min(l),
             None => return depth,
         }
@@ -207,14 +207,16 @@ fn level(tree: &Hierarchy, key: usize, i: usize, drawn: &HashMap<NodeId, usize>)
 }
 
 /// The level a child covers its cube down to: None if points there are not drawn, `u32::MAX` if it holds none
-fn cover(tree: &Hierarchy, key: usize, c: usize, drawn: &HashMap<NodeId, usize>) -> Option<u32> {
-    let node = &tree.nodes[c];
+fn cover(tree: &Hierarchy, key: usize, child: usize, drawn: &HashMap<NodeId, usize>) -> Option<u32> {
+    let node = &tree.nodes[child];
 
     match node.content {
-        Content::Points { .. } => drawn.contains_key(&(key, c)).then(|| level(tree, key, c, drawn)),
+        Content::Points { .. } => drawn
+            .contains_key(&(key, child))
+            .then(|| level(tree, key, child, drawn)),
         Content::Page(_) => None,
-        Content::Empty => node.children.iter().try_fold(u32::MAX, |deepest, &g| {
-            cover(tree, key, g, drawn).map(|l| deepest.min(l))
+        Content::Empty => node.children.iter().try_fold(u32::MAX, |deepest, &grandchild| {
+            cover(tree, key, grandchild, drawn).map(|l| deepest.min(l))
         }),
     }
 }
@@ -473,6 +475,7 @@ mod tests {
         );
         assert!(s.draw.iter().any(|&((k, i), _)| k == 7 && tree.nodes[i].key.depth >= 2));
     }
+
     #[test]
     fn nodes_leaving_the_selection_stay_drawn_a_while() {
         let mut held = Held::default();

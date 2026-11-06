@@ -49,9 +49,9 @@ pub struct Style {
     pub round: bool,
     /// Eye-Dome Lighting: strength (0: off) and radius (CSS pixels)
     pub edl: (f64, f64),
-    /// Altitudes and intensities mapped onto the ramp: NaN for the file's (the header's z, the root's intensities)
+    /// Altitudes mapped onto the ramp: NaN for the file's (the header's z)
     pub elevation: [f64; 2],
-    /// Intensities mapped onto the ramp, as `elevation`
+    /// Intensities mapped onto the ramp: NaN for the file's (the root's intensities)
     pub intensity: [f64; 2],
     /// Spacing of the points (CSS pixels) above which a node is refined
     pub max_error: f64,
@@ -84,25 +84,25 @@ impl Style {
     /// (0, 1), EDL strength and radius, elevation min and max, intensity min and max (NaN: the file's), max screen
     /// space error, point budget, requests a second; a number missing or out of its range keeps the default
     #[must_use]
-    pub fn parse(n: &[f64]) -> Self {
-        let d = Self::default();
-        let at = |i: usize| n.get(i).copied().unwrap_or(f64::NAN);
+    pub fn parse(numbers: &[f64]) -> Self {
+        let defaults = Self::default();
+        let at = |i: usize| numbers.get(i).copied().unwrap_or(f64::NAN);
         let positive = |i: usize, default: f64| Some(at(i)).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(default);
 
         Self {
             color_by: Some(at(0)).filter(|v| *v >= 0.0).map(ColorBy::from_number),
-            size: positive(1, d.size).min(64.0),
-            max_size: positive(2, d.max_size).min(64.0),
+            size: positive(1, defaults.size).min(64.0),
+            max_size: positive(2, defaults.max_size).min(64.0),
             adaptive: at(3) != 0.0,
             round: at(4) != 0.0,
             edl: (
                 Some(at(5)).filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(0.0),
-                positive(6, d.edl.1).min(8.0),
+                positive(6, defaults.edl.1).min(8.0),
             ),
             elevation: [at(7), at(8)],
             intensity: [at(9), at(10)],
-            max_error: positive(11, d.max_error),
-            budget: positive(12, d.budget as f64).min(1e9) as u64,
+            max_error: positive(11, defaults.max_error),
+            budget: positive(12, defaults.budget as f64).min(1e9) as u64,
             rate: Some(at(13)).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0),
         }
     }
@@ -178,15 +178,15 @@ pub fn node_grid(
     inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
 ) -> Result<(Grid, DVec3, DVec3, f64), String> {
     let (min, side) = hierarchy.nodes[node].key.cube(&hierarchy.info);
-    let k = grid_side(side * units.metres);
+    let nodes_per_side = grid_side(side * units.metres);
     let (lo, hi) = ([min[0], min[1]], [min[0] + side, min[1] + side]);
-    let nodes = Grid::nodes(lo, hi, k);
+    let nodes = Grid::nodes(lo, hi, nodes_per_side);
     let mut xy: Vec<f64> = nodes.iter().flatten().copied().collect();
 
     xy.extend([min[0] + side / 2.0, min[1] + side / 2.0]);
 
     let lonlat = inverse(&xy)?;
-    let (pairs, center) = lonlat.as_chunks::<2>().0.split_at(k * k);
+    let (pairs, center) = lonlat.as_chunks::<2>().0.split_at(nodes_per_side * nodes_per_side);
     let [lon, lat] = center[0];
     let base = (min[2] + side / 2.0) * units.vertical;
     let anchor = geodesy::to_ecef(lon, lat, units.ground(lon, lat) + base);
@@ -194,7 +194,7 @@ pub fn node_grid(
     let grid = Grid {
         min: lo,
         max: hi,
-        side: k,
+        side: nodes_per_side,
         vertical_scale: units.vertical,
         base: pairs
             .iter()
@@ -226,10 +226,10 @@ pub fn place(
     let xy: Vec<f64> = centers.iter().flat_map(|c| [c[0], c[1]]).collect();
     let lonlat = inverse(&xy)?;
 
-    for ((&i, c), ll) in nodes.iter().zip(&centers).zip(lonlat.as_chunks::<2>().0) {
-        let h = units.ground(ll[0], ll[1]) + c[2] * units.vertical;
+    for ((&node, center), &[lon, lat]) in nodes.iter().zip(&centers).zip(lonlat.as_chunks::<2>().0) {
+        let height = units.ground(lon, lat) + center[2] * units.vertical;
 
-        hierarchy.place(i, DVec3::new(ll[0], ll[1], h), units.metres, units.vertical);
+        hierarchy.place(node, DVec3::new(lon, lat, height), units.metres, units.vertical);
     }
 
     Ok(())

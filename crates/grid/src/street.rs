@@ -13,22 +13,24 @@
 #[must_use]
 pub fn mask(points: &[f64], ring_start: &[u32], polygon_start: &[u32], width: usize, height: usize) -> Vec<u8> {
     let mut solid = vec![0u8; width * height];
-    let ring = |r: usize| -> &[f64] {
-        let (Some(&a), Some(&b)) = (ring_start.get(r), ring_start.get(r + 1)) else {
+    let ring_points = |ring: usize| -> &[f64] {
+        let (Some(&first), Some(&end)) = (ring_start.get(ring), ring_start.get(ring + 1)) else {
             return &[];
         };
 
-        points.get(a as usize * 2..b as usize * 2).unwrap_or(&[])
+        points.get(first as usize * 2..end as usize * 2).unwrap_or(&[])
     };
     let mut crossings: Vec<f64> = Vec::new();
 
     for polygon in polygon_start.windows(2) {
-        let rings: Vec<&[f64]> = (polygon[0] as usize..polygon[1] as usize).map(ring).collect();
+        let rings: Vec<&[f64]> = (polygon[0] as usize..polygon[1] as usize).map(ring_points).collect();
         // The rows the polygon spans: the others are not looked at
         let (top, bottom) = rings
             .iter()
-            .flat_map(|r| r.iter().skip(1).step_by(2))
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &y| (a.min(y), b.max(y)));
+            .flat_map(|ring| ring.iter().skip(1).step_by(2))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), &y| {
+                (min.min(y), max.max(y))
+            });
 
         if !(top.is_finite() && bottom.is_finite()) {
             continue;
@@ -41,12 +43,12 @@ pub fn mask(points: &[f64], ring_start: &[u32], polygon_start: &[u32], width: us
             let y = row as f64 + 0.5;
 
             crossings.clear();
-            for r in &rings {
-                let n = r.len() / 2;
+            for ring in &rings {
+                let n = ring.len() / 2;
 
                 for i in 0..n {
                     let j = (i + 1) % n;
-                    let (x0, y0, x1, y1) = (r[i * 2], r[i * 2 + 1], r[j * 2], r[j * 2 + 1]);
+                    let (x0, y0, x1, y1) = (ring[i * 2], ring[i * 2 + 1], ring[j * 2], ring[j * 2 + 1]);
 
                     if (y0 <= y) != (y1 <= y) {
                         crossings.push(x0 + (y - y0) / (y1 - y0) * (x1 - x0));
@@ -128,14 +130,14 @@ pub fn flow(mask: &[u8], width: usize, height: usize, east: bool, iterations: us
 
     for i in (0..n).filter(|&i| !solid(i)) {
         let (row, column) = (i / width, i % width);
-        let west = (column > 0).then(|| i - 1);
-        let east_ = (column + 1 < width).then(|| i + 1);
-        let north = (row > 0).then(|| i - width);
-        let south = (row + 1 < height).then(|| i + width);
+        let west_cell = (column > 0).then(|| i - 1);
+        let east_cell = (column + 1 < width).then(|| i + 1);
+        let north_cell = (row > 0).then(|| i - width);
+        let south_cell = (row + 1 < height).then(|| i + width);
 
-        u[i] = slope(i, west, east_) as f32;
+        u[i] = slope(i, west_cell, east_cell) as f32;
         // Rows go south: the north velocity is the potential's rise towards the row above
-        v[i] = slope(i, south, north) as f32;
+        v[i] = slope(i, south_cell, north_cell) as f32;
     }
 
     (u, v)
