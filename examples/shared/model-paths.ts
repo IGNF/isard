@@ -28,6 +28,9 @@ const SAMPLES = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Asse
 export const TRUCK = `${SAMPLES}/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb`;
 export const WALKER = `${SAMPLES}/CesiumMan/glTF-Binary/CesiumMan.glb`;
 
+/** The city's trees' crowns, a summer green */
+export const CROWN: [number, number, number, number] = [0.2, 0.42, 0.12, 1];
+
 /** The clips played at the map's time: the wheels turning as fast as the trucks go (a turn in the clip's 1.25 s, 0.64 m
  * wheels at 30 km/h: 2.6 times as fast), the walkers' steps at their pace */
 export const WHEELS: ModelAnimation = { clock: true, speed: 2.6 };

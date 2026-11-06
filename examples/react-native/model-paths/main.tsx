@@ -2,13 +2,14 @@
  * Models along paths in a React Native app: Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h and
  * people walking round the Arc de Triomphe, each along its path at the map's time (`<IsardMapView>`'s `layers`: models
  * whose instances have a `path`), turned along it, their animations played with the clock (`animation`), the clock
- * running its loop again and again (`play`, through isard's API from the app).
+ * running its loop again and again (`play`, through isard's API from the app). Over a 3D vector map: OpenFreeMap's
+ * Liberty style as geometry, its buildings raised (the arch among them), the trees, lamps and street names.
  */
-import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle, type MapLayer, ref } from 'isard-react-native';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
-import { CAMERA, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
+import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
 
-const OPTIONS = { ...CAMERA, time: 0, basemap: 'ign-ortho', projection: 'mercator' };
+const OPTIONS = { ...CAMERA, time: 0, basemap: 'none' };
 const LAYERS: MapLayer[] = [
   { id: 'trucks', type: 'models', url: TRUCK, instances: INSTANCES, animation: WHEELS },
   { id: 'walkers', type: 'models', url: WALKER, instances: WALKING, animation: STRIDE },
@@ -20,7 +21,16 @@ const App = () => (
       style={styles.map}
       options={OPTIONS}
       layers={LAYERS}
-      onReady={(view: IsardMapViewHandle) => view.api.play({ range: [0, LOOP], speed: 1 })}
+      onReady={(view: IsardMapViewHandle) => {
+        const tiles = view.api.vectorTiles({ style: ref('OPENFREEMAP_STYLES.liberty') });
+
+        // The city as geometry: the buildings with roofs generated from their outlines, opaque; its trees, lamps, names
+        tiles.vectors({ roofs: 'generated' }).setPaintProperty('building-3d', 'fill-extrusion-opacity', 1);
+        tiles.trees({ colors: { crown: CROWN } });
+        tiles.lamps();
+        tiles.labels();
+        view.api.play({ range: [0, LOOP], speed: 1 });
+      }}
     />
   </View>
 );
