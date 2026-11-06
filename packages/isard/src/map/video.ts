@@ -1,5 +1,5 @@
-/** A video thrown onto the scene from a camera (`GeoMap.addVideo`): its frames copied to the engine as they come, its
- * camera given to it as numbers, set again in a new engine. */
+/** A video in the scene (`GeoMap.addVideo`), thrown onto it from a camera or laid on a quad: its frames copied to the
+ * engine as they come, its camera or its corners given to it as numbers, set again in a new engine. */
 
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -24,16 +24,34 @@ export interface ProjectorCamera {
   verticalFov?: number;
 }
 
-export interface VideoOptions {
+/** A corner of a quad in space: where it stands, and metres above the ground under the quad's middle (default 0) */
+export type QuadCorner = [lon: number, lat: number, height?: number];
+
+/** The four corners of a quad, from the image's top left, clockwise: a rectangle (a screen, a façade), or a quad in a
+ * plane, the image laid on it in perspective */
+export type QuadCorners = [topLeft: QuadCorner, topRight: QuadCorner, bottomRight: QuadCorner, bottomLeft: QuadCorner];
+
+/** Where a video is in the scene: thrown from a camera, or laid on a quad */
+export type VideoPlace =
+  | {
+      /** The camera it is thrown from: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden
+       * where it does not see */
+      camera: ProjectorCamera;
+      corners?: never;
+    }
+  | {
+      /** The quad it is laid on, hidden behind what stands before it */
+      corners: QuadCorners;
+      camera?: never;
+    };
+
+export type VideoOptions = VideoPlace & {
   /** The video: an element of the page (its source a file, an HLS or WebRTC stream), or a URL played muted and looping.
    * From another origin, it must allow it (CORS) */
   video: HTMLVideoElement | string;
-  /** The camera it is thrown from: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden where it
-   * does not see */
-  camera: ProjectorCamera;
   /** 0 to 1 (default 1) */
   opacity?: number;
-}
+};
 
 /** What a video needs of its map */
 export interface VideoHost {
@@ -48,13 +66,15 @@ const HAVE_CURRENT_DATA = 2;
 /** A frame callback of the element, where it has them */
 type FrameCallback = (callback: () => void) => number;
 
-/** A video thrown onto the scene: its element (play it, pause it, seek it as any video), its camera and opacity */
+/** A video in the scene: its element (play it, pause it, seek it as any video), its camera or its quad, its opacity */
 export class Video {
   /** The video element: the page's, or the one made for the URL */
   readonly element: HTMLVideoElement;
-  private camera: ProjectorCamera;
+  private place: VideoPlace;
   private opacity: number;
   private id = -1;
+  /** Whether the engine has it as a quad (else a projector) */
+  private quad = false;
   private engine: Engine | undefined;
   private readonly host: VideoHost;
   /** The element made here (for a URL), let go with the video */
@@ -62,31 +82,35 @@ export class Video {
   private stopFrames: (() => void) | undefined;
 
   /** @internal */
-  constructor(host: VideoHost, { video, camera, opacity = 1 }: VideoOptions) {
+  constructor(host: VideoHost, { video, opacity = 1, ...place }: VideoOptions) {
     this.host = host;
-    this.camera = camera;
+    this.place = place;
     this.opacity = opacity;
     this.owned = typeof video === 'string';
     this.element = typeof video === 'string' ? playing(video) : video;
-    this.element.addEventListener('loadedmetadata', this.sendCamera);
+    this.element.addEventListener('loadedmetadata', this.sendPlace);
   }
 
-  /** Moves the camera, or turns it */
+  /** Moves the camera, or turns it (a video on a quad then thrown from it) */
   setCamera(camera: ProjectorCamera): void {
-    this.camera = camera;
-    this.sendCamera();
+    this.moveTo({ camera });
+  }
+
+  /** Moves the quad's corners (a video thrown from a camera then laid on it) */
+  setCorners(corners: QuadCorners): void {
+    this.moveTo({ corners });
   }
 
   /** 0 to 1 */
   setOpacity(opacity: number): void {
     this.opacity = opacity;
-    this.sendCamera();
+    this.sendPlace();
   }
 
   /** Takes the video off the map (the element made for a URL stopped) */
   remove(): void {
     this.detach();
-    this.element.removeEventListener('loadedmetadata', this.sendCamera);
+    this.element.removeEventListener('loadedmetadata', this.sendPlace);
     if (this.owned) {
       this.element.pause();
       this.element.removeAttribute('src');
@@ -99,39 +123,66 @@ export class Video {
   attach(engine: Engine): void {
     this.detach();
     this.engine = engine;
-    this.id = engine.addProjector(this.numbers(), this.opacity);
+    this.quad = isQuad(this.place);
+    this.id = this.quad
+      ? engine.addQuad(this.numbers(), this.opacity)
+      : engine.addProjector(this.numbers(), this.opacity);
     this.stopFrames = onFrames(this.element, () => {
-      if (this.engine && this.element.readyState >= HAVE_CURRENT_DATA) {
-        this.engine.setProjectorImage(this.id, this.element);
-      }
+      if (!this.engine || this.element.readyState < HAVE_CURRENT_DATA) return;
+      if (this.quad) this.engine.setQuadImage(this.id, this.element);
+      else this.engine.setProjectorImage(this.id, this.element);
     });
   }
 
   private detach(): void {
     this.stopFrames?.();
     this.stopFrames = undefined;
-    if (this.engine && this.id >= 0) this.engine.removeProjector(this.id);
+    if (this.engine && this.id >= 0) {
+      if (this.quad) this.engine.removeQuad(this.id);
+      else this.engine.removeProjector(this.id);
+    }
     this.engine = undefined;
     this.id = -1;
   }
 
-  private readonly sendCamera = (): void => {
+  /** Its new place: given to the engine as it stands, or anew from a camera to a quad or back */
+  private moveTo(place: VideoPlace): void {
+    this.place = place;
+    if (this.engine && isQuad(place) !== this.quad) {
+      this.attach(this.engine);
+      this.host.requestRender();
+    } else {
+      this.sendPlace();
+    }
+  }
+
+  private readonly sendPlace = (): void => {
     if (!this.engine || this.id < 0) return;
-    this.engine.setProjector(this.id, this.numbers(), this.opacity);
+    if (this.quad) this.engine.setQuad(this.id, this.numbers(), this.opacity);
+    else this.engine.setProjector(this.id, this.numbers(), this.opacity);
     this.host.requestRender();
   };
 
-  /** The camera as the engine takes it: longitude, latitude, height, range, heading, tilt, roll, angles across and up */
+  /** Its place as the engine takes it: a quad's corners (longitude, latitude, height each), or the camera (longitude,
+   * latitude, height, range, heading, tilt, roll, angles across and up) */
   private numbers(): Float64Array {
-    const { position, height = 10, range = 500, direction = 0, tilt = 0, roll = 0, fov = 60 } = this.camera;
+    if (isQuad(this.place)) {
+      return Float64Array.from(this.place.corners.flatMap(([lon, lat, height = 0]) => [lon, lat, height]));
+    }
+
+    const { camera } = this.place;
+    const { position, height = 10, range = 500, direction = 0, tilt = 0, roll = 0, fov = 60 } = camera;
     const { videoWidth, videoHeight } = this.element;
     // The angle up from the angle across and the image's shape, once its size is known
     const aspect = videoWidth > 0 && videoHeight > 0 ? videoHeight / videoWidth : 9 / 16;
-    const up = this.camera.verticalFov ?? (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 180) / Math.PI;
+    const up = camera.verticalFov ?? (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
     return Float64Array.of(position[0], position[1], height, range, direction, tilt, roll, fov, up);
   }
 }
+
+const isQuad = (place: VideoPlace): place is Extract<VideoPlace, { corners: QuadCorners }> =>
+  place.corners !== undefined;
 
 /** A video element for `url`, muted and looping, playing as soon as it can */
 const playing = (url: string): HTMLVideoElement => {

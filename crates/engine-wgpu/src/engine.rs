@@ -7,6 +7,7 @@ mod frame;
 mod panorama;
 mod pick;
 mod projectors;
+mod quads;
 mod scene;
 mod settings;
 mod surface;
@@ -131,6 +132,8 @@ pub struct Engine {
     panorama: Option<panorama::Panorama>,
     /// Cameras' images thrown onto the scene (`addProjector`)
     projectors: Option<projectors::Projectors>,
+    /// Images laid on quads in space (`addQuad`)
+    quads: Option<quads::Quads>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<web_sys::ImageBitmap>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
@@ -249,6 +252,7 @@ impl Engine {
             clip_volume: None,
             panorama: None,
             projectors: None,
+            quads: None,
             copied_images: Vec::new(),
             timing: None,
             frame: 0,

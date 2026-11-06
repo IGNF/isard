@@ -75,6 +75,81 @@ fn side_texture(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat)
         .create_view(&wgpu::TextureViewDescriptor::default())
 }
 
+/// Copies the page's image (a video's current frame or an image bitmap) into `image`, made at the size of the first
+/// (the device's largest at most); whether there was one to copy
+pub(super) fn copy_image(
+    gpu: &crate::gpu::Gpu,
+    image: &mut Option<(wgpu::Texture, wgpu::TextureView)>,
+    source: &JsValue,
+) -> bool {
+    let (source, width, height) = if let Some(video) = source.dyn_ref::<web_sys::HtmlVideoElement>() {
+        (
+            wgpu::ExternalImageSource::HTMLVideoElement(video.clone()),
+            video.video_width(),
+            video.video_height(),
+        )
+    } else if let Some(bitmap) = source.dyn_ref::<web_sys::ImageBitmap>() {
+        (
+            wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+            bitmap.width(),
+            bitmap.height(),
+        )
+    } else {
+        return false;
+    };
+
+    if width == 0 || height == 0 {
+        return false;
+    }
+
+    let max = gpu.device.limits().max_texture_dimension_2d;
+    let (texture, _) = image.get_or_insert_with(|| {
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("projected image"),
+            size: wgpu::Extent3d {
+                width: width.min(max),
+                height: height.min(max),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+        (texture, view)
+    });
+    let size = wgpu::Extent3d {
+        width: width.min(texture.width()),
+        height: height.min(texture.height()),
+        depth_or_array_layers: 1,
+    };
+
+    gpu.queue.copy_external_image_to_texture(
+        &wgpu::CopyExternalImageSourceInfo {
+            source,
+            origin: wgpu::Origin2d::ZERO,
+            flip_y: false,
+        },
+        wgpu::CopyExternalImageDestInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+            color_space: wgpu::PredefinedColorSpace::Srgb,
+            premultiplied_alpha: false,
+        },
+        size,
+    );
+
+    true
+}
+
 impl Projectors {
     fn new(engine: &Engine) -> Self {
         let device = &engine.gpu.device;
@@ -366,76 +441,16 @@ impl Engine {
         id: u32,
         #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | ImageBitmap")] image: &JsValue,
     ) {
-        let (source, width, height) = if let Some(video) = image.dyn_ref::<web_sys::HtmlVideoElement>() {
-            (
-                wgpu::ExternalImageSource::HTMLVideoElement(video.clone()),
-                video.video_width(),
-                video.video_height(),
-            )
-        } else if let Some(bitmap) = image.dyn_ref::<web_sys::ImageBitmap>() {
-            (
-                wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
-                bitmap.width(),
-                bitmap.height(),
-            )
-        } else {
-            return;
-        };
+        let slot = self
+            .projectors
+            .as_mut()
+            .and_then(|p| p.slots.iter_mut().find(|s| s.id == id));
 
-        if width == 0 || height == 0 {
-            return;
+        if let Some(slot) = slot
+            && copy_image(&self.gpu, &mut slot.image, image)
+        {
+            (self.redraw)();
         }
-
-        let device = self.gpu.device.clone();
-        let max = device.limits().max_texture_dimension_2d;
-        let Some(slot) = self.projector_mut(id) else {
-            return;
-        };
-        let (texture, _) = slot.image.get_or_insert_with(|| {
-            let texture = device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("projector image"),
-                size: wgpu::Extent3d {
-                    width: width.min(max),
-                    height: height.min(max),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_DST
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            });
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-
-            (texture, view)
-        });
-        let size = wgpu::Extent3d {
-            width: width.min(texture.width()),
-            height: height.min(texture.height()),
-            depth_or_array_layers: 1,
-        };
-        let texture = texture.clone();
-
-        self.gpu.queue.copy_external_image_to_texture(
-            &wgpu::CopyExternalImageSourceInfo {
-                source,
-                origin: wgpu::Origin2d::ZERO,
-                flip_y: false,
-            },
-            wgpu::CopyExternalImageDestInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-                color_space: wgpu::PredefinedColorSpace::Srgb,
-                premultiplied_alpha: false,
-            },
-            size,
-        );
-        (self.redraw)();
     }
 
     /// Removes a projector

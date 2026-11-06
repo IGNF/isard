@@ -875,9 +875,10 @@ export class GeoMap {
     if (applyViewshed(this.engine, options)) this.requestRender();
   }
 
-  /** Throws a video onto the scene from a camera, as it saw it (a street camera's stream on the buildings it sees, a
-   * drone's video on the relief): on the relief, the 3D Tiles, the extrusions and the models within its angles of view
-   * and its range, hidden where it does not see (only what the map has loaded for its view hides). Its frames are
+  /** A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the
+   * buildings it sees, a drone's video on the relief): on the relief, the 3D Tiles, the extrusions and the models within
+   * its angles of view and its range, hidden where it does not see (only what the map has loaded for its view hides).
+   * On `corners`, laid on a quad in space (a screen, a façade), hidden behind what stands before it. Its frames are
    * copied as they come; `remove()` takes it off */
   addVideo(options: VideoOptions): Video {
     const video = new Video(
