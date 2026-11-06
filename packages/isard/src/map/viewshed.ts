@@ -40,6 +40,7 @@ export const applyViewshed = (
     new Float32Array(rgb(first.hiddenColor ?? '#e03131')),
     first.opacity ?? 0.7,
     new Float32Array(first.coneColor ? rgb(first.coneColor) : []),
+    first.altitude,
   );
 
   return true;

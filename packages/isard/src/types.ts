@@ -292,8 +292,8 @@ export interface SunOptions {
   night?: number;
 }
 
-/** What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity and the
- * cone's color are the first one's */
+/** What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity, the cone's
+ * color and the altitude are the first one's */
 export interface ViewshedOptions {
   /** The observer */
   position: LonLat;
@@ -319,6 +319,11 @@ export interface ViewshedOptions {
   fov?: number;
   /** Angle of view up and down, degrees (default 40) */
   verticalFov?: number;
+  /** A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude
+   * (the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the
+   * buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and
+   * `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief */
+  altitude?: number;
 }
 
 /** What every clipping volume has (`ClipVolume`) */

@@ -54,6 +54,13 @@
     "services": ["OpenFreeMap", "OpenTopography", "Sentinel-2 on AWS"],
     "libraries": []
   },
+  "coverage": {
+    "api": ["GeoMap.create"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
   "find-building": {
     "api": ["GeoMap.create", "addTiles3d"],
     "page": ["isard_webgpu"],
