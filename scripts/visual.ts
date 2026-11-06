@@ -124,6 +124,7 @@ const OPT_IN = new Set([
   'viewshed',
   'viewshed-mesh',
   'line-of-sight',
+  'diagnostics',
   'swipe-mesh',
   'globe-ign',
   'panoramas',

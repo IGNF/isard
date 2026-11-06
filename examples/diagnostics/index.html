@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Diagnostics · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      .panel {
+        max-width: 360px;
+        max-height: calc(100% - 40px);
+        overflow: auto;
+      }
+      #report {
+        font-size: 11px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Diagnostics</h1>
+      <p>What this browser gives isard, and how the map draws here. Move the map, then copy the report and send it.</p>
+      <p>
+        <select id="renderer" aria-label="Renderer">
+          <option value="auto">Renderer: auto</option>
+          <option value="webgpu">WebGPU</option>
+          <option value="webgl2">WebGL2 fallback</option>
+        </select>
+        <label><input id="workers" type="checkbox" checked /> Workers</label>
+        <button id="copy" type="button">Copy the report</button>
+      </p>
+      <pre id="report">…</pre>
+    </div>
+    <script type="module" src="../dist/diagnostics/main.js"></script>
+  </body>
+</html>
