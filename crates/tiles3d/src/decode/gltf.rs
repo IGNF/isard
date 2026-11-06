@@ -2,6 +2,8 @@
 //! their texture coordinates and image, its point primitives with their colors and normals, its buffer views (sliced
 //! from the binary chunk or decompressed by meshopt). Its splats are read by `splats`.
 
+#[cfg(feature = "animation")]
+use super::animation::{self, Builder};
 use super::container::parse_glb;
 use super::meshopt;
 use super::splats::{self, Stored};
@@ -101,18 +103,37 @@ pub(super) fn decode_glb(
         DMat4::IDENTITY
     };
     let to_world = *transform * DMat4::from_translation(rtc) * axis;
-    let mut out = Out::default();
+    // The nodes kept as a tree for the animations, if there are any
+    let mut out = Out {
+        #[cfg(feature = "animation")]
+        rig: json["animations"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+            .then(Builder::default),
+        ..Out::default()
+    };
 
     for node in scene_roots(&json) {
-        gltf.node(node, &to_world, &mut out, 0)?;
+        gltf.node(node, (&to_world, None), &mut out, 0)?;
     }
 
     let anchor = anchor(&out).unwrap_or_else(|| transform.transform_point3(rtc));
+    #[cfg(feature = "animation")]
+    let rig = match out.rig {
+        Some(builder) => builder.finish(&to_world, anchor, gltf.clips()?),
+        None => None,
+    };
+    #[cfg(not(feature = "animation"))]
+    let rig = None;
     let primitives = out
         .triangles
         .into_iter()
         .map(|(mut primitive, world)| {
             primitive.positions = relative(&world, anchor);
+            // A rig not made (too many joints): the model at rest
+            if rig.is_none() {
+                primitive.skin = None;
+            }
 
             primitive
         })
@@ -149,6 +170,7 @@ pub(super) fn decode_glb(
         points,
         splats,
         properties,
+        rig,
     })
 }
 
@@ -239,12 +261,15 @@ fn bounds(positions: &[DVec3]) -> Option<[DVec3; 2]> {
     (min.is_finite() && max.is_finite()).then_some([min, max])
 }
 
-/// The primitives of the scene with their world positions: triangles, points, splats
+/// The primitives of the scene with their world positions: triangles, points, splats; the rig being made (a model
+/// with animations), None once a binding failed
 #[derive(Default)]
 struct Out {
     triangles: Vec<(Primitive, Vec<DVec3>)>,
     points: Vec<(Points, Vec<DVec3>)>,
     splats: Vec<(Splats, Vec<DVec3>)>,
+    #[cfg(feature = "animation")]
+    rig: Option<Builder>,
 }
 
 /// Positions and uv as stored (before the node transforms), triangle indices: shared by the nodes using a mesh
@@ -342,8 +367,15 @@ impl<'a> Gltf<'a> {
     }
 
     /// Walks node `index` and its children (depth-first), pushing the primitives of their meshes to `out` in world
-    /// positions; `parent`: the world transform above it. Errors past `MAX_DEPTH` or the visits budget
-    fn node(&self, index: usize, parent: &DMat4, out: &mut Out, depth: u32) -> Result<(), String> {
+    /// positions; `parent`: the world transform above it and its place in the rig's tree. Errors past `MAX_DEPTH` or
+    /// the visits budget
+    fn node(
+        &self,
+        index: usize,
+        (parent, above): (&DMat4, Option<u32>),
+        out: &mut Out,
+        depth: u32,
+    ) -> Result<(), String> {
         if depth > MAX_DEPTH {
             return Err("glTF node hierarchy too deep".into());
         }
@@ -365,6 +397,15 @@ impl<'a> Gltf<'a> {
             DMat4::from_cols_array(&numbers(&node["matrix"], [0.0; 16])?)
         };
         let world = *parent * local;
+        #[cfg(feature = "animation")]
+        let at = out.rig.as_mut().map(|rig| {
+            let (s, r, t) = local.to_scale_rotation_translation();
+
+            rig.node(index, above, (t.as_vec3(), r.as_quat(), s.as_vec3()))
+        });
+        // Without the animations, no tree
+        #[cfg(not(feature = "animation"))]
+        let at = above.and(None);
 
         if let Some(mesh) = self::index(&node["mesh"]) {
             for (index, primitive) in self.json["meshes"][mesh]["primitives"]
@@ -381,8 +422,17 @@ impl<'a> Gltf<'a> {
                     if let Some(p) = self.points((mesh, index), primitive, &world)? {
                         out.points.push(p);
                     }
-                } else if let Some(p) = self.primitive((mesh, index), primitive, &world)? {
-                    out.triangles.push(p);
+                } else if let Some((p, positions)) = self.primitive((mesh, index), primitive, &world)? {
+                    #[cfg(feature = "animation")]
+                    let p = match at {
+                        Some(at) => Primitive {
+                            skin: self.skin(out, (at, &world), node, primitive, positions.len())?,
+                            ..p
+                        },
+                        None => p,
+                    };
+
+                    out.triangles.push((p, positions));
                 }
             }
         }
@@ -392,10 +442,133 @@ impl<'a> Gltf<'a> {
             .flatten()
             .filter_map(self::index)
         {
-            self.node(child, &world, out, depth + 1)?;
+            self.node(child, (&world, at), out, depth + 1)?;
         }
 
         Ok(())
+    }
+
+    /// The skin of each of the `count` vertices of a primitive of node `at` (`world` its transform) in a model with
+    /// animations: its joints and weights (`JOINTS_0`, `WEIGHTS_0`) under the node's skin, else its node alone; the
+    /// rig given up (None) past `animation::MAX_JOINTS`
+    #[cfg(feature = "animation")]
+    fn skin(
+        &self,
+        out: &mut Out,
+        (at, world): (u32, &DMat4),
+        node: &Value,
+        primitive: &Value,
+        count: usize,
+    ) -> Result<Option<Vec<animation::Skin>>, String> {
+        let Some(rig) = out.rig.as_mut() else {
+            return Ok(None);
+        };
+        let attributes = &primitive["attributes"];
+        // Draco primitives: their attributes are the decoder's, the vertices follow their node
+        let skinned = index(&node["skin"])
+            .zip(index(&attributes["JOINTS_0"]))
+            .zip(index(&attributes["WEIGHTS_0"]))
+            .filter(|_| !primitive["extensions"]["KHR_draco_mesh_compression"].is_object());
+        let skin = match skinned {
+            Some(((skin, joints), weights)) => {
+                let bound = self.joints(skin)?;
+                let (joints, weights) = (self.floats(joints)?, self.floats(weights)?);
+
+                self.spend(joints.len() + weights.len())?;
+
+                if joints.len() != count * 4 || weights.len() != count * 4 {
+                    return Err("glTF skin: joints or weights not one a vertex".into());
+                }
+
+                rig.binding(at, world, Some((skin, &bound)))
+                    .and_then(|base| animation::skins(base, bound.len(), &joints, &weights))
+            }
+            None => rig
+                .binding(at, world, None)
+                .map(|base| vec![([base, 0, 0, 0], [65535, 0, 0, 0]); count]),
+        };
+
+        if skin.is_none() {
+            out.rig = None;
+        }
+
+        Ok(skin)
+    }
+
+    /// The joints of skin `skin`: their nodes and inverse bind matrices (identities without)
+    #[cfg(feature = "animation")]
+    fn joints(&self, skin: usize) -> Result<Vec<(usize, DMat4)>, String> {
+        let skin = &self.json["skins"][skin];
+        let nodes: Vec<usize> = skin["joints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(index)
+            .collect();
+        let matrices = match index(&skin["inverseBindMatrices"]) {
+            Some(accessor) => self.floats(accessor)?,
+            None => Rc::from(vec![]),
+        };
+
+        if !matrices.is_empty() && matrices.len() != nodes.len() * 16 {
+            return Err("glTF skin: an inverse bind matrix a joint expected".into());
+        }
+
+        Ok(nodes
+            .iter()
+            .enumerate()
+            .map(|(k, &node)| {
+                let matrix = matrices.get(k * 16..k * 16 + 16).map_or(DMat4::IDENTITY, |m| {
+                    DMat4::from_cols_array(&std::array::from_fn(|i| f64::from(m[i])))
+                });
+
+                (node, matrix)
+            })
+            .collect())
+    }
+
+    /// The clips of the file: their names (else `Animation <n>`) and channels on glTF nodes (the morph targets' left)
+    #[cfg(feature = "animation")]
+    fn clips(&self) -> Result<animation::Clips, String> {
+        let mut clips = Vec::new();
+        let list = |value: &'a Value| value.as_array().map_or(&[][..], Vec::as_slice);
+
+        for (n, clip) in list(&self.json["animations"]).iter().enumerate() {
+            let mut channels = Vec::new();
+
+            for channel in list(&clip["channels"]) {
+                let target = &channel["target"];
+                let sampler = &clip["samplers"][index(&channel["sampler"]).unwrap_or(usize::MAX)];
+                let path = target["path"].as_str().unwrap_or("");
+                let (Some(node), Some(input), Some(output)) = (
+                    index(&target["node"]),
+                    index(&sampler["input"]),
+                    index(&sampler["output"]),
+                ) else {
+                    continue;
+                };
+
+                if path == "weights" {
+                    continue;
+                }
+
+                let (times, values) = (self.floats(input)?, self.floats(output)?);
+                let interpolation = sampler["interpolation"].as_str().unwrap_or("LINEAR");
+
+                self.spend(times.len() + values.len())?;
+                if let Some(c) = animation::channel(path, interpolation, times.to_vec(), values.to_vec()) {
+                    channels.push((node, c));
+                }
+            }
+
+            let name = clip["name"]
+                .as_str()
+                .map_or_else(|| format!("Animation {n}"), str::to_owned);
+
+            clips.push((name, channels));
+        }
+
+        Ok(clips)
     }
 
     /// Geometry of a primitive as stored: from the Draco decoder (`KHR_draco_mesh_compression`) or the accessors
@@ -552,6 +725,7 @@ impl<'a> Gltf<'a> {
                 image,
                 color,
                 features,
+                skin: None,
             },
             world_positions,
         )))
@@ -1124,6 +1298,91 @@ mod tests {
         once["meshes"][0]["primitives"] = json!([{"attributes": {"POSITION": 0}}]);
         once["nodes"] = json!([{"mesh": 0}]);
         assert!(triangle(&once, &[]).is_ok());
+    }
+
+    #[test]
+    #[cfg(feature = "animation")]
+    fn a_skinned_model_with_animations_has_a_rig_posing_its_vertices() {
+        // A triangle (its third vertex a metre up y) on two joints: the root, and its child a metre up, which holds the
+        // third vertex; a clip turning the root a quarter about z a second
+        let turn = |k: f32| {
+            let (s, c) = (k * std::f32::consts::FRAC_PI_4).sin_cos();
+
+            [0.0, 0.0, s, c]
+        };
+        let mut bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+
+        bin.extend([0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]);
+        bin.extend(f32s(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]));
+        bin.extend(f32s(&DMat4::IDENTITY.as_mat4().to_cols_array()));
+        bin.extend(f32s(&glam::Mat4::from_translation(glam::Vec3::NEG_Y).to_cols_array()));
+        bin.extend(f32s(&[0.0, 1.0, 2.0]));
+        bin.extend(f32s(&[turn(0.0), turn(1.0), turn(2.0)].concat()));
+
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": bin.len()}],
+            "bufferViews": [
+                {"buffer": 0, "byteLength": 36},
+                {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                {"buffer": 0, "byteOffset": 48, "byteLength": 48},
+                {"buffer": 0, "byteOffset": 96, "byteLength": 128},
+                {"buffer": 0, "byteOffset": 224, "byteLength": 12},
+                {"buffer": 0, "byteOffset": 236, "byteLength": 48}
+            ],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 1, "componentType": 5121, "count": 3, "type": "VEC4"},
+                {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4"},
+                {"bufferView": 3, "componentType": 5126, "count": 2, "type": "MAT4"},
+                {"bufferView": 4, "componentType": 5126, "count": 3, "type": "SCALAR"},
+                {"bufferView": 5, "componentType": 5126, "count": 3, "type": "VEC4"}
+            ],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2}}]}],
+            "skins": [{"joints": [1, 2], "inverseBindMatrices": 3}],
+            "nodes": [{"mesh": 0, "skin": 0}, {"children": [2]}, {"translation": [0.0, 1.0, 0.0]}],
+            "scenes": [{"nodes": [0, 1]}],
+            "animations": [{
+                "name": "Turn",
+                "samplers": [{"input": 4, "output": 5}],
+                "channels": [{"sampler": 0, "target": {"node": 1, "path": "rotation"}}]
+            }]
+        });
+        let mesh = triangle(&json, &bin).unwrap();
+        let rig = mesh.rig.as_ref().unwrap();
+        let p = &mesh.primitives[0];
+        let skin = p.skin.as_ref().unwrap();
+        let posed = |palette: &[[f32; 12]], i: usize| {
+            let r = glam::Vec3::from_slice(&p.positions[i * 3..i * 3 + 3]);
+            let ([j, ..], _) = skin[i];
+            let m = palette[usize::from(j)];
+
+            glam::Vec3::new(
+                m[0] * r.x + m[1] * r.y + m[2] * r.z + m[3],
+                m[4] * r.x + m[5] * r.y + m[6] * r.z + m[7],
+                m[8] * r.x + m[9] * r.y + m[10] * r.z + m[11],
+            ) - r
+        };
+        let mut palette = Vec::new();
+
+        assert_eq!(rig.clips().collect::<Vec<_>>(), ["Turn"]);
+        assert_eq!(rig.joints(), 2);
+        assert_eq!(skin[2].0[0], 1);
+        // At rest, nothing moves; a quarter turn about the root: its vertex stays, the third goes √2 away
+        rig.pose(None, 0.0, &mut palette);
+        assert!((0..3).all(|i| posed(&palette, i).length() < 1e-5));
+        rig.pose(rig.clip("Turn"), 1.0, &mut palette);
+        assert!(posed(&palette, 0).length() < 1e-5);
+        assert!((posed(&palette, 2).length() - std::f32::consts::SQRT_2).abs() < 1e-4);
+
+        // Without animations: no rig, no skins
+        let mut still = json;
+
+        still["animations"] = json!([]);
+
+        let mesh = triangle(&still, &bin).unwrap();
+
+        assert!(mesh.rig.is_none() && mesh.primitives[0].skin.is_none());
     }
 
     #[test]

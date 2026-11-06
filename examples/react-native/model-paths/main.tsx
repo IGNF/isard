@@ -1,14 +1,18 @@
 /**
- * Models along paths in a React Native app: Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h,
- * each along its path at the map's time (`<IsardMapView>`'s `layers`: models whose instances have a `path`), turned
- * along it, the clock running a lap again and again (`play`, through isard's API from the app).
+ * Models along paths in a React Native app: Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h and
+ * people walking round the Arc de Triomphe, each along its path at the map's time (`<IsardMapView>`'s `layers`: models
+ * whose instances have a `path`), turned along it, their animations played with the clock (`animation`), the clock
+ * running its loop again and again (`play`, through isard's API from the app).
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
-import { CAMERA, INSTANCES, LAP, TRUCK } from '../../shared/model-paths.ts';
+import { CAMERA, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
 
 const OPTIONS = { ...CAMERA, time: 0, basemap: 'ign-ortho', projection: 'mercator' };
-const LAYERS: MapLayer[] = [{ id: 'trucks', type: 'models', url: TRUCK, instances: INSTANCES }];
+const LAYERS: MapLayer[] = [
+  { id: 'trucks', type: 'models', url: TRUCK, instances: INSTANCES, animation: WHEELS },
+  { id: 'walkers', type: 'models', url: WALKER, instances: WALKING, animation: STRIDE },
+];
 
 const App = () => (
   <View style={styles.screen}>
@@ -16,7 +20,7 @@ const App = () => (
       style={styles.map}
       options={OPTIONS}
       layers={LAYERS}
-      onReady={(view: IsardMapViewHandle) => view.api.play({ range: [0, LAP], speed: 1 })}
+      onReady={(view: IsardMapViewHandle) => view.api.play({ range: [0, LOOP], speed: 1 })}
     />
   </View>
 );

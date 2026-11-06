@@ -27,21 +27,25 @@ const BUDGETS = {
   // 624 the masks' polygons joined: counted one by one, marked kept over their boxes                      +0.8
   // 626 a raster's source changed in place (its stale tiles kept until replaced), 3D Tiles' features hidden  +1.5
   // 628 models along paths: the paths kept, the instances placed at each time                          +2
-  'isard_webgpu_bg.wasm': 628,
+  // 635 models' animations: their rigs read and posed, the skinned pipelines (made with the first)       +6.8
+  'isard_webgpu_bg.wasm': 635,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
-  'isard_webgl2_bg.wasm': 1564,
+  // 1568 models' animations: their rigs read and posed, the skinned pipelines                           +3.2
+  'isard_webgl2_bg.wasm': 1568,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
-  'isard_tiles3d_bg.wasm': 72.5,
+  // 80   models' animations: their nodes kept as a tree, their skins, clips and rig for the engine           +7.2
+  'isard_tiles3d_bg.wasm': 80,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
-  'isard_sog_bg.wasm': 136.5,
+  // 144  the 3D Tiles module's models' animations                                                        +7.3
+  'isard_sog_bg.wasm': 144,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5

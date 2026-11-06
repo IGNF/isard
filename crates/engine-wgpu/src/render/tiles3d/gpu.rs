@@ -19,6 +19,9 @@ pub struct GpuPrimitive {
     pub vertices: wgpu::Buffer,
     pub indices: wgpu::Buffer,
     pub features: Option<wgpu::Buffer>,
+    /// The skin of its vertices (`tiles3d::vertices::skin`: their palette entries and weights, their feature), in a
+    /// model with animations
+    pub skin: Option<wgpu::Buffer>,
     /// Index count
     pub count: u32,
     /// One of the mesh's `textures`
@@ -209,7 +212,10 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
             gpu.feature_count = gpu.feature_count.max(feature_bound(features.iter().copied()));
             gpu.bytes += features.len() * 4;
         }
-        gpu.bytes += vertices.len() * 4 + p.indices.len() * 4;
+
+        let skin = tiles3d::vertices::skin(p);
+
+        gpu.bytes += vertices.len() * 4 + p.indices.len() * 4 + skin.as_ref().map_or(0, Vec::len);
         gpu.primitives.push(GpuPrimitive {
             vertices: buffer(
                 up.device,
@@ -231,6 +237,7 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
                     bytemuck::cast_slice(f),
                 )
             }),
+            skin: skin.map(|skin| buffer(up.device, "3d tiles", wgpu::BufferUsages::VERTEX, &skin)),
             count: p.indices.len() as u32,
             texture: p.image.and_then(|i| textures.get(i).copied().flatten()),
             color: p.color,
@@ -489,6 +496,11 @@ impl GpuMesh {
             }
             None => None,
         };
+        let skin = js_get(p, "skin").dyn_into::<js_sys::Uint8Array>().ok().map(|skin| {
+            self.bytes += skin.byte_length() as usize;
+
+            made(wgpu::BufferUsages::VERTEX, &skin)
+        });
 
         self.bytes += (vertices.byte_length() + indices.byte_length()) as usize;
 
@@ -496,6 +508,7 @@ impl GpuMesh {
             vertices: vertex_buffer,
             indices: index_buffer,
             features: feature_buffer,
+            skin,
             count: indices.byte_length() / 4,
             texture: None,
             color: color_of(p),

@@ -22,6 +22,8 @@ override TEXTURED: bool = true;
 
 @group(2) @binding(0) var<uniform> primitive: Primitive;
 @group(2) @binding(1) var linear: sampler;
+// A model with animations: the matrices its vertices follow, three rows each (`tiles3d::decode::Rig::pose`)
+@group(2) @binding(2) var<uniform> palette: array<vec4<f32>, 768>;
 @group(3) @binding(0) var image: texture_2d<f32>;
 
 struct Vertex {
@@ -111,6 +113,30 @@ fn vertex(v: Vertex, i: Instance, @location(2) feature: f32, @builtin(instance_i
 @vertex
 fn vertex_plain(v: Vertex, i: Instance, @builtin(instance_index) instance: u32) -> ModelOut {
   return model_out(v, i, 0.0, instance);
+}
+
+// The skin of a vertex of a model with animations: its four palette entries, their weights, its feature
+struct Skin {
+  @location(2) feature: f32,
+  @location(10) joints: vec4<u32>,
+  @location(11) weights: vec4<f32>,
+}
+
+// A vertex of a model with animations: moved by its palette entries, weighted
+@vertex
+fn vertex_skinned(v: Vertex, i: Instance, s: Skin, @builtin(instance_index) instance: u32) -> ModelOut {
+  var x = vec4<f32>(0.0);
+  var y = vec4<f32>(0.0);
+  var z = vec4<f32>(0.0);
+  for (var k = 0u; k < 4u; k++) {
+    let j = s.joints[k] * 3u;
+    let w = s.weights[k];
+    x += palette[j] * w;
+    y += palette[j + 1u] * w;
+    z += palette[j + 2u] * w;
+  }
+  let p = vec4<f32>(v.position, 1.0);
+  return model_out(Vertex(vec3<f32>(dot(x, p), dot(y, p), dot(z, p)), v.uv), i, s.feature, instance);
 }
 
 @fragment

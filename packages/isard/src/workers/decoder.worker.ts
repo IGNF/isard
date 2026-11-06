@@ -123,11 +123,12 @@ const load = async (
     const splats = tile.splats ?? [];
     const primitives = await Promise.all(
       tile.primitives.map(
-        async ({ vertices, indices, image, mime, color, features }): Promise<DecodedPrimitive> => ({
+        async ({ vertices, indices, image, mime, color, features, skin }): Promise<DecodedPrimitive> => ({
           vertices,
           indices,
           ...(color ? { color } : {}),
           ...(features ? { features } : {}),
+          ...(skin ? { skin } : {}),
           ...(image ? await decode(image, mime) : { bitmap: null }),
         }),
       ),
@@ -140,6 +141,7 @@ const load = async (
       transfer.add(p.indices.buffer);
       if (p.color) transfer.add(p.color.buffer);
       if (p.features) transfer.add(p.features.buffer);
+      if (p.skin) transfer.add(p.skin.buffer);
       if (p.bitmap) transfer.add(p.bitmap);
       p.texture?.levels.forEach((level) => {
         transfer.add(level.data.buffer);
@@ -158,8 +160,10 @@ const load = async (
       ...(vertices.length > 0 ? { points: vertices } : {}),
       ...(splats.length > 0 ? { splats } : {}),
       ...(tile.properties ? { properties: tile.properties } : {}),
+      ...(tile.rig ? { rig: tile.rig } : {}),
     };
 
+    if (tile.rig) transfer.add(tile.rig.buffer);
     reply({ type: 'tile', id, tile: decodedTile }, [...transfer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });

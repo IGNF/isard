@@ -23,6 +23,9 @@ export interface EncodedPrimitive {
   color?: Float32Array<ArrayBuffer>;
   /** The feature of each vertex (`EncodedTile.properties` index them), when the tile has features */
   features?: Float32Array<ArrayBuffer>;
+  /** The skin of each vertex, 20 bytes: its four palette entries (u16), their weights (unorm16), its feature (f32);
+   * in a model with animations */
+  skin?: Uint8Array<ArrayBuffer>;
 }
 
 /** A tile decoded by `decodeTile` */
@@ -36,6 +39,8 @@ export interface EncodedTile {
   splats: Uint8Array<ArrayBuffer>[];
   /** The properties of its features, one object per feature */
   properties?: Record<string, unknown>[];
+  /** Its animations (nodes, palette, clips), as bytes for the engine */
+  rig?: Uint8Array<ArrayBuffer>;
 }
 
 /** A texture transcoded for the GPU (KTX2 / Basis Universal): a WebGL internal format and its mip levels */
@@ -58,6 +63,8 @@ export interface DecodedPrimitive {
   color?: Float32Array<ArrayBuffer>;
   /** The feature of each vertex, when the tile has features */
   features?: Float32Array<ArrayBuffer>;
+  /** The skin of each vertex (`EncodedPrimitive.skin`) */
+  skin?: Uint8Array<ArrayBuffer>;
 }
 
 /**
@@ -294,6 +301,9 @@ pub fn decode_tile(
         if let Some(features) = &p.features {
             set(&primitive, "features", &Float32Array::from(&features[..]))?;
         }
+        if let Some(skin) = crate::vertices::skin(p) {
+            set(&primitive, "skin", &Uint8Array::from(&skin[..]))?;
+        }
         primitives.push(&primitive);
     }
     set(&out, "primitives", &primitives)?;
@@ -313,6 +323,9 @@ pub fn decode_tile(
     set(&out, "splats", &splats)?;
     if let Some(properties) = &mesh.properties {
         set(&out, "properties", &crate::js::feature_properties(properties))?;
+    }
+    if let Some(rig) = &mesh.rig {
+        set(&out, "rig", &Uint8Array::from(&rig.to_bytes()[..]))?;
     }
 
     Ok(out)

@@ -53,7 +53,8 @@ m.play()
   metadata); a feature not standing is taken out of the frame, the shadows and the picking. The tiles' features are
   colored again only when the time crosses one of their dates.
 - **Models along paths** (`ModelInstance.path`): each instance between the points of its path at their times, turned
-  along it ([Along paths](../layers/models#along-paths)).
+  along it ([Along paths](../layers/models#along-paths)); their animations too, with `animation: { clock: true }`
+  ([Animations](../layers/models#animations)).
 - **Winds** (`FlowOptions.clock`): the model's hours mixed at the map's time.
 - **The sun** (`setSun({ clock: true })`): placed at the map's time over its center, its light and the night with it.
 
