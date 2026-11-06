@@ -89,6 +89,7 @@ the [IFC examples](./ifc) download web-ifc when they run, [Space Shuttle Discove
 | | |
 |---|---|
 | [glTF models](./models) | wind turbines on the relief, textured trucks, picked |
+| [A video in the scene](./video) | a video thrown onto the Hôtel de Ville from the middle of its square, hidden where the projector does not see |
 | [Models along paths](./model-paths) | Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h along their paths, at the map's time; one followed by the camera |
 | [Space Shuttle Discovery](./smithsonian) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [3D panels](./panels) | elements of the page standing in 3D, raised markers |

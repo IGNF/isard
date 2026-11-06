@@ -636,7 +636,11 @@ export interface MapGpuTimings {
   ms: number;
   /** The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the
    * shadows, the panorama, the viewshed */
-  parts: { part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed'; layer?: Layer; ms: number }[];
+  parts: {
+    part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed' | 'projectors';
+    layer?: Layer;
+    ms: number;
+  }[];
 }
 
 /** How long `GeoMap.report` records: `seconds` (default 5), the map moved meanwhile to measure its frames */

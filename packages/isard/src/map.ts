@@ -71,6 +71,7 @@ import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/q
 import { rasterSource } from './map/raster-source.ts';
 import { record } from './map/report.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
+import { Video, type VideoOptions } from './map/video.ts';
 import { applyViewshed } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
@@ -144,7 +145,7 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number):
 
 /** A map (see `GeoMap.create`); layers take it as their host */
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
-const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed'] as const;
+const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors'] as const;
 
 export class GeoMap {
   readonly canvas: HTMLCanvasElement;
@@ -479,6 +480,9 @@ export class GeoMap {
     if (this.#firstPerson) this.setFirstPerson(this.#firstPerson);
     // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
     if (this.viewshed) this.setViewshed(this.viewshed);
+    this.videos.forEach((video) => {
+      video.attach(this.engine);
+    });
     applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
     if (this.sun) this.setSun(this.sun);
     this.panoramaSets.forEach((set) => {
@@ -824,6 +828,8 @@ export class GeoMap {
 
   /** The viewshed set, set again in a new engine */
   private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
+  /** The videos thrown onto the scene, given again to a new engine */
+  private readonly videos = new Set<Video>();
 
   /** The sun set, set again in a new engine */
   private sun: SunOptions | undefined;
@@ -867,6 +873,26 @@ export class GeoMap {
   setViewshed(options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void {
     this.viewshed = options;
     if (applyViewshed(this.engine, options)) this.requestRender();
+  }
+
+  /** Throws a video onto the scene from a camera, as it saw it (a street camera's stream on the buildings it sees, a
+   * drone's video on the relief): on the relief, the 3D Tiles, the extrusions and the models within its angles of view
+   * and its range, hidden where it does not see (only what the map has loaded for its view hides). Its frames are
+   * copied as they come; `remove()` takes it off */
+  addVideo(options: VideoOptions): Video {
+    const video = new Video(
+      {
+        requestRender: () => this.requestRender(),
+        forget: (v) => this.videos.delete(v),
+      },
+      options,
+    );
+
+    this.videos.add(video);
+    video.attach(this.engine);
+    this.requestRender();
+
+    return video;
   }
 
   private clipVolume: ClipVolume | undefined;
@@ -1559,6 +1585,9 @@ export class GeoMap {
   }
 
   destroy(): void {
+    [...this.videos].forEach((video) => {
+      video.remove();
+    });
     if (this.gone) return;
     this.gone = true;
     // A context restored later rebuilds nothing

@@ -158,6 +158,7 @@ export { Tiles3dLayer } from './layers/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
+export type { ProjectorCamera, Video, VideoOptions } from './map/video.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export {
   PANORAMAX_API,

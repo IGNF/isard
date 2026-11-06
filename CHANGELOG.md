@@ -7,6 +7,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A video in the scene (#192): `map.addVideo({ video, camera })` throws a video (a URL, or a video element of the page:
+  a file, an HLS or WebRTC stream) onto the scene from the camera that filmed it (its place and height, direction,
+  tilt and roll, angles of view, range): on the relief, the 3D Tiles, the extrusions and the models it sees, hidden
+  where it does not see. The engine draws the solid scene's depth from the camera (`addProjector`) and lays the
+  video's colors over the pixels that view sees, in a pass over the screen; the frames are copied as they come
+  (`requestVideoFrameCallback`). `setCamera`, `setOpacity`, `remove`; the GPU's time of it in `map.report()`
+  (`projectors`). The guide's page Videos in the scene and the example A video in the scene: MDN's sample video on the
+  Hôtel de Ville of Paris from its square, in its five versions.
+
+### Added
+
 - glTF models' animations (#181): `addModels({ animation: { clip, speed, clock } })` plays a clip of the file (by its
   name, else its first), at the page's time or the map's (`clock`: with the clock, wheels turning as fast as the
   instances go along their paths), and `ModelLayer.setAnimation` changes it. Its nodes moved (translations, rotations,

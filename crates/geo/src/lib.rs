@@ -21,6 +21,7 @@ pub mod mesh;
 pub mod models;
 pub mod panorama;
 pub mod pick;
+pub mod projector;
 pub mod raster;
 pub mod style;
 pub mod symbols;

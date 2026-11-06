@@ -476,6 +476,13 @@
     "services": ["OpenFreeMap"],
     "libraries": []
   },
+  "video": {
+    "api": ["GeoMap.create", "addExtrusions", "addVideo"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)", "interactive-examples.mdn.mozilla.net"],
+    "libraries": []
+  },
   "viewshed": {
     "api": ["GeoMap.create", "addExtrusions"],
     "page": ["isard_webgpu"],

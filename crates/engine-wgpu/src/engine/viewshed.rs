@@ -85,7 +85,7 @@ pub(super) struct Viewshed {
 }
 
 /// A screen pass's pipeline: `fragment` of `module` over a triangle covering the screen, into `target`
-fn screen_pipeline(
+pub(super) fn screen_pipeline(
     device: &wgpu::Device,
     (module, fragment): (&wgpu::ShaderModule, &str),
     layout: &wgpu::BindGroupLayout,
@@ -122,7 +122,7 @@ fn screen_pipeline(
 }
 
 /// A bind group layout entry of a texture, its samples floats not filtered (read with `textureLoad`) or depths
-fn texture_entry(
+pub(super) fn texture_entry(
     binding: u32,
     sample_type: wgpu::TextureSampleType,
     dimension: wgpu::TextureViewDimension,
@@ -140,7 +140,7 @@ fn texture_entry(
 }
 
 /// A bind group layout entry of a uniform buffer, with a dynamic offset or not
-fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages, dynamic: bool) -> wgpu::BindGroupLayoutEntry {
+pub(super) fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages, dynamic: bool) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
