@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-11-06
+
+With `isard-react-native` and `isard-map` (Python) 2.16.0.
+
 ### Added
 
 - Models along paths (#181): an instance with a `path` (its points and their times) moves along it at the map's time,
