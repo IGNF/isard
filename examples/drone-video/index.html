@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A drone's video · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+    <style>
+      #frame video {
+        display: block;
+        width: 100%;
+        margin-top: 6px;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>A drone's video</h1>
+      <p>An infrared video thrown onto the ground from the camera of each frame, as its KLV metadata says.</p>
+      <div id="frame"></div>
+    </div>
+    <script type="module" src="../dist/drone-video/main.js"></script>
+  </body>
+</html>

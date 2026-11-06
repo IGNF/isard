@@ -1,6 +1,7 @@
 /** What the videos and the photos in the scene share (`map/video.ts`, `map/projected-image.ts`): what the map gives
  * them and asks of them, and the engine's calls for a thing thrown from a camera (a projector) or laid on a quad. */
 
+import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** A video or a photo in the scene, given again to a new engine */
@@ -15,6 +16,8 @@ export interface InScene {
 /** What a video or a photo needs of its map */
 export interface SceneHost {
   requestRender(): void;
+  /** The relief's altitude at a position (where its tiles are loaded): what a drone's camera looks at */
+  elevationAt(lonLat: LonLat): number | undefined;
   /** Forgets a removed video or photo */
   forget(item: InScene): void;
 }

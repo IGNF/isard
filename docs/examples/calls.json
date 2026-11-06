@@ -61,6 +61,15 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "drone-video": {
+    "api": ["GeoMap.create", "addRaster", "addVideo"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Amazon S3", "OpenFreeMap", "jsDelivr (isard-data)", "tiles.maps.eox.at"],
+    "libraries": []
+  },
   "find-building": {
     "api": ["GeoMap.create", "addTiles3d"],
     "page": ["isard_webgpu"],

@@ -30,6 +30,7 @@ m.add_video(
 | `camera` | |
 |---|---|
 | `position`, `height` | where the camera stands, metres above the ground (default 10) |
+| `altitudeReference` | what `height` is above: `'ground'` (the default) or `'sea'` (an aircraft's altitude) |
 | `direction`, `tilt`, `roll` | degrees clockwise from north it looks, above the horizon (negative below), about its axis (its right side down) |
 | `fov`, `verticalFov` | its angles of view across and up (default 60, and the angle up from the video's width and height) |
 | `range` | metres it throws the video to (default 500) |
@@ -42,6 +43,35 @@ The engine draws the solid scene's depth from the camera once a frame (1024 × 1
 the video's colors on the pixels that view sees, compared as the [viewshed](../examples/viewshed) compares; the video's
 frames are copied as they come (`requestVideoFrameCallback`), not at every frame of the map. As for the viewshed, only
 what the map has loaded for its own view hides anything. [Example](../examples/video).
+
+## A drone's video
+
+A drone's or an aircraft's camera moves: its place, attitude and angles of view come with its video, frame by frame,
+as KLV metadata (MISB ST 0601, the UAS Datalink Local Set). With `klv`, each frame is thrown from the camera it was
+taken from, as the video plays:
+
+```ts
+const video = map.addVideo({
+  video: 'https://example.org/flight.mp4',
+  klv: 'https://example.org/flight.ts', // its MPEG-TS file, a stream of KLV packets alone, their bytes, or parseKlv's
+});
+
+video.klv; // the packets, once read: their time, the platform's attitude, the sensor's place, angles and fields of view
+```
+
+- **The packets**: `parseKlv` reads an MPEG-TS stream (the video's own file: its metadata's elementary stream, each
+  packet timed by its PES time stamp, else by the video's last frame before it in the stream, from the video's first)
+  or a stream of packets alone (timed by their Precision Time Stamp, from the first: the video's start).
+- **The camera** of a packet (`klvCamera`) stands at the sensor's place, its altitude above sea level
+  (`altitudeReference: 'sea'`), and looks at the frame's center the packet gives, at the relief's altitude there: the
+  platform's and the sensor's angles of a packet often disagree with its center by degrees, which at kilometres puts
+  the image elsewhere. Without a center, the platform's heading, pitch and roll composed with the sensor's azimuth,
+  elevation and roll relative to it. Its roll comes from those angles, its fields of view from the packet.
+- **Between packets** (`klvCameraAt`), the camera is interpolated at the video's time; the packets are often a few a
+  second, sometimes seconds apart.
+
+Browsers do not play MPEG-TS: the video plays as an MP4 (or an HLS stream) of the same frames, the metadata read from
+the original stream or a file of its packets. [Example](../examples/drone-video).
 
 ## Photos
 

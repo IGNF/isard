@@ -64,6 +64,7 @@ export {
   loadIfc,
   WEB_IFC,
 } from './data/ifc.ts';
+export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './data/klv.ts';
 export { parseKml } from './data/kml.ts';
 export {
   type OgcFeaturesOptions,

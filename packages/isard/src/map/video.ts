@@ -1,6 +1,7 @@
 /** A video in the scene (`GeoMap.addVideo`), thrown onto it from a camera or laid on a quad: its frames copied to the
  * engine as they come, its camera or its corners given to it as numbers, set again in a new engine. */
 
+import { type KlvFrame, klvCameraAt, parseKlv } from '../data/klv.ts';
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from './in-scene.ts';
@@ -9,8 +10,10 @@ import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from './i
 export interface ProjectorCamera {
   /** Where it stands */
   position: LonLat;
-  /** Metres above the ground (default 10) */
+  /** Metres above the ground (default 10), or above sea level */
   height?: number;
+  /** What `height` is above: `'ground'`, the relief under it (the default), or `'sea'` (an aircraft's altitude) */
+  altitudeReference?: 'ground' | 'sea';
   /** Metres it throws the image to (default 500) */
   range?: number;
   /** Degrees clockwise from north it looks (default 0) */
@@ -39,11 +42,20 @@ export type VideoPlace =
        * where it does not see */
       camera: ProjectorCamera;
       corners?: never;
+      klv?: never;
     }
   | {
       /** The quad it is laid on, hidden behind what stands before it */
       corners: QuadCorners;
       camera?: never;
+      klv?: never;
+    }
+  | {
+      /** Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the
+       * video's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`) */
+      klv: string | ArrayBuffer | Uint8Array | readonly KlvFrame[];
+      camera?: never;
+      corners?: never;
     };
 
 export type VideoOptions = VideoPlace & {
@@ -73,6 +85,8 @@ export class Video implements InScene {
   /** The element made here (for a URL), let go with the video */
   private readonly owned: boolean;
   private stopFrames: (() => void) | undefined;
+  /** Its metadata's packets, once read (`klv`) */
+  private frames: readonly KlvFrame[] | undefined;
 
   /** @internal */
   constructor(host: SceneHost, { video, opacity = 1, ...place }: VideoOptions) {
@@ -82,6 +96,31 @@ export class Video implements InScene {
     this.owned = typeof video === 'string';
     this.element = typeof video === 'string' ? playing(video) : video;
     this.element.addEventListener('loadedmetadata', this.sendPlace);
+    if ('klv' in place && place.klv !== undefined) this.read(place.klv);
+  }
+
+  /** The packets of its metadata, as soon as they are read (fetched first from a URL) */
+  get klv(): readonly KlvFrame[] | undefined {
+    return this.frames;
+  }
+
+  /** Its metadata read, its frames thrown from its cameras as it plays */
+  private read(klv: NonNullable<Extract<VideoPlace, { klv: unknown }>['klv']>): void {
+    const frames = (bytes: ArrayBuffer | Uint8Array) => {
+      this.frames = parseKlv(bytes);
+      this.sendPlace();
+    };
+
+    if (typeof klv === 'string') {
+      void fetch(klv)
+        .then((response) => response.arrayBuffer())
+        .then(frames)
+        .catch(() => {});
+    } else if (klv instanceof ArrayBuffer || klv instanceof Uint8Array) {
+      frames(klv);
+    } else {
+      this.frames = klv;
+    }
   }
 
   /** Moves the camera, or turns it (a video on a quad then thrown from it) */
@@ -121,7 +160,10 @@ export class Video implements InScene {
     this.target = target;
     this.id = target.add(this.numbers(), this.opacity);
     this.stopFrames = onFrames(this.element, () => {
-      if (this.element.readyState >= HAVE_CURRENT_DATA) this.target?.image(this.id, this.element);
+      if (this.element.readyState < HAVE_CURRENT_DATA) return;
+      // Its camera at this frame's time, from its metadata
+      if (this.frames) this.sendPlace();
+      this.target?.image(this.id, this.element);
     });
   }
 
@@ -162,18 +204,28 @@ export class Video implements InScene {
       return Float64Array.from(this.place.corners.flatMap(([lon, lat, height = 0]) => [lon, lat, height]));
     }
 
-    return cameraNumbers(this.place.camera, this.element.videoWidth, this.element.videoHeight);
+    const camera = this.place.camera ?? this.frameCamera();
+
+    return cameraNumbers(camera, this.element.videoWidth, this.element.videoHeight);
+  }
+
+  /** The camera of the frame shown, from its metadata; none known yet, thrown from nowhere (nothing drawn) */
+  private frameCamera(): ProjectorCamera {
+    const at = klvCameraAt(this.frames ?? [], this.element.currentTime, (lonLat) => this.host.elevationAt(lonLat));
+
+    return at ?? { position: [0, 0], range: 1, fov: 1 };
   }
 }
 
 /** A camera as the engine takes it (`addProjector`): longitude, latitude, height, range, heading, tilt, roll, angles
- * across and up; the angle up from the angle across and the image's `width` and `height` (16:9 before they are known) */
+ * across and up, 1 for a height above sea level; the angle up from the angle across and the image's `width` and `height` (16:9 before they are known) */
 export const cameraNumbers = (camera: ProjectorCamera, width: number, height: number): Float64Array => {
   const { position, height: above = 10, range = 500, direction = 0, tilt = 0, roll = 0, fov = 60 } = camera;
+  const sea = camera.altitudeReference === 'sea' ? 1 : 0;
   const aspect = width > 0 && height > 0 ? height / width : 9 / 16;
   const up = camera.verticalFov ?? (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 180) / Math.PI;
 
-  return Float64Array.of(position[0], position[1], above, range, direction, tilt, roll, fov, up);
+  return Float64Array.of(position[0], position[1], above, range, direction, tilt, roll, fov, up, sea);
 };
 
 const isQuad = (place: VideoPlace): place is Extract<VideoPlace, { corners: QuadCorners }> =>

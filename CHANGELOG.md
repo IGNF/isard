@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A drone's video (#278): `addVideo({ video, klv })` throws each frame from the camera it was taken from, as the
+  video's KLV metadata (MISB ST 0601) says, following the video's time. `parseKlv` reads the packets from an MPEG-TS
+  stream (timed by their PES time stamps, else by the video's last frame before them) or from packets alone (timed by
+  their Precision Time Stamp); `klvCamera` and `klvCameraAt` give a packet's camera, aimed at its frame's center on the
+  relief, and the camera at a video's time. A projector's camera at an altitude above sea level
+  (`altitudeReference: 'sea'`). The example A drone's video, an extract of the MISB's sample Night Flight IR.
+
 ## [2.20.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.20.0.
