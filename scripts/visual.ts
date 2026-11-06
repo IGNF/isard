@@ -123,6 +123,7 @@ const OPT_IN = new Set([
   'mars-valles-marineris',
   'viewshed',
   'viewshed-mesh',
+  'line-of-sight',
   'swipe-mesh',
   'globe-ign',
   'panoramas',
