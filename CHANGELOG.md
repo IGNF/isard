@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A diagnostics page (`examples/diagnostics`, #288): the browser, its GPU adapter (vendor, architecture, limits,
+  features), the orthophotos under PLAN IGN's vectors through WebGPU or the WebGL2 fallback, with the workers or not;
+  the renderer taken, the frames a second, the tiles loading, the GPU's errors; a report to copy. To compare browsers
+  and machines (Firefox).
+
 ## [2.19.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.19.0.
