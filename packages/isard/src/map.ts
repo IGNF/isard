@@ -71,6 +71,15 @@ import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './map/pro
 import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
 import { record } from './map/report.ts';
+import {
+  drawSights,
+  LineOfSight,
+  type LineOfSightEnds,
+  type LineOfSightOptions,
+  type LineOfSightResult,
+  measureSight,
+  type SightHost,
+} from './map/sight.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
 import { type InScene, Video, type VideoOptions } from './map/video.ts';
 import { applyViewshed } from './map/viewshed.ts';
@@ -484,6 +493,7 @@ export class GeoMap {
     this.inScene.forEach((item) => {
       item.attach(this.engine);
     });
+    if (this.sightLines.size > 0) drawSights(this.engine, [...this.sightLines]);
     applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
     if (this.sun) this.setSun(this.sun);
     this.panoramaSets.forEach((set) => {
@@ -831,6 +841,8 @@ export class GeoMap {
   private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
   /** The videos and the photos in the scene, given again to a new engine */
   private readonly inScene = new Set<InScene>();
+  /** The lines of sight drawn, given again to a new engine */
+  private readonly sightLines = new Set<LineOfSight>();
 
   /** The sun set, set again in a new engine */
   private sun: SunOptions | undefined;
@@ -896,6 +908,34 @@ export class GeoMap {
 
     return video;
   }
+
+  /** Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
+   * Tiles, the extrusions, the models; what the map has loaded for its view only), the first surface in the way placed
+   * along the line, the relief's profile under it. Resolves a frame or two later; nothing drawn (`addLineOfSight` draws
+   * one) */
+  lineOfSight(ends: LineOfSightEnds, { timeout = 5000 } = {}): Promise<LineOfSightResult> {
+    return measureSight(this.sightHost, ends, timeout);
+  }
+
+  /** A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint
+   * behind what hides it; measured again as the tiles arrive (`measure()` gives what it measured) */
+  addLineOfSight(options: LineOfSightOptions): LineOfSight {
+    const line = new LineOfSight(this.sightHost, options);
+
+    this.sightLines.add(line);
+    drawSights(this.engine, [...this.sightLines]);
+
+    return line;
+  }
+
+  /** What a line of sight needs of the map */
+  private readonly sightHost: SightHost & { requestRender(): void } = {
+    engine: () => this.engine,
+    elevationAt: (lonLat) => this.elevationAt(lonLat),
+    requestRender: () => this.requestRender(),
+    drawSights: () => drawSights(this.engine, [...this.sightLines]),
+    forget: (line) => this.sightLines.delete(line),
+  };
 
   /** Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial
    * one, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its

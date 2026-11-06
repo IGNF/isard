@@ -49,10 +49,10 @@ struct TintUniforms {
 /// The outline's uniforms (`outline.wgsl`'s `Outline`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct OutlineUniforms {
-    matrix: [f32; 16],
-    color: [f32; 4],
-    size: [f32; 4],
+pub(super) struct OutlineUniforms {
+    pub(super) matrix: [f32; 16],
+    pub(super) color: [f32; 4],
+    pub(super) size: [f32; 4],
 }
 
 /// The cube: its six layers of depths in colors to draw into, all of them to compare with, and the depth buffer
@@ -154,7 +154,7 @@ pub(super) fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages, dynami
 }
 
 /// A module of `screen.wgsl` and one of the passes
-fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
+pub(super) fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(format!("{}\n{source}", include_str!("viewshed/screen.wgsl")).into()),
@@ -239,7 +239,7 @@ fn layouts(device: &wgpu::Device) -> (wgpu::BindGroupLayout, wgpu::BindGroupLayo
 }
 
 /// The outline's pipelines: [faint behind the scene, solid where nothing hides it], over the frame's depth
-fn outline_pipelines(
+pub(super) fn outline_pipelines(
     engine: &Engine,
     layout: &wgpu::BindGroupLayout,
     module: &wgpu::ShaderModule,
@@ -548,7 +548,7 @@ struct Frame<'a> {
 }
 
 /// The vertices of the outline's bands: per segment two triangles, each vertex its segment's ends and its corner
-fn bands(device: &wgpu::Device, segments: &[[DVec3; 2]]) -> (wgpu::Buffer, u32) {
+pub(super) fn bands(device: &wgpu::Device, segments: &[[DVec3; 2]]) -> (wgpu::Buffer, u32) {
     use wgpu::util::DeviceExt as _;
 
     let vertices: Vec<f32> = segments

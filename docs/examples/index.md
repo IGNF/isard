@@ -131,6 +131,7 @@ the [IFC examples](./ifc) download web-ifc when they run, [Space Shuttle Discove
 | [Measure](./measure) | lengths in space between points clicked on the roofs of Bâtiments 3D and the relief, around the Tour Montparnasse |
 | [Elevation profile](./profile) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
 | [Viewshed](./viewshed) | what can be seen from a point over the relief and the buildings (prototype) |
+| [Lines of sight](./line-of-sight) | from the Aiguille du Midi, whether the valley, the summits and Courmayeur past the massif are seen: lines green up to what stands in the way, red past it |
 | [Viewshed on a mesh](./viewshed-mesh) | the same over the textured mesh of Strasbourg (3D Tiles) |
 
 ## Comparing two states

@@ -103,6 +103,8 @@ configuration](./layers/#from-a-configuration)).
 |---|---|
 | `setSwipe({ position, layers, side })` | `layers` shown on one side of a vertical line only, the layers beneath on the other ([swipe](./layers/#comparing-two-layers-swipe)) |
 | `setViewshed(options \| options[])` | what can be seen from observers, tinted ([viewshed](./examples/viewshed)) |
+| `lineOfSight({ from, to })` | whether a point sees another: `visible`, the first `obstacle` in the way, the relief's `profile` under the line; resolves a frame or two later ([lines of sight](./examples/line-of-sight)) |
+| `addLineOfSight({ from, to, visibleColor, hiddenColor, width })` | a `LineOfSight` drawn, green up to what stands in the way, red past it, measured again as the tiles arrive: `measure`, `setEnds`, `remove` ([lines of sight](./examples/line-of-sight)) |
 | `addProjectedImage({ image, camera, opacity })` | a photo thrown onto the scene from the camera that took it, hidden where it does not see; resolves once read: `setCamera`, `setOpacity`, `remove` ([photos](./guide/video#photos)) |
 | `addVideo({ video, camera \| corners, opacity })` | a video thrown onto the scene from the camera that filmed it, hidden where it does not see, or laid on a quad in space: `setCamera`, `setCorners`, `setOpacity`, `remove` ([videos in the scene](./guide/video)) |
 | `setClipVolume({ shape, position, width, length, heading, radius, polygon, altitude, altitudeReference, height, cut, sectionColor, handles })`, `getClipVolume()` | the 3D layers cut by a box, a cylinder or a prism on a polygon, inside it or outside it, the sections filled; its handles size and move it, the `'clipvolume'` event ([section box](./layers/models#a-section-box)) |
