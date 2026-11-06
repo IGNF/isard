@@ -628,9 +628,9 @@ impl Engine {
             .observers
             .iter()
             .map(|o| {
-                let ground = self.relief_at(geo::view::camera::mercator(o.position.x, o.position.y));
+                let ground = self.relief_drawn(o.position.x, o.position.y);
 
-                o.eye(view, ground.unwrap_or(0.0))
+                o.eye(view, ground)
             })
             .collect();
         let frame = Frame {
@@ -696,7 +696,7 @@ impl Engine {
                     ..*encode
                 };
 
-                self.encode_solid_depth(&mut pass, &encode, false);
+                self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::All);
             }
 
             let writes = parts.as_mut().and_then(|p| p.next(Part::Viewshed));

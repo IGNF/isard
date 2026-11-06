@@ -9,7 +9,7 @@ export const ALTITUDES = [1500, 2500, 4000];
 
 /** The radar on the summit of Chamrousse (2253 m), 15 m up, all round, 40 km; its coverage at `altitude` */
 export const radar = (altitude: number): ViewshedOptions => ({
-  position: [5.8968, 45.1146],
+  position: [5.9053, 45.1242],
   height: 15,
   range: 40_000,
   altitude,

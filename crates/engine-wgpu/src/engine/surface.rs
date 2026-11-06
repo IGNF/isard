@@ -452,6 +452,9 @@ enum Ask {
     Floor,
     At([u64; 2]),
     Sight([u64; 6]),
+    /// The relief as drawn at a position (its longitude's and latitude's bits), the layers left out: where an
+    /// observer stands (`relief_drawn`)
+    Relief([u64; 2]),
 }
 
 /// A probe on its way back: what it measures, the view it looked with and the camera's, a line of sight's ends (the
@@ -469,7 +472,12 @@ struct Pending {
 fn drawn_top(tops: Option<&Tops>, [lon, lat]: [f64; 2], relief: Option<f64>) -> Option<f64> {
     tops.and_then(|t| t.get(&[lon.to_bits(), lat.to_bits()]))
         .and_then(|(_, top)| *top)
-        .filter(|top| relief.is_none_or(|r| *top >= r - UNDER_RELIEF))
+        .filter(|top| above_relief(*top, relief))
+}
+
+/// Whether an altitude measured is the surface drawn, not the plane drawn before the relief arrived (`UNDER_RELIEF`)
+fn above_relief(measured: f64, relief: Option<f64>) -> bool {
+    relief.is_none_or(|r| measured >= r - UNDER_RELIEF)
 }
 
 /// What a line of sight measured: the fraction of it before its first surface (Infinity for none), its length
@@ -484,6 +492,15 @@ pub(super) struct SightMeasure {
 /// The tops measured (`surfaceAt`), per position's bits: when, the altitude of the top (None: nothing there)
 type Tops = HashMap<[u64; 2], (f64, Option<f64>)>;
 
+/// The relief as drawn at a position (`relief_drawn`): when it was asked for or measured, the altitude measured, the
+/// relief's copy there when asked (measured again once the copy changes, finer tiles arrived)
+#[derive(Clone, Copy)]
+struct Ground {
+    when: f64,
+    drawn: Option<f64>,
+    relief: Option<f64>,
+}
+
 /// The probes: their target and view, those asked for, the one on its way back, the answers kept
 pub(super) struct Probe {
     target: scene::SceneDepth,
@@ -496,6 +513,8 @@ pub(super) struct Probe {
     floor_altitude: Option<f64>,
     /// Per position of `surfaceAt`: when it was measured, the altitude of its top (None: nothing there)
     tops: Tops,
+    /// Per position of `relief_drawn`: when it was measured, the altitude of the relief as drawn there
+    grounds: HashMap<[u64; 2], Ground>,
     /// Per line of `lineOfSight`: when it was measured, the fraction of it before its first surface (None: none); a
     /// few lines, searched in turn
     sights: Vec<([u64; 6], f64, Option<f64>)>,
@@ -515,6 +534,7 @@ impl Probe {
             floor: None,
             floor_altitude: None,
             tops: HashMap::new(),
+            grounds: HashMap::new(),
             sights: Vec::new(),
         }
     }
@@ -528,10 +548,16 @@ impl Probe {
         self.sights.push((key, crate::js::now(), before));
     }
 
-    fn ask(&mut self, ask: Ask) {
-        if !self.asked.contains(&ask) && self.pending.as_ref().is_none_or(|p| p.ask != ask) {
+    /// Asks for a probe, unless it is asked for already; false while the same is on its way back (drawn before now)
+    fn ask(&mut self, ask: Ask) -> bool {
+        if self.pending.as_ref().is_some_and(|p| p.ask == ask) {
+            return false;
+        }
+        if !self.asked.contains(&ask) {
             self.asked.push(ask);
         }
+
+        true
     }
 
     /// Reads the probe back once mapped: its answer kept; whether it changed
@@ -599,6 +625,18 @@ impl Probe {
 
                 changed
             }
+            Ask::Relief(key) => {
+                let drawn = altitudes.get(middle).copied().flatten();
+                let Some(ground) = self.grounds.get_mut(&key) else {
+                    return false;
+                };
+                let changed = ground.drawn != drawn;
+
+                ground.when = crate::js::now();
+                ground.drawn = drawn;
+
+                changed
+            }
             Ask::Sight(key) => {
                 let before = pending
                     .line
@@ -646,7 +684,7 @@ impl Engine {
             let ask = probe.asked.remove(0);
             let looked = match ask {
                 Ask::Floor => Some((self.looking_down(camera::lon_lat(self.camera.center), &view), None)),
-                Ask::At([lon, lat]) => {
+                Ask::At([lon, lat]) | Ask::Relief([lon, lat]) => {
                     let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
 
                     Some((self.looking_down(at, &view), None))
@@ -718,7 +756,11 @@ impl Engine {
         line: Option<(DVec3, DVec3)>,
     ) -> Pending {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
-        let floor = ask == Ask::Floor;
+        let solid = match ask {
+            Ask::Floor => super::frame::Solid::Floor,
+            Ask::Relief(_) => super::frame::Solid::Relief,
+            Ask::At(_) | Ask::Sight(_) => super::frame::Solid::All,
+        };
         let buffer = probe.spare.take().unwrap_or_else(|| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("surface probe"),
@@ -745,8 +787,8 @@ impl Engine {
         {
             let mut pass = probe.target.pass(&mut encoder, true, None);
 
-            // The floor: the meshes carrying their own ground alone, the relief left out
-            self.encode_solid_depth(&mut pass, &encode, floor);
+            // The floor: the meshes carrying their own ground alone, the relief left out; a ground: the relief alone
+            self.encode_solid_depth(&mut pass, &encode, solid);
         }
 
         let corner = SIDE / 2 - AROUND;
@@ -951,5 +993,47 @@ impl Engine {
         });
 
         measured && (self.terrain.is_none() || reliefs.iter().all(Option::is_some))
+    }
+
+    /// The relief's altitude at a position (degrees) as drawn there, the finer tiles the GPU draws (the relief's copy
+    /// averages its cells: a summit's top under it by tens of metres, an observer set on it inside the rock); its copy
+    /// until measured (`Ask::Relief`, asked for when due), and without relief 0
+    pub(super) fn relief_drawn(&mut self, lon: f64, lat: f64) -> f64 {
+        let relief = self.relief_at(camera::mercator(lon, lat));
+
+        if self.terrain.is_none() || !lon.is_finite() || !lat.is_finite() {
+            return relief.unwrap_or(0.0);
+        }
+
+        let key = [lon.to_bits(), lat.to_bits()];
+        let now = crate::js::now();
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+        if probe.grounds.len() >= KEPT && !probe.grounds.contains_key(&key) {
+            probe.grounds.clear();
+        }
+
+        let ground = probe.grounds.entry(key).or_insert(Ground {
+            when: f64::NEG_INFINITY,
+            drawn: None,
+            relief,
+        });
+
+        let due = now - ground.when >= PROBE_MS || ground.relief != relief;
+        let drawn = ground.drawn;
+
+        // Asked in a frame, the next reads it back (none asked for otherwise, the map at rest); the same on its way
+        // back, drawn on older tiles, asked again once it is back
+        if due {
+            let ground = *ground;
+
+            if probe.ask(Ask::Relief(key)) {
+                probe.grounds.insert(key, Ground { when: now, relief, ..ground });
+            }
+            (self.redraw)();
+        }
+
+        drawn.filter(|d| above_relief(*d, relief)).or(relief).unwrap_or(0.0)
     }
 }

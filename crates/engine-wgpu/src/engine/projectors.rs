@@ -285,7 +285,7 @@ impl Engine {
                 ..*encode
             };
 
-            self.encode_solid_depth(&mut pass, &encode, false);
+            self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::All);
         }
     }
 
