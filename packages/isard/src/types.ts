@@ -803,6 +803,12 @@ export interface ClockOptions {
   range?: [start: Date | number, end: Date | number];
   /** At the end of the range, it starts again from its start rather than stopping (default true) */
   loop?: boolean;
+  /** Times it steps through one after the other, each held `hold` milliseconds of the page, in place of running at its
+   * speed: a series of irregular dates (photos of 1950, 2000, 2006…) shown each in turn, not years of nothing between
+   * them. Its range is from the first to the last unless one is given; `[]` runs at its speed again */
+  steps?: readonly (Date | number)[];
+  /** Milliseconds of the page each step is held (default 1500) */
+  hold?: number;
 }
 
 /** What a layer handle needs from its map */

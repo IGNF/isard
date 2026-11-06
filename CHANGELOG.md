@@ -14,6 +14,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The clock's steps: `play({ steps, hold })` (and `setClock`, `TimeControl`) runs the map's time through irregular
+  dates, each held `hold` milliseconds of the page (default 1500), in place of running at a speed; the time control's
+  slider a notch a step. The example A map in time steps through its orthophotos' periods: at two years a second, 25
+  years without a photo of the place came before six periods rushing past in the last twelve seconds.
+
 - The example Bâtiments 3D by an attribute: the IGN's buildings colored by their use, height or age, recolored at run
   time. `bun run feature-colors` checks it frame by frame (its layer in magenta, none shown while moving, recoloring
   and still), on WebGPU and the WebGL2 fallback.
