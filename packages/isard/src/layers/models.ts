@@ -43,7 +43,8 @@ export interface ModelAnimation {
   /** Seconds of the clip a second (default 1; 0 holds it) */
   speed?: number;
   /** At the map's time (`GeoMap.setTime`, `play`: played and stopped with its clock, `speed` seconds of the clip a
-   * second of the map) rather than the page's, played from the layer's creation (default false) */
+   * second of the map, the clip where the map's time puts it, whenever the layer was made) rather than the page's,
+   * played from the layer's creation (default false) */
   clock?: boolean;
 }
 
@@ -262,8 +263,10 @@ export class ModelLayer extends Layer {
     this.dispose();
   }
 
-  /** @internal */
+  /** @internal Removed or its map destroyed: its animation's loop stopped, its blob let go */
   override dispose(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
     if (this.blob) URL.revokeObjectURL(this.blob);
   }
 

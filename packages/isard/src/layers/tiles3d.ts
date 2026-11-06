@@ -131,6 +131,8 @@ export class Tiles3dLayer extends Layer {
     const until = performance.now() + timeout;
 
     for (;;) {
+      if (this.removed) throw new Error('isard: the layer was removed');
+
       const box = this.id < 0 ? undefined : this.map.engine.tiles3dBounds(this.id);
 
       if (box) {

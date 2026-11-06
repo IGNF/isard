@@ -63,6 +63,12 @@ export class ProjectedImage implements InScene {
     engine.setProjectorImage(this.id, this.bitmap);
   }
 
+  /** @internal */
+  drop(): void {
+    this.engine = undefined;
+    this.id = -1;
+  }
+
   private detach(): void {
     if (this.engine && this.id >= 0) this.engine.removeProjector(this.id);
     this.engine = undefined;

@@ -80,7 +80,7 @@ impl Engine {
         for line in &mut sights.lines {
             line.bands = [None, None];
 
-            let Some(&[fraction, _, seen, ..]) = self.line_of_sight(&line.ends).as_deref() else {
+            let Some(&[fraction, _, seen, ..]) = self.measure_sight(&line.ends, false).as_deref() else {
                 continue;
             };
             let (from, to) = self.sight_ends(line.ends, view);
