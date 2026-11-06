@@ -23,7 +23,7 @@ use glam::{DMat4, DVec2, DVec3};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use tiles3d::decode::{self, Mesh};
+use tiles3d::decode::{self, Mesh, Rig};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -39,6 +39,12 @@ const _: () = assert!(INSTANCE_FLOATS == 21);
 /// A mesh's attributes (position, uv), the feature of its vertices
 const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
 const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
+/// The skin of a vertex of a model with animations (`tiles3d::vertices::skin`): its palette entries, their weights, its
+/// feature
+const SKIN: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![10 => Uint16x4, 11 => Unorm16x4, 2 => Float32];
+const _: () = assert!(tiles3d::vertices::SKIN_STRIDE == 20);
+/// Bytes of the palette (`models.wgsl`'s `palette`: three rows of four floats an entry)
+const PALETTE: usize = tiles3d::decode::MAX_JOINTS * 48;
 
 /// A primitive's uniforms (`models.wgsl`'s `Primitive`)
 #[repr(C)]
@@ -50,28 +56,37 @@ struct PrimitiveUniforms {
     glow: [f32; 4],
 }
 
-/// The pipelines of the engine's model layers, made with the first: by [with features][textured]; the 3D Tiles' for
-/// the textures (their group's layout, the white texel, the sampler)
+/// The pipelines of the engine's model layers, made with the first: without and with features; those of the models
+/// with animations made with the first of them; the 3D Tiles' for the textures (their group's layout, the white
+/// texel, the sampler)
 pub struct Pipelines {
-    /// Group 2: a primitive's uniforms (a dynamic offset), the sampler
+    /// Group 2: a primitive's uniforms (a dynamic offset), the sampler, the palette
     layout: wgpu::BindGroupLayout,
     draws: Clippable<Draws>,
+    skinned: std::cell::OnceCell<Clippable<Draws>>,
+    make_skinned: Box<dyn Fn() -> Clippable<Draws>>,
+    /// The palette of the models without animations (never read)
+    still: wgpu::Buffer,
     tiles3d: Rc<crate::render::tiles3d::draw::Pipelines>,
 }
 
-/// The pipelines of the models' draws, by [with features][textured]
+/// The pipelines of the models' draws, by [variant][textured]: the variants their vertex entry points and buffers
+/// (without and with features; skinned)
 struct Draws {
-    meshes: [[wgpu::RenderPipeline; 2]; 2],
-    /// The translucent primitives' (glass), by [with features][textured]: drawn after the others, their depth tested
-    /// but not written, so that they hide nothing behind them nor fight between their two faces
-    glass: [[wgpu::RenderPipeline; 2]; 2],
-    /// The picking pass's, by [with features]
-    pick: [wgpu::RenderPipeline; 2],
-    /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [with features]
-    depth: [wgpu::RenderPipeline; 2],
-    /// Their glow at night, added on the faces drawn, by [with features]
-    lights: [wgpu::RenderPipeline; 2],
+    meshes: Vec<[wgpu::RenderPipeline; 2]>,
+    /// The translucent primitives' (glass), by [variant][textured]: drawn after the others, their depth tested but not
+    /// written, so that they hide nothing behind them nor fight between their two faces
+    glass: Vec<[wgpu::RenderPipeline; 2]>,
+    /// The picking pass's, by [variant]
+    pick: Vec<wgpu::RenderPipeline>,
+    /// Their depth alone, into a scene's depth (the sun's map, the camera's), by [variant]
+    depth: Vec<wgpu::RenderPipeline>,
+    /// Their glow at night, added on the faces drawn, by [variant]
+    lights: Vec<wgpu::RenderPipeline>,
 }
+
+/// A vertex entry point of `models.wgsl` and its vertex buffers
+type Variant = (&'static str, Vec<Option<wgpu::VertexBufferLayout<'static>>>);
 
 impl Pipelines {
     fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &Shared) -> Self {
@@ -93,6 +108,16 @@ impl Pipelines {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(PALETTE as u64),
+                    },
                     count: None,
                 },
             ],
@@ -120,22 +145,52 @@ impl Pipelines {
             &INSTANCE[..],
         );
         let features = buffer(4, wgpu::VertexStepMode::Vertex, &FEATURE[..]);
-        let with = [Some(mesh.clone()), Some(instances.clone()), Some(features)];
-        let plain = [Some(mesh), Some(instances)];
-        let device = device.clone();
+        let skin = buffer(
+            tiles3d::vertices::SKIN_STRIDE as u64,
+            wgpu::VertexStepMode::Vertex,
+            &SKIN[..],
+        );
+        let variants: [Variant; 2] = [
+            ("vertex_plain", vec![Some(mesh.clone()), Some(instances.clone())]),
+            (
+                "vertex",
+                vec![Some(mesh.clone()), Some(instances.clone()), Some(features)],
+            ),
+        ];
+        let skinned: Rc<[Variant]> = Rc::new([("vertex_skinned", vec![Some(mesh), Some(instances), Some(skin)])]);
         let targets = [false, true].map(|pick| (shared.color_target(pick), shared.multisample(pick)));
         let format = shared.format;
-        let draws = Clippable::new(move |clipped| {
-            Draws::new(
-                &device,
-                (&module, &pipeline_layout),
-                (&with, &plain),
-                (&targets, format),
-                clipped,
-            )
+        let made = Rc::new((device.clone(), module, pipeline_layout));
+        let draws = move |variants: Rc<[Variant]>| {
+            let (made, targets) = (made.clone(), targets.clone());
+
+            Clippable::new(move |clipped| {
+                let (device, module, layout) = &*made;
+
+                Draws::new(device, (module, layout), &variants, (&targets, format), clipped)
+            })
+        };
+        let skinned_draws = draws.clone();
+        let still = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("models palette"),
+            size: PALETTE as u64,
+            usage: wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
         });
 
-        Self { layout, draws, tiles3d }
+        Self {
+            layout,
+            draws: draws(Rc::new(variants)),
+            skinned: std::cell::OnceCell::new(),
+            make_skinned: Box::new(move || skinned_draws(skinned.clone())),
+            still,
+            tiles3d,
+        }
+    }
+
+    /// The draws of the models with animations, made when first asked
+    fn skinned(&self, clipped: bool) -> &Draws {
+        self.skinned.get_or_init(|| (self.make_skinned)()).get(clipped)
     }
 
     /// The pipelines of the engine's model layers, made with the first
@@ -148,15 +203,12 @@ impl Pipelines {
 }
 
 impl Draws {
-    /// The draws' pipelines, `clipped` cut by the clipping volume; `with`, `plain` the vertex buffers with and without
-    /// features, `targets` the frame's and the picking pass's (color, multisampling), `format` the frame's
+    /// The draws' pipelines for each of `variants`, `clipped` cut by the clipping volume; `targets` the frame's and the
+    /// picking pass's (color, multisampling), `format` the frame's
     fn new(
         device: &wgpu::Device,
         (module, pipeline_layout): (&wgpu::ShaderModule, &wgpu::PipelineLayout),
-        (with, plain): (
-            &[Option<wgpu::VertexBufferLayout<'static>>; 3],
-            &[Option<wgpu::VertexBufferLayout<'static>>; 2],
-        ),
+        variants: &[Variant],
         (targets, format): (
             &[(wgpu::ColorTargetState, wgpu::MultisampleState); 2],
             wgpu::TextureFormat,
@@ -164,12 +216,7 @@ impl Draws {
         clipped: bool,
     ) -> Self {
         // `textured` None: into the picking pass, else the frame; `write`: their depth written (not the glass's)
-        let pipeline = |featured: bool, textured: Option<bool>, write: bool| {
-            let (vertex, buffers): (_, &[_]) = if featured {
-                ("vertex", with)
-            } else {
-                ("vertex_plain", plain)
-            };
+        let pipeline = |(vertex, buffers): &Variant, textured: Option<bool>, write: bool| {
             let pick = textured.is_none();
             let constants = [
                 ("TEXTURED", if textured == Some(true) { 1.0 } else { 0.0 }),
@@ -182,7 +229,7 @@ impl Draws {
                 layout: Some(pipeline_layout),
                 vertex: wgpu::VertexState {
                     module,
-                    entry_point: Some(vertex),
+                    entry_point: Some(*vertex),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers,
                 },
@@ -211,58 +258,68 @@ impl Draws {
         };
 
         Self {
-            meshes: [false, true]
-                .map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured), true))),
-            glass: [false, true]
-                .map(|featured| [false, true].map(|textured| pipeline(featured, Some(textured), false))),
-            pick: [pipeline(false, None, true), pipeline(true, None, true)],
-            lights: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("model lights"),
-                    layout: Some(pipeline_layout),
-                    vertex: wgpu::VertexState {
-                        module,
-                        entry_point: Some(vertex),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
-                        buffers,
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module,
-                        entry_point: Some("fragment_lights"),
-                        compilation_options: wgpu::PipelineCompilationOptions {
-                            constants: &[crate::render::clip_constant(clipped)],
-                            ..Default::default()
+            meshes: variants
+                .iter()
+                .map(|v| [false, true].map(|textured| pipeline(v, Some(textured), true)))
+                .collect(),
+            glass: variants
+                .iter()
+                .map(|v| [false, true].map(|textured| pipeline(v, Some(textured), false)))
+                .collect(),
+            pick: variants.iter().map(|v| pipeline(v, None, true)).collect(),
+            lights: variants
+                .iter()
+                .map(|(vertex, buffers)| {
+                    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                        label: Some("model lights"),
+                        layout: Some(pipeline_layout),
+                        vertex: wgpu::VertexState {
+                            module,
+                            entry_point: Some(*vertex),
+                            compilation_options: wgpu::PipelineCompilationOptions::default(),
+                            buffers,
                         },
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format,
-                            blend: Some(crate::render::ADD),
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                    }),
-                    primitive: wgpu::PrimitiveState::default(),
-                    depth_stencil: Some(crate::render::lights_depth()),
-                    multisample: targets[0].1,
-                    multiview_mask: None,
-                    cache: None,
+                        fragment: Some(wgpu::FragmentState {
+                            module,
+                            entry_point: Some("fragment_lights"),
+                            compilation_options: wgpu::PipelineCompilationOptions {
+                                constants: &[crate::render::clip_constant(clipped)],
+                                ..Default::default()
+                            },
+                            targets: &[Some(wgpu::ColorTargetState {
+                                format,
+                                blend: Some(crate::render::ADD),
+                                write_mask: wgpu::ColorWrites::ALL,
+                            })],
+                        }),
+                        primitive: wgpu::PrimitiveState::default(),
+                        depth_stencil: Some(crate::render::lights_depth()),
+                        multisample: targets[0].1,
+                        multiview_mask: None,
+                        cache: None,
+                    })
                 })
-            }),
-            depth: [("vertex_plain", &plain[..]), ("vertex", &with[..])].map(|(vertex, buffers)| {
-                crate::render::depth_pipeline(
-                    device,
-                    pipeline_layout,
-                    (module, vertex, "fragment_clip_depth", clipped),
-                    buffers,
-                    wgpu::PrimitiveState::default(),
-                    wgpu::StencilState::default(),
-                )
-            }),
+                .collect(),
+            depth: variants
+                .iter()
+                .map(|(vertex, buffers)| {
+                    crate::render::depth_pipeline(
+                        device,
+                        pipeline_layout,
+                        (module, vertex, "fragment_clip_depth", clipped),
+                        buffers,
+                        wgpu::PrimitiveState::default(),
+                        wgpu::StencilState::default(),
+                    )
+                })
+                .collect(),
         }
     }
 }
 
 enum Arrival {
     /// Decoded on this thread (no loader)
-    Mesh(Mesh, Vec<Option<web_sys::ImageBitmap>>),
+    Mesh(Box<Mesh>, Vec<Option<web_sys::ImageBitmap>>),
     /// Decoded by a worker: `{ anchor, primitives }`
     Decoded(JsValue),
     Failed(String),
@@ -324,6 +381,12 @@ pub struct ModelLayer {
     known: (u64, KnownAltitudes),
     /// The primitives' uniforms, a slot each, and their group (2)
     uniforms: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    /// The model's animations (`setModelAnimation`), their palette on the GPU, the clip played and its time
+    /// (seconds; none: at rest), the clip and time the palette was posed at
+    rig: Option<Rig>,
+    palette: Option<wgpu::Buffer>,
+    pub animation: Option<(String, f64)>,
+    posed: Option<(Option<usize>, u64)>,
     redraw: Rc<dyn Fn()>,
 }
 
@@ -358,6 +421,10 @@ impl ModelLayer {
             heights: None,
             known: (0, HashMap::new()),
             uniforms: None,
+            rig: None,
+            palette: None,
+            animation: None,
+            posed: None,
             redraw: redraw.clone(),
         };
 
@@ -401,7 +468,7 @@ impl ModelLayer {
                     Ok(mesh) => {
                         let images = decode_images(&mesh).await;
 
-                        Arrival::Mesh(mesh, images)
+                        Arrival::Mesh(Box::new(mesh), images)
                     }
                     Err(e) => Arrival::Failed(e),
                 },
@@ -439,7 +506,9 @@ impl ModelLayer {
             copied: &mut copied,
         };
         let uploaded = match arrival {
-            Arrival::Mesh(mesh, images) => {
+            Arrival::Mesh(mut mesh, images) => {
+                self.rig = mesh.rig.take();
+
                 let positions = mesh.primitives.iter().map(|p| p.positions.as_slice());
 
                 self.reach = reach(
@@ -451,6 +520,14 @@ impl ModelLayer {
             }
             Arrival::Decoded(tile) => {
                 self.reach = decoded_reach(&tile);
+                self.rig = js_get(&tile, "rig")
+                    .dyn_into::<js_sys::Uint8Array>()
+                    .ok()
+                    .and_then(|bytes| {
+                        Rig::from_bytes(&bytes.to_vec())
+                            .inspect_err(|e| js::error(&format!("Model {}: {e}", self.url)))
+                            .ok()
+                    });
 
                 upload_decoded(&mut up, &tile, frame.number).map_err(|e| {
                     discard(Arrival::Decoded(tile));
@@ -465,6 +542,14 @@ impl ModelLayer {
         for bitmap in copied {
             bitmap.close();
         }
+        self.palette = self.rig.as_ref().map(|_| {
+            frame.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("models palette"),
+                size: PALETTE as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
         self.model = match uploaded {
             Ok(mesh) => Model::Ready(Box::new(mesh)),
             Err(e) => {
@@ -501,6 +586,28 @@ impl ModelLayer {
         }
 
         moved
+    }
+
+    /// The palette posed at the clip and time played (at rest without), only when they changed
+    fn pose(&mut self, queue: &wgpu::Queue) {
+        let (Some(rig), Some(palette)) = (&self.rig, &self.palette) else {
+            return;
+        };
+        let (clip, seconds) = self
+            .animation
+            .as_ref()
+            .map_or((None, 0.0), |(name, seconds)| (rig.clip(name), *seconds));
+        let key = (clip, seconds.to_bits());
+
+        if self.posed == Some(key) {
+            return;
+        }
+
+        let mut rows = Vec::with_capacity(rig.joints());
+
+        rig.pose(clip, seconds, &mut rows);
+        queue.write_buffer(palette, 0, bytemuck::cast_slice(&rows));
+        self.posed = Some(key);
     }
 
     /// The relief's altitude under each instance, looked up again when the relief loaded more: of the positions seen at
@@ -618,6 +725,14 @@ impl ModelLayer {
                         binding: 1,
                         resource: wgpu::BindingResource::Sampler(&self.pipelines.tiles3d.sampler),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self
+                            .palette
+                            .as_ref()
+                            .unwrap_or(&self.pipelines.still)
+                            .as_entire_binding(),
+                    },
                 ],
             });
 
@@ -660,6 +775,7 @@ impl Layer for ModelLayer {
             return false;
         }
         self.upload_instances(frame, anchor);
+        self.pose(frame.queue);
 
         let drape = frame.drape.zip(self.drape);
         // The relief under the instances is read on the CPU: a table only for the drape
@@ -676,12 +792,10 @@ impl Layer for ModelLayer {
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        let draws = self.pipelines.draws.get(encode.clipped);
-
-        self.record(pass.render(), encode, |features, textured, glass| {
+        self.record(pass.render(), encode, |draws, variant, textured, glass| {
             let pipelines = if glass { &draws.glass } else { &draws.meshes };
 
-            Some(&pipelines[usize::from(features)][usize::from(textured)])
+            Some(&pipelines[variant][usize::from(textured)])
         });
     }
 
@@ -694,9 +808,7 @@ impl Layer for ModelLayer {
     }
 
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        let draws = self.pipelines.draws.get(encode.clipped);
-
-        self.record(pass, encode, |features, _, _| Some(&draws.pick[usize::from(features)]));
+        self.record(pass, encode, |draws, variant, _, _| Some(&draws.pick[variant]));
     }
 
     fn solid(&self) -> bool {
@@ -704,34 +816,28 @@ impl Layer for ModelLayer {
     }
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        let draws = self.pipelines.draws.get(encode.clipped);
-
         // The glass casts no shadow
-        self.record(pass, encode, |features, _, glass| {
-            (!glass).then(|| &draws.depth[usize::from(features)])
+        self.record(pass, encode, |draws, variant, _, glass| {
+            (!glass).then(|| &draws.depth[variant])
         });
     }
 
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
         if self.glow.is_some() {
-            let draws = self.pipelines.draws.get(encode.clipped);
-
-            self.record(pass, encode, |features, _, _| {
-                Some(&draws.lights[usize::from(features)])
-            });
+            self.record(pass, encode, |draws, variant, _, _| Some(&draws.lights[variant]));
         }
     }
 }
 
 impl ModelLayer {
     /// Records its primitives at every instance, the opaque ones then the translucent ones (glass: their color's
-    /// alpha under 1, blended over what is behind them), each with the pipeline `pipeline` gives (with features,
-    /// textured, translucent), none: left out
+    /// alpha under 1, blended over what is behind them), each with the pipeline `pipeline` gives (from the draws and
+    /// their variant: without or with features, skinned; textured, translucent), none: left out
     fn record<'a>(
         &'a self,
         pass: &mut wgpu::RenderPass<'_>,
         encode: &Encode,
-        pipeline: impl Fn(bool, bool, bool) -> Option<&'a wgpu::RenderPipeline>,
+        pipeline: impl Fn(&'a Draws, usize, bool, bool) -> Option<&'a wgpu::RenderPipeline>,
     ) {
         let (Model::Ready(mesh), Some(instances), Some((_, group))) = (&self.model, &self.buffer, &self.uniforms)
         else {
@@ -759,8 +865,18 @@ impl ModelLayer {
             }
 
             let texture = p.texture.and_then(|t| mesh.textures.get(t));
-            let features = p.features.as_ref().filter(|f| f.size() > 0);
-            let Some(pipeline) = pipeline(features.is_some(), texture.is_some(), glass(p)) else {
+            // A model with animations: its vertices moved by their skin (which holds their feature)
+            let skin = p.skin.as_ref().filter(|s| self.rig.is_some() && s.size() > 0);
+            let features = skin.or(p.features.as_ref().filter(|f| f.size() > 0));
+            let (draws, variant) = if skin.is_some() {
+                (self.pipelines.skinned(encode.clipped), 0)
+            } else {
+                (
+                    self.pipelines.draws.get(encode.clipped),
+                    usize::from(features.is_some()),
+                )
+            };
+            let Some(pipeline) = pipeline(draws, variant, texture.is_some(), glass(p)) else {
                 continue;
             };
 
@@ -923,6 +1039,16 @@ impl Engine {
         let instance = self.layer::<ModelLayer>(id)?.instances.get(index)?;
 
         Some(vec![instance.lon, instance.lat, instance.altitude, instance.heading])
+    }
+
+    /// Plays clip `clip` of a model layer's model (by its name, else its first) at `seconds` of it, looping over its
+    /// length; none: the model at rest
+    #[wasm_bindgen(js_name = setModelAnimation)]
+    pub fn set_model_animation(&mut self, id: u32, clip: Option<String>, seconds: f64) {
+        if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
+            layer.animation = clip.map(|clip| (clip, seconds));
+            (self.redraw)();
+        }
     }
 
     /// The time (ms) the instances of a model layer stand at along their paths

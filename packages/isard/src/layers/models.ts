@@ -1,5 +1,5 @@
 /** glTF models drawn at many positions as a layer: their instances (standing, or moving along paths at the map's
- * time), their glow, their highlight */
+ * time), their animations, their glow, their highlight */
 
 import type { Drape, LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor } from '../util/color.ts';
@@ -35,6 +35,18 @@ export interface ModelInstance {
   scale?: number;
 }
 
+/** A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes (morph
+ * targets stay at rest); every instance at the same point of the clip */
+export interface ModelAnimation {
+  /** The clip, by its name in the file (default its first) */
+  clip?: string;
+  /** Seconds of the clip a second (default 1; 0 holds it) */
+  speed?: number;
+  /** At the map's time (`GeoMap.setTime`, `play`: played and stopped with its clock, `speed` seconds of the clip a
+   * second of the map) rather than the page's, played from the layer's creation (default false) */
+  clock?: boolean;
+}
+
 export interface ModelOptions extends Placement {
   /** URL of a glTF binary (`.glb`): meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles; or its bytes (`data`) */
   url?: string;
@@ -44,6 +56,8 @@ export interface ModelOptions extends Placement {
   altitudeReference?: 'ground' | 'sea';
   /** A raster layer draped on the faces looking up (`setDrape`): an ortho on the roofs of a city's models */
   drape?: Drape | undefined;
+  /** A clip of its animations played (`setAnimation`); none: the model at rest */
+  animation?: ModelAnimation | undefined;
 }
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
@@ -86,6 +100,12 @@ export class ModelLayer extends Layer {
   private ground: boolean;
   /** The raster layer draped on it (`setDrape`) */
   private drape: Drape | undefined;
+  /** The clip played (`setAnimation`), and how far into it (seconds) on the page's time */
+  private animation: ModelAnimation | undefined;
+  private played = 0;
+  /** The page's animation frame playing it, and the last one's time */
+  private frame = 0;
+  private last: number | undefined;
 
   /** @internal */
   constructor(map: LayerHost, options: ModelOptions) {
@@ -108,16 +128,54 @@ export class ModelLayer extends Layer {
     this.paths = pathNumbers(options.instances);
     this.ground = options.altitudeReference !== 'sea';
     this.drape = options.drape;
-    this.whenRemoved.push(map.clock.watch((time) => this.timeChanged(time)));
+    this.animation = options.animation;
+    this.whenRemoved.push(
+      map.clock.watch((time) => this.timeChanged(time)),
+      () => cancelAnimationFrame(this.frame),
+    );
+    this.loop();
   }
 
   /** The instances' paths, as the engine takes them */
   private paths: ReturnType<typeof pathNumbers>;
 
-  /** The map's time changed: the instances on paths placed then */
+  /** The map's time changed: the instances on paths placed then, a clip following the clock played there */
   private timeChanged(time: number): void {
-    if (this.paths.indices.length === 0 || this.id < 0) return;
-    this.map.engine.setModelTime(this.id, time);
+    if (this.id < 0) return;
+    if (this.paths.indices.length > 0) this.map.engine.setModelTime(this.id, time);
+    if (this.animation?.clock) this.sendAnimation(this.map.engine, this.id);
+  }
+
+  /** Plays a clip of the model's animations (`ModelAnimation`), from its start; none: the model at rest */
+  setAnimation(animation: ModelAnimation | undefined): void {
+    this.animation = animation;
+    this.played = 0;
+    this.loop();
+    if (this.id >= 0) this.sendAnimation(this.map.engine, this.id);
+  }
+
+  /** On the page's time: a step each animation frame, by the time since the last */
+  private loop(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.last = undefined;
+    if (!this.animation || this.animation.clock || this.animation.speed === 0) return;
+
+    const tick = (now: number) => {
+      this.played += this.last === undefined ? 0 : ((now - this.last) / 1000) * (this.animation?.speed ?? 1);
+      this.last = now;
+      if (this.id >= 0) this.sendAnimation(this.map.engine, this.id);
+      this.frame = requestAnimationFrame(tick);
+    };
+
+    this.frame = requestAnimationFrame(tick);
+  }
+
+  private sendAnimation(engine: Engine, id: number): void {
+    const { animation } = this;
+    const seconds = animation?.clock ? (this.map.clock.time / 1000) * (animation.speed ?? 1) : this.played;
+
+    engine.setModelAnimation(id, animation ? (animation.clip ?? '') : undefined, seconds);
   }
 
   private sendPaths(engine: Engine, id: number): void {
@@ -217,6 +275,7 @@ export class ModelLayer extends Layer {
 
     if (this.glow) this.sendGlow(engine, id);
     if (this.highlight) this.sendHighlight(engine, id);
+    if (this.animation) this.sendAnimation(engine, id);
     // A raster created before (on a new engine, the map relinks once every layer is there)
     sendDrape(engine, id, this.drape);
 

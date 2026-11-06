@@ -178,6 +178,21 @@ describe('layers following the time', () => {
     expect(engine.last('setModelTime')).toEqual([trucks.id, 7]);
   });
 
+  test("a model's animation at the map's time: its clip at the clock's seconds times its speed; none at rest", async () => {
+    const { map, engine } = await create({ time: 4000 });
+    const walkers = map.addModels({
+      url: 'walker.glb',
+      instances: [{ lonLat: [2, 48] }],
+      animation: { clip: 'Walk', speed: 0.5, clock: true },
+    });
+
+    expect(engine.last('setModelAnimation')).toEqual([walkers.id, 'Walk', 2]);
+    map.setTime(6000);
+    expect(engine.last('setModelAnimation')).toEqual([walkers.id, 'Walk', 3]);
+    walkers.setAnimation(undefined);
+    expect(engine.last('setModelAnimation')).toEqual([walkers.id, undefined, 0]);
+  });
+
   test('a sun following the clock: placed again at each time', async () => {
     const { map, engine } = await create({ time: Date.UTC(2024, 5, 21, 12) });
 

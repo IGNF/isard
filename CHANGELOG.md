@@ -5,6 +5,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- glTF models' animations (#181): `addModels({ animation: { clip, speed, clock } })` plays a clip of the file (by its
+  name, else its first), at the page's time or the map's (`clock`: with the clock, wheels turning as fast as the
+  instances go along their paths), and `ModelLayer.setAnimation` changes it. Its nodes moved (translations, rotations,
+  scales; step, linear and cubic spline keys) and its skins bending its meshes, on the GPU: the decoding workers keep
+  the nodes as a tree and bind each vertex to its skin's joints (or its node), the engine poses a palette of matrices
+  at the clip's time and the vertex shader moves the vertices, the skinned pipelines made with the first animated
+  model. Up to 256 joints and animated nodes a model; morph targets stay at rest; without workers, the models at rest.
+  In the framework bindings, `animation` changes the layer without making it anew. The example Models along paths:
+  the trucks' wheels turning, people walking round the Arc de Triomphe.
+
 ## [2.16.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.16.0.

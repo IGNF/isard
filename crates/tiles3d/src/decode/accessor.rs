@@ -28,6 +28,8 @@ impl Layout {
             Some("VEC2") => 2,
             Some("VEC3") => 3,
             Some("VEC4") => 4,
+            // Inverse bind matrices (their columns unpadded for floats)
+            Some("MAT4") => 16,
             _ => return Err("unsupported accessor type".into()),
         };
         let component_type = accessor["componentType"].as_u64().unwrap_or(0);

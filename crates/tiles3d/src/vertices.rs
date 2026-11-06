@@ -17,6 +17,27 @@ pub fn interleaved(p: &Primitive) -> Vec<f32> {
         .collect()
 }
 
+/// The skin of a primitive's vertices for the GPU (`SKIN_STRIDE` bytes each): its palette entries (u16) and their
+/// weights (unorm16), then its feature (f32, 0 without); None without a skin
+#[must_use]
+pub fn skin(p: &Primitive) -> Option<Vec<u8>> {
+    let skin = p.skin.as_ref()?;
+    let feature = |i: usize| p.features.as_ref().and_then(|f| f.get(i)).copied().unwrap_or(0.0);
+    let mut out = Vec::with_capacity(skin.len() * SKIN_STRIDE);
+
+    for (i, (joints, weights)) in skin.iter().enumerate() {
+        for v in joints.iter().chain(weights) {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        out.extend_from_slice(&feature(i).to_le_bytes());
+    }
+
+    Some(out)
+}
+
+/// Bytes of a vertex's skin (`skin`)
+pub const SKIN_STRIDE: usize = 20;
+
 /// The vertices of a tile's points (`STRIDE` bytes each)
 #[must_use]
 pub fn points(points: &Points) -> Vec<u8> {

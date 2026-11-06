@@ -90,6 +90,38 @@ m.play(range=[0, 60_000])
 
 A moving instance is picked as a standing one (`hit.index`). [Example](../examples/model-paths).
 
+## Animations
+
+`animation` plays a clip of the model's animations (glTF `animations`): its nodes moved (a truck's wheels) and its
+skins bending its meshes (a walker's steps), every instance at the same point of the clip.
+
+| | |
+|---|---|
+| `clip` | the clip, by its name in the file (default its first) |
+| `speed` | seconds of the clip a second (default 1; 0 holds it) |
+| `clock` | at the map's time rather than the page's: played and stopped with its clock, `speed` seconds of the clip a second of the map (wheels turning as fast as the instances go along their paths) |
+
+::: code-group
+
+```ts [TypeScript]
+const walkers = map.addModels({ url: 'walker.glb', instances, animation: { clip: 'Walk', clock: true } });
+
+walkers.setAnimation(undefined); // at rest
+```
+
+```python [Python]
+m.add_models(url="walker.glb", instances=instances, animation={"clip": "Walk", "clock": True})
+```
+
+:::
+
+The file's nodes are kept as a tree beside its meshes, each vertex bound to the matrices of its skin's joints (or of
+its node alone); the engine poses them at the clip's time, only when it changes, and the vertex shader moves the
+vertices: an animated model costs a palette of matrices a frame (up to 256 joints and animated nodes, a model past them
+drawn at rest), not its vertices. Translations, rotations and scales are played (step, linear and cubic spline keys);
+morph targets stay at rest. The animations are decoded by the decoding workers: a map without workers
+(`workers: false`) draws its models at rest.
+
 ## Rasters draped on them
 
 `drape` (in `addModels`, or `setDrape`) lays a raster layer on the models, as on [3D

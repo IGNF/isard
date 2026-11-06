@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 mod accessor;
+mod animation;
 mod container;
 mod gltf;
 pub mod meshopt;
@@ -32,6 +33,7 @@ pub use sog::{core as splats_core, decode as read_sog};
 /// opacities (0-1)
 pub use splats::Stored as StoredSplats;
 
+pub use animation::{MAX_JOINTS, Rig, Skin};
 pub use metadata::{Properties, Property};
 
 use container::{parse_glb, split};
@@ -55,6 +57,8 @@ pub struct Primitive {
     pub color: [f32; 4],
     /// The feature of each vertex (`EXT_mesh_features` feature IDs, a b3dm's `_BATCHID`), None without
     pub features: Option<Rc<[f32]>>,
+    /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations
+    pub skin: Option<Vec<Skin>>,
 }
 
 /// Points (a `.pnts`, or a glTF primitive of mode 0)
@@ -100,6 +104,8 @@ pub struct Mesh {
     pub splats: Vec<Splats>,
     /// The properties of its features (`Primitive::features` index them)
     pub properties: Option<Properties>,
+    /// Its animations (glTF `animations`), None without
+    pub rig: Option<Rig>,
 }
 
 impl Mesh {
@@ -183,6 +189,7 @@ pub fn decode(
             points: vec![points],
             splats: Vec::new(),
             properties: None,
+            rig: None,
         });
     }
 
@@ -245,6 +252,7 @@ fn decode_sog(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, Strin
         points: Vec::new(),
         splats,
         properties: None,
+        rig: None,
     })
 }
 

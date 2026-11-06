@@ -87,7 +87,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [glTF models](models/main.ts) | wind turbines on the relief, textured trucks, picked |
-| [Models along paths](model-paths/main.ts) | Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h along their paths, at the map's time; one followed by the camera |
+| [Models along paths](model-paths/main.ts) | Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h and walkers round the Arc de Triomphe along their paths, their animations (wheels, steps) at the map's time; one followed by the camera |
 | [Space Shuttle Discovery](smithsonian/main.ts) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [3D panels](panels/main.ts) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](threejs/main.ts) | a custom layer sharing the depth of the buildings |
