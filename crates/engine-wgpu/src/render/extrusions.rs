@@ -43,6 +43,12 @@ const ATTRIBUTES: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32, 4 => Float32, 5 => Float32, 6 => Float32x2
 ];
 const _: () = assert!(size_of::<Block>() == 40);
+/// The vertex buffer of the blocks' pipelines
+const BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::VertexBufferLayout {
+    array_stride: size_of::<Block>() as u64,
+    step_mode: wgpu::VertexStepMode::Vertex,
+    attributes: &ATTRIBUTES,
+})];
 
 /// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the
 /// quickest way from its two nodes (their values, plus the costs from them: the batch's anchors), none past the highest
@@ -184,11 +190,7 @@ impl Draws {
                     module,
                     entry_point: Some("vertex"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: size_of::<Block>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &ATTRIBUTES,
-                    })],
+                    buffers: &BUFFERS,
                 },
                 fragment: Some(wgpu::FragmentState {
                     module,
@@ -221,11 +223,7 @@ impl Draws {
             device,
             pipeline_layout,
             (module, "vertex", "fragment_clip_depth", clipped),
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: size_of::<Block>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &ATTRIBUTES,
-            })],
+            &BUFFERS,
             wgpu::PrimitiveState::default(),
             wgpu::StencilState::default(),
         );
@@ -237,11 +235,7 @@ impl Draws {
                 module,
                 entry_point: Some("vertex"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: size_of::<Block>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &ATTRIBUTES,
-                })],
+                buffers: &BUFFERS,
             },
             fragment: Some(wgpu::FragmentState {
                 module,
@@ -367,8 +361,8 @@ impl ExtrusionLayer {
         let mut features = Features::new(device, queue, shared, feature_count, Layout::EXTRUSION)?;
 
         // Polygon numbers to features
-        for v in &mut blocks.vertices {
-            v.feature = feature.get(v.feature as usize).copied().unwrap_or(u32::MAX);
+        for vertex in &mut blocks.vertices {
+            vertex.feature = feature.get(vertex.feature as usize).copied().unwrap_or(u32::MAX);
         }
         features.set_ramp(
             queue,
@@ -451,9 +445,9 @@ impl ExtrusionLayer {
         let Some(batch) = self.batches.get_mut(&key) else {
             return Ok(());
         };
-        let n = batch.features.count;
-        let mut padded = vec![0f32; n * 4];
-        let given = anchors.len().min(n * 4);
+        let count = batch.features.count;
+        let mut padded = vec![0f32; count * 4];
+        let given = anchors.len().min(count * 4);
 
         padded[..given].copy_from_slice(&anchors[..given]);
         if batch.anchors.is_none() {
@@ -461,7 +455,7 @@ impl ExtrusionLayer {
                 device,
                 "extrusion anchors",
                 wgpu::TextureFormat::Rgba32Float,
-                n,
+                count,
             )?);
             batch.group = None;
         }
@@ -536,6 +530,7 @@ impl Layer for ExtrusionLayer {
         if !self.draw {
             return false;
         }
+
         let mut batches = std::mem::take(&mut self.batches);
         let drape = frame.drape.zip(self.drape);
 

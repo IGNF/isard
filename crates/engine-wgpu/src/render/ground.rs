@@ -11,6 +11,7 @@
 //! `ISARD_CIRCUMFERENCE` come with them. Only the ground tiles that meet the layer's bounds are drawn.
 
 use crate::engine::Engine;
+use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::raster::VERTEX;
 use crate::render::view;
@@ -179,15 +180,16 @@ impl UniformLayout {
         let mut size = 0usize;
 
         for (name, kind) in declarations {
-            if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || name.is_empty() {
+            if !is_wgsl_name(name) {
                 return Err(format!("ground uniform {name:?}: not a WGSL name"));
             }
 
-            let t = UniformType::parse(kind).ok_or_else(|| format!("ground uniform {name}: unknown type {kind}"))?;
-            let offset = size.next_multiple_of(t.align());
+            let uniform_type =
+                UniformType::parse(kind).ok_or_else(|| format!("ground uniform {name}: unknown type {kind}"))?;
+            let offset = size.next_multiple_of(uniform_type.align());
 
-            size = offset + t.size();
-            fields.insert(name.clone(), (t, offset));
+            size = offset + uniform_type.size();
+            fields.insert(name.clone(), (uniform_type, offset));
             order.push(name.clone());
         }
 
@@ -215,24 +217,25 @@ impl UniformLayout {
 
     /// Writes `values` (column major for matrices, the vec3 columns padded) as uniform `name` into `bytes`
     fn write(&self, bytes: &mut [u8], name: &str, values: &[f64]) -> Result<(), String> {
-        let &(t, offset) = self
+        let &(uniform_type, offset) = self
             .fields
             .get(name)
             .ok_or_else(|| format!("no uniform {name} declared for the ground shader"))?;
+        let (columns, rows) = (uniform_type.columns, uniform_type.rows);
 
-        if values.len() != t.columns * t.rows {
+        if values.len() != columns * rows {
             return Err(format!(
                 "ground uniform {name}: {} numbers, {} expected",
                 values.len(),
-                t.columns * t.rows
+                columns * rows
             ));
         }
-        for (k, &v) in values.iter().enumerate() {
-            let at = offset + (k / t.rows) * t.column_stride() + (k % t.rows) * 4;
-            let word = match t.scalar {
-                Scalar::F32 => (v as f32).to_le_bytes(),
-                Scalar::I32 => (v as i32).to_le_bytes(),
-                Scalar::U32 => (v as u32).to_le_bytes(),
+        for (index, &value) in values.iter().enumerate() {
+            let at = offset + (index / rows) * uniform_type.column_stride() + (index % rows) * 4;
+            let word = match uniform_type.scalar {
+                Scalar::F32 => (value as f32).to_le_bytes(),
+                Scalar::I32 => (value as i32).to_le_bytes(),
+                Scalar::U32 => (value as u32).to_le_bytes(),
             };
 
             bytes[at..at + 4].copy_from_slice(&word);
@@ -242,25 +245,67 @@ impl UniformLayout {
     }
 }
 
-/// A texture format by name: the format, its WGSL sample type and bytes per texel, whether it can be filtered
-fn format(name: &str) -> Option<(wgpu::TextureFormat, &'static str, u32, bool)> {
-    use wgpu::TextureFormat as F;
+/// A texture format a ground layer takes: its name, the format, its WGSL sample type and bytes per texel, whether it
+/// can be filtered
+struct TexelFormat {
+    name: &'static str,
+    format: wgpu::TextureFormat,
+    sample: &'static str,
+    bytes: u32,
+    filterable: bool,
+}
 
-    Some(match name {
-        "r8" => (F::R8Unorm, "f32", 1, true),
-        "r8ui" => (F::R8Uint, "u32", 1, false),
-        "r16ui" => (F::R16Uint, "u32", 2, false),
-        "r16i" => (F::R16Sint, "i32", 2, false),
-        "r32ui" => (F::R32Uint, "u32", 4, false),
-        "r32f" => (F::R32Float, "f32", 4, false),
-        "rg16ui" => (F::Rg16Uint, "u32", 4, false),
-        "rg32f" => (F::Rg32Float, "f32", 8, false),
-        "rgba8" => (F::Rgba8Unorm, "f32", 4, true),
-        "rgba8ui" => (F::Rgba8Uint, "u32", 4, false),
-        "rgba16ui" => (F::Rgba16Uint, "u32", 8, false),
-        "rgba32f" => (F::Rgba32Float, "f32", 16, false),
-        _ => return None,
-    })
+impl TexelFormat {
+    const fn new(
+        name: &'static str,
+        format: wgpu::TextureFormat,
+        sample: &'static str,
+        bytes: u32,
+        filterable: bool,
+    ) -> Self {
+        Self {
+            name,
+            format,
+            sample,
+            bytes,
+            filterable,
+        }
+    }
+}
+
+/// The texture formats a ground layer takes
+static FORMATS: [TexelFormat; 12] = [
+    TexelFormat::new("r8", wgpu::TextureFormat::R8Unorm, "f32", 1, true),
+    TexelFormat::new("r8ui", wgpu::TextureFormat::R8Uint, "u32", 1, false),
+    TexelFormat::new("r16ui", wgpu::TextureFormat::R16Uint, "u32", 2, false),
+    TexelFormat::new("r16i", wgpu::TextureFormat::R16Sint, "i32", 2, false),
+    TexelFormat::new("r32ui", wgpu::TextureFormat::R32Uint, "u32", 4, false),
+    TexelFormat::new("r32f", wgpu::TextureFormat::R32Float, "f32", 4, false),
+    TexelFormat::new("rg16ui", wgpu::TextureFormat::Rg16Uint, "u32", 4, false),
+    TexelFormat::new("rg32f", wgpu::TextureFormat::Rg32Float, "f32", 8, false),
+    TexelFormat::new("rgba8", wgpu::TextureFormat::Rgba8Unorm, "f32", 4, true),
+    TexelFormat::new("rgba8ui", wgpu::TextureFormat::Rgba8Uint, "u32", 4, false),
+    TexelFormat::new("rgba16ui", wgpu::TextureFormat::Rgba16Uint, "u32", 8, false),
+    TexelFormat::new("rgba32f", wgpu::TextureFormat::Rgba32Float, "f32", 16, false),
+];
+
+/// A texture format by name
+fn format(name: &str) -> Option<&'static TexelFormat> {
+    FORMATS.iter().find(|format| format.name == name)
+}
+
+/// Whether the application's name of a uniform or a texture can be a WGSL identifier
+fn is_wgsl_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// The view of a texture of `depth` (0 for a 2D texture, else the layers of a 2D array)
+fn view_dimension(depth: u32) -> wgpu::TextureViewDimension {
+    if depth > 0 {
+        wgpu::TextureViewDimension::D2Array
+    } else {
+        wgpu::TextureViewDimension::D2
+    }
 }
 
 /// A texture of a ground layer: its format and size (texels; `depth` 0 for a 2D texture, else the layers of a 2D
@@ -268,41 +313,39 @@ fn format(name: &str) -> Option<(wgpu::TextureFormat, &'static str, u32, bool)> 
 struct Texture {
     handle: wgpu::Texture,
     view: wgpu::TextureView,
-    format: &'static str,
+    format: &'static TexelFormat,
     size: (u32, u32, u32),
 }
 
 impl Texture {
     /// Its declaration in the shader
     fn wgsl(&self, name: &str, binding: usize) -> String {
-        let (_, sample, _, _) = format(self.format).unwrap_or((wgpu::TextureFormat::R8Unorm, "f32", 1, true));
         let kind = if self.size.2 > 0 {
             "texture_2d_array"
         } else {
             "texture_2d"
         };
 
-        format!("@group(2) @binding({binding}) var {name}: {kind}<{sample}>;\n")
+        format!(
+            "@group(2) @binding({binding}) var {name}: {kind}<{}>;\n",
+            self.format.sample
+        )
     }
 
     /// Its entry in the layout of the layer's group
     fn layout_entry(&self, binding: u32) -> wgpu::BindGroupLayoutEntry {
-        let (_, sample, _, filterable) = format(self.format).unwrap_or((wgpu::TextureFormat::R8Unorm, "f32", 1, true));
-
         wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
-                sample_type: match sample {
+                sample_type: match self.format.sample {
                     "u32" => wgpu::TextureSampleType::Uint,
                     "i32" => wgpu::TextureSampleType::Sint,
-                    _ => wgpu::TextureSampleType::Float { filterable },
+                    _ => wgpu::TextureSampleType::Float {
+                        filterable: self.format.filterable,
+                    },
                 },
-                view_dimension: if self.size.2 > 0 {
-                    wgpu::TextureViewDimension::D2Array
-                } else {
-                    wgpu::TextureViewDimension::D2
-                },
+                view_dimension: view_dimension(self.size.2),
                 multisampled: false,
             },
             count: None,
@@ -415,10 +458,9 @@ impl GroundLayer {
         (width, height, depth): (u32, u32, u32),
         data: Option<&[u8]>,
     ) -> Result<(), String> {
-        let (format, _, bytes, _) =
-            format(format_name).ok_or_else(|| format!("unknown texture format {format_name}"))?;
+        let format = format(format_name).ok_or_else(|| format!("unknown texture format {format_name}"))?;
 
-        if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || name.is_empty() {
+        if !is_wgsl_name(name) {
             return Err(format!("ground texture {name:?}: not a WGSL name"));
         }
         if !self.textures.contains_key(name) && self.textures.len() >= MAX_TEXTURES {
@@ -427,7 +469,7 @@ impl GroundLayer {
             ));
         }
 
-        let expected = u64::from(width) * u64::from(height) * u64::from(depth.max(1)) * u64::from(bytes);
+        let expected = u64::from(width) * u64::from(height) * u64::from(depth.max(1)) * u64::from(format.bytes);
 
         if width == 0 || height == 0 {
             return Err(format!("texture {name}: bad size {width} × {height} × {depth}"));
@@ -454,22 +496,18 @@ impl GroundLayer {
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format,
+            format: format.format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(if depth > 0 {
-                wgpu::TextureViewDimension::D2Array
-            } else {
-                wgpu::TextureViewDimension::D2
-            }),
+            dimension: Some(view_dimension(depth)),
             ..Default::default()
         });
         let texture = Texture {
             handle: texture,
             view,
-            format: format_name_static(format_name),
+            format,
             size: (width, height, depth),
         };
 
@@ -497,17 +535,17 @@ impl GroundLayer {
 
     /// Replaces a region of texture `name` with `data` (its texels, row after row)
     fn update_texture(&self, queue: &wgpu::Queue, name: &str, region: Region, data: &[u8]) -> Result<(), String> {
-        let t = self.textures.get(name).ok_or_else(|| format!("no texture {name}"))?;
-        let (_, _, bytes, _) = format(t.format).ok_or("unknown format")?;
-        let expected = u64::from(region.width) * u64::from(region.height) * u64::from(bytes);
-        let fits = region.x.checked_add(region.width).is_some_and(|x| x <= t.size.0)
-            && region.y.checked_add(region.height).is_some_and(|y| y <= t.size.1)
-            && region.layer < t.size.2.max(1);
+        let texture = self.textures.get(name).ok_or_else(|| format!("no texture {name}"))?;
+        let expected = u64::from(region.width) * u64::from(region.height) * u64::from(texture.format.bytes);
+        let (width, height, depth) = texture.size;
+        let fits = region.x.checked_add(region.width).is_some_and(|x| x <= width)
+            && region.y.checked_add(region.height).is_some_and(|y| y <= height)
+            && region.layer < depth.max(1);
 
         if (data.len() as u64) < expected || !fits || region.width == 0 || region.height == 0 {
             return Err(format!("texture {name}: region out of its bounds or too few bytes"));
         }
-        write_region(queue, t, region, 1, &data[..expected as usize]);
+        write_region(queue, texture, region, 1, &data[..expected as usize]);
 
         Ok(())
     }
@@ -517,7 +555,7 @@ impl GroundLayer {
         let device = frame.device;
         let declarations: String = (4..)
             .zip(&self.textures)
-            .map(|(binding, (name, t))| t.wgsl(name, binding))
+            .map(|(binding, (name, texture))| texture.wgsl(name, binding))
             .collect();
         let source = format!(
             "{}\n{VERTEX}\n{ISARD_STRUCT}{}{declarations}const ISARD_CIRCUMFERENCE: f32 = {:.3};\n\n{}\n{MAIN}",
@@ -552,7 +590,7 @@ impl GroundLayer {
         .chain(
             (4..)
                 .zip(self.textures.values())
-                .map(|(binding, t)| t.layout_entry(binding)),
+                .map(|(binding, texture)| texture.layout_entry(binding)),
         )
         .collect();
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -592,9 +630,9 @@ impl GroundLayer {
         .chain(
             (4..)
                 .zip(self.textures.values())
-                .map(|(binding, t)| wgpu::BindGroupEntry {
+                .map(|(binding, texture)| wgpu::BindGroupEntry {
                     binding,
-                    resource: wgpu::BindingResource::TextureView(&t.view),
+                    resource: wgpu::BindingResource::TextureView(&texture.view),
                 }),
         )
         .collect();
@@ -618,23 +656,11 @@ impl GroundLayer {
     }
 }
 
-/// The name of a known format, kept with the texture
-fn format_name_static(name: &str) -> &'static str {
-    [
-        "r8", "r8ui", "r16ui", "r16i", "r32ui", "r32f", "rg16ui", "rg32f", "rgba8", "rgba8ui", "rgba16ui", "rgba32f",
-    ]
-    .into_iter()
-    .find(|&n| n == name)
-    .unwrap_or("r8")
-}
-
 /// Writes `layers` layers of texels into a region of a texture
-fn write_region(queue: &wgpu::Queue, t: &Texture, region: Region, layers: u32, data: &[u8]) {
-    let bytes = format(t.format).map_or(1, |f| f.2);
-
+fn write_region(queue: &wgpu::Queue, texture: &Texture, region: Region, layers: u32, data: &[u8]) {
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
-            texture: &t.handle,
+            texture: &texture.handle,
             mip_level: 0,
             origin: wgpu::Origin3d {
                 x: region.x,
@@ -646,7 +672,7 @@ fn write_region(queue: &wgpu::Queue, t: &Texture, region: Region, layers: u32, d
         data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(region.width * bytes),
+            bytes_per_row: Some(region.width * texture.format.bytes),
             rows_per_image: Some(region.height),
         },
         wgpu::Extent3d {
@@ -720,9 +746,9 @@ impl Layer for GroundLayer {
 
         let (min, max) = (self.min, self.max);
 
-        self.runs = frame
-            .ground
-            .ground_runs(|a, b| a.x <= max.x && a.y <= max.y && b.x >= min.x && b.y >= min.y);
+        self.runs = frame.ground.ground_runs(|tile_min, tile_max| {
+            tile_min.x <= max.x && tile_min.y <= max.y && tile_max.x >= min.x && tile_max.y >= min.y
+        });
         // Made for the relief or not: depth tested in relief only
         let lifted = frame.ground.ground_lifted();
 
@@ -731,8 +757,8 @@ impl Layer for GroundLayer {
         }
 
         let offset = frame.camera.center - self.anchor;
-        let (lo, hi) = (self.min - self.anchor, self.max - self.anchor);
-        let ([fr, fg, fb], [start, end]) = frame.fog.unwrap_or(([0.0; 3], [0.0; 2]));
+        let (low, high) = (self.min - self.anchor, self.max - self.anchor);
+        let ([red, green, blue], [start, end]) = frame.fog.unwrap_or(([0.0; 3], [0.0; 2]));
 
         frame.queue.write_buffer(
             &self.isard,
@@ -741,8 +767,8 @@ impl Layer for GroundLayer {
                 anchor_offset: [offset.x as f32, offset.y as f32],
                 zoom: frame.camera.zoom as f32,
                 pixel_ratio: frame.pixel_ratio as f32,
-                bounds: [lo.x as f32, lo.y as f32, hi.x as f32, hi.y as f32],
-                fog: [fr, fg, fb, 0.0],
+                bounds: [low.x as f32, low.y as f32, high.x as f32, high.y as f32],
+                fog: [red, green, blue, 0.0],
                 range: [start, end, 0.0, 0.0],
             }),
         );
@@ -804,7 +830,7 @@ impl Engine {
             DVec2::new(anchor_x, anchor_y),
             (DVec2::new(min_x, min_y), DVec2::new(max_x, max_y)),
         )
-        .map_err(|e| JsValue::from_str(&e))?;
+        .map_err(js)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -833,7 +859,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setGroundUniform)]
     pub fn set_ground_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), JsValue> {
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
-            layer.set_uniform(name, values).map_err(|e| JsValue::from_str(&e))?;
+            layer.set_uniform(name, values).map_err(js)?;
         }
 
         Ok(())
@@ -868,7 +894,7 @@ impl Engine {
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
             layer
                 .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())
-                .map_err(|e| JsValue::from_str(&e))?;
+                .map_err(js)?;
         }
 
         Ok(())
@@ -907,9 +933,7 @@ impl Engine {
                 height,
             };
 
-            ground
-                .update_texture(&queue, name, region, data)
-                .map_err(|e| JsValue::from_str(&e))?;
+            ground.update_texture(&queue, name, region, data).map_err(js)?;
         }
 
         Ok(())

@@ -182,9 +182,9 @@ impl Drape {
         let elsewhere = same
             && source.changed_since(self.generation).is_some_and(|mut tiles| {
                 tiles.all(|tile| {
-                    let (a, b) = tile.bounds();
+                    let (tile_min, tile_max) = tile.bounds();
 
-                    a.x > max.x || a.y > max.y || b.x < min.x || b.y < min.y
+                    tile_min.x > max.x || tile_min.y > max.y || tile_max.x < min.x || tile_max.y < min.y
                 })
             });
 
@@ -194,15 +194,15 @@ impl Drape {
         }
         self.extent = (min, max);
 
-        let t = geo::view::page::table(min, max, source.options.max_z, source.loaded());
+        let table = geo::view::page::table(min, max, source.options.max_z, source.loaded());
         let size = wgpu::Extent3d {
-            width: t.size.0,
-            height: t.size.1,
+            width: table.size.0,
+            height: table.size.1,
             depth_or_array_layers: 1,
         };
 
-        self.first = t.first;
-        self.level = t.level;
+        self.first = table.first;
+        self.level = table.level;
         // Of the same size (its extent's): written over, not made again
         if self.texture.as_ref().is_none_or(|texture| texture.size() != size) {
             self.texture = Some(device.create_texture(&wgpu::TextureDescriptor {
@@ -219,10 +219,10 @@ impl Drape {
         if let Some(texture) = &self.texture {
             queue.write_texture(
                 texture.as_image_copy(),
-                t.cells.as_flattened(),
+                table.cells.as_flattened(),
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(t.size.0 * 4),
+                    bytes_per_row: Some(table.size.0 * 4),
                     rows_per_image: None,
                 },
                 size,
@@ -327,7 +327,7 @@ impl Overlay {
             frame.camera.width * frame.pixel_ratio,
             frame.camera.height * frame.pixel_ratio,
         );
-        let n = f64::from(1u32 << self.drape.level);
+        let cells = f64::from(1u32 << self.drape.level);
         // A shader's bias is its `DEPTH_BIAS` times this: WebGL's 2 × near × fraction, in WebGPU's clip depth (half as
         // deep)
         let bias = view.near;
@@ -345,8 +345,8 @@ impl Overlay {
                 page: [
                     self.drape.first.0 as f32,
                     self.drape.first.1 as f32,
-                    n as f32,
-                    relief.map_or(0.0, |(_, e)| e),
+                    cells as f32,
+                    relief.map_or(0.0, |(_, exaggeration)| exaggeration),
                 ],
                 bias: [
                     bias as f32,
