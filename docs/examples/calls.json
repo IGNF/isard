@@ -18,6 +18,15 @@
     "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)", "OpenFreeMap"],
     "libraries": []
   },
+  "batiments-3d-theme": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)"],
+    "libraries": []
+  },
   "bim": {
     "api": ["GeoMap.create", "addModels", "addRaster"],
     "page": ["isard_webgpu"],

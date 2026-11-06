@@ -83,8 +83,9 @@ struct TileRequest {
 const ROOT: usize = usize::MAX;
 /// Requests of a frame fetched with a high priority (the first ones: the largest errors in view)
 const URGENT_REQUESTS: usize = 4;
-/// Tiles whose features' colors are asked for and uploaded in a frame (`color_features`): a city's colors changed at
-/// once spread over a few frames
+/// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
+/// at once spread over a few frames. A tile never colored is colored in the frame it is drawn in, whatever their count:
+/// never drawn a frame in the layer's color (a flicker as the tiles refine)
 const COLORS_PER_FRAME: usize = 24;
 /// While the camera moves, a layer of Gaussian splats is refined to this many times its error: about half as many
 /// splats to sort and blend, the detail back once it stops
@@ -324,13 +325,14 @@ impl Tiles3dLayer {
     }
 
     /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
-    /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. At most
-    /// `COLORS_PER_FRAME` tiles a frame (a city's colors changed at once): whether some are left for the next frames
-    fn color_features(&mut self, frame: &Frame, tiles: &[usize]) -> bool {
+    /// page's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
+    /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
+    /// at once, the old ones kept meanwhile): whether some are left for the next frames
+    fn color_features(&mut self, frame: &Frame, tiles: &[usize], recolored: &mut usize) -> bool {
         let Some(colors) = &self.feature_colors else {
             return false;
         };
-        let mut done = 0;
+        let mut left = false;
 
         for &tile in tiles {
             let Some(State::Ready(mesh)) = self.states.get_mut(tile) else {
@@ -340,10 +342,13 @@ impl Tiles3dLayer {
             if mesh.colors_version == self.colors_version {
                 continue;
             }
-            if done == COLORS_PER_FRAME {
-                return true;
+            if mesh.colors_version > 0 {
+                if *recolored == 0 {
+                    left = true;
+                    continue;
+                }
+                *recolored -= 1;
             }
-            done += 1;
             mesh.colors_version = self.colors_version;
 
             let count = mesh.feature_count as usize;
@@ -375,7 +380,7 @@ impl Tiles3dLayer {
             }
         }
 
-        false
+        left
     }
 
     /// Selects the tiles of the view from `root` (`tileset::select_into`, into the selection of the last frame), and
@@ -482,8 +487,10 @@ impl Layer for Tiles3dLayer {
         self.states.touch(&selection.draw, frame.number);
         self.states.touch(&selection.backfill, frame.number);
 
-        let colors_left =
-            self.color_features(frame, &selection.draw) || self.color_features(frame, &selection.backfill);
+        // The tiles drawn and those drawn under them while their children load, each colored before it is drawn
+        let mut recolored = COLORS_PER_FRAME;
+        let drawn_left = self.color_features(frame, &selection.draw, &mut recolored);
+        let colors_left = self.color_features(frame, &selection.backfill, &mut recolored) || drawn_left;
 
         self.selection = selection;
 

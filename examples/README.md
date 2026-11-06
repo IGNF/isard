@@ -71,6 +71,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | [3D Tiles](tiles3d/main.ts) | the Lille photomesh, or a tileset of any URL (`?url=`), framed once read |
 | [3D Tiles features](tiles3d-features/main.ts) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](batiments-3d/main.ts) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
+| [Bâtiments 3D by an attribute](batiments-3d-theme/main.ts) | the IGN's buildings in 3D colored by their use, height or age (a thematic map, `featureColor`), recolored at run time, steady as the tiles refine |
 | [Gaussian splats](splats/main.ts) | a grain elevator captured as 2.8 million Gaussian splats in 3D Tiles (glTF KHR_gaussian_splatting, SPZ), each tile's splats blended back to front |
 | [An ortho on the roofs](ortho-roofs/main.ts) | the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground |
 

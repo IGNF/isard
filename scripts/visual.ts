@@ -129,6 +129,7 @@ const OPT_IN = new Set([
   'panoramax',
   'panoramax-360',
   'batiments-3d',
+  'batiments-3d-theme',
   'ortho-roofs',
   'find-building',
   'ogc-features',

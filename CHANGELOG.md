@@ -5,6 +5,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- 3D Tiles colored by their features (#249): a tile is colored in the frame it is first drawn in, whatever the count of
+  new tiles, and the tiles drawn under their loading children are colored too (they were skipped in a frame with tiles
+  left to recolor): never a frame in the layer's color as the tiles refine. Only a theme changed spreads its
+  recoloring over a few frames.
+
+### Added
+
+- The example Bâtiments 3D by an attribute: the IGN's buildings colored by their use, height or age, recolored at run
+  time. `bun run feature-colors` checks it frame by frame (its layer in magenta, none shown while moving, recoloring
+  and still), on WebGPU and the WebGL2 fallback.
+
 ## [2.18.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.18.0.
