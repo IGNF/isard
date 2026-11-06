@@ -65,7 +65,11 @@ fn entries(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
 
         // The data after the local header, its own name and extra field
         let start = local + 30 + usize::from(u16_at(bytes, local + 26)?) + usize::from(u16_at(bytes, local + 28)?);
-        let data = bytes.get(start..start + size).ok_or("SOG: truncated zip entry")?;
+        // A size read from the file: its end checked (on wasm32, a sum past 4 GB wraps)
+        let data = start
+            .checked_add(size)
+            .and_then(|end| bytes.get(start..end))
+            .ok_or("SOG: truncated zip entry")?;
 
         out.push((String::from_utf8_lossy(name).into_owned(), data));
         at += 46 + name_len + extra_len + comment_len;
