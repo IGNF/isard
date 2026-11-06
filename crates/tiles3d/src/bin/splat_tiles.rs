@@ -105,15 +105,15 @@ fn to_frame(stored: StoredSplats, up: &str, scale: f32) -> Frame {
         "-y" => -std::f32::consts::FRAC_PI_2,
         _ => 0.0,
     };
-    let (sin, cos) = (angle / 2.0).sin_cos();
-    let turn = [sin, 0.0, 0.0, cos];
-    let (s, c) = angle.sin_cos();
+    let (half_sin, half_cos) = (angle / 2.0).sin_cos();
+    let turn = [half_sin, 0.0, 0.0, half_cos];
+    let (sin, cos) = angle.sin_cos();
 
     Frame {
         centers: stored
             .centers
             .iter()
-            .map(|&[x, y, z]| [x * scale, (y * c - z * s) * scale, (y * s + z * c) * scale])
+            .map(|&[x, y, z]| [x * scale, (y * cos - z * sin) * scale, (y * sin + z * cos) * scale])
             .collect(),
         rotations: stored.rotations.iter().map(|&q| multiply(turn, q)).collect(),
         scales: stored.scales.iter().map(|s| s.map(|v| v * scale)).collect(),
@@ -127,16 +127,16 @@ fn bounds(frame: &Frame, splats: &[usize]) -> ([f32; 3], [f32; 3]) {
     let (lo, hi) = splats
         .iter()
         .fold(([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]), |(lo, hi), &i| {
-            let p = frame.centers[i];
+            let center = frame.centers[i];
 
             (
-                std::array::from_fn(|k| lo[k].min(p[k])),
-                std::array::from_fn(|k| hi[k].max(p[k])),
+                std::array::from_fn(|k| lo[k].min(center[k])),
+                std::array::from_fn(|k| hi[k].max(center[k])),
             )
         });
 
     (
-        std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0),
+        std::array::from_fn(|k| f32::midpoint(lo[k], hi[k])),
         std::array::from_fn(|k| ((hi[k] - lo[k]) / 2.0).max(0.01)),
     )
 }
@@ -201,12 +201,14 @@ fn eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
             a[k][p] = c * akp - s * akq;
             a[k][q] = s * akp + c * akq;
         }
+
         for k in 0..3 {
             let (apk, aqk) = (a[p][k], a[q][k]);
 
             a[p][k] = c * apk - s * aqk;
             a[q][k] = s * apk + c * aqk;
         }
+
         for row in &mut v {
             let (vp, vq) = (row[p], row[q]);
 
@@ -294,8 +296,8 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
         let mut cells = std::collections::HashMap::<[i32; 3], Cell>::new();
 
         for &i in splats {
-            let p = frame.centers[i];
-            let key = std::array::from_fn(|k| (f64::from(p[k] - lo[k]) / size) as i32);
+            let center = frame.centers[i];
+            let key = std::array::from_fn(|k| (f64::from(center[k] - lo[k]) / size) as i32);
             let [sa, sb, sc] = frame.scales[i].map(f64::from);
             let mut axes = [sa, sb, sc];
 
@@ -303,23 +305,27 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
 
             let area = axes[1] * axes[2];
             let opacity = f64::from(frame.opacities[i]);
-            let w = opacity * area + 1e-30;
-            let r = rotation(frame.rotations[i]);
-            let s2 = [sa * sa, sb * sb, sc * sc];
+            let weight = opacity * area + 1e-30;
+            let turn = rotation(frame.rotations[i]);
+            let variances = [sa * sa, sb * sb, sc * sc];
             let cell = cells.entry(key).or_default();
 
-            cell.weight += w;
+            cell.weight += weight;
             cell.coverage += opacity * area;
-            for a in 0..3 {
-                cell.center[a] += w * f64::from(p[a]);
-                cell.color[a] += w * f64::from(frame.colors[i][a]);
-                for b in 0..3 {
-                    let sigma: f64 = (0..3).map(|k| r[a][k] * s2[k] * r[b][k]).sum();
 
-                    cell.moment[a][b] += w * (sigma + f64::from(p[a]) * f64::from(p[b]));
+            for a in 0..3 {
+                cell.center[a] += weight * f64::from(center[a]);
+                cell.color[a] += weight * f64::from(frame.colors[i][a]);
+
+                for b in 0..3 {
+                    // The splat's covariance, R diag(s²) Rᵀ
+                    let sigma: f64 = (0..3).map(|k| turn[a][k] * variances[k] * turn[b][k]).sum();
+
+                    cell.moment[a][b] += weight * (sigma + f64::from(center[a]) * f64::from(center[b]));
                 }
             }
         }
+
         // Too many cells (the splats spread through more than a surface): wider ones
         if cells.len() > count * 5 / 4 {
             size *= 1.25;
@@ -335,17 +341,19 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
         };
 
         for cell in cells.into_values() {
-            let mu = cell.center.map(|v| v / cell.weight);
-            let cov: [[f64; 3]; 3] =
-                std::array::from_fn(|a| std::array::from_fn(|b| cell.moment[a][b] / cell.weight - mu[a] * mu[b]));
-            let (values, mut vectors) = eigen(cov);
+            let mean = cell.center.map(|v| v / cell.weight);
+            let covariance: [[f64; 3]; 3] =
+                std::array::from_fn(|a| std::array::from_fn(|b| cell.moment[a][b] / cell.weight - mean[a] * mean[b]));
+            let (values, mut vectors) = eigen(covariance);
             // Right-handed axes: a rotation
             let det = vectors[0][0] * (vectors[1][1] * vectors[2][2] - vectors[1][2] * vectors[2][1])
                 - vectors[0][1] * (vectors[1][0] * vectors[2][2] - vectors[1][2] * vectors[2][0])
                 + vectors[0][2] * (vectors[1][0] * vectors[2][1] - vectors[1][1] * vectors[2][0]);
 
             if det < 0.0 {
-                vectors.iter_mut().for_each(|row| row[2] = -row[2]);
+                for row in &mut vectors {
+                    row[2] = -row[2];
+                }
             }
 
             let scales = values.map(|v| v.max(1e-12).sqrt());
@@ -353,7 +361,7 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
 
             axes.sort_by(f64::total_cmp);
 
-            out.centers.push(mu.map(|v| v as f32));
+            out.centers.push(mean.map(|v| v as f32));
             out.rotations.push(quaternion(vectors));
             out.scales.push(scales.map(|v| v as f32));
             out.colors.push(cell.color.map(|v| (v / cell.weight) as f32));
@@ -367,10 +375,10 @@ fn merged(frame: &Frame, splats: &[usize], count: usize) -> Frame {
 
 /// 24 bits of fixed point, little endian
 fn fixed(v: f32, fractional: u8) -> [u8; 3] {
-    let q = (v * (1u32 << fractional) as f32).round() as i32;
-    let b = q.to_le_bytes();
+    let fixed = (v * (1u32 << fractional) as f32).round() as i32;
+    let bytes = fixed.to_le_bytes();
 
-    [b[0], b[1], b[2]]
+    [bytes[0], bytes[1], bytes[2]]
 }
 
 /// A unit quaternion (x, y, z, w) as SPZ 3's smallest three: the largest's index in the top 2 bits, the three others of
@@ -386,7 +394,6 @@ fn smallest_three(q: [f32; 4]) -> [u8; 4] {
         q = q.map(|v| -v);
     }
 
-    let mut bits = (largest as u32) << 30;
     let mut packed = 0u32;
 
     for (_, &v) in q.iter().enumerate().filter(|&(i, _)| i != largest) {
@@ -394,9 +401,8 @@ fn smallest_three(q: [f32; 4]) -> [u8; 4] {
 
         packed = packed << 10 | u32::from(v < 0.0) << 9 | magnitude;
     }
-    bits |= packed;
 
-    bits.to_le_bytes()
+    ((largest as u32) << 30 | packed).to_le_bytes()
 }
 
 /// An SPZ stream (version 3, gzipped) of splats, their centers less `origin`
@@ -412,18 +418,23 @@ fn spz(frame: &Frame, origin: [f32; 3]) -> Vec<u8> {
     let fractional = (23.0 - (largest + 1e-6).log2().ceil()).clamp(0.0, 24.0) as u8;
     let mut out = Vec::with_capacity(16 + frame.centers.len() * 20);
 
+    // The header: magic, version, count, then the SH degree (0), the fractional bits, flags and a reserved byte
     out.extend(SPZ_MAGIC.to_le_bytes());
     out.extend(3u32.to_le_bytes());
     out.extend((splats.len() as u32).to_le_bytes());
     out.extend([0, fractional, 0, 0]);
-    for p in &local {
-        for &v in p {
+
+    // Then each attribute of every splat in turn: positions, opacities, colors, scales (log), rotations
+    for offset in &local {
+        for &v in offset {
             out.extend(fixed(v, fractional));
         }
     }
+
     for &i in &splats {
         out.push((frame.opacities[i].clamp(0.0, 1.0) * 255.0).round() as u8);
     }
+
     for &i in &splats {
         for c in frame.colors[i] {
             out.push(
@@ -433,11 +444,13 @@ fn spz(frame: &Frame, origin: [f32; 3]) -> Vec<u8> {
             );
         }
     }
+
     for &i in &splats {
         for s in frame.scales[i] {
             out.push(((s.max(1e-9).ln() + 10.0) * 16.0).round().clamp(0.0, 255.0) as u8);
         }
     }
+
     for &i in &splats {
         out.extend(smallest_three(frame.rotations[i]));
     }
@@ -489,6 +502,7 @@ fn glb(stream: &[u8], origin: [f32; 3]) -> Vec<u8> {
     out.extend((bin.len() as u32).to_le_bytes());
     out.extend(b"BIN\0");
     out.extend(bin);
+
     out
 }
 
@@ -536,17 +550,19 @@ fn node(
     let mut octants: [Vec<usize>; 8] = Default::default();
 
     for &i in splats {
-        let p = frame.centers[i];
-        let k = usize::from(p[0] > middle[0]) | usize::from(p[1] > middle[1]) << 1 | usize::from(p[2] > middle[2]) << 2;
+        let center = frame.centers[i];
+        let octant = usize::from(center[0] > middle[0])
+            | usize::from(center[1] > middle[1]) << 1
+            | usize::from(center[2] > middle[2]) << 2;
 
-        octants[k].push(i);
+        octants[octant].push(i);
     }
 
     let children = octants
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.is_empty())
-        .map(|(k, o)| node(frame, o, depth + 1, &format!("{name}-{k}"), leaf, out))
+        .filter(|(_, octant)| !octant.is_empty())
+        .map(|(k, octant)| node(frame, octant, depth + 1, &format!("{name}-{k}"), leaf, out))
         .collect::<Result<Vec<_>, _>>()?;
     // Its error: its level of detail's merged splats, as wide as their cells (the splats' spacing over the box's largest
     // face, `merged`), eight times: replaced by its children once a cell is past two pixels at the layer's usual
@@ -569,22 +585,24 @@ fn node(
 /// The root's transform: east, north, up at the position (WGS 84), the x axis turned clockwise from the east by
 /// `heading`
 fn placement([lon, lat, height]: [f64; 3], heading: f64) -> [f64; 16] {
-    const A: f64 = 6_378_137.0;
-    const F: f64 = 1.0 / 298.257_223_563;
+    /// WGS 84: the semi-major axis (m) and the flattening
+    const SEMI_MAJOR: f64 = 6_378_137.0;
+    const FLATTENING: f64 = 1.0 / 298.257_223_563;
 
-    let e2 = F * (2.0 - F);
-    let (l, p, h) = (lon.to_radians(), lat.to_radians(), heading.to_radians());
-    let n = A / (1.0 - e2 * p.sin().powi(2)).sqrt();
+    let e2 = FLATTENING * (2.0 - FLATTENING);
+    let (lon, lat, heading) = (lon.to_radians(), lat.to_radians(), heading.to_radians());
+    // The prime vertical radius of curvature
+    let n = SEMI_MAJOR / (1.0 - e2 * lat.sin().powi(2)).sqrt();
     let origin = [
-        (n + height) * p.cos() * l.cos(),
-        (n + height) * p.cos() * l.sin(),
-        (n * (1.0 - e2) + height) * p.sin(),
+        (n + height) * lat.cos() * lon.cos(),
+        (n + height) * lat.cos() * lon.sin(),
+        (n * (1.0 - e2) + height) * lat.sin(),
     ];
-    let east = [-l.sin(), l.cos(), 0.0];
-    let north = [-p.sin() * l.cos(), -p.sin() * l.sin(), p.cos()];
-    let up = [p.cos() * l.cos(), p.cos() * l.sin(), p.sin()];
-    let x: [f64; 3] = std::array::from_fn(|i| east[i] * h.cos() - north[i] * h.sin());
-    let y: [f64; 3] = std::array::from_fn(|i| north[i] * h.cos() + east[i] * h.sin());
+    let east = [-lon.sin(), lon.cos(), 0.0];
+    let north = [-lat.sin() * lon.cos(), -lat.sin() * lon.sin(), lat.cos()];
+    let up = [lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin()];
+    let x: [f64; 3] = std::array::from_fn(|i| east[i] * heading.cos() - north[i] * heading.sin());
+    let y: [f64; 3] = std::array::from_fn(|i| north[i] * heading.cos() + east[i] * heading.sin());
 
     [
         x[0], x[1], x[2], 0.0, y[0], y[1], y[2], 0.0, up[0], up[1], up[2], 0.0, origin[0], origin[1], origin[2], 1.0,
@@ -606,21 +624,19 @@ fn main() -> Result<(), String> {
     // The root's error past any view's: always refined into the scene under it (its own content, the background, added)
     let (_, whole) = bounds(&frame, &scene);
     let error = 4.0 * f64::from(whole.iter().map(|h| h * h).sum::<f32>().sqrt());
+    let mut root = serde_json::json!({
+        "boundingVolume": box_volume(bounds(&frame, &all)),
+        "geometricError": error,
+        "refine": "ADD",
+        "children": [tree],
+    });
+
     // The background over the scene, thinned to a leaf's size: kilometres away, never refined
-    let root = if background.is_empty() {
-        serde_json::json!({ "boundingVolume": box_volume(bounds(&frame, &all)), "geometricError": error, "refine": "ADD", "children": [tree] })
-    } else {
+    if !background.is_empty() {
         let uri = write_content(&frame, &background, options.leaf, &options.output, "background")?;
 
-        serde_json::json!({
-            "boundingVolume": box_volume(bounds(&frame, &all)),
-            "geometricError": error,
-            "refine": "ADD",
-            "content": { "uri": uri },
-            "children": [tree],
-        })
-    };
-    let mut root = root;
+        root["content"] = serde_json::json!({ "uri": uri });
+    }
 
     root["transform"] = serde_json::json!(placement(options.position, options.heading));
 
@@ -640,6 +656,7 @@ fn main() -> Result<(), String> {
         serde_json::to_vec_pretty(&tileset).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+
     println!(
         "{} splats: {} in the scene, {} in the background; {}",
         frame.centers.len(),
@@ -659,6 +676,24 @@ mod tests {
     use isard_tiles3d::decode::{Inflated, decode, spz_requests};
     use std::io::Read;
 
+    /// The SPZ streams of a tile, inflated as the page does
+    fn inflated(tile: &[u8]) -> Vec<Inflated> {
+        spz_requests(tile)
+            .unwrap()
+            .into_iter()
+            .map(|request| {
+                let mut bytes = Vec::new();
+
+                GzDecoder::new(&request.bytes[..]).read_to_end(&mut bytes).unwrap();
+
+                Inflated {
+                    view: request.view,
+                    bytes,
+                }
+            })
+            .collect()
+    }
+
     fn frame() -> Frame {
         Frame {
             centers: vec![[1.0, 2.0, 3.0], [-4.0, 0.5, 2.0]],
@@ -674,17 +709,7 @@ mod tests {
         let frame = frame();
         let origin = [1.0, 1.0, 1.0];
         let tile = glb(&spz(&frame, origin), origin);
-        let streams: Vec<Inflated> = spz_requests(&tile)
-            .unwrap()
-            .into_iter()
-            .map(|r| {
-                let mut bytes = Vec::new();
-
-                GzDecoder::new(&r.bytes[..]).read_to_end(&mut bytes).unwrap();
-
-                Inflated { view: r.view, bytes }
-            })
-            .collect();
+        let streams = inflated(&tile);
         // The reader turns glTF's y up to z up: back to the tileset's frame
         let mesh = decode(&tile, &DMat4::IDENTITY, true, &[], &streams).unwrap();
         let splats = &mesh.splats[0];
@@ -711,17 +736,7 @@ mod tests {
     fn a_turned_splat_reads_back_turned() {
         let frame = frame();
         let tile = glb(&spz(&frame, [0.0; 3]), [0.0; 3]);
-        let streams: Vec<Inflated> = spz_requests(&tile)
-            .unwrap()
-            .into_iter()
-            .map(|r| {
-                let mut bytes = Vec::new();
-
-                GzDecoder::new(&r.bytes[..]).read_to_end(&mut bytes).unwrap();
-
-                Inflated { view: r.view, bytes }
-            })
-            .collect();
+        let streams = inflated(&tile);
         let mesh = decode(&tile, &DMat4::IDENTITY, true, &[], &streams).unwrap();
         // The second splat's covariance as written: R diag(s²) Rᵀ
         let r = rotation(frame.rotations[1]);

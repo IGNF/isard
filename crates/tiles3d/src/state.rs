@@ -10,9 +10,11 @@ pub const COOLDOWN_MS: f64 = 5_000.0;
 /// Downloads of siblings out of view at a time
 pub const PREFETCH_REQUESTS: usize = 4;
 /// Siblings out of view are prefetched only while the GPU memory is under this share of the budget (in tenths): they
-/// are never drawn, so past the budget they would be the first unloaded (down to 9 tenths), then fetched again, in a
-/// loop of downloads and uploads for nothing
+/// are never drawn, so past the budget they would be the first unloaded (down to `UNLOAD_TENTHS`), then fetched again,
+/// in a loop of downloads and uploads for nothing
 const PREFETCH_TENTHS: usize = 8;
+/// Past its budget, the GPU memory is brought back under this share of it (in tenths)
+const UNLOAD_TENTHS: usize = 9;
 /// Attempts at the root tileset before the layer gives up
 pub const ROOT_ATTEMPTS: u32 = 4;
 /// The pause before the first retry of the root tileset (ms), doubled at each attempt
@@ -47,13 +49,14 @@ pub fn over_budget<T: Ord>(memory: Memory, mut candidates: Vec<Unloadable<T>>) -
     if memory.held <= memory.budget {
         return Vec::new();
     }
+
     candidates.sort_unstable();
 
     let mut held = memory.held;
     let count = candidates
         .iter()
         .take_while(|(_, bytes, _)| {
-            let past = held > memory.budget / 10 * 9;
+            let past = held > memory.budget / 10 * UNLOAD_TENTHS;
 
             held = held.saturating_sub(*bytes);
             past
@@ -272,6 +275,7 @@ impl<M: Resident, C> States<M, C> {
         out: &mut Vec<usize>,
     ) {
         out.clear();
+
         if memory.held >= memory.budget {
             return;
         }

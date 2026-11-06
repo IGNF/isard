@@ -14,6 +14,9 @@ use std::hash::{BuildHasherDefault, Hasher};
 #[derive(Default)]
 struct IndexHasher(u64);
 
+/// 2^64 divided by the golden ratio: the multiplier of Fibonacci hashing
+const FIBONACCI: u64 = 0x9e37_79b9_7f4a_7c15;
+
 impl Hasher for IndexHasher {
     fn finish(&self) -> u64 {
         self.0
@@ -21,12 +24,12 @@ impl Hasher for IndexHasher {
 
     fn write(&mut self, bytes: &[u8]) {
         for &b in bytes {
-            self.0 = (self.0.rotate_left(8) ^ u64::from(b)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            self.0 = (self.0.rotate_left(8) ^ u64::from(b)).wrapping_mul(FIBONACCI);
         }
     }
 
     fn write_usize(&mut self, n: usize) {
-        self.0 = (self.0 ^ n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = (self.0 ^ n as u64).wrapping_mul(FIBONACCI);
     }
 }
 
@@ -151,7 +154,6 @@ pub struct Scratch {
 /// Selects the tiles to draw and to load for a view. `max_error`: screen-space error threshold (CSS pixels).
 pub fn select(tree: &Tree, root: usize, view: &View, max_error: f64, ready: &dyn Fn(usize) -> Readiness) -> Selection {
     let mut out = Selection::default();
-
     let refinement = Refinement { max_error, focus: None };
 
     select_into(tree, root, view, refinement, ready, &mut out, &mut Scratch::default());
@@ -193,13 +195,15 @@ pub fn select_into(
     let mut requests = traversal.requests;
 
     // Largest screen-space error first (as Cesium does): coarse tiles and nearby tiles, the most visible gaps
-    requests.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.2.total_cmp(&b.2)));
+    requests.sort_by(|&(_, a_error, a_distance), &(_, b_error, b_distance)| {
+        b_error.total_cmp(&a_error).then(a_distance.total_cmp(&b_distance))
+    });
 
     let seen = &mut scratch.seen;
 
-    requests.retain(|r| seen.insert(r.0));
+    requests.retain(|&(tile, ..)| seen.insert(tile));
     *out = traversal.out;
-    out.request.extend(requests.iter().map(|r| r.0));
+    out.request.extend(requests.iter().map(|&(tile, ..)| tile));
     out.backfill.sort_by_key(|&i| std::cmp::Reverse(tree.nodes[i].depth));
     scratch.requests = requests;
     scratch.measures = traversal.measures.into_inner();
@@ -228,15 +232,15 @@ impl<'a> Traversal<'a> {
     /// Screen-space error and distance to the camera of a tile (pixels); None if out of view or behind the horizon.
     /// Computed once per tile and frame
     fn measure(&self, i: usize) -> Option<(f64, f64)> {
-        if let Some(m) = self.measures.borrow().get(&i) {
-            return *m;
+        if let Some(measured) = self.measures.borrow().get(&i) {
+            return *measured;
         }
 
         let node = &self.tree.nodes[i];
         let center = self.view.geodetic(node.geodetic);
         let scale = self.view.pixels_per_metre(node.geodetic.y);
         let radius = node.radius * scale;
-        let m = if self.planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
+        let measured = if self.planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
             || self.view.behind_horizon(center, radius)
         {
             None
@@ -246,9 +250,9 @@ impl<'a> Traversal<'a> {
             Some((node.error * scale * self.view.center_distance / distance, distance))
         };
 
-        self.measures.borrow_mut().insert(i, m);
+        self.measures.borrow_mut().insert(i, measured);
 
-        m
+        measured
     }
 
     /// A tile and its companions (borrowing the tree, not the traversal: no copy needed to push while iterating)
@@ -260,7 +264,8 @@ impl<'a> Traversal<'a> {
 
     /// Readiness of a tile with all its contents
     fn state(&self, i: usize) -> Readiness {
-        self.members(i).fold(Readiness::Empty, |s, m| s.merge((self.ready)(m)))
+        self.members(i)
+            .fold(Readiness::Empty, |state, member| state.merge((self.ready)(member)))
     }
 
     /// Whether a tile meets the focus box
@@ -273,9 +278,9 @@ impl<'a> Traversal<'a> {
         let focused = self.focused(i);
         let error = if focused { f64::INFINITY } else { error };
 
-        for m in self.members(i) {
-            if (self.ready)(m) == Readiness::Pending {
-                self.requests.push((m, error, distance));
+        for member in self.members(i) {
+            if (self.ready)(member) == Readiness::Pending {
+                self.requests.push((member, error, distance));
                 self.out.focus_pending += usize::from(focused);
             }
         }
@@ -285,7 +290,7 @@ impl<'a> Traversal<'a> {
     fn ready_members(&self, i: usize) -> impl Iterator<Item = usize> + use<'a> {
         let ready = self.ready;
 
-        self.members(i).filter(move |&m| ready(m) == Readiness::Ready)
+        self.members(i).filter(move |&member| ready(member) == Readiness::Ready)
     }
 
     /// Visits a tile and the tiles below it, if it is in view or meets the focus box (loaded out of view too: the
@@ -319,15 +324,18 @@ impl<'a> Traversal<'a> {
 
             return;
         }
+
         if !node.replace {
             // ADD: the tile and its children together
             self.draw_or_request(i, state, error, distance);
-            for &c in &node.children {
-                self.visit(c);
+
+            for &child in &node.children {
+                self.visit(child);
             }
 
             return;
         }
+
         // REPLACE: the children take over; while some visible ones load, the parent fills only the pixels the ready
         // ones leave (as Cesium does), so neither a hole nor a whole area turning coarse again because one child
         // entered the view. A parent that cannot be drawn yet does not hold them back either
@@ -340,17 +348,17 @@ impl<'a> Traversal<'a> {
             self.out.backfill.extend(ready);
         }
 
-        for &c in &node.children {
-            if let Some((error, distance)) = self.measure(c) {
-                self.visit_visible(c, error, distance);
-            } else if self.focused(c) {
-                self.visit_visible(c, 0.0, f64::MAX);
-            } else if self.state(c) == Readiness::Pending {
+        for &child in &node.children {
+            if let Some((error, distance)) = self.measure(child) {
+                self.visit_visible(child, error, distance);
+            } else if self.focused(child) {
+                self.visit_visible(child, 0.0, f64::MAX);
+            } else if self.state(child) == Readiness::Pending {
                 // A sibling out of view: its download is kept, it loads when there is room
-                for m in self.members(c) {
-                    if (self.ready)(m) == Readiness::Pending {
-                        self.out.visible.push(m);
-                        self.out.prefetch.push(m);
+                for member in self.members(child) {
+                    if (self.ready)(member) == Readiness::Pending {
+                        self.out.visible.push(member);
+                        self.out.prefetch.push(member);
                     }
                 }
             }
@@ -373,18 +381,18 @@ impl<'a> Traversal<'a> {
 
     /// Whether the visible children of a tile can replace it: drawable, or empty with drawable children
     fn children_ready(&self, i: usize, depth: u32) -> bool {
-        self.tree.nodes[i].children.iter().all(|&c| {
-            if self.measure(c).is_none() {
+        self.tree.nodes[i].children.iter().all(|&child| {
+            if self.measure(child).is_none() {
                 return true;
             }
 
-            let node = &self.tree.nodes[c];
+            let node = &self.tree.nodes[child];
 
-            match self.state(c) {
+            match self.state(child) {
                 Readiness::Ready => true,
                 Readiness::Pending | Readiness::Unavailable => false,
                 Readiness::Empty => {
-                    depth > 0 && !node.children.is_empty() && self.children_ready(c, depth - 1)
+                    depth > 0 && !node.children.is_empty() && self.children_ready(child, depth - 1)
                         || node.children.is_empty() && !matches!(node.content, Content::Tileset(_))
                 }
             }

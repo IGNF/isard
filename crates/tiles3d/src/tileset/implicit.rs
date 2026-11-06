@@ -48,12 +48,12 @@ impl Coord {
 
 /// Morton index: the bits of x, y (and z) interleaved, x lowest
 fn morton(x: u32, y: u32, z: u32, octree: bool) -> u64 {
-    let k = if octree { 3 } else { 2 };
-    let mut m = 0u64;
+    let dimensions = if octree { 3 } else { 2 };
+    let mut index = 0u64;
 
     for i in 0..32u32 {
         let bit = |v: u32| u64::from((v >> i) & 1);
-        let at = i * k;
+        let at = i * dimensions;
 
         if at >= 64 {
             break;
@@ -61,25 +61,25 @@ fn morton(x: u32, y: u32, z: u32, octree: bool) -> u64 {
 
         let put = |v: u32, offset: u32| bit(v).checked_shl(at + offset).unwrap_or(0);
 
-        m |= put(x, 0) | put(y, 1);
+        index |= put(x, 0) | put(y, 1);
 
         if octree {
-            m |= put(z, 2);
+            index |= put(z, 2);
         }
     }
 
-    m
+    index
 }
 
 /// Coordinates of a tile relative to the root of a subtree, `local` levels below it
 fn relative(subtree: &Subtree, tile: Coord, local: u32) -> (u32, u32, u32) {
-    let r = subtree.root;
+    let root = subtree.root;
     let shift = |v: u32| v.checked_shl(local).unwrap_or(0);
 
     (
-        tile.x.wrapping_sub(shift(r.x)),
-        tile.y.wrapping_sub(shift(r.y)),
-        tile.z.wrapping_sub(shift(r.z)),
+        tile.x.wrapping_sub(shift(root.x)),
+        tile.y.wrapping_sub(shift(root.y)),
+        tile.z.wrapping_sub(shift(root.z)),
     )
 }
 
@@ -89,6 +89,8 @@ const MAX_SUBTREE_LEVELS: [u32; 2] = [31, 20];
 const CHUNK_LEVELS: [u32; 2] = [4, 3];
 /// Implicit levels: tile coordinates are u32
 const MAX_LEVELS: u32 = 31;
+/// Bytes of the binary subtree header: magic, version, JSON length (u64), binary length (u64)
+const SUBTREE_HEADER: usize = 24;
 
 /// An implicit tileset: its root tile and how it subdivides
 pub(super) struct Implicit {
@@ -181,8 +183,8 @@ fn parse_subtree(bytes: &[u8], url: &str, root: Coord, tiling: &Implicit) -> Res
         let binary_length = u64_at(bytes, 16)
             .and_then(|n| usize::try_from(n).ok())
             .ok_or_else(bad)?;
-        let json_end = json_length.checked_add(24).ok_or_else(bad)?;
-        let text = bytes.get(24..json_end).ok_or("truncated subtree")?;
+        let json_end = json_length.checked_add(SUBTREE_HEADER).ok_or_else(bad)?;
+        let text = bytes.get(SUBTREE_HEADER..json_end).ok_or("truncated subtree")?;
         let binary = json_end
             .checked_add(binary_length)
             .and_then(|end| bytes.get(json_end..end))
@@ -239,9 +241,10 @@ fn parse_subtree(bytes: &[u8], url: &str, root: Coord, tiling: &Implicit) -> Res
         Ok(Bits::Stream(stream.to_vec()))
     };
     // Bit counts: (n^levels - 1) / (n - 1) tiles over the subtree's levels, n^levels child subtrees below its last
-    let n = tiling.branching();
-    let (levels, child_bits) = (tiling.subtree_levels, n.pow(tiling.subtree_levels));
-    let tile_bits = (child_bits - 1) / (n - 1);
+    let branching = tiling.branching();
+    let levels = tiling.subtree_levels;
+    let child_bits = branching.pow(levels);
+    let tile_bits = (child_bits - 1) / (branching - 1);
     // One content availability per content of the tiles (an object alone in `3DTILES_implicit_tiling`)
     let contents = match &json["contentAvailability"] {
         Value::Array(a) => a.iter().collect(),
@@ -300,7 +303,7 @@ impl Tree {
     /// placeholder itself (left empty) if the tile is not available
     pub(super) fn expand(
         &mut self,
-        p: usize,
+        index: usize,
         placeholder: Placeholder,
         bytes: &[u8],
         url: &str,
@@ -312,19 +315,19 @@ impl Tree {
         };
 
         // Once expanded the placeholder is a plain empty node
-        self.nodes[p].content = Content::None;
+        self.nodes[index].content = Content::None;
 
         let local = tile.level - subtree.root.level;
 
         if !subtree.tiles.get(tiling.bit(&subtree, tile, local)) {
-            return Ok(p);
+            return Ok(index);
         }
 
-        let depth = self.nodes[p].depth + 1;
+        let depth = self.nodes[index].depth + 1;
         let chunk = CHUNK_LEVELS[usize::from(tiling.octree)];
         let node = self.expand_tile(&tiling, &subtree, tile, chunk, depth);
 
-        self.nodes[p].children.push(node);
+        self.nodes[index].children.push(node);
 
         Ok(node)
     }
@@ -353,6 +356,7 @@ impl Tree {
         if tile.level + 1 >= tiling.available_levels {
             return index;
         }
+
         for child in tile.children(tiling.octree) {
             let node = if local + 1 == tiling.subtree_levels {
                 // The root of a child subtree
@@ -431,10 +435,10 @@ impl Implicit {
 
     /// Bit of a tile in the availability of its subtree: levels one after the other, Morton order within a level
     fn bit(&self, subtree: &Subtree, tile: Coord, local: u32) -> u64 {
-        let n = self.branching();
+        let branching = self.branching();
         let (x, y, z) = relative(subtree, tile, local);
 
-        (n.pow(local) - 1) / (n - 1) + morton(x, y, z, self.octree)
+        (branching.pow(local) - 1) / (branching - 1) + morton(x, y, z, self.octree)
     }
 
     /// Bounding sphere, error and the rest of an implicit tile
