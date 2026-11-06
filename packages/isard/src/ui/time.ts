@@ -19,8 +19,9 @@ const STEPS = 1000;
 
 const dateAndHour = (time: Date): string => time.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-/** The map's time, run or stopped by a button, set by a slider over the clock's range (`range` sets it, with `speed`
- * and `loop`, as `GeoMap.play` does); without a range, the slider is hidden */
+/** The map's time, run or stopped by a button, set by a slider over the clock's range (`range` sets it, with `speed`,
+ * `loop`, `steps` and `hold`, as `GeoMap.play` does); given steps, the slider moves from one to the next, as many
+ * notches as steps; without a range, the slider is hidden */
 export class TimeControl implements Control {
   private readonly options: TimeControlOptions;
   private stopListening: (() => void) | undefined;
@@ -30,7 +31,7 @@ export class TimeControl implements Control {
   }
 
   onAdd(map: GeoMap): HTMLElement {
-    const { format = dateAndHour, speed, range, loop } = this.options;
+    const { format = dateAndHour, speed, range, loop, steps, hold } = this.options;
     const element = document.createElement('div');
     const button = document.createElement('button');
     const slider = document.createElement('input');
@@ -40,6 +41,8 @@ export class TimeControl implements Control {
       ...(speed !== undefined ? { speed } : {}),
       ...(range ? { range } : {}),
       ...(loop !== undefined ? { loop } : {}),
+      ...(steps !== undefined ? { steps } : {}),
+      ...(hold !== undefined ? { hold } : {}),
     });
     element.className = 'isard-ctrl isard-ctrl-group isard-ctrl-time';
     button.type = 'button';
@@ -49,8 +52,14 @@ export class TimeControl implements Control {
     slider.max = String(STEPS);
     slider.setAttribute('aria-label', 'Time');
     slider.addEventListener('input', () => {
-      const span = map.getClock().range;
+      const { range: span, steps: notches } = map.getClock();
+      const notch = notches[Number(slider.value)];
 
+      if (notches.length > 0 && notch) {
+        map.setTime(notch);
+
+        return;
+      }
       if (!span) return;
 
       const [start, end] = span;
@@ -64,14 +73,18 @@ export class TimeControl implements Control {
     const update = () => {
       const time = map.getTime();
       const playing = map.isPlaying();
-      const span = map.getClock().range;
+      const { range: span, steps: notches } = map.getClock();
 
       button.innerHTML = playing ? PAUSE : PLAY;
       button.title = playing ? 'Pause' : 'Play';
       button.setAttribute('aria-label', button.title);
       label.textContent = format(time);
       slider.hidden = !span;
-      if (span) {
+      // Given steps: a notch each, the last one at or before the time
+      slider.max = String(notches.length > 0 ? notches.length - 1 : STEPS);
+      if (notches.length > 0) {
+        slider.value = String(Math.max(0, notches.filter((t) => Number(t) <= Number(time)).length - 1));
+      } else if (span) {
         const [start, end] = span;
         const along = (Number(time) - Number(start)) / Math.max(1, Number(end) - Number(start));
 

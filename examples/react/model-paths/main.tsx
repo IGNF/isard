@@ -3,13 +3,14 @@
  * walking round the Arc de Triomphe, each along its path at the map's time (the layers' instances with a `path`),
  * turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its
  * loop again and again (`play` once the map is there). A truck clicked is followed by the camera (`position`, at each
- * `onTime`).
+ * `onTime`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among
+ * them), the trees, lamps and street names.
  */
-import type { GeoMap, ModelLayer } from 'isard';
-import { IsardMap, Layer } from 'isard/react';
+import { type GeoMap, type ModelLayer, OPENFREEMAP_STYLES } from 'isard';
+import { Geometry, IsardMap, Labels, Lamps, Layer, Trees, VectorTiles } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CAMERA, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
+import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
 import { element } from '../../shared/page.ts';
 
 const App = () => {
@@ -24,8 +25,7 @@ const App = () => {
         id="map"
         {...CAMERA}
         time={0}
-        basemap="ign-ortho"
-        projection="mercator"
+        basemap="none"
         onLoad={(created) => created.play({ range: [0, LOOP], speed: 1 })}
         onClick={async ({ point }) => {
           const layer = trucks.current;
@@ -39,6 +39,13 @@ const App = () => {
           if (at) map.current?.setCamera({ center: at.lonLat, bearing: at.heading });
         }}
       >
+        {/* The city as geometry: the buildings with roofs generated from their outlines; its trees, lamps and names */}
+        <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+          <Geometry roofs="generated" />
+          <Trees colors={{ crown: CROWN }} />
+          <Lamps />
+          <Labels />
+        </VectorTiles>
         <Layer
           type="models"
           url={TRUCK}

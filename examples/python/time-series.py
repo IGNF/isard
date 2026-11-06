@@ -1,6 +1,6 @@
 """A time for the map: the IGN's orthophotos through the decades over Marne-la-Vallée, from the fields of the 1950s to
 Disneyland Paris and the town of Val d'Europe. The raster follows the map's time (`time`: `{time}` in its URL the
-period's layer, formatted in the page), the time control runs the clock over 76 years (`TimeControl`, `play`)."""
+period's layer, formatted in the page), the time control steps the clock through the periods, each shown in turn (`TimeControl`'s `steps`, `play`)."""
 
 from datetime import UTC, datetime
 
@@ -23,17 +23,18 @@ FORMAT = js(
     + "; const [, layer, style, format] = periods.filter(([y]) => y <= time.getUTCFullYear()).pop() ?? periods[0];"
     + " return layer + '&STYLE=' + style + '&FORMAT=' + format; }"
 )
-START, END = datetime(1950, 1, 1, tzinfo=UTC), datetime(2026, 1, 1, tzinfo=UTC)
+# The start of each period, the clock's steps
+STEPS = [datetime(year, 1, 1, tzinfo=UTC) for year, *_ in PERIODS]
 
-m = Map(center=(2.787, 48.868), zoom=14, projection="mercator", time=START)
+m = Map(center=(2.787, 48.868), zoom=14, projection="mercator", time=STEPS[0])
 m.add_raster(
     url="https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&TILEMATRIXSET=PM"
     "&LAYER={time}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}",
     max_zoom=18,
     attribution=ref("isard/geoplateforme:IGN_ATTRIBUTION"),
-    time={"times": [datetime(year, 1, 1, tzinfo=UTC) for year, *_ in PERIODS], "format": FORMAT},
+    time={"times": STEPS, "format": FORMAT},
 )
-# Two years a second
-m.add_control(m.new("TimeControl", range=[START, END], speed=2 * 365.25 * 86_400), "bottom-left")
+# Each period shown two seconds in turn (none of the place's photos between 1965 and 2000)
+m.add_control(m.new("TimeControl", steps=STEPS, hold=2000), "bottom-left")
 m.play()
 m

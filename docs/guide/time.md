@@ -30,13 +30,15 @@ m.play()
 |---|---|
 | `time` (option) | the map's time at its creation (default now) |
 | `setTime(time)`, `getTime()` | the time, a `Date` or milliseconds since 1970; held within the range when there is one |
-| `play({ speed, range, loop })` | runs the clock from its time: `speed` the map's milliseconds a millisecond of the page (3600: an hour a second), over `range` (from its start when the time is past it), starting again at the end unless `loop: false` |
+| `play({ speed, range, loop })` | runs the clock from its time: `speed` the map's milliseconds a millisecond of the page (3600: an hour a second), over `range` (from its start when the time is past it), starting again at the end unless `loop: false`; or through `steps` (irregular dates: a series of photos), each held `hold` ms of the page (default 1500) |
 | `pause()`, `isPlaying()` | stops it where it is; whether it runs |
-| `setClock(options)`, `getClock()` | its speed, range and looping, without starting or stopping it |
+| `setClock(options)`, `getClock()` | its speed, range, looping and steps, without starting or stopping it |
 | `'time'` event | `{ time, playing }`: the time changed (once a frame while it runs), or the clock started or stopped |
 
-`TimeControl` shows the time, a button to run or stop the clock and a slider over its range (its `range`, `speed` and
-`loop` set the clock's, `format` the label). In React, `onTime` on `<IsardMap>`, `time` a prop.
+`TimeControl` shows the time, a button to run or stop the clock and a slider over its range (its `range`, `speed`,
+`loop`, `steps` and `hold` set the clock's, `format` the label); given steps, the slider has a notch each. Steps suit a
+series of irregular dates: at a speed, the years between two far ones would show nothing for long, then the close
+ones would rush past ([A map in time](../examples/time-series)). In React, `onTime` on `<IsardMap>`, `time` a prop.
 
 ## Layers following it
 

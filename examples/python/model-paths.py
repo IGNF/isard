@@ -1,11 +1,12 @@
 """Models along paths: Cesium's milk trucks going round the Place Charles-de-Gaulle at 30 km/h and people walking round
 the Arc de Triomphe, each along its path at the map's time (instances with a `path`), turned along it, their
 animations played with the clock (`animation`: the wheels, the steps), the clock running its loop again and again
-(`play`)."""
+(`play`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among them),
+the trees, lamps and street names."""
 
 import math
 
-from isard_map import Map
+from isard_map import Map, ref
 
 CENTER = (2.29504, 48.87378)
 RADIUS = 62  # metres from the Arc de Triomphe
@@ -36,7 +37,13 @@ def circle(radius: float, laps: int, start: float, way: int = 1) -> dict:
 trucks = [{"path": circle(RADIUS, 4, k / TRUCKS), "scale": 1.5} for k in range(TRUCKS)]
 walkers = [{"path": circle(WALK, 1, k / WALKERS, -1)} for k in range(WALKERS)]
 
-m = Map(center=CENTER, zoom=17.6, pitch=55, bearing=-30, basemap="ign-ortho", projection="mercator", time=0)
+m = Map(center=CENTER, zoom=17.6, pitch=55, bearing=-30, basemap="none", time=0)
+# The city as geometry: the buildings with roofs generated from their outlines, opaque; its trees, lamps and names
+tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
+tiles.vectors(roofs="generated").set_paint_property("building-3d", "fill-extrusion-opacity", 1)
+tiles.trees(colors={"crown": [0.2, 0.42, 0.12, 1]})
+tiles.lamps()
+tiles.labels()
 # The wheels turning as fast as the trucks go, the walkers' steps at their pace
 m.add_models(url=TRUCK, instances=trucks, animation={"clock": True, "speed": 2.6})
 m.add_models(url=WALKER, instances=walkers, animation={"clock": True, "speed": 1})

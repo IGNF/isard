@@ -53,6 +53,42 @@ describe('the clock', () => {
 });
 
 describe('dates of features', () => {
+  test('steps: each time held in turn, the range from the first to the last, the first again past the last', async () => {
+    const [first, second, third] = [Date.UTC(1950, 0, 1), Date.UTC(2000, 0, 1), Date.UTC(2006, 0, 1)];
+    const steps = [first, second, third];
+    const { map } = await create({ time: first });
+    const start = performance.now();
+
+    map.play({ steps, hold: 1000 });
+    expect(map.getClock().range?.map(Number)).toEqual([first, third]);
+    // From the first; held 1000 ms of the page, the next one, however far
+    expect(map.getTime().getTime()).toBe(first);
+    frames.run(start + 500);
+    expect(map.getTime().getTime()).toBe(first);
+    frames.run(start + 1100);
+    expect(map.getTime().getTime()).toBe(second);
+    frames.run(start + 2200);
+    expect(map.getTime().getTime()).toBe(third);
+    frames.run(start + 3300);
+    expect(map.getTime().getTime()).toBe(first);
+    // Without looping: stopped on the last
+    map.setClock({ loop: false });
+    map.setTime(third);
+    frames.run(start + 4400);
+    expect(map.isPlaying()).toBe(false);
+    expect(map.getTime().getTime()).toBe(third);
+    // A range narrower than the steps: those within it only, from its first again past its end
+    map.play({ range: [first, second], loop: true });
+    map.setTime(second);
+    frames.run(start + 5500);
+    expect(map.getTime().getTime()).toBe(first);
+    // No steps: at its speed again, the range they set let go of
+    map.play({ steps: [first, second] });
+    map.setClock({ steps: [] });
+    expect(map.getClock().steps).toEqual([]);
+    expect(map.getClock().range).toBeUndefined();
+  });
+
   test('a year, milliseconds, a date in text; nothing else', () => {
     expect(dateOf(1889)).toBe(Date.UTC(1889, 0, 1));
     expect(dateOf('1889')).toBe(Date.UTC(1889, 0, 1));
