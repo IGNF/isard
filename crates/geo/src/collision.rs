@@ -23,6 +23,8 @@ const FNV_PRIME: u64 = 0x0100_0000_01b3;
 /// How far the grid reaches past each side of the screen (CSS pixels): the labels placed just off it (and the glyphs of
 /// a text along a line, further) binned where they are, not piled up in the cells along the edge
 const PAD: f64 = 256.0;
+/// Most cells along a side of the grid
+const MAX_CELLS: f64 = 4096.0;
 
 impl Grid {
     /// A grid over a screen of `width` × `height` CSS pixels
@@ -46,8 +48,8 @@ impl Grid {
     /// Empties the grid for a screen of `width` × `height` CSS pixels, keeping its allocations (a grid reused frame
     /// after frame allocates nothing once warm)
     pub fn reset(&mut self, width: f64, height: f64) {
-        self.cols = ((width + 2.0 * PAD) / self.cell).ceil().clamp(1.0, 4096.0) as usize;
-        self.rows = ((height + 2.0 * PAD) / self.cell).ceil().clamp(1.0, 4096.0) as usize;
+        self.cols = ((width + 2.0 * PAD) / self.cell).ceil().clamp(1.0, MAX_CELLS) as usize;
+        self.rows = ((height + 2.0 * PAD) / self.cell).ceil().clamp(1.0, MAX_CELLS) as usize;
         for cell in &mut self.cells {
             cell.clear();
         }
@@ -83,9 +85,9 @@ impl Grid {
         (j0..=j1).any(|j| {
             (i0..=i1).any(|i| {
                 self.cells[j * self.cols + i].iter().any(|&k| {
-                    let b = &self.boxes[k];
+                    let taken = &self.boxes[k];
 
-                    r[0] < b[2] && b[0] < r[2] && r[1] < b[3] && b[1] < r[3]
+                    r[0] < taken[2] && taken[0] < r[2] && r[1] < taken[3] && taken[1] < r[3]
                 })
             })
         })

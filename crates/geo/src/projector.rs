@@ -50,10 +50,7 @@ impl Projector {
     /// heading still turns it (its up towards the heading)
     #[must_use]
     pub fn axes(&self) -> [DVec3; 3] {
-        let (b, t) = (self.cone.heading.to_radians(), self.cone.tilt.to_radians());
-        let forward = DVec3::new(b.sin() * t.cos(), -b.cos() * t.cos(), t.sin());
-        let right = DVec3::new(b.cos(), b.sin(), 0.0);
-        let up = forward.cross(right);
+        let [right, up, forward] = self.cone.axes();
         let roll = DQuat::from_axis_angle(forward, -self.roll.to_radians());
 
         [roll * right, roll * up, forward]

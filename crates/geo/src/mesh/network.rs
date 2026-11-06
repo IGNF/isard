@@ -173,23 +173,26 @@ fn simplify_into(points: &[DVec2], tolerance: f64, out: &mut Vec<DVec2>, scratch
     keep[points.len() - 1] = true;
     stack.push((0, points.len() - 1));
     while let Some((a, b)) = stack.pop() {
-        let (pa, pb) = (points[a], points[b]);
-        let d = pb - pa;
-        let length = d.length();
-        let (far, distance) = (a + 1..b)
-            .map(|i| {
-                let v = points[i] - pa;
+        let pa = points[a];
+        let chord = points[b] - pa;
+        let length = chord.length();
+        // The point between them farthest from their chord (from `pa` if they are the same point)
+        let mut far = a;
+        let mut distance = 0.0;
 
-                (
-                    i,
-                    if length > 0.0 {
-                        (v.perp_dot(d) / length).abs()
-                    } else {
-                        v.length()
-                    },
-                )
-            })
-            .fold((a, 0.0), |best, x| if x.1 > best.1 { x } else { best });
+        for (i, &p) in points.iter().enumerate().take(b).skip(a + 1) {
+            let v = p - pa;
+            let off = if length > 0.0 {
+                (v.perp_dot(chord) / length).abs()
+            } else {
+                v.length()
+            };
+
+            if off > distance {
+                far = i;
+                distance = off;
+            }
+        }
 
         if distance > tolerance {
             keep[far] = true;
@@ -217,20 +220,23 @@ pub fn levels(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVe
     let edge_count = lines.start.len().saturating_sub(1);
     let segments = |points: usize, start: &[u32]| points - (0..edge_count).filter(|&e| start[e + 1] > start[e]).count();
     let mut kept = segments(lines.points.len(), lines.start);
-    let mut finer: (Cow<[u32]>, Cow<[DVec2]>) = (Cow::Borrowed(lines.start), Cow::Borrowed(lines.points));
+    // The lines of the level before, each simplified from them
+    let mut finer_start: Cow<[u32]> = Cow::Borrowed(lines.start);
+    let mut finer_points: Cow<[DVec2]> = Cow::Borrowed(lines.points);
     let mut scratch = Scratch::default();
 
     for zoom in LEVEL_ZOOMS {
         let tolerance = 0.5 / (512.0 * 2f64.powf(zoom));
         let mut start = Vec::with_capacity(lines.start.len());
-        let mut points = Vec::with_capacity(finer.1.len());
+        let mut points = Vec::with_capacity(finer_points.len());
 
         for e in 0..edge_count {
-            let (a, b) = (finer.0[e] as usize, finer.0[e + 1] as usize);
+            let first = finer_start[e] as usize;
+            let end = finer_start[e + 1] as usize;
 
             start.push(points.len() as u32);
-            if b >= a + 2 && b <= finer.1.len() {
-                simplify_into(&finer.1[a..b], tolerance, &mut points, &mut scratch);
+            if end >= first + 2 && end <= finer_points.len() {
+                simplify_into(&finer_points[first..end], tolerance, &mut points, &mut scratch);
             }
         }
         start.push(points.len() as u32);
@@ -249,7 +255,8 @@ pub fn levels(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVe
             });
             kept = count;
         }
-        finer = (Cow::Owned(start), Cow::Owned(points));
+        finer_start = Cow::Owned(start);
+        finer_points = Cow::Owned(points);
     }
 
     levels

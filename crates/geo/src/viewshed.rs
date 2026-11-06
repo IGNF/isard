@@ -99,14 +99,14 @@ impl Observer {
     /// Its eye in the local frame of `view`, `ground` the relief's altitude under it (metres, 0 without)
     #[must_use]
     pub fn eye(&self, view: &View, ground: f64) -> Eye {
-        let k = view.pixels_per_metre(self.position.y);
-        let range = self.range * k;
+        let per_metre = view.pixels_per_metre(self.position.y);
+        let range = self.range * per_metre;
 
         Eye {
             eye: view.geodetic(DVec3::new(self.position.x, self.position.y, ground + self.height)),
-            per_metre: k,
+            per_metre,
             range,
-            near: (0.2 * k).max(range / 20_000.0),
+            near: (0.2 * per_metre).max(range / 20_000.0),
             far: range * 1.05,
         }
     }
@@ -130,9 +130,9 @@ impl Cone {
     /// Its axes in the local frame (x east, y south, z up): right, up, forward
     #[must_use]
     pub fn axes(&self) -> [DVec3; 3] {
-        let (b, t) = (self.heading.to_radians(), self.tilt.to_radians());
-        let forward = DVec3::new(b.sin() * t.cos(), -b.cos() * t.cos(), t.sin());
-        let right = DVec3::new(b.cos(), b.sin(), 0.0);
+        let (heading, tilt) = (self.heading.to_radians(), self.tilt.to_radians());
+        let forward = DVec3::new(heading.sin() * tilt.cos(), -heading.cos() * tilt.cos(), tilt.sin());
+        let right = DVec3::new(heading.cos(), heading.sin(), 0.0);
 
         [right, forward.cross(right), forward]
     }

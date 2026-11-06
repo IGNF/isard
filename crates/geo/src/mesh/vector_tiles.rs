@@ -10,6 +10,9 @@ use crate::mesh::shapes::{self, Block, Polygons, Vertex};
 use glam::DVec2;
 use std::ops::Range;
 
+/// Mercator points of interleaved coordinates, and the bounds of those that are numbers: the anchors' own
+pub use crate::view::anchor::{bounds, points};
+
 /// Polylines in Mercator: line `l` has the points `start[l] .. start[l + 1]` of `points` and belongs to `feature[l]`
 pub struct Polylines<'a> {
     /// Interleaved x, y
@@ -93,30 +96,6 @@ impl TileMesh {
     }
 }
 
-/// Mercator points of interleaved coordinates
-#[must_use]
-pub fn points(coordinates: &[f64]) -> Vec<DVec2> {
-    coordinates
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&[x, y]| DVec2::new(x, y))
-        .collect()
-}
-
-/// Lower and upper corners of the finite points, None without any
-#[must_use]
-pub fn bounds(points: &[DVec2]) -> Option<(DVec2, DVec2)> {
-    let (min, max) = points
-        .iter()
-        .filter(|p| p.is_finite())
-        .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(a, b), &p| {
-            (a.min(p), b.max(p))
-        });
-
-    min.is_finite().then_some((min, max))
-}
-
 /// The parts of a sequence of `start` (first item of each part, and the end) as ranges, clamped to `len` items and
 /// never running backwards
 #[must_use]
@@ -146,6 +125,15 @@ pub fn build_lines(geometry: &Polylines, points: &[DVec2], origin: DVec2) -> (pi
     (built, table)
 }
 
+/// The points of line `l` of `geometry` (`points` read from its coordinates), and where they start: none where its
+/// bounds are off
+fn line_points<'a>(geometry: &Polylines, points: &'a [DVec2], l: usize) -> (usize, &'a [DVec2]) {
+    let end = (geometry.start[l + 1] as usize).min(points.len());
+    let first = (geometry.start[l] as usize).min(end);
+
+    (first, &points[first..end])
+}
+
 /// `build_lines`, and the bends of the pieces if `bent` (`pieces::build_bent`; empty otherwise)
 fn lines_of(
     geometry: &Polylines,
@@ -159,11 +147,7 @@ fn lines_of(
     let mut table = Vec::with_capacity(count * 2);
 
     for l in 0..count {
-        let (s, e) = (
-            geometry.start[l] as usize,
-            (geometry.start[l + 1] as usize).min(points.len()),
-        );
-        let line = &points[s.min(e)..e];
+        let (_, line) = line_points(geometry, points, l);
         let (a, b) = match line {
             [a, .., b] => (*a, *b),
             [a] => (*a, *a),
@@ -202,11 +186,7 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
     // Each line's points and its points' distances from its first, by line (edge)
     let lines: Vec<(usize, Vec<f64>)> = (0..count)
         .map(|l| {
-            let (s, e) = (
-                geometry.start[l] as usize,
-                (geometry.start[l + 1] as usize).min(points.len()),
-            );
-            let line = &points[s.min(e)..e];
+            let (first, line) = line_points(geometry, points, l);
             let along = std::iter::once(0.0)
                 .chain(line.windows(2).scan(0.0, |d, w| {
                     *d += w[0].distance(w[1]);
@@ -215,7 +195,7 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
                 }))
                 .collect();
 
-            (s.min(e), along)
+            (first, along)
         })
         .collect();
     let height_at = |edge: u32, fraction: f32| -> f32 {
@@ -224,12 +204,12 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
         };
         let h = |i: usize| heights.get(first + i).copied().unwrap_or(0.0);
         let total = along.last().copied().unwrap_or(0.0);
-        let d = f64::from(fraction.clamp(0.0, 1.0)) * total;
-        // The segment holding `d`: its last point not past it
-        let i = along.partition_point(|&a| a <= d).saturating_sub(1);
+        let distance = f64::from(fraction.clamp(0.0, 1.0)) * total;
+        // The segment holding that distance: its last point not past it
+        let i = along.partition_point(|&a| a <= distance).saturating_sub(1);
 
         match (along.get(i), along.get(i + 1)) {
-            (Some(&a), Some(&b)) if b > a => (h(i) + (h(i + 1) - h(i)) * (d - a) / (b - a)) as f32,
+            (Some(&a), Some(&b)) if b > a => (h(i) + (h(i + 1) - h(i)) * (distance - a) / (b - a)) as f32,
             _ => h(i) as f32,
         }
     };
@@ -246,8 +226,8 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
 /// their lengths and values
 #[must_use]
 pub fn line_layer(geometry: &Polylines, heights: &[f64]) -> (pieces::Pieces, Vec<f32>, DVec2, Option<Vec<[f32; 2]>>) {
-    let points = crate::view::anchor::points(geometry.points);
-    let origin = crate::view::anchor::bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
+    let points = points(geometry.points);
+    let origin = bounds(&points).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
     let (built, table) = build_lines(geometry, &points, origin);
     let lifted = (!heights.is_empty()).then(|| piece_heights(geometry, &points, &built.pieces, heights));
 
@@ -298,10 +278,26 @@ pub fn line_mesh(geometry: &TileLines, origin: DVec2) -> (Vec<TilePiece>, Vec<f3
 /// (indices: first, end)
 pub type FillMesh = (Vec<Vertex>, Vec<u32>, Vec<[(u32, u32); 2]>);
 
+/// The polygons of a sublayer (`part`: their numbers), their offsets into every ring and point
+fn sublayer_polygons<'a>(polygons: &Polygons<'a>, part: &Range<usize>) -> Polygons<'a> {
+    Polygons {
+        points: polygons.points,
+        ring_start: polygons.ring_start,
+        polygon_start: polygons.polygon_start.get(part.start..=part.end).unwrap_or_default(),
+    }
+}
+
+/// The feature of a sublayer's polygon (`polygon`: its number in the sublayer `part`), `u32::MAX` if it has none
+fn feature_of(polygon_feature: &[u32], part: &Range<usize>, polygon: u32) -> u32 {
+    polygon_feature
+        .get(part.start + polygon as usize)
+        .copied()
+        .unwrap_or(u32::MAX)
+}
+
 /// The polygons triangulated sublayer by sublayer (`parts`: the polygons of each; those `raised` left out), with their
-/// prisms if `prism`: the
-/// vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per sublayer its top cap and
-/// the rest of its prism
+/// prisms if `prism`: the vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per
+/// sublayer its top cap and the rest of its prism
 #[must_use]
 pub fn fill_mesh(
     polygons: &Polygons,
@@ -323,25 +319,14 @@ pub fn fill_mesh(
             continue;
         }
 
-        // The polygons of the sublayer (their offsets are into every ring and point)
-        let starts = polygons.polygon_start.get(part.start..=part.end).unwrap_or_default();
-        let sub = Polygons {
-            points: polygons.points,
-            ring_start: polygons.ring_start,
-            polygon_start: starts,
-        };
-        let mesh = shapes::triangulate_with(&sub, shapes::SQUARE, prism);
-        let (base, first) = (vertices.len() as u32, indices.len() as u32);
+        let mesh = shapes::triangulate_with(&sublayer_polygons(polygons, part), shapes::SQUARE, prism);
+        let base = vertices.len() as u32;
+        let first = indices.len() as u32;
 
         // Polygon numbers of the sublayer to features
-        vertices.extend(mesh.vertices.iter().map(|v| {
-            Vertex {
-                feature: polygon_feature
-                    .get(part.start + v.feature as usize)
-                    .copied()
-                    .unwrap_or(u32::MAX),
-                ..*v
-            }
+        vertices.extend(mesh.vertices.iter().map(|v| Vertex {
+            feature: feature_of(polygon_feature, part, v.feature),
+            ..*v
         }));
         indices.extend(mesh.indices.iter().map(|i| i + base));
 
@@ -375,12 +360,6 @@ pub fn block_mesh(
         let first = out.indices.len() as u32;
 
         if raised.get(s).is_some_and(|&r| r != 0) {
-            let starts = polygons.polygon_start.get(part.start..=part.end).unwrap_or_default();
-            let sub = Polygons {
-                points: polygons.points,
-                ring_start: polygons.ring_start,
-                polygon_start: starts,
-            };
             // The roofs of the sublayer's polygons
             let roofs = shapes::Roofs {
                 shapes: roofs.shapes.get(part.clone()).unwrap_or_default(),
@@ -391,14 +370,11 @@ pub fn block_mesh(
             };
             let base = out.vertices.len();
 
-            shapes::extrude_into(&mut out, &sub, origin, tile, roofs);
+            shapes::extrude_into(&mut out, &sublayer_polygons(polygons, part), origin, tile, roofs);
 
             // Polygon numbers of the sublayer to features
             for v in &mut out.vertices[base..] {
-                v.feature = polygon_feature
-                    .get(part.start + v.feature as usize)
-                    .copied()
-                    .unwrap_or(u32::MAX);
+                v.feature = feature_of(polygon_feature, part, v.feature);
             }
         }
         ranges.push((first, out.indices.len() as u32));

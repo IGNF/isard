@@ -75,7 +75,8 @@ mod tests {
 
     #[test]
     fn an_end_on_a_surface_is_seen() {
-        // Nothing in the way, the end on the ground, a summit grazed three metres short of it on a kilometre; a hill ten metres short
+        // Nothing in the way, the end on the ground, a summit grazed three metres short of it on a kilometre; a hill ten
+        // metres short
         assert!(sees(f64::INFINITY, 1000.0) && sees(0.997, 1000.0));
         assert!(!sees(0.99, 1000.0));
     }
