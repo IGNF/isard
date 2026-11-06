@@ -1,7 +1,7 @@
 //! The loading half of a 3D Tiles layer: the root tileset fetched (and retried), the tiles requested (in the decoding
 //! workers, or here), their arrivals received and uploaded a few per frame, external tilesets grafted
 
-use super::fetch::{decode_images, fetch_bytes, load_in_worker};
+use super::fetch::{abort_in_worker, decode_images, fetch_bytes, load_in_worker};
 use super::gpu::{GpuMesh, Upload, upload, upload_decoded};
 use super::state::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_request};
@@ -9,8 +9,6 @@ use crate::js;
 use crate::layer::Frame;
 use tiles3d::decode;
 use tiles3d::tileset::{self, Content};
-use wasm_bindgen::JsCast;
-use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 impl Tiles3dLayer {
@@ -23,8 +21,7 @@ impl Tiles3dLayer {
                 js::sleep(delay_ms as i32).await;
             }
 
-            // After a failure, past the HTTP cache (it may hold the error)
-            // Nothing shows before the root tileset: urgent
+            // After a failure, past the HTTP cache (it may hold the error); nothing shows before the root tileset: urgent
             let arrival = match fetch_bytes(&url, None, delay_ms > 0.0, "high").await {
                 Ok(bytes) => Arrival::Tileset(bytes, url),
                 Err(_) => Arrival::Failed,
@@ -183,9 +180,10 @@ impl Tiles3dLayer {
             Ok(mut gpu) => {
                 if self.geoid {
                     // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
-                    let g = geo::body::geodesy::from_ecef(gpu.anchor);
+                    let geodetic = geo::body::geodesy::from_ecef(gpu.anchor);
+                    let (lon, lat) = (geodetic.x, geodetic.y);
 
-                    gpu.anchor = geo::body::geodesy::to_ecef(g.x, g.y, g.z + geo::body::geoid::height(g.x, g.y));
+                    gpu.anchor = geo::body::geodesy::to_ecef(lon, lat, geodetic.z + geo::body::geoid::height(lon, lat));
                 }
                 self.states.replace(tile, State::Ready(gpu));
             }
@@ -201,8 +199,8 @@ impl Tiles3dLayer {
     fn graft(&mut self, json: &[u8], url: &str, parent: Option<usize>) -> Result<(), String> {
         let added = self.tree.add(json, url, parent);
 
-        if let Some(p) = parent {
-            self.states.replace(p, State::Empty);
+        if let Some(parent) = parent {
+            self.states.replace(parent, State::Empty);
         }
 
         let root = added?;
@@ -220,15 +218,13 @@ impl Tiles3dLayer {
         Ok(())
     }
 
+    /// Stops a tile's download: by its abort controller on this thread, else in the worker pool
     pub(super) fn abort(&self, loading: &Loading) {
         match &loading.controller {
             Some(controller) => controller.abort(),
             None => {
-                if let Some(loader) = &self.loader
-                    && let Ok(abort) = js_sys::Reflect::get(loader, &JsValue::from_str("abort"))
-                    && let Ok(abort) = abort.dyn_into::<js_sys::Function>()
-                {
-                    let _ = abort.call1(loader, &JsValue::from(loading.id));
+                if let Some(loader) = &self.loader {
+                    abort_in_worker(loader, loading.id);
                 }
             }
         }
@@ -266,11 +262,15 @@ impl Tiles3dLayer {
 
         // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
         if !request.is_tileset
-            && let Some(promise) = self.loader.as_ref().and_then(|l| {
-                let r = &request;
-
-                load_in_worker(l, r.id, &r.url, &r.transform, (r.y_up, r.reload), r.priority)
-            })
+            && let Some(loader) = &self.loader
+            && let Some(promise) = load_in_worker(
+                loader,
+                request.id,
+                &request.url,
+                &request.transform,
+                (request.y_up, request.reload),
+                request.priority,
+            )
         {
             self.wait_for_worker(&request, promise);
 

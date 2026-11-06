@@ -18,6 +18,13 @@ pub(super) struct Cloud {
     pub(super) layout: Layout,
 }
 
+impl Cloud {
+    /// Its points have colors (LAS point formats 7 and 8)
+    pub(super) fn has_colors(&self) -> bool {
+        self.layout.format >= 7
+    }
+}
+
 /// Where a file's head is
 pub(super) enum HeadState {
     /// To ask for, as the rate allows

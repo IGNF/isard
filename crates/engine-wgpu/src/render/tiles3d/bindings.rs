@@ -72,8 +72,9 @@ impl Engine {
 
     /// Each feature of a 3D Tiles layer its color (null: the layer's)
     // `colors(properties, count) → Uint8Array`: called once a tile with its properties (one object per feature,
-    // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1: hidden); called
-    // again for every tile when set again. (A `//` comment: the `///` ones are copied into the JavaScript bindings)
+    // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1:
+    // hidden); called again for every tile when set again. (A `//` comment: the `///` ones are copied into the
+    // JavaScript bindings)
     #[wasm_bindgen(js_name = setTiles3dFeatureColors)]
     pub fn set_tiles3d_feature_colors(
         &mut self,
@@ -141,16 +142,18 @@ impl Engine {
         } else {
             0.0
         };
-        let (r, metres) = (root.radius, 111_320.0);
-        let (dlon, dlat) = (r / (metres * lat.to_radians().cos().max(0.01)), r / metres);
+        let radius = root.radius;
+        let metres_per_degree = 111_320.0;
+        let dlon = radius / (metres_per_degree * lat.to_radians().cos().max(0.01));
+        let dlat = radius / metres_per_degree;
 
         Some(vec![
             lon - dlon,
             (lat - dlat).max(-90.0),
             lon + dlon,
             (lat + dlat).min(90.0),
-            height + geoid - r,
-            height + geoid + r,
+            height + geoid - radius,
+            height + geoid + radius,
         ])
     }
 
@@ -184,15 +187,11 @@ impl Engine {
         let Some((mesh, feature)) = found else {
             return JsValue::UNDEFINED;
         };
-        let out = js_sys::Array::new();
         let properties = mesh.properties.as_ref().map_or(JsValue::UNDEFINED, |list| {
             js_sys::Reflect::get_u32(list, feature).unwrap_or(JsValue::UNDEFINED)
         });
 
-        out.push(&properties);
-        out.push(&JsValue::from(feature));
-
-        out.into()
+        js_sys::Array::of2(&properties, &JsValue::from(feature)).into()
     }
 
     /// The first feature of a 3D Tiles layer's tiles drawn whose properties `matches` takes, the finest tiles first:
@@ -217,16 +216,16 @@ impl Engine {
     #[must_use]
     pub fn tiles3d_stats(&self, id: u32) -> JsValue {
         self.layer::<Tiles3dLayer>(id).map_or(JsValue::UNDEFINED, |layer| {
-            let s = layer.stats;
+            let stats = layer.stats;
 
             js::object(&[
-                ("drawn", s.drawn.into()),
-                ("loaded", s.loaded.into()),
-                ("inFlight", s.in_flight.into()),
-                ("prefetching", s.prefetching.into()),
-                ("gpuMb", (s.gpu_bytes as f64 / 1_048_576.0).into()),
-                ("tiles", s.tiles.into()),
-                ("splats", s.splats.into()),
+                ("drawn", stats.drawn.into()),
+                ("loaded", stats.loaded.into()),
+                ("inFlight", stats.in_flight.into()),
+                ("prefetching", stats.prefetching.into()),
+                ("gpuMb", (stats.gpu_bytes as f64 / 1_048_576.0).into()),
+                ("tiles", stats.tiles.into()),
+                ("splats", stats.splats.into()),
             ])
         })
     }

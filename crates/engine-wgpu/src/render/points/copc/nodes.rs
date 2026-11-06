@@ -6,7 +6,7 @@ use super::source::fail;
 use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::layer::Frame;
-use crate::render::tiles3d::fetch::js_get;
+use crate::render::tiles3d::fetch::{abort_in_worker, js_get};
 use crate::render::tiles3d::next_request;
 use crate::render::tiles3d::state::{COOLDOWN_MS, Loading, State};
 use pointcloud::copc::Content;
@@ -20,11 +20,10 @@ use wasm_bindgen_futures::JsFuture;
 const URGENT_REQUESTS: usize = 4;
 
 impl PointCloudLayer {
+    /// Stops a node's request in the decoding workers
     pub(super) fn abort(&self, loading: &Loading) {
-        if let Some(loader) = &self.loader
-            && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
-        {
-            let _ = abort.call1(loader, &JsValue::from(loading.id));
+        if let Some(loader) = &self.loader {
+            abort_in_worker(loader, loading.id);
         }
     }
 
