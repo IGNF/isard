@@ -53,11 +53,18 @@ export type VideoOptions = VideoPlace & {
   opacity?: number;
 };
 
-/** What a video needs of its map */
+/** A video or a photo in the scene, given again to a new engine */
+export interface InScene {
+  /** @internal */
+  attach(engine: Engine): void;
+  remove(): void;
+}
+
+/** What a video or a projected photo needs of its map */
 export interface VideoHost {
   requestRender(): void;
-  /** Forgets a removed video */
-  forget(video: Video): void;
+  /** Forgets a removed video or photo */
+  forget(item: InScene): void;
 }
 
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: a frame to copy */
@@ -67,7 +74,7 @@ const HAVE_CURRENT_DATA = 2;
 type FrameCallback = (callback: () => void) => number;
 
 /** A video in the scene: its element (play it, pause it, seek it as any video), its camera or its quad, its opacity */
-export class Video {
+export class Video implements InScene {
   /** The video element: the page's, or the one made for the URL */
   readonly element: HTMLVideoElement;
   private place: VideoPlace;
@@ -170,16 +177,19 @@ export class Video {
       return Float64Array.from(this.place.corners.flatMap(([lon, lat, height = 0]) => [lon, lat, height]));
     }
 
-    const { camera } = this.place;
-    const { position, height = 10, range = 500, direction = 0, tilt = 0, roll = 0, fov = 60 } = camera;
-    const { videoWidth, videoHeight } = this.element;
-    // The angle up from the angle across and the image's shape, once its size is known
-    const aspect = videoWidth > 0 && videoHeight > 0 ? videoHeight / videoWidth : 9 / 16;
-    const up = camera.verticalFov ?? (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 180) / Math.PI;
-
-    return Float64Array.of(position[0], position[1], height, range, direction, tilt, roll, fov, up);
+    return cameraNumbers(this.place.camera, this.element.videoWidth, this.element.videoHeight);
   }
 }
+
+/** A camera as the engine takes it (`addProjector`): longitude, latitude, height, range, heading, tilt, roll, angles
+ * across and up; the angle up from the angle across and the image's `width` and `height` (16:9 before they are known) */
+export const cameraNumbers = (camera: ProjectorCamera, width: number, height: number): Float64Array => {
+  const { position, height: above = 10, range = 500, direction = 0, tilt = 0, roll = 0, fov = 60 } = camera;
+  const aspect = width > 0 && height > 0 ? height / width : 9 / 16;
+  const up = camera.verticalFov ?? (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * aspect) * 180) / Math.PI;
+
+  return Float64Array.of(position[0], position[1], above, range, direction, tilt, roll, fov, up);
+};
 
 const isQuad = (place: VideoPlace): place is Extract<VideoPlace, { corners: QuadCorners }> =>
   place.corners !== undefined;

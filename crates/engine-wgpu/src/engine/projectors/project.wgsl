@@ -85,8 +85,8 @@ fn fragment_project(in: Screen) -> @location(0) vec4<f32> {
   let margin = 0.5 * project.range.w + texel * (1.5 + slope) + 0.002 * distance;
   let q = projected(project.eye.xyz + v * (max(distance - margin, project.range.y) / max(distance, 1e-6)));
   let seen = seen_from(vec2<f32>(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5), q.z);
-  // The image's u mirrored back (its right at x = -1)
-  let color = textureSampleLevel(image, linear, vec2<f32>(0.5 - s.x * 0.5, 0.5 - s.y * 0.5), 0.0);
+  // The image's u mirrored back (its right at x = -1); a photo's mipmaps by the screen derivatives
+  let color = textureSample(image, linear, vec2<f32>(0.5 - s.x * 0.5, 0.5 - s.y * 0.5));
 
   let inside = s.w > 0.0 && abs(s.x) <= 1.0 && abs(s.y) <= 1.0 && s.z >= 0.0 && s.z <= 1.0;
   if (!(depth < 1.0 || on_plane) || distance > project.range.x || !inside) {

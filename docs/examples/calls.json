@@ -307,6 +307,13 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "projected-image": {
+    "api": ["GeoMap.create", "addExtrusions", "addProjectedImage"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)", "Panoramax (OpenStreetMap France)"],
+    "libraries": []
+  },
   "raster-mask": {
     "api": ["GeoMap.create", "addRaster"],
     "page": ["isard_webgpu"],

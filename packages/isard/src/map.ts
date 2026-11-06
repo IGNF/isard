@@ -67,11 +67,12 @@ import { addSpec, type LayerSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
+import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './map/projected-image.ts';
 import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
 import { record } from './map/report.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
-import { Video, type VideoOptions } from './map/video.ts';
+import { type InScene, Video, type VideoOptions } from './map/video.ts';
 import { applyViewshed } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
@@ -480,8 +481,8 @@ export class GeoMap {
     if (this.#firstPerson) this.setFirstPerson(this.#firstPerson);
     // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
     if (this.viewshed) this.setViewshed(this.viewshed);
-    this.videos.forEach((video) => {
-      video.attach(this.engine);
+    this.inScene.forEach((item) => {
+      item.attach(this.engine);
     });
     applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
     if (this.sun) this.setSun(this.sun);
@@ -828,8 +829,8 @@ export class GeoMap {
 
   /** The viewshed set, set again in a new engine */
   private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
-  /** The videos thrown onto the scene, given again to a new engine */
-  private readonly videos = new Set<Video>();
+  /** The videos and the photos in the scene, given again to a new engine */
+  private readonly inScene = new Set<InScene>();
 
   /** The sun set, set again in a new engine */
   private sun: SunOptions | undefined;
@@ -884,16 +885,43 @@ export class GeoMap {
     const video = new Video(
       {
         requestRender: () => this.requestRender(),
-        forget: (v) => this.videos.delete(v),
+        forget: (item) => this.inScene.delete(item),
       },
       options,
     );
 
-    this.videos.add(video);
+    this.inScene.add(video);
     video.attach(this.engine);
     this.requestRender();
 
     return video;
+  }
+
+  /** Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial
+   * one, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its
+   * angles of view and its range, hidden where it does not see, as a video from a camera (`addVideo`). Several are
+   * laid in the order added, the last over the others. Resolves once the photo is read (shrunk to 8192 pixels a side
+   * at most); `remove()` takes it off */
+  async addProjectedImage(options: ProjectedImageOptions): Promise<ProjectedImage> {
+    const bitmap = await readPhoto(options.image);
+    const photo = new ProjectedImage(
+      {
+        requestRender: () => this.requestRender(),
+        forget: (item) => this.inScene.delete(item),
+      },
+      bitmap,
+      options,
+    );
+
+    if (this.gone) {
+      bitmap.close();
+      throw new Error('isard: the map was destroyed before the photo was read');
+    }
+    this.inScene.add(photo);
+    photo.attach(this.engine);
+    this.requestRender();
+
+    return photo;
   }
 
   private clipVolume: ClipVolume | undefined;
@@ -1586,8 +1614,8 @@ export class GeoMap {
   }
 
   destroy(): void {
-    [...this.videos].forEach((video) => {
-      video.remove();
+    [...this.inScene].forEach((item) => {
+      item.remove();
     });
     if (this.gone) return;
     this.gone = true;

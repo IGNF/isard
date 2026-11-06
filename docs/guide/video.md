@@ -1,4 +1,4 @@
-# Videos in the scene
+# Videos and photos in the scene
 
 A video thrown onto the scene from the camera that filmed it, as it saw it: a street camera's stream on the buildings
 it sees, a drone's video on the relief, a projector's show on a building's front. It lies on the relief, the 3D Tiles,
@@ -42,6 +42,37 @@ The engine draws the solid scene's depth from the camera once a frame (1024 × 1
 the video's colors on the pixels that view sees, compared as the [viewshed](../examples/viewshed) compares; the video's
 frames are copied as they come (`requestVideoFrameCallback`), not at every frame of the map. As for the viewshed, only
 what the map has loaded for its own view hides anything. [Example](../examples/video).
+
+## Photos
+
+A photo thrown from the camera that took it, as a video from a camera: an oblique aerial photo, a terrestrial one, a
+historical survey laid over today's model.
+
+::: code-group
+
+```ts [TypeScript]
+const photo = await map.addProjectedImage({
+  image: 'https://example.org/front.jpg', // or an <img>, a file (Blob), an ImageBitmap
+  camera: { position: [2.351269, 48.856956], height: 1.6, direction: 119, tilt: 26.5, fov: 43, range: 300 },
+});
+
+photo.setCamera({ ...camera, tilt: 27 }); // its pose fitted
+photo.remove();
+```
+
+```python [Python]
+m.add_projected_image(
+    image="https://example.org/front.jpg",
+    camera={"position": [2.351269, 48.856956], "height": 1.6, "direction": 119, "tilt": 26.5, "fov": 43, "range": 300},
+)
+```
+
+:::
+
+It resolves once the photo is read: its orientation (EXIF) applied, shrunk to 8192 pixels a side at most (the textures
+every GPU takes), its mipmaps made so that it does not shimmer seen from far. Several photos are laid in the order they
+were added, the last over the others. The camera is a pinhole (`fov`, `verticalFov`): a lens's distortion is not
+corrected. [Example](../examples/projected-image).
 
 ## On a quad
 

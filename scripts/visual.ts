@@ -141,6 +141,7 @@ const OPT_IN = new Set([
   'time-series',
   'model-paths',
   'video',
+  'projected-image',
   'relief-sources',
   'splats',
   'splats-paris',

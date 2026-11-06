@@ -158,7 +158,16 @@ export { Tiles3dLayer } from './layers/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
-export type { ProjectorCamera, QuadCorner, QuadCorners, Video, VideoOptions, VideoPlace } from './map/video.ts';
+export type { ProjectedImage, ProjectedImageOptions } from './map/projected-image.ts';
+export type {
+  InScene,
+  ProjectorCamera,
+  QuadCorner,
+  QuadCorners,
+  Video,
+  VideoOptions,
+  VideoPlace,
+} from './map/video.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export {
   PANORAMAX_API,

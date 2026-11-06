@@ -97,4 +97,49 @@ describe('videos in the scene', () => {
     shown.setOpacity(0.5);
     expect(engine.last('setQuad')?.[2]).toBe(0.5);
   });
+
+  test('a photo: read, shrunk to 8192 pixels a side, thrown from its camera', async () => {
+    const { map, engine } = await create();
+    const made: { width: number; height: number; closed: boolean }[] = [];
+    const bitmap = (width: number, height: number) => {
+      const b = { width, height, closed: false, close: () => (b.closed = true) };
+
+      made.push(b);
+
+      return b;
+    };
+    const was = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
+
+    Object.assign(globalThis, {
+      fetch: async () => new Response(new Blob([new Uint8Array(4)])),
+      // A photo of 12000 × 9000 pixels, then shrunk as asked
+      createImageBitmap: async (_: unknown, options?: ImageBitmapOptions) =>
+        bitmap(options?.resizeWidth ?? 12000, options?.resizeHeight ?? 9000),
+    });
+    try {
+      const photo = await map.addProjectedImage({
+        image: 'https://example.org/front.jpg',
+        camera: { position: [2.35, 48.85], fov: 60 },
+      });
+      const [numbers] = engine.last('addProjector') ?? [];
+      const [, image] = engine.last('setProjectorImage') ?? [];
+
+      // The first read closed, the photo at 8192 × 6144; its angle up from its shape
+      expect(made.map(({ width, height, closed }) => [width, height, closed])).toEqual([
+        [12000, 9000, true],
+        [8192, 6144, false],
+      ]);
+      expect(image).toBe(made[1]);
+      expect(numbers instanceof Float64Array && numbers[8]).toBeCloseTo(
+        (2 * Math.atan(Math.tan(Math.PI / 6) * 0.75) * 180) / Math.PI,
+      );
+      photo.setOpacity(0.5);
+      expect(engine.last('setProjector')?.[2]).toBe(0.5);
+      photo.remove();
+      expect(engine.args('removeProjector')).toHaveLength(1);
+      expect(made[1]?.closed).toBe(true);
+    } finally {
+      Object.assign(globalThis, was);
+    }
+  });
 });
