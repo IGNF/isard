@@ -23,6 +23,10 @@ pub struct Settings {
     pub opacity: f32,
     /// The color of the cones' edges drawn in 3D, if they are
     pub outline: Option<[f32; 3]>,
+    /// A coverage at this altitude (metres, as the relief's altitudes) in place of the surfaces' tint: the plane at that
+    /// altitude (the shell round the globe) tinted where the observers see it and where they reach it hidden (a
+    /// radar's coverage of an aircraft flying there), left out under the relief
+    pub altitude: Option<f64>,
 }
 
 impl Settings {
@@ -62,6 +66,7 @@ impl Settings {
                 0.5
             },
             outline: (outline.len() >= 3).then(|| rgb(outline)),
+            altitude: None,
         }
     }
 }

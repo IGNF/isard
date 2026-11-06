@@ -5,7 +5,8 @@
 // the way to the pixel, the point projected with that face's matrix (no cube sampling: the faces' orientations are
 // those of the matrices), compared with the four texels round it, weighted as a linear filter would (no comparison
 // sampler: the WebGL2 fallback takes a depth array for a mismatch). Seen (red) and within reach (green), blended by
-// maximum with the other observers'
+// maximum with the other observers'. A coverage at an altitude (`size.w`) compares in place of the surface the point
+// where the camera's ray meets that altitude (a plane, or the shell round the globe), where it lies before the scene
 
 struct Compare {
   // Clip space (WebGL's, z from -1 to 1) to the local frame
@@ -19,8 +20,10 @@ struct Compare {
   // The cone: its axes (right, up, forward), the tangents of its half angles across and up, 1 if there is one
   axes: array<vec4<f32>, 3>,
   cone: vec4<f32>,
-  // The canvas (device pixels), the cube's side (pixels)
+  // The canvas (device pixels), the cube's side (pixels), the coverage: 0 none, 1 the plane, 2 the shell
   size: vec4<f32>,
+  // The coverage's plane height (w), or its shell's center (xyz) and radius (w), local frame
+  plane: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> compare: Compare;
@@ -56,6 +59,26 @@ fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   return p.xyz / p.w;
 }
 
+// Where the ray from `a` to `b` meets the coverage's altitude, as a fraction of it (the plane, or the shell's nearer
+// side, its farther from inside); negative where it does not
+fn coverage_at(a: vec3<f32>, b: vec3<f32>) -> f32 {
+  let d = b - a;
+  if (compare.size.w < 1.5) {
+    return select(-1.0, (compare.plane.w - a.z) / d.z, abs(d.z) > 1e-12);
+  }
+  let o = a - compare.plane.xyz;
+  let qa = dot(d, d);
+  let qb = 2.0 * dot(o, d);
+  let qc = dot(o, o) - compare.plane.w * compare.plane.w;
+  let disc = qb * qb - 4.0 * qa * qc;
+  if (disc < 0.0) {
+    return -1.0;
+  }
+  let root = sqrt(disc);
+  let near = (-qb - root) / (2.0 * qa);
+  return select((-qb + root) / (2.0 * qa), near, near >= 0.0);
+}
+
 @fragment
 fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   // The surface on this pixel; its normal from the screen derivatives, before any branch
@@ -67,10 +90,18 @@ fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   let a = unproject(ndc, -1.0);
   let b = unproject(ndc, 1.0);
   let on_plane = compare.observer.w > 0.5 && a.z > b.z && a.z * b.z <= 0.0;
-  let p = select(mix(a, b, a.z / (a.z - b.z)), unproject(ndc, depth * 2.0 - 1.0), depth < 1.0);
+  let surface = select(mix(a, b, a.z / (a.z - b.z)), unproject(ndc, depth * 2.0 - 1.0), depth < 1.0);
+  // A coverage: the ray's point at the altitude, kept where it lies before the scene's surface (above the relief)
+  let covering = compare.size.w > 0.5;
+  let t = coverage_at(a, b);
+  let at_altitude = mix(a, b, t);
+  let before = t >= 0.0 && t <= 1.0
+    && (!(depth < 1.0 || on_plane) || length(at_altitude - a) < length(surface - a));
+  let p = select(surface, at_altitude, covering);
   let v = p - compare.observer.xyz;
   let distance = length(v);
-  let normal = normalize(cross(dpdx(p), dpdy(p)));
+  let up = select(vec3<f32>(0.0, 0.0, 1.0), normalize(p - compare.plane.xyz), compare.size.w > 1.5);
+  let normal = select(normalize(cross(dpdx(surface), dpdy(surface))), up, covering);
 
   // The depth the cube holds along v against this point's, less a margin: a texel of the cube covers more of a
   // surface seen at a grazing angle (the far ground from an eye a few metres up), the margin grows with the slope
@@ -95,7 +126,8 @@ fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   let along = vec3<f32>(dot(v, compare.axes[0].xyz), dot(v, compare.axes[1].xyz), dot(v, compare.axes[2].xyz));
   let outside = compare.cone.z > 0.5
     && (along.z <= 0.0 || abs(along.x) > along.z * compare.cone.x || abs(along.y) > along.z * compare.cone.y);
-  if (!(depth < 1.0 || on_plane) || distance > range || outside) {
+  let shown = select(depth < 1.0 || on_plane, before, covering);
+  if (!shown || distance > range || outside) {
     discard;
   }
   // Fading out at the edge of the range
