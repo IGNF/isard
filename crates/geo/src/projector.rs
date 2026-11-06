@@ -113,7 +113,11 @@ pub fn projective(corners: [DVec3; 4]) -> [f64; 4] {
     std::array::from_fn(|i| {
         let opposite = distance[(i + 2) % 4];
 
-        if opposite > 1e-9 { (distance[i] + opposite) / opposite } else { 1.0 }
+        if opposite > 1e-9 {
+            (distance[i] + opposite) / opposite
+        } else {
+            1.0
+        }
     })
 }
 

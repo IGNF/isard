@@ -441,7 +441,10 @@ impl Engine {
         id: u32,
         #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | ImageBitmap")] image: &JsValue,
     ) {
-        let slot = self.projectors.as_mut().and_then(|p| p.slots.iter_mut().find(|s| s.id == id));
+        let slot = self
+            .projectors
+            .as_mut()
+            .and_then(|p| p.slots.iter_mut().find(|s| s.id == id));
 
         if let Some(slot) = slot
             && copy_image(&self.gpu, &mut slot.image, image)

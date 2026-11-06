@@ -21,7 +21,8 @@ m.add_extrusions(
 m.add_video(
     video=VIDEO,
     camera={"position": [2.3512, 48.85675], "height": 8, "direction": 100, "tilt": 5, "fov": 45, "range": 250},
-)# A screen standing in the square, facing west: 16 m by 9 m, 2 m above the ground (its corners from the image's top
+)
+# A screen standing in the square, facing west: 16 m by 9 m, 2 m above the ground (its corners from the image's top
 # left, clockwise: longitude, latitude, metres above the ground)
 m.add_video(
     video=VIDEO,

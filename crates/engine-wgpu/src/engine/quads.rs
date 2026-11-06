@@ -181,7 +181,11 @@ impl Engine {
     /// Moves a quad's corners, or changes its opacity (as `addQuad`)
     #[wasm_bindgen(js_name = setQuad)]
     pub fn set_quad(&mut self, id: u32, corners: &[f64], opacity: f32) {
-        if let Some(slot) = self.quads.as_mut().and_then(|q| q.slots.iter_mut().find(|s| s.id == id)) {
+        if let Some(slot) = self
+            .quads
+            .as_mut()
+            .and_then(|q| q.slots.iter_mut().find(|s| s.id == id))
+        {
             slot.corners = self::corners(corners);
             slot.opacity = opacity.clamp(0.0, 1.0);
             (self.redraw)();
