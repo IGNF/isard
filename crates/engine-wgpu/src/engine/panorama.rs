@@ -307,7 +307,8 @@ impl Engine {
             (texture, view)
         });
 
-        self.gpu.queue.copy_external_image_to_texture(
+        crate::gpu::copy_external_image(
+            &self.gpu.queue,
             &wgpu::CopyExternalImageSourceInfo {
                 source: wgpu::ExternalImageSource::ImageBitmap(image.clone()),
                 origin: wgpu::Origin2d::ZERO,
