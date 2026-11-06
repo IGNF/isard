@@ -52,6 +52,7 @@ export interface LineOfSightResult {
 /** @internal What a line of sight needs of its map */
 export interface SightHost {
   engine(): Engine;
+  requestRender(): void;
   elevationAt(lonLat: LonLat): number | undefined;
   /** Gives the engine the lines drawn, the map's all */
   drawSights(): void;
@@ -74,7 +75,7 @@ const numbersOf = ({ from, to }: LineOfSightEnds): [number, number, number, numb
 
 /** Measures the line between `ends`, once the engine has (a frame or two): rejected after `timeout` milliseconds */
 export const measureSight = async (
-  host: Pick<SightHost, 'engine' | 'elevationAt'> & { requestRender(): void },
+  host: Pick<SightHost, 'engine' | 'elevationAt' | 'requestRender'>,
   ends: LineOfSightEnds,
   timeout = 5000,
 ): Promise<LineOfSightResult> => {
@@ -137,12 +138,12 @@ const resultOf = (
 /** A line of sight drawn: green up to the first surface in the way, red past it; measured again as the tiles arrive */
 export class LineOfSight {
   private ends: LineOfSightEnds;
-  private readonly host: SightHost & { requestRender(): void };
+  private readonly host: SightHost;
   /** The colors (RGB 0-1) and the width the engine takes */
   readonly style: { visible: number[]; hidden: number[]; width: number };
 
   /** @internal */
-  constructor(host: SightHost & { requestRender(): void }, options: LineOfSightOptions) {
+  constructor(host: SightHost, options: LineOfSightOptions) {
     this.host = host;
     this.ends = { from: options.from, to: options.to };
     this.style = {

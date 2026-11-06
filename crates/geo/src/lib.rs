@@ -11,6 +11,10 @@
 //! - `flow`: the particles of the flow layers, carried by a field of velocities
 //! - `models`: the instances of the model layers, as the vertex shaders read them
 //! - `pick`: what a picking pass's pixels say is under a screen point
+//! - `viewshed`: what can be seen from points, the observers and their cubes of depths
+//! - `sight`: lines of sight, whether a point sees another
+//! - `projector`: a camera's image thrown onto the scene from where it stood
+//! - `panorama`: the oriented images of a street-level panorama projected onto the scene
 
 #![forbid(unsafe_code)]
 

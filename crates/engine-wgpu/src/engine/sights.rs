@@ -80,16 +80,16 @@ impl Engine {
         for line in &mut sights.lines {
             line.bands = [None, None];
 
-            let Some(&[fraction, _, seen, ..]) = self.measure_sight(&line.ends, false).as_deref() else {
+            let Some(measure) = self.measure_sight(line.ends, false) else {
                 continue;
             };
             let (from, to) = self.sight_ends(line.ends, view);
-            let stop = if seen > 0.5 {
+            let stop = if measure.seen {
                 to
             } else {
-                from.lerp(to, fraction.clamp(0.0, 1.0))
+                from.lerp(to, measure.fraction.clamp(0.0, 1.0))
             };
-            let segments: [Option<[DVec3; 2]>; 2] = [Some([from, stop]), (seen <= 0.5).then_some([stop, to])];
+            let segments: [Option<[DVec3; 2]>; 2] = [Some([from, stop]), (!measure.seen).then_some([stop, to])];
 
             for (k, segment) in segments.iter().enumerate() {
                 let Some(segment) = segment else {

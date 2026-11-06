@@ -170,7 +170,8 @@ export const placed = (context: VectorTilesContext, options: PlacedOptions): [Mo
       const k = tileKey(z, x, y);
 
       if (requests.has(k)) return;
-      requests.ask(
+      // Its failures handled by `ask`: none left unhandled
+      void requests.ask(
         k,
         (signal) => context.request(z, x, y, options.work(key, z, x, y, nearPriority(index), list), signal),
         (r) => {

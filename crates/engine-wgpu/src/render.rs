@@ -59,8 +59,10 @@ pub struct Shared {
     pub tiles3d: OnceCell<Rc<tiles3d::draw::Pipelines>>,
     pub models: OnceCell<Rc<models::Pipelines>>,
     pub points: OnceCell<Rc<points::Pipelines>>,
-    /// The mipmaps of the still images thrown or laid in the scene (`engine::projectors::copy_image`)
+    /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
+    /// reading them (trilinear: a video's single level as well)
     pub mips: OnceCell<mips::Mips>,
+    pub images: wgpu::Sampler,
 }
 
 impl Shared {
@@ -70,23 +72,6 @@ impl Shared {
         ((format, samples), float_targets): ((wgpu::TextureFormat, u32), bool),
         view_layout: &wgpu::BindGroupLayout,
     ) -> Self {
-        let empty_page = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("empty page"),
-                size: wgpu::Extent3d {
-                    width: 1,
-                    height: 1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Uint,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default());
-
         Self {
             format,
             samples,
@@ -101,26 +86,11 @@ impl Shared {
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            empty_page,
+            empty_page: empty_texel(device, "empty page", wgpu::TextureFormat::Rgba8Uint),
             empty_heights: raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             empty_glyphs: raster::empty(device, wgpu::TextureFormat::R8Unorm),
-            empty_icons: device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some("empty icons"),
-                    size: wgpu::Extent3d {
-                        width: 1,
-                        height: 1,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                    view_formats: &[],
-                })
-                .create_view(&wgpu::TextureViewDescriptor::default()),
+            empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
             lines: OnceCell::new(),
             circles: OnceCell::new(),
             fills: OnceCell::new(),
@@ -133,6 +103,13 @@ impl Shared {
             models: OnceCell::new(),
             points: OnceCell::new(),
             mips: OnceCell::new(),
+            images: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("images"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            }),
         }
     }
 
@@ -176,6 +153,26 @@ impl Shared {
     }
 }
 
+/// A 2D texture of one texel of `format`, bound where there is nothing to read
+fn empty_texel(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
 /// A 4 × 4 matrix of the view (column-major, `f64`) as WGSL takes it: `f32`, its clip depth from WebGL's -1 to 1
 /// moved to WebGPU's 0 to 1 (`z' = (z + w) / 2`)
 pub fn clip_matrix(m: &glam::DMat4) -> [f32; 16] {
@@ -192,6 +189,11 @@ pub fn clip_matrix(m: &glam::DMat4) -> [f32; 16] {
 /// A 4 × 4 matrix as it is (`f32`), the inverse of the view as the sky reads it
 pub fn matrix(m: &glam::DMat4) -> [f32; 16] {
     m.as_mat4().to_cols_array()
+}
+
+/// A vector of the local frame (`f64`) and a fourth number as a shader's `vec4<f32>`
+pub fn axis(v: glam::DVec3, w: f64) -> [f32; 4] {
+    [v.x as f32, v.y as f32, v.z as f32, w as f32]
 }
 
 /// Blending over what is drawn (alpha, the color's alpha kept for the canvas): as the WebGL2 engine's
@@ -341,7 +343,7 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
 /// `discard` would cost the GPU its hidden surface removal in every frame), the second made the first time a box is set
 pub struct Clippable<T> {
     plain: T,
-    clipped: std::cell::OnceCell<T>,
+    clipped: OnceCell<T>,
     make: Box<dyn Fn(bool) -> T>,
 }
 
@@ -350,7 +352,7 @@ impl<T> Clippable<T> {
     pub fn new(make: impl Fn(bool) -> T + 'static) -> Self {
         Self {
             plain: make(false),
-            clipped: std::cell::OnceCell::new(),
+            clipped: OnceCell::new(),
             make: Box::new(make),
         }
     }

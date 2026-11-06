@@ -188,15 +188,14 @@ impl PointCloudLayer {
 
         let urls: Vec<String> = urls.into_iter().take(MAX_FILES).collect();
         let kept: std::collections::HashSet<&str> = urls.iter().map(String::as_str).collect();
-
         let closed: Vec<Source> = self
             .sources
             .iter_mut()
             .enumerate()
-            .filter(|(_, s)| s.as_ref().is_some_and(|s| !kept.contains(s.url.as_str())))
-            .filter_map(|(slot, s)| {
+            .filter(|(_, open)| open.as_ref().is_some_and(|source| !kept.contains(source.url.as_str())))
+            .filter_map(|(slot, open)| {
                 self.held.forget(slot);
-                s.take()
+                open.take()
             })
             .collect();
 
@@ -209,7 +208,7 @@ impl PointCloudLayer {
             .map(|url| {
                 self.sources
                     .iter()
-                    .position(|s| s.as_ref().is_some_and(|s| s.url == url))
+                    .position(|open| open.as_ref().is_some_and(|source| source.url == url))
                     .unwrap_or_else(|| self.open(url))
             })
             .collect();
@@ -270,7 +269,6 @@ impl PointCloudLayer {
         self.receive(frame);
 
         let now = js_sys::Date::now();
-
         let holding = self.select_nodes(frame.view, now);
 
         // Heads first, a few at once: the files nearest first come one after the other; then the pages, which the
@@ -337,13 +335,13 @@ impl Layer for PointCloudLayer {
     }
 
     fn pick_bytes(&self, index: u32) -> Option<(wgpu::Buffer, u64, u64)> {
-        let ((slot, node), i) = self.picked_point(index)?;
-        let Some(State::Ready(n)) = self.source(slot)?.states.get(node) else {
+        let ((slot, node), rank) = self.picked_point(index)?;
+        let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
             return None;
         };
         let stride = pointcloud::points::STRIDE as u64;
 
-        Some((n.points.buffer.clone(), u64::from(i) * stride, stride))
+        Some((node_points.points.buffer.clone(), u64::from(rank) * stride, stride))
     }
 
     fn describe_pick(&self, index: u32, bytes: &[u8]) -> Option<JsValue> {

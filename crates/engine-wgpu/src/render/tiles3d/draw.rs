@@ -3,16 +3,17 @@
 //! meshes then their points, then their Gaussian splats (blended back to front, over the depth of the rest)
 
 use super::Tiles3dLayer;
-use super::gpu::GpuMesh;
+use super::gpu::{GpuMesh, GpuSplats};
 use super::splats;
 use super::state::State;
 use crate::layer::{Encode, Frame, FramePass, PassTimes};
 use crate::render::draped::{self, DrapeStyle};
 use crate::render::mips::Mips;
 use crate::render::overlay::Drape;
-use crate::render::{Clippable, Shared, table, view};
+use crate::render::points::POINT;
+use crate::render::{Clippable, PICK_ID_MAX, Shared, table, view};
 use glam::DVec3;
-use pointcloud::points::{COLOR, INTENSITY, STRIDE};
+use pointcloud::points::STRIDE;
 use std::rc::Rc;
 
 /// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
@@ -406,29 +407,9 @@ impl DrawPipelines {
     }
 }
 
-/// A mesh's attributes (position, uv), the feature of its vertices
-const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
-const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
-
-/// A point's attributes: its position, its color, its intensity (a 3D Tiles point's normal) and returns (whether it has
-/// one)
-const POINT: [wgpu::VertexAttribute; 3] = [
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Float32x3,
-        offset: 0,
-        shader_location: 0,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Unorm8x4,
-        offset: COLOR as u64,
-        shader_location: 1,
-    },
-    wgpu::VertexAttribute {
-        format: wgpu::VertexFormat::Uint16x2,
-        offset: INTENSITY as u64,
-        shader_location: 2,
-    },
-];
+/// A mesh's attributes (position, uv), the feature of its vertices (the 3D Tiles' and the models')
+pub(crate) const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
+pub(crate) const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
 
 /// The layouts of the layer's group (1: the tiles' uniforms with a dynamic offset, the layer's, the drape's pool, the
 /// sampler), a tile's (2: its features' colors and drape table), a primitive's (3: its texture) and splats' (3: their
@@ -554,22 +535,45 @@ fn depth_stencil() -> wgpu::DepthStencilState {
 /// A tile's frame (`TileUniforms::frame`): its anchor's up and height over the ellipsoid, a number of the tile's own
 /// (`tile`: its index in the tree, the same from frame to frame), its drape (`table`: its table, once built)
 fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4] {
-    let g = geo::body::geodesy::from_ecef(anchor);
-    let [_, _, up] = geo::body::geodesy::enu(g.x, g.y);
-    let drape = table.and_then(|t| Some((t.table()?, t)));
-    let ((first, level), rows) = drape.map_or((((0, 0), 0.0), [0.0; 8]), |(((x, y), level), t)| {
-        (
-            ((x, y), f32::from(level) + 1.0),
-            geo::view::page::drape_rows(|m| t.cells(m), anchor),
-        )
-    });
+    let geodetic = geo::body::geodesy::from_ecef(anchor);
+    let [_, _, up] = geo::body::geodesy::enu(geodetic.x, geodetic.y);
+    // The drape's first page, its level + 1 (0: none) and its rows
+    let (first, level, rows) = match table.and_then(|drape| Some((drape.table()?, drape))) {
+        Some(((first, level), drape)) => (
+            first,
+            f32::from(level) + 1.0,
+            geo::view::page::drape_rows(|m| drape.cells(m), anchor),
+        ),
+        None => ((0, 0), 0.0, [0.0; 8]),
+    };
 
     [
-        [up.x as f32, up.y as f32, up.z as f32, g.z as f32],
+        [up.x as f32, up.y as f32, up.z as f32, geodetic.z as f32],
         [(tile % 4096) as f32, level, first.0 as f32, first.1 as f32],
         [rows[0], rows[1], rows[2], rows[3]],
         [rows[4], rows[5], rows[6], rows[7]],
     ]
+}
+
+/// A tile's splats, a piece a file (`addSplats`): each by the depth of its box's farthest corner along `direction` (a
+/// capture's background, kilometres across, before the scene in front of it), then in the order they draw, the
+/// farthest first (a few, by insertion)
+fn order_pieces(pieces: &mut [GpuSplats], direction: [f32; 3]) {
+    for piece in pieces.iter_mut() {
+        let [lo, hi] = piece.bounds;
+
+        piece.depth = (0..3)
+            .map(|i| lo[i].mul_add(direction[i], 0.0).max(hi[i] * direction[i]))
+            .sum();
+    }
+    for i in 1..pieces.len() {
+        let mut j = i;
+
+        while j > 0 && pieces[j - 1].depth < pieces[j].depth {
+            pieces.swap(j - 1, j);
+            j -= 1;
+        }
+    }
 }
 
 /// A tile drawn this frame: its index in the tree and its stencil reference
@@ -577,8 +581,6 @@ pub struct TileDraw {
     tile: usize,
     reference: u32,
 }
-
-use crate::render::PICK_ID_MAX;
 
 /// The layer's draws and their groups, made by `prepare_draws`
 #[derive(Default)]
@@ -645,27 +647,25 @@ impl Tiles3dLayer {
             };
             let table = drape.and_then(|_| self.tables.get(tile)?.as_ref());
             let by_feature = self.feature_colors.is_some() && mesh.colors.is_some() && mesh.colors_version > 0;
+            // Its handles in the picking pass: one a feature, one at least (the tile as a whole)
+            let handles = mesh.feature_count.max(1);
             let uniforms = TileUniforms {
                 matrix: crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
                 local: crate::render::matrix(&view.ecef_matrix(mesh.anchor)),
                 frame: tile_frame(mesh.anchor, tile, table),
-                own: [
-                    if by_feature { 1.0 } else { 0.0 },
-                    base as f32,
-                    mesh.feature_count.max(1) as f32,
-                    0.0,
-                ],
+                own: [if by_feature { 1.0 } else { 0.0 }, base as f32, handles as f32, 0.0],
             };
 
-            if base.saturating_add(mesh.feature_count.max(1)) < PICK_ID_MAX {
+            if base.saturating_add(handles) < PICK_ID_MAX {
                 draws.picked.push((base, tile));
-                base += mesh.feature_count.max(1);
+                base += handles;
             }
 
             draws.bytes.extend_from_slice(bytemuck::bytes_of(&uniforms));
             draws.bytes.resize(draws.tiles.len() * SLOT + SLOT, 0);
             draws.tiles.push(TileDraw { tile, reference });
         }
+
         self.tile_groups(frame.device, &draws.tiles, drape.is_some());
         self.sort_splats(frame, &mut draws);
         // Splats drawn off the frame's pass, single-sampled, hidden by the scene's depth (WebGPU)
@@ -697,8 +697,8 @@ impl Tiles3dLayer {
         // Each tile's draw, depth (the clip w of its anchor) and view direction in its frame
         let mut by_depth: Vec<(usize, f64, [f32; 3])> = Vec::new();
 
-        for (k, d) in draws.tiles.iter().enumerate() {
-            let Some(State::Ready(mesh)) = self.states.get(d.tile) else {
+        for (k, draw) in draws.tiles.iter().enumerate() {
+            let Some(State::Ready(mesh)) = self.states.get(draw.tile) else {
                 continue;
             };
 
@@ -716,48 +716,32 @@ impl Tiles3dLayer {
 
         draws.unsorted = false;
         for &(k, _, direction) in by_depth.iter().rev() {
-            let Some(State::Ready(mesh)) = draws.tiles.get(k).and_then(|d| self.states.get_mut(d.tile)) else {
+            let Some(State::Ready(mesh)) = draws.tiles.get(k).and_then(|draw| self.states.get_mut(draw.tile)) else {
                 continue;
             };
 
             if let Some(layout) = &self.pipelines.projection_layout {
                 mesh.project_splats(frame.device, layout);
             }
-            // Each piece by the depth of its box's farthest corner: a capture's background, kilometres across, before
-            // the scene in front of it
-            for s in &mut mesh.splats {
-                let [lo, hi] = s.bounds;
-
-                s.depth = (0..3)
-                    .map(|i| lo[i].mul_add(direction[i], 0.0).max(hi[i] * direction[i]))
-                    .sum();
-            }
-            // A file's pieces (`addSplats`) in the order they draw, the farthest first: a few, by insertion
-            for i in 1..mesh.splats.len() {
-                let mut j = i;
-
-                while j > 0 && mesh.splats[j - 1].depth < mesh.splats[j].depth {
-                    mesh.splats.swap(j - 1, j);
-                    j -= 1;
-                }
-            }
+            order_pieces(&mut mesh.splats, direction);
             // On WebGPU, sorted on the GPU, as many as there are
             if let Some(sort) = &self.pipelines.sort {
                 mesh.sort_splats_on_gpu(direction, (frame.device, frame.queue), sort);
                 continue;
             }
-            for s in &mut mesh.splats {
-                if !splats::turned(s, direction) {
+            for piece in &mut mesh.splats {
+                if !splats::turned(piece, direction) {
                     continue;
                 }
                 if budget == 0 {
                     draws.unsorted = true;
                     continue;
                 }
-                splats::resort(s, direction, frame.queue, &mut draws.sorting);
-                budget = budget.saturating_sub(s.count as usize);
+                splats::resort(piece, direction, frame.queue, &mut draws.sorting);
+                budget = budget.saturating_sub(piece.count as usize);
             }
         }
+
         draws.splatted.clear();
         draws.splatted.extend(by_depth.into_iter().map(|(k, ..)| k));
     }
@@ -766,9 +750,9 @@ impl Tiles3dLayer {
     fn tile_groups(&mut self, device: &wgpu::Device, tiles: &[TileDraw], draped: bool) {
         let pipelines = &self.pipelines;
 
-        for d in tiles {
-            let table = self.tables.get(d.tile).and_then(Option::as_ref).filter(|_| draped);
-            let Some(State::Ready(mesh)) = self.states.get_mut(d.tile) else {
+        for draw in tiles {
+            let table = self.tables.get(draw.tile).and_then(Option::as_ref).filter(|_| draped);
+            let Some(State::Ready(mesh)) = self.states.get_mut(draw.tile) else {
                 continue;
             };
             let colors = mesh.colors.as_ref().filter(|_| mesh.colors_version > 0);
@@ -922,19 +906,19 @@ impl Tiles3dLayer {
                 .tiles
                 .iter()
                 .enumerate()
-                .filter_map(|(k, d)| match self.states.get(d.tile) {
-                    Some(State::Ready(mesh)) => Some((k, d, mesh)),
+                .filter_map(|(k, draw)| match self.states.get(draw.tile) {
+                    Some(State::Ready(mesh)) => Some((k, draw, mesh)),
                     _ => None,
                 })
         };
-        let bind = |pass: &mut wgpu::RenderPass<'static>, k: usize, d: &TileDraw, mesh: &GpuMesh| {
+        let bind = |pass: &mut wgpu::RenderPass<'static>, k: usize, draw: &TileDraw, mesh: &GpuMesh| {
             let Some((_, tile_group)) = &mesh.group else {
                 return false;
             };
 
             pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
             pass.set_bind_group(2, tile_group, &[]);
-            pass.set_stencil_reference(d.reference);
+            pass.set_stencil_reference(draw.reference);
 
             true
         };
@@ -948,8 +932,8 @@ impl Tiles3dLayer {
         if meshes().any(|(_, _, mesh)| !mesh.points.is_empty()) {
             pass.set_pipeline(&pipelines.points);
             pass.set_bind_group(3, &self.pipelines.white, &[]);
-            for (k, d, mesh) in meshes() {
-                if mesh.points.is_empty() || !bind(pass, k, d, mesh) {
+            for (k, draw, mesh) in meshes() {
+                if mesh.points.is_empty() || !bind(pass, k, draw, mesh) {
                     continue;
                 }
                 for points in &mesh.points {
@@ -969,25 +953,25 @@ impl Tiles3dLayer {
         }
         pass.set_pipeline(&pipelines.splats);
         for &k in &draws.splatted {
-            let Some(d) = draws.tiles.get(k) else {
+            let Some(draw) = draws.tiles.get(k) else {
                 continue;
             };
-            let Some(State::Ready(mesh)) = self.states.get(d.tile) else {
+            let Some(State::Ready(mesh)) = self.states.get(draw.tile) else {
                 continue;
             };
 
-            if !bind(pass, k, d, mesh) {
+            if !bind(pass, k, draw, mesh) {
                 continue;
             }
             // A file's pieces in their order, the farthest first (`sort_splats`)
-            for s in &mesh.splats {
-                pass.set_bind_group(3, &s.group, &[]);
-                match &s.projection {
+            for piece in &mesh.splats {
+                pass.set_bind_group(3, &piece.group, &[]);
+                match &piece.projection {
                     Some(projection) => pass.set_vertex_buffer(0, projection.buffer.slice(..)),
                     None if splats::PROJECTED => continue,
-                    None => pass.set_vertex_buffer(0, s.order.slice(..)),
+                    None => pass.set_vertex_buffer(0, piece.order.slice(..)),
                 }
-                pass.draw(0..4, 0..s.count);
+                pass.draw(0..4, 0..piece.count);
             }
         }
     }
@@ -1022,8 +1006,8 @@ impl Tiles3dLayer {
             };
 
             pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
-            for s in &mesh.splats {
-                splats::dispatch(&mut pass, s, (project, self.pipelines.sort.as_ref()));
+            for piece in &mesh.splats {
+                splats::dispatch(&mut pass, piece, (project, self.pipelines.sort.as_ref()));
             }
         }
         drop(pass);
@@ -1041,14 +1025,14 @@ impl Tiles3dLayer {
             };
 
             pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
-            for s in &mesh.splats {
-                let Some(projection) = &s.projection else {
+            for piece in &mesh.splats {
+                let Some(projection) = &piece.projection else {
                     continue;
                 };
 
-                pass.set_bind_group(3, &s.group, &[]);
+                pass.set_bind_group(3, &piece.group, &[]);
                 pass.set_vertex_buffer(0, projection.buffer.slice(..));
-                pass.draw(0..4, 0..s.count);
+                pass.draw(0..4, 0..piece.count);
             }
         }
     }
@@ -1058,9 +1042,9 @@ impl Tiles3dLayer {
         if self.draws.group.is_none() || self.draws.tiles.is_empty() {
             return;
         }
-        pass.set_bind_group(0, encode.view_group, &[]);
         let pipelines = self.pipelines.draws.get(encode.clipped);
 
+        pass.set_bind_group(0, encode.view_group, &[]);
         self.record_meshes(pass, |features, _| Some(&pipelines.pick[usize::from(features)]));
     }
 
@@ -1070,9 +1054,9 @@ impl Tiles3dLayer {
         if self.draws.group.is_none() || self.draws.tiles.is_empty() {
             return;
         }
-        pass.set_bind_group(0, encode.view_group, &[]);
         let pipelines = self.pipelines.draws.get(encode.clipped);
 
+        pass.set_bind_group(0, encode.view_group, &[]);
         self.record_meshes(pass, |features, _| Some(&pipelines.depth[usize::from(features)]));
     }
 
@@ -1081,10 +1065,10 @@ impl Tiles3dLayer {
         if self.draws.group.is_none() || self.draws.tiles.is_empty() {
             return;
         }
-        pass.set_bind_group(0, encode.view_group, &[]);
-        // A textured mesh has its lights in its photos
         let pipelines = self.pipelines.draws.get(encode.clipped);
 
+        pass.set_bind_group(0, encode.view_group, &[]);
+        // A textured mesh has its lights in its photos
         self.record_meshes(pass, |features, textured| {
             (!textured).then(|| &pipelines.lights[usize::from(features)])
         });
@@ -1102,8 +1086,8 @@ impl Tiles3dLayer {
             return;
         };
 
-        for (k, d) in draws.tiles.iter().enumerate() {
-            let Some(State::Ready(mesh)) = self.states.get(d.tile) else {
+        for (k, draw) in draws.tiles.iter().enumerate() {
+            let Some(State::Ready(mesh)) = self.states.get(draw.tile) else {
                 continue;
             };
             let Some((_, tile_group)) = &mesh.group else {
@@ -1112,22 +1096,21 @@ impl Tiles3dLayer {
 
             pass.set_bind_group(1, group, &[(k * SLOT) as u32]);
             pass.set_bind_group(2, tile_group, &[]);
-            pass.set_stencil_reference(d.reference);
-            for p in &mesh.primitives {
-                let texture = p.texture.and_then(|t| mesh.textures.get(t));
-
-                let Some(pipeline) = pipeline(p.features.is_some(), texture.is_some()) else {
+            pass.set_stencil_reference(draw.reference);
+            for primitive in &mesh.primitives {
+                let texture = primitive.texture.and_then(|t| mesh.textures.get(t));
+                let Some(pipeline) = pipeline(primitive.features.is_some(), texture.is_some()) else {
                     continue;
                 };
 
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(3, texture.map_or(&self.pipelines.white, |(_, g)| g), &[]);
-                pass.set_vertex_buffer(0, p.vertices.slice(..));
-                if let Some(features) = &p.features {
+                pass.set_vertex_buffer(0, primitive.vertices.slice(..));
+                if let Some(features) = &primitive.features {
                     pass.set_vertex_buffer(1, features.slice(..));
                 }
-                pass.set_index_buffer(p.indices.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..p.count, 0, 0..1);
+                pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..primitive.count, 0, 0..1);
             }
         }
     }

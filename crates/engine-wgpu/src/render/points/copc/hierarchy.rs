@@ -83,20 +83,20 @@ fn read_head(bytes: &[u8], resolve: &js_sys::Function) -> Result<Read, String> {
     let info = copc.info;
     let [cx, cy, _] = info.center;
     let lonlat = crs.inverse(&[cx, cy, cx + info.halfsize, cy])?;
-    let a = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
-    let b = geodesy::to_ecef(lonlat[2], lonlat[3], 0.0);
+    let center = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
+    let east = geodesy::to_ecef(lonlat[2], lonlat[3], 0.0);
 
-    crs.units.metres = a.distance(b) / info.halfsize;
+    crs.units.metres = center.distance(east) / info.halfsize;
     if !(crs.units.metres.is_finite() && crs.units.metres > 0.0) {
         return Err("the CRS does not place the points".into());
     }
 
-    let h = &copc.header;
+    let header = &copc.header;
     let layout = Layout {
-        format: h.point_format,
-        record_length: usize::from(h.record_length),
-        scale: h.scale,
-        offset: h.offset,
+        format: header.point_format,
+        record_length: usize::from(header.record_length),
+        scale: header.scale,
+        offset: header.offset,
     };
     let mut cloud = Cloud {
         hierarchy: Hierarchy::new(info),
@@ -160,6 +160,7 @@ impl PointCloudLayer {
         });
     }
 
+    /// Fetches the hierarchy page of `node` in the file in `slot`
     fn fetch_page(&mut self, slot: usize, node: usize) {
         let Some(source) = self.source_mut(slot) else {
             return;

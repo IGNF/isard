@@ -11,7 +11,8 @@
 //! a frame or two later, its last answer kept and measured again every `PROBE_MS` at most. Whether a point sees
 //! another (`lineOfSight`) is measured so too, the probe looking from the one at the other (`geo::sight`)
 
-use super::{Engine, Slot as LayerSlot, scene};
+use super::viewshed::{texture_entry, uniform_entry};
+use super::{Engine, Slot, map_to_read, scene};
 use crate::layer::Encode;
 use geo::view::camera::{self, Camera, View};
 use geo::view::cube::{DOWN, face_view};
@@ -38,6 +39,8 @@ const SIDE: u32 = 125;
 /// The pixels read each side of the middle one: the lowest of them is the floor (the street between roofs, not the
 /// spire that happens to stand under the center)
 const AROUND: u32 = 2;
+/// Pixels of a side of the block a probe reads
+const BLOCK: u32 = 2 * AROUND + 1;
 /// A probe's answer measured again after this long (ms)
 const PROBE_MS: f64 = 250.0;
 /// Positions of `surfaceAt` kept at most
@@ -74,7 +77,7 @@ struct Copy {
 }
 
 /// A buffer a copy goes into: its copy's view, size, step and row length (bytes), mapped (Some(true)) or not yet
-struct Slot {
+struct CopySlot {
     buffer: wgpu::Buffer,
     copy: Option<(View, (u32, u32), u32, u32)>,
     mapped: Rc<Cell<Option<bool>>>,
@@ -88,7 +91,7 @@ pub(super) struct DepthCopy {
     /// The small target, and the group binding the camera's depth it reads
     target: Option<(wgpu::Texture, (u32, u32))>,
     group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
-    slots: Vec<Slot>,
+    slots: Vec<CopySlot>,
     last: Option<Copy>,
     /// When the last copy was made (ms), and whether the camera has moved since: one more is made when it stops
     copied: (f64, bool),
@@ -101,26 +104,12 @@ impl DepthCopy {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("depth copy"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
+                texture_entry(
+                    0,
+                    wgpu::TextureSampleType::Float { filterable: false },
+                    wgpu::TextureViewDimension::D2,
+                ),
+                uniform_entry(1, wgpu::ShaderStages::FRAGMENT, false),
             ],
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -303,12 +292,12 @@ impl DepthCopy {
     /// A buffer free for a copy of `bytes`: one made again if too small, a new one up to `BUFFERS`; None while
     /// `BUFFERS` copies are on their way back
     fn free_slot(&mut self, device: &wgpu::Device, bytes: u64) -> Option<usize> {
-        if let Some(k) = self
+        if let Some(index) = self
             .slots
             .iter()
             .position(|s| s.copy.is_none() && s.buffer.size() >= bytes)
         {
-            return Some(k);
+            return Some(index);
         }
 
         let free = self.slots.iter().position(|s| s.copy.is_none());
@@ -317,7 +306,7 @@ impl DepthCopy {
             return None;
         }
 
-        let slot = Slot {
+        let slot = CopySlot {
             buffer: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("depth copy"),
                 size: bytes,
@@ -328,10 +317,10 @@ impl DepthCopy {
             mapped: Rc::default(),
         };
 
-        if let Some(k) = free {
-            self.slots[k] = slot;
+        if let Some(index) = free {
+            self.slots[index] = slot;
 
-            return Some(k);
+            return Some(index);
         }
         self.slots.push(slot);
 
@@ -378,14 +367,10 @@ impl DepthCopy {
         }
     }
 
-    /// Maps the buffer of the copy just submitted
-    pub(super) fn map(&self, k: usize) {
-        if let Some(slot) = self.slots.get(k) {
-            let mapped = slot.mapped.clone();
-
-            slot.buffer
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
+    /// Maps the buffer of the copy just submitted (`encode`'s)
+    pub(super) fn map(&self, index: usize) {
+        if let Some(slot) = self.slots.get(index) {
+            map_to_read(&slot.buffer, &slot.mapped);
         }
     }
 
@@ -400,16 +385,21 @@ impl DepthCopy {
             return None;
         }
 
-        let [r, g, b, a] = *copy.pixels.get(j as usize * copy.size.0 as usize + i as usize)?;
-        let depth = f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0;
+        let pixel = *copy.pixels.get(j as usize * copy.size.0 as usize + i as usize)?;
 
-        (a > 127).then_some((depth, &copy.view))
+        unpack_depth(pixel).map(|depth| (depth, &copy.view))
     }
 
     /// Forgets the last copy (nothing drawn into the scene's depth any more)
     pub(super) fn forget(&mut self) {
         self.last = None;
     }
+}
+
+/// The depth (0 to 1) a pixel of a scene's depth holds (`render::SCENE_DEPTH_FORMAT`: its 24 bits in red, green and
+/// blue), None where nothing was drawn (alpha 0)
+fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
+    (a > 127).then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
 }
 
 impl Engine {
@@ -482,6 +472,15 @@ fn drawn_top(tops: Option<&Tops>, [lon, lat]: [f64; 2], relief: Option<f64>) -> 
         .filter(|top| relief.is_none_or(|r| *top >= r - UNDER_RELIEF))
 }
 
+/// What a line of sight measured: the fraction of it before its first surface (Infinity for none), its length
+/// (metres), whether its second point is seen, its ends' altitudes (metres)
+pub(super) struct SightMeasure {
+    pub(super) fraction: f64,
+    pub(super) metres: f64,
+    pub(super) seen: bool,
+    pub(super) altitudes: [f64; 2],
+}
+
 /// The tops measured (`surfaceAt`), per position's bits: when, the altitude of the top (None: nothing there)
 type Tops = HashMap<[u64; 2], (f64, Option<f64>)>;
 
@@ -506,15 +505,6 @@ pub(super) struct Probe {
 const BLOCK_ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 
 impl Probe {
-    /// A line of sight's answer kept: the fraction of it before its first surface (None: none)
-    fn answer_sight(&mut self, key: [u64; 6], before: Option<f64>) {
-        self.sights.retain(|(line, ..)| *line != key);
-        if self.sights.len() >= KEPT {
-            self.sights.remove(0);
-        }
-        self.sights.push((key, crate::js::now(), before));
-    }
-
     fn new(device: &wgpu::Device, views: &crate::render::view::ViewBinding) -> Self {
         Self {
             target: scene::SceneDepth::probe(device, SIDE),
@@ -529,6 +519,15 @@ impl Probe {
         }
     }
 
+    /// A line of sight's answer kept: the fraction of it before its first surface (None: none)
+    fn answer_sight(&mut self, key: [u64; 6], before: Option<f64>) {
+        self.sights.retain(|(line, ..)| *line != key);
+        if self.sights.len() >= KEPT {
+            self.sights.remove(0);
+        }
+        self.sights.push((key, crate::js::now(), before));
+    }
+
     fn ask(&mut self, ask: Ask) {
         if !self.asked.contains(&ask) && self.pending.as_ref().is_none_or(|p| p.ask != ask) {
             self.asked.push(ask);
@@ -540,36 +539,33 @@ impl Probe {
         let Some(pending) = self.pending.take_if(|p| p.mapped.get().is_some()) else {
             return false;
         };
-        let (down, view) = &pending.views;
-        let block = 2 * AROUND + 1;
+        let (look, view) = &pending.views;
         // The block's depths (0 to 1), rows from the top; None where nothing was drawn
         let depths: Vec<Option<f64>> = if pending.mapped.get() == Some(true)
             && let Ok(range) = pending.buffer.slice(..).get_mapped_range()
         {
-            (0..(block * block) as usize)
+            (0..(BLOCK * BLOCK) as usize)
                 .map(|k| {
-                    let at = (k / block as usize) * BLOCK_ROW as usize + 4 * (k % block as usize);
-                    let [r, g, b, a] = [range[at], range[at + 1], range[at + 2], range[at + 3]];
+                    let at = (k / BLOCK as usize) * BLOCK_ROW as usize + 4 * (k % BLOCK as usize);
 
-                    (a > 127)
-                        .then(|| f64::from(u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)) / 16_777_215.0)
+                    unpack_depth([range[at], range[at + 1], range[at + 2], range[at + 3]])
                 })
                 .collect()
         } else {
             Vec::new()
         };
-        let middle = (block * block / 2) as usize;
+        let middle = (BLOCK * BLOCK / 2) as usize;
         let altitudes: Vec<Option<f64>> = depths
             .iter()
             .enumerate()
             .map(|(k, depth)| {
-                let (i, j) = (k as u32 % block, k as u32 / block);
+                let (i, j) = (k as u32 % BLOCK, k as u32 / BLOCK);
                 // The block's pixel in the face (rows from the top)
                 let (x, y) = (SIDE / 2 - AROUND + i, SIDE / 2 - AROUND + j);
                 let ndc = |p: u32| 2.0 * (f64::from(p) + 0.5) / f64::from(SIDE) - 1.0;
 
                 depth.map(|depth| {
-                    let p = down.inverse * DVec4::new(ndc(x), -ndc(y), 2.0 * depth - 1.0, 1.0);
+                    let p = look.inverse * DVec4::new(ndc(x), -ndc(y), 2.0 * depth - 1.0, 1.0);
 
                     Camera::altitude_of(view, p.truncate() / p.w)
                 })
@@ -592,7 +588,7 @@ impl Probe {
                 changed
             }
             Ask::At(key) => {
-                let top = altitudes.get((block * block / 2) as usize).copied().flatten();
+                let top = altitudes.get(middle).copied().flatten();
                 // A frame asked for only when the answer changed: measured again with nothing new, the map rests
                 let changed = self.tops.get(&key).is_none_or(|(_, was)| *was != top);
 
@@ -607,7 +603,7 @@ impl Probe {
                 let before = pending
                     .line
                     .zip(depths.get(middle).copied().flatten())
-                    .map(|(line, depth)| geo::sight::fraction(down, line, depth));
+                    .map(|(line, depth)| geo::sight::fraction(look, line, depth));
 
                 let changed = self
                     .sights
@@ -649,9 +645,11 @@ impl Engine {
         {
             let ask = probe.asked.remove(0);
             let looked = match ask {
-                Ask::Floor => Some(self.looking_down(camera::lon_lat(self.camera.center), &view)),
+                Ask::Floor => Some((self.looking_down(camera::lon_lat(self.camera.center), &view), None)),
                 Ask::At([lon, lat]) => {
-                    Some(self.looking_down(DVec2::new(f64::from_bits(lon), f64::from_bits(lat)), &view))
+                    let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
+
+                    Some((self.looking_down(at, &view), None))
                 }
                 Ask::Sight(bits) => {
                     let (line, _) = self.sight_line(bits.map(f64::from_bits), &view, Some(&probe.tops));
@@ -672,15 +670,14 @@ impl Engine {
     }
 
     /// The view looking straight down at `at` (degrees) from `ABOVE`, in the camera's `view`
-    fn looking_down(&self, at: DVec2, view: &View) -> (View, Option<(DVec3, DVec3)>) {
+    fn looking_down(&self, at: DVec2, view: &View) -> View {
         let ground = self.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
-        let k = view.pixels_per_metre(at.y);
+        let per_metre = view.pixels_per_metre(at.y);
         let top = view.geodetic(DVec3::new(at.x, at.y, ground + ABOVE));
 
-        (face_view(view, top, DOWN, k, (ABOVE + 1000.0) * k), None)
+        face_view(view, top, DOWN, per_metre, (ABOVE + 1000.0) * per_metre)
     }
 
-    /// A line of sight's ends in the camera's `view`: longitudes, latitudes and heights above the ground (the relief's)
     /// A line of sight's ends in the camera's `view` (as `sight_line`, on the surfaces measured so far)
     pub(super) fn sight_ends(&self, ends: [f64; 6], view: &View) -> (DVec3, DVec3) {
         self.sight_line(ends, view, self.probe.as_ref().map(|p| &p.tops)).0
@@ -711,33 +708,33 @@ impl Engine {
         )
     }
 
-    /// Draws and copies out the probe of `ask` looking with `look`, seen from the camera's `view`
+    /// Draws and copies out the probe of `ask` looking with `look` (down, or along a line of sight: `line`, its ends),
+    /// seen from the camera's `view`
     fn probe_with(
         &self,
         probe: &mut Probe,
         ask: Ask,
-        (down, view): (View, View),
+        (look, view): (View, View),
         line: Option<(DVec3, DVec3)>,
     ) -> Pending {
         let (device, queue) = (&self.gpu.device, &self.gpu.queue);
         let floor = ask == Ask::Floor;
-        let block = 2 * AROUND + 1;
         let buffer = probe.spare.take().unwrap_or_else(|| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("surface probe"),
-                size: u64::from(BLOCK_ROW * block),
+                size: u64::from(BLOCK_ROW * BLOCK),
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             })
         });
 
-        crate::render::view::write_as(queue, &probe.view.0, &down, (0, true), &crate::render::view::NO_CLIP);
+        crate::render::view::write_as(queue, &probe.view.0, &look, (0, true), &crate::render::view::NO_CLIP);
 
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("surface probe"),
         });
         let encode = Encode {
-            view: &down,
+            view: &look,
             view_group: &probe.view.1,
             ground: &self.raster_pass,
             grid: &self.grid,
@@ -774,23 +771,20 @@ impl Engine {
                 },
             },
             wgpu::Extent3d {
-                width: block,
-                height: block,
+                width: BLOCK,
+                height: BLOCK,
                 depth_or_array_layers: 1,
             },
         );
         queue.submit([encoder.finish()]);
 
-        let mapped: Rc<Cell<Option<bool>>> = Rc::default();
-        let done = mapped.clone();
+        let mapped = Rc::default();
 
-        buffer
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| done.set(Some(result.is_ok())));
+        map_to_read(&buffer, &mapped);
 
         Pending {
             ask,
-            views: (down, view),
+            views: (look, view),
             line,
             buffer,
             mapped,
@@ -805,7 +799,7 @@ impl Engine {
         if !self
             .layers
             .iter()
-            .any(|(_, slot)| matches!(slot, LayerSlot::Layer(layer) if layer.carries_ground()))
+            .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground()))
         {
             return None;
         }
@@ -871,7 +865,16 @@ impl Engine {
     /// A line of sight measured: `[fraction, metres, seen, altitude, altitude]`
     #[wasm_bindgen(js_name = lineOfSight)]
     pub fn line_of_sight(&mut self, line: &[f64]) -> Option<Vec<f64>> {
-        self.measure_sight(line, true)
+        let measure = self.measure_sight(<[f64; 6]>::try_from(line).ok()?, true)?;
+        let [a, b] = measure.altitudes;
+
+        Some(vec![
+            measure.fraction,
+            measure.metres,
+            f64::from(u8::from(measure.seen)),
+            a,
+            b,
+        ])
     }
 }
 
@@ -879,11 +882,7 @@ impl Engine {
     /// A line of sight measured (as `lineOfSight`), the probes asked for what is due; `wake`: a frame asked for meanwhile
     /// (the page waits for it), else measured with the frames drawn anyway (the lines drawn: none drawn for them alone,
     /// the map left to rest once their answers stop changing)
-    pub(super) fn measure_sight(&mut self, line: &[f64], wake: bool) -> Option<Vec<f64>> {
-        let Ok(ends) = <[f64; 6]>::try_from(line) else {
-            return None;
-        };
-
+    pub(super) fn measure_sight(&mut self, ends: [f64; 6], wake: bool) -> Option<SightMeasure> {
         if !ends.iter().all(|v| v.is_finite()) {
             return None;
         }
@@ -894,36 +893,15 @@ impl Engine {
         self.poll_probe();
 
         let view = self.drawn.clone()?;
-        // The surfaces under the ends measured first (as `surfaceAt`), and again as they change; with relief, once it
-        // is there under both
-        let reliefs =
-            [[ends[0], ends[1]], [ends[3], ends[4]]].map(|[lon, lat]| self.relief_at(camera::mercator(lon, lat)));
-        let probe = self
-            .probe
-            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
-        // An end known once its top is measured: nothing there, or a top not under the relief (`drawn_top`)
-        let ends_known = [[0, 1], [3, 4]].map(|[i, j]| {
-            let end = [key[i], key[j]];
-            let known = probe.tops.get(&end).copied();
 
-            if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
-                probe.ask(Ask::At(end));
-            }
-
-            known.is_some_and(|(_, top)| {
-                top.is_none() || drawn_top(Some(&probe.tops), [ends[i], ends[j]], reliefs[i / 3]).is_some()
-            })
-        });
-        let relief_missing = self.terrain.is_some() && reliefs.iter().any(Option::is_none);
-
-        if relief_missing || !ends_known.iter().all(|&k| k) {
+        if !self.sight_ends_measured(ends, now) {
             if wake {
                 (self.redraw)();
             }
             return None;
         }
 
-        let ((from, to), [a, b]) = self.sight_line(ends, &view, self.probe.as_ref().map(|p| &p.tops));
+        let ((from, to), altitudes) = self.sight_line(ends, &view, self.probe.as_ref().map(|p| &p.tops));
         let metres = (to - from).length() / view.pixels_per_metre(ends[1]);
         let probe = self
             .probe
@@ -944,13 +922,34 @@ impl Engine {
         known.map(|(_, before)| {
             let fraction = before.unwrap_or(f64::INFINITY);
 
-            vec![
+            SightMeasure {
                 fraction,
                 metres,
-                f64::from(u8::from(geo::sight::sees(fraction, metres))),
-                a,
-                b,
-            ]
+                seen: geo::sight::sees(fraction, metres),
+                altitudes,
+            }
         })
+    }
+
+    /// Whether the surfaces under a line's ends are measured (as `surfaceAt`: nothing there, or a top not under the
+    /// relief, `drawn_top`), and with relief whether it is there under both; the probes asked for those due
+    fn sight_ends_measured(&mut self, ends: [f64; 6], now: f64) -> bool {
+        let points = [[ends[0], ends[1]], [ends[3], ends[4]]];
+        let reliefs = points.map(|[lon, lat]| self.relief_at(camera::mercator(lon, lat)));
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+        let measured = points.iter().zip(reliefs).all(|(&[lon, lat], relief)| {
+            let end = [lon.to_bits(), lat.to_bits()];
+            let known = probe.tops.get(&end).copied();
+
+            if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
+                probe.ask(Ask::At(end));
+            }
+
+            known.is_some_and(|(_, top)| top.is_none() || drawn_top(Some(&probe.tops), [lon, lat], relief).is_some())
+        });
+
+        measured && (self.terrain.is_none() || reliefs.iter().all(Option::is_some))
     }
 }

@@ -200,8 +200,11 @@ pub fn triangulate_in(polygons: &Polygons, square: f64) -> Mesh {
     triangulate_with(polygons, square, true)
 }
 
-/// Points of a polygon's pieces cut by the grid looked for among this many vertices added last (`triangulate_with`)
+/// Points of a polygon's pieces cut by the grid looked for among this many vertices added last (`cut_top_cap`)
 const RECENT: usize = 64;
+
+/// Twice the area (Mercator, squared) under which a triangle or a piece of one is dropped: degenerate
+const DEGENERATE: f64 = 1e-30;
 
 /// A wall of the prism: its ends (outwards: the inside on the left of a → b) and their top vertices, its polygon
 struct Wall {
@@ -214,15 +217,11 @@ struct Wall {
 /// Triangulates the polygons as `triangulate_in`; `prism` false: the top cap only (`indices.len() == top`), what a
 /// flat fill draws. The top cap is the same either way.
 ///
-/// Four steps, kept in one function as they share the vertex numbering: (1) each polygon's rings become the top
-/// vertices, earcut's triangles and, for the prism, the walls to build; (2) those triangles are clipped to the grid
-/// squares (the top cap); (3) the bottom cap copies the top one at level 0, turned the other way; (4) the walls are
-/// cut at the grid lines and stood on the rings' vertices.
+/// Four steps over the same vertex numbering: (1) each polygon's rings become the top vertices, earcut's triangles
+/// and, for the prism, the walls to build (`top_vertices`); (2) those triangles are clipped to the grid squares, the
+/// top cap (`cut_top_cap`); (3) the bottom cap copies the top one at level 0, turned the other way (`add_bottom_cap`);
+/// (4) the walls are cut at the grid lines and stood on the rings' vertices (`add_walls`).
 #[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one algorithm over shared vertex numbering, its steps commented"
-)]
 pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
     let square = if square.is_finite() && square > 0.0 {
         square.min(SQUARE)
@@ -234,15 +233,44 @@ pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
         max: DVec2::NEG_INFINITY,
         ..Mesh::default()
     };
-    // Earcut's triangles, as indices into the vertices (the points of the rings, level 1), and those points in f64
+    let mut walls: Vec<Wall> = Vec::new();
+    let (caps, mut exact) = top_vertices(&mut mesh, polygons, prism.then_some(&mut walls));
+
+    cut_top_cap(&mut mesh, &mut exact, caps, square);
+    mesh.top = mesh.indices.len();
+    mesh.top_vertices = mesh.vertices.len();
+    mesh.walls = mesh.top;
+    if prism {
+        let lift = add_bottom_cap(&mut mesh);
+
+        mesh.walls = mesh.indices.len();
+        add_walls(&mut mesh, walls, lift, square);
+    }
+    if mesh.vertices.is_empty() {
+        mesh.min = DVec2::ZERO;
+        mesh.max = DVec2::ZERO;
+    }
+
+    mesh
+}
+
+/// Step 1: each polygon's rings' points as top vertices of the mesh (its bounds grown over them), the walls along
+/// them if `walls` is given. Returns earcut's triangles, as indices into those vertices (counterclockwise), and the
+/// vertices' points in f64
+fn top_vertices(
+    mesh: &mut Mesh,
+    polygons: &Polygons,
+    mut walls: Option<&mut Vec<Wall>>,
+) -> (Vec<[u32; 3]>, Vec<DVec2>) {
     let mut caps: Vec<[u32; 3]> = Vec::new();
     let mut exact: Vec<DVec2> = Vec::new();
-    let mut walls: Vec<Wall> = Vec::new();
+    // Earcut and its arrays, reused from one polygon to the next: the polygon's points (`all`), relative to the first
     let mut earcut = earcut::Earcut::new();
-    let (mut flat, mut holes, mut triangles, mut all): (Vec<[f64; 2]>, Vec<u32>, Vec<u32>, Vec<DVec2>) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut flat: Vec<[f64; 2]> = Vec::new();
+    let mut holes: Vec<u32> = Vec::new();
+    let mut triangles: Vec<u32> = Vec::new();
+    let mut all: Vec<DVec2> = Vec::new();
 
-    // 1. Each polygon: its rings' points as top vertices (in `all`, then `exact`), its walls, earcut's triangles
     for (p, rings) in polygon_rings(polygons).enumerate() {
         let first = rings.start;
 
@@ -263,38 +291,9 @@ pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
             let start = base + all.len() as u32;
 
             all.extend_from_slice(points);
-
-            let n = points.len();
-
-            if prism {
-                // Walls turned outwards: away from the polygon's inside (outside of a hole)
-                let outer = r == first;
-                let counterclockwise = area(points) > 0.0;
-
-                for i in 0..n {
-                    let (a, b) = (points[i], points[(i + 1) % n]);
-                    let ends = (start + i as u32, start + ((i + 1) % n) as u32);
-
-                    // With the inside on the left of a → b (counterclockwise outer ring, clockwise hole), the outward
-                    // normal is (dy, -dx): the order the wall triangles below assume
-                    walls.push(if outer == counterclockwise {
-                        Wall {
-                            a,
-                            b,
-                            ends,
-                            polygon: p as u32,
-                        }
-                    } else {
-                        Wall {
-                            a: b,
-                            b: a,
-                            ends: (ends.1, ends.0),
-                            polygon: p as u32,
-                        }
-                    });
-                }
+            if let Some(walls) = walls.as_deref_mut() {
+                push_walls(walls, points, start, r == first, p as u32);
             }
-
             for &a in points {
                 mesh.min = mesh.min.min(a);
                 mesh.max = mesh.max.max(a);
@@ -325,38 +324,70 @@ pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
         }
     }
 
-    // 2. The top cap, cut along the grid.
-    // The vertices added by the pieces of the current polygon start at `added`; the points of a piece are looked for
-    // among the last `RECENT` of them only (a polygon cut into thousands of pieces stays linear)
+    (caps, exact)
+}
+
+/// The walls along a ring (`outer`: the polygon's first; `start`: the top vertex of its first point), turned
+/// outwards: away from the polygon's inside (outside of a hole)
+fn push_walls(walls: &mut Vec<Wall>, points: &[DVec2], start: u32, outer: bool, polygon: u32) {
+    let n = points.len();
+    let counterclockwise = area(points) > 0.0;
+
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        let ends = (start + i as u32, start + ((i + 1) % n) as u32);
+
+        // With the inside on the left of a → b (counterclockwise outer ring, clockwise hole), the outward normal is
+        // (dy, -dx): the order the wall triangles assume (`add_walls`)
+        walls.push(if outer == counterclockwise {
+            Wall { a, b, ends, polygon }
+        } else {
+            Wall {
+                a: b,
+                b: a,
+                ends: (ends.1, ends.0),
+                polygon,
+            }
+        });
+    }
+}
+
+/// Step 2: the top cap, earcut's triangles (`caps`, polygon after polygon) cut along the grid of `square` into the
+/// mesh's indices, the points the cut adds pushed onto its vertices and onto `exact`.
+///
+/// The vertices added by the pieces of the current polygon start at `added`; the points of a piece are looked for
+/// among the last `RECENT` of them only (a polygon cut into thousands of pieces stays linear)
+fn cut_top_cap(mesh: &mut Mesh, exact: &mut Vec<DVec2>, caps: Vec<[u32; 3]>, square: f64) {
     let mut added = exact.len();
     let mut polygon = u32::MAX;
 
     for t in caps {
-        let tri = t.map(|i| exact[i as usize]);
-        let p = mesh.vertices[t[0] as usize].feature;
+        let corners = t.map(|i| exact[i as usize]);
+        let feature = mesh.vertices[t[0] as usize].feature;
 
-        if p != polygon {
-            (polygon, added) = (p, exact.len());
+        if feature != polygon {
+            polygon = feature;
+            added = exact.len();
         }
 
         let recent = exact.len().saturating_sub(RECENT);
-        let min = tri[0].min(tri[1]).min(tri[2]);
-        let max = tri[0].max(tri[1]).max(tri[2]);
+        let min = corners[0].min(corners[1]).min(corners[2]);
+        let max = corners[0].max(corners[1]).max(corners[2]);
         // Inside one square (most triangles of small polygons): as it is, without clipping
         let mut cells = squares(min, max, square);
 
         if cells.next().is_some() && cells.next().is_none() {
-            if area(&tri).abs() >= 1e-30 {
+            if area(&corners).abs() >= DEGENERATE {
                 mesh.indices.extend(t);
             }
             continue;
         }
 
         for (lo, hi) in squares(min, max, square) {
-            let (points, n) = clip(&tri, lo, hi);
+            let (points, n) = clip(&corners, lo, hi);
             let piece = &points[..n];
 
-            if piece.len() < 3 || area(piece).abs() < 1e-30 {
+            if piece.len() < 3 || area(piece).abs() < DEGENERATE {
                 continue;
             }
 
@@ -365,12 +396,12 @@ pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
             let mut fan = [0u32; CLIPPED];
 
             for (k, &q) in piece.iter().enumerate() {
-                fan[k] = if let Some(c) = tri.iter().position(|&corner| corner == q) {
+                fan[k] = if let Some(c) = corners.iter().position(|&corner| corner == q) {
                     t[c]
                 } else if let Some(i) = (recent.max(added)..exact.len()).rev().find(|&i| exact[i] == q) {
                     i as u32
                 } else {
-                    mesh.vertices.push(Vertex::new(q, p, 1.0));
+                    mesh.vertices.push(Vertex::new(q, feature, 1.0));
                     exact.push(q);
 
                     exact.len() as u32 - 1
@@ -382,57 +413,54 @@ pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
             }
         }
     }
-    mesh.top = mesh.indices.len();
-    mesh.top_vertices = mesh.vertices.len();
-    mesh.walls = mesh.top;
-    if prism {
-        // 3. The bottom cap faces down: the same triangles the other way round, on the same vertices at level 0
-        let lift = mesh.top_vertices as u32;
+}
 
-        mesh.vertices.extend_from_within(..mesh.top_vertices);
-        for v in &mut mesh.vertices[mesh.top_vertices..] {
-            v.level = 0.0;
-        }
-        mesh.indices.extend_from_within(..mesh.top);
-        for t in mesh.indices[mesh.top..].as_chunks_mut::<3>().0 {
-            *t = [t[0] + lift, t[2] + lift, t[1] + lift];
-        }
-        mesh.walls = mesh.indices.len();
+/// Step 3: the bottom cap faces down, the top cap's triangles the other way round, on copies of its vertices at
+/// level 0. Returns how far the copies lie from their vertex (`top_vertices`)
+fn add_bottom_cap(mesh: &mut Mesh) -> u32 {
+    let lift = mesh.top_vertices as u32;
 
-        // 4. The walls: two triangles per piece between grid lines, from the top vertices to their copies below
-        // (`bottom`: the copy at `+ lift` for a ring vertex, the next vertex for one added on a grid line)
-        for Wall { a, b, ends, polygon } in walls {
-            // Split where they cross the grid lines, as the caps are: the walls meet the caps vertex to vertex. Each
-            // point of the wall: its top vertex (the bottom one follows it)
-            let cuts = crossings(a, b, square);
-            let mut previous = ends.0;
-
-            for (k, w) in cuts.windows(2).enumerate() {
-                let next = if k + 2 == cuts.len() {
-                    ends.1
-                } else {
-                    let v = mesh.vertices.len() as u32;
-                    let m = a.lerp(b, w[1]);
-
-                    mesh.vertices
-                        .extend([Vertex::new(m, polygon, 1.0), Vertex::new(m, polygon, 0.0)]);
-
-                    v
-                };
-                let bottom = |top: u32| if top < lift { top + lift } else { top + 1 };
-                let (u0, v0, v1, u1) = (bottom(previous), bottom(next), next, previous);
-
-                mesh.indices.extend([u0, v0, v1, u0, v1, u1]);
-                previous = next;
-            }
-        }
+    mesh.vertices.extend_from_within(..mesh.top_vertices);
+    for v in &mut mesh.vertices[mesh.top_vertices..] {
+        v.level = 0.0;
     }
-    if mesh.vertices.is_empty() {
-        mesh.min = DVec2::ZERO;
-        mesh.max = DVec2::ZERO;
+    mesh.indices.extend_from_within(..mesh.top);
+    for t in mesh.indices[mesh.top..].as_chunks_mut::<3>().0 {
+        *t = [t[0] + lift, t[2] + lift, t[1] + lift];
     }
 
-    mesh
+    lift
+}
+
+/// Step 4: the walls, two triangles per piece between grid lines, from the top vertices to their copies below
+/// (`bottom`: the copy at `+ lift` for a ring vertex, the next vertex for one added on a grid line)
+fn add_walls(mesh: &mut Mesh, walls: Vec<Wall>, lift: u32, square: f64) {
+    let bottom = |top: u32| if top < lift { top + lift } else { top + 1 };
+
+    for Wall { a, b, ends, polygon } in walls {
+        // Split where they cross the grid lines, as the caps are: the walls meet the caps vertex to vertex. Each
+        // point of the wall: its top vertex (the bottom one follows it)
+        let cuts = crossings(a, b, square);
+        let mut previous = ends.0;
+
+        for (k, w) in cuts.windows(2).enumerate() {
+            let next = if k + 2 == cuts.len() {
+                ends.1
+            } else {
+                let v = mesh.vertices.len() as u32;
+                let m = a.lerp(b, w[1]);
+
+                mesh.vertices
+                    .extend([Vertex::new(m, polygon, 1.0), Vertex::new(m, polygon, 0.0)]);
+
+                v
+            };
+
+            mesh.indices
+                .extend([bottom(previous), bottom(next), next, bottom(previous), next, previous]);
+            previous = next;
+        }
+    }
 }
 
 /// The triangles of a fill mesh sorted by square of a grid, the top cap first: only the squares in view are drawn

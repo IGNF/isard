@@ -11,6 +11,9 @@ use geo::flow::{Flow, ROW, Spawn};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+/// Most speeds (and their colors) a style holds: as many as `flow.wgsl` reads
+const MAX_SPEEDS: usize = 8;
+
 /// The layer's uniforms, as `flow.wgsl` reads them
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -18,8 +21,8 @@ struct FlowUniforms {
     ring: [u32; 4],
     counts: [u32; 4],
     look: [f32; 4],
-    speeds: [f32; 8],
-    colors: [[f32; 4]; 8],
+    speeds: [f32; MAX_SPEEDS],
+    colors: [[f32; 4]; MAX_SPEEDS],
 }
 
 /// The pipeline of the flow layers, made with the first, and the layout of their group (2: the uniforms, the ring)
@@ -195,19 +198,20 @@ impl Layer for FlowLayer {
             return false;
         }
 
-        let n = style.speeds.len().min(8);
+        let speed_count = style.speeds.len().min(MAX_SPEEDS);
         let mut uniforms = FlowUniforms {
             ring: [slots as u32, head as u32, filled as u32, self.flow.rows() as u32],
-            counts: [drawn as u32, n as u32, 0, 0],
+            counts: [drawn as u32, speed_count as u32, 0, 0],
             look: [style.width * frame.pixel_ratio as f32, style.height, style.opacity, 0.0],
-            speeds: [0.0; 8],
-            colors: [[0.0; 4]; 8],
+            speeds: [0.0; MAX_SPEEDS],
+            colors: [[0.0; 4]; MAX_SPEEDS],
         };
 
-        uniforms.speeds[..n].copy_from_slice(&style.speeds[..n]);
-        for (c, rgba) in uniforms.colors.iter_mut().zip(style.colors.as_chunks::<4>().0) {
-            *c = *rgba;
+        uniforms.speeds[..speed_count].copy_from_slice(&style.speeds[..speed_count]);
+        for (color, rgba) in uniforms.colors.iter_mut().zip(style.colors.as_chunks::<4>().0) {
+            *color = *rgba;
         }
+
         frame
             .queue
             .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));

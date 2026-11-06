@@ -3,18 +3,18 @@
 //! the screen, in the frame once the layers are drawn, puts each pixel back in the local frame from the camera's depth
 //! of the solid scene (`scene::SceneDepth`), and where the projector sees it lays the image's color there
 //! (`projectors/project.wgsl`). The image is copied when the page has a new one (`setProjectorImage`: a video's new
-//! frame), at the size of the first. The projector's view: `geo::projector`
+//! frame; `images::copy_image`). The projector's view: `geo::projector`
 //!
 //! The scene drawn from a projector is the one the frame selected, as for the viewshed: tiles out of the camera's view
 //! are not there to hide anything.
 
 use super::Engine;
+use super::images::copy_image;
 use super::timing::{FrameParts, Part};
 use super::viewshed::{screen_pipeline, texture_entry, uniform_entry};
 use crate::layer::Encode;
 use geo::projector::Projector;
 use geo::view::camera::View;
-use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a projector's depth
@@ -45,13 +45,11 @@ struct Slot {
     from: Option<View>,
 }
 
-/// The projectors, their pass and its layout, the sampler of their images, the depth buffer their depths are drawn with
-/// in turn
+/// The projectors, their pass and its layout, the depth buffer their depths are drawn with in turn
 pub(super) struct Projectors {
     slots: Vec<Slot>,
     next: u32,
     project: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
-    sampler: wgpu::Sampler,
     depth: wgpu::TextureView,
 }
 
@@ -73,103 +71,6 @@ fn side_texture(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat)
             view_formats: &[],
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
-}
-
-/// Copies the page's image (a video's current frame or an image bitmap) into `image`, made at its size (the device's
-/// largest at most), made again when the size changes (a stream's resolution, another photo) or the kind: None if
-/// there was none to copy, else whether the texture was made (the groups binding it to make again). An image bitmap, a
-/// still image (a photo), gets its mipmaps (`mips`), seen from far without shimmering; a video's frames, copied at each
-/// one, do not
-pub(super) fn copy_image(
-    (gpu, mips): (&crate::gpu::Gpu, &std::cell::OnceCell<crate::render::mips::Mips>),
-    image: &mut Option<(wgpu::Texture, wgpu::TextureView)>,
-    source: &JsValue,
-) -> Option<bool> {
-    let (source, width, height, still) = if let Some(video) = source.dyn_ref::<web_sys::HtmlVideoElement>() {
-        (
-            wgpu::ExternalImageSource::HTMLVideoElement(video.clone()),
-            video.video_width(),
-            video.video_height(),
-            false,
-        )
-    } else {
-        let bitmap = source.dyn_ref::<web_sys::ImageBitmap>()?;
-
-        (
-            wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
-            bitmap.width(),
-            bitmap.height(),
-            true,
-        )
-    };
-
-    if width == 0 || height == 0 {
-        return None;
-    }
-
-    let max = gpu.device.limits().max_texture_dimension_2d;
-    let size = wgpu::Extent3d {
-        width: width.min(max),
-        height: height.min(max),
-        depth_or_array_layers: 1,
-    };
-
-    if image
-        .as_ref()
-        .is_some_and(|(t, _)| t.size() != size || (t.mip_level_count() > 1) != still)
-    {
-        *image = None;
-    }
-
-    let made = image.is_none();
-    let (texture, _) = image.get_or_insert_with(|| {
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("projected image"),
-            size,
-            mip_level_count: if still {
-                size.max_mips(wgpu::TextureDimension::D2)
-            } else {
-                1
-            },
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-
-        (texture, view)
-    });
-    gpu.queue.copy_external_image_to_texture(
-        &wgpu::CopyExternalImageSourceInfo {
-            source,
-            origin: wgpu::Origin2d::ZERO,
-            flip_y: false,
-        },
-        wgpu::CopyExternalImageDestInfo {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-            color_space: wgpu::PredefinedColorSpace::Srgb,
-            premultiplied_alpha: false,
-        },
-        size,
-    );
-    if texture.mip_level_count() > 1 {
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
-
-        mips.get_or_init(|| crate::render::mips::Mips::new(&gpu.device))
-            .generate(&gpu.device, &mut encoder, texture);
-        gpu.queue.submit([encoder.finish()]);
-    }
-
-    Some(made)
 }
 
 impl Projectors {
@@ -217,21 +118,18 @@ impl Projectors {
                 crate::render::multisample(engine.gpu.samples),
             ),
         );
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("projector"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            ..Default::default()
-        });
 
         Self {
             slots: Vec::new(),
             next: 0,
             project: (project, layout),
-            sampler,
             depth: side_texture(device, "projector depth buffer", crate::gpu::DEPTH),
         }
+    }
+
+    /// The projector `id`, if there is one
+    fn slot_mut(&mut self, id: u32) -> Option<&mut Slot> {
+        self.slots.iter_mut().find(|s| s.id == id)
     }
 
     /// The projectors with an image, those drawn
@@ -304,7 +202,6 @@ impl Engine {
         let Projectors {
             slots,
             project: (_, layout),
-            sampler,
             ..
         } = &mut projectors;
 
@@ -313,7 +210,7 @@ impl Engine {
             let ground = self.relief_at(geo::view::camera::mercator(observer.position.x, observer.position.y));
             let eye = slot.projector.eye(view, ground.unwrap_or(0.0));
             let from = slot.projector.view(view, &eye);
-            let e = eye.eye;
+            let at = eye.eye;
 
             crate::render::view::write_as(
                 &self.gpu.queue,
@@ -328,12 +225,12 @@ impl Engine {
                 bytemuck::bytes_of(&ProjectUniforms {
                     inverse: crate::render::matrix(&view.inverse),
                     matrix: crate::render::clip_matrix(&from.view_proj),
-                    eye: [e.x as f32, e.y as f32, e.z as f32, if flat { 1.0 } else { 0.0 }],
+                    eye: [at.x as f32, at.y as f32, at.z as f32, if flat { 1.0 } else { 0.0 }],
                     range: [eye.range as f32, eye.near as f32, eye.far as f32, eye.per_metre as f32],
                     size: [size.0 as f32, size.1 as f32, SIDE as f32, slot.opacity],
                 }),
             );
-            slot.bind((&self.gpu.device, layout, sampler), depth);
+            slot.bind((&self.gpu.device, layout, &self.shared.images), depth);
             slot.from = Some(from);
         }
         self.projectors = Some(projectors);
@@ -406,11 +303,6 @@ impl Engine {
             }
         }
     }
-
-    /// The projector `id`, if there is one
-    fn projector_mut(&mut self, id: u32) -> Option<&mut Slot> {
-        self.projectors.as_mut()?.slots.iter_mut().find(|s| s.id == id)
-    }
 }
 
 #[wasm_bindgen]
@@ -449,7 +341,7 @@ impl Engine {
     /// Moves a projector, or changes its angles or opacity (as `addProjector`)
     #[wasm_bindgen(js_name = setProjector)]
     pub fn set_projector(&mut self, id: u32, projector: &[f64], opacity: f32) {
-        if let Some(slot) = self.projector_mut(id) {
+        if let Some(slot) = self.projectors.as_mut().and_then(|p| p.slot_mut(id)) {
             slot.projector = Projector::new(projector);
             slot.opacity = opacity.clamp(0.0, 1.0);
             (self.redraw)();
@@ -457,17 +349,14 @@ impl Engine {
     }
 
     /// The image a projector throws, copied now: a video (its current frame: called again at each new one) or an image
-    /// bitmap, the size of the first kept
+    /// bitmap
     #[wasm_bindgen(js_name = setProjectorImage)]
     pub fn set_projector_image(
         &mut self,
         id: u32,
         #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | ImageBitmap")] image: &JsValue,
     ) {
-        let slot = self
-            .projectors
-            .as_mut()
-            .and_then(|p| p.slots.iter_mut().find(|s| s.id == id));
+        let slot = self.projectors.as_mut().and_then(|p| p.slot_mut(id));
 
         if let Some(slot) = slot
             && let Some(made) = copy_image((&self.gpu, &self.shared.mips), &mut slot.image, image)

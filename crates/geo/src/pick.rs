@@ -60,7 +60,7 @@ impl Block {
 }
 
 /// The pixel nearest to the cursor within `radius` that holds a feature (alpha not 0); `block`: x0, y0, width,
-/// height of the pixels (RGBA rows, from the bottom)
+/// height of the pixels (RGBA rows, in the target's order)
 #[must_use]
 pub fn nearest(pixels: &[u8], block: (i32, i32, i32, i32), cursor: (i32, i32), radius: i32) -> Option<[u8; 4]> {
     let (x0, y0, w, _) = block;
@@ -71,17 +71,17 @@ pub fn nearest(pixels: &[u8], block: (i32, i32, i32, i32), cursor: (i32, i32), r
 
     for (k, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
         let (i, j) = (k as i64 % w + i64::from(x0), k as i64 / w + i64::from(y0));
-        let d = (i - i64::from(cursor.0)).pow(2) + (j - i64::from(cursor.1)).pow(2);
+        let squared = (i - i64::from(cursor.0)).pow(2) + (j - i64::from(cursor.1)).pow(2);
 
-        if pixel[3] != 0 && d <= radius * radius && best.is_none_or(|(b, _)| d < b) {
-            best = Some((d, *pixel));
+        if pixel[3] != 0 && squared <= radius * radius && best.is_none_or(|(nearest, _)| squared < nearest) {
+            best = Some((squared, *pixel));
         }
     }
 
     best.map(|(_, pixel)| pixel)
 }
 
-/// The block of pixels around the cursor (device pixels, y up) inside a canvas of `size`, and the radius in device
+/// The block of pixels around the cursor (device pixels, in the target's rows) inside a canvas of `size`, and the radius in device
 /// pixels: `radius` (device pixels) no larger than the canvas's diagonal, 0 if not a number
 #[must_use]
 pub fn block_around(cursor: (i32, i32), radius: f64, size: (i32, i32)) -> ((i32, i32, i32, i32), i32) {

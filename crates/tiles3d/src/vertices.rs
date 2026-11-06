@@ -7,12 +7,13 @@ use pointcloud::points::{Attributes, STRIDE, push};
 
 /// The vertices of a primitive: x, y, z, u, v
 #[must_use]
-pub fn interleaved(p: &Primitive) -> Vec<f32> {
-    p.positions
+pub fn interleaved(primitive: &Primitive) -> Vec<f32> {
+    primitive
+        .positions
         .as_chunks::<3>()
         .0
         .iter()
-        .zip(p.uvs.as_chunks::<2>().0)
+        .zip(primitive.uvs.as_chunks::<2>().0)
         .flat_map(|(&[x, y, z], &[u, v])| [x, y, z, u, v])
         .collect()
 }
@@ -20,15 +21,23 @@ pub fn interleaved(p: &Primitive) -> Vec<f32> {
 /// The skin of a primitive's vertices for the GPU (`SKIN_STRIDE` bytes each): its palette entries (u16) and their
 /// weights (unorm16), then its feature (f32, 0 without); None without a skin
 #[must_use]
-pub fn skin(p: &Primitive) -> Option<Vec<u8>> {
-    let skin = p.skin.as_ref()?;
-    let feature = |i: usize| p.features.as_ref().and_then(|f| f.get(i)).copied().unwrap_or(0.0);
+pub fn skin(primitive: &Primitive) -> Option<Vec<u8>> {
+    let skin = primitive.skin.as_ref()?;
+    let feature = |i: usize| {
+        primitive
+            .features
+            .as_ref()
+            .and_then(|features| features.get(i))
+            .copied()
+            .unwrap_or(0.0)
+    };
     let mut out = Vec::with_capacity(skin.len() * SKIN_STRIDE);
 
     for (i, (joints, weights)) in skin.iter().enumerate() {
-        for v in joints.iter().chain(weights) {
-            out.extend_from_slice(&v.to_le_bytes());
+        for value in joints.iter().chain(weights) {
+            out.extend_from_slice(&value.to_le_bytes());
         }
+
         out.extend_from_slice(&feature(i).to_le_bytes());
     }
 
@@ -43,7 +52,7 @@ pub const SKIN_STRIDE: usize = 20;
 pub fn points(points: &Points) -> Vec<u8> {
     let mut out = Vec::with_capacity(points.colors.len() * STRIDE);
 
-    for (i, (p, c)) in points
+    for (i, (position, color)) in points
         .positions
         .as_chunks::<3>()
         .0
@@ -53,13 +62,13 @@ pub fn points(points: &Points) -> Vec<u8> {
     {
         let normal = points.normals.get(i).map(|&n| oct_encode(n));
         let attributes = Attributes {
-            rgb: [c[0], c[1], c[2]],
+            rgb: [color[0], color[1], color[2]],
             class: 0,
             intensity: normal.map_or(0, u16::from_le_bytes),
             returns: [u8::from(normal.is_some()), 0],
         };
 
-        push(&mut out, *p, &attributes);
+        push(&mut out, *position, &attributes);
     }
 
     out
@@ -94,7 +103,7 @@ pub const SPLAT_STRIDE: usize = 32;
 pub fn splats(splats: &Splats) -> Vec<u8> {
     let mut out = Vec::with_capacity(splats.colors.len() * SPLAT_STRIDE);
 
-    for ((p, c), v) in splats
+    for ((position, color), covariance) in splats
         .positions
         .as_chunks::<3>()
         .0
@@ -102,14 +111,17 @@ pub fn splats(splats: &Splats) -> Vec<u8> {
         .zip(&splats.colors)
         .zip(&splats.covariances)
     {
-        for x in p {
-            out.extend_from_slice(&x.to_le_bytes());
+        for coordinate in position {
+            out.extend_from_slice(&coordinate.to_le_bytes());
         }
-        out.extend_from_slice(c);
-        for pair in v.as_chunks::<2>().0 {
+
+        out.extend_from_slice(color);
+
+        for pair in covariance.as_chunks::<2>().0 {
             out.extend_from_slice(&half(pair[0]).to_le_bytes());
             out.extend_from_slice(&half(pair[1]).to_le_bytes());
         }
+
         out.extend_from_slice(&[0; 4]);
     }
 
@@ -187,21 +199,29 @@ pub fn sort_splats(centers: &[[f32; 3]], direction: [f32; 3], order: &mut Vec<u3
         0.0
     };
 
-    for k in keys.iter_mut() {
-        *k = ((f32::from_bits(*k) - min) * scale) as u32;
+    // Each depth into its bin
+    for key in keys.iter_mut() {
+        *key = ((f32::from_bits(*key) - min) * scale) as u32;
     }
+
+    // The splats of each bin counted, then summed: where each bin starts in `order`
     counts.clear();
     counts.resize(bins + 1, 0);
-    for &k in keys.iter() {
-        counts[k as usize + 1] += 1;
+
+    for &key in keys.iter() {
+        counts[key as usize + 1] += 1;
     }
-    for b in 1..=bins {
-        counts[b] += counts[b - 1];
+
+    for bin in 1..=bins {
+        counts[bin] += counts[bin - 1];
     }
+
+    // Each splat at the next slot of its bin
     order.clear();
     order.resize(centers.len(), 0);
-    for (i, &k) in keys.iter().enumerate() {
-        let slot = &mut counts[k as usize];
+
+    for (i, &key) in keys.iter().enumerate() {
+        let slot = &mut counts[key as usize];
 
         order[*slot as usize] = i as u32;
         *slot += 1;

@@ -49,7 +49,7 @@ const ortho = new itowns.WMTSSource({
   tileMatrixSet: ORTHO.tileMatrixSet,
   format: ORTHO.format,
 });
-view.addLayer(new itowns.ColorLayer('ortho', { source: ortho }));
+void view.addLayer(new itowns.ColorLayer('ortho', { source: ortho }));
 
 // The IGN's relief, but under the Lille mesh (flat there, as in isard's scene)
 if (name !== 'tiles3d') {
@@ -58,7 +58,7 @@ if (name !== 'tiles3d') {
     // The Géoplateforme's no-data; the source in a variable: missing from the constructor's typings
     const config = { noDataValue: -99999, source };
 
-    view.addLayer(new itowns.ElevationLayer(layer, config));
+    void view.addLayer(new itowns.ElevationLayer(layer, config));
   });
 }
 

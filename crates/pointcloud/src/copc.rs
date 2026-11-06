@@ -10,7 +10,7 @@ use std::collections::HashMap;
 /// The COPC info VLR (user `copc`, record 1)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Info {
-    /// Center of the octree's cube and half its side (CRS units)
+    /// Center of the octree's cube (CRS units)
     pub center: [f64; 3],
     /// Half the side of the octree's cube (CRS units)
     pub halfsize: f64,
@@ -86,12 +86,12 @@ impl Copc {
         let vlrs = header.vlrs(bytes)?;
         let find = |user: &str, record: u16| vlrs.iter().find(|v| v.user == user && v.record == record);
         let info = find("copc", 1).ok_or("no COPC info VLR: not a COPC file")?;
-        let d = info.data;
+        let data = info.data;
         let truncated = || "truncated COPC info".to_owned();
-        let [cx, cy, cz, halfsize, spacing] = [0, 8, 16, 24, 32].map(|at| f64_at(d, at).unwrap_or(f64::NAN));
+        let [cx, cy, cz, halfsize, spacing] = [0, 8, 16, 24, 32].map(|at| f64_at(data, at).unwrap_or(f64::NAN));
         let root_page = Page {
-            offset: u64_at(d, 40).ok_or_else(truncated)?,
-            size: u64_at(d, 48).ok_or_else(truncated)?,
+            offset: u64_at(data, 40).ok_or_else(truncated)?,
+            size: u64_at(data, 48).ok_or_else(truncated)?,
         };
 
         if ![cx, cy, cz, halfsize, spacing].iter().all(|v| v.is_finite()) || halfsize <= 0.0 || spacing <= 0.0 {
@@ -174,7 +174,7 @@ impl Key {
 pub struct Entry {
     /// The node it describes
     pub key: Key,
-    /// Where its chunk is in the file (or its page, `count` -1), and its size
+    /// Where its chunk is in the file (or its page, `count` -1)
     pub offset: u64,
     /// Bytes of its chunk (or of its page)
     pub size: u32,
@@ -260,12 +260,26 @@ pub struct Node {
     /// Its child nodes, indices in `Hierarchy::nodes`
     pub children: Vec<usize>,
     /// Where it is, set by the reader (`Hierarchy::place`): longitude, latitude (degrees) and ellipsoidal height of
-    /// its center, the radius of its bounding sphere and the spacing of its points (metres)
+    /// its center (metres)
     pub geodetic: DVec3,
     /// Radius of its bounding sphere (metres), set by `Hierarchy::place`
     pub radius: f64,
     /// Spacing of its points (metres), set by `Hierarchy::place`
     pub spacing: f64,
+}
+
+impl Node {
+    /// A node of `content`, no child yet, not placed
+    fn new(key: Key, content: Content) -> Self {
+        Self {
+            key,
+            content,
+            children: Vec::new(),
+            geodetic: DVec3::ZERO,
+            radius: 0.0,
+            spacing: 0.0,
+        }
+    }
 }
 
 /// The octree of a COPC file, as far as its pages are loaded
@@ -284,14 +298,7 @@ impl Hierarchy {
     /// The root alone, its page to load (node 0)
     #[must_use]
     pub fn new(info: Info) -> Self {
-        let root = Node {
-            key: Key::ROOT,
-            content: Content::Page(info.root_page),
-            children: Vec::new(),
-            geodetic: DVec3::ZERO,
-            radius: 0.0,
-            spacing: 0.0,
-        };
+        let root = Node::new(Key::ROOT, Content::Page(info.root_page));
 
         Self {
             info,
@@ -385,14 +392,7 @@ impl Hierarchy {
         let parent = key.parent().map_or(0, |p| self.insert(p, added));
         let i = self.nodes.len();
 
-        self.nodes.push(Node {
-            key,
-            content: Content::Empty,
-            children: Vec::new(),
-            geodetic: DVec3::ZERO,
-            radius: 0.0,
-            spacing: 0.0,
-        });
+        self.nodes.push(Node::new(key, Content::Empty));
         self.nodes[parent].children.push(i);
         self.index.insert(key, i);
         added.push(i);

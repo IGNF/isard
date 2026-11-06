@@ -168,9 +168,9 @@ fn sag(length: f64, radius: f64) -> f64 {
 /// what keeps the shadow volumes cheap: their walls cover the screen in a tilted view
 #[must_use]
 pub fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f64, whole: (f64, f64)) -> (f64, f64) {
-    let e = f64::from(exaggeration);
-    let (lo, hi) = (f64::from(ground.0) * e, f64::from(ground.1) * e);
-    let (lo, hi) = (lo.min(hi), lo.max(hi));
+    let exaggeration = f64::from(exaggeration);
+    let (low, high) = (f64::from(ground.0) * exaggeration, f64::from(ground.1) * exaggeration);
+    let (lo, hi) = (low.min(high), low.max(high));
     // Metres across the tile at the equator: no less anywhere else
     let metres = size * std::f64::consts::TAU * radius;
     let ground_chord = 2.0 * metres / GROUND_CELLS * std::f64::consts::SQRT_2;
@@ -188,10 +188,11 @@ pub fn feature_ranges(sublayer: &[u16]) -> Vec<(u32, u32)> {
     let count = sublayer.iter().map(|&s| usize::from(s) + 1).max().unwrap_or(0);
     let mut ranges = vec![(u32::MAX, 0); count];
 
-    for (f, &s) in sublayer.iter().enumerate() {
-        let r = &mut ranges[usize::from(s)];
+    for (feature, &s) in sublayer.iter().enumerate() {
+        let (first, end) = &mut ranges[usize::from(s)];
 
-        *r = (r.0.min(f as u32), r.1.max(f as u32 + 1));
+        *first = (*first).min(feature as u32);
+        *end = (*end).max(feature as u32 + 1);
     }
 
     ranges.into_iter().map(|r| if r.1 > 0 { r } else { (0, 0) }).collect()

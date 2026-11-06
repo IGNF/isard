@@ -50,7 +50,7 @@ impl Variable {
     }
 }
 
-/// The header: version, records, dimensions (name, length; 0 the record dimension), variables
+/// The header: records, dimensions (name, length; 0 the record dimension), variables
 struct Header {
     records: usize,
     /// Bytes from a record to the next (`record_size`)
@@ -226,7 +226,7 @@ fn header(bytes: &[u8]) -> Result<Header, String> {
     let streaming = if r.wide { u64::MAX } else { u64::from(u32::MAX) };
     let first = variables
         .iter()
-        .filter(|v| v.dims.first().is_some_and(|&d| dims[d].1 == 0))
+        .filter(|v| over_records(&dims, v))
         .map(|v| v.begin)
         .min();
     let records = match first {
@@ -247,13 +247,15 @@ fn header(bytes: &[u8]) -> Result<Header, String> {
     })
 }
 
+/// Whether a variable is a record variable: its first dimension the record dimension (of length 0)
+fn over_records(dims: &[(String, usize)], v: &Variable) -> bool {
+    v.dims.first().is_some_and(|&d| dims[d].1 == 0)
+}
+
 /// Bytes from a record to the next: the record variables' sizes, a single one's unpadded; each must hold its values of
 /// a record, else records would overlap
 fn record_size(dims: &[(String, usize)], variables: &[Variable]) -> Result<u64, String> {
-    let of_records: Vec<&Variable> = variables
-        .iter()
-        .filter(|v| v.dims.first().is_some_and(|&d| dims[d].1 == 0))
-        .collect();
+    let of_records: Vec<&Variable> = variables.iter().filter(|v| over_records(dims, v)).collect();
     // A record variable's values in one record (a type not read: none)
     let slab = |v: &Variable| -> Result<u64, String> {
         let Some(size) = type_size(v.kind) else {
@@ -291,8 +293,7 @@ fn values(
     count: usize,
 ) -> Result<Vec<f64>, String> {
     let size = type_size(v.kind).ok_or(format!("variable {} of type {}", v.name, v.kind))?;
-    let is_record = v.dims.first().is_some_and(|&d| h.dims[d].1 == 0);
-    let record_size = if is_record { h.record_size } else { 0 };
+    let record_size = if over_records(&h.dims, v) { h.record_size } else { 0 };
     let start = (record as u64)
         .checked_mul(record_size)
         .and_then(|r| v.begin.checked_add(r))

@@ -1,6 +1,6 @@
 //! The view of the frame as the pipelines read it (group 0 of the ground and the layers): written once a frame
 
-use super::clip_matrix;
+use super::{axis, clip_matrix};
 
 /// WGSL of the view: its uniforms and `project_up`, put before a pipeline's own
 pub const WGSL: &str = include_str!("view.wgsl");
@@ -76,8 +76,7 @@ pub fn write_as(
     (ordinal, off_camera): (u8, bool),
     clip: &Clip,
 ) {
-    let g = &view.globe;
-    let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
+    let globe = &view.globe;
 
     queue.write_buffer(
         buffer,
@@ -85,9 +84,9 @@ pub fn write_as(
         bytemuck::bytes_of(&ViewUniforms {
             matrix: clip_matrix(&view.view_proj),
             eye: axis(view.eye, 0.0),
-            east: axis(g.east, g.factor),
-            north: axis(g.north, g.radius),
-            up: axis(g.up, view.world_size),
+            east: axis(globe.east, globe.factor),
+            north: axis(globe.north, globe.radius),
+            up: axis(globe.up, view.world_size),
             body: [
                 view.body.circumference() as f32,
                 view.body.radius as f32,

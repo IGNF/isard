@@ -98,6 +98,7 @@ impl Engine {
 
         self.sky.prepare(&self.gpu.queue, &view, depth);
         self.globe.prepare(&self.gpu.queue, &view, depth);
+
         let clip = self.clip_in(&view);
 
         self.view_binding.write(&self.gpu.queue, &view, &clip);
@@ -119,20 +120,17 @@ impl Engine {
                 flat,
             );
         }
-        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
-            && self.wants_viewshed()
-        {
-            self.prepare_viewshed(&view, (w, h), &depth);
-        }
-        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
-            && self.wants_panorama()
-        {
-            self.prepare_panorama(&view, (w, h), &depth);
-        }
-        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
-            && self.wants_projectors()
-        {
-            self.prepare_projectors(&view, (w, h), &depth);
+        // What reads the camera's depth of the solid scene
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone()) {
+            if self.wants_viewshed() {
+                self.prepare_viewshed(&view, (w, h), &depth);
+            }
+            if self.wants_panorama() {
+                self.prepare_panorama(&view, (w, h), &depth);
+            }
+            if self.wants_projectors() {
+                self.prepare_projectors(&view, (w, h), &depth);
+            }
         }
         self.prepare_quads(&view);
         self.prepare_sights(&view, (w, h));
@@ -382,16 +380,12 @@ impl Engine {
             return (None, loading);
         }
 
+        let clock = self.clock(ctx);
+        let fog = self.sky.atmosphere.map(|a| a.fog(ctx.view));
         let terrain = self
             .terrain
             .as_mut()
             .map(|(source, exaggeration)| (source, *exaggeration));
-        let fog = self.sky.atmosphere.map(|a| a.fog(ctx.view));
-        let clock = Clock {
-            frame: self.frame,
-            now: ctx.now,
-            fade_ms: self.loading.fade_ms,
-        };
         let draw = self.raster_pass.draw(ctx.view, &mut stack, terrain, clock, fog);
 
         for source in &stack {
@@ -634,8 +628,8 @@ impl Engine {
         if let (Some(timing), Some(buffer)) = (&self.timing, &read) {
             timing.map(buffer);
         }
-        if let (Some(k), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
-            copy.map(k);
+        if let (Some(slot), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
+            copy.map(slot);
         }
         self.gpu.queue.present(frame);
     }
@@ -847,10 +841,10 @@ fn first_rasters_on_ground(layers: &[(u32, Slot)]) -> bool {
         .any(|ground| ground)
 }
 
-/// Layer `k` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when that one is
-/// on the map
-fn layer_and_drape(layers: &mut [(u32, Slot)], k: usize) -> Option<(&mut dyn Layer, Option<&RasterSource>)> {
-    let (before, rest) = layers.split_at_mut(k);
+/// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when that
+/// one is on the map
+fn layer_and_drape(layers: &mut [(u32, Slot)], index: usize) -> Option<(&mut dyn Layer, Option<&RasterSource>)> {
+    let (before, rest) = layers.split_at_mut(index);
     let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
         return None;
     };

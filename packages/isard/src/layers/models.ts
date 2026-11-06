@@ -130,11 +130,8 @@ export class ModelLayer extends Layer {
     this.ground = options.altitudeReference !== 'sea';
     this.drape = options.drape;
     this.animation = options.animation;
-    this.whenRemoved.push(
-      map.clock.watch((time) => this.timeChanged(time)),
-      () => cancelAnimationFrame(this.frame),
-    );
-    this.loop();
+    this.whenRemoved.push(map.clock.watch((time) => this.timeChanged(time)));
+    this.playOnPage();
   }
 
   /** The instances' paths, as the engine takes them */
@@ -151,12 +148,13 @@ export class ModelLayer extends Layer {
   setAnimation(animation: ModelAnimation | undefined): void {
     this.animation = animation;
     this.played = 0;
-    this.loop();
+    this.playOnPage();
     if (this.id >= 0) this.sendAnimation(this.map.engine, this.id);
   }
 
-  /** On the page's time: a step each animation frame, by the time since the last */
-  private loop(): void {
+  /** A clip on the page's time played: a step each animation frame, by the time since the last (none at the map's
+   * time, or still: the loop stopped) */
+  private playOnPage(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.last = undefined;
@@ -176,6 +174,7 @@ export class ModelLayer extends Layer {
     const { animation } = this;
     const seconds = animation?.clock ? (this.map.clock.time / 1000) * (animation.speed ?? 1) : this.played;
 
+    // A clip by its name, '' its first; undefined: the model at rest
     engine.setModelAnimation(id, animation ? (animation.clip ?? '') : undefined, seconds);
   }
 

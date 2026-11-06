@@ -139,17 +139,9 @@ pub struct TileSort {
     due: Cell<bool>,
 }
 
-/// Sorts a tile's splats on the GPU for `direction` (WebGPU): its uniforms written, the sort due in the next projection;
-/// the bytes its first sort held
-pub fn resort_on_gpu(
-    splats: &mut GpuSplats,
-    direction: [f32; 3],
-    (device, queue): (&wgpu::Device, &wgpu::Queue),
-    sort: &GpuSort,
-) -> usize {
-    let mut held = 0;
-
-    if splats.sort.is_none() {
+impl TileSort {
+    /// The sort of `count` splats drawn in `order`, its group bound to the bins of `sort`
+    fn new(device: &wgpu::Device, sort: &GpuSort, order: &wgpu::Buffer, count: u32) -> Self {
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("3d tiles splats sort"),
             size: size_of::<SortUniforms>() as u64,
@@ -158,7 +150,7 @@ pub fn resort_on_gpu(
         });
         let keys = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("3d tiles splats bins of each"),
-            size: u64::from(splats.count.max(1)) * 4,
+            size: u64::from(count.max(1)) * 4,
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
@@ -180,18 +172,33 @@ pub fn resort_on_gpu(
                 },
                 wgpu::BindGroupEntry {
                     binding: 7,
-                    resource: splats.order.as_entire_binding(),
+                    resource: order.as_entire_binding(),
                 },
             ],
         });
 
-        held = splats.count as usize * 4;
-        splats.sort = Some(TileSort {
+        Self {
             uniforms,
             _keys: keys,
             group,
             due: Cell::new(false),
-        });
+        }
+    }
+}
+
+/// Sorts a tile's splats on the GPU for `direction` (WebGPU): its uniforms written, the sort due in the next projection;
+/// the bytes its first sort held
+pub fn resort_on_gpu(
+    splats: &mut GpuSplats,
+    direction: [f32; 3],
+    (device, queue): (&wgpu::Device, &wgpu::Queue),
+    sort: &GpuSort,
+) -> usize {
+    let mut held = 0;
+
+    if splats.sort.is_none() {
+        held = splats.count as usize * 4;
+        splats.sort = Some(TileSort::new(device, sort, &splats.order, splats.count));
     }
 
     let Some(made) = &splats.sort else {
@@ -202,7 +209,7 @@ pub fn resort_on_gpu(
     let depths = (0..8).map(|k| {
         let corner = [0, 1, 2].map(|axis| if k >> axis & 1 == 0 { lo[axis] } else { hi[axis] });
 
-        corner[0] * direction[0] + corner[1] * direction[1] + corner[2] * direction[2]
+        dot(corner, direction)
     });
     let (near, far) = depths.fold((f32::INFINITY, f32::NEG_INFINITY), |(n, f), d| (n.min(d), f.max(d)));
     let uniforms = SortUniforms {
@@ -221,9 +228,12 @@ pub fn resort_on_gpu(
 
 /// Whether a tile's splats were sorted for a view turned from `direction` (the view's in the tile's frame, unit)
 pub fn turned(splats: &GpuSplats, direction: [f32; 3]) -> bool {
-    splats
-        .sorted_for
-        .is_none_or(|d| d[0] * direction[0] + d[1] * direction[1] + d[2] * direction[2] < KEEP)
+    splats.sorted_for.is_none_or(|sorted| dot(sorted, direction) < KEEP)
+}
+
+/// The dot product of two vectors
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// Sorts a tile's splats for `direction`, writing their order to its buffer

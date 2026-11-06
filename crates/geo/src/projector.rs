@@ -50,10 +50,7 @@ impl Projector {
     /// heading still turns it (its up towards the heading)
     #[must_use]
     pub fn axes(&self) -> [DVec3; 3] {
-        let (b, t) = (self.cone.heading.to_radians(), self.cone.tilt.to_radians());
-        let forward = DVec3::new(b.sin() * t.cos(), -b.cos() * t.cos(), t.sin());
-        let right = DVec3::new(b.cos(), b.sin(), 0.0);
-        let up = forward.cross(right);
+        let [right, up, forward] = self.cone.axes();
         let roll = DQuat::from_axis_angle(forward, -self.roll.to_radians());
 
         [roll * right, roll * up, forward]
@@ -66,16 +63,8 @@ impl Projector {
     pub fn view(&self, view: &View, eye: &Eye) -> View {
         let [_, up, forward] = self.axes();
         let (x, y) = self.cone.tangents();
-        let projection = glam::dcamera::rh::proj::opengl::perspective(2.0 * y.atan(), x / y, eye.near, eye.far);
-        let mut from = view.clone();
 
-        from.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(eye.eye, forward, up);
-        from.inverse = from.view_proj.inverse();
-        from.eye = eye.eye;
-        from.near = eye.near;
-        from.far = eye.far;
-
-        from
+        view.looking((eye.eye, forward, up), (2.0 * y.atan(), x / y), (eye.near, eye.far))
     }
 
     /// Its eye in the local frame of `view`, `ground` the relief's altitude under it (metres, 0 without)

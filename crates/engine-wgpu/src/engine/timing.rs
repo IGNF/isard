@@ -1,14 +1,13 @@
-//! The GPU time of the parts of a frame (`setGpuTiming`, read by `map.report()` and `bun run profile`): WebGPU writes timestamps at the start and the
-//! end of a pass only, so a timed frame draws each part in a pass of its own (the backdrop, the ground, each layer, the
-//! shadows; the scene's depths and the layers' passes off the frame are passes already, each counted to its part), its
-//! samples kept from one to the next: slower than a frame drawn
-//! in one pass. The timestamps are resolved into a buffer read a few
-//! frames later, without waiting for the GPU. On a device with `timestamp-query` (WebGPU; not the WebGL2 fallback),
-//! off until asked for: a frame drawn untimed costs nothing more. On a GPU drawing by tiles (Apple's) the passes
-//! overlap and each loads and stores the samples: the parts add up to more than the frame, to compare from a move to
-//! another
+//! The GPU time of the parts of a frame (`setGpuTiming`, read by `map.report()` and `bun run profile`): WebGPU writes
+//! timestamps at the start and the end of a pass only, so a timed frame draws each part in a pass of its own (the
+//! backdrop, the ground, each layer, the shadows; the scene's depths and the layers' passes off the frame are passes
+//! already, each counted to its part), its samples kept from one to the next: slower than a frame drawn in one pass.
+//! The timestamps are resolved into a buffer read a few frames later, without waiting for the GPU. On a device with
+//! `timestamp-query` (WebGPU; not the WebGL2 fallback), off until asked for: a frame drawn untimed costs nothing more.
+//! On a GPU drawing by tiles (Apple's) the passes overlap and each loads and stores the samples: the parts add up to
+//! more than the frame, to compare from a move to another
 
-use super::Engine;
+use super::{Engine, map_to_read};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -196,11 +195,7 @@ impl Timing {
     /// Maps the buffer of the frame just submitted
     pub(super) fn map(&self, buffer: &wgpu::Buffer) {
         if let Some(pending) = self.pending.borrow().iter().find(|p| &p.buffer == buffer) {
-            let mapped = pending.mapped.clone();
-
-            buffer
-                .slice(..)
-                .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
+            map_to_read(buffer, &pending.mapped);
         }
     }
 

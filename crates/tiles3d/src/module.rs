@@ -152,22 +152,25 @@ export interface TileLoaderLike {
 pub fn draco_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     let out = Array::new();
 
-    for r in decode::draco_requests(bytes)? {
-        let request = Object::new();
+    for request in decode::draco_requests(bytes)? {
+        let object = Object::new();
 
-        Reflect::set(&request, &"mesh".into(), &(r.mesh as u32).into())?;
-        Reflect::set(&request, &"primitive".into(), &(r.primitive as u32).into())?;
-        Reflect::set(&request, &"data".into(), &Uint8Array::from(&r.data[..]))?;
-        Reflect::set(&request, &"position".into(), &r.position.into())?;
-        for (key, value) in [("uv", r.uv), ("color", r.color), ("normal", r.normal)] {
+        Reflect::set(&object, &"mesh".into(), &(request.mesh as u32).into())?;
+        Reflect::set(&object, &"primitive".into(), &(request.primitive as u32).into())?;
+        Reflect::set(&object, &"data".into(), &Uint8Array::from(&request.data[..]))?;
+        Reflect::set(&object, &"position".into(), &request.position.into())?;
+
+        for (key, value) in [("uv", request.uv), ("color", request.color), ("normal", request.normal)] {
             if let Some(id) = value {
-                Reflect::set(&request, &key.into(), &id.into())?;
+                Reflect::set(&object, &key.into(), &id.into())?;
             }
         }
-        if r.points {
-            Reflect::set(&request, &"points".into(), &true.into())?;
+
+        if request.points {
+            Reflect::set(&object, &"points".into(), &true.into())?;
         }
-        out.push(&request);
+
+        out.push(&object);
     }
 
     Ok(out)
@@ -178,12 +181,12 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Array, JsValue> {
 pub fn spz_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     let out = Array::new();
 
-    for r in decode::spz_requests(bytes)? {
-        let request = Object::new();
+    for request in decode::spz_requests(bytes)? {
+        let object = Object::new();
 
-        Reflect::set(&request, &"view".into(), &(r.view as u32).into())?;
-        Reflect::set(&request, &"data".into(), &Uint8Array::from(&r.bytes[..]))?;
-        out.push(&request);
+        Reflect::set(&object, &"view".into(), &(request.view as u32).into())?;
+        Reflect::set(&object, &"data".into(), &Uint8Array::from(&request.bytes[..]))?;
+        out.push(&object);
     }
 
     Ok(out)
@@ -197,11 +200,11 @@ fn inflated(value: &JsValue) -> Result<Vec<decode::Inflated>, JsValue> {
 
     Array::from(value)
         .iter()
-        .map(|i| {
-            let view = Reflect::get(&i, &"view".into())?
+        .map(|stream| {
+            let view = Reflect::get(&stream, &"view".into())?
                 .as_f64()
                 .ok_or("inflated stream without view")?;
-            let data = Reflect::get(&i, &"data".into())?.dyn_into::<Uint8Array>()?;
+            let data = Reflect::get(&stream, &"data".into())?.dyn_into::<Uint8Array>()?;
 
             Ok(decode::Inflated {
                 view: view as usize,
@@ -217,8 +220,8 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
         return Ok(Vec::new());
     }
 
-    let number = |g: &JsValue, key: &str| {
-        Reflect::get(g, &key.into())
+    let number = |geometry: &JsValue, key: &str| {
+        Reflect::get(geometry, &key.into())
             .ok()
             .and_then(|v| v.as_f64())
             .map(|v| v as usize)
@@ -226,16 +229,16 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
 
     Array::from(value)
         .iter()
-        .map(|g| {
+        .map(|geometry| {
             let floats = |key: &str| -> Vec<f32> {
-                Reflect::get(&g, &key.into())
+                Reflect::get(&geometry, &key.into())
                     .ok()
                     .and_then(|v| v.dyn_into::<Float32Array>().ok())
                     .map(|a| a.to_vec())
                     .unwrap_or_default()
             };
             // Points have no triangles
-            let indices = Reflect::get(&g, &"indices".into())?;
+            let indices = Reflect::get(&geometry, &"indices".into())?;
             let indices = if indices.is_undefined() {
                 Vec::new()
             } else {
@@ -243,8 +246,8 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
             };
 
             Ok(decode::DracoGeometry {
-                mesh: number(&g, "mesh").ok_or("Draco geometry without mesh")?,
-                primitive: number(&g, "primitive").ok_or("Draco geometry without primitive")?,
+                mesh: number(&geometry, "mesh").ok_or("Draco geometry without mesh")?,
+                primitive: number(&geometry, "primitive").ok_or("Draco geometry without primitive")?,
                 positions: floats("positions"),
                 uvs: floats("uvs"),
                 indices,
@@ -273,7 +276,6 @@ pub fn decode_tile(
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
     let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
     let out = Object::new();
-    let set = |target: &Object, key: &str, value: &JsValue| Reflect::set(target, &JsValue::from_str(key), value);
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
 
@@ -285,47 +287,72 @@ pub fn decode_tile(
         .collect();
     let primitives = Array::new();
 
-    for p in &mesh.primitives {
-        let vertices = crate::vertices::interleaved(p);
-        let primitive = Object::new();
+    for primitive in &mesh.primitives {
+        let object = primitive_object(&mesh, primitive, &images)?;
 
-        set(&primitive, "vertices", &Float32Array::from(&vertices[..]))?;
-        set(&primitive, "indices", &Uint32Array::from(&p.indices[..]))?;
-        if let (Some(image), Some((_, mime))) = (p.image.and_then(|i| images.get(i)), mesh.image(p)) {
-            set(&primitive, "image", image)?;
-            set(&primitive, "mime", &JsValue::from_str(mime))?;
-        }
-        if p.color.iter().any(|&c| c < 1.0) {
-            set(&primitive, "color", &Float32Array::from(&p.color[..]))?;
-        }
-        if let Some(features) = &p.features {
-            set(&primitive, "features", &Float32Array::from(&features[..]))?;
-        }
-        if let Some(skin) = crate::vertices::skin(p) {
-            set(&primitive, "skin", &Uint8Array::from(&skin[..]))?;
-        }
-        primitives.push(&primitive);
+        primitives.push(&object);
     }
+
     set(&out, "primitives", &primitives)?;
 
     let points = Array::new();
 
-    for p in &mesh.points {
-        points.push(&Uint8Array::from(&crate::vertices::points(p)[..]));
+    for tile_points in &mesh.points {
+        points.push(&Uint8Array::from(&crate::vertices::points(tile_points)[..]));
     }
+
     set(&out, "points", &points)?;
 
     let splats = Array::new();
 
-    for s in &mesh.splats {
-        splats.push(&Uint8Array::from(&crate::vertices::splats(s)[..]));
+    for tile_splats in &mesh.splats {
+        splats.push(&Uint8Array::from(&crate::vertices::splats(tile_splats)[..]));
     }
+
     set(&out, "splats", &splats)?;
+
     if let Some(properties) = &mesh.properties {
         set(&out, "properties", &crate::js::feature_properties(properties))?;
     }
     if let Some(rig) = &mesh.rig {
         set(&out, "rig", &Uint8Array::from(&rig.to_bytes()[..]))?;
+    }
+
+    Ok(out)
+}
+
+/// Sets a property of a JavaScript object
+fn set(target: &Object, key: &str, value: &JsValue) -> Result<bool, JsValue> {
+    Reflect::set(target, &JsValue::from_str(key), value)
+}
+
+/// A primitive of a decoded tile as JavaScript (`EncodedPrimitive`); `images`: the tile's, one array each
+fn primitive_object(
+    mesh: &decode::Mesh,
+    primitive: &decode::Primitive,
+    images: &[Uint8Array],
+) -> Result<Object, JsValue> {
+    let vertices = crate::vertices::interleaved(primitive);
+    let out = Object::new();
+
+    set(&out, "vertices", &Float32Array::from(&vertices[..]))?;
+    set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?;
+
+    if let (Some(image), Some((_, mime))) = (primitive.image.and_then(|i| images.get(i)), mesh.image(primitive)) {
+        set(&out, "image", image)?;
+        set(&out, "mime", &JsValue::from_str(mime))?;
+    }
+
+    if primitive.color.iter().any(|&c| c < 1.0) {
+        set(&out, "color", &Float32Array::from(&primitive.color[..]))?;
+    }
+
+    if let Some(features) = &primitive.features {
+        set(&out, "features", &Float32Array::from(&features[..]))?;
+    }
+
+    if let Some(skin) = crate::vertices::skin(primitive) {
+        set(&out, "skin", &Uint8Array::from(&skin[..]))?;
     }
 
     Ok(out)

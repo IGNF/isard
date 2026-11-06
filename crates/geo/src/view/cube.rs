@@ -12,16 +12,8 @@ pub const DOWN: u32 = 5;
 #[must_use]
 pub fn face_view(view: &View, eye: DVec3, face: u32, near: f64, far: f64) -> View {
     let (look, up) = face_axes(face);
-    let projection = glam::dcamera::rh::proj::opengl::perspective(std::f64::consts::FRAC_PI_2, 1.0, near, far);
-    let mut face_view = view.clone();
 
-    face_view.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(eye, look, up);
-    face_view.inverse = face_view.view_proj.inverse();
-    face_view.eye = eye;
-    face_view.near = near;
-    face_view.far = far;
-
-    face_view
+    view.looking((eye, look, up), (std::f64::consts::FRAC_PI_2, 1.0), (near, far))
 }
 
 /// The axis a face of the cube looks along and its up vector

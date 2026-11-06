@@ -1,21 +1,21 @@
-//! Gaussian splats in a SOG file (PlayCanvas's Spatially Ordered Gaussians, version 2): a zip, its entries stored,
+//! Gaussian splats in a SOG file (`PlayCanvas`'s Spatially Ordered Gaussians, version 2): a zip, its entries stored,
 //! of a `meta.json` and lossless WebP images, a splat a pixel in rows: the means' low and high bytes, the rotations
 //! (smallest three), the scales and the colors as indices into codebooks, the opacity in the colors' alpha. The higher
 //! degrees of the spherical harmonics (`shN`) are left out, as for the other splats.
 
-use super::splats::Stored;
+use super::splats::{SH_C0, Stored};
 use serde_json::Value;
 
-/// The color of the spherical harmonic of degree 0: `0.5 + SH₀ · C₀`
-const SH_C0: f32 = 0.282_094_8;
-/// The signature of a zip's local file header, and of an entry of its central directory
+/// The signature of a zip's local file header
 const LOCAL: u32 = 0x0403_4b50;
+/// The signature of an entry of a zip's central directory
 const CENTRAL: u32 = 0x0201_4b50;
 /// The signature of the end of the central directory
 const END: u32 = 0x0605_4b50;
 /// More splats than this: not a file to draw in one piece
 const MAX_SPLATS: usize = 32 << 20;
 
+/// The little-endian u16 at `at`, an error past the end
 fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
     bytes
         .get(at..at + 2)
@@ -23,6 +23,7 @@ fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
         .ok_or_else(|| "SOG: truncated zip".to_owned())
 }
 
+/// The little-endian u32 at `at`, an error past the end
 fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
     bytes
         .get(at..at + 4)
@@ -64,7 +65,11 @@ fn entries(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
 
         // The data after the local header, its own name and extra field
         let start = local + 30 + usize::from(u16_at(bytes, local + 26)?) + usize::from(u16_at(bytes, local + 28)?);
-        let data = bytes.get(start..start + size).ok_or("SOG: truncated zip entry")?;
+        // A size read from the file: its end checked (on wasm32, a sum past 4 GB wraps)
+        let data = start
+            .checked_add(size)
+            .and_then(|end| bytes.get(start..end))
+            .ok_or("SOG: truncated zip entry")?;
 
         out.push((String::from_utf8_lossy(name).into_owned(), data));
         at += 46 + name_len + extra_len + comment_len;
@@ -94,7 +99,12 @@ fn pixels(webp: &[u8], count: usize) -> Result<Vec<u8>, String> {
 
     // Opaque images come as RGB
     if !decoder.has_alpha() {
-        out = out.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+        out = out
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&[r, g, b]| [r, g, b, 255])
+            .collect();
     }
 
     Ok(out)

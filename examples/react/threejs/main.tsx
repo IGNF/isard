@@ -148,7 +148,7 @@ const threeLayer = (): CustomLayerInterface => {
     },
     onRemove: () => {
       state.target?.dispose();
-      state.renderer?.dispose();
+      void state.renderer?.dispose();
       delete state.renderer;
       delete state.target;
     },

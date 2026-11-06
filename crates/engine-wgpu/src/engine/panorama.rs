@@ -6,6 +6,7 @@
 //! (`Engine::copied_images`)
 
 use super::Engine;
+use super::viewshed::{texture_entry, uniform_entry};
 use geo::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
 use geo::view::camera::View;
 use glam::DVec3;
@@ -44,33 +45,21 @@ pub(super) struct Panorama {
 impl Panorama {
     fn new(engine: &Engine, settings: Settings) -> Self {
         let device = &engine.gpu.device;
-        let texture = |binding, dimension| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float {
-                    filterable: binding == 2,
-                },
-                view_dimension: dimension,
-                multisampled: false,
-            },
-            count: None,
-        };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("panorama"),
             entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                texture(1, wgpu::TextureViewDimension::D2),
-                texture(2, wgpu::TextureViewDimension::D2Array),
+                uniform_entry(0, wgpu::ShaderStages::FRAGMENT, false),
+                // The camera's depth, read as it is; the images, filtered
+                texture_entry(
+                    1,
+                    wgpu::TextureSampleType::Float { filterable: false },
+                    wgpu::TextureViewDimension::D2,
+                ),
+                texture_entry(
+                    2,
+                    wgpu::TextureSampleType::Float { filterable: true },
+                    wgpu::TextureViewDimension::D2Array,
+                ),
                 wgpu::BindGroupLayoutEntry {
                     binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -136,26 +125,37 @@ impl Panorama {
     /// The frame's uniforms, seen from `view` on a canvas of `size` (device pixels); `street`: the camera at street
     /// level (`setFirstPerson`), the images reaching the backdrop
     fn write(&self, queue: &wgpu::Queue, view: &View, size: (u32, u32), street: bool) {
-        let s = &self.settings;
-        let k = view.pixels_per_metre(s.position.y);
+        let settings = &self.settings;
+        let per_metre = view.pixels_per_metre(settings.position.y);
         // The panorama's east-north-up frame (metres) in the local frame (pixels), and back
-        let enu = view.enu_matrix(s.position);
+        let enu = view.enu_matrix(settings.position);
         let center = enu.transform_point3(DVec3::ZERO);
         // At street level the images reach the backdrop; from above, the street around the panorama only
         let (reach, backdrop) = if street {
-            (s.radius, 1.0)
+            (settings.radius, 1.0)
         } else {
             (REACH_FROM_ABOVE, 0.0)
         };
-        let mut u = PanoramaUniforms {
+        let mut uniforms = PanoramaUniforms {
             inverse: crate::render::matrix(&view.inverse),
-            center: [center.x as f32, center.y as f32, center.z as f32, (s.radius * k) as f32],
-            reach: [(reach * k) as f32, backdrop, s.cameras.len() as f32, s.opacity],
+            center: [
+                center.x as f32,
+                center.y as f32,
+                center.z as f32,
+                (settings.radius * per_metre) as f32,
+            ],
+            reach: [
+                (reach * per_metre) as f32,
+                backdrop,
+                settings.cameras.len() as f32,
+                settings.opacity,
+            ],
             size: [size.0 as f32, size.1 as f32, 0.0, 0.0],
             ..bytemuck::Zeroable::zeroed()
         };
+        let matrices = settings.camera_matrices(&enu.inverse());
 
-        for (layer, (c, m)) in s.cameras.iter().zip(s.camera_matrices(&enu.inverse())).enumerate() {
+        for (layer, (camera, matrix)) in settings.cameras.iter().zip(matrices).enumerate() {
             // A camera whose image has not arrived: its layer -1, left out
             let image = if self.loaded.get(layer).copied().unwrap_or(false) {
                 layer as f32
@@ -163,16 +163,16 @@ impl Panorama {
                 -1.0
             };
 
-            u.cameras[layer] = crate::render::matrix(&m);
-            u.intrinsics[layer] = c.intrinsics;
-            u.sizes[layer] = [c.size[0], c.size[1], c.size[2], image];
-            u.distortions[layer] = c.distortion;
-            u.limits[layer] = [c.limits[0], c.limits[1], 0.0, 0.0];
+            uniforms.cameras[layer] = crate::render::matrix(&matrix);
+            uniforms.intrinsics[layer] = camera.intrinsics;
+            uniforms.sizes[layer] = [camera.size[0], camera.size[1], camera.size[2], image];
+            uniforms.distortions[layer] = camera.distortion;
+            uniforms.limits[layer] = [camera.limits[0], camera.limits[1], 0.0, 0.0];
         }
-        queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&u));
+        queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
     }
 
-    /// The pass's group, made again when the camera's `depth` changes (or the images' texture)
+    /// The pass's group, made again when the camera's `depth` changes (once the images' texture is made: it stays)
     fn bind(&mut self, (device, shared): (&wgpu::Device, &crate::render::Shared), depth: &wgpu::TextureView) {
         let Some((_, images)) = &self.images else {
             return;

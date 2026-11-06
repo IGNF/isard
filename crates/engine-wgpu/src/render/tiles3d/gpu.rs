@@ -31,17 +31,19 @@ pub struct GpuPrimitive {
 }
 
 /// Texels a row of a splats' texture (two a splat), at least: wider for a tile of more splats than this many rows
-/// hold (a single file's millions), the rows kept within the 8192 every WebGPU device has (`splat_row`)
+/// hold (a single file's millions), the rows kept within the `MAX_SIDE` every WebGPU device has (`splat_row`)
 const SPLAT_ROW: u32 = 2048;
-/// The rows of a texture every device has
-const MAX_ROWS: usize = 8192;
+/// The side of a texture every device has: its rows, its width
+const MAX_SIDE: u32 = 8192;
+/// Bytes of a texel of a splats' texture (`Rgba32Uint`)
+const SPLAT_TEXEL: u32 = 16;
 
-/// The texels a row of the texture of `count` splats: `SPLAT_ROW`, doubled until its rows fit (8192 wide at most, 32
-/// million splats)
+/// The texels a row of the texture of `count` splats: `SPLAT_ROW`, doubled until its rows fit (`MAX_SIDE` wide at
+/// most, 32 million splats)
 fn splat_row(count: usize) -> u32 {
     let mut row = SPLAT_ROW;
 
-    while (count * 2).div_ceil(row as usize) > MAX_ROWS && row < 8192 {
+    while (count * 2).div_ceil(row as usize) > MAX_SIDE as usize && row < MAX_SIDE {
         row *= 2;
     }
 
@@ -204,18 +206,18 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
         })
         .collect();
 
-    for p in &mesh.primitives {
-        let vertices = tiles3d::vertices::interleaved(p);
-        let features = p.features.as_ref();
+    for primitive in &mesh.primitives {
+        let vertices = tiles3d::vertices::interleaved(primitive);
+        let features = primitive.features.as_ref();
 
         if let Some(features) = features {
             gpu.feature_count = gpu.feature_count.max(feature_bound(features.iter().copied()));
             gpu.bytes += features.len() * 4;
         }
 
-        let skin = tiles3d::vertices::skin(p);
+        let skin = tiles3d::vertices::skin(primitive);
 
-        gpu.bytes += vertices.len() * 4 + p.indices.len() * 4 + skin.as_ref().map_or(0, Vec::len);
+        gpu.bytes += vertices.len() * 4 + primitive.indices.len() * 4 + skin.as_ref().map_or(0, Vec::len);
         gpu.primitives.push(GpuPrimitive {
             vertices: buffer(
                 up.device,
@@ -227,7 +229,7 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
                 up.device,
                 "3d tiles",
                 wgpu::BufferUsages::INDEX,
-                bytemuck::cast_slice(&p.indices),
+                bytemuck::cast_slice(&primitive.indices),
             ),
             features: features.map(|f| {
                 buffer(
@@ -238,22 +240,20 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
                 )
             }),
             skin: skin.map(|skin| buffer(up.device, "3d tiles", wgpu::BufferUsages::VERTEX, &skin)),
-            count: p.indices.len() as u32,
-            texture: p.image.and_then(|i| textures.get(i).copied().flatten()),
-            color: p.color,
+            count: primitive.indices.len() as u32,
+            texture: primitive.image.and_then(|i| textures.get(i).copied().flatten()),
+            color: primitive.color,
         });
     }
     if let Some(properties) = &mesh.properties {
         gpu.properties = Some(tiles3d::js::feature_properties(properties));
         gpu.feature_count = gpu.feature_count.max(properties.features.len() as u32);
     }
-    for p in &mesh.points {
-        let vertices = tiles3d::vertices::points(p);
-
-        gpu.add_points(up, &vertices);
+    for points in &mesh.points {
+        gpu.add_points(up, &tiles3d::vertices::points(points));
     }
-    for s in &mesh.splats {
-        gpu.add_splats(up, &tiles3d::vertices::splats(s));
+    for splats in &mesh.splats {
+        gpu.add_splats(up, &tiles3d::vertices::splats(splats));
     }
 
     gpu
@@ -281,9 +281,9 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
     // The bitmaps and transcoded textures met so far and their textures: the same object, the same texture
     let mut shared: Vec<(JsValue, Option<usize>)> = Vec::new();
 
-    for p in get_array(tile, "primitives").iter() {
-        let mut primitive = gpu.decoded_buffers(up, &p)?;
-        let (bitmap, compressed) = (js_get(&p, "bitmap"), js_get(&p, "texture"));
+    for decoded in get_array(tile, "primitives").iter() {
+        let mut primitive = gpu.decoded_buffers(up, &decoded)?;
+        let (bitmap, compressed) = (js_get(&decoded, "bitmap"), js_get(&decoded, "texture"));
         let source = if bitmap.is_object() { bitmap } else { compressed };
 
         if source.is_object() {
@@ -304,29 +304,32 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
         }
         gpu.primitives.push(primitive);
     }
-    for vertices in get_array(tile, "points").iter() {
-        let vertices = vertices
-            .dyn_into::<js_sys::Uint8Array>()
-            .map_err(|_| JsValue::from_str("decoded tile: points of no Uint8Array"))?;
-
-        let mut scratch = std::mem::take(up.scratch);
-
-        copy_into(&mut scratch, &vertices);
-        gpu.add_points(up, &scratch);
-        *up.scratch = scratch;
-    }
-    for vertices in get_array(tile, "splats").iter() {
-        let vertices = vertices
-            .dyn_into::<js_sys::Uint8Array>()
-            .map_err(|_| JsValue::from_str("decoded tile: splats of no Uint8Array"))?;
-        let mut scratch = std::mem::take(up.scratch);
-
-        copy_into(&mut scratch, &vertices);
-        gpu.add_splats(up, &scratch);
-        *up.scratch = scratch;
-    }
+    for_each_array(up, tile, "points", |up, vertices| gpu.add_points(up, vertices))
+        .map_err(|_| JsValue::from_str("decoded tile: points of no Uint8Array"))?;
+    for_each_array(up, tile, "splats", |up, vertices| gpu.add_splats(up, vertices))
+        .map_err(|_| JsValue::from_str("decoded tile: splats of no Uint8Array"))?;
 
     Ok(gpu)
+}
+
+/// Each typed array of a decoded tile's `key` given to `add`, copied through the scratch buffer; an error at the first
+/// that is not a `Uint8Array`
+fn for_each_array(
+    up: &mut Upload,
+    tile: &JsValue,
+    key: &str,
+    mut add: impl FnMut(&Upload, &[u8]),
+) -> Result<(), JsValue> {
+    for array in get_array(tile, key).iter() {
+        let array = array.dyn_into::<js_sys::Uint8Array>()?;
+        let mut scratch = std::mem::take(up.scratch);
+
+        copy_into(&mut scratch, &array);
+        add(up, &scratch);
+        *up.scratch = scratch;
+    }
+
+    Ok(())
 }
 
 /// Copies a typed array's bytes into `scratch`
@@ -401,7 +404,7 @@ impl GpuMesh {
         });
         let mut texels = vertices[..count * SPLAT_STRIDE].to_vec();
 
-        texels.resize(row as usize * rows as usize * 16, 0);
+        texels.resize(row as usize * rows as usize * SPLAT_TEXEL as usize, 0);
         up.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &texture,
@@ -412,7 +415,7 @@ impl GpuMesh {
             &texels,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(row * 16),
+                bytes_per_row: Some(row * SPLAT_TEXEL),
                 rows_per_image: Some(rows),
             },
             size,
@@ -569,6 +572,7 @@ fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Textu
     up.mips.generate(up.device, up.encoder, &texture);
     up.copied.push(bitmap);
 
+    // RGBA8, its mipmaps a third more
     let bytes = (size.width * size.height) as usize * 4 * 4 / 3;
 
     (texture, bytes)

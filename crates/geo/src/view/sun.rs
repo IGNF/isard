@@ -49,23 +49,18 @@ pub fn sun_view(view: &View, toward: DVec3, center: DVec3, radius: f64, height: 
     let toward = toward.normalize();
     // Far enough up the rays that the tallest things in the disc are in front of the sun
     let distance = radius + height * 2.0;
+    // As far again past the center, the lowest things in the disc in front of the far plane
+    let far = distance + radius + height * 2.0;
     let eye = center + toward * distance;
     let up = if toward.z.abs() > 0.9 { DVec3::Y } else { DVec3::Z };
-    let projection = glam::dcamera::rh::proj::opengl::orthographic(
-        -radius,
-        radius,
-        -radius,
-        radius,
-        0.0,
-        distance + radius + height * 2.0,
-    );
+    let projection = glam::dcamera::rh::proj::opengl::orthographic(-radius, radius, -radius, radius, 0.0, far);
     let mut sun = view.clone();
 
     sun.view_proj = projection * glam::dcamera::rh::view::look_to_mat4(eye, -toward, up);
     sun.inverse = sun.view_proj.inverse();
     sun.eye = eye;
     sun.near = 0.0;
-    sun.far = distance + radius + height * 2.0;
+    sun.far = far;
 
     sun
 }

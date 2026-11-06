@@ -240,9 +240,7 @@ impl Camera {
         let near = self.height / 50.0;
         let proj = glam::dcamera::rh::proj::opengl::perspective(FOV, self.width / self.height, near, far);
         // The center stands at its altitude: the local frame goes down under the camera
-        let lat = (PI * (1.0 - 2.0 * self.center.y)).sinh().atan();
-        let plane = self.world_size() / (2.0 * PI * self.body.radius * lat.cos().max(1e-6));
-        let vertical = plane + (globe.radius / self.body.radius - plane) * globe.factor;
+        let vertical = self.vertical(&globe);
         let lift = self.elevation * vertical;
         // Local frame (y south, z up) to eye space (y up, looking down -z)
         let view = DMat4::from_translation(DVec3::new(0.0, 0.0, -center_distance))
@@ -267,5 +265,14 @@ impl Camera {
             globe,
             body: self.body,
         }
+    }
+
+    /// Pixels of the local frame per metre of altitude at the center (`View::vertical`): as Web Mercator scales it
+    /// on the plane, the sphere's radius over the body's on the globe, blended
+    fn vertical(&self, globe: &Globe) -> f64 {
+        let lat = (PI * (1.0 - 2.0 * self.center.y)).sinh().atan();
+        let plane = self.world_size() / (2.0 * PI * self.body.radius * lat.cos().max(1e-6));
+
+        plane + (globe.radius / self.body.radius - plane) * globe.factor
     }
 }

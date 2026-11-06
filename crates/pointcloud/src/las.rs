@@ -25,7 +25,7 @@ pub struct Header {
     pub scale: [f64; 3],
     /// x, y, z added to the scaled integers of a record (CRS units)
     pub offset: [f64; 3],
-    /// Bounds of the points (CRS units)
+    /// Lower bounds of the points (CRS units)
     pub min: [f64; 3],
     /// Upper bounds of the points (CRS units)
     pub max: [f64; 3],
@@ -62,8 +62,8 @@ pub(crate) fn f64_at(bytes: &[u8], at: usize) -> Option<f64> {
 fn f64s<const N: usize>(bytes: &[u8], at: &[usize; N]) -> Option<[f64; N]> {
     let mut out = [0.0; N];
 
-    for (o, &a) in out.iter_mut().zip(at) {
-        *o = f64_at(bytes, a)?;
+    for (value, &offset) in out.iter_mut().zip(at) {
+        *value = f64_at(bytes, offset)?;
     }
 
     Some(out)
@@ -136,8 +136,10 @@ impl Header {
         let mut out = Vec::new();
 
         for _ in 0..self.vlr_count {
-            let header = bytes.get(at..at + VLR_HEADER).filter(|_| at + VLR_HEADER <= end);
-            let header = header.ok_or("truncated VLR")?;
+            let header = bytes
+                .get(at..at + VLR_HEADER)
+                .filter(|_| at + VLR_HEADER <= end)
+                .ok_or("truncated VLR")?;
             let length = usize::from(u16_at(header, 20).ok_or("truncated VLR")?);
             let start = at + VLR_HEADER;
             let data = bytes

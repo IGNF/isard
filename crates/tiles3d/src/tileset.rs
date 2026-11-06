@@ -168,6 +168,7 @@ impl Tree {
         if self.nodes.len() >= self.max_nodes {
             return Err(format!("tileset: more than {} tiles", self.max_nodes));
         }
+
         if let Some(p) = parent
             && let Some(placeholder) = self.pending.remove(&p)
         {
@@ -196,9 +197,9 @@ impl Tree {
             .as_deref()
             .is_some_and(|a| a.eq_ignore_ascii_case("z"));
         let (transform, depth, replace) = parent.map_or((DMat4::IDENTITY, 0, true), |p| {
-            let n = &self.nodes[p];
+            let node = &self.nodes[p];
 
-            (n.transform, n.depth + 1, n.replace)
+            (node.transform, node.depth + 1, node.replace)
         });
         let first = self.nodes.len();
         let added = self.add_tile(&tileset.root, url, &transform, replace, y_up, depth);
@@ -212,6 +213,7 @@ impl Tree {
 
         self.tilesets.push((url.to_owned(), above));
         self.node_tileset.resize(self.nodes.len(), self.tilesets.len() - 1);
+
         if let Some(p) = parent {
             self.nodes[p].children.push(root);
         }
@@ -324,9 +326,9 @@ impl Tree {
         let index = self.push(&base, contents);
 
         for child in &tile.children {
-            let c = self.add_tile(child, url, &transform, replace, y_up, depth + 1)?;
+            let child_index = self.add_tile(child, url, &transform, replace, y_up, depth + 1)?;
 
-            self.nodes[index].children.push(c);
+            self.nodes[index].children.push(child_index);
         }
 
         Ok(index)

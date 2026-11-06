@@ -22,7 +22,7 @@ pub struct Grid {
     pub side: usize,
     /// Metres of a unit of z
     pub vertical_scale: f64,
-    /// Row after row (y), x along each: ECEF offsets from the anchor, and unit verticals
+    /// ECEF offset of the ground from the anchor at each node, row after row (y), x along each
     pub base: Vec<DVec3>,
     /// Unit vertical (ECEF) at each node, in the order of `base`
     pub up: Vec<DVec3>,

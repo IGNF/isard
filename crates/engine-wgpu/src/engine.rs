@@ -4,6 +4,7 @@
 mod camera;
 mod clip;
 mod frame;
+mod images;
 mod panorama;
 mod pick;
 mod projectors;
@@ -31,6 +32,7 @@ use geo::raster::mask::Mask;
 use geo::view::camera::{Camera, View};
 use glam::DVec2;
 use std::any::Any;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -124,7 +126,7 @@ pub struct Engine {
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
-    depth_copy: std::cell::RefCell<Option<surface::DepthCopy>>,
+    depth_copy: RefCell<Option<surface::DepthCopy>>,
     /// What can be seen from points (`setViewshed`)
     viewshed: Option<viewshed::Viewshed>,
     /// The volume cutting the 3D layers (`setClipVolume`)
@@ -208,7 +210,7 @@ impl Engine {
     ) -> Result<Engine, JsValue> {
         let gpu = Gpu::new(canvas, antialias.unwrap_or(true))
             .await
-            .map_err(|e| js(format!("{}: {}", "no device", e.as_string().unwrap_or_default())))?;
+            .map_err(|e| js(format!("no device: {}", e.as_string().unwrap_or_default())))?;
         let redraw: Rc<dyn Fn()> = Rc::new(move || {
             let _ = redraw.call0(&JsValue::NULL);
         });
@@ -249,7 +251,7 @@ impl Engine {
             scene_depth: None,
             ground_depth: None,
             swipe: None,
-            depth_copy: std::cell::RefCell::default(),
+            depth_copy: RefCell::default(),
             probe: None,
             viewshed: None,
             clip_volume: None,
@@ -335,17 +337,17 @@ impl Engine {
             })
             .chain(terrain)
             .map(|(id, layer)| {
-                let s = layer.stats;
+                let stats = layer.stats;
 
                 crate::js::object(&[
                     ("id", id.into()),
-                    ("drawn", s.drawn.into()),
-                    ("loaded", s.loaded.into()),
-                    ("inFlight", s.in_flight.into()),
-                    ("queued", s.queued.into()),
-                    ("standIns", s.stand_ins.into()),
-                    ("cooling", s.cooling.into()),
-                    ("missing", s.missing.into()),
+                    ("drawn", stats.drawn.into()),
+                    ("loaded", stats.loaded.into()),
+                    ("inFlight", stats.in_flight.into()),
+                    ("queued", stats.queued.into()),
+                    ("standIns", stats.stand_ins.into()),
+                    ("cooling", stats.cooling.into()),
+                    ("missing", stats.missing.into()),
                 ])
             })
             .collect()
@@ -356,10 +358,9 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = wantedTiles)]
     pub fn wanted_tiles(&self, id: u32) -> Vec<u32> {
-        match self.layers.iter().find(|(i, _)| *i == id) {
-            Some((_, Slot::Raster(layer))) => layer.wanted().flat_map(|t| [u32::from(t.z), t.x, t.y]).collect(),
-            _ => Vec::new(),
-        }
+        self.raster(id).map_or_else(Vec::new, |layer| {
+            layer.wanted().flat_map(|t| [u32::from(t.z), t.x, t.y]).collect()
+        })
     }
 
     /// Vector tiles (512 CSS pixels across at their level, as `MapLibre`'s) for the view of the last frame (else the
@@ -467,7 +468,7 @@ impl Engine {
         )]
         loader: Option<js_sys::Function>,
     ) {
-        if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url, loader);
         }
     }
@@ -475,7 +476,7 @@ impl Engine {
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id
     #[wasm_bindgen(js_name = setRasterStyle)]
     pub fn set_raster_style(&mut self, id: u32, opacity: f32, saturation: f32) {
-        if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some(layer) = self.raster_mut(id) {
             layer.options.opacity = opacity;
             layer.options.saturation = saturation;
         }
@@ -485,7 +486,7 @@ impl Engine {
     /// each ring, `rings` the rings of each polygon; none: everywhere
     #[wasm_bindgen(js_name = setRasterMask)]
     pub fn set_raster_mask(&mut self, id: u32, coordinates: &[f64], lengths: &[u32], rings: &[u32], outside: bool) {
-        if let Some((_, Slot::Raster(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some(layer) = self.raster_mut(id) {
             layer.set_mask((!lengths.is_empty()).then(|| Mask::new(coordinates, lengths, rings, outside)));
         }
     }
@@ -538,6 +539,22 @@ impl Engine {
         layer.downcast_mut()
     }
 
+    /// The raster layer of this id
+    fn raster(&self, id: u32) -> Option<&RasterSource> {
+        match self.layers.iter().find(|(i, _)| *i == id) {
+            Some((_, Slot::Raster(layer))) => Some(layer),
+            _ => None,
+        }
+    }
+
+    /// The raster layer of this id
+    fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource> {
+        match self.layers.iter_mut().find(|(i, _)| *i == id) {
+            Some((_, Slot::Raster(layer))) => Some(layer),
+            _ => None,
+        }
+    }
+
     /// Adds a slot on top under a new id, returned
     fn push(&mut self, slot: Slot) -> u32 {
         let id = self.next_id;
@@ -555,4 +572,13 @@ impl Engine {
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
     }
+}
+
+/// Maps `buffer` to be read, `mapped` set once done (to whether it could be)
+fn map_to_read(buffer: &wgpu::Buffer, mapped: &Rc<Cell<Option<bool>>>) {
+    let mapped = mapped.clone();
+
+    buffer
+        .slice(..)
+        .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
 }

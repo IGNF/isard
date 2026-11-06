@@ -161,22 +161,17 @@ fn measure(view: &View, tile: TileId) -> Option<(f64, f64, f64)> {
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
     let shift = tile.shift(view.center);
+    // The samples stand at the altitude of the camera's center (`view.lift`, its ground's: 0 without relief or over
+    // the sea), for the size and the distance
+    let up = DVec3::new(0.0, 0.0, view.lift);
     let mut points = [DVec3::ZERO; 25];
 
     for j in 0..n {
         for i in 0..n {
             let t = DVec2::new(i as f64, j as f64) / (n - 1) as f64;
 
-            points[j * n + i] = view.position(min + (max - min) * t, shift);
+            points[j * n + i] = view.position(min + (max - min) * t, shift) + up;
         }
-    }
-
-    // The samples stand at the altitude of the camera's center (`view.lift`, its ground's: 0 without relief or over
-    // the sea), for the size and the distance
-    let up = DVec3::new(0.0, 0.0, view.lift);
-
-    for p in &mut points[..n * n] {
-        *p += up;
     }
 
     let points = &points[..n * n];
@@ -213,8 +208,7 @@ fn measure(view: &View, tile: TileId) -> Option<(f64, f64, f64)> {
         .max(1e-9);
     // The tile's nearest point may be well inside it: the camera can stand right above a large tile
     let distance = distance.min(nearest_on_plane(view, min, max, shift));
-    let (min_m, max_m) = (min, max);
-    let angle = if (min_m.x..max_m.x).contains(&view.center.x) && (min_m.y..max_m.y).contains(&view.center.y) {
+    let angle = if (min.x..max.x).contains(&view.center.x) && (min.y..max.y).contains(&view.center.y) {
         0.0
     } else {
         let axis = -view.eye.normalize();

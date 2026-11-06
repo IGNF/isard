@@ -20,8 +20,8 @@ pub(super) enum Volume {
 
 impl Volume {
     /// The volume given (sphere first, then box, then region), an error without any
-    pub(super) fn parse(v: &VolumeJson) -> Result<Self, String> {
-        match (v.sphere, v.oriented_box, v.region) {
+    pub(super) fn parse(volume: &VolumeJson) -> Result<Self, String> {
+        match (volume.sphere, volume.oriented_box, volume.region) {
             (Some(s), _, _) => Ok(Self::Sphere(s)),
             (_, Some(b), _) => Ok(Self::Box(b)),
             (_, _, Some(r)) => Ok(Self::Region(r)),
@@ -37,33 +37,34 @@ impl Volume {
             .length()
             .max(transform.y_axis.truncate().length())
             .max(transform.z_axis.truncate().length());
+
         let (center, radius) = match *self {
             Self::Sphere([x, y, z, r]) => (transform.transform_point3(DVec3::new(x, y, z)), r * scale),
             Self::Box(b) => {
-                let half = DVec3::new(b[3], b[4], b[5]).length_squared()
+                let half_diagonal_squared = DVec3::new(b[3], b[4], b[5]).length_squared()
                     + DVec3::new(b[6], b[7], b[8]).length_squared()
                     + DVec3::new(b[9], b[10], b[11]).length_squared();
 
                 (
                     transform.transform_point3(DVec3::new(b[0], b[1], b[2])),
-                    half.sqrt() * scale,
+                    half_diagonal_squared.sqrt() * scale,
                 )
             }
             Self::Region([west, south, east, north, low, high]) => {
                 // Regions are in ECEF already (no transform); sample the curved box
                 let east = if east < west { east + TAU } else { east };
-                let (lon, lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
-                let center = geodesy::to_ecef(lon.to_degrees(), lat.to_degrees(), f64::midpoint(low, high));
+                let (mid_lon, mid_lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
+                let center = geodesy::to_ecef(mid_lon.to_degrees(), mid_lat.to_degrees(), f64::midpoint(low, high));
                 let mut radius = 0f64;
 
                 for i in 0..=4 {
-                    let x = west + (east - west) * f64::from(i) / 4.0;
+                    let lon = west + (east - west) * f64::from(i) / 4.0;
 
                     for j in 0..=4 {
-                        let y = south + (north - south) * f64::from(j) / 4.0;
+                        let lat = south + (north - south) * f64::from(j) / 4.0;
 
                         for h in [low, high] {
-                            let p = geodesy::to_ecef(x.to_degrees(), y.to_degrees(), h);
+                            let p = geodesy::to_ecef(lon.to_degrees(), lat.to_degrees(), h);
 
                             radius = radius.max(p.distance(center));
                         }
@@ -84,24 +85,28 @@ impl Volume {
     /// Volume of the implicit tile `t` of a root volume (box or region), halved along x and y (and z for an octree)
     /// at each level
     pub(super) fn subdivide(&self, t: Coord, octree: bool) -> Self {
-        let d = f64::from(t.level).exp2();
+        // Tiles per axis at this level
+        let divisions = f64::from(t.level).exp2();
         // Center of index `i` along a halved axis, in -1..1
-        let f = |i: u32| (2.0 * f64::from(i) + 1.0) / d - 1.0;
+        let center_of = |i: u32| (2.0 * f64::from(i) + 1.0) / divisions - 1.0;
 
         match *self {
             Self::Box(b) => {
                 let axis = |k: usize| DVec3::new(b[k], b[k + 1], b[k + 2]);
                 let (x, y, z) = (axis(3), axis(6), axis(9));
-                let c = axis(0) + x * f(t.x) + y * f(t.y) + if octree { z * f(t.z) } else { DVec3::ZERO };
-                let z = if octree { z / d } else { z };
-                let (x, y) = (x / d, y / d);
+                let c = axis(0)
+                    + x * center_of(t.x)
+                    + y * center_of(t.y)
+                    + if octree { z * center_of(t.z) } else { DVec3::ZERO };
+                let z = if octree { z / divisions } else { z };
+                let (x, y) = (x / divisions, y / divisions);
 
                 Self::Box([c.x, c.y, c.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z])
             }
             Self::Region([west, south, east, north, low, high]) => {
                 let east = if east < west { east + TAU } else { east };
                 let part = |lo: f64, hi: f64, i: u32| {
-                    let step = (hi - lo) / d;
+                    let step = (hi - lo) / divisions;
 
                     (lo + step * f64::from(i), lo + step * (f64::from(i) + 1.0))
                 };

@@ -11,7 +11,8 @@
 //!
 //! `container` opens the b3dm and glb containers, `gltf` walks the scene and builds the primitives, `accessor` reads
 //! their values, `meshopt` decompresses the `EXT_meshopt_compression` buffer views, `pnts` reads the point clouds of
-//! 3D Tiles 1.0, `splats` the Gaussian splats of glTF (`KHR_gaussian_splatting`).
+//! 3D Tiles 1.0, `splats` the Gaussian splats of glTF (`KHR_gaussian_splatting`), `sog` those of a SOG file,
+//! `metadata` the properties of the features, `animation` the rig of a model with animations.
 
 #![forbid(unsafe_code)]
 
@@ -38,7 +39,7 @@ pub use metadata::{Properties, Property};
 
 use container::{parse_glb, split};
 use glam::{DMat4, DVec3};
-use gltf::{Gltf, decode_glb, index, uv_set};
+use gltf::{DRACO, Gltf, decode_glb, index, uv_set};
 pub use pnts::oct_decode;
 use std::rc::Rc;
 
@@ -176,7 +177,7 @@ pub fn decode(
     draco: &[DracoGeometry],
     spz: &[Inflated],
 ) -> Result<Mesh, String> {
-    if bytes.get(..4) == Some(b"pnts") {
+    if is_pnts(bytes) {
         let (world, mut points) = pnts::decode(bytes, transform, draco)?;
         let anchor = center(&world).unwrap_or_else(|| transform.transform_point3(DVec3::ZERO));
 
@@ -206,6 +207,20 @@ pub fn decode(
     decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
 }
 
+/// Whether a tile is a Point Cloud (`.pnts`), by its magic
+fn is_pnts(bytes: &[u8]) -> bool {
+    bytes.get(..4) == Some(b"pnts")
+}
+
+/// glTF y-up to 3D Tiles z-up (+90° about x) when `y_up`, else the identity
+fn y_up_rotation(y_up: bool) -> DMat4 {
+    if y_up {
+        DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
+    } else {
+        DMat4::IDENTITY
+    }
+}
+
 /// Splats a piece of a SOG file (`decode_sog`): 32 MB of each of its GPU buffers
 #[cfg(feature = "sog")]
 const SOG_PIECE: usize = 1 << 20;
@@ -213,11 +228,7 @@ const SOG_PIECE: usize = 1 << 20;
 /// A SOG file's splats as a tile's content (`addSplats`): its scene's axes as a glTF's, y up unless `y_up` is false
 #[cfg(feature = "sog")]
 fn decode_sog(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, String> {
-    let axis = if y_up {
-        DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
-    } else {
-        DMat4::IDENTITY
-    };
+    let axis = y_up_rotation(y_up);
     let stored = sog::decode(bytes)?;
     // The scene's own box, its far splats (a capture's background, kilometres away) apart: in the same piece as the
     // scene's, they would spread its sort's bins over kilometres
@@ -256,8 +267,8 @@ fn decode_sog(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, Strin
     })
 }
 
-/// The center of the bounds of positions, None if there is none (or one is not finite)
-fn center(positions: &[DVec3]) -> Option<DVec3> {
+/// The corners of the bounds of positions, None if there is none (or one is not finite)
+fn bounds(positions: &[DVec3]) -> Option<[DVec3; 2]> {
     let (mut min, mut max) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
 
     for p in positions {
@@ -265,7 +276,12 @@ fn center(positions: &[DVec3]) -> Option<DVec3> {
         max = max.max(*p);
     }
 
-    (min.is_finite() && max.is_finite()).then(|| (min + max) / 2.0)
+    (min.is_finite() && max.is_finite()).then_some([min, max])
+}
+
+/// The center of the bounds of positions, None if there is none (or one is not finite)
+fn center(positions: &[DVec3]) -> Option<DVec3> {
+    bounds(positions).map(|[min, max]| (min + max) / 2.0)
 }
 
 /// Positions relative to an anchor, in f32
@@ -276,15 +292,14 @@ fn relative(positions: &[DVec3], anchor: DVec3) -> Vec<f32> {
         .collect()
 }
 
-/// The Draco-compressed primitives of a tile, to decode before `decode` (empty when there are none). Errors on a
-/// malformed container
+/// The Draco-compressed primitives of a tile, to decode before `decode` (empty when there are none)
 ///
 /// # Errors
 ///
 /// Errors on a malformed container (as for `decode`), or on a Draco extension without its `bufferView` or
 /// its `POSITION` attribute, or whose view is out of the buffer
 pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
-    if bytes.get(..4) == Some(b"pnts") {
+    if is_pnts(bytes) {
         return Ok(pnts::draco_request(bytes)?.into_iter().collect());
     }
 
@@ -293,9 +308,9 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
     let gltf = Gltf::new(&json, bin, &[], &[]);
     let mut out = Vec::new();
 
-    for (m, mesh) in json["meshes"].as_array().into_iter().flatten().enumerate() {
-        for (p, primitive) in mesh["primitives"].as_array().into_iter().flatten().enumerate() {
-            let ext = &primitive["extensions"]["KHR_draco_mesh_compression"];
+    for (mesh_index, mesh) in json["meshes"].as_array().into_iter().flatten().enumerate() {
+        for (primitive_index, primitive) in mesh["primitives"].as_array().into_iter().flatten().enumerate() {
+            let ext = &primitive["extensions"][DRACO];
 
             if !ext.is_object() {
                 continue;
@@ -306,8 +321,8 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
             let points = primitive["mode"].as_u64() == Some(0);
 
             out.push(DracoRequest {
-                mesh: m,
-                primitive: p,
+                mesh: mesh_index,
+                primitive: primitive_index,
                 data: gltf.view(view)?.to_vec(),
                 position: attribute("POSITION").ok_or("Draco without POSITION")?,
                 uv: if points {
@@ -332,7 +347,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<DracoRequest>, String> {
 ///
 /// Errors on a malformed container (as for `decode`), or on a stream whose view is out of the buffer
 pub fn spz_requests(bytes: &[u8]) -> Result<Vec<Inflated>, String> {
-    if bytes.get(..4) == Some(b"pnts") {
+    if is_pnts(bytes) {
         return Ok(Vec::new());
     }
 

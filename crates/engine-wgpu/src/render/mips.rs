@@ -105,16 +105,16 @@ impl Mips {
 
     /// Draws the levels of `texture` (`FORMAT`, its first level written) from the second down
     pub fn generate(&self, device: &wgpu::Device, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture) {
-        let level = |k: u32| {
+        let level_view = |level: u32| {
             texture.create_view(&wgpu::TextureViewDescriptor {
-                base_mip_level: k,
+                base_mip_level: level,
                 mip_level_count: Some(1),
                 ..Default::default()
             })
         };
 
-        for k in 1..texture.mip_level_count() {
-            let (source, target) = (level(k - 1), level(k));
+        for level in 1..texture.mip_level_count() {
+            let (source, target) = (level_view(level - 1), level_view(level));
             let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("mips"),
                 layout: &self.layout,

@@ -52,14 +52,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "Camera")]
     pub fn camera(&self) -> JsValue {
-        let c = camera::lon_lat(self.camera.center);
-
-        js::object(&[
-            ("center", js::pair(c.x, c.y)),
-            ("zoom", self.camera.zoom.into()),
-            ("pitch", self.camera.pitch.into()),
-            ("bearing", self.camera.bearing.into()),
-        ])
+        camera_object(&self.camera)
     }
 
     /// Lowest and highest zoom levels the camera accepts
@@ -115,10 +108,7 @@ impl Engine {
         // The relief kept on the CPU first: a wheel notch never waits for the GPU (a read back stalls it)
         let altitude = match self.grab {
             Some((point, altitude)) if point == at => altitude,
-            _ => match self.cpu_altitude(x, y) {
-                Some(altitude) => altitude,
-                None => self.grabbed(at),
-            },
+            _ => self.cpu_altitude(x, y).unwrap_or_else(|| self.grabbed(at)),
         };
 
         self.camera.zoom_at_altitude(delta, at, altitude);
@@ -226,16 +216,7 @@ impl Engine {
 
         self.camera
             .fitted(fit, [pt, pr, pb, pl], pitch, bearing, ground)
-            .map_or(JsValue::UNDEFINED, |c| {
-                let center = camera::lon_lat(c.center);
-
-                js::object(&[
-                    ("center", js::pair(center.x, center.y)),
-                    ("zoom", c.zoom.into()),
-                    ("pitch", c.pitch.into()),
-                    ("bearing", c.bearing.into()),
-                ])
-            })
+            .map_or(JsValue::UNDEFINED, |fitted| camera_object(&fitted))
     }
 
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
@@ -422,6 +403,16 @@ impl Engine {
         }
     }
 
+    /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
+    pub(super) fn ground_mercator(&mut self, x: f64, y: f64) -> Option<glam::DVec2> {
+        let altitude = self
+            .cpu_altitude(x, y)
+            .or_else(|| self.surface_point(x, y).map(|(_, altitude, _)| altitude))
+            .unwrap_or(self.camera.elevation);
+
+        self.camera.ground_at(&self.camera.view(), x, y, altitude)
+    }
+
     /// Altitude (metres, exaggeration included) of the relief under a screen point from the copy kept on the CPU,
     /// without the GPU: the ground point under the ray at an altitude, the altitude there, and again. None without
     /// relief tiles there
@@ -439,14 +430,14 @@ fn key_of(c: &Camera) -> [u64; 5] {
     [c.center.x, c.center.y, c.zoom, c.pitch, c.bearing].map(f64::to_bits)
 }
 
-impl Engine {
-    /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
-    pub(super) fn ground_mercator(&mut self, x: f64, y: f64) -> Option<glam::DVec2> {
-        let altitude = self
-            .cpu_altitude(x, y)
-            .or_else(|| self.surface_point(x, y).map(|(_, altitude, _)| altitude))
-            .unwrap_or(self.camera.elevation);
+/// A camera as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
+fn camera_object(camera: &Camera) -> JsValue {
+    let center = camera::lon_lat(camera.center);
 
-        self.camera.ground_at(&self.camera.view(), x, y, altitude)
-    }
+    js::object(&[
+        ("center", js::pair(center.x, center.y)),
+        ("zoom", camera.zoom.into()),
+        ("pitch", camera.pitch.into()),
+        ("bearing", camera.bearing.into()),
+    ])
 }

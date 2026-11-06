@@ -14,7 +14,9 @@ pub(super) const EXTENSION: &str = "KHR_gaussian_splatting";
 pub(super) const SPZ: &str = "KHR_gaussian_splatting_compression_spz_2";
 
 /// The color of the spherical harmonic of degree 0: `0.5 + SH₀ · C₀`
-const SH_C0: f32 = 0.282_094_8;
+pub(super) const SH_C0: f32 = 0.282_094_8;
+/// Values a splat counts against the tile's budget (`Gltf::spend`): its center, rotation, scale, color and opacity
+const VALUES_PER_SPLAT: usize = 14;
 /// SPZ's quantization of the colors (its `colorScale`)
 const SPZ_COLOR_SCALE: f32 = 0.15;
 /// The magic of an SPZ header, "NGSP"
@@ -103,7 +105,7 @@ pub(super) fn from_accessors(gltf: &Gltf, primitive: &Value) -> Result<Option<St
     };
     let width = if colors.len() == count * 4 { 4 } else { 3 };
 
-    gltf.spend(count.saturating_mul(14))?;
+    gltf.spend(count.saturating_mul(VALUES_PER_SPLAT))?;
     if rotations.len() != count * 4
         || scales.len() != count * 3
         || colors.len() != count * width
@@ -150,7 +152,7 @@ pub(super) fn from_spz(bytes: &[u8], gltf: &Gltf) -> Result<Stored, String> {
     let size = count.checked_mul(per_splat).ok_or("SPZ too large")?;
     let body = bytes.get(16..16 + size).ok_or("SPZ truncated")?;
 
-    gltf.spend(count.saturating_mul(14))?;
+    gltf.spend(count.saturating_mul(VALUES_PER_SPLAT))?;
 
     let (positions, rest) = body.split_at(count * 9);
     let (alphas, rest) = rest.split_at(count);

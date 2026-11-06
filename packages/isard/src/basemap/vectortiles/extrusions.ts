@@ -61,7 +61,8 @@ export const extrusions = <P = Record<string, unknown>>(
 
       const work: BasemapWork = { type: 'polygons', key, z, x, y, priority: nearPriority(index) };
 
-      requests.ask(
+      // Its failures handled by `ask`: none left unhandled
+      void requests.ask(
         k,
         (signal) => context.request(z, x, y, work, signal),
         (r) => {

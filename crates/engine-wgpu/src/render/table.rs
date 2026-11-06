@@ -57,14 +57,14 @@ pub fn bytes(texture: &wgpu::Texture) -> usize {
 /// Writes the first entries of a table (`bytes`, whole entries of `format`; no more than it holds): its whole rows,
 /// then what starts the next
 pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
-    let Some(size) = texture.format().block_copy_size(None) else {
+    let Some(texel) = texture.format().block_copy_size(None) else {
         return;
     };
     let width = texture.width();
     let capacity = (width * texture.height()) as usize;
-    let n = (bytes.len() / size as usize).min(capacity);
-    let row = (width * size) as usize;
-    let rows = n / width as usize;
+    let entries = (bytes.len() / texel as usize).min(capacity);
+    let row = (width * texel) as usize;
+    let rows = entries / width as usize;
     let at = |y: u32| wgpu::TexelCopyTextureInfo {
         texture,
         mip_level: 0,
@@ -89,15 +89,15 @@ pub fn write(queue: &wgpu::Queue, texture: &wgpu::Texture, bytes: &[u8]) {
         );
     }
 
-    let rest = n % width as usize;
+    let rest = entries % width as usize;
 
     if rest > 0 {
         queue.write_texture(
             at(rows as u32),
-            &bytes[rows * row..rows * row + rest * size as usize],
+            &bytes[rows * row..rows * row + rest * texel as usize],
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(rest as u32 * size),
+                bytes_per_row: Some(rest as u32 * texel),
                 rows_per_image: None,
             },
             wgpu::Extent3d {

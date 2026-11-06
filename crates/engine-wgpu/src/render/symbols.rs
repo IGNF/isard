@@ -280,13 +280,13 @@ impl SymbolLayer {
             origin,
             curved,
         } = build(anchors, boxes, styles, quads, paths);
-        let n = labels.len();
+        let count = labels.len();
         // Larger tables first if they do not fit: if one cannot be made, the layer keeps its labels
         let grown = [
-            self.labels_table.grown(device, n * TEXELS)?,
-            self.visible_table.grown(device, n)?,
+            self.labels_table.grown(device, count * TEXELS)?,
+            self.visible_table.grown(device, count)?,
             self.glyphs_table.grown(device, curved)?,
-            self.fade_table.grown(device, n)?,
+            self.fade_table.grown(device, count)?,
         ];
 
         for (table, grown) in [
@@ -505,6 +505,17 @@ fn scene_depth_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
+/// The size of an atlas of `width` × `height`, if positive and within the GPU's largest texture (`most`)
+fn atlas_size(width: i32, height: i32, most: u32) -> Option<(u32, u32)> {
+    let side = |length: i32| {
+        u32::try_from(length)
+            .ok()
+            .filter(|&length| length > 0 && length <= most)
+    };
+
+    Some((side(width)?, side(height)?))
+}
+
 /// Whether a region of `width` × `height` at (`x`, `y`) lies in an image of `size`
 fn region_fits(x: i32, y: i32, width: i32, height: i32, size: (u32, u32)) -> bool {
     let inside =
@@ -521,8 +532,7 @@ fn region_bytes(width: i32, height: i32, texel: usize) -> Option<usize> {
         .checked_mul(texel)
 }
 
-/// Writes a region of an atlas (`texel` bytes a texel) at a layer
-#[expect(clippy::too_many_arguments, reason = "a region: where, how large, of what")]
+/// Writes a region of an atlas (`texel` bytes a texel) at a layer: `data`, its texels row after row
 fn write_region(
     queue: &wgpu::Queue,
     texture: &wgpu::Texture,
@@ -531,7 +541,6 @@ fn write_region(
     (width, height): (i32, i32),
     texel: usize,
     data: &[u8],
-    len: usize,
 ) {
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
@@ -544,7 +553,7 @@ fn write_region(
             },
             aspect: wgpu::TextureAspect::All,
         },
-        &data[..len],
+        data,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
             bytes_per_row: Some(width as u32 * texel as u32),
@@ -558,7 +567,7 @@ fn write_region(
     );
 }
 
-/// An atlas texture: `layers` of `width` × `height` (an array of them when `array`)
+/// An atlas texture: `layers` of `width` × `height`
 fn atlas_texture(
     device: &wgpu::Device,
     label: &str,
@@ -686,12 +695,10 @@ impl Engine {
     #[wasm_bindgen(js_name = setGlyphPages)]
     pub fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), JsValue> {
         let most = self.gpu.device.limits().max_texture_dimension_2d;
-        let size = (u32::try_from(width).unwrap_or(0), u32::try_from(height).unwrap_or(0));
         let pages = u32::try_from(pages).unwrap_or(0);
-
-        if size.0 == 0 || size.1 == 0 || size.0 > most || size.1 > most || !(1..=MAX_PAGES).contains(&pages) {
+        let Some(size) = atlas_size(width, height, most).filter(|_| (1..=MAX_PAGES).contains(&pages)) else {
             return Err(js("glyph atlas: a positive size and 1 to 256 pages expected"));
-        }
+        };
 
         let texture = atlas_texture(
             &self.gpu.device,
@@ -724,11 +731,9 @@ impl Engine {
     #[wasm_bindgen(js_name = setIconAtlas)]
     pub fn set_icon_atlas(&mut self, width: i32, height: i32) -> Result<(), JsValue> {
         let most = self.gpu.device.limits().max_texture_dimension_2d;
-        let size = (u32::try_from(width).unwrap_or(0), u32::try_from(height).unwrap_or(0));
-
-        if size.0 == 0 || size.1 == 0 || size.0 > most || size.1 > most {
+        let Some(size) = atlas_size(width, height, most) else {
             return Err(js("icon atlas: a positive size expected"));
-        }
+        };
 
         let texture = atlas_texture(&self.gpu.device, "icon atlas", wgpu::TextureFormat::Rgba8Unorm, size, 1);
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -756,8 +761,7 @@ impl Engine {
                 (x, y),
                 (width, height),
                 4,
-                data,
-                len,
+                &data[..len],
             );
         }
     }
@@ -789,8 +793,7 @@ impl Engine {
                 (x, y),
                 (width, height),
                 1,
-                data,
-                len,
+                &data[..len],
             );
         }
     }

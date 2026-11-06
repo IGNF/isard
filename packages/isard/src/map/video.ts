@@ -3,6 +3,7 @@
 
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from './in-scene.ts';
 
 /** A camera an image is thrown from, as it saw the scene */
 export interface ProjectorCamera {
@@ -53,22 +54,6 @@ export type VideoOptions = VideoPlace & {
   opacity?: number;
 };
 
-/** A video or a photo in the scene, given again to a new engine */
-export interface InScene {
-  /** @internal */
-  attach(engine: Engine): void;
-  /** @internal Its engine lost (freed by the map): let go of without calling it, attached again to the next */
-  drop(): void;
-  remove(): void;
-}
-
-/** What a video or a projected photo needs of its map */
-export interface VideoHost {
-  requestRender(): void;
-  /** Forgets a removed video or photo */
-  forget(item: InScene): void;
-}
-
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: a frame to copy */
 const HAVE_CURRENT_DATA = 2;
 
@@ -82,16 +67,15 @@ export class Video implements InScene {
   private place: VideoPlace;
   private opacity: number;
   private id = -1;
-  /** Whether the engine has it as a quad (else a projector) */
-  private quad = false;
-  private engine: Engine | undefined;
-  private readonly host: VideoHost;
+  /** The engine's calls for it, a projector's or a quad's; none while it has no engine */
+  private target: SceneTarget | undefined;
+  private readonly host: SceneHost;
   /** The element made here (for a URL), let go with the video */
   private readonly owned: boolean;
   private stopFrames: (() => void) | undefined;
 
   /** @internal */
-  constructor(host: VideoHost, { video, opacity = 1, ...place }: VideoOptions) {
+  constructor(host: SceneHost, { video, opacity = 1, ...place }: VideoOptions) {
     this.host = host;
     this.place = place;
     this.opacity = opacity;
@@ -131,15 +115,13 @@ export class Video implements InScene {
   /** @internal Given to `engine`, a new one (the GPU lost and given back) or the first: its frames copied as they come */
   attach(engine: Engine): void {
     this.detach();
-    this.engine = engine;
-    this.quad = isQuad(this.place);
-    this.id = this.quad
-      ? engine.addQuad(this.numbers(), this.opacity)
-      : engine.addProjector(this.numbers(), this.opacity);
+
+    const target = sceneTarget(engine, isQuad(this.place));
+
+    this.target = target;
+    this.id = target.add(this.numbers(), this.opacity);
     this.stopFrames = onFrames(this.element, () => {
-      if (!this.engine || this.element.readyState < HAVE_CURRENT_DATA) return;
-      if (this.quad) this.engine.setQuadImage(this.id, this.element);
-      else this.engine.setProjectorImage(this.id, this.element);
+      if (this.element.readyState >= HAVE_CURRENT_DATA) this.target?.image(this.id, this.element);
     });
   }
 
@@ -147,26 +129,20 @@ export class Video implements InScene {
   drop(): void {
     this.stopFrames?.();
     this.stopFrames = undefined;
-    this.engine = undefined;
+    this.target = undefined;
     this.id = -1;
   }
 
   private detach(): void {
-    this.stopFrames?.();
-    this.stopFrames = undefined;
-    if (this.engine && this.id >= 0) {
-      if (this.quad) this.engine.removeQuad(this.id);
-      else this.engine.removeProjector(this.id);
-    }
-    this.engine = undefined;
-    this.id = -1;
+    if (this.target && this.id >= 0) this.target.remove(this.id);
+    this.drop();
   }
 
   /** Its new place: given to the engine as it stands, or anew from a camera to a quad or back */
   private moveTo(place: VideoPlace): void {
     this.place = place;
-    if (this.engine && isQuad(place) !== this.quad) {
-      this.attach(this.engine);
+    if (this.target && isQuad(place) !== this.target.quad) {
+      this.attach(this.target.engine);
       this.host.requestRender();
     } else {
       this.sendPlace();
@@ -174,9 +150,8 @@ export class Video implements InScene {
   }
 
   private readonly sendPlace = (): void => {
-    if (!this.engine || this.id < 0) return;
-    if (this.quad) this.engine.setQuad(this.id, this.numbers(), this.opacity);
-    else this.engine.setProjector(this.id, this.numbers(), this.opacity);
+    if (!this.target || this.id < 0) return;
+    this.target.set(this.id, this.numbers(), this.opacity);
     this.host.requestRender();
   };
 

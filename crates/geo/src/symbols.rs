@@ -260,20 +260,20 @@ impl Labels {
         let mut moving = false;
 
         self.faded_at = now;
-        for (f, t) in self.fade.iter_mut().zip(&self.targets) {
-            for (part, &shown) in t.iter().enumerate() {
+        for (opacity, target) in self.fade.iter_mut().zip(&self.targets) {
+            for (part, &shown) in target.iter().enumerate() {
                 let goal = f32::from(u8::from(shown));
-                let next = if f[part] < goal {
-                    (f[part] + step).min(goal)
+                let next = if opacity[part] < goal {
+                    (opacity[part] + step).min(goal)
                 } else {
-                    (f[part] - step).max(goal)
+                    (opacity[part] - step).max(goal)
                 };
 
-                if next.to_bits() != f[part].to_bits() {
-                    f[part] = next;
+                if next.to_bits() != opacity[part].to_bits() {
+                    opacity[part] = next;
                     self.fade_changed = true;
                 }
-                moving |= (f[part] - goal).abs() > f32::EPSILON;
+                moving |= (opacity[part] - goal).abs() > f32::EPSILON;
             }
         }
         self.fading = moving;

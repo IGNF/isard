@@ -233,20 +233,18 @@ impl Features {
     /// `FLOATS` per feature: color (RGBA 0-1), second color, then two sizes as stops: four zooms, four values each.
     /// What the layout keeps of it is written
     pub fn set_style(&mut self, queue: &wgpu::Queue, style: &[f32]) {
-        let n = (style.len() / FLOATS).min(self.count) * FLOATS;
+        let given = &style[..(style.len() / FLOATS).min(self.count) * FLOATS];
         // The features past the style given keep theirs, and whether one of them was translucent
-        let translucent = geo::style::style_translucent(&style[..n], 3);
-        let kept = n < self.count * FLOATS;
+        let translucent = geo::style::style_translucent(given, 3);
+        let kept = given.len() < self.count * FLOATS;
 
         self.translucent_style = translucent || (kept && self.translucent_style);
-        for (t, s) in self.translucent.iter_mut().zip(style[..n].as_chunks::<FLOATS>().0) {
-            *t = s[3] < 1.0 || s[7] < 1.0;
+        // The alphas of its color and of its second color
+        for (feature_translucent, feature_style) in self.translucent.iter_mut().zip(given.as_chunks::<FLOATS>().0) {
+            *feature_translucent = feature_style[3] < 1.0 || feature_style[7] < 1.0;
         }
-        table::write(
-            queue,
-            &self.styles,
-            bytemuck::cast_slice(&self.layout.pack(&style[..n])),
-        );
+
+        table::write(queue, &self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
     }
 
     /// One value per feature; from `NO_VALUE` up (or NaN), the feature keeps its own color
@@ -280,6 +278,7 @@ impl Features {
 
             return;
         }
+
         self.translucent_ramp = geo::style::ramp_translucent(&rgba[..RAMP * 4]);
         table::write(queue, &self.ramp, &rgba[..RAMP * 4]);
     }
@@ -340,18 +339,18 @@ impl Engine {
     fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features, &wgpu::Queue)) {
         let queue = self.gpu.queue.clone();
 
-        if let Some(l) = self.layer_mut::<lines::LineLayer>(id) {
-            f(&mut l.features, &queue);
-        } else if let Some(l) = self.layer_mut::<circles::CircleLayer>(id) {
-            f(&mut l.features, &queue);
-        } else if let Some(l) = self.layer_mut::<fills::FillLayer>(id) {
-            f(&mut l.features, &queue);
-        } else if let Some(l) = self.layer_mut::<ExtrusionLayer>(id) {
-            for features in l.features(key) {
+        if let Some(layer) = self.layer_mut::<lines::LineLayer>(id) {
+            f(&mut layer.features, &queue);
+        } else if let Some(layer) = self.layer_mut::<circles::CircleLayer>(id) {
+            f(&mut layer.features, &queue);
+        } else if let Some(layer) = self.layer_mut::<fills::FillLayer>(id) {
+            f(&mut layer.features, &queue);
+        } else if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
+            for features in layer.features(key) {
                 f(features, &queue);
             }
-        } else if let Some(l) = self.layer_mut::<VectorLayer>(id) {
-            for features in l.features(key) {
+        } else if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
+            for features in layer.features(key) {
                 f(features, &queue);
             }
         }

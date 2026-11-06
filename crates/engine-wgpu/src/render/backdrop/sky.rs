@@ -6,7 +6,7 @@
 //! below the horizon, where a tilted camera sees past the end of the ground; the ground itself fades into the fog
 //! towards the far plane (`Atmosphere::fog`).
 
-use crate::render::{self, BLEND, matrix};
+use crate::render::{self, BLEND, axis, matrix};
 use geo::view::camera::{FOV, View};
 
 const SCREEN: &str = include_str!("screen.wgsl");
@@ -183,14 +183,14 @@ impl Sky {
     /// Writes the uniforms of the frame; `depth`: how far under the datum the lowest ground lies (pixels,
     /// `globe::depth`)
     pub fn prepare(&mut self, queue: &wgpu::Queue, view: &View, depth: f64) {
-        let g = &view.globe;
-        let factor = if self.enabled { g.factor } else { 0.0 };
+        let globe = &view.globe;
+        let factor = if self.enabled { globe.factor } else { 0.0 };
         let atmosphere = self.atmosphere.filter(|_| factor < 1.0);
 
-        if let Some(a) = &atmosphere {
-            let [sr, sg, sb] = a.sky;
-            let [hr, hg, hb] = a.horizon;
-            let [fr, fg, fb] = a.fog;
+        if let Some(atmosphere) = &atmosphere {
+            let [sr, sg, sb] = atmosphere.sky;
+            let [hr, hg, hb] = atmosphere.horizon;
+            let [fr, fg, fb] = atmosphere.fog;
 
             queue.write_buffer(
                 &self.atmosphere_pass.uniforms,
@@ -198,26 +198,24 @@ impl Sky {
                 bytemuck::bytes_of(&AtmosphereUniforms {
                     inverse: matrix(&view.inverse),
                     sky: [sr, sg, sb, factor as f32],
-                    horizon: [hr, hg, hb, a.sky_horizon_blend],
-                    fog: [fr, fg, fb, a.horizon_fog_blend],
+                    horizon: [hr, hg, hb, atmosphere.sky_horizon_blend],
+                    fog: [fr, fg, fb, atmosphere.horizon_fog_blend],
                 }),
             );
         }
 
-        let space = self.enabled && g.factor > 0.0;
+        let space = self.enabled && globe.factor > 0.0;
 
         if space {
-            let axis = |v: glam::DVec3, w: f64| [v.x as f32, v.y as f32, v.z as f32, w as f32];
-
             queue.write_buffer(
                 &self.space.uniforms,
                 0,
                 bytemuck::bytes_of(&SpaceUniforms {
                     inverse: matrix(&view.inverse),
-                    eye: axis(view.eye, g.radius),
-                    east: axis(g.east, depth),
-                    north: axis(g.north, g.factor),
-                    up: axis(g.up, 0.0),
+                    eye: axis(view.eye, globe.radius),
+                    east: axis(globe.east, depth),
+                    north: axis(globe.north, globe.factor),
+                    up: axis(globe.up, 0.0),
                     halo: self.halo,
                 }),
             );
