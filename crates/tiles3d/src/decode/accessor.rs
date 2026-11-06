@@ -158,7 +158,7 @@ impl Gltf<'_> {
             }
 
             let mut out = Vec::with_capacity(total);
-            // Within the view (`fits`): each component read from its chunk, no bounds checked again an element
+            // Within the view (`fits`): each component read from its chunk, no bounds checked again per element
             let data = &bytes[start..];
 
             if count > 0 && stride == element {
@@ -207,17 +207,17 @@ impl Gltf<'_> {
             return Err("sparse accessor out of its buffer views".into());
         }
         for k in 0..count {
-            let i = slice(&index_bytes, index_start + k * index_size, index_size)
+            let target_index = slice(&index_bytes, index_start + k * index_size, index_size)
                 .map(index_read)
                 .ok_or("sparse accessor out of its buffer views")? as usize;
-            let v = slice(&value_bytes, value_start + k * element, element).ok_or("sparse values out of range")?;
+            let value = slice(&value_bytes, value_start + k * element, element).ok_or("sparse values out of range")?;
             let target = out
-                .get_mut(i.saturating_mul(components)..)
+                .get_mut(target_index.saturating_mul(components)..)
                 .and_then(|o| o.get_mut(..components))
                 .ok_or("sparse index out of the accessor")?;
 
-            for (c, t) in target.iter_mut().enumerate() {
-                *t = read(&v[c * size..]);
+            for (c, slot) in target.iter_mut().enumerate() {
+                *slot = read(&value[c * size..]);
             }
         }
 

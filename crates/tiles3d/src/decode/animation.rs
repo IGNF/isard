@@ -457,6 +457,7 @@ impl Rig {
         let mut joints = Vec::new();
         let mut clips = Vec::new();
 
+        // Nodes: a parent, then ten floats (translation, rotation, scale)
         for i in 0..r.count(44)? {
             let parent = Some(r.u32()?).filter(|&p| p != u32::MAX);
             let [tx, ty, tz, rx, ry, rz, rw, sx, sy, sz] = r.array::<10>()?;
@@ -484,15 +485,18 @@ impl Rig {
             })
         };
 
+        // Palette entries: a node and a matrix
         for _ in 0..r.count(68)? {
             joints.push((node(&mut r)?, r.matrix()?));
         }
+        // Clips: a name's length, a duration and a channel count at least
         for _ in 0..r.count(12)? {
             let length = r.count(1)?;
             let name = String::from_utf8_lossy(r.take(length)?).into_owned();
             let [duration] = r.array::<1>()?;
             let mut channels = Vec::new();
 
+            // Channels: a node, a target, an interpolation and two counts at least
             for _ in 0..r.count(20)? {
                 let node = node(&mut r)?;
                 let (target, interpolation) = (r.u32()?, r.u32()?);

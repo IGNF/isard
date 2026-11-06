@@ -5,7 +5,7 @@
 
 use super::gltf::index;
 use super::{DracoGeometry, DracoRequest, Points};
-use crate::bytes::{slice, u32_at};
+use crate::bytes::{slice, trim_padding, u32_at};
 use glam::{DMat4, DVec3};
 use serde_json::Value;
 
@@ -30,11 +30,7 @@ impl<'a> FeatureTable<'a> {
         let json_length = u32_at(bytes, 12)?;
         let binary_length = u32_at(bytes, 16)?;
         let text = slice(bytes, 28, json_length).ok_or("truncated pnts feature table")?;
-        let end = text
-            .iter()
-            .rposition(|&b| b != 0 && !b.is_ascii_whitespace())
-            .map_or(0, |i| i + 1);
-        let json: Value = serde_json::from_slice(&text[..end]).map_err(|e| format!("pnts feature table: {e}"))?;
+        let json: Value = serde_json::from_slice(trim_padding(text)).map_err(|e| format!("pnts feature table: {e}"))?;
         let binary = slice(bytes, 28 + json_length, binary_length).ok_or("truncated pnts feature table")?;
         let count = index(&json["POINTS_LENGTH"]).ok_or("pnts without POINTS_LENGTH")?;
 
@@ -83,9 +79,7 @@ impl<'a> FeatureTable<'a> {
                 let mut out = [0.0; N];
 
                 for (i, o) in out.iter_mut().enumerate() {
-                    let v = f32::from_le_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
-
-                    *o = f64::from(v);
+                    *o = f64::from(f32_at(b, i * 4));
                 }
 
                 if out.iter().all(|v| v.is_finite()) {
