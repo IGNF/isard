@@ -26,11 +26,15 @@ export const periodOf = (time: Date | number) =>
     PERIODS[0] ?? { year: 0, name: '', layer: '', style: '', format: '' },
   );
 
-/** From the first period to today */
-export const RANGE: [number, number] = [Date.UTC(1950, 0, 1), Date.UTC(2026, 0, 1)];
+/** The clock's steps: the start of each period, each shown in turn (none of the place's photos between 1965 and 2000:
+ * at a speed, 25 years of nothing, then six periods in twelve years) */
+export const STEPS: number[] = PERIODS.map((p) => Date.UTC(p.year, 0, 1));
 
-/** Two years a second */
-export const SPEED = (2 * 365.25 * 86_400_000) / 1000;
+/** The first period's start, the map's time at first */
+export const START = STEPS[0] ?? Date.UTC(1950, 0, 1);
+
+/** Milliseconds of the page each period is shown */
+export const HOLD = 2000;
 
 /** The orthophotos of the period the map's time falls in: `{time}` its layer, style and format (credit the IGN) */
 export const ORTHOS: RasterOptions = {
@@ -39,7 +43,7 @@ export const ORTHOS: RasterOptions = {
     '&LAYER={time}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
   maxZoom: 18,
   time: {
-    times: PERIODS.map((p) => Date.UTC(p.year, 0, 1)),
+    times: STEPS,
     format: (time) => {
       const { layer, style, format } = periodOf(time);
 

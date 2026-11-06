@@ -820,8 +820,8 @@ export class GeoMap {
     return this.clock.playing;
   }
 
-  /** How the map's clock runs (`play`, `setClock`): its speed, its range, its looping */
-  getClock(): { speed: number; range: [Date, Date] | undefined; loop: boolean } {
+  /** How the map's clock runs (`play`, `setClock`): its speed, its range, its looping, the steps it runs through */
+  getClock(): { speed: number; range: [Date, Date] | undefined; loop: boolean; steps: Date[]; hold: number } {
     return this.clock.options;
   }
 

@@ -8,13 +8,13 @@ import { IGN_ATTRIBUTION, TimeControl } from 'isard';
 import { Control, IsardMap, Layer } from 'isard/react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
-import { CAMERA, label, ORTHOS, RANGE, SPEED } from '../../shared/time-series.ts';
+import { CAMERA, HOLD, label, ORTHOS, START, STEPS } from '../../shared/time-series.ts';
 
-const CONTROL = new TimeControl({ range: RANGE, speed: SPEED, format: label });
+const CONTROL = new TimeControl({ steps: STEPS, hold: HOLD, format: label });
 
 const App = () => (
   <>
-    <IsardMap id="map" {...CAMERA} time={RANGE[0]} projection="mercator" onLoad={(map) => map.play()}>
+    <IsardMap id="map" {...CAMERA} time={START} projection="mercator" onLoad={(map) => map.play()}>
       <Layer {...ORTHOS} attribution={IGN_ATTRIBUTION} type="raster" />
       <Control control={CONTROL} position="bottom-left" />
     </IsardMap>

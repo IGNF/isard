@@ -1,7 +1,8 @@
 /**
  * The map's clock (`GeoMap.setTime`, `play`): the time the layers that follow it show (rasters by `{time}`, features
  * by their dates, the winds' hours, the sun), set by hand or running at a speed over a range. Running, it steps once a
- * frame of the page, and its watchers (the layers, the `'time'` event) are told of each step.
+ * frame of the page, and its watchers (the layers, the `'time'` event) are told of each step; or, given its steps (a
+ * series of irregular dates), from one to the next, each held a while.
  */
 
 import type { ClockOptions } from '../types.ts';
@@ -15,6 +16,13 @@ export class Clock {
   #speed = 1;
   #range: [number, number] | undefined;
   #loop = true;
+  /** The times it steps through, sorted; none running at its speed */
+  #steps: number[] = [];
+  #hold = 1500;
+  /** Its range set from its steps (let go of with them), not given */
+  #rangeOfSteps = false;
+  /** The page's time the step shown was reached (ms) */
+  #reached = 0;
   /** The page's frame asked for while it runs, 0 if none */
   #frame = 0;
   /** The page's time of the last step (ms) */
@@ -39,10 +47,19 @@ export class Clock {
   }
 
   /** What it runs over, its speed and whether it starts again at the end */
-  get options(): Required<Omit<ClockOptions, 'range'>> & { range: [Date, Date] | undefined } {
+  get options(): Required<Omit<ClockOptions, 'range' | 'steps'>> & {
+    range: [Date, Date] | undefined;
+    steps: Date[];
+  } {
     const range = this.#range;
 
-    return { speed: this.#speed, loop: this.#loop, range: range && [new Date(range[0]), new Date(range[1])] };
+    return {
+      speed: this.#speed,
+      loop: this.#loop,
+      range: range && [new Date(range[0]), new Date(range[1])],
+      steps: this.#steps.map((t) => new Date(t)),
+      hold: this.#hold,
+    };
   }
 
   /** Sets the time (within the range, when there is one) and tells the watchers */
@@ -63,6 +80,7 @@ export class Clock {
     if (range && (this.#time < range[0] || this.#time >= range[1])) this.set(range[0]);
     if (this.playing) return;
     this.#last = performance.now();
+    this.#reached = this.#last;
     this.#frame = requestAnimationFrame((now) => this.step(now));
     this.tell();
   }
@@ -76,14 +94,31 @@ export class Clock {
   }
 
   /** Its speed, range or looping, running or not */
-  configure({ speed, range, loop }: ClockOptions): void {
+  configure({ speed, range, loop, steps, hold }: ClockOptions): void {
     if (speed !== undefined) this.#speed = speed;
+    if (steps !== undefined) {
+      this.#steps = steps.map(timeOf).sort((a, b) => a - b);
+
+      const [first] = this.#steps;
+      const last = this.#steps.at(-1);
+
+      // From the first to the last unless a range is given; none again once the steps that set it are gone
+      if (range === undefined && first !== undefined && last !== undefined) {
+        this.#range = [first, last];
+        this.#rangeOfSteps = true;
+      } else if (range === undefined && this.#rangeOfSteps) {
+        this.#range = undefined;
+        this.#rangeOfSteps = false;
+      }
+    }
     if (range !== undefined) {
       const [start, end] = range.map(timeOf).sort((a, b) => a - b);
 
       this.#range = start !== undefined && end !== undefined ? [start, end] : undefined;
+      this.#rangeOfSteps = false;
     }
     if (loop !== undefined) this.#loop = loop;
+    if (hold !== undefined && hold > 0) this.#hold = hold;
   }
 
   /** Tells `watcher` of each change of the time, and when it starts or stops running, until the end returned */
@@ -106,6 +141,12 @@ export class Clock {
   }
 
   private step(now: number): void {
+    if (this.#steps.length > 0) {
+      this.stepThrough(now);
+
+      return;
+    }
+
     const elapsed = (now - this.#last) * this.#speed;
     const range = this.#range;
     let next = this.#time + elapsed;
@@ -124,6 +165,34 @@ export class Clock {
     }
     this.#frame = requestAnimationFrame((t) => this.step(t));
     this.set(next);
+    this.#stepped(now);
+  }
+
+  /** A frame given steps: the next step once the one shown has been held long enough, the first again past the last
+   * (stopped there without looping) */
+  private stepThrough(now: number): void {
+    this.#last = now;
+    if (now - this.#reached < this.#hold) {
+      this.#frame = requestAnimationFrame((t) => this.step(t));
+
+      return;
+    }
+
+    // The steps within the range, when one narrower is given: past its end, its first again
+    const range = this.#range;
+    const steps = range ? this.#steps.filter((t) => t >= range[0] && t <= range[1]) : this.#steps;
+    const next = steps.find((t) => t > this.#time);
+
+    if (next === undefined && !this.#loop) {
+      this.#frame = 0;
+      this.tell();
+      this.#stepped(now);
+
+      return;
+    }
+    this.#reached = now;
+    this.#frame = requestAnimationFrame((t) => this.step(t));
+    this.set(next ?? steps[0] ?? this.#time);
     this.#stepped(now);
   }
 }
