@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.18.0] - 2026-11-06
+
+With `isard-react-native` and `isard-map` (Python) 2.18.0.
+
 ### Added
 
 - Photos thrown onto the scene (#187): `map.addProjectedImage({ image, camera })` throws a photo (a URL, an image of
