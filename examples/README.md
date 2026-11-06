@@ -128,6 +128,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | [Measure](measure/main.ts) | lengths in space between points clicked on the roofs of Bâtiments 3D and the relief, around the Tour Montparnasse |
 | [Elevation profile](profile/main.ts) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
 | [Viewshed](viewshed/main.ts) | what can be seen from a point over the relief and the buildings (prototype) |
+| [Lines of sight](line-of-sight/main.ts) | from the Aiguille du Midi, whether the valley, the summits and Courmayeur past the massif are seen: lines green up to what stands in the way, red past it |
 | [Viewshed on a mesh](viewshed-mesh/main.ts) | the same over the textured mesh of Strasbourg (3D Tiles) |
 
 ## Comparing two states

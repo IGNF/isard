@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Lines of sight (#264): `map.lineOfSight({ from, to })` measures whether a point sees another (ends at their heights
+  over the surfaces drawn under them): `visible`, the first `obstacle` in the way (where, its height, its distance),
+  the ends' altitudes and the relief's profile under the line; `map.addLineOfSight` draws one, green up to what stands
+  in the way and red past it, faint behind the scene, measured again as the tiles arrive (`measure`, `setEnds`,
+  `remove`). The engine draws the solid scene's depth from the first point through a narrow view at the second, in
+  the probes of `surfaceAt` (`lineOfSight`, `setSightLines`; `geo::sight`). The example Lines of sight: from the
+  Aiguille du Midi, in its five versions.
+
 ## [2.18.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.18.0.

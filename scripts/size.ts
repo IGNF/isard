@@ -30,14 +30,16 @@ const BUDGETS = {
   // 635 models' animations: their rigs read and posed, the skinned pipelines (made with the first)       +6.8
   // 642 videos thrown onto the scene: the projectors' depths, their pass, the frames copied from the page    +6.3
   // 645 videos on quads in space: their pipeline, the projective coordinates                              +2.1
-  'isard_webgpu_bg.wasm': 645,
+  // 651 lines of sight: the probe looking along a line, its ends on the surfaces drawn, the lines drawn     +5.3
+  'isard_webgpu_bg.wasm': 651,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
   // 1568 models' animations: their rigs read and posed, the skinned pipelines                           +3.2
   // 1573 videos thrown onto the scene: the projectors' depths and pass                                        +5.2
   // 1576 videos on quads in space: their pipeline                                                          +2.2
-  'isard_webgl2_bg.wasm': 1576,
+  // 1584 lines of sight: the probe looking along a line, its ends on the surfaces drawn, the lines drawn   +7.2
+  'isard_webgl2_bg.wasm': 1584,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
@@ -84,7 +86,8 @@ const BUDGETS = {
   // 37   the raster masks and sources (`setRasterMask`, `setRasterSource`)                          +0.1
   // 37.5 videos thrown onto the scene (`addProjector`, `setProjector`, `setProjectorImage`)            +0.4
   // 37.7 videos on quads in space (`addQuad`, `setQuad`, `setQuadImage`, `removeQuad`)              +0.1
-  bindings: 37.7,
+  // 37.9 lines of sight (`lineOfSight`, `setSightLines`)                                              +0.1
+  bindings: 37.9,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
