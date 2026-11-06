@@ -72,6 +72,7 @@ pub(super) fn copy_image(
 
         (texture, view)
     });
+
     gpu.queue.copy_external_image_to_texture(
         &wgpu::CopyExternalImageSourceInfo {
             source,
@@ -88,6 +89,7 @@ pub(super) fn copy_image(
         },
         size,
     );
+
     if texture.mip_level_count() > 1 {
         let mut encoder = gpu
             .device

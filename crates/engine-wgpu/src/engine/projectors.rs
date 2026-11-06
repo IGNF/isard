@@ -118,6 +118,7 @@ impl Projectors {
                 crate::render::multisample(engine.gpu.samples),
             ),
         );
+
         Self {
             slots: Vec::new(),
             next: 0,
@@ -209,7 +210,7 @@ impl Engine {
             let ground = self.relief_at(geo::view::camera::mercator(observer.position.x, observer.position.y));
             let eye = slot.projector.eye(view, ground.unwrap_or(0.0));
             let from = slot.projector.view(view, &eye);
-            let e = eye.eye;
+            let at = eye.eye;
 
             crate::render::view::write_as(
                 &self.gpu.queue,
@@ -224,7 +225,7 @@ impl Engine {
                 bytemuck::bytes_of(&ProjectUniforms {
                     inverse: crate::render::matrix(&view.inverse),
                     matrix: crate::render::clip_matrix(&from.view_proj),
-                    eye: [e.x as f32, e.y as f32, e.z as f32, if flat { 1.0 } else { 0.0 }],
+                    eye: [at.x as f32, at.y as f32, at.z as f32, if flat { 1.0 } else { 0.0 }],
                     range: [eye.range as f32, eye.near as f32, eye.far as f32, eye.per_metre as f32],
                     size: [size.0 as f32, size.1 as f32, SIDE as f32, slot.opacity],
                 }),
