@@ -6,6 +6,7 @@ mod clip;
 mod frame;
 mod panorama;
 mod pick;
+mod projectors;
 mod scene;
 mod settings;
 mod surface;
@@ -128,6 +129,8 @@ pub struct Engine {
     clip_volume: Option<clip::ClipVolume>,
     /// A panorama's images projected onto the scene (`setPanorama`)
     panorama: Option<panorama::Panorama>,
+    /// Cameras' images thrown onto the scene (`addProjector`)
+    projectors: Option<projectors::Projectors>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<web_sys::ImageBitmap>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
@@ -245,6 +248,7 @@ impl Engine {
             viewshed: None,
             clip_volume: None,
             panorama: None,
+            projectors: None,
             copied_images: Vec::new(),
             timing: None,
             frame: 0,

@@ -69,6 +69,7 @@ impl Engine {
         let wants_depth = self.scene.is_some()
             || self.wants_viewshed()
             || self.wants_panorama()
+            || self.wants_projectors()
             || self
                 .layers
                 .iter()
@@ -127,6 +128,11 @@ impl Engine {
             && self.wants_panorama()
         {
             self.prepare_panorama(&view, (w, h), &depth);
+        }
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
+            && self.wants_projectors()
+        {
+            self.prepare_projectors(&view, (w, h), &depth);
         }
         self.encode(&view, &steps, (now, moving));
         for image in self.copied_images.drain(..) {
@@ -497,6 +503,7 @@ impl Engine {
         }
 
         self.encode_viewshed(&mut encoder, &encode, parts.as_mut());
+        self.encode_projectors(&mut encoder, &encode, parts.as_mut());
 
         // The custom layers: what the engine encoded so far submitted (the scene's depth they test against), then the
         // page draws them and submits its own work, laid over the frame at their places in the frame's pass
@@ -591,10 +598,15 @@ impl Engine {
             }
         }
 
-        // A panorama's images over the scene, then what can be seen from the viewshed's observers, over everything
+        // A panorama's images over the scene, the projectors' images, then what can be seen from the viewshed's
+        // observers, over everything
         if self.wants_panorama() {
             pass.part(Part::Panorama);
             self.draw_panorama(pass.render());
+        }
+        if self.wants_projectors() {
+            pass.part(Part::Projectors);
+            self.draw_projectors(pass.render());
         }
         if self.wants_viewshed() {
             pass.part(Part::Viewshed);

@@ -31,11 +31,13 @@ pub(super) enum Part {
     Panorama,
     /// A viewshed's cubes, comparisons and tint
     Viewshed,
+    /// The projectors' depths and images
+    Projectors,
 }
 
 impl Part {
     /// Its code and its layer's id (-1 for none), as `gpuTimings` gives them: backdrop 0, ground 1, layer 2, shadows 3,
-    /// panorama 4, viewshed 5
+    /// panorama 4, viewshed 5, projectors 6
     fn code(self) -> [f64; 2] {
         match self {
             Self::Backdrop => [0.0, -1.0],
@@ -44,6 +46,7 @@ impl Part {
             Self::Shadows => [3.0, -1.0],
             Self::Panorama => [4.0, -1.0],
             Self::Viewshed => [5.0, -1.0],
+            Self::Projectors => [6.0, -1.0],
         }
     }
 }
