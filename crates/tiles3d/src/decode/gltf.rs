@@ -7,7 +7,9 @@ use super::animation::{self, Builder};
 use super::container::parse_glb;
 use super::meshopt;
 use super::splats::{self, Stored};
-use super::{DracoGeometry, Inflated, Mesh, Points, Primitive, Properties, Splats, center, relative};
+use super::{
+    DracoGeometry, Inflated, Mesh, Points, Primitive, Properties, Splats, bounds, center, relative, y_up_rotation,
+};
 use crate::bytes::slice;
 use glam::{DMat4, DQuat, DVec2, DVec3};
 use serde_json::Value;
@@ -45,6 +47,14 @@ fn triangles(indices: &[u32], fan: bool) -> Vec<u32> {
         .collect()
 }
 
+/// The extension of the Draco-compressed primitives
+pub(super) const DRACO: &str = "KHR_draco_mesh_compression";
+
+/// Whether a primitive is Draco-compressed (its geometry decoded by the caller, its attributes the decoder's)
+fn is_draco(primitive: &Value) -> bool {
+    primitive["extensions"][DRACO].is_object()
+}
+
 /// The material of a primitive (`Value::Null` without one)
 fn material<'a>(json: &'a Value, primitive: &Value) -> &'a Value {
     &json["materials"][index(&primitive["material"]).unwrap_or(usize::MAX)]
@@ -59,6 +69,41 @@ pub(super) fn uv_set(json: &Value, primitive: &Value) -> u64 {
         .as_u64()
         .or(base["texCoord"].as_u64())
         .unwrap_or(0)
+}
+
+/// The base color factor of a primitive's material (linear RGBA, clamped to 0-1): white without one, or with one
+/// that is not four numbers
+fn base_color_factor(json: &Value, primitive: &Value) -> [f64; 4] {
+    numbers(
+        &material(json, primitive)["pbrMetallicRoughness"]["baseColorFactor"],
+        [1.0; 4],
+    )
+    .unwrap_or([1.0; 4])
+    .map(|c| c.clamp(0.0, 1.0))
+}
+
+/// Texture coordinates through `KHR_texture_transform` (gltfpack uses it for quantized uv):
+/// uv' = offset + rotation · (scale · uv)
+fn texture_transform(transform: &Value, uvs: &[f32]) -> Rc<[f32]> {
+    let mut uvs = uvs.to_vec();
+    let pair = |key: &str, default: f64| {
+        let v = &transform[key];
+
+        DVec2::new(v[0].as_f64().unwrap_or(default), v[1].as_f64().unwrap_or(default))
+    };
+    let (offset, scale) = (pair("offset", 0.0), pair("scale", 1.0));
+    let (sin, cos) = transform["rotation"].as_f64().unwrap_or(0.0).sin_cos();
+
+    for uv in uvs.as_chunks_mut::<2>().0 {
+        let (u, v) = (f64::from(uv[0]) * scale.x, f64::from(uv[1]) * scale.y);
+
+        *uv = [
+            (cos * u + sin * v + offset.x) as f32,
+            (-sin * u + cos * v + offset.y) as f32,
+        ];
+    }
+
+    uvs.into()
 }
 
 /// Translation, rotation, scale or matrix of a node: `default` when absent, an error unless N numbers
@@ -80,7 +125,8 @@ fn numbers<const N: usize>(value: &Value, default: [f64; N]) -> Result<[f64; N],
 
 /// Decodes a glTF binary into a mesh: its scene walked from the roots through the node transforms, then
 /// `transform` · `rtc` · the y-up to z-up rotation (`y_up`), to ECEF. `draco`, `spz`: the Draco primitives decoded and
-/// the SPZ streams inflated by the caller; `batch`: the b3dm's batch table and its length, for the features' properties without a property table
+/// the SPZ streams inflated by the caller; `batch`: the b3dm's batch table and its length, for the features'
+/// properties without a property table
 pub(super) fn decode_glb(
     bytes: &[u8],
     transform: &DMat4,
@@ -96,13 +142,7 @@ pub(super) fn decode_glb(
     // The legacy CESIUM_RTC (ContextCapture's exports): a center of the positions in the glTF itself, as RTC_CENTER
     let rtc = rtc + cesium_rtc(&json);
     let gltf = Gltf::new(&json, bin, draco, spz);
-    // glTF y-up → z-up: +90° about x
-    let axis = if y_up {
-        DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
-    } else {
-        DMat4::IDENTITY
-    };
-    let to_world = *transform * DMat4::from_translation(rtc) * axis;
+    let to_world = *transform * DMat4::from_translation(rtc) * y_up_rotation(y_up);
     // The nodes kept as a tree for the animations, if there are any
     let mut out = Out {
         #[cfg(feature = "animation")]
@@ -249,18 +289,6 @@ fn feature_properties(gltf: &Gltf, batch: Option<&(Value, usize)>) -> Result<Opt
     }
 }
 
-/// The corners of the bounds of positions, None if not finite
-fn bounds(positions: &[DVec3]) -> Option<[DVec3; 2]> {
-    let (mut min, mut max) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
-
-    for p in positions {
-        min = min.min(*p);
-        max = max.max(*p);
-    }
-
-    (min.is_finite() && max.is_finite()).then_some([min, max])
-}
-
 /// The primitives of the scene with their world positions: triangles, points, splats; the rig being made (a model
 /// with animations), None once a binding failed
 #[derive(Default)]
@@ -284,7 +312,7 @@ const SUPPORTED: [&str; 9] = [
     "KHR_mesh_quantization",
     "KHR_texture_transform",
     "KHR_materials_unlit",
-    "KHR_draco_mesh_compression",
+    DRACO,
     "KHR_texture_basisu",
 ];
 
@@ -293,11 +321,13 @@ const MAX_DEPTH: u32 = 32;
 /// Node visits allowed per node of the file: a hierarchy is a tree (each node once), some slack for files sharing
 /// nodes, none for a graph whose shared children would multiply the visits
 const VISITS_PER_NODE: usize = 4;
-/// Values a tile may hand over in all, counted for each primitive of each node (5 per vertex: its position and uv,
-/// and its indices): an accessor is decoded once however many use it, but each use is a primitive to upload, and one
-/// without buffer view costs no byte of the file, so a tiny file could otherwise ask for gigabytes. An accessor is
-/// decoded only if it fits in what is left. 16 M values: 64 MB, far above a real tile
+/// Values a tile may hand over in all, counted for each primitive of each node (`VALUES_PER_VERTEX`, and its
+/// indices): an accessor is decoded once however many use it, but each use is a primitive to upload, and one without
+/// buffer view costs no byte of the file, so a tiny file could otherwise ask for gigabytes. An accessor is decoded
+/// only if it fits in what is left. 16 M values: 64 MB, far above a real tile
 const MAX_VALUES: usize = 1 << 24;
+/// Values a vertex of a primitive counts against `MAX_VALUES`: its position and uv
+const VALUES_PER_VERTEX: usize = 5;
 
 /// An image of the glTF used by a primitive: its index in the glTF, its bytes, its media type
 type Image = (usize, Rc<[u8]>, String);
@@ -408,31 +438,33 @@ impl<'a> Gltf<'a> {
         let at = above.and(None);
 
         if let Some(mesh) = self::index(&node["mesh"]) {
-            for (index, primitive) in self.json["meshes"][mesh]["primitives"]
+            for (primitive_index, primitive) in self.json["meshes"][mesh]["primitives"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .enumerate()
             {
+                let key = (mesh, primitive_index);
+
                 if primitive["extensions"][splats::EXTENSION].is_object() {
                     if let Some(stored) = self.splats(primitive)? {
                         out.splats.push(stored.to_world(&world));
                     }
                 } else if primitive["mode"].as_u64() == Some(0) {
-                    if let Some(p) = self.points((mesh, index), primitive, &world)? {
-                        out.points.push(p);
+                    if let Some(points) = self.points(key, primitive, &world)? {
+                        out.points.push(points);
                     }
-                } else if let Some((p, positions)) = self.primitive((mesh, index), primitive, &world)? {
+                } else if let Some((triangles, positions)) = self.primitive(key, primitive, &world)? {
                     #[cfg(feature = "animation")]
-                    let p = match at {
+                    let triangles = match at {
                         Some(at) => Primitive {
                             skin: self.skin(out, (at, &world), node, primitive, positions.len())?,
-                            ..p
+                            ..triangles
                         },
-                        None => p,
+                        None => triangles,
                     };
 
-                    out.triangles.push((p, positions));
+                    out.triangles.push((triangles, positions));
                 }
             }
         }
@@ -468,7 +500,7 @@ impl<'a> Gltf<'a> {
         let skinned = index(&node["skin"])
             .zip(index(&attributes["JOINTS_0"]))
             .zip(index(&attributes["WEIGHTS_0"]))
-            .filter(|_| !primitive["extensions"]["KHR_draco_mesh_compression"].is_object());
+            .filter(|_| !is_draco(primitive));
         let skin = match skinned {
             Some(((skin, joints), weights)) => {
                 let bound = self.joints(skin)?;
@@ -572,24 +604,28 @@ impl<'a> Gltf<'a> {
     }
 
     /// Geometry of a primitive as stored: from the Draco decoder (`KHR_draco_mesh_compression`) or the accessors
-    fn geometry(&self, (mesh, index): (usize, usize), primitive: &Value) -> Result<Option<Geometry>, String> {
-        if primitive["extensions"]["KHR_draco_mesh_compression"].is_object() {
-            let g = self
-                .draco
-                .iter()
-                .find(|g| g.mesh == mesh && g.primitive == index)
-                .ok_or("Draco geometry not decoded (Draco needs the decoding workers)")?;
-            let count = g.positions.len() / 3;
+    fn geometry(&self, key: (usize, usize), primitive: &Value) -> Result<Option<Geometry>, String> {
+        if is_draco(primitive) {
+            let decoded = self.draco_geometry(key)?;
+            let count = decoded.positions.len() / 3;
 
-            self.spend(count.saturating_mul(5).saturating_add(g.indices.len()))?;
+            self.spend(
+                count
+                    .saturating_mul(VALUES_PER_VERTEX)
+                    .saturating_add(decoded.indices.len()),
+            )?;
 
-            let uvs: Rc<[f32]> = if g.uvs.is_empty() {
+            let uvs: Rc<[f32]> = if decoded.uvs.is_empty() {
                 vec![0.0; count * 2].into()
             } else {
-                g.uvs.as_slice().into()
+                decoded.uvs.as_slice().into()
             };
 
-            return Ok(Some((g.positions.as_slice().into(), uvs, g.indices.as_slice().into())));
+            return Ok(Some((
+                decoded.positions.as_slice().into(),
+                uvs,
+                decoded.indices.as_slice().into(),
+            )));
         }
 
         let Some(position) = self::index(&primitive["attributes"]["POSITION"]) else {
@@ -606,7 +642,7 @@ impl<'a> Gltf<'a> {
             None => count,
         };
 
-        self.spend(count.saturating_mul(5).saturating_add(index_count))?;
+        self.spend(count.saturating_mul(VALUES_PER_VERTEX).saturating_add(index_count))?;
 
         let uvs = match uv {
             Some(uv) => self.floats(uv)?,
@@ -658,7 +694,7 @@ impl<'a> Gltf<'a> {
             .as_u64()
             .map_or_else(|| "_BATCHID".to_owned(), |n| format!("_FEATURE_ID_{n}"));
         let features = match self::index(&primitive["attributes"][attribute]) {
-            Some(accessor) if !primitive["extensions"]["KHR_draco_mesh_compression"].is_object() => {
+            Some(accessor) if !is_draco(primitive) => {
                 self.spend(count)?;
 
                 Some(self.floats(accessor)?).filter(|f| f.len() == count)
@@ -677,35 +713,12 @@ impl<'a> Gltf<'a> {
             .iter()
             .map(|&[x, y, z]| world.transform_point3(DVec3::new(f64::from(x), f64::from(y), f64::from(z))))
             .collect();
-        let pbr = &material(self.json, primitive)["pbrMetallicRoughness"];
-        let base_color = &pbr["baseColorTexture"];
+        let base_color = &material(self.json, primitive)["pbrMetallicRoughness"]["baseColorTexture"];
         let texture = index(&base_color["index"]);
-        // Out-of-range or missing factors fall back to white
-        let color = numbers(&pbr["baseColorFactor"], [1.0; 4])
-            .unwrap_or([1.0; 4])
-            .map(|c| c.clamp(0.0, 1.0) as f32);
-        // KHR_texture_transform (gltfpack uses it for quantized uv): uv' = offset + rotation · (scale · uv)
+        let color = base_color_factor(self.json, primitive).map(|c| c as f32);
         let transform = &base_color["extensions"]["KHR_texture_transform"];
         let uvs = if transform.is_object() {
-            let mut uvs = uvs.to_vec();
-            let pair = |key: &str, default: f64| {
-                let v = &transform[key];
-
-                DVec2::new(v[0].as_f64().unwrap_or(default), v[1].as_f64().unwrap_or(default))
-            };
-            let (offset, scale) = (pair("offset", 0.0), pair("scale", 1.0));
-            let (sin, cos) = transform["rotation"].as_f64().unwrap_or(0.0).sin_cos();
-
-            for uv in uvs.as_chunks_mut::<2>().0 {
-                let (u, v) = (f64::from(uv[0]) * scale.x, f64::from(uv[1]) * scale.y);
-
-                *uv = [
-                    (cos * u + sin * v + offset.x) as f32,
-                    (-sin * u + cos * v + offset.y) as f32,
-                ];
-            }
-
-            uvs.into()
+            texture_transform(transform, &uvs)
         } else {
             uvs
         };
@@ -735,41 +748,36 @@ impl<'a> Gltf<'a> {
     /// and normals, from the accessors or the Draco decoder
     fn points(
         &self,
-        (mesh, index): (usize, usize),
+        key: (usize, usize),
         primitive: &Value,
         world: &DMat4,
     ) -> Result<Option<(Points, Vec<DVec3>)>, String> {
         let attributes = &primitive["attributes"];
-        let [positions, colors, normals]: [Rc<[f32]>; 3] =
-            if primitive["extensions"]["KHR_draco_mesh_compression"].is_object() {
-                let g = self
-                    .draco
-                    .iter()
-                    .find(|g| g.mesh == mesh && g.primitive == index)
-                    .ok_or("Draco geometry not decoded (Draco needs the decoding workers)")?;
+        let [positions, colors, normals]: [Rc<[f32]>; 3] = if is_draco(primitive) {
+            let decoded = self.draco_geometry(key)?;
 
-                self.spend((g.positions.len() / 3).saturating_mul(5))?;
+            self.spend((decoded.positions.len() / 3).saturating_mul(VALUES_PER_VERTEX))?;
 
-                [
-                    g.positions.as_slice().into(),
-                    g.colors.as_slice().into(),
-                    g.normals.as_slice().into(),
-                ]
-            } else {
-                let Some(position) = self::index(&attributes["POSITION"]) else {
-                    return Ok(None);
-                };
-                let positions = self.floats(position)?;
-
-                self.spend((positions.len() / 3).saturating_mul(5))?;
-
-                let optional = |name: &str| match self::index(&attributes[name]) {
-                    Some(a) => self.floats(a),
-                    None => Ok(Rc::from(Vec::new())),
-                };
-
-                [positions, optional("COLOR_0")?, optional("NORMAL")?]
+            [
+                decoded.positions.as_slice().into(),
+                decoded.colors.as_slice().into(),
+                decoded.normals.as_slice().into(),
+            ]
+        } else {
+            let Some(position) = index(&attributes["POSITION"]) else {
+                return Ok(None);
             };
+            let positions = self.floats(position)?;
+
+            self.spend((positions.len() / 3).saturating_mul(VALUES_PER_VERTEX))?;
+
+            let optional = |name: &str| match index(&attributes[name]) {
+                Some(a) => self.floats(a),
+                None => Ok(Rc::from(Vec::new())),
+            };
+
+            [positions, optional("COLOR_0")?, optional("NORMAL")?]
+        };
         let count = positions.len() / 3;
         let colored = colors.len() == count * 3 || colors.len() == count * 4;
 
@@ -780,12 +788,7 @@ impl<'a> Gltf<'a> {
             return Err("inconsistent glTF points".into());
         }
 
-        let factor = numbers(
-            &material(self.json, primitive)["pbrMetallicRoughness"]["baseColorFactor"],
-            [1.0; 4],
-        )
-        .unwrap_or([1.0; 4])
-        .map(|c| c.clamp(0.0, 1.0));
+        let factor = base_color_factor(self.json, primitive);
         let base = if colors.is_empty() {
             vec![[255; 4]; count]
         } else {
@@ -822,6 +825,14 @@ impl<'a> Gltf<'a> {
             },
             world_positions,
         )))
+    }
+
+    /// The geometry the caller's Draco decoder made for primitive `key` (its mesh and its index there)
+    fn draco_geometry(&self, (mesh, index): (usize, usize)) -> Result<&DracoGeometry, String> {
+        self.draco
+            .iter()
+            .find(|g| g.mesh == mesh && g.primitive == index)
+            .ok_or_else(|| "Draco geometry not decoded (Draco needs the decoding workers)".into())
     }
 
     /// The splats of a primitive as stored: from its SPZ stream (inflated by the caller), or its accessors
