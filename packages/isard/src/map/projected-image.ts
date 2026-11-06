@@ -84,7 +84,7 @@ export class ProjectedImage implements InScene {
 export const readPhoto = async (image: ProjectedImageOptions['image']): Promise<ImageBitmap> => {
   const source = typeof image === 'string' ? await fetched(image) : image;
 
-  if (source instanceof HTMLImageElement && !source.complete) await source.decode();
+  if (isImage(source) && !source.complete) await source.decode();
 
   const read = await createImageBitmap(source, { imageOrientation: 'from-image', premultiplyAlpha: 'none' });
   const scale = LARGEST / Math.max(read.width, read.height);
@@ -102,6 +102,10 @@ export const readPhoto = async (image: ProjectedImageOptions['image']): Promise<
 
   return shrunk;
 };
+
+/** An image element (the page's, where there is one) */
+const isImage = (source: unknown): source is HTMLImageElement =>
+  typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement;
 
 const fetched = async (url: string): Promise<Blob> => {
   const response = await fetch(url);

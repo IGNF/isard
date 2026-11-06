@@ -115,7 +115,11 @@ pub(super) fn copy_image(
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("projected image"),
             size,
-            mip_level_count: if still { size.max_mips(wgpu::TextureDimension::D2) } else { 1 },
+            mip_level_count: if still {
+                size.max_mips(wgpu::TextureDimension::D2)
+            } else {
+                1
+            },
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
@@ -151,7 +155,9 @@ pub(super) fn copy_image(
         size,
     );
     if texture.mip_level_count() > 1 {
-        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
+        let mut encoder = gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
 
         mips.get_or_init(|| crate::render::mips::Mips::new(&gpu.device))
             .generate(&gpu.device, &mut encoder, texture);

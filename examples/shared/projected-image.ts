@@ -2,8 +2,7 @@
 import type { ProjectorCamera } from 'isard';
 
 /** Robot8A's photo of the front (Panoramax, 2024, CC BY-SA 4.0) */
-export const PHOTO =
-  'https://panoramax.openstreetmap.fr/derivates/e9/b0/1e/e3/0b13-4cfc-b518-584c97012e8b/sd.jpg';
+export const PHOTO = 'https://panoramax.openstreetmap.fr/derivates/e9/b0/1e/e3/0b13-4cfc-b518-584c97012e8b/sd.jpg';
 
 /** The square and the building's front, from the west */
 export const VIEW = { center: [2.3517, 48.8567] as [number, number], zoom: 18.9, pitch: 62, bearing: 105 };
