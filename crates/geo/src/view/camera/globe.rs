@@ -20,6 +20,14 @@ pub struct Globe {
     pub up: DVec3,
 }
 
+impl Globe {
+    /// A body vector (`unit`, ECEF axes) turned into the local frame's axes (x east, y south, z up)
+    #[must_use]
+    pub(crate) fn local(&self, v: DVec3) -> DVec3 {
+        DVec3::new(v.dot(self.east), -v.dot(self.north), v.dot(self.up))
+    }
+}
+
 impl Camera {
     /// Levels the blend into the plane is put off by under this camera's tilt: how much farther than its center the
     /// camera sees, the top edge of the view against the center (log2 of their distances on the plane, 0 when looking

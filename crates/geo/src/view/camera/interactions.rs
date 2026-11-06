@@ -106,8 +106,6 @@ impl Camera {
         }
 
         let delta = elevation - self.elevation;
-        let view = self.view();
-        let pitch = self.pitch.to_radians();
 
         if delta == 0.0 {
             self.elevation = elevation;
@@ -115,9 +113,11 @@ impl Camera {
             return;
         }
 
+        let view = self.view();
+        let pitch = self.pitch.to_radians();
         // Along the view axis, by `along` metres towards the eye for a rise of `delta`
-        let metres = view.vertical; // pixels per metre
-        let distance = view.center_distance / metres;
+        let pixels_per_metre = view.vertical;
+        let distance = view.center_distance / pixels_per_metre;
         let along = delta / pitch.cos();
 
         if distance - along < distance * 0.1 {
@@ -130,7 +130,7 @@ impl Camera {
         let back = DVec2::new(view.eye.x, view.eye.y);
 
         if back.length() > 1e-9 {
-            let shift = back.normalize() * delta * pitch.tan() * metres / view.world_size;
+            let shift = back.normalize() * delta * pitch.tan() * pixels_per_metre / view.world_size;
 
             self.center += shift;
         }

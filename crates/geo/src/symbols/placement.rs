@@ -116,12 +116,12 @@ impl PlaceKey {
 /// The box of a label on screen around its anchor `at`: its rect (CSS pixels at the shaped size) scaled and turned by
 /// `angle` (radians, clockwise on screen), as an axis-aligned box
 fn label_box(at: DVec2, rect: [f32; 4], scale: f64, angle: f64) -> collision::Rect {
-    let r = rect.map(|v| f64::from(v) * scale);
-    let (cs, sn) = (angle.cos(), angle.sin());
+    let [x0, y0, x1, y1] = rect.map(|v| f64::from(v) * scale);
+    let (sin, cos) = angle.sin_cos();
     let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
 
-    for (x, y) in [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])] {
-        let p = DVec2::new(x * cs - y * sn, x * sn + y * cs);
+    for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+        let p = DVec2::new(x * cos - y * sin, x * sin + y * cos);
 
         lo = lo.min(p);
         hi = hi.max(p);
@@ -158,23 +158,23 @@ fn place_label(
     line: Option<f64>,
     mut room: Option<&mut Room>,
 ) -> Option<[f32; 4]> {
-    let f = label.flags;
+    let flags = label.flags;
     // The text kept upright along its line, the icon turned with it
     let raw = line.unwrap_or(0.0);
     let angle = keep_upright(raw);
     let mut bits = 0;
-    let text_angle = if f & flag::TEXT_ALONG != 0 {
+    let text_angle = if flags & flag::TEXT_ALONG != 0 {
         bits |= shown::TURN_TEXT;
 
         angle
     } else {
         0.0
     };
-    let icon_angle = if f & flag::ICON_ALONG != 0 {
+    let icon_angle = if flags & flag::ICON_ALONG != 0 {
         bits |= shown::TURN_ICON;
 
         // Upside down: half a turn more than the upright angle
-        if f & flag::ICON_UPRIGHT != 0 || raw.abs() <= std::f64::consts::FRAC_PI_2 {
+        if flags & flag::ICON_UPRIGHT != 0 || raw.abs() <= std::f64::consts::FRAC_PI_2 {
             angle
         } else {
             bits |= shown::FLIP;
@@ -187,7 +187,7 @@ fn place_label(
     let text_box = label_box(at, label.rect, scale, text_angle);
     let icon_box = label_box(at, label.icon, icon_scale, icon_angle);
     // A part shrunk to nothing at this zoom is none
-    let mut parts = f;
+    let mut parts = flags;
 
     if scale <= 0.0 {
         parts &= !flag::TEXT;
@@ -199,17 +199,17 @@ fn place_label(
     let fits = |r: &collision::Rect| room.as_ref().is_none_or(|room| !room.collides(r));
     let (text, icon) = decide(
         parts,
-        f & flag::TEXT_ALLOW_OVERLAP != 0 || fits(&text_box),
-        f & flag::ICON_ALLOW_OVERLAP != 0 || fits(&icon_box),
+        flags & flag::TEXT_ALLOW_OVERLAP != 0 || fits(&text_box),
+        flags & flag::ICON_ALLOW_OVERLAP != 0 || fits(&icon_box),
     );
 
     if let Some(room) = &mut room {
-        for (part, ignore, r) in [
+        for (part, ignore, part_box) in [
             (text, flag::TEXT_IGNORE_PLACEMENT, text_box),
             (icon, flag::ICON_IGNORE_PLACEMENT, icon_box),
         ] {
-            if part && f & ignore == 0 {
-                room.take(r);
+            if part && flags & ignore == 0 {
+                room.take(part_box);
             }
         }
     }
@@ -251,7 +251,7 @@ fn wrapped(angle: f64) -> f64 {
 /// offsets from the anchor (CSS pixels) and angles go to `glyphs` (4 floats a slot), whether they changed to `changed`
 fn place_curved(
     label: &Label,
-    (at, k): (DVec2, usize),
+    (at, anchor): (DVec2, usize),
     scale: f64,
     room: Option<&mut Room>,
     curve: &mut Curve,
@@ -272,13 +272,13 @@ fn place_curved(
     }));
     placed.clear();
 
-    let k = k.min(points.len() - 1);
-    let start = along[k];
+    let anchor = anchor.min(points.len() - 1);
+    let start = along[anchor];
     // Read the way the line runs at the anchor, or the other way if that is right to left
-    let ahead = if k + 1 < points.len() {
-        points[k + 1] - points[k]
+    let ahead = if anchor + 1 < points.len() {
+        points[anchor + 1] - points[anchor]
     } else {
-        points[k] - points[k - 1]
+        points[anchor] - points[anchor - 1]
     };
     let reversed = ahead.x < 0.0;
     let overlap = label.flags & flag::TEXT_ALLOW_OVERLAP != 0;
@@ -294,34 +294,34 @@ fn place_curved(
             line
         };
 
-        if previous.is_some_and(|b| wrapped(angle - b).abs() > MAX_TURN) {
+        if previous.is_some_and(|before| wrapped(angle - before).abs() > MAX_TURN) {
             return None;
         }
         previous = Some(angle);
 
-        let r = label_box(
+        let glyph_box = label_box(
             p,
             [-rect[2] / 2.0, rect[1], rect[2] / 2.0, rect[1] + rect[3]],
             scale,
             angle,
         );
 
-        if !overlap && room.as_ref().is_some_and(|room| room.collides(&r)) {
+        if !overlap && room.as_ref().is_some_and(|room| room.collides(&glyph_box)) {
             return None;
         }
-        placed.push((index, p, angle, r));
+        placed.push((index, p, angle, glyph_box));
     }
 
     if let Some(room) = room
         && label.flags & flag::TEXT_IGNORE_PLACEMENT == 0
     {
-        for &mut (_, _, _, r) in &mut *placed {
-            room.take(r);
+        for &(_, _, _, glyph_box) in placed.iter() {
+            room.take(glyph_box);
         }
     }
-    for &mut (index, p, angle, _) in placed {
-        let d = p - at;
-        let state = [d.x as f32, d.y as f32, angle as f32, 1.0];
+    for &(index, p, angle, _) in placed.iter() {
+        let offset = p - at;
+        let state = [offset.x as f32, offset.y as f32, angle as f32, 1.0];
 
         if let Some(slot) = glyphs.get_mut(index * 4..index * 4 + 4)
             && slot != state
@@ -344,8 +344,8 @@ fn line_on_screen(
     points: &mut Vec<DVec2>,
 ) -> Option<usize> {
     let path = &label.path;
-    let k = label.path_anchor.min(path.len().saturating_sub(1));
-    let anchor = project(*path.get(k)?)?;
+    let anchor_index = label.path_anchor.min(path.len().saturating_sub(1));
+    let anchor = project(*path.get(anchor_index)?)?;
     // Each way from the anchor, as far as the text reaches
     let walk = |indices: &mut dyn Iterator<Item = usize>, out: &mut Vec<DVec2>| -> Option<()> {
         let (mut last, mut walked) = (anchor, 0.0);
@@ -365,13 +365,13 @@ fn line_on_screen(
     };
 
     points.clear();
-    walk(&mut (0..k).rev(), points)?;
+    walk(&mut (0..anchor_index).rev(), points)?;
     points.reverse();
 
     let index = points.len();
 
     points.push(anchor);
-    walk(&mut (k + 1..path.len()), points)?;
+    walk(&mut (anchor_index + 1..path.len()), points)?;
 
     Some(index)
 }
@@ -422,12 +422,7 @@ impl Labels {
                 continue;
             }
 
-            let altitude = scene
-                .relief
-                .as_ref()
-                .and_then(|r| (r.altitude)(label.merc).map(|h| h * f64::from(r.exaggeration)))
-                .unwrap_or(0.0)
-                + label.height;
+            let altitude = ground_altitude(scene, label.merc) + label.height;
             let Some((at, distance)) = screen_point(scene, label.merc, altitude) else {
                 continue;
             };
@@ -455,10 +450,10 @@ impl Labels {
                     * scale;
                 let project = |m: DVec2| screen_point(scene, m, altitude).map(|(p, _)| p);
 
-                line_on_screen(label, reach, project, &mut curve.points).and_then(|k| {
+                line_on_screen(label, reach, project, &mut curve.points).and_then(|anchor| {
                     place_curved(
                         label,
-                        (at, k),
+                        (at, anchor),
                         scale,
                         room.as_deref_mut(),
                         &mut curve,
@@ -466,15 +461,7 @@ impl Labels {
                     )
                 })
             } else {
-                // The angle of its line on screen, from a step of one pixel along it
-                let along = label.direction != DVec2::ZERO && label.flags & (flag::TEXT_ALONG | flag::ICON_ALONG) != 0;
-                let line = along
-                    .then(|| {
-                        let step = label.direction.normalize() / view.world_size;
-
-                        screen_point(scene, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead))
-                    })
-                    .flatten();
+                let line = line_angle(scene, label, at, altitude);
 
                 place_label(label, at, (scale, icon_scale), line, room.as_deref_mut())
             };
@@ -496,6 +483,28 @@ impl Labels {
         }
         self.curve = curve;
     }
+}
+
+/// Altitude (metres, exaggeration included) of the relief at a Mercator point: 0 without relief, or where none of it
+/// is loaded
+fn ground_altitude(scene: &Scene, m: DVec2) -> f64 {
+    scene
+        .relief
+        .as_ref()
+        .and_then(|relief| (relief.altitude)(m).map(|h| h * f64::from(relief.exaggeration)))
+        .unwrap_or(0.0)
+}
+
+/// The angle on screen (radians, clockwise) of the line a label at `at` runs along, from a step of one pixel along its
+/// direction; None for a label that does not turn with one
+fn line_angle(scene: &Scene, label: &Label, at: DVec2, altitude: f64) -> Option<f64> {
+    if label.direction == DVec2::ZERO || label.flags & (flag::TEXT_ALONG | flag::ICON_ALONG) == 0 {
+        return None;
+    }
+
+    let step = label.direction.normalize() / scene.view.world_size;
+
+    screen_point(scene, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead))
 }
 
 /// Screen point (CSS pixels) of a Mercator point at `altitude` (metres) and its distance to the eye (pixels of the

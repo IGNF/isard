@@ -2,6 +2,7 @@
 //! tiles failed, and each frame what to draw (stand-ins included) and what to load. Pure logic, the time given by the
 //! caller: tested natively.
 
+use super::data::block_ranges;
 use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS, RANGE_CELLS};
 use crate::view::tiles::{Selected, TileId};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -23,16 +24,7 @@ pub struct Coarse {
 impl From<Box<[f32]>> for Coarse {
     /// The subsampled altitudes alone, the ranges of their own blocks (the tests' tiles)
     fn from(heights: Box<[f32]>) -> Self {
-        let block = CPU_HEIGHTS / RANGE_CELLS;
-        let ranges = (0..RANGE_CELLS * RANGE_CELLS)
-            .map(|k| {
-                let (bx, by) = (k % RANGE_CELLS * block, k / RANGE_CELLS * block);
-
-                (by..by + block)
-                    .flat_map(|y| heights[y * CPU_HEIGHTS + bx..][..block].iter().copied())
-                    .fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], h| [lo.min(h), hi.max(h)])
-            })
-            .collect();
+        let ranges = block_ranges(&heights, CPU_HEIGHTS);
 
         Self { heights, ranges }
     }
@@ -89,6 +81,17 @@ pub fn crop(tile: TileId, source: TileId) -> [f32; 4] {
     let step = (1.0 / scale) as f32;
 
     [u0, v0, u0 + step, v0 + step]
+}
+
+/// The tile itself if at level `z` or coarser, else its ancestor at level `z`
+fn at_most(tile: TileId, z: u8) -> TileId {
+    let mut ancestor = tile;
+
+    while ancestor.z > z {
+        ancestor = ancestor.parent().unwrap_or(ancestor);
+    }
+
+    ancestor
 }
 
 /// Result of a slot request (`Cache::install`)
@@ -279,7 +282,7 @@ impl Cache {
         self.lru.remove(&(used, tile));
         self.stale.remove(&tile);
 
-        self.slots.remove(&tile).map(|l| (l.slot, tile))
+        self.slots.remove(&tile).map(|loaded| (loaded.slot, tile))
     }
 
     /// The tile arrived: its failures are forgotten
@@ -332,7 +335,7 @@ impl Cache {
             self.failed.retain(|_, (until, _)| *until > now);
         }
 
-        let strikes = self.failed.get(&tile).map_or(0, |f| f.1) + 1;
+        let strikes = self.failed.get(&tile).map_or(0, |&(_, strikes)| strikes) + 1;
         let delay = (COOLDOWN_MS * f64::from(1u32 << (strikes - 1).min(8))).min(COOLDOWN_MAX_MS);
 
         self.failed.insert(tile, (now + delay, strikes));
@@ -361,6 +364,7 @@ impl Cache {
         (cooling, self.missing.len())
     }
 
+    /// The nearest ancestor of a tile in the pool
     fn loaded_ancestor(&self, tile: TileId) -> Option<TileId> {
         let mut ancestor = tile.parent();
 
@@ -392,7 +396,7 @@ impl Cache {
     /// Marks a tile of the pool as held by `frame` (drawn, or standing in): it is not evicted by this frame's
     /// uploads. Whether the tile is in the pool and was not held yet
     fn hold(&mut self, tile: TileId, frame: u64) -> bool {
-        let held = self.slots.get(&tile).is_some_and(|l| l.used != frame);
+        let held = self.slots.get(&tile).is_some_and(|loaded| loaded.used != frame);
 
         self.touch(tile, frame);
 
@@ -478,12 +482,7 @@ impl Cache {
         }
 
         // Nothing loaded above: a coarse tile first, to cover the area quickly
-        let level = tile.z.saturating_sub(COVER_LEVELS).max(self.min_z);
-        let mut coarse = tile;
-
-        while coarse.z > level {
-            coarse = coarse.parent().unwrap_or(coarse);
-        }
+        let coarse = at_most(tile, tile.z.saturating_sub(COVER_LEVELS).max(self.min_z));
 
         if coarse != tile && !self.is_failed(coarse, now) && !plan.cover.contains(&coarse) {
             plan.cover.push(coarse);
@@ -554,11 +553,8 @@ impl Cache {
     /// What this source draws on the area of `tile`: its texture (or the deepest level it has, enlarged), with the
     /// stand-in to mix while it fades in; or its nearest loaded ancestor alone. Also whether it is fading in
     pub fn sample(&mut self, tile: TileId, frame: u64, now: f64, fade_ms: f64) -> (Sample, bool) {
-        let mut target = tile;
+        let target = at_most(tile, self.max_z);
 
-        while target.z > self.max_z {
-            target = target.parent().unwrap_or(target);
-        }
         if target.z < self.min_z {
             return (Sample::NONE, false);
         }
@@ -613,21 +609,22 @@ impl Cache {
     /// Where the altitudes of `tile` are in the pool: offset (2) and scale (1) of the tile in the deepest loaded
     /// elevation tile covering it, and its slot (-1: none yet, flat)
     pub fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
-        let mut target = tile;
+        // No elevation tile over it: flat
+        const NONE: [f32; 4] = [0.0, 0.0, 1.0, -1.0];
 
-        while target.z > self.max_z {
-            target = target.parent().unwrap_or(target);
-        }
-
+        let target = at_most(tile, self.max_z);
         let source = if self.slots.contains_key(&target) {
             Some(target)
         } else {
             self.loaded_ancestor(target)
         };
-        let Some(slot) = source.and_then(|s| self.touch(s, frame)).map(|l| l.slot) else {
-            return [0.0, 0.0, 1.0, -1.0];
+        let Some(source) = source else {
+            return NONE;
         };
-        let [u0, v0, u1, _] = crop(tile, source.unwrap_or(tile));
+        let Some(slot) = self.touch(source, frame).map(|loaded| loaded.slot) else {
+            return NONE;
+        };
+        let [u0, v0, u1, _] = crop(tile, source);
 
         [u0, v0, u1 - u0, f32::from(slot)]
     }
@@ -644,19 +641,20 @@ impl Cache {
         let [lo, hi] = self
             .slots
             .iter()
-            .filter_map(|(tile, l)| Some((tile, l.heights.as_ref()?)))
+            .filter_map(|(tile, loaded)| Some((tile, loaded.heights.as_ref()?)))
             .fold([f32::INFINITY, f32::NEG_INFINITY], |range, (tile, coarse)| {
                 let n = f64::from(1u32 << tile.z);
                 let corner = glam::DVec2::new(f64::from(tile.x), f64::from(tile.y));
-                let (a, b) = (min * n - corner, max * n - corner);
+                // The extent in the tile's units (0 to 1 across it)
+                let (start, end) = (min * n - corner, max * n - corner);
 
                 // The extent in the tile's blocks, one more on each side
-                let (first, last) = ((a * cells).floor() - 1.0, (b * cells).floor() + 1.0);
+                let (first, last) = ((start * cells).floor() - 1.0, (end * cells).floor() + 1.0);
 
                 if last.x < 0.0 || last.y < 0.0 || first.x >= cells || first.y >= cells {
                     return range;
                 }
-                covered |= a.min_element() >= 0.0 && b.max_element() <= 1.0 && 2.0 * size <= 1.0 / n;
+                covered |= start.min_element() >= 0.0 && end.max_element() <= 1.0 && 2.0 * size <= 1.0 / n;
 
                 let (first, last) = (first.max(glam::DVec2::ZERO), last.min(glam::DVec2::splat(cells - 1.0)));
 
@@ -690,8 +688,8 @@ impl Cache {
             let Some(heights) = self
                 .slots
                 .get(&tile)
-                .and_then(|l| l.heights.as_ref())
-                .map(|c| &*c.heights)
+                .and_then(|loaded| loaded.heights.as_ref())
+                .map(|coarse| &*coarse.heights)
             else {
                 continue;
             };

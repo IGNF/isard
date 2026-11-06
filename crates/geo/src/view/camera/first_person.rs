@@ -3,7 +3,6 @@
 
 use super::{Camera, View};
 use glam::{DMat4, DVec3};
-use std::f64::consts::PI;
 
 /// An eye standing above the center of the camera, looking any way
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,9 +26,7 @@ impl Camera {
         let globe = self.globe();
         let fov = eye.fov.clamp(0.1, 2.5);
         let focal = 0.5 * self.height / (fov / 2.0).tan();
-        let lat = (PI * (1.0 - 2.0 * self.center.y)).sinh().atan();
-        let plane = self.world_size() / (2.0 * PI * self.body.radius * lat.cos().max(1e-6));
-        let vertical = plane + (globe.radius / self.body.radius - plane) * globe.factor;
+        let vertical = self.vertical(&globe);
         let lift = self.elevation * vertical;
         let (near, far) = (FIRST_PERSON_NEAR * vertical, FIRST_PERSON_FAR * vertical);
         let proj = glam::dcamera::rh::proj::opengl::perspective(fov, self.width / self.height, near, far);
