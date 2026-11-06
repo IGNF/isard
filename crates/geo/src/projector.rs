@@ -8,7 +8,7 @@ use crate::viewshed::{Cone, Eye, Observer};
 use glam::{DQuat, DVec2, DVec3};
 
 /// Numbers a projector takes from the page
-pub const NUMBERS: usize = 9;
+pub const NUMBERS: usize = 10;
 
 /// A camera an image is thrown from
 #[derive(Clone, Copy, Debug)]
@@ -19,12 +19,14 @@ pub struct Projector {
     pub cone: Cone,
     /// Degrees about its axis, its right side down
     pub roll: f64,
+    /// Whether its height is above sea level (an aircraft's altitude), not above the ground under it
+    pub above_sea: bool,
 }
 
 impl Projector {
     /// From the page's `NUMBERS` numbers: longitude, latitude (degrees), metres above the ground, range (metres),
     /// heading (degrees clockwise from north), tilt (degrees above the horizon), roll (degrees, the right side down),
-    /// angles of view across and up (degrees)
+    /// angles of view across and up (degrees), 1 for a height above sea level
     #[must_use]
     pub fn new(numbers: &[f64]) -> Self {
         let at = |i: usize, default: f64| numbers.get(i).copied().filter(|v| v.is_finite()).unwrap_or(default);
@@ -43,6 +45,7 @@ impl Projector {
                 up: at(8, 40.0).clamp(1.0, 170.0),
             },
             roll: at(6, 0.0),
+            above_sea: at(9, 0.0) > 0.5,
         }
     }
 
@@ -67,10 +70,11 @@ impl Projector {
         view.looking((eye.eye, forward, up), (2.0 * y.atan(), x / y), (eye.near, eye.far))
     }
 
-    /// Its eye in the local frame of `view`, `ground` the relief's altitude under it (metres, 0 without)
+    /// Its eye in the local frame of `view`, `ground` the relief's altitude under it (metres, 0 without; left out for a
+    /// height above sea level)
     #[must_use]
     pub fn eye(&self, view: &View, ground: f64) -> Eye {
-        self.observer.eye(view, ground)
+        self.observer.eye(view, if self.above_sea { 0.0 } else { ground })
     }
 }
 
@@ -122,6 +126,19 @@ mod tests {
         assert!((p.observer.range - 300.0).abs() < 1e-12);
         assert!((p.cone.across - 60.0).abs() < 1e-12 && (p.cone.up - 40.0).abs() < 1e-12);
         assert!(p.roll.abs() < 1e-12);
+        assert!(!p.above_sea);
+    }
+
+    #[test]
+    fn a_height_above_sea_level_leaves_the_ground_out() {
+        let view = crate::view::camera::Camera::new(0.0, 0.0, 12.0).view();
+        let numbers = [0.0, 0.0, 1000.0, 5000.0, 0.0, -30.0, 0.0, 20.0, 10.0];
+        let ground = Projector::new(&numbers).eye(&view, 400.0).eye;
+        let sea = Projector::new(&[&numbers[..], &[1.0]].concat()).eye(&view, 400.0).eye;
+
+        // Above the ground, 400 m higher than above sea level
+        assert!(ground.z > sea.z);
+        assert!(Projector::new(&[&numbers[..], &[1.0]].concat()).above_sea);
     }
 
     #[test]

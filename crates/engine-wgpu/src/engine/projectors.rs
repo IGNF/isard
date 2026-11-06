@@ -309,7 +309,7 @@ impl Engine {
 impl Engine {
     /// A projector throwing an image onto the scene (`setProjectorImage`), from `projector` (`geo::projector::NUMBERS`
     /// numbers: longitude, latitude, metres above the ground, range in metres, heading, tilt, roll, angles of view
-    /// across and up in degrees) at `opacity`; its id
+    /// across and up in degrees, 1 for metres above sea level) at `opacity`; its id
     #[wasm_bindgen(js_name = addProjector)]
     pub fn add_projector(&mut self, projector: &[f64], opacity: f32) -> u32 {
         let mut projectors = self.projectors.take().unwrap_or_else(|| Projectors::new(self));

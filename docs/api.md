@@ -12,7 +12,7 @@ declarations.
 | `isard/react` | `IsardMap`, `Layer`, `VectorTiles` (`Geometry`, `Trees`, `Lamps`, `Furniture`, `Extrusions`, `Labels`), `VectorGeometry`, `CustomLayer`, `Marker`, `Popup`, `Panel`, `Control`, `Viewshed`, `Swipe`, `useMap`, `useMapEvent`, `useVectorTiles` ([React](./react/)) |
 | `isard/element` | `defineIsardMap`, `IsardMapElement`, `IsardMapEventMap`: the map as an HTML element, `<isard-map>`, its options as attributes and its events as DOM events ([A web component](./guide/web-component)) |
 | `isard/vite` | the Vite plugin serving the engines and workers ([with a bundler](./guide/getting-started#with-a-bundler)) |
-| `isard/formats` | `parseKml`, `parseGpx`, `parseTopoJson`, `loadCollada`, `parseCollada`, `colladaImages`, `loadIfc` |
+| `isard/formats` | `parseKml`, `parseGpx`, `parseKlv`, `parseTopoJson`, `loadCollada`, `parseCollada`, `colladaImages`, `loadIfc` |
 | `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, the `Crs` and `TileGrid` types |
 | `isard/geoplateforme` | `geoplateformeWmts`, `geoplateformeWms`, `geoplateformeWfs`, `geoplateformeGeocode`, `lambert93Grid`, `IGN_ATTRIBUTION` |
 
@@ -106,7 +106,7 @@ configuration](./layers/#from-a-configuration)).
 | `lineOfSight({ from, to })` | whether a point sees another: `visible`, the first `obstacle` in the way, the relief's `profile` under the line; resolves a frame or two later ([lines of sight](./examples/line-of-sight)) |
 | `addLineOfSight({ from, to, visibleColor, hiddenColor, width })` | a `LineOfSight` drawn, green up to what stands in the way, red past it, measured again as the tiles arrive: `measure`, `setEnds`, `remove` ([lines of sight](./examples/line-of-sight)) |
 | `addProjectedImage({ image, camera, opacity })` | a photo thrown onto the scene from the camera that took it, hidden where it does not see; resolves once read: `setCamera`, `setOpacity`, `remove` ([photos](./guide/video#photos)) |
-| `addVideo({ video, camera \| corners, opacity })` | a video thrown onto the scene from the camera that filmed it, hidden where it does not see, or laid on a quad in space: `setCamera`, `setCorners`, `setOpacity`, `remove` ([videos in the scene](./guide/video)) |
+| `addVideo({ video, camera \| corners \| klv, opacity })` | a video thrown onto the scene from the camera that filmed it, hidden where it does not see, from each frame's camera of its KLV metadata (a drone's), or laid on a quad in space: `setCamera`, `setCorners`, `setOpacity`, `remove` ([videos in the scene](./guide/video)) |
 | `setClipVolume({ shape, position, width, length, heading, radius, polygon, altitude, altitudeReference, height, cut, sectionColor, handles })`, `getClipVolume()` | the 3D layers cut by a box, a cylinder or a prism on a polygon, inside it or outside it, the sections filled; its handles size and move it, the `'clipvolume'` event ([section box](./layers/models#a-section-box)) |
 | `renderer` | `'webgpu'`, or `'webgl2'`: a browser without WebGPU, or a device WebGPU kept losing ([devices](./guide/devices#a-gpu-device-lost)) |
 | `setQuality('high' \| 'medium' \| 'low' \| 'auto')`, `getQuality()` | what the map draws less of on a weaker device: its pixels, the sun's shadows, the 3D Tiles far away; `'auto'` steps down while the frames stay slow, the `'quality'` event ([performance](./guide/performance#quality)) |
@@ -163,6 +163,7 @@ configuration](./layers/#from-a-configuration)).
 | `getCrs(crs)`, `registerCrs(name, crs)`, `lambertConformalConic(…)`, `transverseMercator(…)` | CRSs: built in (EPSG:4326, 3857, 2154, 3942-3950, UTM), proj4's converters, or yours ([projections](./guide/projections)) |
 | `reproject(data, crs)` | GeoJSON in a CRS (default the one its `crs` member names) to longitudes and latitudes |
 | `parseKml(text)`, `parseGpx(text)`, `parseTopoJson(topology, name)` | other formats as GeoJSON ([formats](./layers/features#other-crss-and-formats)) |
+| `parseKlv(bytes)`, `klvCamera(frame)`, `klvCameraAt(frames, time)` | a video's KLV metadata (MISB ST 0601, from its MPEG-TS file or packets alone), the camera of a frame ([a drone's video](./guide/video#a-drone-s-video)) |
 | `loadCollada(url)`, `parseCollada(text, images)` | a COLLADA model (BIM and CAD exports) as a glTF binary for `addModels({ data })` ([COLLADA](./layers/models#collada-and-bim-models)) |
 | `loadIfc(url \| bytes, { webIfc })` | an IFC model (BIM) read by web-ifc in a worker: `storeys` (each meshed by `load()` into a glTF binary), `elements`, `properties(element)`, `place` (its map conversion, else its site) ([IFC](./layers/models#ifc-models)) |
 | `IGN_ATTRIBUTION`, `OPENFREEMAP_ATTRIBUTION`, `TERRAIN_TILES_ATTRIBUTION` | credits of the sources, for `customAttribution` or `attribution` |

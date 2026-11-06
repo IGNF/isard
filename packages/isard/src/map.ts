@@ -851,6 +851,7 @@ export class GeoMap {
   /** What the videos and the photos need of the map */
   private readonly sceneHost: SceneHost = {
     requestRender: () => this.requestRender(),
+    elevationAt: (lonLat) => this.elevationAt(lonLat),
     forget: (item) => this.inScene.delete(item),
   };
 

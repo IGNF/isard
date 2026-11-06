@@ -12,6 +12,7 @@ const fakeVideo = () => {
     videoWidth: 0,
     videoHeight: 0,
     readyState: 0,
+    currentTime: 0,
     paused: false,
     addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
     removeEventListener: (type: string) => listeners.delete(type),
@@ -23,6 +24,37 @@ const fakeVideo = () => {
 };
 
 describe('videos in the scene', () => {
+  test("from its KLV metadata: each frame's camera, above sea level, at the video's time", async () => {
+    const { map, engine } = await create();
+    const { video, callbacks } = fakeVideo();
+    const klv = [0, 10].map((time, i) => ({
+      time,
+      platform: { heading: 90 },
+      sensor: { position: [6 + i * 0.01, 45] as [number, number], altitude: 1000, horizontalFov: 20, verticalFov: 10 },
+    }));
+
+    map.addVideo({ video: video as unknown as HTMLVideoElement, klv });
+
+    const [numbers] = engine.last('addProjector') ?? [];
+
+    if (!(numbers instanceof Float64Array)) throw new Error('no projector');
+    // The first packet's camera: 1000 m above sea level, looking east level
+    expect(Array.from(numbers).slice(0, 3)).toEqual([6, 45, 1000]);
+    expect(numbers[4]).toBeCloseTo(90);
+    expect(numbers[7]).toBeCloseTo(20);
+    expect(numbers[8]).toBeCloseTo(10);
+    expect(numbers[9]).toBe(1);
+
+    // Halfway through, a frame: the camera between the two
+    video.readyState = 2;
+    video.currentTime = 5;
+    callbacks.shift()?.();
+
+    const [, moved] = engine.last('setProjector') ?? [];
+
+    expect(moved instanceof Float64Array && moved[0]).toBeCloseTo(6.005);
+  });
+
   test('the camera as numbers, its angle up from the video once its size is known; frames as they come', async () => {
     const { map, engine } = await create();
     const { video, listeners, callbacks } = fakeVideo();
