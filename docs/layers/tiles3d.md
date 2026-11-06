@@ -109,12 +109,15 @@ buildings.set_style(feature_color=None)  # the layer's color again
 
 :::
 
-Each tile asks for its features' colors once, when it is first drawn (one call of the function per feature, the colors
-kept in a small table on the GPU), and every tile asks again when `featureColor` changes: in React, keep the same
+Each tile asks for its features' colors once, in the frame it is first drawn in, never shown a frame in the layer's
+color (one call of the function per feature, the colors kept in a small table on the GPU), and every tile asks again
+when `featureColor` changes, over a few frames, its old colors kept meanwhile: in React, keep the same
 function from one render to the next (`<Layer type="tiles3d" featureColor={byHeight}>`). The shader reads a feature's
 color by its integer number, exactly, whatever the GPU: no feature takes its neighbour's color. The properties are
 those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property table). See
-[3D Tiles features](../examples/tiles3d-features), its buildings by height.
+[3D Tiles features](../examples/tiles3d-features), its buildings by height, and
+[Bâtiments 3D by an attribute](../examples/batiments-3d-theme), the IGN's buildings by use, height or age
+(`bun run feature-colors` checks it steady, frame by frame).
 
 3D Tiles are specified in heights above the ellipsoid, as the photomeshes are (over France, `terrain: 'ign'` raises
 the IGN relief by the RAF20 geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's

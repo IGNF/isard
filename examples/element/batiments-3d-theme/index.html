@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bâtiments 3D by an attribute (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3322,48.8705" zoom="16.6" pitch="55" bearing="-20" basemap="ign-plan-grey"></isard-map>
+    <div class="panel">
+      <h1>Bâtiments 3D by an attribute</h1>
+      <p>The IGN's buildings in 3D, each colored by its BD TOPO attributes.</p>
+      <p>
+        <select id="theme" aria-label="The buildings colored by">
+          <option value="use">By use</option>
+          <option value="height">By height</option>
+          <option value="age">By age</option>
+        </select>
+      </p>
+      <p id="legend" class="legend"></p>
+    </div>
+    <script type="module" src="../../dist/element/batiments-3d-theme/main.js"></script>
+  </body>
+</html>
