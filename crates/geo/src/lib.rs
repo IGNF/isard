@@ -23,6 +23,7 @@ pub mod panorama;
 pub mod pick;
 pub mod projector;
 pub mod raster;
+pub mod sight;
 pub mod style;
 pub mod symbols;
 pub mod view;

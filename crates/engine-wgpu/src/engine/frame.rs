@@ -135,6 +135,7 @@ impl Engine {
             self.prepare_projectors(&view, (w, h), &depth);
         }
         self.prepare_quads(&view);
+        self.prepare_sights(&view, (w, h));
         self.encode(&view, &steps, (now, moving));
         for image in self.copied_images.drain(..) {
             image.close();
@@ -604,6 +605,10 @@ impl Engine {
         if self.wants_quads() {
             pass.part(Part::Projectors);
             self.draw_quads(pass.render());
+        }
+        if self.wants_sights() {
+            pass.part(Part::Viewshed);
+            self.draw_sights(pass.render());
         }
         if self.wants_panorama() {
             pass.part(Part::Panorama);

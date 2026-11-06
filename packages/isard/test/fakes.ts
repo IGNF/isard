@@ -33,6 +33,10 @@ export class FakeEngine {
   focusPending: number | undefined = 0;
   /** What `tiles3dBounds` answers: the box of a 3D Tiles layer's root, undefined before its tileset */
   tilesetBounds: Float64Array | undefined;
+  /** What `lineOfSight` answers: `[fraction, metres, seen, altitude, altitude]`, undefined until measured */
+  sight: Float64Array | undefined;
+  /** What `elevationAt` answers */
+  elevation: number | undefined;
   /** What `memory` answers: two numbers a layer, its id and its bytes */
   memoryValue = new Float64Array();
   freed = false;
@@ -77,6 +81,8 @@ export class FakeEngine {
       bounds: () => this.boundsValue,
       tiles3dFocusPending: () => this.focusPending,
       tiles3dBounds: () => this.tilesetBounds,
+      lineOfSight: () => this.sight,
+      elevationAt: () => this.elevation,
       // The box's middle at zoom 15, its pitch and bearing; none for west past east
       fitCamera: (
         bounds: Float64Array,

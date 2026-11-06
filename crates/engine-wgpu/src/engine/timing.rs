@@ -29,7 +29,7 @@ pub(super) enum Part {
     Shadows,
     /// A panorama's images
     Panorama,
-    /// A viewshed's cubes, comparisons and tint
+    /// A viewshed's cubes, comparisons and tint, the lines of sight
     Viewshed,
     /// The projectors' depths and images, the quads'
     Projectors,

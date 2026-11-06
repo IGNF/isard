@@ -14,6 +14,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Lines of sight (#264): `map.lineOfSight({ from, to })` measures whether a point sees another (ends at their heights
+  over the surfaces drawn under them): `visible`, the first `obstacle` in the way (where, its height, its distance),
+  the ends' altitudes and the relief's profile under the line; `map.addLineOfSight` draws one, green up to what stands
+  in the way and red past it, faint behind the scene, measured again as the tiles arrive (`measure`, `setEnds`,
+  `remove`). The engine draws the solid scene's depth from the first point through a narrow view at the second, in
+  the probes of `surfaceAt` (`lineOfSight`, `setSightLines`; `geo::sight`). The example Lines of sight: from the
+  Aiguille du Midi, in its five versions.
 - The example Bâtiments 3D by an attribute: the IGN's buildings colored by their use, height or age, recolored at run
   time. `bun run feature-colors` checks it frame by frame (its layer in magenta, none shown while moving, recoloring
   and still), on WebGPU and the WebGL2 fallback.
