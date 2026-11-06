@@ -4,7 +4,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
     "customConditions": ["isard-source"],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "resolveJsonModule": true
   },
   "include": ["*/main.ts", "react/*/main.tsx", "react/shared", "element/*/main.ts", "shared"]
 }

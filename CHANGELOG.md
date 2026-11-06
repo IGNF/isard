@@ -14,6 +14,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   relief, and the camera at a video's time. A projector's camera at an altitude above sea level
   (`altitudeReference: 'sea'`). The example A drone's video, an extract of the MISB's sample Night Flight IR.
 
+### Changed
+
+- The example Models along paths: the milk trucks drive loops of a few blocks round the Étoile along OpenStreetMap's
+  streets (ODbL, one-way streets kept), each from a junction near the arch through a few stretches at random and the
+  shortest drive back, on the right of the street, instead of going round the Place Charles-de-Gaulle; a truck clicked
+  is followed by the camera, as before.
+
 ## [2.20.0] - 2026-11-06
 
 With `isard-react-native` and `isard-map` (Python) 2.20.0.
