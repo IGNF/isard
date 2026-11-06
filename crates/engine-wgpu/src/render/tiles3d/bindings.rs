@@ -128,6 +128,32 @@ impl Engine {
             .map(|n| n as u32)
     }
 
+    /// The box of a 3D Tiles layer's root tile, about its bounding sphere: west, south, east, north (degrees), bottom
+    /// and top (metres above the ellipsoid); undefined before its root tileset
+    #[must_use]
+    #[wasm_bindgen(js_name = tiles3dBounds)]
+    pub fn tiles3d_bounds(&self, id: u32) -> Option<Vec<f64>> {
+        let layer = self.layer::<Tiles3dLayer>(id)?;
+        let root = layer.tree.nodes.first()?;
+        let [lon, lat, height] = root.geodetic.to_array();
+        let geoid = if layer.geoid {
+            geo::body::geoid::height(lon, lat)
+        } else {
+            0.0
+        };
+        let (r, metres) = (root.radius, 111_320.0);
+        let (dlon, dlat) = (r / (metres * lat.to_radians().cos().max(0.01)), r / metres);
+
+        Some(vec![
+            lon - dlon,
+            (lat - dlat).max(-90.0),
+            lon + dlon,
+            (lat + dlat).min(90.0),
+            height + geoid - r,
+            height + geoid + r,
+        ])
+    }
+
     /// Whether the walls of a 3D Tiles layer's untextured meshes show their windows: glass by day, some lit at night
     #[wasm_bindgen(js_name = setTiles3dFacades)]
     pub fn set_tiles3d_facades(&mut self, id: u32, facades: bool) {

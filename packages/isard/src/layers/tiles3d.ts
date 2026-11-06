@@ -124,6 +124,26 @@ export class Tiles3dLayer extends Layer {
     }
   }
 
+  /** The box of its root tile, once its tileset is read: about the root's bounding sphere, as `fitBounds` takes it (a
+   * tileset of any URL framed: `map.fitBounds(await layer.bounds())`); rejected after `timeout` milliseconds (a tileset
+   * that cannot be read) */
+  async bounds({ timeout = 30_000 } = {}): Promise<FitBox> {
+    const until = performance.now() + timeout;
+
+    for (;;) {
+      const box = this.id < 0 ? undefined : this.map.engine.tiles3dBounds(this.id);
+
+      if (box) {
+        const [west = 0, south = 0, east = 0, north = 0, bottom = 0, top = 0] = box;
+
+        return { bounds: [west, south, east, north], bottom, top };
+      }
+      if (performance.now() >= until) throw new Error('isard: the tileset was not read in time');
+      this.map.requestRender();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
   /** Whether the walls of its untextured meshes (buildings without their photos, as the IGN's Bâtiments 3D) show
    * windows, as the vector tiles' buildings do: glass by day, some lit at night. Their faces near vertical are walls,
    * bays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top) */

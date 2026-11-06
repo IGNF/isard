@@ -605,6 +605,7 @@ export const METHODS = [
   'tileTriples',
   'tileUrl',
   'tileVectors',
+  'tiles3dBounds',
   'tiles3dFeature',
   'tiles3dFind',
   'tiles3dFocusPending',

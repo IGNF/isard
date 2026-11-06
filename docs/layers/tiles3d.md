@@ -5,6 +5,7 @@
 ```ts [TypeScript]
 const mesh = map.addTiles3d({ url: 'https://…/tileset.json', maxScreenSpaceError: 8 });
 mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
+map.fitBounds(await mesh.bounds(), { pitch: 55 }); // framed, once its tileset is read
 ```
 
 ```python [Python]
@@ -127,6 +128,9 @@ An application listing objects (a simulation's buildings, a table of pipes) brin
 - `map.fitBounds(box, options)` frames a box on the ground (`[west, south, east, north]`), or in space
   (`{ bounds, bottom, top }`, metres above the ellipsoid: a building from its ground to its roof, a pipe underground),
   all of it within the canvas less `padding`, at the `pitch` and `bearing` given; an ease, a flight with `fly`.
+- `layer.bounds()` gives the box of its root tile once its tileset is read (about the root's bounding sphere), as
+  `fitBounds` takes it: a tileset of any URL framed. It is rejected after its `timeout` (30 s), a tileset that cannot
+  be read; the [3D Tiles example](../examples/tiles3d) shows one of any URL that way (`?url=`).
 - `layer.refine(box)` loads the tiles meeting a box to their finest level, before the others, whether it is in view
   yet or not (the camera on its way finds them ready); resolved once they are all there, rejected past `timeout`. The
   box stays so until another one, or `refine(undefined)`.

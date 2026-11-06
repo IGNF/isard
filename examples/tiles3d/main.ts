@@ -1,6 +1,12 @@
-/** 3D Tiles: the Lille photomesh (Métropole Européenne de Lille, 2020, 5 cm, open data) over the IGN orthophoto */
-import { GeoMap } from 'isard';
+/**
+ * 3D Tiles: the Lille photomesh (Métropole Européenne de Lille, 2020, 5 cm, open data) over the IGN orthophoto, or the
+ * tileset of any URL (the form, or `?url=` in the page's address): put in its place and framed once its root is read
+ * (`bounds`, `fitBounds`).
+ */
+import { GeoMap, type Tiles3dLayer } from 'isard';
 import { element } from '../shared/page.ts';
+
+const LILLE = 'https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json';
 
 const map = await GeoMap.create(element('map'), {
   center: [3.0635, 50.6366],
@@ -10,14 +16,48 @@ const map = await GeoMap.create(element('map'), {
   basemap: 'ign-ortho',
   projection: 'mercator',
 });
+const field = element('url', HTMLInputElement);
+let mesh: Tiles3dLayer | undefined;
+/** Why the tileset shown is not there, once known */
+let failure = '';
 
-const mesh = map.addTiles3d({
-  url: 'https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json',
-  maxScreenSpaceError: 8,
+/** The tileset of `url` in place of the one shown, framed once read (`frame`: Lille's at first not, the camera already
+ * on it) */
+const show = (url: string, frame = true) => {
+  const layer = map.addTiles3d({ url, maxScreenSpaceError: 8 });
+
+  mesh?.remove();
+  mesh = layer;
+  failure = '';
+  field.value = url === LILLE ? '' : url;
+  if (!frame) return;
+  layer
+    .bounds({ timeout: 20_000 })
+    .then((box) => map.fitBounds(box, { pitch: 55, fly: true }))
+    .catch(() => {
+      if (mesh === layer)
+        failure = 'The tileset could not be read: its URL, or its server not allowing this page (CORS)';
+      map.requestRender();
+    });
+};
+
+element('load').addEventListener('submit', (event) => {
+  const url = field.value.trim();
+  const address = new URL(location.href);
+
+  event.preventDefault();
+  if (url) address.searchParams.set('url', url);
+  else address.searchParams.delete('url');
+  history.replaceState(null, '', address);
+  show(url || LILLE);
 });
 map.on('render', () => {
-  const s = mesh.stats();
+  const s = mesh?.stats();
 
-  if (s)
+  if (failure) element('tiles').textContent = failure;
+  else if (s)
     element('tiles').textContent = `${s.drawn} tiles drawn, ${s.inFlight} loading, ${s.gpuMb.toFixed(0)} MB on the GPU`;
 });
+const given = new URLSearchParams(location.search).get('url');
+
+show(given ?? LILLE, given !== null);

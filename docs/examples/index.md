@@ -69,7 +69,7 @@ the [IFC examples](./ifc) download web-ifc when they run, [Space Shuttle Discove
 
 | | |
 |---|---|
-| [3D Tiles](./tiles3d) | the Lille photomesh |
+| [3D Tiles](./tiles3d) | the Lille photomesh, or a tileset of any URL (`?url=`), framed once read |
 | [3D Tiles features](./tiles3d-features) | buildings picked with their properties, the layer tinted |
 | [Bâtiments 3D](./batiments-3d) | the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes |
 | [Gaussian splats](./splats) | a grain elevator captured as 2.8 million Gaussian splats in 3D Tiles (glTF KHR_gaussian_splatting, SPZ), each tile's splats blended back to front |

@@ -232,8 +232,9 @@ body {
   margin: 8px 0;
 }
 
-/* A search's input and its places under it (Find a building), the account's fields */
+/* A search's input and its places under it (Find a building), the account's fields, a tileset's URL (3D Tiles) */
 .panel input[type="text"],
+.panel input[type="url"],
 .panel input[type="password"],
 .panel input[type="search"] {
   width: 100%;
