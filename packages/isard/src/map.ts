@@ -437,6 +437,10 @@ export class GeoMap {
 
     const camera = this.getCamera();
 
+    // The videos and photos let go of it before it is freed: none calls it after (each attached again to the next)
+    this.inScene.forEach((item) => {
+      item.drop();
+    });
     this.#engine.free();
     this.#engine = destroyedEngine(camera);
     // Glyph ranges and icons arriving meanwhile upload to it, not to the freed engine
@@ -820,8 +824,8 @@ export class GeoMap {
     return this.clock.playing;
   }
 
-  /** How the map's clock runs (`play`, `setClock`): its speed, its range, its looping */
-  getClock(): { speed: number; range: [Date, Date] | undefined; loop: boolean } {
+  /** How the map's clock runs (`play`, `setClock`): its speed, its range, its looping, the steps it runs through */
+  getClock(): { speed: number; range: [Date, Date] | undefined; loop: boolean; steps: Date[]; hold: number } {
     return this.clock.options;
   }
 

@@ -506,6 +506,15 @@ pub(super) struct Probe {
 const BLOCK_ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 
 impl Probe {
+    /// A line of sight's answer kept: the fraction of it before its first surface (None: none)
+    fn answer_sight(&mut self, key: [u64; 6], before: Option<f64>) {
+        self.sights.retain(|(line, ..)| *line != key);
+        if self.sights.len() >= KEPT {
+            self.sights.remove(0);
+        }
+        self.sights.push((key, crate::js::now(), before));
+    }
+
     fn new(device: &wgpu::Device, views: &crate::render::view::ViewBinding) -> Self {
         Self {
             target: scene::SceneDepth::probe(device, SIDE),
@@ -584,13 +593,15 @@ impl Probe {
             }
             Ask::At(key) => {
                 let top = altitudes.get((block * block / 2) as usize).copied().flatten();
+                // A frame asked for only when the answer changed: measured again with nothing new, the map rests
+                let changed = self.tops.get(&key).is_none_or(|(_, was)| *was != top);
 
                 if self.tops.len() >= KEPT {
                     self.tops.clear();
                 }
                 self.tops.insert(key, (crate::js::now(), top));
 
-                true
+                changed
             }
             Ask::Sight(key) => {
                 let before = pending
@@ -598,13 +609,15 @@ impl Probe {
                     .zip(depths.get(middle).copied().flatten())
                     .map(|(line, depth)| geo::sight::fraction(down, line, depth));
 
-                self.sights.retain(|(line, ..)| *line != key);
-                if self.sights.len() >= KEPT {
-                    self.sights.remove(0);
-                }
-                self.sights.push((key, crate::js::now(), before));
+                let changed = self
+                    .sights
+                    .iter()
+                    .find(|(line, ..)| *line == key)
+                    .is_none_or(|(_, _, was)| *was != before);
 
-                true
+                self.answer_sight(key, before);
+
+                changed
             }
         }
     }
@@ -642,9 +655,14 @@ impl Engine {
                 }
                 Ask::Sight(bits) => {
                     let (line, _) = self.sight_line(bits.map(f64::from_bits), &view, Some(&probe.tops));
+                    let sight = geo::sight::view(&view, line, view.pixels_per_metre(f64::from_bits(bits[1])));
 
-                    geo::sight::view(&view, line, view.pixels_per_metre(f64::from_bits(bits[1])))
-                        .map(|s| (s, Some(line)))
+                    // A line too short to look along (under a centimetre): nothing in the way, answered at once
+                    if sight.is_none() {
+                        probe.answer_sight(bits, None);
+                    }
+
+                    sight.map(|s| (s, Some(line)))
                 }
             };
 
@@ -846,12 +864,22 @@ impl Engine {
     }
 
     // Whether a point sees another: the ends' longitudes, latitudes and heights above the ground, `[fraction, metres,
-    // seen, altitude, altitude]` (the fraction of the line before its first surface, Infinity for none; its length; 1 if the second point
-    // is seen, `geo::sight::sees`; the ends' altitudes, metres), undefined until measured as `surfaceAt`. Only what the last frame loaded stands in
-    // the way. (A `//` comment: the `///` ones are copied into the JavaScript bindings)
+    // seen, altitude, altitude]` (the fraction of the line before its first surface, Infinity for none; its length; 1
+    // if the second point is seen, `geo::sight::sees`; the ends' altitudes, metres), undefined until measured as
+    // `surfaceAt` (a frame asked for meanwhile). Only what the last frame loaded stands in the way. (A `//` comment:
+    // the `///` ones are copied into the JavaScript bindings)
     /// A line of sight measured: `[fraction, metres, seen, altitude, altitude]`
     #[wasm_bindgen(js_name = lineOfSight)]
     pub fn line_of_sight(&mut self, line: &[f64]) -> Option<Vec<f64>> {
+        self.measure_sight(line, true)
+    }
+}
+
+impl Engine {
+    /// A line of sight measured (as `lineOfSight`), the probes asked for what is due; `wake`: a frame asked for meanwhile
+    /// (the page waits for it), else measured with the frames drawn anyway (the lines drawn: none drawn for them alone,
+    /// the map left to rest once their answers stop changing)
+    pub(super) fn measure_sight(&mut self, line: &[f64], wake: bool) -> Option<Vec<f64>> {
         let Ok(ends) = <[f64; 6]>::try_from(line) else {
             return None;
         };
@@ -889,7 +917,9 @@ impl Engine {
         let relief_missing = self.terrain.is_some() && reliefs.iter().any(Option::is_none);
 
         if relief_missing || !ends_known.iter().all(|&k| k) {
-            (self.redraw)();
+            if wake {
+                (self.redraw)();
+            }
             return None;
         }
 
@@ -906,7 +936,9 @@ impl Engine {
 
         if known.is_none_or(|(when, _)| now - when >= PROBE_MS) {
             probe.ask(Ask::Sight(key));
-            (self.redraw)();
+            if wake {
+                (self.redraw)();
+            }
         }
 
         known.map(|(_, before)| {

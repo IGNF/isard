@@ -206,8 +206,13 @@ impl Engine {
             return;
         };
 
-        if !copy_image((&self.gpu, &self.shared.mips), &mut slot.image, image) {
+        let Some(made) = copy_image((&self.gpu, &self.shared.mips), &mut slot.image, image) else {
             return;
+        };
+
+        // A new texture: its group made again
+        if made {
+            slot.group = None;
         }
         if slot.group.is_none()
             && let Some((_, view)) = &slot.image
