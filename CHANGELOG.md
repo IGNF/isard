@@ -14,6 +14,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Lines of sight (#264): `map.lineOfSight({ from, to })` measures whether a point sees another (ends at their heights
+  over the surfaces drawn under them): `visible`, the first `obstacle` in the way (where, its height, its distance),
+  the ends' altitudes and the relief's profile under the line; `map.addLineOfSight` draws one, green up to what stands
+  in the way and red past it, faint behind the scene, measured again as the tiles arrive (`measure`, `setEnds`,
+  `remove`). The engine draws the solid scene's depth from the first point through a narrow view at the second, in
+  the probes of `surfaceAt` (`lineOfSight`, `setSightLines`; `geo::sight`). The example Lines of sight: from the
+  Aiguille du Midi, in its five versions.
 - The clock's steps: `play({ steps, hold })` (and `setClock`, `TimeControl`) runs the map's time through irregular
   dates, each held `hold` milliseconds of the page (default 1500), in place of running at a speed; the time control's
   slider a notch a step. The example A map in time steps through its orthophotos' periods: at two years a second, 25

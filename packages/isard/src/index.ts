@@ -160,6 +160,14 @@ export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/v
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './map/projected-image.ts';
 export type {
+  LineOfSight,
+  LineOfSightEnds,
+  LineOfSightOptions,
+  LineOfSightResult,
+  SightPoint,
+  SightProfilePoint,
+} from './map/sight.ts';
+export type {
   InScene,
   ProjectorCamera,
   QuadCorner,

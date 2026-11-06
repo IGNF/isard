@@ -146,6 +146,13 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "line-of-sight": {
+    "api": ["GeoMap.create", "addLineOfSight"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
   "mall": {
     "api": ["GeoMap.create", "vectorTiles", "vectors"],
     "page": ["isard_webgpu"],
