@@ -59,6 +59,8 @@ pub struct Shared {
     pub tiles3d: OnceCell<Rc<tiles3d::draw::Pipelines>>,
     pub models: OnceCell<Rc<models::Pipelines>>,
     pub points: OnceCell<Rc<points::Pipelines>>,
+    /// The mipmaps of the still images thrown or laid in the scene (`engine::projectors::copy_image`)
+    pub mips: OnceCell<mips::Mips>,
 }
 
 impl Shared {
@@ -130,6 +132,7 @@ impl Shared {
             tiles3d: OnceCell::new(),
             models: OnceCell::new(),
             points: OnceCell::new(),
+            mips: OnceCell::new(),
         }
     }
 

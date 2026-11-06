@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Photos thrown onto the scene (#187): `map.addProjectedImage({ image, camera })` throws a photo (a URL, an image of
+  the page, a file, an image bitmap) onto the scene from the camera that took it, as a video from a camera: on the
+  relief, the 3D Tiles, the extrusions and the models it sees, hidden where it does not see. Read into an image bitmap
+  (its EXIF orientation applied, 8192 pixels a side at most); the engine makes a still image's mipmaps
+  (`setProjectorImage` with an image bitmap) and samples them trilinearly. `setCamera`, `setOpacity`, `remove`. The
+  guide's section Photos and the example A photo thrown onto the scene: a Panoramax photo of the Hôtel de Ville of
+  Paris on the BD TOPO's buildings, in its five versions.
+
 - `Tiles3dLayer.bounds()`: the box of its root tile once its tileset is read (`tiles3dBounds` in the engine, about the
   root's bounding sphere), as `fitBounds` takes it. The example 3D Tiles shows a tileset of any URL (its form, or
   `?url=` in its address), framed once read: production tilesets checked in a link.

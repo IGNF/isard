@@ -4,7 +4,7 @@ MDN's sample video (CC0, a flower opening) thrown onto the Hôtel de Ville of Pa
 projector would at a show (`addVideo` and its camera): on the building's front and on what the projector sees of the
 square, the BD TOPO's buildings (from the Géoplateforme's WFS) raised so that they catch it and hide what lies behind
 them; and on a screen standing in the square (`addVideo` and its corners), hidden behind what stands before it. See
-[Videos in the scene](../guide/video).
+[Videos and photos in the scene](../guide/video).
 
 <LiveExample slug="video" react height="520px" />
 

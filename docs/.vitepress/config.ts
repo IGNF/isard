@@ -44,7 +44,7 @@ const guide = [
       { text: 'Events and picking', link: '/guide/events' },
       { text: 'Markers, popups, controls', link: '/guide/overlays' },
       { text: 'Panoramas, street level', link: '/guide/streetview' },
-      { text: 'Videos in the scene', link: '/guide/video' },
+      { text: 'Videos and photos in the scene', link: '/guide/video' },
     ],
   },
   {
@@ -146,6 +146,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['glTF models', 'models'],
       ['Models along paths', 'model-paths'],
+      ['A photo thrown onto the scene', 'projected-image'],
       ['A video in the scene', 'video'],
       ['Space Shuttle Discovery', 'smithsonian'],
       ['3D panels', 'panels'],

@@ -206,7 +206,7 @@ impl Engine {
             return;
         };
 
-        if !copy_image(&self.gpu, &mut slot.image, image) {
+        if !copy_image((&self.gpu, &self.shared.mips), &mut slot.image, image) {
             return;
         }
         if slot.group.is_none()

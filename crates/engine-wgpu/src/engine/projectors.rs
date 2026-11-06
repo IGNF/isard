@@ -76,23 +76,26 @@ fn side_texture(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat)
 }
 
 /// Copies the page's image (a video's current frame or an image bitmap) into `image`, made at the size of the first
-/// (the device's largest at most); whether there was one to copy
+/// (the device's largest at most); whether there was one to copy. An image bitmap, a still image (a photo), gets its
+/// mipmaps (`mips`), seen from far without shimmering; a video's frames, copied at each one, do not
 pub(super) fn copy_image(
-    gpu: &crate::gpu::Gpu,
+    (gpu, mips): (&crate::gpu::Gpu, &std::cell::OnceCell<crate::render::mips::Mips>),
     image: &mut Option<(wgpu::Texture, wgpu::TextureView)>,
     source: &JsValue,
 ) -> bool {
-    let (source, width, height) = if let Some(video) = source.dyn_ref::<web_sys::HtmlVideoElement>() {
+    let (source, width, height, still) = if let Some(video) = source.dyn_ref::<web_sys::HtmlVideoElement>() {
         (
             wgpu::ExternalImageSource::HTMLVideoElement(video.clone()),
             video.video_width(),
             video.video_height(),
+            false,
         )
     } else if let Some(bitmap) = source.dyn_ref::<web_sys::ImageBitmap>() {
         (
             wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
             bitmap.width(),
             bitmap.height(),
+            true,
         )
     } else {
         return false;
@@ -104,14 +107,15 @@ pub(super) fn copy_image(
 
     let max = gpu.device.limits().max_texture_dimension_2d;
     let (texture, _) = image.get_or_insert_with(|| {
+        let size = wgpu::Extent3d {
+            width: width.min(max),
+            height: height.min(max),
+            depth_or_array_layers: 1,
+        };
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("projected image"),
-            size: wgpu::Extent3d {
-                width: width.min(max),
-                height: height.min(max),
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
+            size,
+            mip_level_count: if still { size.max_mips(wgpu::TextureDimension::D2) } else { 1 },
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8Unorm,
@@ -146,6 +150,13 @@ pub(super) fn copy_image(
         },
         size,
     );
+    if texture.mip_level_count() > 1 {
+        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
+
+        mips.get_or_init(|| crate::render::mips::Mips::new(&gpu.device))
+            .generate(&gpu.device, &mut encoder, texture);
+        gpu.queue.submit([encoder.finish()]);
+    }
 
     true
 }
@@ -199,6 +210,7 @@ impl Projectors {
             label: Some("projector"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
 
@@ -447,7 +459,7 @@ impl Engine {
             .and_then(|p| p.slots.iter_mut().find(|s| s.id == id));
 
         if let Some(slot) = slot
-            && copy_image(&self.gpu, &mut slot.image, image)
+            && copy_image((&self.gpu, &self.shared.mips), &mut slot.image, image)
         {
             (self.redraw)();
         }
