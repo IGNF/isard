@@ -120,21 +120,26 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
 /// altitude of each block of its `RANGE_CELLS`² grid
 #[must_use]
 pub fn coarse(heights: &[f32]) -> Coarse {
-    let block = TILE as usize / RANGE_CELLS;
-    let ranges = (0..RANGE_CELLS * RANGE_CELLS)
+    Coarse {
+        heights: subsample(heights),
+        ranges: block_ranges(heights, TILE as usize),
+    }
+}
+
+/// The lowest and highest altitude of each block of the `RANGE_CELLS`² grid over a square of altitudes `side` across,
+/// rows from the north
+pub(super) fn block_ranges(heights: &[f32], side: usize) -> Box<[[f32; 2]]> {
+    let block = side / RANGE_CELLS;
+
+    (0..RANGE_CELLS * RANGE_CELLS)
         .map(|k| {
             let (bx, by) = (k % RANGE_CELLS * block, k / RANGE_CELLS * block);
 
             (by..by + block)
-                .flat_map(|y| heights[y * TILE as usize + bx..][..block].iter().copied())
+                .flat_map(|y| heights[y * side + bx..][..block].iter().copied())
                 .fold([f32::INFINITY, f32::NEG_INFINITY], |[lo, hi], h| [lo.min(h), hi.max(h)])
         })
-        .collect();
-
-    Coarse {
-        heights: subsample(heights),
-        ranges,
-    }
+        .collect()
 }
 
 /// `CPU_HEIGHTS`² altitudes out of a full 256 × 256 grid: the mean of each block

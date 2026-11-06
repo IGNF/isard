@@ -186,12 +186,11 @@ impl View {
 
         if self.globe.factor > 0.0 {
             let [east, north, up] = geodesy::enu(g.x, g.y);
-            let local = |v: DVec3| DVec3::new(v.dot(self.globe.east), -v.dot(self.globe.north), v.dot(self.globe.up));
-            let f = self.globe.factor;
+            let factor = self.globe.factor;
 
-            e = e.lerp(local(east), f);
-            n = n.lerp(local(north), f);
-            u = u.lerp(local(up), f);
+            e = e.lerp(self.globe.local(east), factor);
+            n = n.lerp(self.globe.local(north), factor);
+            u = u.lerp(self.globe.local(up), factor);
         }
         origin += u * (g.z * k);
 
@@ -220,13 +219,8 @@ impl View {
 
         if self.globe.factor > 0.0 {
             let up = geodesy::enu(g.x, g.y)[2];
-            let local = DVec3::new(
-                up.dot(self.globe.east),
-                -up.dot(self.globe.north),
-                up.dot(self.globe.up),
-            );
 
-            u = u.lerp(local, self.globe.factor);
+            u = u.lerp(self.globe.local(up), self.globe.factor);
         }
 
         self.position(m, shift) + u * (g.z * k)

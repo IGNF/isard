@@ -83,9 +83,7 @@ impl Mask {
             })
             .filter(|rings| !rings.is_empty())
             .map(|rings| {
-                let points = || rings.iter().flat_map(|r| r.points.iter().copied());
-                let min = points().reduce(DVec2::min).unwrap_or_default();
-                let max = points().reduce(DVec2::max).unwrap_or_default();
+                let (min, max) = bounds(rings.iter().flat_map(|ring| ring.points.iter().copied()));
 
                 Polygon { rings, min, max }
             })
@@ -124,35 +122,40 @@ impl Mask {
         }
 
         let mut vertices = Vec::new();
-        let counts = crossing
-            .iter()
-            .map(|rings| {
-                let before = vertices.len();
-                let fans = rings.iter().flat_map(|ring| {
-                    let apex = ring[0];
-
-                    ring[1..].windows(2).flat_map(move |edge| [apex, edge[0], edge[1]])
-                });
-
-                vertices.extend(fans.map(|p| [p.x as f32, p.y as f32]));
-
-                let count = (vertices.len() - before) as u32;
-                // Its box, within the square, as two triangles
-                let points = || rings.iter().flatten().copied();
-                let (lo, hi) = (
-                    points().reduce(DVec2::min).unwrap_or_default(),
-                    points().reduce(DVec2::max).unwrap_or_default(),
-                );
-                let [a, b, c, d] =
-                    [[lo.x, lo.y], [hi.x, lo.y], [hi.x, hi.y], [lo.x, hi.y]].map(|[x, y]| [x as f32, y as f32]);
-
-                vertices.extend([a, b, c, a, c, d]);
-                count
-            })
-            .collect();
+        let counts = crossing.iter().map(|rings| push_cut(&mut vertices, rings)).collect();
 
         Cover::Cut { vertices, counts }
     }
+}
+
+/// Appends the triangles of a polygon crossing a tile (a fan from each ring's first point, counted even-odd), then
+/// the six vertices of its box; the vertices of its triangles
+fn push_cut(vertices: &mut Vec<[f32; 2]>, rings: &[Vec<DVec2>]) -> u32 {
+    let before = vertices.len();
+    let fans = rings.iter().flat_map(|ring| {
+        let apex = ring[0];
+
+        ring[1..].windows(2).flat_map(move |edge| [apex, edge[0], edge[1]])
+    });
+
+    vertices.extend(fans.map(|p| [p.x as f32, p.y as f32]));
+
+    let count = (vertices.len() - before) as u32;
+    // Its box, within the square, as two triangles
+    let (lo, hi) = bounds(rings.iter().flatten().copied());
+    let [a, b, c, d] = [[lo.x, lo.y], [hi.x, lo.y], [hi.x, hi.y], [lo.x, hi.y]].map(|[x, y]| [x as f32, y as f32]);
+
+    vertices.extend([a, b, c, a, c, d]);
+
+    count
+}
+
+/// The box of some points: (min, max), zero for none
+fn bounds(points: impl Iterator<Item = DVec2>) -> (DVec2, DVec2) {
+    points
+        .map(|p| (p, p))
+        .reduce(|(min, max), (p, _)| (min.min(p), max.max(p)))
+        .unwrap_or_default()
 }
 
 /// What a polygon leaves of a tile: its rings clipped to it (`to_clip`: a Mercator point in the tile's clip space)
@@ -160,7 +163,7 @@ fn part(polygon: &Polygon, to_clip: impl Fn(DVec2) -> DVec2) -> Part {
     let clipped: Vec<Vec<DVec2>> = polygon
         .rings
         .iter()
-        .map(|r| clip(r.points.iter().map(|&p| to_clip(p))))
+        .map(|ring| clip(ring.points.iter().map(|&p| to_clip(p))))
         .filter(|ring| area(ring).abs() > 1e-12)
         .collect();
     // A ring clipped to the whole square holds the tile; any other crosses it

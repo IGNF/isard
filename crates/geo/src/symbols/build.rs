@@ -5,6 +5,29 @@ use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS, flag};
 use crate::style::stops_of;
 use crate::view::anchor;
 use glam::DVec2;
+use std::ops::Range;
+
+// Where each part of a label's style lies among its `LABEL_FLOATS`
+/// Fill RGBA, halo RGBA
+const COLORS: Range<usize> = 0..8;
+/// Halo width (CSS pixels)
+const HALO_WIDTH: usize = 8;
+/// Flags (`flag`)
+const FLAGS: usize = 9;
+/// Direction (Mercator, two floats)
+const DIRECTION: usize = 10;
+/// The text's scale as zoom stops
+const TEXT_SIZE: Range<usize> = 12..20;
+/// The icon's box
+const ICON_BOX: Range<usize> = 20..24;
+/// The icon's color
+const ICON_COLOR: Range<usize> = 24..28;
+/// The icon's scale as zoom stops
+const ICON_SIZE: Range<usize> = 28..36;
+/// Height over the ground (metres)
+const HEIGHT: usize = 36;
+/// Scale 1 at every zoom: what a scale whose stops are not numbers takes
+const UNIT_STOPS: [[f32; 4]; 2] = [[0.0; 4], [1.0; 4]];
 
 /// Labels as a symbol layer takes them (`Labels::set`), ready to upload
 pub struct Built {
@@ -68,14 +91,16 @@ pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], path
     let (min, max) = anchor::bounds(&merc).unwrap_or((DVec2::ZERO, DVec2::ZERO));
     let origin = (min + max) / 2.0;
     let mut lines = paths_of(paths, n);
+    let styles = styles.as_chunks::<LABEL_FLOATS>().0;
     let mut labels: Vec<Label> = merc
         .iter()
-        .enumerate()
-        .map(|(i, &m)| {
-            let s = &styles[i * LABEL_FLOATS..(i + 1) * LABEL_FLOATS];
-            let (path, path_anchor) = std::mem::take(&mut lines[i]);
+        .zip(styles)
+        .zip(boxes.as_chunks::<4>().0)
+        .zip(&mut lines)
+        .map(|(((&m, style), &rect), line)| {
+            let (path, path_anchor) = std::mem::take(line);
             // A flag that is not a number is none; a curved text needs its line
-            let flags = s[9].clamp(0.0, 65535.0) as u32;
+            let flags = style[FLAGS].clamp(0.0, 65535.0) as u32;
             let flags = if path.is_empty() {
                 flags & !flag::TEXT_CURVED
             } else {
@@ -84,13 +109,13 @@ pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], path
 
             Label {
                 merc: m,
-                rect: [boxes[i * 4], boxes[i * 4 + 1], boxes[i * 4 + 2], boxes[i * 4 + 3]],
-                icon: [s[20], s[21], s[22], s[23]],
+                rect,
+                icon: style[ICON_BOX].try_into().unwrap_or_default(),
                 flags,
-                direction: DVec2::new(f64::from(s[10]), f64::from(s[11])),
-                size: stops_of(&s[12..20]).unwrap_or([[0.0; 4], [1.0; 4]]),
-                icon_size: stops_of(&s[28..36]).unwrap_or([[0.0; 4], [1.0; 4]]),
-                height: f64::from(s[36]).max(0.0),
+                direction: DVec2::new(f64::from(style[DIRECTION]), f64::from(style[DIRECTION + 1])),
+                size: stops_of(&style[TEXT_SIZE]).unwrap_or(UNIT_STOPS),
+                icon_size: stops_of(&style[ICON_SIZE]).unwrap_or(UNIT_STOPS),
+                height: f64::from(style[HEIGHT]).max(0.0),
                 path,
                 path_anchor,
                 glyphs: Vec::new(),
@@ -100,15 +125,13 @@ pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], path
     // Per label: offset and height, fill, halo, halo width, icon color
     let mut table = vec![0f32; n * TEXELS * 4];
 
-    for (i, m) in merc.iter().enumerate() {
-        let o = (*m - origin).as_vec2();
-        let s = &styles[i * LABEL_FLOATS..(i + 1) * LABEL_FLOATS];
-        let t = i * TEXELS * 4;
+    for ((m, style), texels) in merc.iter().zip(styles).zip(table.as_chunks_mut::<{ TEXELS * 4 }>().0) {
+        let offset = (*m - origin).as_vec2();
 
-        table[t..t + 3].copy_from_slice(&[o.x, o.y, s[36].max(0.0)]);
-        table[t + 4..t + 12].copy_from_slice(&s[..8]);
-        table[t + 12] = s[8];
-        table[t + 16..t + 20].copy_from_slice(&s[24..28]);
+        texels[..3].copy_from_slice(&[offset.x, offset.y, style[HEIGHT].max(0.0)]);
+        texels[4..12].copy_from_slice(&style[COLORS]);
+        texels[12] = style[HALO_WIDTH];
+        texels[16..20].copy_from_slice(&style[ICON_COLOR]);
     }
 
     let mut data: Vec<Quad> = quads
