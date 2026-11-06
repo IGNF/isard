@@ -27,6 +27,7 @@ fn decoding(c: &mut Criterion) {
     group.bench_function("b3dm", |b| {
         b.iter(|| decode::decode(black_box(B3DM), &DMat4::IDENTITY, true, &[], &[]));
     });
+
     for (name, bytes) in [
         ("glb meshopt", NOQ),
         ("glb meshopt quantized", Q),
@@ -36,6 +37,7 @@ fn decoding(c: &mut Criterion) {
             b.iter(|| decode::decode(black_box(bytes), &rtc, true, &[], &[]));
         });
     }
+
     group.finish();
 }
 
@@ -94,12 +96,14 @@ fn meshopt_streams(c: &mut Criterion) {
             });
         });
     }
+
     group.finish();
 }
 
 /// A quadtree tile over a region (radians) and its children down to `depth`
 fn region_tile(region: [f64; 4], error: f64, depth: u32, out: &mut String) {
     let [w, s, e, n] = region;
+
     let _ = write!(
         out,
         r#"{{"boundingVolume":{{"region":[{w},{s},{e},{n},0,120]}},"geometricError":{error},"content":{{"uri":"t.glb"}}"#
@@ -117,6 +121,7 @@ fn region_tile(region: [f64; 4], error: f64, depth: u32, out: &mut String) {
             if k > 0 {
                 out.push(',');
             }
+
             region_tile(child, error / 2.0, depth - 1, out);
         }
         out.push(']');
@@ -152,6 +157,7 @@ fn tree_selection(c: &mut Criterion) {
             b.iter(|| tileset::select(&tree, root, black_box(&view), 16.0, &|_| Readiness::Ready));
         });
     }
+
     group.finish();
 }
 
