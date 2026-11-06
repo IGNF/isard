@@ -14,6 +14,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The example Models along paths over a 3D vector map (OpenFreeMap's Liberty style as geometry: the buildings raised,
+  the arch among them, the trees, lamps and street names) in place of the orthophoto.
 - The example Bâtiments 3D by an attribute: the IGN's buildings colored by their use, height or age, recolored at run
   time. `bun run feature-colors` checks it frame by frame (its layer in magenta, none shown while moving, recoloring
   and still), on WebGPU and the WebGL2 fallback.
