@@ -57,6 +57,8 @@ export type VideoOptions = VideoPlace & {
 export interface InScene {
   /** @internal */
   attach(engine: Engine): void;
+  /** @internal Its engine lost (freed by the map): let go of without calling it, attached again to the next */
+  drop(): void;
   remove(): void;
 }
 
@@ -139,6 +141,14 @@ export class Video implements InScene {
       if (this.quad) this.engine.setQuadImage(this.id, this.element);
       else this.engine.setProjectorImage(this.id, this.element);
     });
+  }
+
+  /** @internal */
+  drop(): void {
+    this.stopFrames?.();
+    this.stopFrames = undefined;
+    this.engine = undefined;
+    this.id = -1;
   }
 
   private detach(): void {

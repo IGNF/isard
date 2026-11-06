@@ -129,6 +129,8 @@ export class FakeEngine {
         return (...args: unknown[]) => {
           target.calls.push([name, args]);
           if (target.failing.has(name)) throw new Error(`engine: ${name} failed`);
+          // As wasm-bindgen's: a freed engine's methods throw
+          if (target.freed && name !== 'free') throw new Error('null pointer passed to rust');
 
           const f = own[name];
 

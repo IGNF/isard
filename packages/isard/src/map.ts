@@ -437,6 +437,10 @@ export class GeoMap {
 
     const camera = this.getCamera();
 
+    // The videos and photos let go of it before it is freed: none calls it after (each attached again to the next)
+    this.inScene.forEach((item) => {
+      item.drop();
+    });
     this.#engine.free();
     this.#engine = destroyedEngine(camera);
     // Glyph ranges and icons arriving meanwhile upload to it, not to the freed engine
