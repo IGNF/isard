@@ -1,5 +1,16 @@
 /** What the pages of the examples share */
+import { GeoMap } from 'isard';
 import type { IsardMapElement } from 'isard/element';
+
+// `?renderer=webgl2` (or `webgpu`) in an example's address: its maps drawn through that renderer, the WebGL2 fallback
+// tried where WebGPU misbehaves (#288); the React and web component versions make theirs through `GeoMap.create` too
+const askedRenderer = new URLSearchParams(location.search).get('renderer');
+
+if (askedRenderer === 'webgl2' || askedRenderer === 'webgpu') {
+  const create = GeoMap.create.bind(GeoMap);
+
+  GeoMap.create = (container, options = {}) => create(container, { ...options, renderer: askedRenderer });
+}
 
 /** The element of an id; with a type (`HTMLInputElement`…), checked to be one */
 export function element(id: string): HTMLElement;

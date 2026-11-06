@@ -7,6 +7,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `?renderer=webgl2` (or `webgpu`) in an example's address: its maps drawn through that renderer, to compare the WebGL2
+  fallback with WebGPU where one misbehaves (#288).
 - A diagnostics page (`examples/diagnostics`, #288): the browser, its GPU adapter (vendor, architecture, limits,
   features), the orthophotos under PLAN IGN's vectors through WebGPU or the WebGL2 fallback, with the workers or not;
   the renderer taken, the frames a second, the tiles loading, the GPU's errors; a report to copy. To compare browsers
