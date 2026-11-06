@@ -560,7 +560,15 @@ fn coverage_plane(view: &View, altitude: Option<f64>) -> (f32, [f32; 4]) {
     if view.globe.factor > 0.0 {
         let sphere = view.sphere_center();
 
-        (2.0, [sphere.x as f32, sphere.y as f32, sphere.z as f32, (at - sphere).length() as f32])
+        (
+            2.0,
+            [
+                sphere.x as f32,
+                sphere.y as f32,
+                sphere.z as f32,
+                (at - sphere).length() as f32,
+            ],
+        )
     } else {
         (1.0, [0.0, 0.0, 0.0, at.z as f32])
     }

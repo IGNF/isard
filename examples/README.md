@@ -130,6 +130,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | [Elevation profile](profile/main.ts) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
 | [Viewshed](viewshed/main.ts) | what can be seen from a point over the relief and the buildings (prototype) |
 | [Lines of sight](line-of-sight/main.ts) | from the Aiguille du Midi, whether the valley, the summits and Courmayeur past the massif are seen: lines green up to what stands in the way, red past it |
+| [A radar's coverage](coverage/main.ts) | from the Croix de Chamrousse, where an aircraft at an altitude over the valley of Grenoble is seen by a radar (green) or hidden by the relief (red) |
 | [Viewshed on a mesh](viewshed-mesh/main.ts) | the same over the textured mesh of Strasbourg (3D Tiles) |
 
 ## Comparing two states

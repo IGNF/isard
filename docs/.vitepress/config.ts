@@ -189,6 +189,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Viewshed', 'viewshed'],
       ['Viewshed on a mesh', 'viewshed-mesh'],
       ['Lines of sight', 'line-of-sight'],
+      ["A radar's coverage", 'coverage'],
     ],
   ],
   [

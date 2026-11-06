@@ -1010,6 +1010,7 @@ impl Engine {
         let probe = self
             .probe
             .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+
         if probe.grounds.len() >= KEPT && !probe.grounds.contains_key(&key) {
             probe.grounds.clear();
         }
@@ -1029,7 +1030,14 @@ impl Engine {
             let ground = *ground;
 
             if probe.ask(Ask::Relief(key)) {
-                probe.grounds.insert(key, Ground { when: now, relief, ..ground });
+                probe.grounds.insert(
+                    key,
+                    Ground {
+                        when: now,
+                        relief,
+                        ..ground
+                    },
+                );
             }
             (self.redraw)();
         }

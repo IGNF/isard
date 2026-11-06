@@ -1,5 +1,5 @@
 /**
- * A radar's coverage: from the summit of Chamrousse (2253 m), where an aircraft flying at an altitude over the valley
+ * A radar's coverage: from the Croix de Chamrousse (2253 m), where an aircraft flying at an altitude over the valley
  * of Grenoble is seen (green) and where the relief hides it (red), within 40 km (`setViewshed` with `altitude`: the
  * plane at that altitude compared with the radar's depths of the scene, as a viewshed compares the ground), on the IGN
  * relief; the altitude chosen in the panel.
