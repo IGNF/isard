@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.22.2] - 2026-11-07
+
+With `isard-react-native` and `isard-map` (Python) 2.22.2.
+
 ### Fixed
 
 - A video or a photo thrown from a camera off screen (`addVideo`, `addProjectedImage`): the relief round the camera was
