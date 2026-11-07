@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.21.0] - 2026-11-07
+
+With `isard-react-native` and `isard-map` (Python) 2.21.0.
+
 ### Added
 
 - A drone's video (#278): `addVideo({ video, klv })` throws each frame from the camera it was taken from, as the
