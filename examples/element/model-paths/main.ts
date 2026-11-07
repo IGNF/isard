@@ -1,10 +1,10 @@
 /**
- * Models along paths: Cesium's milk trucks driving loops of a few blocks round the Étoile (OpenStreetMap's streets) and
- * people walking round the Arc de Triomphe, each along its path at the map's time (`ModelInstance.path`), turned along
- * it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its loop again and
- * again (`play`). A truck picked is followed by the camera (`position`, at each `'time'` event). Over a 3D vector map:
- * OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among them), the trees, lamps and street
- * names.
+ * Models along paths: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
+ * streets) and people walking round the Arc de Triomphe, each along its path at the map's time (`ModelInstance.path`),
+ * turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its
+ * loop again and again (`play`). A truck picked is followed by the camera (`position`, at each `'time'` event). Over a
+ * 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among them), the trees, lamps
+ * and street names.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from it
  * (`ready`).

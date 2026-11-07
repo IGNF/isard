@@ -17,7 +17,7 @@
       "!packages/python/src/isard_map/static",
       "!packages/python/.venv",
       "!examples/python/live/*/state.json",
-      "!examples/shared/etoile-streets.json"
+      "!examples/shared/paris-8-streets.json"
     ]
   },
   "formatter": {

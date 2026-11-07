@@ -1,9 +1,10 @@
-"""Models along paths: Cesium's milk trucks driving loops of a few blocks round the Étoile (OpenStreetMap's streets) and
-people walking round the Arc de Triomphe, each along its path at the map's time (instances with a `path`), turned
-along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its loop
-again and again (`play`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the
-arch among them), the trees, lamps and street names."""
+"""Models along paths: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
+streets) and people walking round the Arc de Triomphe, each along its path at the map's time (instances with a `path`),
+turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its loop
+again and again (`play`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch
+among them), the trees, lamps and street names."""
 
+import heapq
 import itertools
 import json
 import math
@@ -15,14 +16,13 @@ CENTER = (2.29504, 48.87378)
 LOOP = 180_000  # the clock's loop, in milliseconds: a few laps of each truck, one of the walkers
 SPEED = 30 / 3.6  # about 30 km/h
 WALK = 1.4 * LOOP / 1000 / (2 * math.pi)  # the walkers' circle at 1.4 m/s
-STEPS, TRUCKS, WALKERS = 90, 20, 10
-NEAR = 350  # metres from the arch a truck's loop starts within
+STEPS, TRUCKS, WALKERS = 90, 1000, 10
 NORTH, EAST = 110_540, 111_320 * math.cos(math.radians(48.874))  # metres a degree, at the Étoile
 SAMPLES = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models"
 TRUCK = f"{SAMPLES}/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb"
 WALKER = f"{SAMPLES}/CesiumMan/glTF-Binary/CesiumMan.glb"
-# OpenStreetMap's streets round the Étoile (ODbL): `oneway` 1 along their points
-STREETS = pathlib.Path(__file__).parent.parent / "shared" / "etoile-streets.json"
+# OpenStreetMap's streets of the 8th arrondissement and round the Étoile (ODbL): `oneway` 1 along their points
+STREETS = pathlib.Path(__file__).parent.parent / "shared" / "paris-8-streets.json"
 
 
 def around(radius: float, a: float) -> list[float]:
@@ -111,17 +111,19 @@ def random(seed: int):
 
 def shortest(graph: dict, frm: tuple, to: tuple) -> list:
     """The shortest drive from `frm` to `to` (Dijkstra), its stretches"""
-    distance, via, open_ = {frm: 0.0}, {}, {frm: None}
+    distance, via, open_, order = {frm: 0.0}, {}, [(0.0, 0, frm)], 0
     while open_:
-        at = min(open_, key=lambda k: distance.get(k, math.inf))
-        del open_[at]
+        metres, _, at = heapq.heappop(open_)
         if at == to:
             break
+        if metres > distance.get(at, math.inf):
+            continue
         for e in graph.get(at, []):
-            d = distance.get(at, 0) + e["metres"]
+            d = metres + e["metres"]
             if d < distance.get(e["to"], math.inf):
                 distance[e["to"]], via[e["to"]] = d, (at, e)
-                open_[e["to"]] = None
+                order += 1
+                heapq.heappush(open_, (d, order, e["to"]))
     route, at = [], to
     while at != frm:
         if at not in via:
@@ -169,7 +171,7 @@ def vehicles(streets: list[dict], count: int, seed: int = 7) -> list[dict]:
         for k, edges in graph.items()
         if k in ahead and k in back
     }
-    junctions = [k for k in kept if math.hypot((k[0] - CENTER[0]) * EAST, (k[1] - CENTER[1]) * NORTH) < NEAR]
+    junctions = list(kept)
     trucks = []
     for _ in range(count):
         start = junctions[math.floor(next_number() * len(junctions))]
@@ -177,7 +179,7 @@ def vehicles(streets: list[dict], count: int, seed: int = 7) -> list[dict]:
         metres = length(points)
         laps = max(1, math.floor(SPEED * LOOP / 1000 / metres + 0.5))
         lap = LOOP / laps
-        along = [length(points[: i + 1]) for i in range(len(points))]
+        along = list(itertools.accumulate((length([a, b]) for a, b in itertools.pairwise(points)), initial=0.0))
         path = [p for k in range(laps) for p in (points if k == 0 else points[1:])]
         times = [k * lap + d / metres * lap for k in range(laps) for d in (along if k == 0 else along[1:])]
         trucks.append({"path": {"points": path, "times": times}, "heading": 0, "scale": 1.5})
@@ -191,7 +193,7 @@ streets = [
 trucks = vehicles(streets, TRUCKS)
 walkers = [{"path": circle(WALK, 1, k / WALKERS, -1)} for k in range(WALKERS)]
 
-m = Map(center=CENTER, zoom=17.6, pitch=55, bearing=-30, basemap="none", time=0)
+m = Map(center=CENTER, zoom=16.8, pitch=55, bearing=-30, basemap="none", time=0)
 # The city as geometry: the buildings with roofs generated from their outlines, opaque; its trees, lamps and names
 tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
 tiles.vectors(roofs="generated").set_paint_property("building-3d", "fill-extrusion-opacity", 1)
