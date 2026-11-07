@@ -2,14 +2,14 @@
  * A radar's coverage in a React Native app: from the Croix de Chamrousse (2253 m), where an aircraft flying at an
  * altitude over the valley of Grenoble is seen (green) and where the relief hides it (red), within 40 km
  * (`setViewshed` with `altitude`, through isard's API from the app), on the IGN relief; the altitude chosen in React
- * Native views.
+ * Native views, an aircraft flying up the valley and back at it (a models layer on a path, `layers`).
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
 import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
-import { ALTITUDES, CAMERA, radar } from '../../shared/coverage.ts';
+import { AIRCRAFT, ALTITUDES, CAMERA, flight, PLAY, PROPELLER, radar } from '../../shared/coverage.ts';
 
-const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', terrain: { model: 'ign' }, projection: 'mercator' };
+const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', terrain: { model: 'ign' }, projection: 'mercator', time: 0 };
 
 const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
@@ -27,7 +27,21 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
-        onReady={(view) => view.api.setViewshed(radar(altitude))}
+        // The aircraft flying up the valley and back at the altitude shown, above the sea
+        layers={[
+          {
+            id: 'aircraft',
+            type: 'models',
+            url: AIRCRAFT,
+            instances: flight(altitude),
+            altitudeReference: 'sea',
+            animation: PROPELLER,
+          },
+        ]}
+        onReady={(view) => {
+          view.api.setViewshed(radar(altitude));
+          view.api.play(PLAY);
+        }}
       />
       <View style={styles.sheet}>
         {ALTITUDES.map((a) => (

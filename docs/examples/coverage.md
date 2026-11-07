@@ -1,8 +1,10 @@
 # A radar's coverage
 
-From the Croix de Chamrousse (2253 m), a radar 15 m up covering 40 km all round: where an aircraft flying at 1500,
+From the Croix de Chamrousse (2253 m), on its summit, a radar 15 m up covering 40 km all round: where an aircraft flying at 1500,
 2500 or 4000 m over the valley of Grenoble is seen (green), and where the relief hides it (red), over the IGN relief
-(RGE ALTI). The altitude is chosen in the panel.
+(RGE ALTI). The altitude is chosen in the panel, and an aircraft flies up the Grésivaudan and back at it: a model
+along a path (`addModels` with `altitudeReference: 'sea'`), drawn 120 times its size to be seen from afar, the map's
+clock played 20 times as fast. Where it crosses red, the radar loses it.
 
 It is a viewshed (`map.setViewshed`) with an `altitude`: the scene is drawn from the radar into a depth cube, as for
 any observer, but the screen's pixels are not compared at the surface they show. The camera's ray through each pixel

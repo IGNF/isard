@@ -10,6 +10,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The example Models along paths: a thousand trucks through the whole 8th arrondissement (OpenStreetMap's streets,
   ODbL, and round the Étoile), each on its own loop from a junction anywhere in it, in place of twenty near the arch;
   the shortest drive back found with a binary heap (all the loops in a few tens of milliseconds).
+- The example A radar's coverage: an aircraft (Cesium's) flies up the Grésivaudan and back at the altitude shown, the
+  camera looking up the valley; the radar on the Croix de Chamrousse's summit, where it stood 25 m under it, 200 m to
+  the south (its view north was hidden by the summit itself, but where the relief under it was not drawn yet).
 
 ## [2.21.0] - 2026-11-07
 
