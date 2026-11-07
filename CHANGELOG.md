@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- A viewshed's observer off screen (a radar's coverage seen from afar): the relief round it was the view's, coarse or
+  not loaded there (drawn flat), so that its cube saw past the rock round it, or not past a coarse hill. The relief
+  within the observers' ranges is now loaded for them, finer near them (`geo::viewshed::relief_tiles`), and drawn in
+  their cubes where the view's is coarser or missing; the observer stands on it. The extrusions, 3D Tiles and models
+  still hide only as the map loaded them for its view.
+
 ## [2.22.0] - 2026-11-07
 
 With `isard-react-native` and `isard-map` (Python) 2.22.0.

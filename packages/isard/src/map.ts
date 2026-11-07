@@ -891,8 +891,9 @@ export class GeoMap {
   }
 
   /** Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone
-   * (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them (only what the map has
-   * loaded for its view). Several observers (16 at most): what any of them sees is seen, what is hidden from all those
+   * (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the
+   * observers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the
+   * extrusions, 3D Tiles and models only as the map loaded them for its view. Several observers (16 at most): what any of them sees is seen, what is hidden from all those
    * that reach it is hidden, in the colors and opacity of the first. Undefined or none removes it */
   setViewshed(options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void {
     this.viewshed = options;

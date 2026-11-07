@@ -2,7 +2,8 @@
 //! way only, and the look of the result), where an observer's eye stands in the local frame, the planes of its cube of
 //! depths, and the segments of its cone's outline drawn in 3D. The engines draw the cube and compare with it
 
-use crate::view::camera::View;
+use crate::view::camera::{View, mercator};
+use crate::view::tiles::TileId;
 use glam::{DVec2, DVec3};
 
 /// Observers at most
@@ -172,6 +173,69 @@ impl Cone {
     }
 }
 
+/// Tiles of the relief's mesh round the observers at most (the finest levels left out past it)
+pub const RELIEF_TILES: usize = 384;
+/// Levels the relief's mesh round the observers goes past its elevation tiles' (each a 16 × 16 grid over 256 × 256
+/// samples: 4 levels to draw them all)
+const PAST_ELEVATION: u8 = 2;
+
+/// The relief round the observers, which their cubes are drawn with whatever the view shows (an observer off screen):
+/// the tiles of its mesh within their ranges, finer nearer to them (a tile split while an observer is within its width
+/// of it, down to `PAST_ELEVATION` levels past the elevation's `max_z`), coarse levels first and `RELIEF_TILES` at
+/// most; and the elevation tiles they take their heights from (at most `max_z`). On a body of `circumference` metres
+#[must_use]
+pub fn relief_tiles(observers: &[Observer], circumference: f64, max_z: u8) -> (Vec<TileId>, Vec<TileId>) {
+    let at: Vec<(DVec2, f64, f64)> = observers
+        .iter()
+        .map(|o| {
+            // Mercator units to metres there
+            (
+                mercator(o.position.x, o.position.y),
+                circumference * o.position.y.to_radians().cos(),
+                o.range,
+            )
+        })
+        .collect();
+    let mut mesh = Vec::new();
+    // Level by level: coarse levels first, the finest left out past `RELIEF_TILES`
+    let mut level = vec![TileId::new(0, 0, 0)];
+
+    while !level.is_empty() {
+        let mut next = Vec::new();
+
+        for (i, &tile) in level.iter().enumerate() {
+            let (min, max) = tile.bounds();
+            // Within an observer's range; within the tile's width of one (metres from it to the tile's nearest point)
+            let (mut within, mut near) = (false, false);
+
+            for &(m, metres, range) in &at {
+                let d = (min - m).max(m - max).max(DVec2::ZERO).length() * metres;
+
+                within |= d <= range;
+                near |= d <= range && d < (max.x - min.x) * metres;
+            }
+
+            if !within {
+                continue;
+            }
+            if near
+                && tile.z < max_z.saturating_add(PAST_ELEVATION)
+                && mesh.len() + next.len() + (level.len() - i) + 3 <= RELIEF_TILES
+            {
+                next.extend(tile.children());
+            } else {
+                mesh.push(tile);
+            }
+        }
+        level = next;
+    }
+
+    let heights: std::collections::HashSet<TileId> =
+        mesh.iter().map(|&t| crate::raster::cache::at_most(t, max_z)).collect();
+
+    (mesh, heights.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +295,52 @@ mod tests {
         cone.outline(DVec3::ZERO, 10.0, &mut segments);
         assert_eq!(segments.len(), 3 + STEPS);
         assert!(segments.iter().flatten().all(|p| p.length() <= 10.0 + 1e-9));
+    }
+
+    fn radar(range: f64) -> Observer {
+        Observer {
+            position: DVec2::new(5.904, 45.1261),
+            height: 15.0,
+            range,
+            cone: None,
+        }
+    }
+
+    #[test]
+    fn the_relief_round_an_observer_is_finer_near_it_and_covers_its_range() {
+        let circumference = 40_075_016.7;
+        let (tiles, heights) = relief_tiles(&[radar(40_000.0)], circumference, 15);
+        let here = mercator(5.904, 45.1261);
+        let holding = |m: DVec2| {
+            tiles.iter().find(|t| {
+                let (min, max) = t.bounds();
+
+                (min.x..max.x).contains(&m.x) && (min.y..max.y).contains(&m.y)
+            })
+        };
+
+        assert!(tiles.len() <= RELIEF_TILES);
+        // At the observer the finest level (past the elevation's), 30 km away a coarse one, 100 km away none
+        assert_eq!(holding(here).map(|t| t.z), Some(17));
+        assert!(heights.iter().all(|t| t.z <= 15) && heights.len() < tiles.len());
+        assert!(
+            holding(here + DVec2::new(30_000.0 / (circumference * 45.1261_f64.to_radians().cos()), 0.0))
+                .is_some_and(|t| t.z < 12)
+        );
+        assert!(
+            holding(here + DVec2::new(100_000.0 / (circumference * 45.1261_f64.to_radians().cos()), 0.0)).is_none()
+        );
+    }
+
+    #[test]
+    fn the_tiles_do_not_overlap() {
+        let (tiles, _) = relief_tiles(&[radar(40_000.0), radar(5_000.0)], 40_075_016.7, 15);
+        let overlap = tiles.iter().any(|a| {
+            tiles
+                .iter()
+                .any(|b| a != b && a.z < b.z && (b.x >> (b.z - a.z)) == a.x && (b.y >> (b.z - a.z)) == a.y)
+        });
+
+        assert!(!overlap);
     }
 }

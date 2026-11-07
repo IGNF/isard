@@ -14,7 +14,8 @@ use super::timing::{FrameParts, Part};
 use crate::layer::Encode;
 use geo::view::camera::View;
 use geo::view::cube::face_view;
-use geo::viewshed::{Eye, OBSERVERS, Settings};
+use geo::view::tiles::TileId;
+use geo::viewshed::{Eye, OBSERVERS, Settings, relief_tiles};
 use glam::DVec3;
 use wasm_bindgen::prelude::*;
 
@@ -625,6 +626,19 @@ impl Engine {
         self.viewshed.as_ref().is_some_and(|v| !v.settings.observers.is_empty())
     }
 
+    /// The relief round the viewshed's observers (`relief_tiles`): its mesh's tiles and the elevation tiles they take
+    /// their heights from, empty without observers or relief
+    pub(super) fn viewshed_relief(&self, view: &View) -> (Vec<TileId>, Vec<TileId>) {
+        match (&self.viewshed, &self.terrain) {
+            (Some(viewshed), Some((terrain, _))) if !viewshed.settings.observers.is_empty() => relief_tiles(
+                &viewshed.settings.observers,
+                view.body.circumference(),
+                terrain.options.max_z,
+            ),
+            _ => (Vec::new(), Vec::new()),
+        }
+    }
+
     /// The viewshed's frame: its observers' eyes seen from `view`, its targets and uniforms (`depth`: the camera's
     /// depth of the solid scene)
     pub(super) fn prepare_viewshed(&mut self, view: &View, size: (u32, u32), depth: &wgpu::TextureView) {
@@ -704,7 +718,7 @@ impl Engine {
                     ..*encode
                 };
 
-                self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::All);
+                self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::Observed);
             }
 
             let writes = parts.as_mut().and_then(|p| p.next(Part::Viewshed));

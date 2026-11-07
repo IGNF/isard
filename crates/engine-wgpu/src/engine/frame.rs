@@ -162,7 +162,12 @@ impl Engine {
         let mut steps = Vec::new();
 
         self.raster_pass.begin_frame();
+
+        // The relief round a viewshed's observers loaded, off the view too
+        let (around, heights) = self.viewshed_relief(ctx.view);
+
         if let Some((terrain, _)) = &mut self.terrain {
+            terrain.set_around(heights);
             loading |= terrain.prepare(&self.gpu.queue, ctx);
         }
 
@@ -210,6 +215,15 @@ impl Engine {
             i = j;
         }
         self.layers = layers;
+        // Drawn in the observers' cubes alone
+        if !around.is_empty() {
+            let clock = self.clock(ctx);
+
+            if let Some((terrain, exaggeration)) = &mut self.terrain {
+                self.raster_pass
+                    .draw_around(ctx.view, &around, (terrain, *exaggeration), clock);
+            }
+        }
         if let Some((terrain, _)) = &self.terrain {
             terrain.finish(&self.redraw);
         }
@@ -670,7 +684,7 @@ impl Engine {
             let mut pass = ground.pass(encoder, true, writes);
 
             self.raster_pass
-                .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid);
+                .encode_depth(&mut pass, encode.view, encode.view_group, &self.grid, false);
         }
 
         for from_sun in [true, false] {
@@ -705,13 +719,15 @@ impl Engine {
     /// says
     pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, solid: Solid) {
         if solid != Solid::Floor && self.terrain.is_some() {
+            let around = matches!(solid, Solid::Relief | Solid::Observed);
+
             self.raster_pass
-                .encode_depth(pass, encode.view, encode.view_group, &self.grid);
+                .encode_depth(pass, encode.view, encode.view_group, &self.grid, around);
         }
         for (_, slot) in &self.layers {
             if let Slot::Layer(layer) = slot
                 && match solid {
-                    Solid::All => true,
+                    Solid::All | Solid::Observed => true,
                     Solid::Floor => layer.carries_ground(),
                     Solid::Relief => false,
                 }
@@ -729,8 +745,11 @@ pub(super) enum Solid {
     All,
     /// The layers carrying their own ground alone (`Layer::carries_ground`: a mesh's streets), the relief left out
     Floor,
-    /// The relief alone, as drawn
+    /// The relief alone, as drawn: round a viewshed's observers, the relief drawn there for them (`draw_around`)
     Relief,
+    /// The relief round a viewshed's observers (`draw_around`, else the frame's) and every layer's solid surfaces: their
+    /// cubes
+    Observed,
 }
 
 /// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference

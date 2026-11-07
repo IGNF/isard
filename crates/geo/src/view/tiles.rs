@@ -9,6 +9,8 @@
 
 use crate::view::camera::View;
 use glam::{DVec2, DVec3, DVec4};
+use std::collections::HashSet;
+use std::hash::BuildHasher;
 
 /// A Web Mercator tile (XYZ scheme): level `z`, column `x` from the west, row `y` from the north
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -278,6 +280,39 @@ fn nearest_on_plane(view: &View, min: DVec2, max: DVec2, shift: f64) -> f64 {
     let nearest = DVec2::new(view.eye.x.clamp(a.x, b.x), view.eye.y.clamp(a.y, b.y));
 
     (DVec3::new(nearest.x, nearest.y, view.lift) - view.eye).length()
+}
+
+/// Every ancestor of `tiles`: a tile among them has some of them inside it
+#[must_use]
+pub fn ancestors<'a>(tiles: impl IntoIterator<Item = &'a TileId>) -> HashSet<TileId> {
+    tiles
+        .into_iter()
+        .flat_map(|&t| std::iter::successors(t.parent(), |p| p.parent()))
+        .collect()
+}
+
+/// Of `tiles`, what `drawn` (tiles that do not overlap) leaves uncovered: a tile with a drawn ancestor (or itself
+/// drawn) left out, one with drawn tiles inside it split into its children, `depth` levels at most (kept whole past
+/// them, over what is drawn there), one with none kept
+#[must_use]
+pub fn uncovered<S: BuildHasher>(tiles: &[TileId], drawn: &HashSet<TileId, S>, depth: u8) -> Vec<TileId> {
+    let inside = ancestors(drawn);
+    let covered = |tile: TileId| std::iter::successors(Some(tile), |t| t.parent()).any(|t| drawn.contains(&t));
+    let mut out = Vec::new();
+    let mut stack: Vec<(TileId, u8)> = tiles.iter().map(|&t| (t, 0)).collect();
+
+    while let Some((tile, level)) = stack.pop() {
+        if covered(tile) {
+            continue;
+        }
+        if inside.contains(&tile) && level < depth {
+            stack.extend(tile.children().map(|c| (c, level + 1)));
+        } else {
+            out.push(tile);
+        }
+    }
+
+    out
 }
 
 /// Conservative test of sample points against the frustum: out only if all are beyond the same plane
@@ -566,5 +601,27 @@ mod tests {
 
         c.globe = true;
         assert_eq!(flat, select(&c.view(), 0, 19, 362.0));
+    }
+
+    #[test]
+    fn what_is_drawn_is_left_out_of_the_tiles_round_it() {
+        let drawn: HashSet<TileId> = [TileId::new(3, 2, 2), TileId::new(4, 6, 6)].into_iter().collect();
+        let tiles = [TileId::new(2, 1, 1), TileId::new(2, 0, 0), TileId::new(4, 4, 5)];
+        let mut out = uncovered(&tiles, &drawn, 2);
+
+        out.sort();
+        // (2,1,1) holds (3,2,2) drawn and (4,6,6) inside (3,3,3): its other children, (3,3,3)'s other children;
+        // (2,0,0) none drawn: whole; (4,4,5) inside (3,2,2) drawn: left out
+        let mut expected = vec![
+            TileId::new(2, 0, 0),
+            TileId::new(3, 3, 2),
+            TileId::new(3, 2, 3),
+            TileId::new(4, 7, 6),
+            TileId::new(4, 6, 7),
+            TileId::new(4, 7, 7),
+        ];
+
+        expected.sort();
+        assert_eq!(out, expected);
     }
 }
