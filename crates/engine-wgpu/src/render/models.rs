@@ -21,7 +21,7 @@ use crate::render::tiles3d::gpu::{GpuMesh, GpuPrimitive, Upload, upload, upload_
 use crate::render::tiles3d::next_request;
 use crate::render::{Clippable, Shared, view};
 use geo::models::paths::Path;
-use geo::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of};
+use geo::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
 use glam::{DMat4, DVec2, DVec3};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -39,6 +39,8 @@ const INSTANCE: [wgpu::VertexAttribute; 7] = wgpu::vertex_attr_array![
     3 => Float32x3, 4 => Float32x3, 5 => Float32x3, 6 => Float32x3, 7 => Float32x3, 8 => Float32x2, 9 => Float32x4
 ];
 const _: () = assert!(INSTANCE_FLOATS == 21);
+/// Bytes of an instance in the buffer
+const INSTANCE_BYTES: u64 = (INSTANCE_FLOATS * 4) as u64;
 /// The skin of a vertex of a model with animations (`tiles3d::vertices::skin`): its palette entries, their weights, its
 /// feature
 const SKIN: [wgpu::VertexAttribute; 3] = wgpu::vertex_attr_array![10 => Uint16x4, 11 => Unorm16x4, 2 => Float32];
@@ -139,11 +141,7 @@ impl Pipelines {
             attributes,
         };
         let mesh = buffer(20, wgpu::VertexStepMode::Vertex, &MESH[..]);
-        let instances = buffer(
-            (INSTANCE_FLOATS * 4) as u64,
-            wgpu::VertexStepMode::Instance,
-            &INSTANCE[..],
-        );
+        let instances = buffer(INSTANCE_BYTES, wgpu::VertexStepMode::Instance, &INSTANCE[..]);
         let features = buffer(4, wgpu::VertexStepMode::Vertex, &FEATURE[..]);
         let skin = buffer(
             tiles3d::vertices::SKIN_STRIDE as u64,
@@ -336,6 +334,15 @@ enum Model {
 /// generation and exaggeration) and the mesh's anchor
 type DataKey = [u64; 6];
 
+/// The instances a view can show (`geo::models::visible`), drawn in its passes in place of all: the view they were
+/// picked for, the instances' buffer they were picked from, where they are in the buffer and how many
+struct Seen {
+    view: DMat4,
+    key: Option<DataKey>,
+    first: u32,
+    count: u32,
+}
+
 /// Altitudes by position (longitude, latitude bits), metres before exaggeration (None: no relief there)
 type KnownAltitudes = HashMap<[u64; 2], Option<f64>>;
 
@@ -365,8 +372,11 @@ pub struct ModelLayer {
     reach: f64,
     pipelines: Rc<Pipelines>,
     overlay: Overlay,
-    /// The instances (`instance_data`), their origin, and what they were made for
+    /// The instances (`instance_data`), their origin, and what they were made for; in the buffer, all of them, then
+    /// those the camera can show, then those the sun can (`seen`)
     buffer: Option<wgpu::Buffer>,
+    data: Vec<f32>,
+    seen: [Option<Seen>; 2],
     origin: DVec2,
     /// The instances' footprint (Mercator, `reach` around each)
     extent: (DVec2, DVec2),
@@ -414,6 +424,8 @@ impl ModelLayer {
             pipelines: Pipelines::of(device, queue, shared),
             overlay: Overlay::new(device, shared),
             buffer: None,
+            data: Vec::new(),
+            seen: [None, None],
             origin: DVec2::splat(0.5),
             extent: (DVec2::splat(0.5), DVec2::splat(0.5)),
             uploaded: None,
@@ -675,11 +687,13 @@ impl ModelLayer {
         let origin = origin_of(&self.instances);
         let data = instance_data(&self.instances, anchor, origin, ground);
         let bytes: &[u8] = bytemuck::cast_slice(&data);
+        // All of them, and room for those the camera and the sun can show
+        let size = 3 * bytes.len() as u64;
 
-        if self.buffer.as_ref().is_none_or(|b| b.size() < bytes.len() as u64) {
+        if self.buffer.as_ref().is_none_or(|b| b.size() < size) {
             self.buffer = Some(frame.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("models instances"),
-                size: (bytes.len() as u64).next_power_of_two().max(256),
+                size: size.next_power_of_two().max(256),
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }));
@@ -687,6 +701,7 @@ impl ModelLayer {
         if let Some(buffer) = &self.buffer {
             frame.queue.write_buffer(buffer, 0, bytes);
         }
+        self.data = data;
         self.origin = origin;
         self.uploaded = Some(key);
 
@@ -694,6 +709,64 @@ impl ModelLayer {
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.extent = (min - pad, max + pad);
+    }
+
+    /// The instances the camera and the sun can show, picked again when the instances or the view changed, written in
+    /// the buffer after all of them (the camera's from the instances' count on, the sun's from twice it); none written
+    /// when every one is seen (all of them drawn)
+    fn pick_seen(&mut self, frame: &Frame) {
+        let Some(buffer) = &self.buffer else {
+            return;
+        };
+        let count = self.instances.len();
+
+        for (slot, view) in [Some(frame.view), frame.sun].into_iter().enumerate() {
+            let Some(view) = view else {
+                self.seen[slot] = None;
+                continue;
+            };
+
+            if self.seen[slot]
+                .as_ref()
+                .is_some_and(|s| s.view == view.view_proj && s.key == self.uploaded)
+            {
+                continue;
+            }
+
+            let data = &self.data;
+            let altitude = |i: usize| data.get(i * INSTANCE_FLOATS + 2).map_or(0.0, |&a| f64::from(a));
+            let shown = visible(&self.instances, &altitude, self.reach, view);
+            let first = if shown.len() == count {
+                0
+            } else {
+                let mut compact = Vec::with_capacity(shown.len() * INSTANCE_FLOATS);
+
+                for &i in &shown {
+                    let at = i as usize * INSTANCE_FLOATS;
+
+                    compact.extend_from_slice(data.get(at..at + INSTANCE_FLOATS).unwrap_or_default());
+                }
+
+                let first = (count * (slot + 1)) as u32;
+
+                if !compact.is_empty() {
+                    frame.queue.write_buffer(
+                        buffer,
+                        u64::from(first) * INSTANCE_BYTES,
+                        bytemuck::cast_slice(&compact),
+                    );
+                }
+
+                first
+            };
+
+            self.seen[slot] = Some(Seen {
+                view: view.view_proj,
+                key: self.uploaded,
+                first,
+                count: shown.len() as u32,
+            });
+        }
     }
 
     /// The primitives' uniforms written (their base colors, the feature highlighted), their buffer made with the mesh
@@ -774,6 +847,7 @@ impl Layer for ModelLayer {
             return false;
         }
         self.upload_instances(frame, anchor);
+        self.pick_seen(frame);
         self.pose(frame.queue);
 
         let drape = frame.drape.zip(self.drape);
@@ -791,7 +865,7 @@ impl Layer for ModelLayer {
     }
 
     fn encode(&self, pass: &mut FramePass<'_>, encode: &Encode) {
-        self.record(pass.render(), encode, |draws, variant, textured, glass| {
+        self.record(pass.render(), encode, true, |draws, variant, textured, glass| {
             let pipelines = if glass { &draws.glass } else { &draws.meshes };
 
             Some(&pipelines[variant][usize::from(textured)])
@@ -807,7 +881,8 @@ impl Layer for ModelLayer {
     }
 
     fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        self.record(pass, encode, |draws, variant, _, _| Some(&draws.pick[variant]));
+        // All of them: the picking gives back their index
+        self.record(pass, encode, false, |draws, variant, _, _| Some(&draws.pick[variant]));
     }
 
     fn solid(&self) -> bool {
@@ -816,26 +891,28 @@ impl Layer for ModelLayer {
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         // The glass casts no shadow
-        self.record(pass, encode, |draws, variant, _, glass| {
+        self.record(pass, encode, true, |draws, variant, _, glass| {
             (!glass).then(|| &draws.depth[variant])
         });
     }
 
     fn encode_lights(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, _night: f32) {
         if self.glow.is_some() {
-            self.record(pass, encode, |draws, variant, _, _| Some(&draws.lights[variant]));
+            self.record(pass, encode, true, |draws, variant, _, _| Some(&draws.lights[variant]));
         }
     }
 }
 
 impl ModelLayer {
-    /// Records its primitives at every instance, the opaque ones then the translucent ones (glass: their color's
-    /// alpha under 1, blended over what is behind them), each with the pipeline `pipeline` gives (from the draws and
-    /// their variant: without or with features, skinned; textured, translucent), none: left out
+    /// Records its primitives at every instance (`seen`: at those the view can show, if picked for it), the opaque ones
+    /// then the translucent ones (glass: their color's alpha under 1, blended over what is behind them), each with the
+    /// pipeline `pipeline` gives (from the draws and their variant: without or with features, skinned; textured,
+    /// translucent), none: left out
     fn record<'a>(
         &'a self,
         pass: &mut wgpu::RenderPass<'_>,
         encode: &Encode,
+        seen: bool,
         pipeline: impl Fn(&'a Draws, usize, bool, bool) -> Option<&'a wgpu::RenderPipeline>,
     ) {
         let (Model::Ready(mesh), Some(instances), Some((_, group))) = (&self.model, &self.buffer, &self.uniforms)
@@ -848,11 +925,23 @@ impl ModelLayer {
         }
 
         let tiles3d = &self.pipelines.tiles3d;
-        let count = self.instances.len() as u32;
+        let (first, count) = self
+            .seen
+            .iter()
+            .flatten()
+            .find(|s| seen && s.view == encode.view.view_proj && s.key == self.uploaded)
+            .map_or((0, self.instances.len() as u32), |s| (s.first, s.count));
+
+        if count == 0 {
+            return;
+        }
 
         pass.set_bind_group(0, encode.view_group, &[]);
         pass.set_bind_group(1, self.overlay.group(), &[]);
-        pass.set_vertex_buffer(1, instances.slice(..));
+        pass.set_vertex_buffer(
+            1,
+            instances.slice(u64::from(first) * INSTANCE_BYTES..u64::from(first + count) * INSTANCE_BYTES),
+        );
 
         let glass = |primitive: &GpuPrimitive| primitive.color[3] < 1.0;
         let opaque = mesh.primitives.iter().enumerate().filter(|(_, p)| !glass(p));

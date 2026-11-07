@@ -311,6 +311,7 @@ impl Engine {
             pixel_ratio: self.pixel_ratio,
             ground: &self.raster_pass,
             view,
+            sun: self.sun_view.as_ref(),
             relief: self.terrain.as_ref().map(|(source, e)| (source, *e)),
             shared: &self.shared,
             glyphs: self.glyphs.as_ref(),

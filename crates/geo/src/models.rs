@@ -4,7 +4,8 @@
 pub mod paths;
 
 use crate::view::anchor::split;
-use crate::view::camera::mercator;
+use crate::view::camera::{View, mercator};
+use crate::view::tiles::frustum_planes;
 use glam::{DMat4, DVec2, DVec3};
 use std::f64::consts::PI;
 
@@ -161,6 +162,33 @@ pub fn instance_data(
     out
 }
 
+/// The instances `view` can show (their indices, in order): those whose sphere, `reach` metres (a model's, at scale 1)
+/// times their scale round their foot at `altitude(i)` (metres, the relief under it included), is not wholly beyond one
+/// of the view's planes. The others are left out of its draws: a camera's off screen, a sun's out of its shadow map
+#[must_use]
+pub fn visible(instances: &[Instance], altitude: &dyn Fn(usize) -> f64, reach: f64, view: &View) -> Vec<u32> {
+    let planes = frustum_planes(view);
+    let circumference = view.body.circumference();
+
+    instances
+        .iter()
+        .enumerate()
+        .filter(|(i, instance)| {
+            if !instance.valid() {
+                return false;
+            }
+
+            let at = view.surface(mercator(instance.lon, instance.lat), altitude(*i) * view.vertical);
+            // Pixels a metre across (Mercator's scale there) and up, the larger
+            let across = view.world_size / (circumference * instance.lat.to_radians().cos());
+            let radius = reach * instance.scale.abs() * across.max(view.vertical);
+
+            planes.iter().all(|p| p.truncate().dot(at) + p.w >= -radius)
+        })
+        .map(|(i, _)| i as u32)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,5 +321,50 @@ mod tests {
         assert!((column.length() - 3.0).abs() < 1e-6);
         // None standing: the center of the world
         assert_eq!(origin_of(&instances[1..2]), DVec2::splat(0.5));
+    }
+
+    fn standing(lon: f64, lat: f64) -> Instance {
+        Instance {
+            lon,
+            lat,
+            ..instance(0.0, 0.0, 0.0, 1.0)
+        }
+    }
+
+    fn camera_view(lon: f64, lat: f64, zoom: f64) -> View {
+        let mut camera = crate::view::camera::Camera::new(lon, lat, zoom);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+        camera.pitch = 50.0;
+
+        camera.view()
+    }
+
+    #[test]
+    fn instances_off_screen_are_left_out() {
+        let view = camera_view(2.424_573, 48.845_726, 17.0);
+        // At the center, a kilometre east (off screen at zoom 17), and behind the camera
+        let instances = [
+            standing(2.424_573, 48.845_726),
+            standing(2.438, 48.845_726),
+            standing(2.424_573, 48.83),
+        ];
+
+        assert_eq!(visible(&instances, &|_| 0.0, 10.0, &view), vec![0]);
+    }
+
+    #[test]
+    fn a_model_reaching_into_the_view_is_kept() {
+        let view = camera_view(2.424_573, 48.845_726, 17.0);
+        // 600 m east of the center: out with a 10 m model, in with a 1 km one (or a 10 m one scaled 100 times)
+        let east = standing(2.4328, 48.845_726);
+
+        assert_eq!(visible(&[east], &|_| 0.0, 10.0, &view), Vec::<u32>::new());
+        assert_eq!(visible(&[east], &|_| 0.0, 1000.0, &view), vec![0]);
+        assert_eq!(
+            visible(&[Instance { scale: 100.0, ..east }], &|_| 0.0, 10.0, &view),
+            vec![0]
+        );
     }
 }

@@ -31,7 +31,8 @@ const BUDGETS = {
   // 642 videos thrown onto the scene: the projectors' depths, their pass, the frames copied from the page    +6.3
   // 645 videos on quads in space: their pipeline, the projective coordinates                              +2.1
   // 651 lines of sight: the probe looking along a line, its ends on the surfaces drawn, the lines drawn     +5.3
-  'isard_webgpu_bg.wasm': 651,
+  // 653 models culled: the instances the camera and the sun can show picked, drawn in place of all         +2.6
+  'isard_webgpu_bg.wasm': 653,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -39,7 +40,8 @@ const BUDGETS = {
   // 1573 videos thrown onto the scene: the projectors' depths and pass                                        +5.2
   // 1576 videos on quads in space: their pipeline                                                          +2.2
   // 1584 lines of sight: the probe looking along a line, its ends on the surfaces drawn, the lines drawn   +7.2
-  'isard_webgl2_bg.wasm': 1584,
+  // 1586 models culled: the instances the camera and the sun can show picked, drawn in place of all        +3.8
+  'isard_webgl2_bg.wasm': 1586,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
