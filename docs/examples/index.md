@@ -97,7 +97,7 @@ a browser gives isard.
 | [A photo thrown onto the scene](./projected-image) | a photo of the Hôtel de Ville thrown onto the buildings from where it was taken, hidden where its camera does not see |
 | [A video in the scene](./video) | a video thrown onto the Hôtel de Ville from the middle of its square, hidden where the projector does not see, and on a screen standing in it |
 | [A drone's video](./drone-video) | an infrared video thrown onto the ground from the camera of each frame, as its KLV metadata (MISB ST 0601) says |
-| [Models along paths](./model-paths) | Cesium's milk trucks driving loops of a few blocks round the Étoile at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), at the map's time; one followed by the camera |
+| [Models along paths](./model-paths) | Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), at the map's time; one followed by the camera |
 | [Space Shuttle Discovery](./smithsonian) | the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun |
 | [3D panels](./panels) | elements of the page standing in 3D, raised markers |
 | [three.js in the map](./threejs) | a custom layer sharing the depth of the buildings |

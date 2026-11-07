@@ -1,9 +1,10 @@
-/** Trucks driving loops of a few blocks in the streets round the Étoile and people walking round the Arc de Triomphe:
+/** Trucks driving loops of a few blocks in the streets of the 8th arrondissement and people walking round the Arc de
+ * Triomphe:
  * paths of models at the map's time, their animations played with it (the trucks' wheels, the walkers' steps). The
  * streets are OpenStreetMap's (ODbL), their one-way streets kept: a graph of the stretches between junctions, each
  * truck's loop a few stretches at random from a junction and the shortest drive back to it */
 import type { LonLat, ModelAnimation, ModelInstance } from 'isard';
-import STREETS from './etoile-streets.json';
+import STREETS from './paris-8-streets.json';
 
 /** The Arc de Triomphe */
 const CENTER: [number, number] = [2.29504, 48.87378];
@@ -17,12 +18,12 @@ const PACE = 1.4;
 const WALK = (PACE * LOOP) / 1000 / (2 * Math.PI);
 /** Points of a lap */
 const STEPS = 90;
-/** Trucks on the ring, walkers round the arch */
-const TRUCKS = 20;
+/** Trucks in the arrondissement's streets, walkers round the arch */
+const TRUCKS = 1000;
 const WALKERS = 10;
 
 /** The arch seen from above the avenue Kléber, tilted */
-export const CAMERA = { center: CENTER, zoom: 17.6, pitch: 55, bearing: -30 };
+export const CAMERA = { center: CENTER, zoom: 16.8, pitch: 55, bearing: -30 };
 
 const SAMPLES = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models';
 export const TRUCK = `${SAMPLES}/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb`;
@@ -68,8 +69,6 @@ interface Edge {
   metres: number;
 }
 
-/** Metres from the arch a loop starts within */
-const NEAR = 350;
 /** Metres a degree of latitude, and of longitude at the Étoile */
 const NORTH = 110_540;
 const EAST = 111_320 * Math.cos((48.874 * Math.PI) / 180);
@@ -168,24 +167,68 @@ const random = (seed: number) => {
   };
 };
 
+/** A junction to be reached: its distance, the order it was found in (to break ties as the Python example does) */
+type Open = [metres: number, order: number, at: string];
+
+const before = (a: Open, b: Open) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]);
+
+/** `item` into the binary heap `heap`, the nearest first */
+const push = (heap: Open[], item: Open) => {
+  let i = heap.push(item) - 1;
+
+  while (i > 0) {
+    const parent = (i - 1) >> 1;
+    const [a, b] = [heap[i], heap[parent]];
+
+    if (!a || !b || !before(a, b)) break;
+    [heap[i], heap[parent]] = [b, a];
+    i = parent;
+  }
+};
+
+/** The nearest out of the binary heap `heap` */
+const pop = (heap: Open[]): Open | undefined => {
+  const top = heap[0];
+  const last = heap.pop();
+
+  if (heap.length === 0 || !last) return top;
+  heap[0] = last;
+
+  for (let i = 0; ; ) {
+    const [l, r] = [2 * i + 1, 2 * i + 2];
+    const left = heap[l];
+    const right = heap[r];
+    const child = right && left && before(right, left) ? r : l;
+    const [a, b] = [heap[child], heap[i]];
+
+    if (!a || !b || !before(a, b)) break;
+    [heap[child], heap[i]] = [b, a];
+    i = child;
+  }
+
+  return top;
+};
+
 /** The shortest drive from `from` to `to` (Dijkstra), its stretches */
 const shortest = (graph: Map<string, Edge[]>, from: string, to: string): Edge[] => {
   const distance = new Map([[from, 0]]);
   const via = new Map<string, [string, Edge]>();
-  const open = new Set([from]);
+  const open: Open[] = [[0, 0, from]];
+  let order = 0;
 
-  while (open.size > 0) {
-    const at = [...open].reduce((a, b) => ((distance.get(a) ?? Infinity) <= (distance.get(b) ?? Infinity) ? a : b));
+  for (let item = pop(open); item; item = pop(open)) {
+    const [metres, , at] = item;
 
-    open.delete(at);
     if (at === to) break;
+    if (metres > (distance.get(at) ?? Infinity)) continue;
     (graph.get(at) ?? []).forEach((e) => {
-      const d = (distance.get(at) ?? 0) + e.metres;
+      const d = metres + e.metres;
 
       if (d < (distance.get(e.to) ?? Infinity)) {
         distance.set(e.to, d);
         via.set(e.to, [at, e]);
-        open.add(e.to);
+        order += 1;
+        push(open, [d, order, e.to]);
       }
     });
   }
@@ -258,12 +301,7 @@ const vehicles = (
       .filter(([k]) => ahead.has(k) && back.has(k))
       .map(([k, edges]): [string, Edge[]] => [k, edges.filter((e) => ahead.has(e.to) && back.has(e.to))]),
   );
-  // The loops start near the arch, in view
-  const junctions = [...kept.keys()].filter((k) => {
-    const [lon = 0, lat = 0] = k.split(',').map(Number);
-
-    return Math.hypot((lon - CENTER[0]) * EAST, (lat - CENTER[1]) * NORTH) < NEAR;
-  });
+  const junctions = [...kept.keys()];
 
   return Array.from({ length: count }, () => {
     const start = junctions[Math.floor(next() * junctions.length)] ?? middle;
@@ -271,7 +309,6 @@ const vehicles = (
     const metres = length(points);
     const laps = Math.max(1, Math.round((speed * loop) / 1000 / metres));
     const lap = loop / laps;
-    // Times along a lap, by the distance driven
     // Metres driven at each point of a lap
     const along = points.map((_, i) => length(points.slice(Math.max(0, i - 1), i + 1)));
 
@@ -287,7 +324,7 @@ const vehicles = (
   });
 };
 
-/** The trucks, each its own loop from its own junction, on the right of the street */
+/** The trucks, each its own loop from its own junction anywhere in the arrondissement, on the right of the street */
 export const INSTANCES: ModelInstance[] = vehicles(
   STREETS.features.map((f) => ({
     points: f.geometry.coordinates.flatMap((c) => (isLonLat(c) ? [c] : [])),

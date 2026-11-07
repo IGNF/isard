@@ -1,5 +1,5 @@
 /**
- * Models along paths in a React Native app: Cesium's milk trucks driving loops of a few blocks round the Étoile
+ * Models along paths in a React Native app: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement
  * (OpenStreetMap's streets) and people walking round the Arc de Triomphe, each along its path at the map's time
  * (`<IsardMapView>`'s `layers`: models whose instances have a `path`), turned along it, their animations played with
  * the clock (`animation`), the clock running its loop again and again (`play`, through isard's API from the app). Over
