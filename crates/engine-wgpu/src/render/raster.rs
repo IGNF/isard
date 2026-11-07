@@ -205,6 +205,9 @@ pub struct RasterSource {
     cooldowns: Vec<f64>,
     /// Flight destination: generation and its tiles
     preload: (u64, Vec<TileId>),
+    /// Tiles loaded and kept off the view too, as the preload's: the relief round a viewshed's observers
+    /// (`set_around`)
+    around: Vec<TileId>,
     /// Changes whenever a tile enters the pool (unique across sources): what reads the pool knows when to look again
     generation: u64,
     /// The tiles that entered the pool or left it, with the generation each change made, the latest last
@@ -293,6 +296,7 @@ impl RasterSource {
             wake: Rc::default(),
             cooldowns: Vec::new(),
             preload: (0, Vec::new()),
+            around: Vec::new(),
             generation,
             changes: VecDeque::new(),
             forgotten: generation,
@@ -513,6 +517,11 @@ impl RasterSource {
         }
     }
 
+    /// Tiles to load and keep off the view too (the relief round a viewshed's observers), after the flight's
+    pub fn set_around(&mut self, tiles: Vec<TileId>) {
+        self.around = tiles;
+    }
+
     /// Target size of a tile on screen: elevation tiles larger (coarser levels)
     fn tile_px(&self) -> f64 {
         if self.options.elevation {
@@ -647,6 +656,7 @@ impl RasterSource {
         self.wanted_set.clear();
         self.wanted_set.extend(self.wanted.iter().map(|s| s.tile));
         self.wanted_set.extend(self.preload.1.iter().copied());
+        self.wanted_set.extend(self.around.iter().copied());
         // The tiles kept first (`keep`), which the arrivals not needed any more are checked against
         self.abort_stale(now);
         self.fading = false;
@@ -657,8 +667,14 @@ impl RasterSource {
         };
 
         // The plan before the uploads: the tiles it relies on are held, the uploads take the other slots
-        self.cache
-            .plan(&mut self.plan, &self.wanted, &self.preload.1, frame, now, motion);
+        self.cache.plan(
+            &mut self.plan,
+            &self.wanted,
+            &[&self.preload.1[..], &self.around].concat(),
+            frame,
+            now,
+            motion,
+        );
         self.receive(queue, frame, now, ctx.loading.upload_budget_ms);
         // The deferred tiles load once the camera rests
         if self.plan.deferred && !self.wake.get() {

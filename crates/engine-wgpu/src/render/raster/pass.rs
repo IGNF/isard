@@ -10,11 +10,14 @@ use geo::raster::cache::Sample;
 use geo::view::camera::View;
 use geo::view::tiles::{self, TileId};
 use glam::DVec2;
+use std::collections::HashSet;
 use std::ops::Range;
 
 /// The deepest tiles of the relief's ground drawn alone (no raster layer): as a raster layer's, past which the tiles
 /// only grow smaller than the relief's own detail
 const GROUND_MAX_Z: u8 = 20;
+/// Levels a tile of the relief round a viewshed's observers is split at most where the frame's covers part of it
+const AROUND_SPLITS: u8 = 3;
 
 /// Bytes of an instance
 const INSTANCE_STRIDE: u64 = (INSTANCE * 4) as u64;
@@ -89,6 +92,12 @@ struct Draw {
     heights: wgpu::TextureView,
     /// Mercator bounds of its tiles, in instance order: the ground layers draw again those in their bounds
     tiles: Vec<(DVec2, DVec2)>,
+    /// Its tiles, in instance order
+    ids: Vec<TileId>,
+    /// The relief round a viewshed's observers (`draw_around`): drawn in their cubes alone, not in the frame
+    around: bool,
+    /// In the observers' cubes, the runs of its tiles drawn: those the relief round them refines left out (None: all)
+    kept: Option<Vec<Range<u32>>>,
     /// Made by `upload`
     group: Option<wgpu::BindGroup>,
 }
@@ -111,6 +120,8 @@ pub struct RasterPass {
     /// The instances of the frame's draws
     data: Vec<f32>,
     draws: Vec<Draw>,
+    /// The tiles of the frame's relief (its lifted draws'): the relief round a viewshed's observers fills the rest
+    drawn: HashSet<TileId>,
 }
 
 /// The frame and the time of a draw, for the tiles' least recently used order and their fade-in
@@ -181,6 +192,7 @@ impl RasterPass {
             ),
             data: Vec::new(),
             draws: Vec::new(),
+            drawn: HashSet::new(),
         }
     }
 
@@ -188,6 +200,7 @@ impl RasterPass {
     pub fn begin_frame(&mut self) {
         self.data.clear();
         self.draws.clear();
+        self.drawn.clear();
     }
 
     /// The layout of a draw's group (1), which the ground layers' pipelines take too
@@ -197,17 +210,54 @@ impl RasterPass {
 
     /// Records the relief's ground alone over the tiles a raster layer would draw (the mesh the ground layers draw
     /// again), its depth written and its color left as it is; the draw's index for `encode`
-    pub fn draw_ground(&mut self, view: &View, mut terrain: Option<(&mut RasterSource, f32)>, clock: Clock) -> usize {
+    pub fn draw_ground(&mut self, view: &View, terrain: Option<(&mut RasterSource, f32)>, clock: Clock) -> usize {
         let tiles: Vec<TileId> = tiles::select(view, 0, GROUND_MAX_Z, TILE_PX)
             .into_iter()
             .map(|s| s.tile)
             .collect();
+
+        self.draw_relief(view, &tiles, terrain, clock, false)
+    }
+
+    /// Records the relief round a viewshed's observers (`geo::viewshed::relief_tiles`) for their cubes alone
+    /// (`encode_depth` with `around`): the frame's relief kept there where it is as fine, the rest drawn from these
+    /// tiles (off the view, or finer near the observers: `tiles::uncovered`)
+    pub fn draw_around(&mut self, view: &View, tiles: &[TileId], terrain: (&mut RasterSource, f32), clock: Clock) {
+        // The frame's tiles with finer ones of these inside them: left out of the cubes
+        let inside = tiles::ancestors(tiles);
+        let refined = |t: &TileId| inside.contains(t);
+        let kept: HashSet<TileId> = self.drawn.iter().filter(|t| !refined(t)).copied().collect();
+
+        for draw in self.draws.iter_mut().filter(|d| d.lifted && !d.around) {
+            if draw.ids.iter().any(refined) {
+                draw.kept = Some(runs(&draw.ids, |t| !refined(t)));
+            }
+        }
+
+        let rest = tiles::uncovered(tiles, &kept, AROUND_SPLITS);
+
+        if !rest.is_empty() {
+            self.draw_relief(view, &rest, Some(terrain), clock, true);
+        }
+    }
+
+    /// Records the relief's ground over `tiles` (`draw_ground`, `draw_around`); the draw's index
+    fn draw_relief(
+        &mut self,
+        view: &View,
+        tiles: &[TileId],
+        mut terrain: Option<(&mut RasterSource, f32)>,
+        clock: Clock,
+        around: bool,
+    ) -> usize {
         let first = (self.data.len() / INSTANCE) as u32;
 
-        self.write_instances(view, &tiles, &mut [], terrain.as_mut().map(|(s, _)| &mut **s), clock);
-
+        let lifted = self.write_instances(view, tiles, &mut [], terrain.as_mut().map(|(s, _)| &mut **s), clock);
         let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
 
+        if relief > 0.0 && !around {
+            self.drawn.extend(lifted);
+        }
         self.draws.push(Draw {
             first,
             count: (self.data.len() / INSTANCE) as u32 - first,
@@ -222,6 +272,9 @@ impl RasterPass {
             pools: std::array::from_fn(|_| self.empty_tiles.clone()),
             heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
             tiles: tiles.iter().map(|t| t.bounds()).collect(),
+            ids: tiles.to_vec(),
+            around,
+            kept: None,
             group: None,
         });
 
@@ -231,22 +284,9 @@ impl RasterPass {
     /// The ground of the frame (its first draw) that `keep` accepts (by the Mercator bounds of its tiles): runs of
     /// consecutive tiles, each one draw of `encode_ground`; none before the ground is drawn
     pub fn ground_runs(&self, keep: impl Fn(DVec2, DVec2) -> bool) -> Vec<Range<u32>> {
-        let Some(ground) = self.draws.first() else {
-            return Vec::new();
-        };
-        let mut runs: Vec<Range<u32>> = Vec::new();
-
-        for (tile, &(min, max)) in (0u32..).zip(&ground.tiles) {
-            if !keep(min, max) {
-                continue;
-            }
-            match runs.last_mut() {
-                Some(run) if run.end == tile => run.end = tile + 1,
-                _ => runs.push(tile..tile + 1),
-            }
-        }
-
-        runs
+        self.draws
+            .first()
+            .map_or_else(Vec::new, |ground| runs(&ground.tiles, |&(min, max)| keep(min, max)))
     }
 
     /// Draws again `runs` of the frame's ground (`ground_runs`) with the pipeline set: a ground layer's, which takes
@@ -296,16 +336,21 @@ impl RasterPass {
         let tiles = std::mem::take(&mut sources[base].plan.tiles);
         let first = (self.data.len() / INSTANCE) as u32;
 
-        self.write_instances(
+        let lifted = self.write_instances(
             view,
             &tiles,
             &mut sources[..layers],
             terrain.as_mut().map(|(s, _)| &mut **s),
             clock,
         );
-        sources[base].plan.tiles = tiles;
 
         let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
+
+        if relief > 0.0 {
+            self.drawn.extend(lifted);
+        }
+        sources[base].plan.tiles = tiles;
+
         let ([r, g, b], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));
         let mut uniforms = StackUniforms {
             opacity: [0.0; 4],
@@ -330,8 +375,11 @@ impl RasterPass {
             lifted: relief > 0.0,
             uniforms,
             tiles: sources[base].plan.tiles.iter().map(|t| t.bounds()).collect(),
+            ids: sources[base].plan.tiles.clone(),
+            kept: None,
             pools,
             heights: terrain.map_or_else(|| self.empty_heights.clone(), |(source, _)| source.pool().clone()),
+            around: false,
             group: None,
         });
 
@@ -412,16 +460,18 @@ impl RasterPass {
         pass.draw_indexed(indices(draw.lifted, view), 0, 0..draw.count);
     }
 
-    /// The relief of the frame's draws, its depth alone (`depth`), seen with the view of `view_group`
+    /// The relief of the frame's draws, its depth alone (`depth`), seen with the view of `view_group`; `around`: the
+    /// relief round a viewshed's observers too, where the frame's leaves it out (`draw_around`)
     pub fn encode_depth(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         view: &View,
         view_group: &wgpu::BindGroup,
         grid: &Grid,
+        around: bool,
     ) {
         pass.set_pipeline(&self.depth);
-        self.record_relief(pass, view, view_group, grid);
+        self.record_relief(pass, view, view_group, grid, around);
     }
 
     /// Records the relief's depth into the picking pass, its color left: the hills hide what lies behind them
@@ -433,22 +483,36 @@ impl RasterPass {
         grid: &Grid,
     ) {
         pass.set_pipeline(&self.pick_depth);
-        self.record_relief(pass, view, view_group, grid);
+        self.record_relief(pass, view, view_group, grid, false);
     }
 
-    /// Records the relief's tiles, the pipeline set
-    fn record_relief(&self, pass: &mut wgpu::RenderPass<'_>, view: &View, view_group: &wgpu::BindGroup, grid: &Grid) {
+    /// Records the relief's tiles, the pipeline set: the frame's, and those round a viewshed's observers (`around`)
+    fn record_relief(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        view: &View,
+        view_group: &wgpu::BindGroup,
+        grid: &Grid,
+        around: bool,
+    ) {
         pass.set_bind_group(0, view_group, &[]);
         pass.set_vertex_buffer(0, grid.vertices.slice(..));
         pass.set_index_buffer(grid.indices.slice(..), wgpu::IndexFormat::Uint16);
-        for draw in self.draws.iter().filter(|d| d.lifted) {
+        for draw in self.draws.iter().filter(|d| d.lifted && (around || !d.around)) {
             let Some(group) = &draw.group else {
                 continue;
             };
+            let all = 0..draw.count;
+            let drawn = match &draw.kept {
+                Some(kept) if around => kept.as_slice(),
+                _ => std::slice::from_ref(&all),
+            };
 
             pass.set_bind_group(1, group, &[]);
-            pass.set_vertex_buffer(1, self.instances_of(draw.first, draw.first + draw.count));
-            pass.draw_indexed(indices(true, view), 0, 0..draw.count);
+            for run in drawn {
+                pass.set_vertex_buffer(1, self.instances_of(draw.first + run.start, draw.first + run.end));
+                pass.draw_indexed(indices(true, view), 0, 0..run.end - run.start);
+            }
         }
     }
 
@@ -459,7 +523,8 @@ impl RasterPass {
     }
 
     /// The instances of a draw added to `data`, one per tile of the base source: its rect on the plane and in
-    /// Mercator, what each source has there (`Sample`, empty past `sources`), the terrain's heights around it
+    /// Mercator, what each source has there (`Sample`, empty past `sources`), the terrain's heights around it; the
+    /// tiles with an elevation tile over them
     fn write_instances(
         &mut self,
         view: &View,
@@ -467,7 +532,9 @@ impl RasterPass {
         sources: &mut [&mut RasterSource],
         mut terrain: Option<&mut RasterSource>,
         clock: Clock,
-    ) {
+    ) -> Vec<TileId> {
+        let mut lifted = Vec::new();
+
         for &tile in tiles {
             let (min, max) = tile.bounds();
             let shift = tile.shift(view.center);
@@ -497,7 +564,13 @@ impl RasterPass {
                 .map_or([0.0, 0.0, 1.0, -1.0], |source| source.heights(tile, clock.frame));
 
             self.data.extend_from_slice(&heights);
+            // An elevation tile over it (else flat: the relief round a viewshed's observers drawn there in its place)
+            if heights[3] >= 0.0 {
+                lifted.push(tile);
+            }
         }
+
+        lifted
     }
 }
 
@@ -608,6 +681,23 @@ fn indices(lifted: bool, view: &View) -> Range<u32> {
     } else {
         Grid::CORNERS
     }
+}
+
+/// The runs of consecutive `items` that `keep` accepts (their indices)
+fn runs<T>(items: &[T], keep: impl Fn(&T) -> bool) -> Vec<Range<u32>> {
+    let mut runs: Vec<Range<u32>> = Vec::new();
+
+    for (i, item) in (0u32..).zip(items) {
+        if !keep(item) {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(run) if run.end == i => run.end = i + 1,
+            _ => runs.push(i..i + 1),
+        }
+    }
+
+    runs
 }
 
 /// An empty texture array of one texel, bound where there is nothing to read

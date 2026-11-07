@@ -15,8 +15,9 @@ altitude, nothing is tinted: an aircraft there would be in the rock.
 
 The radar's settings bound it as they bound an observer: `range`, the azimuths (`direction`, `fov`) and the elevations
 (`tilt`, `verticalFov`). Its height is over the relief as drawn there, measured by the engine, not the relief's
-averaged copy: on a summit, the copy is lower than the rock drawn. As for the viewshed, only what the map has loaded for
-its view stands in the way.
+averaged copy: on a summit, the copy is lower than the rock drawn. The relief within its range is loaded for it, finer
+near it, wherever the camera looks: the radar off screen, as here, its summit is drawn round it as finely as when it is
+in view.
 
 <LiveExample slug="coverage" react height="560px" />
 

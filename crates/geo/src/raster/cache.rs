@@ -84,7 +84,7 @@ pub fn crop(tile: TileId, source: TileId) -> [f32; 4] {
 }
 
 /// The tile itself if at level `z` or coarser, else its ancestor at level `z`
-fn at_most(tile: TileId, z: u8) -> TileId {
+pub(crate) fn at_most(tile: TileId, z: u8) -> TileId {
     let mut ancestor = tile;
 
     while ancestor.z > z {
