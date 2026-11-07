@@ -5,8 +5,8 @@
 //! (`projectors/project.wgsl`). The image is copied when the page has a new one (`setProjectorImage`: a video's new
 //! frame; `images::copy_image`). The projector's view: `geo::projector`
 //!
-//! The scene drawn from a projector is the one the frame selected, as for the viewshed: tiles out of the camera's view
-//! are not there to hide anything.
+//! The scene drawn from a projector is the one the frame selected and, as for the viewshed, the relief round it within
+//! its range (`observed_relief`, `Solid::Observed`): a projector off screen is hidden by its hills as when in view.
 
 use super::Engine;
 use super::images::copy_image;
@@ -15,6 +15,7 @@ use super::viewshed::{screen_pipeline, texture_entry, uniform_entry};
 use crate::layer::Encode;
 use geo::projector::Projector;
 use geo::view::camera::View;
+use geo::viewshed::Observer;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a projector's depth
@@ -130,6 +131,14 @@ impl Projectors {
     /// The projector `id`, if there is one
     fn slot_mut(&mut self, id: u32) -> Option<&mut Slot> {
         self.slots.iter_mut().find(|s| s.id == id)
+    }
+
+    /// Where the projectors throwing an image stand, and how far
+    pub(super) fn observers(&self) -> impl Iterator<Item = &Observer> {
+        self.slots
+            .iter()
+            .filter(|s| s.image.is_some())
+            .map(|s| &s.projector.observer)
     }
 
     /// The projectors with an image, those drawn
@@ -285,7 +294,7 @@ impl Engine {
                 ..*encode
             };
 
-            self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::All);
+            self.encode_solid_depth(&mut pass, &encode, super::frame::Solid::Observed);
         }
     }
 

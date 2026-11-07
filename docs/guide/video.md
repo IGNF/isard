@@ -3,7 +3,9 @@
 A video thrown onto the scene from the camera that filmed it, as it saw it: a street camera's stream on the buildings
 it sees, a drone's video on the relief, a projector's show on a building's front. It lies on the relief, the 3D Tiles,
 the extrusions and the models within the camera's angles of view and range, and is hidden where the camera does not
-see: what stands before it in the camera's view keeps it off what lies behind.
+see: what stands before it in the camera's view keeps it off what lies behind. The relief within the camera's range
+is loaded for it wherever the map looks, finer near it: a camera off screen stands at its true height and its hills
+hide what lies behind them. The extrusions, 3D Tiles and models hide only as the map loaded them for its view.
 
 ::: code-group
 

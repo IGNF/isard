@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- A video or a photo thrown from a camera off screen (`addVideo`, `addProjectedImage`): the relief round the camera was
+  the view's, coarse or not loaded there, so that the camera stood at the coarse height (157 m too low on the Croix de
+  Chamrousse, the image laid off its place) and saw past the slopes round it. The relief within its range is now
+  loaded for it, finer near it, as for a viewshed's observers (2.22.1), and drawn in its depth.
+
 ## [2.22.1] - 2026-11-07
 
 With `isard-react-native` and `isard-map` (Python) 2.22.1.

@@ -33,7 +33,8 @@ const BUDGETS = {
   // 651 lines of sight: the probe looking along a line, its ends on the surfaces drawn, the lines drawn     +5.3
   // 653 models culled: the instances the camera and the sun can show picked, drawn in place of all         +2.6
   // 657 the relief round a viewshed's observers: its tiles loaded and drawn in their cubes, wherever the view  +4.1
-  'isard_webgpu_bg.wasm': 657,
+  // 658 the relief round the projectors too, in their depths                                               +0.9
+  'isard_webgpu_bg.wasm': 658,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

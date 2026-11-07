@@ -163,8 +163,8 @@ impl Engine {
 
         self.raster_pass.begin_frame();
 
-        // The relief round a viewshed's observers loaded, off the view too
-        let (around, heights) = self.viewshed_relief(ctx.view);
+        // The relief round a viewshed's observers and the projectors loaded, off the view too
+        let (around, heights) = self.observed_relief(ctx.view);
 
         if let Some((terrain, _)) = &mut self.terrain {
             terrain.set_around(heights);
@@ -215,7 +215,7 @@ impl Engine {
             i = j;
         }
         self.layers = layers;
-        // Drawn in the observers' cubes alone
+        // Drawn in the observers' cubes and the projectors' depths alone
         if !around.is_empty() {
             let clock = self.clock(ctx);
 
@@ -745,10 +745,11 @@ pub(super) enum Solid {
     All,
     /// The layers carrying their own ground alone (`Layer::carries_ground`: a mesh's streets), the relief left out
     Floor,
-    /// The relief alone, as drawn: round a viewshed's observers, the relief drawn there for them (`draw_around`)
+    /// The relief alone, as drawn: round a viewshed's observers and the projectors, the relief drawn there for them
+    /// (`draw_around`)
     Relief,
-    /// The relief round a viewshed's observers (`draw_around`, else the frame's) and every layer's solid surfaces: their
-    /// cubes
+    /// The relief round a viewshed's observers and the projectors (`draw_around`, else the frame's) and every layer's
+    /// solid surfaces: their cubes and depths
     Observed,
 }
 
