@@ -62,6 +62,8 @@ pub struct Frame<'a> {
     pub ground: &'a RasterPass,
     /// The frame's view
     pub view: &'a View,
+    /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
+    pub sun: Option<&'a View>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
     pub relief: Option<(&'a RasterSource, f32)>,
     /// What the layers over the ground share

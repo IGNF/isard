@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Performance
+
+- Models culled (`addModels`): the instances the camera can show drawn, and those in the sun's shadow map cast into it,
+  each view's picked at each frame they or the view change; the others left out (the picking still sees them all).
+  10 000 trucks along paths (the example Models along paths, a Mac, WebGPU): from 33 to 120 fps while the camera
+  moves, their GPU time from 15.5 to 3.4 ms a frame, their shadows' from 14.1 to 2.2 ms; 0.5 ms more on the CPU.
+
 ### Changed
 
 - The example A drone's video: Esri's sample video for Full Motion Video, a drone following a truck on the
