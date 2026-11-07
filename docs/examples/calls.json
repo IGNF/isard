@@ -67,7 +67,7 @@
     "workers": {
       "basemap": []
     },
-    "services": ["Amazon S3", "OpenFreeMap", "jsDelivr (isard-data)", "tiles.maps.eox.at"],
+    "services": ["Amazon S3", "OpenFreeMap", "imagery.nationalmap.gov", "jsDelivr (isard-data)"],
     "libraries": []
   },
   "find-building": {

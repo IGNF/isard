@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The example A drone's video: Esri's sample video for Full Motion Video, a drone following a truck on the
+  Interstate 25 south of Cheyenne (148 s in colour, five KLV packets a second), in place of the MISB's Night Flight IR
+  (an infrared video at night, a packet every few seconds); over the NAIP's aerial photography, the map following the
+  frame's center from the drone's side as the video plays (`video.klv`), where the platform allows it.
 - The example Models along paths: a thousand trucks through the whole 8th arrondissement (OpenStreetMap's streets,
   ODbL, and round the Étoile), each on its own loop from a junction anywhere in it, in place of twenty near the arch;
   the shortest drive back found with a binary heap (all the loops in a few tens of milliseconds).
