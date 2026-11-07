@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.22.0] - 2026-11-07
+
+With `isard-react-native` and `isard-map` (Python) 2.22.0.
+
 ### Performance
 
 - Models culled (`addModels`): the instances the camera can show drawn, and those in the sun's shadow map cast into it,
