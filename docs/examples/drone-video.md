@@ -1,17 +1,21 @@
 # A drone's video
 
-An infrared video thrown onto the ground from the camera each frame was taken from, as its KLV metadata says
-(`addVideo` with `klv`): an extract of the MISB's test sample "Night Flight IR", the approach to a building near Cold
-Lake (Alberta) from 4 km and the flight over it, over EOX's Sentinel-2 cloudless imagery and the Terrain Tiles' relief.
+A drone's video thrown onto the ground from the camera each frame was taken from, as its KLV metadata says
+(`addVideo` with `klv`): Esri's sample video for Full Motion Video, a drone at about 2900 m following a truck on the
+Interstate 25 south of Cheyenne (Wyoming) for 148 s, over the USDA's aerial photography (NAIP, from the USGS National
+Map) and the Terrain Tiles' relief. The map follows the frame's center from the drone's side, as the video plays: tick
+the box off to look round.
 
-The KLV packets (MISB ST 0601) give, frame by frame, the platform's place and attitude, the sensor's angles relative to
-it, its fields of view and the point at the frame's center. The camera stands at the sensor's altitude above sea level
-and looks at that center, at the relief's altitude there; between two packets, it is interpolated at the video's
-time. The sample has a packet every few seconds, and its angles disagree with its centers by degrees: aimed at the
-centers, the video lands on the building the sensor follows. See [A drone's video](../guide/video#a-drone-s-video).
+The KLV packets (MISB ST 0601), five a second, give the platform's place and attitude, the sensor's angles relative to
+it, its fields of view (3° across: a footprint of about 120 m at 2 km) and the point at the frame's center. The camera
+stands at the sensor's altitude above sea level and looks at that center, at the relief's altitude there; between two
+packets, it is interpolated at the video's time. The map's view comes from the same packets (`video.klv`): the
+frame's center and the bearing from the drone to it, between the packets round the video's time (`chase`, in the
+data's file). React Native and Python have no hold on the video, which plays in the map's page: they show the whole
+stretch of highway, the video going down it. See [A drone's video](../guide/video#a-drone-s-video).
 
-The extract (100 s, 6 MB in H.264) and its packets are served from isard-data; the sample's origin and licence are
-not stated where it is published (samples.ffmpeg.org).
+The video (1280 × 720, 18 MB in H.264, without its sound) and its packets are served from isard-data; Esri publishes
+the sample for trying out ArcGIS's Full Motion Video (ArcGIS Online), without stating a licence.
 
 <LiveExample slug="drone-video" react height="560px" />
 
