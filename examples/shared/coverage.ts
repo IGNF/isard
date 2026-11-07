@@ -2,15 +2,18 @@
  * what it covers, an aircraft flying at the altitude shown */
 import type { ModelAnimation, ModelInstance, ViewshedOptions } from 'isard';
 
-/** Up the Grésivaudan from Grenoble, Belledonne on the right */
-export const CAMERA = { center: [5.84, 45.25] as [number, number], zoom: 11.6, pitch: 62, bearing: 35 };
+/** Over the radar on its summit from the south, Grenoble on the left, Belledonne on the right */
+export const CAMERA = { center: [5.889, 45.188] as [number, number], zoom: 11, pitch: 60, bearing: -10 };
 
 /** Altitudes of the coverage the panel offers (metres) */
 export const ALTITUDES = [1500, 2500, 4000];
 
-/** The radar on the Croix de Chamrousse (2253 m), 15 m up, all round, 40 km; its coverage at `altitude` */
+/** Where the radar stands: the Croix de Chamrousse (2253 m) */
+const POSITION: [number, number] = [5.904, 45.1261];
+
+/** The radar 15 m up on the summit, all round, 40 km; its coverage at `altitude` */
 export const radar = (altitude: number): ViewshedOptions => ({
-  position: [5.904, 45.1261],
+  position: POSITION,
   height: 15,
   range: 40_000,
   altitude,
@@ -18,6 +21,30 @@ export const radar = (altitude: number): ViewshedOptions => ({
   hiddenColor: '#e03131',
   opacity: 0.6,
 });
+
+/** The radar's place, a point named for its label */
+export const SITE = {
+  type: 'FeatureCollection' as const,
+  features: [
+    {
+      type: 'Feature' as const,
+      properties: { name: 'Radar' },
+      geometry: { type: 'Point' as const, coordinates: POSITION },
+    },
+  ],
+};
+/** Its mark: a white disc ringed dark */
+export const MARK = { color: '#fff', radius: 6, strokeColor: '#1f2933', strokeWidth: 2.5 };
+/** Its name above it, over the coverage's colors */
+export const LABEL = {
+  size: 15,
+  color: '#1f2933',
+  haloColor: '#fff',
+  haloWidth: 2,
+  anchor: 'bottom' as const,
+  offset: [0, -0.8] as [number, number],
+  overlap: true,
+};
 
 /** Cesium's aircraft (Apache 2.0) */
 export const AIRCRAFT =

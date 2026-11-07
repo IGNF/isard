@@ -4,10 +4,21 @@
  * (`setViewshed` with `altitude`, through isard's API from the app), on the IGN relief; the altitude chosen in React
  * Native views, an aircraft flying up the valley and back at it (a models layer on a path, `layers`).
  */
-import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle, prop } from 'isard-react-native';
 import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
-import { AIRCRAFT, ALTITUDES, CAMERA, flight, PLAY, PROPELLER, radar } from '../../shared/coverage.ts';
+import {
+  AIRCRAFT,
+  ALTITUDES,
+  CAMERA,
+  flight,
+  LABEL,
+  MARK,
+  PLAY,
+  PROPELLER,
+  radar,
+  SITE,
+} from '../../shared/coverage.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', terrain: { model: 'ign' }, projection: 'mercator', time: 0 };
 
@@ -27,8 +38,11 @@ const App = () => {
         ref={map}
         style={styles.map}
         options={OPTIONS}
-        // The aircraft flying up the valley and back at the altitude shown, above the sea
+        // The radar, marked and named on its summit; the aircraft flying up the valley and back at the altitude shown,
+        // above the sea
         layers={[
+          { id: 'radar', type: 'circles', data: SITE, ...MARK },
+          { id: 'name', type: 'symbols', data: SITE, text: prop('name'), ...LABEL },
           {
             id: 'aircraft',
             type: 'models',

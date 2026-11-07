@@ -6,7 +6,7 @@ the sea)."""
 import itertools
 import math
 
-from isard_map import Map
+from isard_map import Map, prop
 
 AIRCRAFT = "https://raw.githubusercontent.com/CesiumGS/cesium/main/Apps/SampleData/models/CesiumAir/Cesium_Air.glb"
 SPEED = 300 / 3.6  # 300 km/h
@@ -57,14 +57,34 @@ def flight(altitude):
 
 
 m = Map(
-    center=(5.84, 45.25),
-    zoom=11.6,
-    pitch=62,
-    bearing=35,
+    center=(5.889, 45.188),
+    zoom=11,
+    pitch=60,
+    bearing=-10,
     basemap="ign-ortho",
     terrain={"model": "ign"},
     projection="mercator",
     time=0,
+)
+RADAR = (5.904, 45.1261)  # the Croix de Chamrousse (2253 m)
+# The radar, marked and named on its summit
+SITE = {
+    "type": "FeatureCollection",
+    "features": [
+        {"type": "Feature", "properties": {"name": "Radar"}, "geometry": {"type": "Point", "coordinates": RADAR}}
+    ],
+}
+m.js.add_circles(data=SITE, color="#fff", radius=6, stroke_color="#1f2933", stroke_width=2.5)
+m.js.add_symbols(
+    data=SITE,
+    text=prop("name"),
+    size=15,
+    color="#1f2933",
+    halo_color="#fff",
+    halo_width=2,
+    anchor="bottom",
+    offset=[0, -0.8],
+    overlap=True,
 )
 # Its propellers at their pace in the clock played 20 times as fast
 aircraft = m.add_models(
@@ -76,7 +96,7 @@ def cover(altitude):
     """The radar's coverage at an altitude (metres): 15 m up on the summit, all round, 40 km"""
     m.set_viewshed(
         {
-            "position": [5.904, 45.1261],
+            "position": list(RADAR),
             "height": 15,
             "range": 40_000,
             "altitude": altitude,

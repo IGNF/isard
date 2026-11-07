@@ -6,7 +6,7 @@
  * path, `altitudeReference: 'sea'`), the clock played 20 times as fast.
  */
 import { GeoMap } from 'isard';
-import { AIRCRAFT, ALTITUDES, CAMERA, flight, PLAY, PROPELLER, radar } from '../shared/coverage.ts';
+import { AIRCRAFT, ALTITUDES, CAMERA, flight, LABEL, MARK, PLAY, PROPELLER, radar, SITE } from '../shared/coverage.ts';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {
@@ -16,6 +16,9 @@ const map = await GeoMap.create(element('map'), {
   projection: 'mercator',
   time: 0,
 });
+// The radar, marked and named on its summit
+map.addCircles({ data: SITE, ...MARK });
+map.addSymbols({ data: SITE, text: (p) => p.name, ...LABEL });
 // The aircraft flying up the valley and back at the altitude shown, above the sea
 const aircraft = map.addModels({
   url: AIRCRAFT,
