@@ -184,9 +184,13 @@ const PAST_ELEVATION: u8 = 2;
 /// of it, down to `PAST_ELEVATION` levels past the elevation's `max_z`), coarse levels first and `RELIEF_TILES` at
 /// most; and the elevation tiles they take their heights from (at most `max_z`). On a body of `circumference` metres
 #[must_use]
-pub fn relief_tiles(observers: &[Observer], circumference: f64, max_z: u8) -> (Vec<TileId>, Vec<TileId>) {
+pub fn relief_tiles<'a>(
+    observers: impl IntoIterator<Item = &'a Observer>,
+    circumference: f64,
+    max_z: u8,
+) -> (Vec<TileId>, Vec<TileId>) {
     let at: Vec<(DVec2, f64, f64)> = observers
-        .iter()
+        .into_iter()
         .map(|o| {
             // Mercator units to metres there
             (
