@@ -1,15 +1,16 @@
-/** A radar's coverage over the valley of Grenoble (TypeScript, React, web component and React Native): where it stands, what it covers */
-import type { ViewshedOptions } from 'isard';
+/** A radar's coverage over the valley of Grenoble (TypeScript, React, web component and React Native): where it stands,
+ * what it covers, an aircraft flying at the altitude shown */
+import type { ModelAnimation, ModelInstance, ViewshedOptions } from 'isard';
 
-/** The valley from the north-west, the Belledonne range beyond */
-export const CAMERA = { center: [5.78, 45.17] as [number, number], zoom: 10.6, pitch: 58, bearing: 125 };
+/** Up the Grésivaudan from Grenoble, Belledonne on the right */
+export const CAMERA = { center: [5.84, 45.25] as [number, number], zoom: 11.6, pitch: 62, bearing: 35 };
 
 /** Altitudes of the coverage the panel offers (metres) */
 export const ALTITUDES = [1500, 2500, 4000];
 
 /** The radar on the Croix de Chamrousse (2253 m), 15 m up, all round, 40 km; its coverage at `altitude` */
 export const radar = (altitude: number): ViewshedOptions => ({
-  position: [5.9053, 45.1242],
+  position: [5.904, 45.1261],
   height: 15,
   range: 40_000,
   altitude,
@@ -17,3 +18,83 @@ export const radar = (altitude: number): ViewshedOptions => ({
   hiddenColor: '#e03131',
   opacity: 0.6,
 });
+
+/** Cesium's aircraft (Apache 2.0) */
+export const AIRCRAFT =
+  'https://raw.githubusercontent.com/CesiumGS/cesium/main/Apps/SampleData/models/CesiumAir/Cesium_Air.glb';
+/** Its propellers' clip at the map's time, at their pace in the clock played 20 times as fast */
+export const PROPELLER: ModelAnimation = { clock: true, speed: 0.05 };
+
+/** 300 km/h */
+const SPEED = 300 / 3.6;
+/** The circuit up the Grésivaudan, from Grenoble towards Pontcharra and back, its legs 700 m from its middle: under
+ * 1300 m of relief all along, to be flown from 1500 m */
+const FROM: [number, number] = [5.745, 45.205];
+const TO: [number, number] = [5.985, 45.395];
+const HALF = 700;
+/** Metres a degree of latitude, and of longitude in the valley */
+const NORTH = 110_540;
+const EAST = 111_320 * Math.cos((45.3 * Math.PI) / 180);
+/** Points of a leg, of a turn */
+const LEG = 24;
+const TURN = 12;
+/** Times the aircraft is drawn larger than it is, to be seen from the camera's distance */
+const SCALE = 120;
+
+/** The circuit's points (metres east and north): a leg up on the south-east side, a turn, a leg down, a turn */
+const circuit = (): [number, number][] => {
+  const [ax, ay] = [FROM[0] * EAST, FROM[1] * NORTH];
+  const [dx, dy] = [TO[0] * EAST - ax, TO[1] * NORTH - ay];
+  const length = Math.hypot(dx, dy);
+  const [ux, uy] = [dx / length, dy / length];
+  // The right of the way up, and the middle 300 m to that side, along the valley's floor
+  const [px, py] = [uy, -ux];
+  const [ox, oy] = [ax + 300 * px, ay + 300 * py];
+  const leg = (up: boolean) =>
+    Array.from({ length: LEG + 1 }, (_, i): [number, number] => {
+      const t = up ? i / LEG : 1 - i / LEG;
+      const side = up ? HALF : -HALF;
+
+      return [ox + dx * t + px * side, oy + dy * t + py * side];
+    });
+  const turn = (end: boolean) =>
+    Array.from({ length: TURN - 1 }, (_, k): [number, number] => {
+      const a = (Math.PI * (k + 1)) / TURN;
+      const [cx, cy] = end ? [ox + dx, oy + dy] : [ox, oy];
+      const sign = end ? 1 : -1;
+
+      return [
+        cx + sign * (px * HALF * Math.cos(a) + ux * HALF * Math.sin(a)),
+        cy + sign * (py * HALF * Math.cos(a) + uy * HALF * Math.sin(a)),
+      ];
+    });
+
+  return [...leg(true), ...turn(true), ...leg(false), ...turn(false), ...leg(true).slice(0, 1)];
+};
+
+const POINTS = circuit();
+/** Metres flown at each point of the circuit */
+const ALONG = POINTS.map(([x, y], i) => {
+  const [px, py] = POINTS[i - 1] ?? [x, y];
+
+  return Math.hypot(x - px, y - py);
+});
+
+ALONG.forEach((d, i) => {
+  ALONG[i] = d + (ALONG[i - 1] ?? 0);
+});
+
+/** A lap of the circuit (ms of the map's clock), played 20 times as fast: about 40 s */
+const LAP = ((ALONG.at(-1) ?? 0) / SPEED) * 1000;
+export const PLAY = { range: [0, LAP] as [number, number], speed: 20 };
+
+/** The aircraft flying the circuit at `altitude` above the sea, a lap over the clock's loop */
+export const flight = (altitude: number): ModelInstance[] => [
+  {
+    path: {
+      points: POINTS.map(([x, y]) => [x / EAST, y / NORTH, altitude]),
+      times: ALONG.map((d) => (d / SPEED) * 1000),
+    },
+    scale: SCALE,
+  },
+];

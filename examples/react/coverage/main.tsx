@@ -1,12 +1,13 @@
 /**
  * A radar's coverage in React: from the Croix de Chamrousse (2253 m), where an aircraft flying at an altitude over the
  * valley of Grenoble is seen (green) and where the relief hides it (red), within 40 km (a `<Viewshed>` with
- * `altitude`), on the IGN relief; the altitude a state, chosen in the panel.
+ * `altitude`), on the IGN relief; the altitude a state, chosen in the panel, an aircraft flying up the valley and
+ * back at it (a models `<Layer>` on a path, played from `onLoad`).
  */
-import { IsardMap, Viewshed } from 'isard/react';
+import { IsardMap, Layer, Viewshed } from 'isard/react';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ALTITUDES, CAMERA, radar } from '../../shared/coverage.ts';
+import { AIRCRAFT, ALTITUDES, CAMERA, flight, PLAY, PROPELLER, radar } from '../../shared/coverage.ts';
 import { element } from '../../shared/page.ts';
 
 const App = () => {
@@ -14,8 +15,24 @@ const App = () => {
 
   return (
     <>
-      <IsardMap id="map" {...CAMERA} basemap="ign-ortho" terrain={{ model: 'ign' }} projection="mercator">
+      <IsardMap
+        id="map"
+        {...CAMERA}
+        basemap="ign-ortho"
+        terrain={{ model: 'ign' }}
+        projection="mercator"
+        time={0}
+        onLoad={(map) => map.play(PLAY)}
+      >
         <Viewshed {...radar(altitude)} />
+        {/* The aircraft flying up the valley and back at the altitude shown, above the sea */}
+        <Layer
+          type="models"
+          url={AIRCRAFT}
+          instances={flight(altitude)}
+          altitudeReference="sea"
+          animation={PROPELLER}
+        />
       </IsardMap>
       <div className="panel">
         <h1>A radar's coverage</h1>

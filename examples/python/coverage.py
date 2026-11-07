@@ -1,17 +1,74 @@
 """A radar's coverage: from the Croix de Chamrousse (2253 m), where an aircraft flying at an altitude over the valley
 of Grenoble is seen (green) and where the relief hides it (red), within 40 km (`set_viewshed` with `altitude`), on the
-IGN relief; `cover` shows another altitude."""
+IGN relief; `cover` shows another altitude, an aircraft flying up the valley and back at it (a model on a path, above
+the sea)."""
+
+import itertools
+import math
 
 from isard_map import Map
 
+AIRCRAFT = "https://raw.githubusercontent.com/CesiumGS/cesium/main/Apps/SampleData/models/CesiumAir/Cesium_Air.glb"
+SPEED = 300 / 3.6  # 300 km/h
+# The circuit up the Grésivaudan, from Grenoble towards Pontcharra and back, its legs 700 m from its middle (under
+# 1300 m of relief all along)
+FROM, TO, HALF = (5.745, 45.205), (5.985, 45.395), 700
+NORTH, EAST = 110_540, 111_320 * math.cos(math.radians(45.3))  # metres a degree, in the valley
+LEG, TURN, SCALE = 24, 12, 120  # points of a leg, of a turn; the aircraft drawn 120 times its size
+
+
+def circuit() -> list[tuple[float, float]]:
+    """The circuit's points (metres east and north): a leg up on the south-east side, a turn, a leg down, a turn"""
+    ax, ay = FROM[0] * EAST, FROM[1] * NORTH
+    dx, dy = TO[0] * EAST - ax, TO[1] * NORTH - ay
+    length = math.hypot(dx, dy)
+    ux, uy = dx / length, dy / length
+    px, py = uy, -ux  # the right of the way up
+    ox, oy = ax + 300 * px, ay + 300 * py  # the middle, 300 m to that side along the valley's floor
+
+    def leg(up: bool) -> list[tuple[float, float]]:
+        side = HALF if up else -HALF
+        ts = [i / LEG if up else 1 - i / LEG for i in range(LEG + 1)]
+        return [(ox + dx * t + px * side, oy + dy * t + py * side) for t in ts]
+
+    def turn(end: bool) -> list[tuple[float, float]]:
+        cx, cy, sign = (ox + dx, oy + dy, 1) if end else (ox, oy, -1)
+        angles = [math.pi * (k + 1) / TURN for k in range(TURN - 1)]
+        return [
+            (
+                cx + sign * (px * HALF * math.cos(a) + ux * HALF * math.sin(a)),
+                cy + sign * (py * HALF * math.cos(a) + uy * HALF * math.sin(a)),
+            )
+            for a in angles
+        ]
+
+    return leg(True) + turn(True) + leg(False) + turn(False) + leg(True)[:1]
+
+
+POINTS = circuit()
+ALONG = list(itertools.accumulate((math.dist(a, b) for a, b in itertools.pairwise(POINTS)), initial=0.0))
+LAP = ALONG[-1] / SPEED * 1000  # a lap, ms of the map's clock
+
+
+def flight(altitude):
+    """The aircraft flying the circuit at `altitude` above the sea"""
+    points = [[x / EAST, y / NORTH, altitude] for x, y in POINTS]
+    return [{"path": {"points": points, "times": [d / SPEED * 1000 for d in ALONG]}, "scale": SCALE}]
+
+
 m = Map(
-    center=(5.78, 45.17),
-    zoom=10.6,
-    pitch=58,
-    bearing=125,
+    center=(5.84, 45.25),
+    zoom=11.6,
+    pitch=62,
+    bearing=35,
     basemap="ign-ortho",
     terrain={"model": "ign"},
     projection="mercator",
+    time=0,
+)
+# Its propellers at their pace in the clock played 20 times as fast
+aircraft = m.add_models(
+    url=AIRCRAFT, instances=flight(2500), altitude_reference="sea", animation={"clock": True, "speed": 0.05}
 )
 
 
@@ -19,7 +76,7 @@ def cover(altitude):
     """The radar's coverage at an altitude (metres): 15 m up on the summit, all round, 40 km"""
     m.set_viewshed(
         {
-            "position": [5.9053, 45.1242],
+            "position": [5.904, 45.1261],
             "height": 15,
             "range": 40_000,
             "altitude": altitude,
@@ -28,7 +85,9 @@ def cover(altitude):
             "opacity": 0.6,
         }
     )
+    aircraft.set_instances(flight(altitude))
 
 
 cover(2500)
+m.play(range=[0, LAP], speed=20)
 m
