@@ -7,13 +7,17 @@
  * it is there), the map awaited from it (`ready`).
  */
 import { defineIsardMap } from 'isard/element';
-import { AIRCRAFT, ALTITUDES, flight, PLAY, PROPELLER, radar } from '../../shared/coverage.ts';
+import { AIRCRAFT, ALTITUDES, flight, LABEL, MARK, PLAY, PROPELLER, radar, SITE } from '../../shared/coverage.ts';
 import { element, mapElement } from '../../shared/page.ts';
 
 defineIsardMap();
 
 const map = await mapElement().ready;
 const buttons = element('altitudes');
+
+// The radar, marked and named on its summit
+map.addCircles({ data: SITE, ...MARK });
+map.addSymbols({ data: SITE, text: (p) => p.name, ...LABEL });
 // The aircraft flying up the valley and back at the altitude shown, above the sea
 const aircraft = map.addModels({
   url: AIRCRAFT,

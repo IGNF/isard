@@ -1,6 +1,6 @@
 # A radar's coverage
 
-From the Croix de Chamrousse (2253 m), on its summit, a radar 15 m up covering 40 km all round: where an aircraft flying at 1500,
+From the Croix de Chamrousse (2253 m), on its summit, a radar (the white mark) 15 m up covering 40 km all round: where an aircraft flying at 1500,
 2500 or 4000 m over the valley of Grenoble is seen (green), and where the relief hides it (red), over the IGN relief
 (RGE ALTI). The altitude is chosen in the panel, and an aircraft flies up the Grésivaudan and back at it: a model
 along a path (`addModels` with `altitudeReference: 'sea'`), drawn 120 times its size to be seen from afar, the map's
@@ -16,8 +16,8 @@ altitude, nothing is tinted: an aircraft there would be in the rock.
 The radar's settings bound it as they bound an observer: `range`, the azimuths (`direction`, `fov`) and the elevations
 (`tilt`, `verticalFov`). Its height is over the relief as drawn there, measured by the engine, not the relief's
 averaged copy: on a summit, the copy is lower than the rock drawn. The relief within its range is loaded for it, finer
-near it, wherever the camera looks: the radar off screen, as here, its summit is drawn round it as finely as when it is
-in view.
+near it, wherever the camera looks: the radar off screen, its summit is drawn round it as finely as when it is in view.
+Here it is in view, marked on its summit (a disc and its name: `addCircles` and `addSymbols` on its point).
 
 <LiveExample slug="coverage" react height="560px" />
 

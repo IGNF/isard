@@ -7,8 +7,22 @@
 import { IsardMap, Layer, Viewshed } from 'isard/react';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AIRCRAFT, ALTITUDES, CAMERA, flight, PLAY, PROPELLER, radar } from '../../shared/coverage.ts';
+import {
+  AIRCRAFT,
+  ALTITUDES,
+  CAMERA,
+  flight,
+  LABEL,
+  MARK,
+  PLAY,
+  PROPELLER,
+  radar,
+  SITE,
+} from '../../shared/coverage.ts';
 import { element } from '../../shared/page.ts';
+
+/** The radar's label: its name */
+const name = (p: { name: string }) => p.name;
 
 const App = () => {
   const [altitude, setAltitude] = useState(ALTITUDES[1] ?? 2500);
@@ -25,6 +39,9 @@ const App = () => {
         onLoad={(map) => map.play(PLAY)}
       >
         <Viewshed {...radar(altitude)} />
+        {/* The radar, marked and named on its summit */}
+        <Layer type="circles" data={SITE} {...MARK} />
+        <Layer type="symbols" data={SITE} text={name} {...LABEL} />
         {/* The aircraft flying up the valley and back at the altitude shown, above the sea */}
         <Layer
           type="models"
@@ -36,7 +53,10 @@ const App = () => {
       </IsardMap>
       <div className="panel">
         <h1>A radar's coverage</h1>
-        <p>From the Croix de Chamrousse: an aircraft at this altitude is seen in green, hidden by the relief in red.</p>
+        <p>
+          From the radar on the Croix de Chamrousse (its white mark): an aircraft at this altitude is seen in green,
+          hidden by the relief in red.
+        </p>
         <p className="buttons">
           {ALTITUDES.map((a) => (
             <button key={a} type="button" className={a === altitude ? 'on' : undefined} onClick={() => setAltitude(a)}>
