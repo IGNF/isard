@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.22.1] - 2026-11-07
+
+With `isard-react-native` and `isard-map` (Python) 2.22.1.
+
 ### Fixed
 
 - A viewshed's observer off screen (a radar's coverage seen from afar): the relief round it was the view's, coarse or
