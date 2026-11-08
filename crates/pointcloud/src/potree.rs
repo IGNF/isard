@@ -1,0 +1,584 @@
+//! Potree 2.0: an octree in three files, `metadata.json`, `hierarchy.bin` and `octree.bin`, as COPC's in one. Its
+//! metadata (the cube, the spacing, the attributes, the encoding) gives the same `Info` as a COPC file's; the chunks of
+//! its hierarchy (22 bytes a node, breadth first from the chunk's root, a proxy node pointing to a chunk of its own)
+//! the same entries as COPC's pages, read by ranges of `hierarchy.bin`; each node's points a range of `octree.bin`,
+//! decoded in the workers (`decode`): interleaved records (`DEFAULT`), or attribute after attribute, the positions and
+//! colors as Morton codes, compressed by Brotli (`BROTLI`).
+
+use crate::copc::{Entry, Info, Key, Page};
+#[cfg(any(feature = "laz", test))]
+use crate::points::Attributes;
+use serde_json::Value;
+
+/// What a point attribute is to the vertices
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// x, y, z (int32 in `DEFAULT`, a Morton code of 16 bytes in `BROTLI`)
+    Position,
+    /// Its return's intensity (u16)
+    Intensity,
+    /// Its return number (u8)
+    ReturnNumber,
+    /// Its number of returns (u8)
+    NumberOfReturns,
+    /// Its ASPRS class (u8)
+    Classification,
+    /// Red, green, blue (u16 each in `DEFAULT`, a Morton code of 8 bytes in `BROTLI`)
+    Rgb,
+    /// Another, skipped
+    Other,
+}
+
+impl Kind {
+    fn of(name: &str) -> Self {
+        match name {
+            "position" | "POSITION_CARTESIAN" => Self::Position,
+            "intensity" => Self::Intensity,
+            "return number" => Self::ReturnNumber,
+            "number of returns" => Self::NumberOfReturns,
+            "classification" => Self::Classification,
+            "rgb" | "rgba" | "RGBA" => Self::Rgb,
+            _ => Self::Other,
+        }
+    }
+
+    /// Its code in the numbers the workers get
+    fn code(self) -> f64 {
+        match self {
+            Self::Position => 0.0,
+            Self::Intensity => 1.0,
+            Self::ReturnNumber => 2.0,
+            Self::NumberOfReturns => 3.0,
+            Self::Classification => 4.0,
+            Self::Rgb => 5.0,
+            Self::Other => 9.0,
+        }
+    }
+
+    fn from_code(code: f64) -> Self {
+        match code as u8 {
+            0 => Self::Position,
+            1 => Self::Intensity,
+            2 => Self::ReturnNumber,
+            3 => Self::NumberOfReturns,
+            4 => Self::Classification,
+            5 => Self::Rgb,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// How a node's points are stored: its attributes in order (kind and bytes a point), the encoding, scale and offset
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    /// The attributes in their order: kind, bytes a point (as `DEFAULT` stores it)
+    pub attributes: Vec<(Kind, usize)>,
+    /// `BROTLI`: compressed, attribute after attribute, positions and colors as Morton codes
+    pub brotli: bool,
+    /// x, y, z = the stored integer × scale + offset (CRS units)
+    pub scale: [f64; 3],
+    /// See `scale`
+    pub offset: [f64; 3],
+}
+
+impl Layout {
+    /// The layout in the numbers the workers get: the encoding, scale, offset, then each attribute's kind and bytes
+    #[must_use]
+    pub fn numbers(&self) -> Vec<f64> {
+        let mut out = vec![f64::from(u8::from(self.brotli))];
+
+        out.extend(self.scale);
+        out.extend(self.offset);
+        for &(kind, size) in &self.attributes {
+            out.extend([kind.code(), size as f64]);
+        }
+
+        out
+    }
+
+    /// The layout of `numbers` (`Layout::numbers`)
+    ///
+    /// # Errors
+    ///
+    /// "bad Potree layout" for numbers that are not one, plus six finite ones, plus pairs of kind and size
+    pub fn parse(numbers: &[f64]) -> Result<Self, String> {
+        let bad = || "bad Potree layout".to_owned();
+        let (head, pairs) = numbers.split_at_checked(7).ok_or_else(bad)?;
+
+        if !numbers.iter().all(|v| v.is_finite()) || !pairs.len().is_multiple_of(2) {
+            return Err(bad());
+        }
+
+        let attributes = pairs
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[kind, size]| (Kind::from_code(*kind), *size as usize))
+            .collect::<Vec<_>>();
+
+        if attributes.iter().any(|&(_, size)| size == 0 || size > 64) {
+            return Err(bad());
+        }
+
+        Ok(Self {
+            attributes,
+            brotli: head[0] != 0.0,
+            scale: [head[1], head[2], head[3]],
+            offset: [head[4], head[5], head[6]],
+        })
+    }
+
+    /// Bytes of a point as `DEFAULT` stores it
+    #[cfg(any(feature = "laz", test))]
+    fn record(&self) -> usize {
+        self.attributes.iter().map(|&(_, size)| size).sum()
+    }
+}
+
+/// What the reader keeps of a `metadata.json`
+#[derive(Clone, Debug, PartialEq)]
+pub struct Potree {
+    /// The octree's cube and spacing, as COPC's (its root page: the first chunk of `hierarchy.bin`)
+    pub info: Info,
+    /// How its nodes' points are stored
+    pub layout: Layout,
+    /// Its CRS: the projection it gives (proj4), None without
+    pub crs: Option<String>,
+    /// Points of the whole cloud
+    pub points: u64,
+    /// The lowest and highest altitudes of its points
+    pub altitudes: [f64; 2],
+    /// Its points have colors
+    pub colors: bool,
+}
+
+/// The numbers of a JSON array of `N` numbers
+fn numbers<const N: usize>(value: &Value) -> Option<[f64; N]> {
+    let list = value.as_array().filter(|a| a.len() == N)?;
+    let mut out = [0.0; N];
+
+    for (o, v) in out.iter_mut().zip(list) {
+        *o = v.as_f64().filter(|v| v.is_finite())?;
+    }
+
+    Some(out)
+}
+
+/// The metadata of a Potree 2.0 cloud (`metadata.json`)
+///
+/// # Errors
+///
+/// Errors on what is not JSON or not Potree 2, a bounding box that is not a cube, no position attribute, an
+/// encoding other than `DEFAULT` and `BROTLI`
+pub fn parse(bytes: &[u8]) -> Result<Potree, String> {
+    let json: Value = serde_json::from_slice(bytes).map_err(|e| format!("metadata.json: {e}"))?;
+
+    if !json["version"].as_str().is_some_and(|v| v.starts_with("2.")) {
+        return Err("metadata.json: Potree 2 is read (1.x: converted to COPC)".into());
+    }
+
+    let min = numbers::<3>(&json["boundingBox"]["min"]).ok_or("metadata.json without its bounding box")?;
+    let max = numbers::<3>(&json["boundingBox"]["max"]).ok_or("metadata.json without its bounding box")?;
+    let side = max[0] - min[0];
+
+    if side.is_nan() || side <= 0.0 || (0..3).any(|i| ((max[i] - min[i]) - side).abs() > side * 1e-6) {
+        return Err("metadata.json's bounding box is not a cube".into());
+    }
+
+    let brotli = match json["encoding"].as_str() {
+        Some("BROTLI") => true,
+        Some("DEFAULT") | None => false,
+        Some(other) => return Err(format!("Potree nodes encoded as {other}: DEFAULT and BROTLI are read")),
+    };
+    let attributes: Vec<(Kind, usize)> = json["attributes"]
+        .as_array()
+        .ok_or("metadata.json without its attributes")?
+        .iter()
+        .map(|a| {
+            let bytes = a["size"]
+                .as_u64()
+                .and_then(|s| usize::try_from(s).ok())
+                .filter(|s| (1..=64).contains(s));
+
+            bytes
+                .map(|size| (Kind::of(a["name"].as_str().unwrap_or("")), size))
+                .ok_or_else(|| "a Potree attribute without its size".to_owned())
+        })
+        .collect::<Result<_, _>>()?;
+
+    if !attributes
+        .iter()
+        .any(|&(kind, size)| kind == Kind::Position && size == 12)
+    {
+        return Err("metadata.json without positions".into());
+    }
+
+    let first = json["hierarchy"]["firstChunkSize"]
+        .as_u64()
+        .filter(|s| *s > 0)
+        .ok_or("metadata.json without its hierarchy's first chunk")?;
+    let spacing = json["spacing"]
+        .as_f64()
+        .filter(|s| *s > 0.0)
+        .ok_or("metadata.json without its spacing")?;
+
+    Ok(Potree {
+        info: Info {
+            center: [0, 1, 2].map(|i| f64::midpoint(min[i], max[i])),
+            halfsize: side / 2.0,
+            spacing,
+            root_page: Page { offset: 0, size: first },
+        },
+        colors: attributes.iter().any(|&(kind, _)| kind == Kind::Rgb),
+        layout: Layout {
+            attributes,
+            brotli,
+            scale: numbers::<3>(&json["scale"]).ok_or("metadata.json without its scale")?,
+            offset: numbers::<3>(&json["offset"]).ok_or("metadata.json without its offset")?,
+        },
+        crs: json["projection"]
+            .as_str()
+            .filter(|p| !p.trim().is_empty())
+            .map(str::to_owned),
+        points: json["points"].as_u64().unwrap_or(0),
+        altitudes: [min[2], max[2]],
+    })
+}
+
+/// Bytes of a node in a hierarchy chunk
+const NODE: usize = 22;
+
+/// The entries of a hierarchy chunk whose first node is `root`: each node's range in `octree.bin` and its point count,
+/// a proxy node (type 2) its chunk of its own (count -1, its range in `hierarchy.bin`); the children of a node follow
+/// breadth first, those of its child mask's bits (x the bit 4, y 2, z 1); the children named by its last nodes lie in
+/// other chunks
+///
+/// # Errors
+///
+/// Errors on a chunk that is not a whole number of nodes
+pub fn parse_hierarchy(bytes: &[u8], root: Key) -> Result<Vec<Entry>, String> {
+    if !bytes.len().is_multiple_of(NODE) {
+        return Err("a Potree hierarchy chunk of a wrong size".into());
+    }
+
+    let count = bytes.len() / NODE;
+    let mut keys = Vec::with_capacity(count);
+    let mut entries = Vec::with_capacity(count);
+
+    keys.push(root);
+    for (i, node) in bytes.as_chunks::<NODE>().0.iter().enumerate() {
+        let key = *keys
+            .get(i)
+            .ok_or("a Potree hierarchy chunk naming nodes it does not hold")?;
+        let (kind, mask) = (node[0], node[1]);
+        let points = u32::from_le_bytes([node[2], node[3], node[4], node[5]]);
+        let offset = u64::from_le_bytes(node[6..14].try_into().unwrap_or_default());
+        let size = u64::from_le_bytes(node[14..22].try_into().unwrap_or_default());
+
+        for child in 0..8u32 {
+            if mask & (1 << child) != 0 {
+                keys.push(Key {
+                    depth: key.depth + 1,
+                    x: 2 * key.x + ((child >> 2) & 1),
+                    y: 2 * key.y + ((child >> 1) & 1),
+                    z: 2 * key.z + (child & 1),
+                });
+            }
+        }
+
+        entries.push(Entry {
+            key,
+            offset,
+            size: u32::try_from(size).map_err(|_| "a Potree node too large")?,
+            count: if kind == 2 {
+                -1
+            } else {
+                i32::try_from(points).map_err(|_| "a Potree node of too many points")?
+            },
+        });
+    }
+
+    Ok(entries)
+}
+
+/// Points a node may hold: past it, refused before anything is allocated
+pub const MAX_POINTS: usize = 1 << 22;
+
+/// The bits of one axis of a Morton code (every third bit from `axis`), on 16 bits
+#[cfg(any(feature = "laz", test))]
+fn morton_axis(code: u64, axis: u32) -> u32 {
+    (0..16).fold(0, |out, k| out | ((((code >> (3 * k + axis)) & 1) as u32) << k))
+}
+
+/// The positions (CRS units) and attributes of a node's `count` points, as its layout stores them (a node of
+/// `BROTLI` decompressed first, its output held to what `count` points take)
+///
+/// # Errors
+///
+/// Errors when `count` is past `MAX_POINTS`, the bytes do not decompress, or are shorter than `count` points
+#[cfg(any(feature = "laz", test))]
+pub fn decode(bytes: &[u8], layout: &Layout, count: usize) -> Result<Vec<([f64; 3], Attributes)>, String> {
+    if count > MAX_POINTS {
+        return Err(format!("a Potree node of {count} points: more than {MAX_POINTS}"));
+    }
+
+    let short = || "a Potree node shorter than its points".to_owned();
+    let position = |[x, y, z]: [f64; 3]| [0, 1, 2].map(|i| [x, y, z][i] * layout.scale[i] + layout.offset[i]);
+    let mut out = vec![
+        (
+            [0.0; 3],
+            Attributes {
+                rgb: [255; 3],
+                ..Attributes::default()
+            }
+        );
+        count
+    ];
+    // An attribute's value into a point
+    let set = |point: &mut ([f64; 3], Attributes), kind: Kind, b: &[u8]| match kind {
+        Kind::Intensity => point.1.intensity = u16::from_le_bytes([b[0], b.get(1).copied().unwrap_or(0)]),
+        Kind::ReturnNumber => point.1.returns[0] = b[0],
+        Kind::NumberOfReturns => point.1.returns[1] = b[0],
+        Kind::Classification => point.1.class = b[0],
+        _ => {}
+    };
+
+    if !layout.brotli {
+        let record = layout.record();
+
+        if bytes.len() < count.checked_mul(record).ok_or_else(short)? {
+            return Err(short());
+        }
+        for (i, point) in out.iter_mut().enumerate() {
+            let mut at = i * record;
+
+            for &(kind, size) in &layout.attributes {
+                let b = &bytes[at..at + size];
+
+                match kind {
+                    Kind::Position => {
+                        point.0 = position(
+                            [0, 4, 8]
+                                .map(|o| f64::from(i32::from_le_bytes(b[o..o + 4].try_into().unwrap_or_default()))),
+                        );
+                    }
+                    Kind::Rgb if size >= 6 => {
+                        let c = [0, 2, 4].map(|o| u16::from_le_bytes([b[o], b[o + 1]]));
+                        let wide = c.iter().any(|&v| v > 255);
+
+                        point.1.rgb = c.map(|v| if wide { (v >> 8) as u8 } else { v as u8 });
+                    }
+                    _ => set(point, kind, b),
+                }
+                at += size;
+            }
+        }
+
+        return Ok(out);
+    }
+
+    // BROTLI: attribute after attribute, positions in 16 bytes and colors in 8 (Morton codes), the rest as they are
+    let held: usize = layout
+        .attributes
+        .iter()
+        .map(|&(kind, size)| match kind {
+            Kind::Position => 16,
+            Kind::Rgb => 8,
+            _ => size,
+        })
+        .sum::<usize>()
+        .checked_mul(count)
+        .ok_or_else(short)?;
+    let data = inflate(bytes, held)?;
+    let mut at = 0;
+
+    for &(kind, size) in &layout.attributes {
+        let stride = match kind {
+            Kind::Position => 16,
+            Kind::Rgb => 8,
+            _ => size,
+        };
+        let block = data.get(at..at + stride * count).ok_or_else(short)?;
+
+        for (point, b) in out.iter_mut().zip(block.chunks_exact(stride)) {
+            match kind {
+                Kind::Position => {
+                    let upper = u64::from_le_bytes(b[0..8].try_into().unwrap_or_default());
+                    let lower = u64::from_le_bytes(b[8..16].try_into().unwrap_or_default());
+
+                    point.0 = position(
+                        [0, 1, 2].map(|axis| f64::from(morton_axis(lower, axis) | (morton_axis(upper, axis) << 16))),
+                    );
+                }
+                Kind::Rgb => {
+                    let code = u64::from_le_bytes(b[0..8].try_into().unwrap_or_default());
+
+                    point.1.rgb = [0, 1, 2].map(|axis| {
+                        let v = morton_axis(code, axis);
+
+                        if v > 255 { (v / 256) as u8 } else { v as u8 }
+                    });
+                }
+                _ => set(point, kind, b),
+            }
+        }
+        at += stride * count;
+    }
+
+    Ok(out)
+}
+
+/// A BROTLI node's bytes decompressed, `held` bytes at most
+#[cfg(any(feature = "brotli", test))]
+fn inflate(bytes: &[u8], held: usize) -> Result<Vec<u8>, String> {
+    let mut decompressed = Capped {
+        bytes: Vec::with_capacity(held),
+        cap: held,
+    };
+
+    brotli_decompressor::BrotliDecompress(&mut std::io::Cursor::new(bytes), &mut decompressed)
+        .map_err(|e| format!("a Potree node that does not decompress: {e}"))?;
+
+    Ok(decompressed.bytes)
+}
+
+/// Without Brotli (the point cloud module): a BROTLI node is the Potree module's
+#[cfg(all(feature = "laz", not(any(feature = "brotli", test))))]
+fn inflate(_bytes: &[u8], _held: usize) -> Result<Vec<u8>, String> {
+    Err("a BROTLI Potree node needs the Potree module".into())
+}
+
+/// A buffer refusing to grow past `cap` bytes: a node decompressed no further than its points (a bomb is an error)
+#[cfg(any(feature = "brotli", test))]
+struct Capped {
+    bytes: Vec<u8>,
+    cap: usize,
+}
+
+#[cfg(any(feature = "brotli", test))]
+impl std::io::Write for Capped {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.bytes.len() + buf.len() > self.cap {
+            return Err(std::io::Error::other("a Potree node larger than its points"));
+        }
+        self.bytes.extend_from_slice(buf);
+
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// iTowns' sample lion (Potree 2.0, BROTLI, 3,954,696 points): its metadata, its hierarchy's first chunk, a node
+    /// of 9 points
+    const METADATA: &[u8] = include_bytes!("../tests/data/potree_lion_metadata.json");
+    const HIERARCHY: &[u8] = include_bytes!("../tests/data/potree_lion_hierarchy.bin");
+    const NODE_46: &[u8] = include_bytes!("../tests/data/potree_lion_node46.bin");
+
+    #[test]
+    fn reads_the_metadata_and_a_hierarchy_chunk() {
+        let potree = parse(METADATA).unwrap();
+
+        assert!(potree.layout.brotli);
+        assert!(potree.colors);
+        assert_eq!(potree.points, 3_954_696);
+        assert_eq!(
+            potree.info.root_page,
+            Page {
+                offset: 0,
+                size: 12_650
+            }
+        );
+        assert_eq!(Layout::parse(&potree.layout.numbers()).unwrap(), potree.layout);
+
+        let entries = parse_hierarchy(HIERARCHY, Key::ROOT).unwrap();
+
+        assert_eq!(entries.len(), 575);
+        assert_eq!(entries[0].key, Key::ROOT);
+        assert_eq!(
+            (entries[0].count, entries[0].offset, entries[0].size),
+            (14_332, 43_988_958, 183_555)
+        );
+        // The root's mask (95: children 0 to 4 and 6), its children next, breadth first
+        assert_eq!(
+            entries[1].key,
+            Key {
+                depth: 1,
+                x: 0,
+                y: 0,
+                z: 0
+            }
+        );
+        assert_eq!(
+            entries[6].key,
+            Key {
+                depth: 1,
+                x: 1,
+                y: 1,
+                z: 0
+            }
+        );
+        assert!(parse_hierarchy(&HIERARCHY[..100], Key::ROOT).is_err());
+        assert!(parse(br#"{"version":"1.8"}"#).is_err());
+    }
+
+    #[test]
+    fn decodes_a_brotli_node() {
+        let potree = parse(METADATA).unwrap();
+        let points = decode(NODE_46, &potree.layout, 9).unwrap();
+        let [min, max] = [
+            potree.info.center.map(|c| c - potree.info.halfsize),
+            potree.info.center.map(|c| c + potree.info.halfsize),
+        ];
+
+        assert_eq!(points.len(), 9);
+        // In the cube, colored
+        for (p, a) in &points {
+            assert!((0..3).all(|i| p[i] >= min[i] - 1e-6 && p[i] <= max[i] + 1e-6), "{p:?}");
+            assert_ne!(a.rgb, [255; 3]);
+        }
+        // More points than it holds, a broken stream: errors
+        assert!(decode(NODE_46, &potree.layout, 10).is_err());
+        assert!(decode(&NODE_46[..80], &potree.layout, 9).is_err());
+    }
+
+    #[test]
+    fn decodes_default_records() {
+        let layout = Layout {
+            attributes: vec![
+                (Kind::Position, 12),
+                (Kind::Intensity, 2),
+                (Kind::Classification, 1),
+                (Kind::Rgb, 6),
+            ],
+            brotli: false,
+            scale: [0.01; 3],
+            offset: [100.0, 200.0, 0.0],
+        };
+        let mut record = Vec::new();
+
+        for v in [150i32, -50, 1000] {
+            record.extend(v.to_le_bytes());
+        }
+        record.extend(300u16.to_le_bytes());
+        record.push(2);
+        for c in [10u16, 20, 30] {
+            record.extend(c.to_le_bytes());
+        }
+
+        let points = decode(&record, &layout, 1).unwrap();
+
+        assert_eq!(points[0].0, [101.5, 199.5, 10.0]);
+        assert_eq!(
+            (points[0].1.intensity, points[0].1.class, points[0].1.rgb),
+            (300, 2, [10, 20, 30])
+        );
+        assert!(decode(&record, &layout, 2).is_err());
+    }
+}

@@ -212,11 +212,26 @@ export const pointsWasm = {
       new Uint8Array(count * 20),
   ),
   decodeLazFile: mock((_file: Uint8Array, _grid: Float64Array) => new Uint8Array(3 * 20)),
+  decodePotree: mock(
+    (_bytes: Uint8Array, _layout: Float64Array, _grid: Float64Array, count: number) => new Uint8Array(count * 20),
+  ),
 };
+/** The Potree module of the workers (BROTLI nodes) */
+export const potreeWasm = {
+  init: mock(async (_input?: unknown) => ({})),
+  decodePotree: mock(
+    (_bytes: Uint8Array, _layout: Float64Array, _grid: Float64Array, count: number) => new Uint8Array(count * 20),
+  ),
+};
+mock.module('../src/wasm/isard_potree.js', () => ({
+  default: (input?: unknown) => potreeWasm.init(input),
+  decodePotree: (...args: Parameters<typeof potreeWasm.decodePotree>) => potreeWasm.decodePotree(...args),
+}));
 mock.module('../src/wasm/isard_points.js', () => ({
   default: (input?: unknown) => pointsWasm.init(input),
   decodeCopc: (...args: Parameters<typeof pointsWasm.decodeCopc>) => pointsWasm.decodeCopc(...args),
   decodeLazFile: (...args: Parameters<typeof pointsWasm.decodeLazFile>) => pointsWasm.decodeLazFile(...args),
+  decodePotree: (...args: Parameters<typeof pointsWasm.decodePotree>) => pointsWasm.decodePotree(...args),
 }));
 
 // ── DOM ──

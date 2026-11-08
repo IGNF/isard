@@ -17,6 +17,8 @@ export type WorkerRequest =
       points: string;
       /** URL of the SOG module (`isard_sog_bg.wasm`), loaded with the first SOG file */
       sog: string;
+      /** URL of the Potree module (`isard_potree_bg.wasm`), loaded with the first BROTLI Potree node */
+      potree: string;
     }
   | {
       type: 'load';
@@ -45,6 +47,18 @@ export type WorkerRequest =
       id: number;
       url: string;
       grid: Float64Array;
+      priority?: 'high' | 'low';
+    }
+  | {
+      /** A Potree 2.0 node: its range of `octree.bin`, stored as `layout` says (`potree::Layout::numbers`) */
+      type: 'potree';
+      id: number;
+      url: string;
+      offset: number;
+      size: number;
+      layout: Float64Array;
+      grid: Float64Array;
+      count: number;
       priority?: 'high' | 'low';
     }
   | { type: 'abort'; id: number };

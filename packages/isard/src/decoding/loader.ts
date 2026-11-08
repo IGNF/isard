@@ -1,6 +1,6 @@
 /**
  * Pool of decoding workers for 3D Tiles content and point clouds. The engine calls `load`, `loadPoints`,
- * `loadPointsFile` and `abort`
+ * `loadPointsFile`, `loadPotree` and `abort`
  * (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
  */
 
@@ -40,6 +40,8 @@ export class TileLoader implements TileLoaderLike {
     private readonly points: string = '',
     /** URL of the SOG module, for the workers */
     private readonly sog: string = '',
+    /** URL of the Potree module, for the workers */
+    private readonly potree: string = '',
   ) {}
 
   /** Called by the engine: fetch and decode off the main thread, on the least busy worker */
@@ -109,6 +111,32 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
+  /** Called by the engine: the points of a Potree 2.0 node, its range fetched and decoded off the main thread */
+  loadPotree(
+    id: number,
+    url: string,
+    offset: number,
+    size: number,
+    layout: Float64Array,
+    grid: Float64Array,
+    count: number,
+    priority?: 'high' | 'low',
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    if (this.failed) return Promise.reject(this.failed);
+
+    const worker = this.leastBusy();
+
+    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+
+      const message = { type: 'potree', id, url, offset, size, layout, grid, count } as const;
+
+      this.send(worker, { ...message, ...(priority ? { priority } : {}) });
+    });
+  }
+
   abort(id: number): void {
     const pending = this.pending.get(id);
 
@@ -143,9 +171,9 @@ export class TileLoader implements TileLoaderLike {
         worker.onmessageerror = () =>
           this.fail(worker, `the decoding worker ${this.workerUrl} sent an unreadable message`);
 
-        const { tiles3d, decoders, formats, points, sog } = this;
+        const { tiles3d, decoders, formats, points, sog, potree } = this;
 
-        this.send(worker, { type: 'init', tiles3d, decoders, formats, points, sog });
+        this.send(worker, { type: 'init', tiles3d, decoders, formats, points, sog, potree });
 
         const rules = headerRules();
 

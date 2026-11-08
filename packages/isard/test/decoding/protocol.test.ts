@@ -1,7 +1,7 @@
 /** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import { pointsWasm, setGlobals, tiles3dWasm } from '../fakes.ts';
+import { pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
 
@@ -60,6 +60,7 @@ describe('decoding worker', () => {
       decoders: { draco: 'd.js', basis: 'b.js' } as never,
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       points: 'https://example.org/isard_points_bg.wasm',
+      potree: 'https://example.org/isard_potree_bg.wasm',
       sog: 'https://example.org/isard_sog_bg.wasm',
     });
     expect(tiles3dWasm.init).not.toHaveBeenCalled();
@@ -288,5 +289,29 @@ describe('EPT nodes', () => {
     const missing = (await answered(2))[1];
 
     expect(missing?.message.type).toBe('error');
+  });
+});
+
+describe('Potree nodes', () => {
+  test('a node fetched by its range of octree.bin, decoded by the point cloud module as its layout says', async () => {
+    const [layout, grid] = [Float64Array.of(0, 0.01, 0.01, 0.01, 0, 0, 0, 0, 12), new Float64Array(30)];
+
+    respond = async () => new Response(new Uint8Array(40), { status: 206 });
+    send({ type: 'potree', id: 50, url: 'lion/octree.bin', offset: 100, size: 40, layout, grid, count: 2 });
+
+    const [answer] = await answered(1);
+
+    expect(fetches.at(-1)?.init.headers).toEqual({ Range: 'bytes=100-139' });
+    expect(pointsWasm.decodePotree.mock.calls.at(-1)?.slice(1)).toEqual([layout, grid, 2]);
+    expect((answer?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(40);
+    // DEFAULT: the point cloud module; BROTLI: the Potree module, loaded then
+    expect(potreeWasm.init).not.toHaveBeenCalled();
+
+    const brotli = Float64Array.of(1, 0.01, 0.01, 0.01, 0, 0, 0, 0, 12);
+
+    send({ type: 'potree', id: 51, url: 'lion/octree.bin', offset: 100, size: 40, layout: brotli, grid, count: 3 });
+    await answered(2);
+    expect(potreeWasm.init).toHaveBeenCalledWith({ module_or_path: 'https://example.org/isard_potree_bg.wasm' });
+    expect(potreeWasm.decodePotree.mock.calls.at(-1)?.[3]).toBe(3);
   });
 });

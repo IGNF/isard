@@ -29,3 +29,20 @@ pub fn decode_laz_file(file: &[u8], grid: &[f64]) -> Result<Vec<u8>, JsValue> {
 
     vertices(&records, &layout, &grid).map_err(error)
 }
+
+/// The vertices of a Potree 2.0 node's `count` points, as its layout stores them (`potree::Layout::numbers`),
+/// decompressed first when `BROTLI`. `grid`: the positions of the node's square (`Grid::numbers`)
+#[wasm_bindgen(js_name = decodePotree)]
+pub fn decode_potree(bytes: &[u8], layout: &[f64], grid: &[f64], count: u32) -> Result<Vec<u8>, JsValue> {
+    let error = |e: String| JsValue::from_str(&e);
+    let layout = crate::potree::Layout::parse(layout).map_err(error)?;
+    let grid = Grid::parse(grid).map_err(error)?;
+    let points = crate::potree::decode(bytes, &layout, count as usize).map_err(error)?;
+    let mut out = Vec::with_capacity(points.len() * crate::points::STRIDE);
+
+    for ([x, y, z], attributes) in &points {
+        crate::points::push(&mut out, grid.point(*x, *y, *z).as_vec3().to_array(), attributes);
+    }
+
+    Ok(out)
+}

@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Potree 2.0 point clouds (#310): `addPointCloud({ url: '…/metadata.json' })`, its hierarchy's chunks and nodes read
+  by ranges of `hierarchy.bin` and `octree.bin`, traversed as a COPC file is; nodes `DEFAULT` (interleaved) or
+  `BROTLI` (attribute after attribute, Morton-coded positions and colors), the latter decoded by the Potree module
+  (`isard_potree_bg.wasm`: the point cloud module with Brotli, loaded with the first such node only). A cloud's CRS
+  from a proj4 string too (Lambert-93, the UTM zones, `+init=epsg:`). The example A Potree point cloud: iTowns'
+  sample lion, stood in the Tuileries.
+
 - EPT point clouds (Entwine Point Tile, #310): `addPointCloud({ url: '…/ept.json' })`, its octree traversed as a COPC
   file's (the same budget and error), its hierarchy files loaded as the traversal reaches them, each node's LAZ file
   decoded in the workers. LAS 1.0 to 1.4 and point formats 0 to 3 read besides 6 to 8 (EPT's nodes are often LAS

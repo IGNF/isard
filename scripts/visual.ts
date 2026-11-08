@@ -114,10 +114,11 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * found by the WFS as the camera moves), the virtual point cloud (four tiles of LiDAR HD, some 64 million points), the
  * COGs over the Mont Blanc (Sentinel-2 and the Copernicus DEM, read from their buckets), the relief of several sources
  * there (the IGN's model and the Terrain Tiles under Sentinel-2), the Gaussian splats (a sample of 3D Tiles on GitHub; the
- * square of Paris, 770 tiles on isard-data), the EPT of Los Angeles (the USGS's LiDAR on S3), the WFS followed (the tiles a view takes at the edge of its reach vary from a
+ * square of Paris, 770 tiles on isard-data), the EPT of Los Angeles (the USGS's LiDAR on S3), the Potree lion (iTowns' samples, 44 MB), the WFS followed (the tiles a view takes at the edge of its reach vary from a
  * machine to another), the performance report (the Lille photomesh, turning), the raster within an area (the coastal chart, the orthophotos and the communes of the WFS), the map in time (seven periods of orthophotos, its clock running), the models along paths (moving: its clock running), the video in the scene (playing), the drone's video (playing, 6 MB).
  */
 const OPT_IN = new Set([
+  'pointcloud-potree',
   'pointcloud-ept',
   'wfs-tiles',
   'tiles3d',

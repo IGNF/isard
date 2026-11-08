@@ -98,15 +98,36 @@ fn open(mut cloud: Cloud) -> Result<Read, String> {
 /// A file's head read: an EPT's `ept.json` (`url` its address), else a COPC file's header and VLRs; the CRS from the
 /// page (`resolve`), the root placed
 fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read, String> {
+    if is_potree(url) {
+        let potree = pointcloud::potree::parse(bytes)?;
+        let crs = resolve_crs(potree.crs.as_deref(), &potree.info, resolve)?;
+
+        return open(Cloud {
+            format: Format::Potree {
+                base: folder(url),
+                layout: potree.layout,
+            },
+            hierarchy: Hierarchy::new(potree.info),
+            crs,
+            // Not a LAS layout: a placeholder, its colors those of the attributes
+            layout: Layout {
+                format: if potree.colors { 3 } else { 1 },
+                record_length: 34,
+                scale: [1.0; 3],
+                offset: [0.0; 3],
+            },
+            points: potree.points,
+            point_format: None,
+            altitudes: potree.altitudes,
+            wkt: potree.crs,
+            colors: potree.colors,
+        });
+    }
     if is_ept(url) {
         let ept = pointcloud::ept::parse(bytes)?;
         let crs = resolve_crs(ept.crs.as_deref(), &ept.info, resolve)?;
-        // Its nodes' files beside it
-        let base = url.split(['?', '#']).next().unwrap_or(url);
-        let base = base[..base.rfind('/').map_or(0, |i| i + 1)].to_owned();
-
         return open(Cloud {
-            format: Format::Ept { base },
+            format: Format::Ept { base: folder(url) },
             hierarchy: Hierarchy::new(ept.info),
             crs,
             // Each node's own (a LAS file each): this one a placeholder, its colors those of the schema
@@ -158,14 +179,29 @@ pub(super) fn is_ept(url: &str) -> bool {
         .is_some_and(|path| path.ends_with("ept.json"))
 }
 
+/// Whether a URL is a Potree 2.0's `metadata.json`
+pub(super) fn is_potree(url: &str) -> bool {
+    url.split(['?', '#'])
+        .next()
+        .is_some_and(|path| path.ends_with("metadata.json"))
+}
+
+/// The folder of a URL, its trailing `/` included: where a cloud's other files are
+pub(super) fn folder(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+
+    path[..path.rfind('/').map_or(0, |i| i + 1)].to_owned()
+}
+
 impl Source {
     /// A page arrived: its nodes added and placed
     fn read_page(&mut self, node: usize, bytes: &[u8]) -> Result<(), String> {
         let Some(cloud) = &mut self.cloud else {
             return Ok(());
         };
-        let entries = match cloud.format {
+        let entries = match &cloud.format {
             Format::Ept { .. } => pointcloud::ept::parse_hierarchy(bytes)?,
+            Format::Potree { .. } => pointcloud::potree::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key)?,
             Format::Copc { .. } => parse_page(bytes)?,
         };
         let added = cloud.hierarchy.add_page(node, entries)?;
@@ -206,7 +242,7 @@ impl PointCloudLayer {
 
         wasm_bindgen_futures::spawn_local(async move {
             // An EPT's ept.json whole (a few kilobytes), a COPC file's head by a range
-            let bytes = if is_ept(&url) {
+            let bytes = if is_ept(&url) || is_potree(&url) {
                 fetch_bytes(&url, None, false, "high")
                     .await
                     .map_err(|e| format!("{e:?}"))
@@ -230,15 +266,20 @@ impl PointCloudLayer {
         let Some(page) = cloud.hierarchy.page(node) else {
             return;
         };
-        // An EPT's hierarchy file of the node, else the page's range in the COPC file
+        // An EPT's hierarchy file of the node; else the page's range, in a Potree's `hierarchy.bin` or the COPC file
         let ept = cloud.ept_url("ept-hierarchy", node, "json");
+        let ranged = match &cloud.format {
+            Format::Potree { base, .. } => format!("{base}hierarchy.bin"),
+            _ => source.url.clone(),
+        };
 
         source.pages.insert(node, None);
 
-        let (url, number) = (source.url.clone(), source.number);
+        let number = source.number;
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
 
         wasm_bindgen_futures::spawn_local(async move {
+            let url = ranged;
             let bytes = match ept {
                 Some(file) => fetch_bytes(&file, None, false, "high")
                     .await

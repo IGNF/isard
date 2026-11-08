@@ -51,6 +51,15 @@ describe('the CRS of a WKT', () => {
 
   test('a compound CRS in feet: its code projected, its heights in US survey feet', () => {
     expect(wktCrs(AUTZEN)).toEqual({ code: 2992, verticalScale: 0.304800609601219 });
+    // A Potree's projection in proj4, or an EPT's EPSG code alone
+    expect(wktCrs('+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs').code).toBe(32631);
+    expect(wktCrs('+proj=utm +zone=21 +south +ellps=WGS84').code).toBe(32721);
+    expect(
+      wktCrs('+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m').code,
+    ).toBe(2154);
+    expect(wktCrs('+init=epsg:3857').code).toBe(3857);
+    expect(wktCrs('EPSG:3857').code).toBe(3857);
+    expect(wktCrs('+proj=tmerc +lat_0=0').code).toBeUndefined();
     // Not built in: the page gives it
     expect(() => pointCloudCrs(AUTZEN, {})).toThrow("crs` (proj4('EPSG:2992'))");
 

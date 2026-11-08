@@ -39,7 +39,8 @@ const BUDGETS = {
   // 661 custom layers drawn by the page's own WebGL: its canvas copied, its depth tested against the scene's   +1.4
   // 663.5 vector tiles out of view kept on the GPU, shown again without an upload (a zoom out and in again)   +2.5
   // 673   EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +9
-  'isard_webgpu_bg.wasm': 673,
+  // 677.5 Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
+  'isard_webgpu_bg.wasm': 677.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -55,10 +56,16 @@ const BUDGETS = {
   // 1595.5 a source's requests halved when they hang (a slow link)                                         +0.1
   // 1599 vector tiles out of view kept on the GPU; the GL backend's texture levels set only when they change     +3.5
   // 1607.5 EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +8
-  'isard_webgl2_bg.wasm': 1607.5,
+  // 1612  Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
+  'isard_webgl2_bg.wasm': 1612,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
-  'isard_points_bg.wasm': 58.5,
+  // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
+  'isard_points_bg.wasm': 60,
+  /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
+   * decoding workers with the first BROTLI node only */
+  // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
+  'isard_potree_bg.wasm': 141,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, i3dm, cmpt, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
@@ -111,7 +118,8 @@ const BUDGETS = {
   // 37.9 lines of sight (`lineOfSight`, `setSightLines`)                                              +0.1
   // 38   custom layers drawn by the page's own WebGL (`addCanvasLayer`)                                 +0.1
   // 38.2 vector tiles kept out of view (`removeVectorTile`'s `keep`, `restoreVectorTile`)              +0.2
-  bindings: 38.2,
+  // 38.4 a cloud's format in its info (`format` optional)                                        +0.1
+  bindings: 38.4,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -119,7 +127,8 @@ const BUDGETS = {
   // 5.5 the 3D Tiles module's bindings in place of the engine's                                  -11
   // 6   the SOG module's bindings beside the 3D Tiles module's (`addSplats`)                         +0.5
   // 6.5 its requests timed while a report records (`map.report()`)                                   +0.2
-  'decoder.worker.js': 6.5,
+  // 7   EPT's and Potree's nodes asked, the Potree module's bindings beside the point cloud module's       +0.4
+  'decoder.worker.js': 7,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -166,6 +175,7 @@ export const checkSizes = (): boolean => {
     'isard_webgpu_bg.wasm': ['isard_webgpu_bg.wasm'],
     'isard_webgl2_bg.wasm': ['isard_webgl2_bg.wasm'],
     'isard_points_bg.wasm': ['isard_points_bg.wasm'],
+    'isard_potree_bg.wasm': ['isard_potree_bg.wasm'],
     'isard_tiles3d_bg.wasm': ['isard_tiles3d_bg.wasm'],
     'isard_sog_bg.wasm': ['isard_sog_bg.wasm'],
     'isard_tess_bg.wasm': ['isard_tess_bg.wasm'],

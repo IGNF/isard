@@ -335,6 +335,16 @@
     "services": ["Amazon S3", "OpenFreeMap"],
     "libraries": []
   },
+  "pointcloud-potree": {
+    "api": ["GeoMap.create", "addPointCloud"],
+    "page": ["isard_potree", "isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_points"]
+    },
+    "services": ["GitHub (sample files)", "OpenFreeMap"],
+    "libraries": []
+  },
   "private-sources": {
     "api": ["GeoMap.create", "vectorTiles"],
     "page": ["isard_webgpu"],

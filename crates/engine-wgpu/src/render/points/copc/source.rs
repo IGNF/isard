@@ -17,6 +17,12 @@ pub(super) enum Format {
     /// An EPT: each node a LAZ file beside its `ept.json` (`base`: the folder, its trailing `/` included), each
     /// hierarchy file too
     Ept { base: String },
+    /// A Potree 2.0: its hierarchy's chunks ranges of `hierarchy.bin`, its nodes ranges of `octree.bin`, beside its
+    /// `metadata.json` (`base`: the folder), stored as `layout` says
+    Potree {
+        base: String,
+        layout: pointcloud::potree::Layout,
+    },
 }
 
 /// A file once its head is read
