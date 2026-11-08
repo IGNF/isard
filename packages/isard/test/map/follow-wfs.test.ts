@@ -16,7 +16,7 @@ const host = (tiles: [number, number, number][]) => {
     state,
     host: {
       tilesInView: () => state.tiles,
-      onMoveEnd: (listener: () => void) => {
+      onViewChange: (listener: () => void) => {
         state.listener = listener;
 
         return () => {

@@ -63,7 +63,13 @@ import { Credits } from './map/credits.ts';
 import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
-import { type FeatureDataLayer, type FollowedWfs, type FollowWfsOptions, followWfs } from './map/follow-wfs.ts';
+import {
+  type FeatureDataLayer,
+  FOLLOW_REACH,
+  type FollowedWfs,
+  type FollowWfsOptions,
+  followWfs,
+} from './map/follow-wfs.ts';
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
@@ -1611,8 +1617,16 @@ export class GeoMap {
   followWfs<P = Properties>(layer: FeatureDataLayer<P>, options: FollowWfsOptions): FollowedWfs<P> {
     const followed = followWfs<P>(
       {
-        tilesInView: (zoom) => tileTriples(this.engine.vectorTilesInView(zoom, zoom, this.quality.reach)),
-        onMoveEnd: (listener) => this.on('moveend', listener),
+        tilesInView: (zoom) => tileTriples(this.engine.vectorTilesInView(zoom, zoom, FOLLOW_REACH)),
+        onViewChange: (listener) => {
+          const offs = [this.on('moveend', listener), this.on('resize', listener), this.on('idle', listener)];
+
+          return () => {
+            offs.forEach((off) => {
+              off();
+            });
+          };
+        },
       },
       layer,
       options,

@@ -15,7 +15,7 @@ export interface FollowWfsOptions {
   /** The service (WFS 2.0, GeoJSON output); default the Géoplateforme's */
   url?: string;
   /** The level of the tiles asked for, each a box (default 15: some 1.2 km at the latitude of Paris). The tiles of the
-   * view at that level, as far as the map's quality reaches */
+   * view at that level within three times the distance from the camera to the view's center */
   zoom?: number;
   /** Features a tile at most (default 5000) */
   count?: number;
@@ -44,10 +44,15 @@ export interface FeatureDataLayer<P> {
 export interface FollowHost {
   /** The tiles of the view at `zoom` (z, x, y), the nearest first */
   tilesInView(zoom: number): [number, number, number][];
-  onMoveEnd(listener: () => void): () => void;
+  /** Calls `listener` when the view may show other tiles: a move ended, a new size, the map idle (its first frames
+   * drawn at its size) */
+  onViewChange(listener: () => void): () => void;
 }
 
 const GEOPLATEFORME_WFS = 'https://data.geopf.fr/wfs/ows';
+/** How far the tiles are asked for, in distances from the camera to the view's center: the same whatever the map's
+ * quality (a box asked for far off fills the server and the layer for little seen) */
+export const FOLLOW_REACH = 3;
 /** Tiles asked at most for a view: the nearest (a view to the horizon has hundreds) */
 const MAX_TILES = 48;
 /** Milliseconds the arrivals are gathered before the layer's data is set again */
@@ -127,10 +132,12 @@ export const followWfs = <P = Properties>(
     if (stopped) return;
 
     const tiles = host.tilesInView(zoom).slice(0, MAX_TILES);
+    const next = tiles.map(([z, x, y]) => `${z}/${x}/${y}`);
+    const keys = new Set(next);
 
-    wanted = tiles.map(([z, x, y]) => `${z}/${x}/${y}`);
-
-    const keys = new Set(wanted);
+    // The same tiles (an idle map, a size alike): nothing to ask, the layer left as it is
+    if (next.length === wanted.length && wanted.every((k) => keys.has(k))) return;
+    wanted = next;
 
     // Left behind: their requests cancelled; the tiles seen again first in the order kept, the oldest dropped
     requests.forEach((controller, key) => {
@@ -157,7 +164,7 @@ export const followWfs = <P = Properties>(
     });
     publishSoon();
   };
-  const off = host.onMoveEnd(update);
+  const off = host.onViewChange(update);
 
   update();
 

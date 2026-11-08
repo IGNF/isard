@@ -121,7 +121,8 @@ const followed = map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom
 ```
 
 - `zoom` (default 15): the level of the tiles asked for; a box of that level each, at most 48 of them, the nearest
-  first, as far as the map's quality reaches (beyond, nothing is asked: the view's horizon stays empty).
+  first, within three times the distance from the camera to the view's center, whatever the map's quality (beyond,
+  nothing is asked: the view's horizon stays empty).
 - `url`: another WFS 2.0 with GeoJSON output (default the Géoplateforme's); `count` features a tile at most (5000),
   `srsName` (the layer reprojects), `params` for the rest of the request (`CQL_FILTER`, `PROPERTYNAME`).
 - The tiles left behind: their requests cancelled; `kept` tiles (64) stay loaded to come back to; the layer gets the

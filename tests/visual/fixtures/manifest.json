@@ -163,11 +163,6 @@
     "status": 200,
     "type": "application/json;charset=UTF-8"
   },
-  "f757bb1623d0a0f4412f": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.84%2C2.414%2C48.851%2C2.432%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
-    "status": 200,
-    "type": "application/json;charset=UTF-8"
-  },
   "914e4f24aedea7ac7fb1": {
     "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.857487002645485%2C2.3291015625%2C48.861101012692735%2C2.3345947265625%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
     "status": 200,
