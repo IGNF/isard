@@ -18,8 +18,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A raster or vector tile's request that hangs is given up after 10 s, no longer 30 s: its tile asked again sooner
-  rather than missing for half a minute (a connection left unanswered now and then on the benchmark's runs).
+- A tile's request (raster or vector) is given up when its server has not answered after 10 s, no longer 30 s: its tile
+  asked again sooner rather than missing for half a minute (a connection left unanswered now and then on the
+  benchmark's runs). Once answered, its body has 2 minutes: on a slow link it comes slowly, not never.
+
+### Fixed
+
+- On a slow link (Chrome's Slow 3G), the relief and its orthophotos never finished loading: each tile's request took
+  longer than the timeout, given up and asked again forever. The timeout now waits for the server's answer only, and
+  requests given up as hung halve a source's requests at once, as a server's 429 does.
 - `CustomLayerInterface`: `render` optional beside `renderCanvas`; `onAdd` and `onRemove` get `undefined` for the
   device when the layer draws through `renderCanvas`. The example three.js in the map through `isard/three`, drawn on
   the WebGL2 fallback, its objects named on a click.

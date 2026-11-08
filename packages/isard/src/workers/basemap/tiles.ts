@@ -57,9 +57,33 @@ export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
 export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
-/** Longest a tile's request may take, its body included (ms): past it the request fails and the tile is asked again,
- * rather than every view of it waiting on a connection that hangs */
-const TILE_TIMEOUT_MS = 10_000;
+/** Longest wait for a tile's server to answer (ms): past it the connection is taken as hung, the request fails and the
+ * tile is asked again, rather than every view of it waiting on it */
+const ANSWER_TIMEOUT_MS = 10_000;
+/** Longest a tile's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly, not
+ * never; given up before it, it would be asked again and again */
+const BODY_TIMEOUT_MS = 120_000;
+
+/** A tile's request, its response used by `use`: given up when its server has not answered after `ANSWER_TIMEOUT_MS`
+ * or its body is not in after `BODY_TIMEOUT_MS` */
+const timed = async <T>(url: string, priority: Priority, use: (response: Response) => Promise<T>): Promise<T> => {
+  const controller = new AbortController();
+  const giveUp = (reason: string) => () => controller.abort(new DOMException(reason, 'TimeoutError'));
+  const answer = setTimeout(giveUp(`${url}: no answer`), ANSWER_TIMEOUT_MS);
+  const body = setTimeout(giveUp(`${url}: too slow`), BODY_TIMEOUT_MS);
+
+  try {
+    const init: PriorityInit = { priority, signal: controller.signal };
+    const response = await fetch(url, withHeaders(url, init));
+
+    clearTimeout(answer);
+
+    return await use(response);
+  } finally {
+    clearTimeout(answer);
+    clearTimeout(body);
+  }
+};
 
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();
@@ -90,13 +114,12 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
       return bytes && createImageBitmap(new Blob([bytes]));
     }
 
-    const init: PriorityInit = { priority, signal: AbortSignal.timeout(TILE_TIMEOUT_MS) };
-    const response = await fetch(url, withHeaders(url, init));
+    return timed(url, priority, async (response) => {
+      if (response.status === 404 || response.status === 204) return undefined;
+      if (!response.ok) throw httpError(url, response.status);
 
-    if (response.status === 404 || response.status === 204) return undefined;
-    if (!response.ok) throw httpError(url, response.status);
-
-    return createImageBitmap(await response.blob());
+      return createImageBitmap(await response.blob());
+    });
   })();
 
   pending.catch(() => images.delete(url));
@@ -131,15 +154,19 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
       return bytes && weighed(url, decode(bytes));
     }
     for (let attempt = 0; ; attempt += 1) {
-      const init: PriorityInit = { priority, signal: AbortSignal.timeout(TILE_TIMEOUT_MS) };
-      const response = await fetch(url, withHeaders(url, init));
+      // The bytes, none for no tile there, the status of a failed answer
+      const answer = await timed(url, priority, async (response) => {
+        if (response.status === 404 || response.status === 204) return { bytes: undefined };
+        if (!response.ok) return { status: response.status };
 
-      if (response.status === 404 || response.status === 204) return undefined;
-      if (response.ok) {
+        return { bytes: new Uint8Array(await response.arrayBuffer()) };
+      });
+
+      if ('bytes' in answer) {
         // Every layer: renderers of other subsets share the tile
-        return weighed(url, decode(new Uint8Array(await response.arrayBuffer())));
+        return answer.bytes && weighed(url, decode(answer.bytes));
       }
-      if (attempt >= 2) throw httpError(url, response.status);
+      if (attempt >= 2) throw httpError(url, answer.status);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }
   })();

@@ -58,11 +58,26 @@ const THROTTLE_PAUSE_MS: f64 = 1000.0;
 const THROTTLED_REQUESTS: usize = 2;
 /// Delay after the camera stops before the deferred (off-center) tiles load (ms)
 const REST_MS: i32 = 120;
+
+/// A source's requests in flight (`throttle`) halved, at least `THROTTLED_REQUESTS`, and paused a while (a frame asked
+/// for at its end): its server throttles, or its link is too slow for `in_flight` requests at once
+fn slow_down((throttle, cooldowns): (&mut (usize, f64), &mut Vec<f64>), in_flight: usize, now: f64) {
+    *throttle = (
+        (throttle.0.min(in_flight) / 2).max(THROTTLED_REQUESTS),
+        now + THROTTLE_PAUSE_MS,
+    );
+    cooldowns.push(THROTTLE_PAUSE_MS);
+}
+
 /// Age under which a request no longer needed is let finish rather than aborted (ms)
 const STALE_GRACE_MS: f64 = 300.0;
-/// Age past which a request is given up as hung (ms): aborted and counted a failure, its tile asked again once cooled
-/// down, rather than waiting on a connection that never answers while it holds one of the requests allowed
-const REQUEST_TIMEOUT_MS: f64 = 10_000.0;
+/// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure, its
+/// tile asked again once cooled down, rather than waiting on a connection that never answers while it holds one of the
+/// requests allowed
+const ANSWER_TIMEOUT_MS: f64 = 10_000.0;
+/// Age past which a request answered is given up all the same (ms): a slow link (a mobile network) brings a tile's
+/// body slowly, not never; given up before it, the tile would be asked again and again (and a page's loader likewise)
+const BODY_TIMEOUT_MS: f64 = 120_000.0;
 /// A frame asked for when a cooldown ends or a request may have hung comes this much later (ms): never before it
 const WAKE_MARGIN_MS: i32 = 500;
 /// Tiles of a flight destination loaded in advance, per layer
@@ -188,8 +203,8 @@ pub struct RasterSource {
     /// The pool as the pass binds it
     view: wgpu::TextureView,
     cache: Cache,
-    /// Requests in flight: their abort handle and start time (ms)
-    in_flight: HashMap<TileId, (web_sys::AbortController, f64)>,
+    /// Requests in flight: their abort handle, start time (ms) and whether their server answered
+    in_flight: HashMap<TileId, (web_sys::AbortController, f64, Rc<Cell<bool>>)>,
     inbox: Inbox,
     /// Arrived, waiting for their upload, and the same tiles as a set
     queue: VecDeque<(TileId, Pixels)>,
@@ -208,8 +223,9 @@ pub struct RasterSource {
     /// Cooldowns begun since the last frame (ms): a frame is asked for at their end, a still map drawing none
     cooldowns: Vec<f64>,
     /// The requests in flight its server takes, and until when it takes none (ms): halved and paused at each request
-    /// it throttles (429, 503), one more at each tile it serves, up to the map's limit (additive increase,
-    /// multiplicative decrease: the source finds the pace the server allows instead of retrying into its limit)
+    /// it throttles (429, 503) and at requests given up as hung (a slow link), one more at each tile it serves, up to
+    /// the map's limit (additive increase, multiplicative decrease: the source finds the pace the server and the link
+    /// allow instead of retrying into their limit)
     throttle: (usize, f64),
     /// Flight destination: generation and its tiles
     preload: (u64, Vec<TileId>),
@@ -347,14 +363,8 @@ impl RasterSource {
                 }
                 Err(Fetch::Transient) => self.cooldowns.push(self.cache.failed(tile, now)),
                 Err(Fetch::Throttled) => {
-                    let in_flight = self.in_flight.len() + 1;
-
-                    self.throttle = (
-                        (self.throttle.0.min(in_flight) / 2).max(THROTTLED_REQUESTS),
-                        now + THROTTLE_PAUSE_MS,
-                    );
+                    slow_down((&mut self.throttle, &mut self.cooldowns), self.in_flight.len() + 1, now);
                     self.cooldowns.push(self.cache.failed(tile, now));
-                    self.cooldowns.push(THROTTLE_PAUSE_MS);
                 }
             }
         }
@@ -565,14 +575,18 @@ impl RasterSource {
         let retried = self.cache.failed_before(tile);
         let priority = if urgent { "high" } else { "low" };
 
-        self.in_flight.insert(tile, (controller, now));
+        // A page's loader answers at once: only its whole time counts
+        let responded = Rc::new(Cell::new(loader.is_some()));
+
+        self.in_flight.insert(tile, (controller, now, responded.clone()));
 
         let inbox = self.inbox.clone();
         let redraw = redraw.clone();
-        // A frame once the request may have hung, for `abort_stale` to give it up: a still map draws no other
+        // Frames once the request may have hung, for `abort_stale` to give it up: a still map draws no other
         let answered = Rc::new(Cell::new(false));
 
-        redraw_in(REQUEST_TIMEOUT_MS, &redraw, Some(answered.clone()));
+        redraw_in(ANSWER_TIMEOUT_MS, &redraw, Some(answered.clone()));
+        redraw_in(BODY_TIMEOUT_MS, &redraw, Some(answered.clone()));
         wasm_bindgen_futures::spawn_local(async move {
             // Transient errors (network, rate limit, server) are retried; "no tile here" is final
             let mut pixels = Err(Fetch::Transient);
@@ -586,11 +600,11 @@ impl RasterSource {
                 } else if let Some(loader) = &loader {
                     fetch::draw_tile(loader, tile, size, &signal).await.map(Pixels::Image)
                 } else if elevation {
-                    fetch::fetch_heights(&url, tile, geoid, no_data, &signal, reload, priority)
+                    fetch::fetch_heights(&url, (tile, geoid, no_data), (&signal, &responded), reload, priority)
                         .await
                         .map(Pixels::Heights)
                 } else {
-                    fetch::fetch_bitmap(&url, size, &signal, reload, priority)
+                    fetch::fetch_bitmap(&url, size, (&signal, &responded), reload, priority)
                         .await
                         .map(Pixels::Image)
                 };
@@ -635,7 +649,8 @@ impl RasterSource {
     /// stand in while zooming in). A request younger than `STALE_GRACE_MS` is let finish: while the camera moves, the
     /// tiles of a frame are often gone by the next one, and aborting them at once fired hundreds of requests a second
     /// that never completed (a burden for the server, and Firefox queued the next ones behind them). A request older
-    /// than `REQUEST_TIMEOUT_MS` is aborted even for a wanted tile, and that tile counted a failure
+    /// than `ANSWER_TIMEOUT_MS` unanswered, or `BODY_TIMEOUT_MS` answered, is aborted even for a wanted tile, and that
+    /// tile counted a failure
     fn abort_stale(&mut self, now: f64) {
         self.keep.clear();
         for &tile in &self.wanted_set {
@@ -650,21 +665,32 @@ impl RasterSource {
         }
 
         let keep = &self.keep;
+        let in_flight = self.in_flight.len();
         let mut hung = Vec::new();
 
-        self.in_flight.retain(|tile, (controller, started)| {
+        self.in_flight.retain(|tile, (controller, started, responded)| {
             let age = now - *started;
-            let kept = (keep.contains(tile) || age < STALE_GRACE_MS) && age < REQUEST_TIMEOUT_MS;
+            let limit = if responded.get() {
+                BODY_TIMEOUT_MS
+            } else {
+                ANSWER_TIMEOUT_MS
+            };
+            let kept = (keep.contains(tile) || age < STALE_GRACE_MS) && age < limit;
 
             if !kept {
                 controller.abort();
             }
-            if age >= REQUEST_TIMEOUT_MS {
+            if age >= limit {
                 hung.push(*tile);
             }
 
             kept
         });
+        // Requests that outlast the timeout share a link too slow for as many at once (a slow mobile network): fewer
+        // asked, each served sooner, rather than all given up and asked again forever
+        if !hung.is_empty() {
+            slow_down((&mut self.throttle, &mut self.cooldowns), in_flight, now);
+        }
         // Cooling down, then asked again past the HTTP cache
         for tile in hung {
             self.cooldowns.push(self.cache.failed(tile, now));
@@ -790,7 +816,7 @@ impl RasterSource {
 
     /// Aborts the requests in flight and drops the tiles waiting for their upload, their images freed
     fn abort_requests(&mut self) {
-        for (controller, _) in self.in_flight.drain().map(|(_, request)| request) {
+        for (controller, ..) in self.in_flight.drain().map(|(_, request)| request) {
             controller.abort();
         }
         for (_, pixels) in self.queue.drain(..) {
@@ -872,7 +898,7 @@ impl RasterSource {
 impl Drop for RasterSource {
     /// Stops the downloads and frees the decoded images waiting outside the wasm heap
     fn drop(&mut self) {
-        for (controller, _) in self.in_flight.values() {
+        for (controller, ..) in self.in_flight.values() {
             controller.abort();
         }
         self.release();
