@@ -325,6 +325,16 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "pointcloud-ept": {
+    "api": ["GeoMap.create", "addPointCloud"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": [],
+      "decoding": ["isard_points"]
+    },
+    "services": ["Amazon S3", "OpenFreeMap"],
+    "libraries": []
+  },
   "private-sources": {
     "api": ["GeoMap.create", "vectorTiles"],
     "page": ["isard_webgpu"],

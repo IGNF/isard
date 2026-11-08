@@ -39,6 +39,14 @@ export type WorkerRequest =
       count: number;
       priority?: 'high' | 'low';
     }
+  | {
+      /** An EPT node: its whole LAS or LAZ file, positioned by `grid` */
+      type: 'pointsFile';
+      id: number;
+      url: string;
+      grid: Float64Array;
+      priority?: 'high' | 'low';
+    }
   | { type: 'abort'; id: number };
 
 export type WorkerReply =

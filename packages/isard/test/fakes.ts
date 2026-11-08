@@ -211,10 +211,12 @@ export const pointsWasm = {
     (_chunk: Uint8Array, _laz: Uint8Array, _layout: Float64Array, _grid: Float64Array, count: number) =>
       new Uint8Array(count * 20),
   ),
+  decodeLazFile: mock((_file: Uint8Array, _grid: Float64Array) => new Uint8Array(3 * 20)),
 };
 mock.module('../src/wasm/isard_points.js', () => ({
   default: (input?: unknown) => pointsWasm.init(input),
   decodeCopc: (...args: Parameters<typeof pointsWasm.decodeCopc>) => pointsWasm.decodeCopc(...args),
+  decodeLazFile: (...args: Parameters<typeof pointsWasm.decodeLazFile>) => pointsWasm.decodeLazFile(...args),
 }));
 
 // ── DOM ──

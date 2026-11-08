@@ -41,7 +41,7 @@ pub fn push(out: &mut Vec<u8>, position: [f32; 3], a: &Attributes) {
 /// How the records of a file are laid out (its header)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
-    /// Point data record format, 6 to 8
+    /// Point data record format: 0 to 3 (LAS 1.0 to 1.3, EPT's nodes often), 6 to 8 (LAS 1.4, COPC)
     pub format: u8,
     /// Bytes per record (at least its format's minimum, at most 1024)
     pub record_length: usize,
@@ -70,11 +70,11 @@ impl Layout {
         ]
     }
 
-    /// The layout of `numbers` (`Layout::numbers`); an error unless they are 8 finite numbers of a format 6 to 8
+    /// The layout of `numbers` (`Layout::numbers`); an error unless they are 8 finite numbers of a format 0 to 3 or 6 to 8
     ///
     /// # Errors
     ///
-    /// "bad point layout" unless `numbers` are 8 finite numbers, of a format 6 to 8 and a record length from
+    /// "bad point layout" unless `numbers` are 8 finite numbers, of a format 0 to 3 or 6 to 8 and a record length from
     /// the format's minimum to 1024
     pub fn parse(numbers: &[f64]) -> Result<Self, String> {
         let bad = || "bad point layout".to_owned();
@@ -86,7 +86,11 @@ impl Layout {
             offset: [ox, oy, oz],
         };
 
-        if !(6.0..=8.0).contains(&format) || layout.record_length < layout.minimum() || length > 1024.0 {
+        if !((0.0..=3.0).contains(&format) || (6.0..=8.0).contains(&format))
+            || format.fract() != 0.0
+            || layout.record_length < layout.minimum()
+            || length > 1024.0
+        {
             return Err(bad());
         }
         if !numbers.iter().all(|v| v.is_finite()) {
@@ -96,18 +100,38 @@ impl Layout {
         Ok(layout)
     }
 
-    /// Bytes a record of its format holds at least (formats 6, 7, 8: 30, 36, 38)
+    /// Bytes a record of its format holds at least (formats 0 to 3: 20, 28, 26, 34; 6 to 8: 30, 36, 38)
     fn minimum(&self) -> usize {
         match self.format {
+            0 => 20,
+            1 => 28,
+            2 => 26,
+            3 => 34,
             6 => 30,
             7 => 36,
             _ => 38,
         }
     }
 
-    /// Whether its records hold colors (formats 7 and 8)
-    fn has_rgb(&self) -> bool {
-        self.format >= 7
+    /// Whether its records hold colors (formats 2, 3, 7 and 8)
+    #[must_use]
+    pub fn has_colors(&self) -> bool {
+        self.rgb_offset().is_some()
+    }
+
+    /// Where its records' colors are, None for a format without (0, 1, 6)
+    fn rgb_offset(&self) -> Option<usize> {
+        match self.format {
+            2 => Some(20),
+            3 => Some(28),
+            7 | 8 => Some(30),
+            _ => None,
+        }
+    }
+
+    /// Whether its records are LAS 1.4's (formats 6 to 8): their class a byte of its own, their returns on 4 bits
+    fn extended(&self) -> bool {
+        self.format >= 6
     }
 }
 
@@ -126,8 +150,9 @@ pub fn vertices(records: &[u8], layout: &Layout, grid: &Grid) -> Result<Vec<u8>,
     }
 
     let count = records.len() / length;
-    let rgb_at = |r: &[u8], i: usize| u16_at(r, 30 + 2 * i).unwrap_or(0);
-    let shift = if layout.has_rgb() && records.chunks(length).all(|r| (0..3).all(|i| rgb_at(r, i) <= 255)) {
+    let colors = layout.rgb_offset();
+    let rgb_at = |r: &[u8], i: usize| colors.and_then(|at| u16_at(r, at + 2 * i)).unwrap_or(0);
+    let shift = if colors.is_some() && records.chunks(length).all(|r| (0..3).all(|i| rgb_at(r, i) <= 255)) {
         0
     } else {
         8
@@ -140,14 +165,20 @@ pub fn vertices(records: &[u8], layout: &Layout, grid: &Grid) -> Result<Vec<u8>,
         let p = grid.point(x, y, z).as_vec3().to_array();
         let returns = r[14];
         let attributes = Attributes {
-            rgb: if layout.has_rgb() {
+            rgb: if colors.is_some() {
                 [0, 1, 2].map(|i| (rgb_at(r, i) >> shift) as u8)
             } else {
                 [255; 3]
             },
-            class: r[16],
+            // LAS 1.4: the class a byte, the returns two nibbles; before: the class the low 5 bits of a byte, the
+            // returns 3 bits each
+            class: if layout.extended() { r[16] } else { r[15] & 0x1f },
             intensity: u16_at(r, 12).unwrap_or(0),
-            returns: [returns & 0x0f, returns >> 4],
+            returns: if layout.extended() {
+                [returns & 0x0f, returns >> 4]
+            } else {
+                [returns & 0x07, (returns >> 3) & 0x07]
+            },
         };
 
         push(&mut out, p, &attributes);

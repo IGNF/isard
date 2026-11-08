@@ -2,7 +2,7 @@
 //! here from the page's CRS), the nearest first, held to the server's rate by a token bucket; aborted when they leave
 //! the selection
 
-use super::source::fail;
+use super::source::{Format, fail};
 use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::layer::Frame;
@@ -42,23 +42,41 @@ impl PointCloudLayer {
             return Ok(());
         };
         let (grid, anchor, up, base) = node_grid(&cloud.hierarchy, node, &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
-        let load: js_sys::Function = js_get(loader, "loadPoints")
+        let id = next_request();
+        let priority = JsValue::from_str(if urgent { "high" } else { "low" });
+        let grid = js_sys::Float64Array::from(&grid.numbers()[..]).into();
+        // A COPC chunk by its range and LAZ VLR; an EPT node's whole file
+        let (method, values) = match &cloud.format {
+            Format::Copc { laz } => (
+                "loadPoints",
+                vec![
+                    JsValue::from(id),
+                    JsValue::from_str(&source.url),
+                    JsValue::from(offset as f64),
+                    JsValue::from(size),
+                    js_sys::Uint8Array::from(&laz[..]).into(),
+                    js_sys::Float64Array::from(&cloud.layout.numbers()[..]).into(),
+                    grid,
+                    JsValue::from(count),
+                    priority,
+                ],
+            ),
+            Format::Ept { .. } => (
+                "loadPointsFile",
+                vec![
+                    JsValue::from(id),
+                    JsValue::from_str(&cloud.ept_url("ept-data", node, "laz").unwrap_or_default()),
+                    grid,
+                    priority,
+                ],
+            ),
+        };
+        let load: js_sys::Function = js_get(loader, method)
             .dyn_into()
             .map_err(|_| "the decoding workers do not decode point clouds")?;
-        let id = next_request();
         let args = js_sys::Array::new();
 
-        for value in [
-            JsValue::from(id),
-            JsValue::from_str(&source.url),
-            JsValue::from(offset as f64),
-            JsValue::from(size),
-            js_sys::Uint8Array::from(&cloud.copc.laz[..]).into(),
-            js_sys::Float64Array::from(&cloud.layout.numbers()[..]).into(),
-            js_sys::Float64Array::from(&grid.numbers()[..]).into(),
-            JsValue::from(count),
-            JsValue::from_str(if urgent { "high" } else { "low" }),
-        ] {
+        for value in values {
             args.push(&value);
         }
 

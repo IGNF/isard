@@ -382,10 +382,10 @@ export interface PointCloudStats {
 
 /** What a point cloud says of itself once its head is read (its first file's, for a cloud of many) */
 export interface PointCloudInfo {
-  /** Points in the file */
+  /** Points in the file (the whole EPT) */
   points: number;
-  /** LAS point format (6 to 8: 7 and 8 with colors) */
-  format: number;
+  /** LAS point format of a COPC file (6 to 8: 7 and 8 with colors); none for an EPT, its nodes saying theirs */
+  format?: number;
   /** The WKT of its CRS, if the file has one */
   wkt?: string;
   /** The center of its cube: longitude, latitude */

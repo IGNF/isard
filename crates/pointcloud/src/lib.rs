@@ -4,6 +4,7 @@
 //!
 //! - `las`: the LAS 1.4 header and its variable length records (the COPC info, the LAZ items, the WKT of the CRS)
 //! - `copc`: the COPC info, the hierarchy pages and the octree they describe (`Hierarchy`), loaded page by page
+//! - `ept`: an EPT's metadata and hierarchy files, as COPC's info and pages (the same octree)
 //! - `traversal`: the nodes to draw and to load for a view, by screen-space error within a point budget
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
@@ -20,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 pub mod copc;
+pub mod ept;
 pub mod frame;
 pub mod las;
 #[cfg(any(feature = "laz", test))]

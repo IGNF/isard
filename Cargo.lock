@@ -441,6 +441,7 @@ dependencies = [
  "glam",
  "isard-geo",
  "laz",
+ "serde_json",
  "wasm-bindgen",
 ]
 

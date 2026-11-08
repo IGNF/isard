@@ -1,4 +1,5 @@
-//! The LAS 1.4 header of a file and its variable length records (VLR): what a COPC reader needs of them. Every field
+//! The LAS header of a file (1.0 to 1.4) and its variable length records (VLR): what a COPC reader (LAS 1.4) and an
+//! EPT one (each node a LAS or LAZ file, often 1.2) need of them. Every field
 //! is read at its offset after the length is checked.
 
 /// Size of the LAS 1.4 header
@@ -9,13 +10,13 @@ const VLR_HEADER: usize = 54;
 /// What the reader keeps of a LAS header
 #[derive(Clone, Debug, PartialEq)]
 pub struct Header {
-    /// Major and minor version: (1, 4), others are refused
+    /// Major and minor version: 1.0 to 1.4, others are refused
     pub version: (u8, u8),
     /// Point data record format (0 to 10), the compression bits of LAZ cleared
     pub point_format: u8,
     /// Bytes per point record
     pub record_length: u16,
-    /// Bytes of the header (`HEADER_SIZE` at least): the first VLR starts here
+    /// Bytes of the header (227 at least, 235 in LAS 1.3, `HEADER_SIZE` in LAS 1.4): the first VLR starts here
     pub header_size: u16,
     /// Where the points start: the VLRs lie between the header and here
     pub point_data_offset: u32,
@@ -29,7 +30,7 @@ pub struct Header {
     pub min: [f64; 3],
     /// Upper bounds of the points (CRS units)
     pub max: [f64; 3],
-    /// Number of point records of the file (the 64-bit field of LAS 1.4)
+    /// Number of point records of the file (the 64-bit field of LAS 1.4, the legacy 32-bit one before)
     pub point_count: u64,
 }
 
@@ -83,21 +84,26 @@ impl Header {
         }
 
         let truncated = || "truncated LAS header".to_owned();
+        let version = (
+            *bytes.get(24).ok_or_else(truncated)?,
+            *bytes.get(25).ok_or_else(truncated)?,
+        );
+        // The header's size by version: its fields up to the 64-bit counts of LAS 1.4, the waveform offset of 1.3
+        let minimum = match version {
+            (1, 0..=2) => 227,
+            (1, 3) => 235,
+            (1, 4) => HEADER_SIZE,
+            _ => return Err(format!("LAS {}.{}: 1.0 to 1.4 are read", version.0, version.1)),
+        };
 
-        if bytes.len() < HEADER_SIZE {
+        if bytes.len() < minimum {
             return Err(truncated());
-        }
-
-        let version = (bytes[24], bytes[25]);
-
-        if version != (1, 4) {
-            return Err(format!("LAS {}.{}: COPC is LAS 1.4", version.0, version.1));
         }
 
         let header_size = u16_at(bytes, 94).ok_or_else(truncated)?;
         let point_data_offset = u32_at(bytes, 96).ok_or_else(truncated)?;
 
-        if usize::from(header_size) < HEADER_SIZE || point_data_offset < u32::from(header_size) {
+        if usize::from(header_size) < minimum || point_data_offset < u32::from(header_size) {
             return Err("bad LAS header size".into());
         }
 
@@ -121,7 +127,11 @@ impl Header {
             offset,
             min: [min_x, min_y, min_z],
             max: [max_x, max_y, max_z],
-            point_count: u64_at(bytes, 247).ok_or_else(truncated)?,
+            point_count: if version == (1, 4) {
+                u64_at(bytes, 247).ok_or_else(truncated)?
+            } else {
+                u64::from(u32_at(bytes, 107).ok_or_else(truncated)?)
+            },
         })
     }
 
@@ -222,7 +232,7 @@ mod tests {
         // Another version, a scale of zero
         let mut bad = PARIS.to_vec();
 
-        bad[25] = 2;
+        bad[24] = 2;
         assert!(Header::parse(&bad).is_err());
 
         let mut bad = PARIS.to_vec();

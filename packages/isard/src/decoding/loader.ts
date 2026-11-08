@@ -1,5 +1,6 @@
 /**
- * Pool of decoding workers for 3D Tiles content and point clouds. The engine calls `load`, `loadPoints` and `abort`
+ * Pool of decoding workers for 3D Tiles content and point clouds. The engine calls `load`, `loadPoints`,
+ * `loadPointsFile` and `abort`
  * (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
  */
 
@@ -86,6 +87,25 @@ export class TileLoader implements TileLoaderLike {
       const message = { type: 'points', id, url, offset, size, laz, layout, grid, count } as const;
 
       this.send(worker, { ...message, ...(priority ? { priority } : {}) });
+    });
+  }
+
+  /** Called by the engine: the points of an EPT node, its whole LAZ file fetched and decoded off the main thread */
+  loadPointsFile(
+    id: number,
+    url: string,
+    grid: Float64Array,
+    priority?: 'high' | 'low',
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    if (this.failed) return Promise.reject(this.failed);
+
+    const worker = this.leastBusy();
+
+    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      this.send(worker, { type: 'pointsFile', id, url, grid, ...(priority ? { priority } : {}) });
     });
   }
 

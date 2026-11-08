@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>An EPT point cloud (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="-118.2437,34.0522" zoom="16.5" pitch="60" bearing="30" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>An EPT point cloud</h1>
+      <p>The USGS's LiDAR of Los Angeles, an Entwine Point Tile of 75 billion points, read by its ept.json as the camera moves.</p>
+    </div>
+    <script type="module" src="../../dist/element/pointcloud-ept/main.js"></script>
+  </body>
+</html>

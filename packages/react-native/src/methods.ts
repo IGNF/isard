@@ -287,6 +287,7 @@ export const METHODS = [
   'loadIfc',
   'loadPanoramas',
   'loadPoints',
+  'loadPointsFile',
   'loadShapefile',
   'loadSprites',
   'loadStyle',

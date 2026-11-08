@@ -15,6 +15,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 geo = { package = "isard-geo", path = "../geo" }
 glam.workspace = true
+# EPT's metadata and hierarchy (JSON)
+serde_json = "1"
 # LAZ decompression (COPC chunks: LAS 1.4 layered compression), only in the point cloud module of the decoding workers
 laz = { version = "0.13", default-features = false, optional = true }
 wasm-bindgen = { workspace = true, optional = true }

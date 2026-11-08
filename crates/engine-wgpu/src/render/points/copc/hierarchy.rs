@@ -2,13 +2,13 @@
 //! network error, a page after its cooldown), parsed by `pointcloud::copc`, the CRS asked of the page (`resolve`) and
 //! the nodes of each page placed by it
 
-use super::source::{Cloud, HeadState, Source, fail};
+use super::source::{Cloud, Format, HeadState, Source, fail};
 use super::{Arrival, PointCloudLayer};
 use crate::js;
-use crate::render::tiles3d::fetch::{fetch_range, js_get};
+use crate::render::tiles3d::fetch::{fetch_bytes, fetch_range, js_get};
 use crate::render::tiles3d::state::{COOLDOWN_MS, State, root_retry_delay};
 use geo::body::geodesy;
-use pointcloud::copc::{Content, Copc, Head, Hierarchy, MAX_PAGE, parse_page};
+use pointcloud::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
 use pointcloud::points::Layout;
 use pointcloud::stream::{Units, place};
 use wasm_bindgen::JsCast;
@@ -53,14 +53,9 @@ enum Read {
     More(u64),
 }
 
-/// A file's head read: the COPC info, the CRS from the page (`resolve`), the root placed
-fn read_head(bytes: &[u8], resolve: &js_sys::Function) -> Result<Read, String> {
-    let copc = match Copc::parse(bytes)? {
-        Head::Ready(copc) => *copc,
-        Head::More(n) if n <= MAX_HEAD && bytes.len() < n => return Ok(Read::More(n as u64)),
-        Head::More(_) => return Err("VLRs too large".into()),
-    };
-    let wkt = copc.wkt.as_deref().map_or(JsValue::UNDEFINED, JsValue::from_str);
+/// The CRS of a cloud from the page (`resolve` of its WKT), the metres of its units measured at the octree's center
+fn resolve_crs(wkt: Option<&str>, info: &Info, resolve: &js_sys::Function) -> Result<Crs, String> {
+    let wkt = wkt.map_or(JsValue::UNDEFINED, JsValue::from_str);
     let resolved = resolve.call1(&JsValue::NULL, &wkt).map_err(|e| {
         e.dyn_ref::<js_sys::Error>()
             .map_or_else(|| format!("{e:?}"), |e| String::from(e.message()))
@@ -80,7 +75,6 @@ fn read_head(bytes: &[u8], resolve: &js_sys::Function) -> Result<Read, String> {
         },
     };
     // Metres of a unit of the CRS: the distance between the center and a point a half-side east of it
-    let info = copc.info;
     let [cx, cy, _] = info.center;
     let lonlat = crs.inverse(&[cx, cy, cx + info.halfsize, cy])?;
     let center = geodesy::to_ecef(lonlat[0], lonlat[1], 0.0);
@@ -91,6 +85,51 @@ fn read_head(bytes: &[u8], resolve: &js_sys::Function) -> Result<Read, String> {
         return Err("the CRS does not place the points".into());
     }
 
+    Ok(crs)
+}
+
+/// A cloud open: its root placed
+fn open(mut cloud: Cloud) -> Result<Read, String> {
+    place(&mut cloud.hierarchy, &[0], &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
+
+    Ok(Read::Open(Box::new(cloud)))
+}
+
+/// A file's head read: an EPT's `ept.json` (`url` its address), else a COPC file's header and VLRs; the CRS from the
+/// page (`resolve`), the root placed
+fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read, String> {
+    if is_ept(url) {
+        let ept = pointcloud::ept::parse(bytes)?;
+        let crs = resolve_crs(ept.crs.as_deref(), &ept.info, resolve)?;
+        // Its nodes' files beside it
+        let base = url.split(['?', '#']).next().unwrap_or(url);
+        let base = base[..base.rfind('/').map_or(0, |i| i + 1)].to_owned();
+
+        return open(Cloud {
+            format: Format::Ept { base },
+            hierarchy: Hierarchy::new(ept.info),
+            crs,
+            // Each node's own (a LAS file each): this one a placeholder, its colors those of the schema
+            layout: Layout {
+                format: if ept.colors { 3 } else { 1 },
+                record_length: 34,
+                scale: [1.0; 3],
+                offset: [0.0; 3],
+            },
+            points: ept.points,
+            point_format: None,
+            altitudes: ept.altitudes,
+            wkt: ept.crs,
+            colors: ept.colors,
+        });
+    }
+
+    let copc = match Copc::parse(bytes)? {
+        Head::Ready(copc) => *copc,
+        Head::More(n) if n <= MAX_HEAD && bytes.len() < n => return Ok(Read::More(n as u64)),
+        Head::More(_) => return Err("VLRs too large".into()),
+    };
+    let crs = resolve_crs(copc.wkt.as_deref(), &copc.info, resolve)?;
     let header = &copc.header;
     let layout = Layout {
         format: header.point_format,
@@ -98,16 +137,25 @@ fn read_head(bytes: &[u8], resolve: &js_sys::Function) -> Result<Read, String> {
         scale: header.scale,
         offset: header.offset,
     };
-    let mut cloud = Cloud {
-        hierarchy: Hierarchy::new(info),
-        copc,
+
+    open(Cloud {
+        hierarchy: Hierarchy::new(copc.info),
         crs,
+        colors: layout.has_colors(),
         layout,
-    };
+        points: header.point_count,
+        point_format: Some(header.point_format),
+        altitudes: [header.min[2], header.max[2]],
+        wkt: copc.wkt,
+        format: Format::Copc { laz: copc.laz },
+    })
+}
 
-    place(&mut cloud.hierarchy, &[0], &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
-
-    Ok(Read::Open(Box::new(cloud)))
+/// Whether a URL is an EPT's `ept.json`
+pub(super) fn is_ept(url: &str) -> bool {
+    url.split(['?', '#'])
+        .next()
+        .is_some_and(|path| path.ends_with("ept.json"))
 }
 
 impl Source {
@@ -116,7 +164,11 @@ impl Source {
         let Some(cloud) = &mut self.cloud else {
             return Ok(());
         };
-        let added = cloud.hierarchy.add_page(node, parse_page(bytes)?)?;
+        let entries = match cloud.format {
+            Format::Ept { .. } => pointcloud::ept::parse_hierarchy(bytes)?,
+            Format::Copc { .. } => parse_page(bytes)?,
+        };
+        let added = cloud.hierarchy.add_page(node, entries)?;
 
         place(&mut cloud.hierarchy, &added, &cloud.crs.units, |xy| {
             cloud.crs.inverse(xy)
@@ -153,7 +205,14 @@ impl PointCloudLayer {
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
 
         wasm_bindgen_futures::spawn_local(async move {
-            let bytes = fetch_range(&url, 0, length, "high").await;
+            // An EPT's ept.json whole (a few kilobytes), a COPC file's head by a range
+            let bytes = if is_ept(&url) {
+                fetch_bytes(&url, None, false, "high")
+                    .await
+                    .map_err(|e| format!("{e:?}"))
+            } else {
+                fetch_range(&url, 0, length, "high").await
+            };
 
             inbox.borrow_mut().push(Arrival::Head(slot, number, bytes));
             redraw();
@@ -165,9 +224,14 @@ impl PointCloudLayer {
         let Some(source) = self.source_mut(slot) else {
             return;
         };
-        let Some(page) = source.cloud.as_ref().and_then(|c| c.hierarchy.page(node)) else {
+        let Some(cloud) = &source.cloud else {
             return;
         };
+        let Some(page) = cloud.hierarchy.page(node) else {
+            return;
+        };
+        // An EPT's hierarchy file of the node, else the page's range in the COPC file
+        let ept = cloud.ept_url("ept-hierarchy", node, "json");
 
         source.pages.insert(node, None);
 
@@ -175,7 +239,12 @@ impl PointCloudLayer {
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
 
         wasm_bindgen_futures::spawn_local(async move {
-            let bytes = fetch_range(&url, page.offset, page.size, "high").await;
+            let bytes = match ept {
+                Some(file) => fetch_bytes(&file, None, false, "high")
+                    .await
+                    .map_err(|e| format!("{e:?}")),
+                None => fetch_range(&url, page.offset, page.size, "high").await,
+            };
 
             inbox.borrow_mut().push(Arrival::Page(slot, number, node, bytes));
             redraw();
@@ -195,7 +264,7 @@ impl PointCloudLayer {
         };
         let read = bytes
             .map_err(|e| (e, true))
-            .and_then(|b| read_head(&b, &resolve).map_err(|e| (e, false)));
+            .and_then(|b| read_head(&b, &source.url, &resolve).map_err(|e| (e, false)));
 
         match read {
             Ok(Read::Open(cloud)) => {
