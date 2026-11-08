@@ -12,6 +12,7 @@
       "!**/dist",
       "!**/wasm",
       "!target",
+      "!vendor",
       "!packages/react-native/src/page-script.ts",
       "!packages/react-native/src/methods.ts",
       "!packages/python/src/isard_map/static",

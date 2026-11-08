@@ -1,0 +1,173 @@
+diff -ru wgpu-hal-30.0.1/src/gles/adapter.rs wgpu-hal/src/gles/adapter.rs
+--- wgpu-hal-30.0.1/src/gles/adapter.rs	2006-07-24 03:21:28
++++ wgpu-hal/src/gles/adapter.rs	2026-11-08 12:39:14
+@@ -1132,6 +1132,7 @@
+                 temp_query_results: Mutex::new(Vec::new()),
+                 draw_buffer_count: AtomicU8::new(1),
+                 current_index_buffer: Mutex::new(None),
++                vertex_arrays: Mutex::new([None; super::MAX_VERTEX_ATTRIBUTES]),
+             },
+         })
+     }
+diff -ru wgpu-hal-30.0.1/src/gles/command.rs wgpu-hal/src/gles/command.rs
+--- wgpu-hal-30.0.1/src/gles/command.rs	2006-07-24 03:21:28
++++ wgpu-hal/src/gles/command.rs	2026-11-08 12:39:14
+@@ -40,6 +40,12 @@
+     current_immediates_data: [u32; super::MAX_IMMEDIATES],
+     end_of_pass_timestamp: Option<glow::Query>,
+     clip_distance_count: u32,
++    /// What each texture unit holds within the render pass (its texture, target, aspects and levels) and the sampler
++    /// bound to it: a binding the same as the unit's is not emitted again (each one costs a unit's activation, a
++    /// texture's and a sampler's bindings and two texture parameters). Forgotten at the pass's start and end: the
++    /// copies outside passes bind textures too
++    bound_textures: [Option<(glow::Texture, super::BindTarget, crate::FormatAspects, Range<u32>)>; super::MAX_TEXTURE_SLOTS],
++    bound_samplers: [Option<Option<glow::Sampler>>; super::MAX_TEXTURE_SLOTS],
+ }
+ 
+ impl Default for State {
+@@ -57,6 +63,8 @@
+             alpha_to_coverage_enabled: Default::default(),
+             samplers: Default::default(),
+             texture_slots: Default::default(),
++            bound_textures: Default::default(),
++            bound_samplers: Default::default(),
+             render_size: Default::default(),
+             resolve_attachments: Default::default(),
+             invalidate_attachments: Default::default(),
+@@ -200,9 +208,12 @@
+                 let sampler = slot
+                     .sampler_index
+                     .and_then(|si| self.state.samplers[si as usize]);
+-                self.cmd_buffer
+-                    .commands
+-                    .push(C::BindSampler(texture_index as u32, sampler));
++                if self.state.bound_samplers[texture_index] != Some(sampler) {
++                    self.state.bound_samplers[texture_index] = Some(sampler);
++                    self.cmd_buffer
++                        .commands
++                        .push(C::BindSampler(texture_index as u32, sampler));
++                }
+             }
+         }
+     }
+@@ -510,6 +521,8 @@
+         }
+ 
+         self.state.render_size = desc.extent;
++        self.state.bound_textures = Default::default();
++        self.state.bound_samplers = Default::default();
+         self.state.resolve_attachments.clear();
+         self.state.invalidate_attachments.clear();
+         if let Some(label) = desc.label {
+@@ -714,6 +727,8 @@
+             self.cmd_buffer.commands.push(C::PopDebugGroup);
+             self.state.has_pass_label = false;
+         }
++        self.state.bound_textures = Default::default();
++        self.state.bound_samplers = Default::default();
+         self.state.instance_vbuf_mask = 0;
+         self.state.dirty_vbuf_mask = 0;
+         self.state.active_first_instance = 0;
+@@ -789,15 +804,26 @@
+                     aspects,
+                     ref mip_levels,
+                 } => {
+-                    dirty_textures |= 1 << slot;
+-                    self.state.texture_slots[slot as usize].tex_target = target;
+-                    self.cmd_buffer.commands.push(C::BindTexture {
+-                        slot,
+-                        texture: raw,
+-                        target,
+-                        aspects,
+-                        mip_levels: mip_levels.clone(),
+-                    });
++                    let key = (raw, target, aspects, mip_levels.clone());
++
++                    if self.state.bound_textures[slot as usize].as_ref() != Some(&key) {
++                        // A texture's levels are its own: a unit holding it at other levels no longer is as known
++                        for other in &mut self.state.bound_textures {
++                            if other.as_ref().is_some_and(|o| o.0 == raw && *o != key) {
++                                *other = None;
++                            }
++                        }
++                        self.state.bound_textures[slot as usize] = Some(key);
++                        dirty_textures |= 1 << slot;
++                        self.state.texture_slots[slot as usize].tex_target = target;
++                        self.cmd_buffer.commands.push(C::BindTexture {
++                            slot,
++                            texture: raw,
++                            target,
++                            aspects,
++                            mip_levels: mip_levels.clone(),
++                        });
++                    }
+                 }
+                 super::RawBinding::Image(ref binding) => {
+                     self.cmd_buffer.commands.push(C::BindImage {
+diff -ru wgpu-hal-30.0.1/src/gles/mod.rs wgpu-hal/src/gles/mod.rs
+--- wgpu-hal-30.0.1/src/gles/mod.rs	2006-07-24 03:21:28
++++ wgpu-hal/src/gles/mod.rs	2026-11-08 12:39:14
+@@ -374,6 +374,9 @@
+     temp_query_results: Mutex<Vec<u64>>,
+     draw_buffer_count: AtomicU8,
+     current_index_buffer: Mutex<Option<glow::Buffer>>,
++    /// The vertex attribute arrays enabled in the main VAO, and their divisors (isard's patch): an array enabled
++    /// again, or given its divisor again, is not (two GL calls an attribute a draw on WebGL2)
++    vertex_arrays: Mutex<[Option<u32>; MAX_VERTEX_ATTRIBUTES]>,
+ }
+ 
+ impl Drop for Queue {
+diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
+--- wgpu-hal-30.0.1/src/gles/queue.rs	2006-07-24 03:21:28
++++ wgpu-hal/src/gles/queue.rs	2026-11-08 12:39:14
+@@ -1353,7 +1353,11 @@
+                 attribute_desc: ref vat,
+             } => {
+                 unsafe { gl.bind_buffer(glow::ARRAY_BUFFER, buffer) };
+-                unsafe { gl.enable_vertex_attrib_array(vat.location) };
++                let mut arrays = self.vertex_arrays.lock();
++                let array = arrays.get_mut(vat.location as usize);
++                if array.as_ref().is_none_or(|a| a.is_none()) {
++                    unsafe { gl.enable_vertex_attrib_array(vat.location) };
++                }
+ 
+                 if buffer.is_none() {
+                     match vat.format_desc.attrib_kind {
+@@ -1379,6 +1383,10 @@
+                     //Note: there is apparently a bug on AMD 3500U:
+                     // this call is ignored if the current array is disabled.
+                     unsafe { gl.vertex_attrib_binding(vat.location, vat.buffer_index) };
++                    // Enabled, its divisor the binding's (set with the buffer)
++                    if let Some(array) = array {
++                        *array = Some(array.unwrap_or(0));
++                    }
+                 } else {
+                     match vat.format_desc.attrib_kind {
+                         super::VertexAttribKind::Float => unsafe {
+@@ -1401,11 +1409,24 @@
+                             )
+                         },
+                     }
+-                    unsafe { gl.vertex_attrib_divisor(vat.location, buffer_desc.step as u32) };
++                    let divisor = buffer_desc.step as u32;
++                    if array.as_ref().is_none_or(|a| **a != Some(divisor)) {
++                        unsafe { gl.vertex_attrib_divisor(vat.location, divisor) };
++                    }
++                    if let Some(array) = array {
++                        *array = Some(divisor);
++                    }
+                 }
+             }
+             C::UnsetVertexAttribute(location) => {
+-                unsafe { gl.disable_vertex_attrib_array(location) };
++                let mut arrays = self.vertex_arrays.lock();
++                let array = arrays.get_mut(location as usize);
++                if array.as_ref().is_none_or(|a| a.is_some()) {
++                    unsafe { gl.disable_vertex_attrib_array(location) };
++                }
++                if let Some(array) = array {
++                    *array = None;
++                }
+             }
+             C::SetVertexBuffer {
+                 index,
