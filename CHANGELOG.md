@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.23.0] - 2026-11-08
+
+With `isard-react-native` and `isard-map` (Python) 2.23.0.
+
 ### Added
 
 - `bun run profile --renderer=webgl2`: the frames through the WebGL2 fallback, and its WebGL calls a frame.
