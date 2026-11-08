@@ -13,7 +13,7 @@ declarations.
 | `isard/element` | `defineIsardMap`, `IsardMapElement`, `IsardMapEventMap`: the map as an HTML element, `<isard-map>`, its options as attributes and its events as DOM events ([A web component](./guide/web-component)) |
 | `isard/three` | `addThreeLayer`, `ThreeLayer`, `ThreeLayerOptions`: a three.js scene in the map, on WebGPU and on the WebGL2 fallback, three.js a peer dependency ([three.js](./layers/custom#three-js)) |
 | `isard/vite` | the Vite plugin serving the engines and workers ([with a bundler](./guide/getting-started#with-a-bundler)) |
-| `isard/formats` | `parseKml`, `parseGpx`, `parseKlv`, `parseTopoJson`, `loadCollada`, `parseCollada`, `colladaImages`, `loadIfc` |
+| `isard/formats` | `parseKml`, `parseGpx`, `parseKlv`, `parseTopoJson`, `loadShapefile`, `parseShapefile`, `parseCsv`, `parseWktGeometry`, `crsOfWkt`, `loadCollada`, `parseCollada`, `colladaImages`, `loadIfc` |
 | `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, the `Crs` and `TileGrid` types |
 | `isard/geoplateforme` | `geoplateformeWmts`, `geoplateformeWms`, `geoplateformeWfs`, `geoplateformeGeocode`, `lambert93Grid`, `IGN_ATTRIBUTION` |
 
@@ -163,7 +163,7 @@ configuration](./layers/#from-a-configuration)).
 | `wmtsGrid(capabilitiesUrl, layer, matrixSet)`, `parseWmtsGrid(xml, layer, matrixSet)` | the `TileGrid` of a WMTS layer, for `addRaster({ url, grid })` |
 | `getCrs(crs)`, `registerCrs(name, crs)`, `lambertConformalConic(…)`, `transverseMercator(…)` | CRSs: built in (EPSG:4326, 3857, 2154, 3942-3950, UTM), proj4's converters, or yours ([projections](./guide/projections)) |
 | `reproject(data, crs)` | GeoJSON in a CRS (default the one its `crs` member names) to longitudes and latitudes |
-| `parseKml(text)`, `parseGpx(text)`, `parseTopoJson(topology, name)` | other formats as GeoJSON ([formats](./layers/features#other-crss-and-formats)) |
+| `parseKml(text)`, `parseGpx(text)`, `parseTopoJson(topology, name)`, `loadShapefile(source)`, `parseCsv(text)` | other formats as GeoJSON ([formats](./layers/features#other-crss-and-formats)) |
 | `parseKlv(bytes)`, `klvCamera(frame)`, `klvCameraAt(frames, time)` | a video's KLV metadata (MISB ST 0601, from its MPEG-TS file or packets alone), the camera of a frame ([a drone's video](./guide/video#a-drone-s-video)) |
 | `loadCollada(url)`, `parseCollada(text, images)` | a COLLADA model (BIM and CAD exports) as a glTF binary for `addModels({ data })` ([COLLADA](./layers/models#collada-and-bim-models)) |
 | `loadIfc(url \| bytes, { webIfc })` | an IFC model (BIM) read by web-ifc in a worker: `storeys` (each meshed by `load()` into a glTF binary), `elements`, `properties(element)`, `place` (its map conversion, else its site) ([IFC](./layers/models#ifc-models)) |

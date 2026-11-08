@@ -114,7 +114,7 @@ full-screen passes at most.
 ::: code-group
 
 ```ts [TypeScript]
-import { parseGpx, parseKml, parseTopoJson } from 'isard/formats';
+import { loadShapefile, parseCsv, parseGpx, parseKml, parseTopoJson } from 'isard/formats';
 import { geoplateformeWfs } from 'isard/geoplateforme';
 import { reproject } from 'isard/projections';
 
@@ -123,6 +123,8 @@ map.addLines({ data: reproject(data, 'EPSG:32631') });
 map.addLines({ data: parseGpx(await (await fetch('walk.gpx')).text()) });
 map.addFills({ data: parseKml(kmlText) });
 map.addFills({ data: parseTopoJson(topology, 'counties') });
+map.addFills({ data: await loadShapefile('batiments.zip') }); // the parts in a zip, or the .shp's URL
+map.addCircles({ data: parseCsv(await (await fetch('stations.csv')).text()) });
 ```
 
 ```python [Python]
@@ -138,6 +140,7 @@ m.add_lines(projections.reproject(data, "EPSG:32631"))
 m.add_lines(formats.parse_gpx(pathlib.Path("walk.gpx").read_text()))
 m.add_fills(formats.parse_kml(kml_text))
 m.add_fills(formats.parse_topo_json(topology, "counties"))
+m.add_circles(formats.parse_csv(pathlib.Path("stations.csv").read_text()))
 ```
 
 :::
@@ -152,6 +155,10 @@ only when imported:
 | `parseKml(text)` | the placemarks (in folders or not): points, lines, polygons with holes, `MultiGeometry` (a Multi… of one type, else a GeometryCollection), `gx:Track`; `name`, `description`, `ExtendedData` (`Data`, `SimpleData`) as properties, the colors of their style (inline, `styleUrl`, `StyleMap`) as `stroke`, `stroke-opacity`, `stroke-width`, `fill`, `fill-opacity`, `marker-color` (KML's `aabbggrr` turned into CSS colors) |
 | `parseGpx(text)` | waypoints as points (with `time`), routes and tracks as lines (a track of several segments as a multi-line), altitudes as the third coordinate, `name`, `desc`, `type`… as properties, the times of the points as `times` |
 | `parseTopoJson(topology, name)` | the features of an object (the first by default): arcs decoded (quantization, deltas) and stitched, ids and properties kept |
+| `loadShapefile(source, { name, crs })` | a Shapefile from a zip of its parts (a URL, its bytes, a dropped `File`; `name` picks one of several) or from its `.shp`'s URL (the `.dbf`, `.prj` and `.cpg` beside it fetched): points, lines, polygons (holes in their outer rings), altitudes of its Z (the BD TOPO's -1000 m of an object without Z left out); the `.dbf`'s attributes in the encoding its `.cpg` or `.cst` names (else UTF-8, else Windows-1252), numbers, logicals, dates as `YYYY-MM-DD`; reprojected from its `.prj` |
+| `parseShapefile({ shp, dbf, prj, cpg }, { crs })` | the same from its parts' bytes |
+| `parseCsv(text, { lon, lat, wkt, delimiter, crs })` | a feature a row: a point from its longitude and latitude columns (`lon`, `lng`, `longitude`, `x`… by default; decimal commas read), or the geometry of its WKT column (`wkt`, `geometry`, `geom`…); the other columns as properties, numbers where they read as one (a code with leading zeros kept as text); the separator found from the first line; reprojected from `crs` |
+| `crsOfWkt(wkt)` | the CRS of a `.prj`: its EPSG code, Lambert-93 by its ESRI name, a Lambert Conformal Conic or Transverse Mercator from its parameters, latitude-first axes swapped; undefined for another (`registerCrs` names it, then `{ crs }`) |
 
 A KML style is a set of properties, for the layer's style functions:
 `map.addLines({ data, color: (p) => String(p.stroke ?? '#333'), width: (p) => Number(p['stroke-width'] ?? 2) })`.

@@ -54,6 +54,7 @@ export {
   reproject,
   transverseMercator,
 } from './data/crs.ts';
+export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
 export { parseGpx } from './data/gpx.ts';
 export {
   type IfcElement,
@@ -76,6 +77,8 @@ export {
   ogcSource,
   ogcTiles,
 } from './data/ogcapi.ts';
+export { crsOfWkt } from './data/prj.ts';
+export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export type { DecoderUrls } from './decoding/decoders.ts';
 export {

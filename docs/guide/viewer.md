@@ -5,7 +5,7 @@ or Electron app, any program) to show their data in: a full-window map with the 
 controls, a small list of layers (shown, hidden, removed, zoomed to) and a bridge that takes messages from the
 application and sends back what happens on the map.
 
-Drop files on it, or open them: GeoJSON, KML, GPX and TopoJSON (as circles, lines and fills), COPC point clouds
+Drop files on it, or open them: GeoJSON, KML, GPX, TopoJSON, Shapefile (its zip, or its `.shp` with its parts) and CSV (as circles, lines and fills), COPC point clouds
 (`.laz`, `.copc.laz`), PMTiles archives (raster or vector) and glTF models (`.glb`, placed where they are dropped).
 Dropped files are read in the page and never leave it: point clouds and archives through `blob:` URLs, by range
 requests as on a server.
@@ -26,7 +26,8 @@ adds the files it is given as layers, the view fitted to them:
 
 | File | Layer |
 |---|---|
-| `.geojson`, `.json`, `.kml`, `.gpx`, `.topojson` | read by the server, sent as GeoJSON (in another CRS: reprojected) |
+| `.geojson`, `.json`, `.kml`, `.gpx`, `.topojson`, `.csv` | read by the server, sent as GeoJSON (in another CRS: reprojected) |
+| `.zip`, `.shp` | a Shapefile (its parts zipped, or beside the `.shp`), read by the server, sent as GeoJSON reprojected from its `.prj` |
 | `.laz`, `.copc.laz` | a point cloud, read by ranges from the server |
 | `.pmtiles` | raster or vector tiles, as the archive's header says |
 | `.mbtiles` | XYZ tiles read from the SQLite file (rows flipped from TMS), raster or vector as its metadata says |
@@ -52,7 +53,7 @@ printed on its output, one JSON object per line.
 |---|---|
 | `bridge=1` | messages from the server that serves the page (`bridge/events`, `bridge/message`, relative to it) |
 | `basemap=` | an Isard basemap name, or `none` (default `osm-positron`) |
-| `data=` | a URL to add (GeoJSON, KML, GPX, TopoJSON, COPC, PMTiles, glTF, `tileset.json`), relative to the page; repeatable |
+| `data=` | a URL to add (GeoJSON, KML, GPX, TopoJSON, Shapefile, CSV, COPC, PMTiles, glTF, `tileset.json`), relative to the page; repeatable |
 | `center=lon,lat`, `zoom=` | the first view |
 
 ## The protocol

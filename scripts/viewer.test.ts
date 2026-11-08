@@ -6,7 +6,8 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isRecord } from '../apps/viewer/src/protocol.ts';
-import { createViewerServer, type ViewerServer } from './viewer.ts';
+import { unzip } from '../packages/isard/src/data/zip.ts';
+import { createViewerServer, fileMessages, type ViewerServer } from './viewer.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'isard-viewer-'));
 const root = join(dir, 'dist');
@@ -309,5 +310,27 @@ describe('refusals', () => {
     });
 
     expect(own.status).toBe(204);
+  });
+});
+
+describe('Shapefile and CSV files', () => {
+  const fixtures = join(import.meta.dir, '../packages/isard/test/fixtures/shapefile');
+  const served = (path: string) => ({ name: path.replace(/^.*\//, ''), path, token: 't' });
+
+  test('a zip, a .shp with its parts beside it, a CSV: read by the server, sent as GeoJSON in longitudes and latitudes', async () => {
+    const zipped = await fileMessages(served(join(fixtures, 'bdtopo-batiment.zip')), 'b');
+    const parts = mkdtempSync(join(tmpdir(), 'isard-shp-'));
+    const entries = unzip(await Bun.file(join(fixtures, 'admin-express-commune.zip')).arrayBuffer());
+
+    await Promise.all(entries.map(async (e) => Bun.write(join(parts, e.name), await e.bytes())));
+    writeFileSync(join(dir, 'stations.csv'), 'name;lon;lat\nA;2,35;48,85\n');
+
+    const shp = await fileMessages(served(join(parts, 'commune.shp')), 'c');
+    const csv = await fileMessages(served(join(dir, 'stations.csv')), 's');
+
+    expect(zipped.messages[0]?.type).toBe('addGeoJSON');
+    expect(zipped.bounds?.[0]).toBeCloseTo(2.42, 1);
+    expect(shp.bounds?.[1]).toBeCloseTo(48.8, 0);
+    expect(csv.bounds).toEqual([2.35, 48.85, 2.35, 48.85]);
   });
 });
