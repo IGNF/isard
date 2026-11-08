@@ -4,6 +4,7 @@
 use geo::raster::TILE;
 use geo::raster::data::{apply_mask, fill_no_data, to_ellipsoid};
 use geo::view::tiles::TileId;
+use std::cell::Cell;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
@@ -43,11 +44,11 @@ pub enum Fetch {
 pub async fn fetch_bitmap(
     url: &str,
     size: i32,
-    signal: &web_sys::AbortSignal,
+    request: (&web_sys::AbortSignal, &Cell<bool>),
     reload: bool,
     priority: &str,
 ) -> Result<web_sys::ImageBitmap, Fetch> {
-    let response = fetched(url, signal, reload, priority).await?;
+    let response = fetched(url, request, reload, priority).await?;
 
     decode(&response, size).await.map_err(|_| Fetch::Transient)
 }
@@ -128,14 +129,12 @@ pub async fn draw_heights(
 /// coast
 pub async fn fetch_heights(
     url: &str,
-    tile: TileId,
-    geoid: bool,
-    no_data: f32,
-    signal: &web_sys::AbortSignal,
+    (tile, geoid, no_data): (TileId, bool, f32),
+    request: (&web_sys::AbortSignal, &Cell<bool>),
     reload: bool,
     priority: &str,
 ) -> Result<Vec<f32>, Fetch> {
-    let response = fetched(url, signal, reload, priority).await?;
+    let response = fetched(url, request, reload, priority).await?;
     let buffer = JsFuture::from(response.array_buffer().map_err(|_| Fetch::Transient)?)
         .await
         .map_err(|_| Fetch::Transient)?;
@@ -167,16 +166,18 @@ pub async fn fetch_heights(
 }
 
 /// The response of a tile's request: missing (204, 404, 410: no tile there), throttled (429, 503) or failed (another
-/// status, the network) apart
+/// status, the network) apart; `responded` set once its server answered (its body may still be on the way)
 async fn fetched(
     url: &str,
-    signal: &web_sys::AbortSignal,
+    (signal, responded): (&web_sys::AbortSignal, &Cell<bool>),
     reload: bool,
     priority: &str,
 ) -> Result<web_sys::Response, Fetch> {
     let response = fetch_response(url, signal, reload, priority)
         .await
         .map_err(|_| Fetch::Transient)?;
+
+    responded.set(true);
 
     match response.status() {
         204 | 404 | 410 => Err(Fetch::Missing),

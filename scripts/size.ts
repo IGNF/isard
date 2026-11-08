@@ -50,7 +50,8 @@ const BUDGETS = {
   // 1592 the relief along the lines of sight, a source slowing down when its server throttles                    +0.6
   // 1593 models under 2 pixels left out (their size in each view)                                                +0.1
   // 1595 custom layers drawn by the page's own WebGL, the fallback's first: its canvas copied, its depth tested  +2
-  'isard_webgl2_bg.wasm': 1595,
+  // 1595.5 a source's requests halved when they hang (a slow link)                                         +0.1
+  'isard_webgl2_bg.wasm': 1595.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
