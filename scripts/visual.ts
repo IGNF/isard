@@ -115,10 +115,8 @@ const VIEWPORTS: Record<string, [number, number]> = {
  * COGs over the Mont Blanc (Sentinel-2 and the Copernicus DEM, read from their buckets), the relief of several sources
  * there (the IGN's model and the Terrain Tiles under Sentinel-2), the Gaussian splats (a sample of 3D Tiles on GitHub; the
  * square of Paris, 770 tiles on isard-data), the performance report (the Lille photomesh, turning), the raster within an area (the coastal chart, the orthophotos and the communes of the WFS), the map in time (seven periods of orthophotos, its clock running), the models along paths (moving: its clock running), the video in the scene (playing), the drone's video (playing, 6 MB).
- * three.js too: a custom layer is drawn through WebGPU only, and the tests run on the engine's WebGL2 fallback.
  */
 const OPT_IN = new Set([
-  'threejs',
   'tiles3d',
   'mars-valles-marineris',
   'viewshed',
