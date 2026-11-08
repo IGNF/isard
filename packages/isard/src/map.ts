@@ -918,15 +918,16 @@ export class GeoMap {
   }
 
   /** Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
-   * Tiles, the extrusions, the models; what the map has loaded for its view only), the first surface in the way placed
-   * along the line, the relief's profile under it. Resolves a frame or two later; nothing drawn (`addLineOfSight` draws
-   * one) */
+   * Tiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief
+   * along its line), the first surface in the way placed along the line, the relief's profile under it. Resolves once
+   * the map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one) */
   lineOfSight(ends: LineOfSightEnds, { timeout = 5000 } = {}): Promise<LineOfSightResult> {
     return measureSight(this.sightHost, ends, timeout);
   }
 
   /** A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint
-   * behind what hides it; measured again as the tiles arrive (`measure()` gives what it measured) */
+   * behind what hides it; the relief along it loaded for it, wherever the view is, and measured again as the tiles
+   * arrive (`measure()` gives what it measured once the map has loaded them) */
   addLineOfSight(options: LineOfSightOptions): LineOfSight {
     const line = new LineOfSight(this.sightHost, options);
 
@@ -941,6 +942,7 @@ export class GeoMap {
     engine: () => this.engine,
     elevationAt: (lonLat) => this.elevationAt(lonLat),
     requestRender: () => this.requestRender(),
+    whenIdle: () => this.whenIdle(),
     drawSights: () => drawSights(this.engine, [...this.sightLines]),
     forget: (line) => this.sightLines.delete(line),
   };

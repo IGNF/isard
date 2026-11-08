@@ -30,8 +30,10 @@ impl Pixels {
 pub enum Fetch {
     /// No tile at this place (404, 204): final
     Missing,
-    /// Network error, rate limit, server error, decoding error: worth a retry
+    /// Network error, server error, decoding error: worth a retry
     Transient,
+    /// The server asks for fewer requests (429, 503): retried later, the source slowing down
+    Throttled,
 }
 
 /// Fetches an image and decodes it off the main thread, without premultiplied alpha (the shader blends straight
@@ -164,8 +166,8 @@ pub async fn fetch_heights(
     Ok(heights)
 }
 
-/// The response of a tile's request: missing (204, 404, 410: no tile there) or failed (another status, the network)
-/// apart
+/// The response of a tile's request: missing (204, 404, 410: no tile there), throttled (429, 503) or failed (another
+/// status, the network) apart
 async fn fetched(
     url: &str,
     signal: &web_sys::AbortSignal,
@@ -178,6 +180,7 @@ async fn fetched(
 
     match response.status() {
         204 | 404 | 410 => Err(Fetch::Missing),
+        429 | 503 => Err(Fetch::Throttled),
         200..=299 => Ok(response),
         _ => Err(Fetch::Transient),
     }

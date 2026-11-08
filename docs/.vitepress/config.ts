@@ -26,6 +26,7 @@ const guide = [
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Concepts', link: '/guide/concepts' },
       { text: 'A web component', link: '/guide/web-component' },
+      { text: 'Coming from iTowns', link: '/guide/from-itowns' },
     ],
   },
   {
@@ -205,7 +206,8 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
 
 export default defineConfigWithTheme<ThemeConfig>({
   title: 'Isard',
-  description: 'A WebGL2 map engine for large, interactive data layers: Rust core in WebAssembly, small TypeScript API',
+  description:
+    'A WebGPU map engine (WebGL2 where a browser has no WebGPU) for large, interactive data layers: Rust core in WebAssembly, small TypeScript API',
   base,
   cleanUrls: true,
   lastUpdated: true,

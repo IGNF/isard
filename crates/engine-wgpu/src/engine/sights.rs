@@ -6,7 +6,8 @@
 use super::Engine;
 use super::viewshed::{OutlineUniforms, bands, module, outline_pipelines, uniform_entry};
 use geo::view::camera::View;
-use glam::DVec3;
+use geo::viewshed::Reach;
+use glam::{DVec2, DVec3};
 use wasm_bindgen::prelude::*;
 
 /// Numbers of a line the page gives: its ends (as `lineOfSight`), its colors seen and hidden (RGB 0-1), its width
@@ -62,6 +63,20 @@ impl Sights {
         });
 
         (buffer, group)
+    }
+}
+
+/// Metres round a line of sight its relief is loaded within (`Sights::reaches`)
+const CORRIDOR: f64 = 100.0;
+
+impl Sights {
+    /// The lines' reaches: the relief along each, which the probe measures them on wherever the view is
+    pub(super) fn reaches(&self) -> impl Iterator<Item = Reach> {
+        self.lines.iter().map(|l| Reach {
+            from: DVec2::new(l.ends[0], l.ends[1]),
+            to: DVec2::new(l.ends[3], l.ends[4]),
+            range: CORRIDOR,
+        })
     }
 }
 

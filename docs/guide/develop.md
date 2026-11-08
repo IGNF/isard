@@ -89,6 +89,35 @@ bun run docs:calls   # after build: what each example loads and calls, for its p
 
 The checks run on every push and pull request; the site is deployed once they pass on `main`.
 
+## A layer from end to end
+
+A layer crosses four parts, the same way each time; `addCircles` as an example:
+
+1. **The API**: `GeoMap.addCircles` (`packages/isard/src/map.ts`) makes a `CircleLayer`
+   (`packages/isard/src/layers/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
+   the engine's numbers (`circleStyle`), and calls the engine.
+2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
+   (`#[wasm_bindgen(js_name = addCircles)]` in `crates/engine-wgpu/src/render/features/circles.rs`); the build makes
+   their TypeScript types (`packages/isard/src/wasm/isard_webgpu.d.ts`).
+3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/features/circles.rs`), drawn each frame
+   among the others (`engine/frame.rs`), its WGSL beside it (`circles.wgsl`). What does not need the GPU (geometry,
+   projections, tile selection, label placement) lives in `crates/geo`, tested natively (`cargo test`).
+4. **The example and the docs**: the example in its five versions, its page in `docs/`, the method in `docs/api.md`.
+
+The engine is built twice, through WebGPU and through WebGL2 (`--features webgl`): the same Rust and the same WGSL,
+which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
+example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's on Linux); the pitfalls met are in
+`crates/engine-wgpu/README.md`.
+
+## Checking a change
+
+- **Its drawing on both renderers**: `bun run port` as above, and the visual tests (`bun run test:visual`, drawn
+  through the WebGL2 fallback on the CPU, as in the checks).
+- **Its speed**: `bun run perf` and `bun run profile <examples>` (frames, CPU and GPU time per part), before and after
+  on the same machine ([performance](./performance)); the benchmark (`bun run bench`) against iTowns.
+- **Its size**: the budgets of `scripts/size.ts`, which the build checks.
+- **The rest**: the list of `CONTRIBUTING.md`, "Before merging into `main`".
+
 ## The examples' five versions
 
 Each example is written five times: in TypeScript (`examples/<slug>/main.ts`), React (`examples/react/<slug>`),

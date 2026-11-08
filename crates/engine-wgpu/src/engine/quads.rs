@@ -198,7 +198,7 @@ impl Engine {
     pub fn set_quad_image(
         &mut self,
         id: u32,
-        #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | ImageBitmap")] image: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | HTMLCanvasElement | ImageBitmap")] image: &JsValue,
     ) {
         let Some(quads) = &mut self.quads else {
             return;

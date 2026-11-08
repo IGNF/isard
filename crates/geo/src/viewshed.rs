@@ -179,24 +179,111 @@ pub const RELIEF_TILES: usize = 384;
 /// samples: 4 levels to draw them all)
 const PAST_ELEVATION: u8 = 2;
 
-/// The relief round the observers, which their cubes are drawn with whatever the view shows (an observer off screen):
-/// the tiles of its mesh within their ranges, finer nearer to them (a tile split while an observer is within its width
-/// of it, down to `PAST_ELEVATION` levels past the elevation's `max_z`), coarse levels first and `RELIEF_TILES` at
-/// most; and the elevation tiles they take their heights from (at most `max_z`). On a body of `circumference` metres
+/// What the relief round observers covers: the ground within `range` metres of a point (an observer: `from` and `to`
+/// the same) or of a segment (a line of sight), their longitudes and latitudes in degrees
+#[derive(Clone, Copy, Debug)]
+pub struct Reach {
+    /// Where it starts
+    pub from: DVec2,
+    /// Where it ends
+    pub to: DVec2,
+    /// Metres round it
+    pub range: f64,
+}
+
+impl From<&Observer> for Reach {
+    fn from(observer: &Observer) -> Self {
+        Self {
+            from: observer.position,
+            to: observer.position,
+            range: observer.range,
+        }
+    }
+}
+
+/// Whether the segment `a`–`b` crosses the box `min`–`max` (clipped to it: Liang and Barsky)
+fn crosses(a: DVec2, b: DVec2, min: DVec2, max: DVec2) -> bool {
+    let d = b - a;
+    let (mut enter, mut leave) = (0.0_f64, 1.0_f64);
+
+    for (p, q) in [
+        (-d.x, a.x - min.x),
+        (d.x, max.x - a.x),
+        (-d.y, a.y - min.y),
+        (d.y, max.y - a.y),
+    ] {
+        if p.abs() <= f64::MIN_POSITIVE {
+            // Parallel to that side: outside it, never in
+            if q < 0.0 {
+                return false;
+            }
+        } else if p < 0.0 {
+            enter = enter.max(q / p);
+        } else {
+            leave = leave.min(q / p);
+        }
+    }
+
+    enter <= leave
+}
+
+/// Distance from the segment `a`–`b` to the box `min`–`max`, 0 where they cross: apart, the nearest points are an end
+/// of the segment or a corner of the box
+fn segment_to_box(a: DVec2, b: DVec2, min: DVec2, max: DVec2) -> f64 {
+    if crosses(a, b, min, max) {
+        return 0.0;
+    }
+
+    let to_box = |p: DVec2| (min - p).max(p - max).max(DVec2::ZERO).length();
+    let d = b - a;
+    let to_segment = |p: DVec2| {
+        let t = if d.length_squared() > 0.0 {
+            ((p - a).dot(d) / d.length_squared()).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        (a + d * t - p).length()
+    };
+
+    [
+        to_box(a),
+        to_box(b),
+        to_segment(min),
+        to_segment(max),
+        to_segment(DVec2::new(min.x, max.y)),
+        to_segment(DVec2::new(max.x, min.y)),
+    ]
+    .into_iter()
+    .fold(f64::INFINITY, f64::min)
+}
+
+/// The relief round observers and lines of sight, which their cubes and probes are drawn with whatever the view shows
+/// (an observer off screen): the tiles of its mesh within their reaches, finer nearer to them (a tile split while one
+/// is within its width of it, down to `PAST_ELEVATION` levels past the elevation's `max_z` round a point, to `max_z`
+/// along a line), coarse levels first and `RELIEF_TILES` at most; and the elevation tiles they take their heights from
+/// (at most `max_z`). On a body of `circumference` metres
 #[must_use]
-pub fn relief_tiles<'a>(
-    observers: impl IntoIterator<Item = &'a Observer>,
+pub fn relief_tiles(
+    reaches: impl IntoIterator<Item = Reach>,
     circumference: f64,
     max_z: u8,
 ) -> (Vec<TileId>, Vec<TileId>) {
-    let at: Vec<(DVec2, f64, f64)> = observers
+    let at: Vec<(DVec2, DVec2, f64, f64, u8)> = reaches
         .into_iter()
-        .map(|o| {
-            // Mercator units to metres there
+        .map(|r| {
+            // Mercator units to metres there (at the middle of a line); a line's mesh as fine as its heights only (its
+            // probe needs no finer, and a long line would take the whole budget)
             (
-                mercator(o.position.x, o.position.y),
-                circumference * o.position.y.to_radians().cos(),
-                o.range,
+                mercator(r.from.x, r.from.y),
+                mercator(r.to.x, r.to.y),
+                circumference * f64::midpoint(r.from.y, r.to.y).to_radians().cos(),
+                r.range,
+                if r.from == r.to {
+                    max_z.saturating_add(PAST_ELEVATION)
+                } else {
+                    max_z
+                },
             )
         })
         .collect();
@@ -209,23 +296,20 @@ pub fn relief_tiles<'a>(
 
         for (i, &tile) in level.iter().enumerate() {
             let (min, max) = tile.bounds();
-            // Within an observer's range; within the tile's width of one (metres from it to the tile's nearest point)
+            // Within a reach; within the tile's width of one (metres from it to the tile's nearest point)
             let (mut within, mut near) = (false, false);
 
-            for &(m, metres, range) in &at {
-                let d = (min - m).max(m - max).max(DVec2::ZERO).length() * metres;
+            for &(a, b, metres, range, finest) in &at {
+                let d = segment_to_box(a, b, min, max) * metres;
 
                 within |= d <= range;
-                near |= d <= range && d < (max.x - min.x) * metres;
+                near |= d <= range && d < (max.x - min.x) * metres && tile.z < finest;
             }
 
             if !within {
                 continue;
             }
-            if near
-                && tile.z < max_z.saturating_add(PAST_ELEVATION)
-                && mesh.len() + next.len() + (level.len() - i) + 3 <= RELIEF_TILES
-            {
+            if near && mesh.len() + next.len() + (level.len() - i) + 3 <= RELIEF_TILES {
                 next.extend(tile.children());
             } else {
                 mesh.push(tile);
@@ -313,7 +397,7 @@ mod tests {
     #[test]
     fn the_relief_round_an_observer_is_finer_near_it_and_covers_its_range() {
         let circumference = 40_075_016.7;
-        let (tiles, heights) = relief_tiles(&[radar(40_000.0)], circumference, 15);
+        let (tiles, heights) = relief_tiles([Reach::from(&radar(40_000.0))], circumference, 15);
         let here = mercator(5.904, 45.1261);
         let holding = |m: DVec2| {
             tiles.iter().find(|t| {
@@ -338,7 +422,7 @@ mod tests {
 
     #[test]
     fn the_tiles_do_not_overlap() {
-        let (tiles, _) = relief_tiles(&[radar(40_000.0), radar(5_000.0)], 40_075_016.7, 15);
+        let (tiles, _) = relief_tiles([&radar(40_000.0), &radar(5_000.0)].map(Reach::from), 40_075_016.7, 15);
         let overlap = tiles.iter().any(|a| {
             tiles
                 .iter()
@@ -346,5 +430,44 @@ mod tests {
         });
 
         assert!(!overlap);
+    }
+
+    #[test]
+    fn a_segment_is_as_far_from_a_box_as_its_nearest_point() {
+        let (min, max) = (DVec2::ZERO, DVec2::ONE);
+
+        // Across, ending inside, past a corner, along a side
+        assert!(segment_to_box(DVec2::new(-1.0, 0.5), DVec2::new(2.0, 0.5), min, max).abs() < 1e-12);
+        assert!(segment_to_box(DVec2::new(0.5, 0.5), DVec2::new(3.0, 3.0), min, max).abs() < 1e-12);
+        assert!((segment_to_box(DVec2::new(2.0, 1.0), DVec2::new(1.0, 2.0), min, max) - 0.5_f64.sqrt()).abs() < 1e-12);
+        assert!((segment_to_box(DVec2::new(-1.0, 2.0), DVec2::new(3.0, 2.0), min, max) - 1.0).abs() < 1e-12);
+        // A point
+        assert!((segment_to_box(DVec2::new(3.0, 0.5), DVec2::new(3.0, 0.5), min, max) - 2.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_relief_along_a_line_of_sight_is_fine_all_along_it() {
+        let circumference = 40_075_016.7;
+        // From the Aiguille du Midi to Courmayeur, 13 km
+        let (from, to) = (DVec2::new(6.8873, 45.8786), DVec2::new(6.9681, 45.7915));
+        let (tiles, _) = relief_tiles([Reach { from, to, range: 100.0 }], circumference, 15);
+        let holding = |at: DVec2| {
+            let m = mercator(at.x, at.y);
+
+            tiles.iter().find(|t| {
+                let (min, max) = t.bounds();
+
+                (min.x..max.x).contains(&m.x) && (min.y..max.y).contains(&m.y)
+            })
+        };
+
+        assert!(tiles.len() <= RELIEF_TILES);
+        // Its ends and its middle at the elevation's level or finer, 5 km aside nothing
+        assert!(
+            [from, to, (from + to) / 2.0]
+                .into_iter()
+                .all(|at| holding(at).is_some_and(|t| t.z >= 15))
+        );
+        assert!(holding((from + to) / 2.0 + DVec2::new(0.07, 0.0)).is_none());
     }
 }

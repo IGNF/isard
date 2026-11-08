@@ -200,8 +200,9 @@ const App = () => {
         {/* Custom layers draw through WebGPU only: said when the map is on its WebGL2 fallback */}
         {map?.renderer === 'webgl2' && (
           <p className="note">
-            This browser has no WebGPU: the map draws through WebGL2, where custom layers are not drawn. In Chrome on
-            Linux, turn Vulkan on: chrome://flags/#enable-vulkan, then relaunch.
+            This browser has no WebGPU: the map draws through WebGL2, where custom layers are not drawn. To turn WebGPU
+            on: in Chrome on Linux, chrome://flags/#enable-vulkan; in Firefox, dom.webgpu.enabled in about:config; then
+            relaunch.
           </p>
         )}
       </div>

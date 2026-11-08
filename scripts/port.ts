@@ -9,8 +9,11 @@
  *   bun run port basic --camera='{"zoom":1.5}'   the camera set once loaded (map.setCamera)
  *   bun run port pointcloud --query='?budget=250000' --size=480x300   a query, a viewport (as `bun run test:visual`)
  *   bun run port relief --angle=vulkan           headless on the GPU through ANGLE's Vulkan (Linux)
+ *   bun run port relief --browser=firefox        in Firefox (its own WebGL, the fallback's on Linux), WebGPU turned off
+ *                                                by its preference for the fallback; the React Native pages left out
  *
- * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
+ * Chrome: CHROME_PATH, else the macOS default; Firefox: FIREFOX_PATH, else the macOS default. Behind a proxy,
+ * `https_proxy`.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
@@ -41,22 +44,39 @@ const server = Bun.serve({
     return (await file.exists()) ? new Response(file) : new Response('Not found', { status: 404 });
   },
 });
-const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  args: [
-    '--no-sandbox',
-    '--enable-unsafe-webgpu',
-    '--ignore-gpu-blocklist',
-    ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
-    ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
-  ],
-  defaultViewport: { width: width ?? 1024, height: height ?? 640, deviceScaleFactor: 1 },
-});
-// isard from jsDelivr, in every target (pages and their workers): the local build
-const session = await browser.target().createCDPSession();
+const firefox = option('browser') === 'firefox';
+const viewport = { width: width ?? 1024, height: height ?? 640, deviceScaleFactor: 1 };
+
+/** Firefox with WebGPU on or off (its preference: a browser without it, as on Linux) */
+const launchFirefox = (webgpu: boolean) =>
+  puppeteer.launch({
+    browser: 'firefox',
+    executablePath: process.env.FIREFOX_PATH ?? '/Applications/Firefox.app/Contents/MacOS/firefox',
+    extraPrefsFirefox: {
+      'dom.webgpu.enabled': webgpu,
+      'webgl.force-enabled': true,
+      ...(proxy ? { 'network.proxy.type': 1, 'network.proxy.no_proxies_on': '127.0.0.1' } : {}),
+    },
+    defaultViewport: viewport,
+  });
+const browser = firefox
+  ? undefined
+  : await puppeteer.launch({
+      executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      args: [
+        '--no-sandbox',
+        '--enable-unsafe-webgpu',
+        '--ignore-gpu-blocklist',
+        ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
+        ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
+      ],
+      defaultViewport: viewport,
+    });
+// isard from jsDelivr, in every target (pages and their workers): the local build (Chrome alone: Firefox has no CDP)
+const session = await browser?.target().createCDPSession();
 const CDN = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/([^?]+)/;
 
-session.on('Fetch.requestPaused', ({ requestId, request }: Protocol.Fetch.RequestPausedEvent) => {
+session?.on('Fetch.requestPaused', ({ requestId, request }: Protocol.Fetch.RequestPausedEvent) => {
   const name = CDN.exec(request.url)?.[1];
   const file = name ? join(root, 'packages/isard/dist', name) : '';
   const found = file !== '' && existsSync(file);
@@ -73,18 +93,25 @@ session.on('Fetch.requestPaused', ({ requestId, request }: Protocol.Fetch.Reques
     })
     .catch(() => {});
 });
-await session.send('Fetch.enable', { patterns: [{ urlPattern: 'https://cdn.jsdelivr.net/npm/isard@*' }] });
+await session?.send('Fetch.enable', { patterns: [{ urlPattern: 'https://cdn.jsdelivr.net/npm/isard@*' }] });
 
-for (const example of examples) {
+for (const example of examples.filter((e) => !(firefox && e.startsWith('react-native/')))) {
   for (const kind of renderers) {
-    const page = await browser.newPage();
+    // Firefox launched for each renderer: WebGPU is a preference of the browser
+    const own = firefox ? await launchFirefox(kind === 'webgpu') : undefined;
+    const page = await (own ?? browser)?.newPage();
+
+    if (!page) continue;
     const errors: string[] = [];
 
     // The WebGL2 fallback: WebGPU hidden from the page, the profiling hook keeps its maps (`window.__isardMaps`)
-    await page.evaluateOnNewDocument((fallback: boolean) => {
-      Reflect.set(globalThis, '__isardProfile', true);
-      if (fallback) Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
-    }, kind === 'webgl2');
+    await page.evaluateOnNewDocument(
+      (fallback: boolean) => {
+        Reflect.set(globalThis, '__isardProfile', true);
+        if (fallback) Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
+      },
+      kind === 'webgl2' && !firefox,
+    );
     page.on('pageerror', (error) => errors.push(String(error)));
     // The errors, and the WebGL context's (the fallback's misuses, which the browser reports as warnings)
     page.on('console', (message) => {
@@ -98,17 +125,21 @@ for (const example of examples) {
       await new Promise((r) => setTimeout(r, option('wait') ? LOAD_MS : 1500));
     }
 
-    const shot: `${string}.png` = `port-${example.replaceAll('/', '-')}-${kind}.png`;
+    const shot: `${string}.png` = `port-${example.replaceAll('/', '-')}-${kind}${firefox ? '-firefox' : ''}.png`;
 
     await page.screenshot({ path: shot });
-    console.log(`${example} ${kind}: ${shot}`);
+    // The renderer the map took: a fallback the page did not ask for shows here
+    const drawn = await page.evaluate('window.__isardMaps?.[0]?.renderer').catch(() => undefined);
+
+    console.log(`${example} ${kind}: ${shot}${drawn && drawn !== kind ? ` (drawn through ${drawn})` : ''}`);
     // The same error once, the network's left out (a tile not served is the page's)
     [...new Set(errors.filter((e) => !e.startsWith('Failed to load resource')))].forEach((e) => {
       console.log(`  error: ${e.slice(0, 300)}`);
     });
     await page.close();
+    await own?.close();
   }
 }
 
-await browser.close();
+await browser?.close();
 server.stop(true);

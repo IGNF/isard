@@ -11,8 +11,10 @@ the depth at its middle is that of the first surface along the line, read back a
 at its height over the surface drawn under it (the relief as drawn, a roof, a mesh: measured as `surfaceAt` measures
 it), so that an end on a sharp summit is not taken inside the finer relief drawn there. The second point is seen when
 nothing stands in the way short of it by more than a metre and three thousandths of the line (the relief's and the
-depth's precision: a summit the line grazes up to). As for the viewshed, only what the map has loaded for its view
-stands in the way.
+depth's precision: a summit the line grazes up to). The relief along a line drawn is loaded for it, as round a
+viewshed's observers, wherever the camera looks (Courmayeur, past the massif, off screen); the extrusions, 3D Tiles and
+models stand in the way as the map loaded them for its view. `measure()` answers once the map has loaded what it was
+loading: the answer the line keeps.
 
 `map.lineOfSight({ from, to })` measures without drawing; its result has the ends' altitudes and the relief's profile
 under the line (64 points: distance, ground, line), for a chart.

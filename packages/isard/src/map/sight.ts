@@ -54,6 +54,8 @@ export interface SightHost {
   engine(): Engine;
   requestRender(): void;
   elevationAt(lonLat: LonLat): number | undefined;
+  /** Resolves once everything in view is loaded and drawn (the relief along the lines drawn among it) */
+  whenIdle(): Promise<void>;
   /** Gives the engine the lines drawn, the map's all */
   drawSights(): void;
   /** Forgets a removed line */
@@ -73,14 +75,18 @@ const numbersOf = ({ from, to }: LineOfSightEnds): [number, number, number, numb
   to[2] ?? 0,
 ];
 
-/** Measures the line between `ends`, once the engine has (a frame or two): rejected after `timeout` milliseconds */
+/** Measures the line between `ends` once the map has loaded what it was loading (the relief along a line drawn, off
+ * the view too: the measure is the one the line will keep), at most half of `timeout` (a map that never rests: a video
+ * playing), then once the engine has (a frame or two): rejected after `timeout` milliseconds */
 export const measureSight = async (
-  host: Pick<SightHost, 'engine' | 'elevationAt' | 'requestRender'>,
+  host: Pick<SightHost, 'engine' | 'elevationAt' | 'requestRender' | 'whenIdle'>,
   ends: LineOfSightEnds,
   timeout = 5000,
 ): Promise<LineOfSightResult> => {
   const numbers = Float64Array.from(numbersOf(ends));
   const until = performance.now() + timeout;
+
+  await Promise.race([host.whenIdle(), new Promise((resolve) => setTimeout(resolve, timeout / 2))]);
 
   for (;;) {
     const measured = host.engine().lineOfSight(numbers);
