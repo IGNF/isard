@@ -720,7 +720,13 @@ impl ModelLayer {
         };
         let count = self.instances.len();
 
-        for (slot, view) in [Some(frame.view), frame.sun].into_iter().enumerate() {
+        // Half the height of each target, device pixels: the canvas's, the sun's shadow map's
+        let halves = [
+            frame.camera.height * frame.pixel_ratio / 2.0,
+            f64::from(crate::engine::SHADOW_MAP) / 2.0,
+        ];
+
+        for (slot, (view, half_height)) in [Some(frame.view), frame.sun].into_iter().zip(halves).enumerate() {
             let Some(view) = view else {
                 self.seen[slot] = None;
                 continue;
@@ -735,7 +741,7 @@ impl ModelLayer {
 
             let data = &self.data;
             let altitude = |i: usize| data.get(i * INSTANCE_FLOATS + 2).map_or(0.0, |&a| f64::from(a));
-            let shown = visible(&self.instances, &altitude, self.reach, view);
+            let shown = visible(&self.instances, &altitude, self.reach, (view, half_height));
             let first = if shown.len() == count {
                 0
             } else {

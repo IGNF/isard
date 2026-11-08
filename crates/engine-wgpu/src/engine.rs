@@ -10,6 +10,7 @@ mod pick;
 mod projectors;
 mod quads;
 mod scene;
+pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
 mod sights;
 mod surface;
