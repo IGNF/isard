@@ -5,6 +5,7 @@
 //! - `las`: the LAS 1.4 header and its variable length records (the COPC info, the LAZ items, the WKT of the CRS)
 //! - `copc`: the COPC info, the hierarchy pages and the octree they describe (`Hierarchy`), loaded page by page
 //! - `ept`: an EPT's metadata and hierarchy files, as COPC's info and pages (the same octree)
+//! - `potree`: a Potree 2.0's metadata and hierarchy chunks, as COPC's, and its nodes' points (DEFAULT, BROTLI)
 //! - `traversal`: the nodes to draw and to load for a view, by screen-space error within a point budget
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
@@ -29,5 +30,6 @@ pub mod laz;
 #[cfg(feature = "module")]
 mod module;
 pub mod points;
+pub mod potree;
 pub mod stream;
 pub mod traversal;

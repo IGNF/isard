@@ -20,6 +20,7 @@ const bindings = `${pkg}/src/wasm`;
 const webgpuWasm = `${bindings}/isard_webgpu_bg.wasm`;
 const webgl2Wasm = `${bindings}/isard_webgl2_bg.wasm`;
 const pointsWasm = `${bindings}/isard_points_bg.wasm`;
+const potreeWasm = `${bindings}/isard_potree_bg.wasm`;
 const tiles3dWasm = `${bindings}/isard_tiles3d_bg.wasm`;
 const sogWasm = `${bindings}/isard_sog_bg.wasm`;
 const tessWasm = `${bindings}/isard_tess_bg.wasm`;
@@ -49,6 +50,10 @@ await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_webgl2 
 // (the engines do not hold it)
 await $`cargo build -p isard-pointcloud --target wasm32-unknown-unknown --release --features module`;
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_points target/wasm32-unknown-unknown/release/isard_pointcloud.wasm`;
+// The Potree module: the point cloud module with Brotli, for Potree 2.0's BROTLI nodes, loaded by the decoding workers
+// with the first of them only (Brotli's dictionary would weigh on every point cloud)
+await $`cargo build -p isard-pointcloud --target wasm32-unknown-unknown --release --features module,brotli`;
+await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_potree target/wasm32-unknown-unknown/release/isard_pointcloud.wasm`;
 // The 3D Tiles module: a tile's content decoded for the GPU in the decoding workers, loaded with the first tile (the
 // engines do not hold its entry points)
 await $`cargo build -p isard-tiles3d --target wasm32-unknown-unknown --release --features module`;
@@ -75,7 +80,7 @@ const features = [
 const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 await Promise.all(
-  [webgpuWasm, webgl2Wasm, pointsWasm, tiles3dWasm, sogWasm, tessWasm, gridWasm].map(
+  [webgpuWasm, webgl2Wasm, pointsWasm, potreeWasm, tiles3dWasm, sogWasm, tessWasm, gridWasm].map(
     (file) => $`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${file} -o ${file}`,
   ),
 );
@@ -124,6 +129,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
   copyFileSync(join(root, webgpuWasm), join(root, outdir, 'isard_webgpu_bg.wasm'));
   copyFileSync(join(root, webgl2Wasm), join(root, outdir, 'isard_webgl2_bg.wasm'));
   copyFileSync(join(root, pointsWasm), join(root, outdir, 'isard_points_bg.wasm'));
+  copyFileSync(join(root, potreeWasm), join(root, outdir, 'isard_potree_bg.wasm'));
   copyFileSync(join(root, tiles3dWasm), join(root, outdir, 'isard_tiles3d_bg.wasm'));
   copyFileSync(join(root, sogWasm), join(root, outdir, 'isard_sog_bg.wasm'));
   copyFileSync(join(root, tessWasm), join(root, outdir, 'isard_tess_bg.wasm'));
@@ -174,19 +180,23 @@ const buildPackage = async (): Promise<void> => {
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
   mkdirSync(join(dist, 'wasm'), { recursive: true });
-  ['isard_webgpu', 'isard_webgl2', 'isard_points', 'isard_tiles3d', 'isard_sog', 'isard_tess', 'isard_grid'].forEach(
-    (name) => {
-      copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
+  [
+    'isard_webgpu',
+    'isard_webgl2',
+    'isard_points',
+    'isard_potree',
+    'isard_tiles3d',
+    'isard_sog',
+    'isard_tess',
+    'isard_grid',
+  ].forEach((name) => {
+    copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
 
-      // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
-      const declarations = readFileSync(join(root, bindings, `${name}.d.ts`), 'utf8');
+    // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
+    const declarations = readFileSync(join(root, bindings, `${name}.d.ts`), 'utf8');
 
-      writeFileSync(
-        join(dist, `wasm/${name}.d.ts`),
-        declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''),
-      );
-    },
-  );
+    writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
+  });
   // After tsc: the workers it emitted module by module (imported for their types) are replaced, the modules of the
   // basemap worker (in the bundle) leaving their declarations alone
   await bundle([], `${pkg}/dist`, { empty: false });

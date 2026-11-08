@@ -59,6 +59,7 @@ export type AssetFile =
   | 'isard_webgpu_bg.wasm'
   | 'isard_webgl2_bg.wasm'
   | 'isard_points_bg.wasm'
+  | 'isard_potree_bg.wasm'
   | 'isard_tiles3d_bg.wasm'
   | 'isard_sog_bg.wasm'
   | 'isard_tess_bg.wasm'
@@ -99,6 +100,8 @@ export const assetUrl = (
       return new URL('./isard_webgl2_bg.wasm', import.meta.url);
     case 'isard_points_bg.wasm':
       return new URL('./isard_points_bg.wasm', import.meta.url);
+    case 'isard_potree_bg.wasm':
+      return new URL('./isard_potree_bg.wasm', import.meta.url);
     case 'isard_tiles3d_bg.wasm':
       return new URL('./isard_tiles3d_bg.wasm', import.meta.url);
     case 'isard_sog_bg.wasm':
@@ -189,6 +192,19 @@ export const pointsUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assets
   return base ? new URL(url, base).href : String(url);
 };
 
+/** Where the decoding workers load the Potree module from (`isard_potree_bg.wasm`: the point cloud module with Brotli,
+ * for Potree 2.0's BROTLI nodes): beside the point cloud module's, or in `assetsUrl` */
+export const potreeUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assetsUrl'>): string => {
+  const beside = options.pointsWasmUrl ? pointsUrl(options) : undefined;
+  const url =
+    beside && URL.canParse('isard_potree_bg.wasm', beside)
+      ? new URL('isard_potree_bg.wasm', beside)
+      : assetUrl('isard_potree_bg.wasm', undefined, options.assetsUrl);
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return base ? new URL(url, base).href : String(url);
+};
+
 /** Where the decoding workers load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a tile's content decoded for
  * the GPU): the option, or next to the module; absolute, the workers being elsewhere */
 export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>): string => {
@@ -253,6 +269,7 @@ export const startTileLoader = (
     engine.textureFormats(),
     pointsUrl(options),
     sogUrl(options),
+    potreeUrl(options),
   );
 };
 

@@ -10,7 +10,8 @@ import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
-import initPoints, { decodeCopc, decodeLazFile } from '../wasm/isard_points.js';
+import initPoints, { decodeCopc, decodeLazFile, decodePotree } from '../wasm/isard_points.js';
+import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
 import initTiles3d, { decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
@@ -22,6 +23,8 @@ let decoders: DecoderUrls = DEFAULT_DECODERS;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
 let sogUrl = '';
+let potreeUrl = '';
+let potree: Promise<unknown> | undefined;
 let sog: Promise<unknown> | undefined;
 /** The point cloud module: its URL, and its instance once loaded */
 let pointsUrl = '';
@@ -46,12 +49,16 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       formats = message.formats;
       pointsUrl = message.points;
       sogUrl = message.sog;
+      potreeUrl = message.potree;
       break;
     case 'points':
       void loadPoints(message);
       break;
     case 'pointsFile':
       void loadPointsFile(message);
+      break;
+    case 'potree':
+      void loadPotree(message);
       break;
     case 'abort':
       controllers.get(message.id)?.abort();
@@ -263,6 +270,39 @@ const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFil
     if (!response.ok) throw httpError(url, response.status);
 
     const vertices = decodeLazFile(new Uint8Array(await response.arrayBuffer()), grid) as Uint8Array<ArrayBuffer>;
+
+    reply({ type: 'points', id, vertices }, [vertices.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** The points of a Potree 2.0 node: its range of `octree.bin` fetched, decoded (decompressed first when BROTLI) and
+ * positioned by the point cloud module */
+const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): Promise<void> => {
+  const { id, url, offset, size, layout, grid, count, priority } = message;
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    // BROTLI (the layout's first number): the Potree module, loaded with the first such node
+    const brotli = layout[0] !== 0;
+
+    potree ??= brotli
+      ? initPotree({ module_or_path: potreeUrl }).catch((error: unknown) => {
+          potree = undefined;
+          throw error;
+        })
+      : undefined;
+
+    const [bytes] = await Promise.all([
+      fetchRange(url, offset, size, controller.signal, priority),
+      brotli ? potree : pointsModule(),
+    ]);
+    const decode = brotli ? decodeBrotliPotree : decodePotree;
+    const vertices = decode(bytes, layout, grid, count) as Uint8Array<ArrayBuffer>;
 
     reply({ type: 'points', id, vertices }, [vertices.buffer]);
   } catch (error) {

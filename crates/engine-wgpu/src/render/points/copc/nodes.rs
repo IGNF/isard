@@ -61,6 +61,19 @@ impl PointCloudLayer {
                     priority,
                 ],
             ),
+            Format::Potree { base, layout } => (
+                "loadPotree",
+                vec![
+                    JsValue::from(id),
+                    JsValue::from_str(&format!("{base}octree.bin")),
+                    JsValue::from(offset as f64),
+                    JsValue::from(size),
+                    js_sys::Float64Array::from(&layout.numbers()[..]).into(),
+                    grid,
+                    JsValue::from(count),
+                    priority,
+                ],
+            ),
             Format::Ept { .. } => (
                 "loadPointsFile",
                 vec![

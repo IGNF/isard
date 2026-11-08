@@ -63,6 +63,7 @@ flowchart LR
 | `isard_webgpu_bg.wasm` | `engine-wgpu` | by every map where the browser has WebGPU |
 | `isard_webgl2_bg.wasm` | `engine-wgpu` with `webgl` | instead, where the browser has no WebGPU |
 | `isard_points_bg.wasm` | `pointcloud` with `module` | by the decoding workers, with the first point cloud |
+| `isard_potree_bg.wasm` | `pointcloud` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node |
 | `isard_tiles3d_bg.wasm` | `tiles3d` with `module` | by the decoding workers, with the first tile of a 3D Tiles layer or a model |
 | `isard_sog_bg.wasm` | `tiles3d` with `module` and `sog` | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
 | `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |

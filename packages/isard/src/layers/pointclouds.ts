@@ -89,7 +89,8 @@ export interface VirtualPointCloud {
 }
 
 export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
-  /** A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Virtual Point Cloud of
+  /** A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its
+   * `metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Virtual Point Cloud of
    * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`) or a 3D Tiles
    * `tileset.json` of points; or `files` */
   url?: string;
@@ -100,8 +101,9 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   minZoom?: number;
   /** With `files`: files open at most, the nearest the center (default 36) */
   maxFiles?: number;
-  /** Default: `'ept'` for an `ept.json`, `'3dtiles'` for another `.json` URL, else `'copc'` */
-  format?: 'copc' | 'ept' | '3dtiles';
+  /** Default: `'ept'` for an `ept.json`, `'potree'` for a `metadata.json`, `'3dtiles'` for another `.json` URL, else
+   * `'copc'` */
+  format?: 'copc' | 'ept' | 'potree' | '3dtiles';
   /** The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`) */
   crs?: CrsLike;
   /** Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the
@@ -202,11 +204,30 @@ const lastUnit = (part: string | undefined): number | undefined => {
   return Number.isFinite(factor) && factor > 0 ? factor : undefined;
 };
 
+/** The EPSG code of a proj4 definition (a Potree's `projection`): `+init=epsg:N`, a UTM zone on WGS84, Lambert-93 */
+const proj4Code = (proj4: string): number | undefined => {
+  const init = /\+init=epsg:(\d+)/i.exec(proj4)?.[1];
+
+  if (init !== undefined) return Number(init);
+
+  const zone = /\+proj=utm\b.*?\+zone=(\d+)/.exec(proj4)?.[1];
+
+  if (zone !== undefined) return (/\+south\b/.test(proj4) ? 32700 : 32600) + Number(zone);
+
+  const lambert93 = ['+proj=lcc', '+lat_1=49', '+lat_2=44', '+lat_0=46.5', '+lon_0=3', '+x_0=700000', '+y_0=6600000'];
+
+  return lambert93.every((p) => proj4.includes(p)) ? 2154 : undefined;
+};
+
 /** What a WKT says of a CRS: its EPSG code (projected first), the metres of a unit of z */
 export const wktCrs = (wkt: string): { code: number | undefined; verticalScale: number | undefined } => {
   const projected = section(wkt, ['PROJCS', 'PROJCRS']);
   const geographic = section(wkt, ['GEOGCS', 'GEOGCRS']);
-  const code = lastCode(projected ?? geographic ?? '') ?? (/Lambert[- ]93/i.test(wkt) ? 2154 : undefined);
+  const code =
+    lastCode(projected ?? geographic ?? '') ??
+    (/Lambert[- ]93/i.test(wkt) ? 2154 : undefined) ??
+    (/^\s*\+proj=/.test(wkt) ? proj4Code(wkt) : undefined) ??
+    epsgCode(wkt.trim());
   const vertical = section(wkt, ['VERT_CS', 'VERTCRS']);
   const verticalScale = lastUnit(vertical ?? projected);
 
@@ -289,19 +310,21 @@ const absolute = (url: string): string => {
   return base ? new URL(url, base).href : url;
 };
 
-/** The format of a point cloud's URL: an EPT's `ept.json`, a 3D Tiles `tileset.json` (any other JSON), else COPC */
-const formatOf = (url: string): 'copc' | 'ept' | '3dtiles' => {
+/** The format of a point cloud's URL: an EPT's `ept.json`, a Potree 2.0's `metadata.json`, a 3D Tiles `tileset.json`
+ * (any other JSON), else COPC */
+const formatOf = (url: string): 'copc' | 'ept' | 'potree' | '3dtiles' => {
   if (/(?:^|\/)ept\.json(?:[?#]|$)/i.test(url)) return 'ept';
+  if (/(?:^|\/)metadata\.json(?:[?#]|$)/i.test(url)) return 'potree';
 
   return /\.json(?:[?#]|$)/i.test(url) ? '3dtiles' : 'copc';
 };
 
-/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT or 3D Tiles points; `pickFeature` gives a COPC or EPT point's
- * attributes */
+/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT, Potree 2.0 or 3D Tiles points; `pickFeature` gives a COPC, EPT
+ * or Potree point's attributes */
 export class PointCloudLayer extends Layer {
   /** Its file; undefined for a cloud cut in tiles (`files`) */
   readonly url: string | undefined;
-  readonly format: 'copc' | 'ept' | '3dtiles';
+  readonly format: 'copc' | 'ept' | 'potree' | '3dtiles';
   private style: PointCloudStyle;
   /** @internal Its options, the `files` of a VPC read from its URL */
   readonly options: PointCloudOptions;

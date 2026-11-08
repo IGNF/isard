@@ -156,4 +156,16 @@ RGB when its schema has them. Nodes in another format than LAZ (`binary`, `zstan
 
 <LiveExample slug="pointcloud-ept" height="480px" />
 
-Potree (1.x, 2.0) is not read yet: converted to COPC (PDAL, untwine), it is.
+## Potree
+
+A Potree 2.0 cloud (PotreeConverter 2's output) is read by its `metadata.json`: `addPointCloud({ url:
+'…/metadata.json' })`, its `hierarchy.bin` and `octree.bin` beside it read by ranges, as a COPC file is. Its hierarchy's
+chunks loaded as the traversal reaches them, each node's points decoded in the workers: interleaved (`DEFAULT`), or
+attribute after attribute, its positions and colors as Morton codes, compressed by Brotli (`BROTLI`: decoded by the
+Potree module, loaded with the first such node). Its CRS from its `projection` (a proj4 string: Lambert-93, the UTM
+zones, `+init=epsg:`), else `crs`; a cloud in local metres gets a CRS of its own, as the example stands iTowns' lion
+in the Tuileries: `crs: transverseMercator({ lon0, k0: 1, x0: 0, y0: -northing })`.
+
+<LiveExample slug="pointcloud-potree" height="480px" />
+
+Potree 1.x is not read: converted to COPC (PDAL, untwine), it is.

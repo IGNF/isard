@@ -33,6 +33,7 @@ An iTowns source and its layer are one call in isard, the source's settings amon
 | `C3DTilesLayer`, `OGC3DTilesLayer` | `addTiles3d({ url, maxScreenSpaceError })` ([3D Tiles](../layers/tiles3d)) |
 | `CopcLayer` | `addPointCloud({ url })`, the LiDAR HD's tiles by `lidarHd()` ([point clouds](../layers/pointclouds)) |
 | `EntwinePointTileLayer` | `addPointCloud({ url: '…/ept.json' })` ([EPT](../layers/pointclouds#ept)) |
+| `Potree2Layer` | `addPointCloud({ url: '…/metadata.json' })` ([Potree](../layers/pointclouds#potree)) |
 | `OrientedImageLayer` | `addPanoramas({ url, orientationsUrl, calibrationUrl })`: iTowns' calibration format is read |
 | `LabelLayer` | `addSymbols` (collisions on the GPU), or HTML through `Marker` and `Popup` |
 | COLLADA, glTF in the three.js scene | `addModels` (glTF, instanced), `loadCollada` |
@@ -99,7 +100,7 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 ## Not in isard yet
 
 - A view drawn in Lambert-93 (iTowns' `PlanarView` in any CRS).
-- Potree (1.x, 2.0) point clouds: converted to COPC (PDAL, untwine), they are read.
+- Potree 1.x point clouds: converted to COPC (PDAL, untwine), they are read.
 - WebXR, custom camera controls, a free flight on the keyboard, an orthographic camera, composable post-processing
   ([roadmap](./roadmap)).
 
