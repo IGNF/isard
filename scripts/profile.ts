@@ -16,6 +16,7 @@
  *   bun run profile --headed               in a window (the machine's GPU as a page has it)
  *   bun run profile --size=1864x943        the viewport (default 1280x800)
  *   bun run profile --parts                the GPU's parts phase by phase too
+ *   bun run profile --renderer=webgl2      through the WebGL2 fallback (WebGPU hidden from the page): its draw calls
  *   bun run profile --before='map.setSun(undefined)'   run on the page's map before the moves (what a part costs)
  *
  * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
@@ -37,6 +38,8 @@ const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$
 const LOAD_MS = Number(option('wait') ?? 15_000);
 /** Run on the page's map once loaded, before the moves */
 const before = option('before');
+/** The WebGL2 fallback: WebGPU hidden from the page */
+const fallback = option('renderer') === 'webgl2';
 
 // The examples folder, as scripts/serve.ts serves it
 const server = Bun.serve({
@@ -178,7 +181,9 @@ const callsOf = (frames: Frame[]) => {
 for (const target of pages) {
   const page = await browser.newPage();
 
-  await page.evaluateOnNewDocument(PROBE);
+  await page.evaluateOnNewDocument(
+    fallback ? `Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });${PROBE}` : PROBE,
+  );
   await page.goto(target.startsWith('http') ? target : `http://127.0.0.1:${server.port}/examples/${target}/`, {
     waitUntil: 'load',
   });

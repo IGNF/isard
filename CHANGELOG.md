@@ -5,6 +5,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `bun run profile --renderer=webgl2`: the frames through the WebGL2 fallback, and its WebGL calls a frame.
+- Coming from iTowns (the guide): its views, sources and layers in isard's calls, what isard does not do yet.
+- Develop: a layer from end to end, from the API to the engine and its WGSL, and how a change is checked.
+- `bun run port --browser=firefox`: the examples in Firefox, WebGPU on then off (Firefox's own WebGL, the fallback's
+  on Linux), and the renderer each map took.
+- `bun run bench`: isard through its WebGL2 fallback too, beside iTowns (both on WebGL2).
+
+### Changed
+
+- The wheel's zoom eased in time, not by frames: it settled in some 150 ms at 60 frames a second and slowed down with
+  the frames on a heavy scene (twice as long at 30), the map felt heavy; now the same 150 ms whatever the frame rate.
+- The engine described as WebGPU first (WebGL2 where a browser has none) in the package's description and the site's.
+
+### Performance
+
+- Models too small to see left out: an instance whose model would be under 2 pixels across (a tree on the horizon, the
+  city's trees zoomed out) is not drawn, nor cast into the sun's shadow map under one of its texels.
+
 ### Fixed
 
 - Videos in Firefox through WebGPU (`addVideo`): Firefox's WebGPU copies no video (`copyExternalImageToTexture` takes
@@ -17,18 +37,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A server limiting its requests (HTTP 429, 503: the Géoplateforme's relief under load): each tile retried three times
   in a second, adding to the load, and the map waited on tiles cooling down. A source now halves its requests in
   flight and pauses a second at each refusal, and takes one more at each tile it is served, up to the map's limit.
-
-### Added
-
-- Coming from iTowns (the guide): its views, sources and layers in isard's calls, what isard does not do yet.
-- Develop: a layer from end to end, from the API to the engine and its WGSL, and how a change is checked.
-- `bun run port --browser=firefox`: the examples in Firefox, WebGPU on then off (Firefox's own WebGL, the fallback's
-  on Linux), and the renderer each map took.
-- `bun run bench`: isard through its WebGL2 fallback too, beside iTowns (both on WebGL2).
-
-### Changed
-
-- The engine described as WebGPU first (WebGL2 where a browser has none) in the package's description and the site's.
 
 ## [2.22.2] - 2026-11-07
 

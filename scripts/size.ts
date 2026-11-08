@@ -47,7 +47,8 @@ const BUDGETS = {
   // 1586 models culled: the instances the camera and the sun can show picked, drawn in place of all        +3.8
   // 1591 the relief round a viewshed's observers: its tiles loaded and drawn in their cubes, wherever the view +5
   // 1592 the relief along the lines of sight, a source slowing down when its server throttles                    +0.6
-  'isard_webgl2_bg.wasm': 1592,
+  // 1593 models under 2 pixels left out (their size in each view)                                                +0.1
+  'isard_webgl2_bg.wasm': 1593,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding

@@ -162,13 +162,27 @@ pub fn instance_data(
     out
 }
 
+/// Pixels of radius under which an instance is too small to draw (`visible`): a tree 2 pixels across on the horizon
+pub const SMALLEST_PIXELS: f64 = 1.0;
+
 /// The instances `view` can show (their indices, in order): those whose sphere, `reach` metres (a model's, at scale 1)
 /// times their scale round their foot at `altitude(i)` (metres, the relief under it included), is not wholly beyond one
-/// of the view's planes. The others are left out of its draws: a camera's off screen, a sun's out of its shadow map
+/// of the view's planes, nor smaller than `SMALLEST_PIXELS` in its target, `half_height` pixels from its middle to its
+/// top. The others are left out of its draws: a camera's off screen or lost in the distance, a sun's out of its shadow
+/// map or under one of its texels
 #[must_use]
-pub fn visible(instances: &[Instance], altitude: &dyn Fn(usize) -> f64, reach: f64, view: &View) -> Vec<u32> {
+pub fn visible(
+    instances: &[Instance],
+    altitude: &dyn Fn(usize) -> f64,
+    reach: f64,
+    (view, half_height): (&View, f64),
+) -> Vec<u32> {
     let planes = frustum_planes(view);
     let circumference = view.body.circumference();
+    // Clip units per unit of the local frame, up the target: the projection's focal length (a perspective's over the
+    // distance, `w`)
+    let m = view.view_proj;
+    let focal = DVec3::new(m.x_axis.y, m.y_axis.y, m.z_axis.y).length() * half_height;
 
     instances
         .iter()
@@ -183,7 +197,9 @@ pub fn visible(instances: &[Instance], altitude: &dyn Fn(usize) -> f64, reach: f
             let across = view.world_size / (circumference * instance.lat.to_radians().cos());
             let radius = reach * instance.scale.abs() * across.max(view.vertical);
 
-            planes.iter().all(|p| p.truncate().dot(at) + p.w >= -radius)
+            let w = (m * at.extend(1.0)).w.abs().max(f64::MIN_POSITIVE);
+
+            radius * focal / w >= SMALLEST_PIXELS && planes.iter().all(|p| p.truncate().dot(at) + p.w >= -radius)
         })
         .map(|(i, _)| i as u32)
         .collect()
@@ -351,7 +367,7 @@ mod tests {
             standing(2.424_573, 48.83),
         ];
 
-        assert_eq!(visible(&instances, &|_| 0.0, 10.0, &view), vec![0]);
+        assert_eq!(visible(&instances, &|_| 0.0, 10.0, (&view, 300.0)), vec![0]);
     }
 
     #[test]
@@ -360,11 +376,25 @@ mod tests {
         // 600 m east of the center: out with a 10 m model, in with a 1 km one (or a 10 m one scaled 100 times)
         let east = standing(2.4328, 48.845_726);
 
-        assert_eq!(visible(&[east], &|_| 0.0, 10.0, &view), Vec::<u32>::new());
-        assert_eq!(visible(&[east], &|_| 0.0, 1000.0, &view), vec![0]);
+        assert_eq!(visible(&[east], &|_| 0.0, 10.0, (&view, 300.0)), Vec::<u32>::new());
+        assert_eq!(visible(&[east], &|_| 0.0, 1000.0, (&view, 300.0)), vec![0]);
         assert_eq!(
-            visible(&[Instance { scale: 100.0, ..east }], &|_| 0.0, 10.0, &view),
+            visible(&[Instance { scale: 100.0, ..east }], &|_| 0.0, 10.0, (&view, 300.0)),
             vec![0]
         );
+    }
+
+    #[test]
+    fn a_model_lost_in_the_distance_is_left_out() {
+        // At the center, zoomed out to 9 (some 300 m a pixel): a 10 m tree under a pixel, a 1 km one kept
+        let view = camera_view(2.424_573, 48.845_726, 9.0);
+        let tree = standing(2.424_573, 48.845_726);
+
+        assert_eq!(visible(&[tree], &|_| 0.0, 10.0, (&view, 300.0)), Vec::<u32>::new());
+        assert_eq!(visible(&[tree], &|_| 0.0, 1000.0, (&view, 300.0)), vec![0]);
+        // Close by, at zoom 17, the 10 m tree is kept
+        let near = camera_view(2.424_573, 48.845_726, 17.0);
+
+        assert_eq!(visible(&[tree], &|_| 0.0, 10.0, (&near, 300.0)), vec![0]);
     }
 }

@@ -11,8 +11,9 @@ import type { Camera } from '../wasm/isard_webgpu.js';
 
 /** Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level) */
 const WHEEL_RATE = 1 / 300;
-/** Share of the remaining wheel zoom applied per frame (smooth, about 150 ms to settle) */
-const WHEEL_EASE = 0.3;
+/** Time constant of the wheel zoom's easing (ms): the remaining zoom shrinks as `exp(-t / WHEEL_EASE_MS)`, about 150
+ * ms to settle whatever the frame rate (a share per frame slowed the zoom down with the frames, the map felt heavy) */
+const WHEEL_EASE_MS = 47;
 /** Degrees per pixel when rotating or tilting with the mouse */
 const ROTATE_RATE = 0.4;
 /** Degrees of tilt per CSS pixel two fingers move up or down together (MapLibre's rate) */
@@ -122,7 +123,8 @@ const twoFingerGesture = (a: Pointer, b: Pointer): 'tilt' | 'pinch' | undefined 
 export class Interaction {
   private readonly pointers = new Map<number, Pointer>();
   private readonly cleanup: (() => void)[] = [];
-  private wheel: { pending: number; at: Point } = { pending: 0, at: [0, 0] };
+  /** The wheel's zoom still to come, around which point, and the time of its last step (none before its first) */
+  private wheel: { pending: number; at: Point; last: number | undefined } = { pending: 0, at: [0, 0], last: undefined };
   /** What the two fingers on the map do, once told (`twoFingerGesture`) */
   private gesture: 'tilt' | 'pinch' | undefined;
   /** Recent pan moves, for the release speed: [time, dx, dy] */
@@ -391,11 +393,17 @@ export class Interaction {
       return;
     }
     // Accumulate: a second notch before the end of the first one adds to it
+    if (this.wheel.pending === 0) this.wheel.last = undefined;
     this.wheel.pending += delta;
     this.wheel.at = at;
-    this.map.animate(() => {
-      const step = Math.abs(this.wheel.pending) < 0.002 ? this.wheel.pending : this.wheel.pending * WHEEL_EASE;
+    this.map.animate((now) => {
+      // The share of the remaining zoom this frame's time takes: the first step a frame's at 60 Hz (the event may come
+      // after the frame's time), a frame at most 64 ms (a stall jumps no further)
+      const dt = this.wheel.last === undefined ? 1000 / 60 : Math.min(64, Math.max(0, now - this.wheel.last));
+      const share = 1 - Math.exp(-dt / WHEEL_EASE_MS);
+      const step = Math.abs(this.wheel.pending) < 0.002 ? this.wheel.pending : this.wheel.pending * share;
 
+      this.wheel.last = now;
       this.wheel.pending -= step;
       this.map.engine.zoomAt(step, this.wheel.at[0], this.wheel.at[1]);
 

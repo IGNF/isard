@@ -20,7 +20,7 @@ use glam::DVec3;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of the sun's depth map
-const MAP: u32 = 2048;
+pub(crate) const MAP: u32 = 2048;
 /// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
 const REACH: f64 = 1.6;
 /// How far around a pixel the night looks for the sky the buildings hide (metres): a street's width or two
