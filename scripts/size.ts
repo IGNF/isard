@@ -56,16 +56,19 @@ const BUDGETS = {
   'isard_webgl2_bg.wasm': 1599,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
-  /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
+  /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, i3dm, cmpt, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
   // 80   models' animations: their nodes kept as a tree, their skins, clips and rig for the engine           +7.2
-  'isard_tiles3d_bg.wasm': 80,
+  // 90   i3dm (a model repeated at its instances) and cmpt (its tiles merged): decode no longer inlined (a cmpt
+  //      decodes its tiles through it)                                                                    +9.7
+  'isard_tiles3d_bg.wasm': 90,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
   // 144  the 3D Tiles module's models' animations                                                        +7.3
-  'isard_sog_bg.wasm': 144,
+  // 154.5 the 3D Tiles module's i3dm and cmpt                                                              +10.1
+  'isard_sog_bg.wasm': 154.5,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5

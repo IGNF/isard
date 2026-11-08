@@ -4,99 +4,21 @@
 //! by the caller. The batch table (per-point properties, `BATCH_ID`) is not read.
 
 use super::gltf::index;
+use super::table::{FeatureTable, f32_at};
 use super::{DracoGeometry, DracoRequest, Points};
-use crate::bytes::{slice, trim_padding, u32_at};
+use crate::bytes::slice;
 use glam::{DMat4, DVec3};
-use serde_json::Value;
 
 /// Points a tile may hold: past it, refused before anything is allocated
 pub const MAX_POINTS: usize = 1 << 24;
 
-/// The feature table of a `.pnts`: its JSON and binary body
-struct FeatureTable<'a> {
-    json: Value,
-    binary: &'a [u8],
-    /// `POINTS_LENGTH`, at most `MAX_POINTS`
-    count: usize,
-}
-
-impl<'a> FeatureTable<'a> {
-    /// The feature table after the 28-byte header of a `.pnts`: an error if truncated or past `MAX_POINTS`
-    fn parse(bytes: &'a [u8]) -> Result<Self, String> {
-        if bytes.get(..4) != Some(b"pnts") {
-            return Err("not a pnts tile".into());
-        }
-
-        let json_length = u32_at(bytes, 12)?;
-        let binary_length = u32_at(bytes, 16)?;
-        let text = slice(bytes, 28, json_length).ok_or("truncated pnts feature table")?;
-        let json: Value = serde_json::from_slice(trim_padding(text)).map_err(|e| format!("pnts feature table: {e}"))?;
-        let binary = slice(bytes, 28 + json_length, binary_length).ok_or("truncated pnts feature table")?;
-        let count = index(&json["POINTS_LENGTH"]).ok_or("pnts without POINTS_LENGTH")?;
-
-        if count > MAX_POINTS {
-            return Err(format!("pnts of {count} points: more than {MAX_POINTS}"));
-        }
-
-        Ok(Self { json, binary, count })
-    }
-
-    /// The bytes of a per-point semantic: `count` elements of `element` bytes from its byte offset, None when absent
-    fn semantic(&self, name: &str, element: usize) -> Result<Option<&'a [u8]>, String> {
-        let value = &self.json[name];
-
-        if value.is_null() {
-            return Ok(None);
-        }
-
-        let offset = index(&value["byteOffset"]).ok_or_else(|| format!("pnts {name} without byteOffset"))?;
-        let length = self.count.checked_mul(element).ok_or("pnts too large")?;
-
-        slice(self.binary, offset, length)
-            .map(Some)
-            .ok_or_else(|| format!("pnts {name} out of the feature table"))
-    }
-
-    /// A global value of N numbers: a JSON array, or N floats in the binary body (`{"byteOffset"}`); None when absent
-    fn global<const N: usize>(&self, name: &str) -> Result<Option<[f64; N]>, String> {
-        let value = &self.json[name];
-        let bad = || format!("bad pnts {name}");
-
-        match value {
-            Value::Null => Ok(None),
-            Value::Array(a) if a.len() == N => {
-                let mut out = [0.0; N];
-
-                for (o, v) in out.iter_mut().zip(a) {
-                    *o = v.as_f64().filter(|v| v.is_finite()).ok_or_else(bad)?;
-                }
-
-                Ok(Some(out))
-            }
-            Value::Object(_) => {
-                let offset = index(&value["byteOffset"]).ok_or_else(bad)?;
-                let b = slice(self.binary, offset, N * 4).ok_or_else(bad)?;
-                let mut out = [0.0; N];
-
-                for (i, o) in out.iter_mut().enumerate() {
-                    *o = f64::from(f32_at(b, i * 4));
-                }
-
-                if out.iter().all(|v| v.is_finite()) {
-                    Ok(Some(out))
-                } else {
-                    Err(bad())
-                }
-            }
-            _ => Err(bad()),
-        }
-    }
-}
-
-/// The little-endian f32 at byte `i` (in bounds: checked by the caller)
-fn f32_at(b: &[u8], i: usize) -> f32 {
-    f32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
-}
+/// A `.pnts`'s feature table: after a 28-byte header, its length `POINTS_LENGTH`
+const PNTS: super::table::Kind = super::table::Kind {
+    magic: b"pnts",
+    header: 28,
+    length: "POINTS_LENGTH",
+    max: MAX_POINTS,
+};
 
 /// A unit normal from its two oct-encoded bytes (`NORMAL_OCT16P`)
 #[must_use]
@@ -115,7 +37,7 @@ pub fn oct_decode(x: u8, y: u8) -> [f32; 3] {
 
 /// The Draco-compressed points of a `.pnts` (`3DTILES_draco_point_compression`), for the external Draco decoder
 pub fn draco_request(bytes: &[u8]) -> Result<Option<DracoRequest>, String> {
-    let table = FeatureTable::parse(bytes)?;
+    let table = FeatureTable::parse(bytes, PNTS)?;
     let ext = &table.json["extensions"]["3DTILES_draco_point_compression"];
 
     if !ext.is_object() {
@@ -142,7 +64,7 @@ pub fn draco_request(bytes: &[u8]) -> Result<Option<DracoRequest>, String> {
 /// The points of a `.pnts` in world coordinates (`transform`), with their colors (white without) and normals (none
 /// without); Draco points from `draco`
 pub fn decode(bytes: &[u8], transform: &DMat4, draco: &[DracoGeometry]) -> Result<(Vec<DVec3>, Points), String> {
-    let table = FeatureTable::parse(bytes)?;
+    let table = FeatureTable::parse(bytes, PNTS)?;
     let count = table.count;
     let rtc = table.global::<3>("RTC_CENTER")?.map_or(DVec3::ZERO, DVec3::from);
     let to_world = *transform * DMat4::from_translation(rtc);

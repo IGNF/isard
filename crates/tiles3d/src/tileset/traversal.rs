@@ -747,7 +747,7 @@ mod tests {
             50.63,
             3000.0,
             64.0,
-            r#","contents":[{"uri":"a.glb"},{"uri":"b.b3dm"},{"uri":"c.i3dm"}]"#,
+            r#","contents":[{"uri":"a.glb"},{"uri":"b.b3dm"},{"uri":"c.vctr"}]"#,
         );
         let tree = tileset(&root);
 
@@ -763,7 +763,7 @@ mod tests {
         );
         assert_eq!(tree.nodes[2].content, Content::Unsupported);
 
-        // Both meshes requested; drawn only once both are ready (the instances stay empty)
+        // Both meshes requested; drawn only once both are ready (the vector tile, unsupported, stays empty)
         let pending = |i: usize| if i == 2 { Readiness::Empty } else { Readiness::Pending };
         let s = select(&tree, 0, &view(16.0), 16.0, &pending);
 

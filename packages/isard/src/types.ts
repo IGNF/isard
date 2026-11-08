@@ -599,7 +599,7 @@ export interface Tiles3dStyle {
 export type FeatureColor = (properties: Record<string, unknown>, feature: number) => string | undefined;
 
 export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
-  /** URL of a `tileset.json` (3D Tiles 1.0 b3dm and pnts, 1.1 glb meshes and points, external tilesets) */
+  /** URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external tilesets) */
   url: string;
   /** Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
    * ellipsoid (3D Tiles as specified): each tile raised by the RAF20 geoid, onto the IGN relief (default false) */
