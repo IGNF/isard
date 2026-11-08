@@ -257,7 +257,8 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     const loads = wanted.flatMap((t, index) => {
       const k = tileKey(...t);
 
-      if (requests.has(k)) return [];
+      // Held out of view since it was last shown: shown again as it is
+      if (requests.has(k) || vector.restoreTile(k)) return [];
 
       return [
         requests.ask(
@@ -300,6 +301,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     state.own = list;
     state.style++;
     state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, list, key));
+    vector.forgetParked();
 
     const renderer = await state.renderer;
 
@@ -337,6 +339,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
       .catch(() => undefined);
   };
   vector.recut = () => {
+    vector.forgetParked();
     requests.abortAll();
     refresh();
   };

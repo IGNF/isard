@@ -23,6 +23,7 @@ use crate::render::draped::DrapeStyle;
 use crate::render::extrusions::BlockUniforms;
 use crate::render::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::features::{self, FeatureUniforms, fills};
+use crate::render::tiles3d::state::Unloadable;
 use crate::render::{Clippable, PipelineParts, Shared, overlay, view};
 use geo::mesh::pieces::{self, Grid};
 use geo::mesh::points::Point;
@@ -32,7 +33,7 @@ use geo::mesh::vector_tiles::TilePiece;
 use geo::style::Layout;
 use geo::view::anchor;
 use glam::DVec2;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use tile::Tile;
 
@@ -434,6 +435,10 @@ impl Pipelines {
 pub struct VectorLayer {
     sublayers: Vec<Sublayer>,
     tiles: BTreeMap<u32, Tile>,
+    /// Tiles out of view kept on the GPU (`removeVectorTile` keeping them), with the frame they left in: shown again at
+    /// once if the view comes back to them (a zoom out and in again), unloaded the least recent first past the map's
+    /// memory budget (`Layer::unload`)
+    parked: HashMap<u32, (Tile, u64)>,
     /// Its buildings' walls show their windows (`setFacades`)
     pub facades: bool,
     /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
@@ -484,6 +489,7 @@ impl VectorLayer {
         Self {
             sublayers: Vec::new(),
             tiles: BTreeMap::new(),
+            parked: HashMap::new(),
             facades: false,
             drape: None,
             pipelines: Pipelines::of(device, shared),
@@ -899,7 +905,23 @@ impl Layer for VectorLayer {
     }
 
     fn held(&self) -> usize {
-        self.tiles.values().map(Tile::bytes).sum()
+        self.tiles
+            .values()
+            .chain(self.parked.values().map(|(tile, _)| tile))
+            .map(Tile::bytes)
+            .sum()
+    }
+
+    fn unloadable(&self, _frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        out.extend(
+            self.parked
+                .iter()
+                .map(|(&key, (tile, left))| (*left, tile.bytes(), (layer, key as usize))),
+        );
+    }
+
+    fn unload(&mut self, tile: usize) {
+        self.parked.remove(&(tile as u32));
     }
 
     fn prepare(&mut self, frame: &Frame) -> bool {

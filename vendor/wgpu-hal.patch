@@ -1,7 +1,15 @@
 diff -ru wgpu-hal-30.0.1/src/gles/adapter.rs wgpu-hal/src/gles/adapter.rs
---- wgpu-hal-30.0.1/src/gles/adapter.rs	2006-07-24 03:21:28
-+++ wgpu-hal/src/gles/adapter.rs	2026-11-08 12:39:14
-@@ -1132,6 +1132,7 @@
+--- wgpu-hal-30.0.1/src/gles/adapter.rs	2026-11-08 20:42:19
++++ wgpu-hal/src/gles/adapter.rs	2026-11-08 20:42:19
+@@ -958,6 +958,7 @@
+                     program_cache: Default::default(),
+                     es: es_ver.is_some(),
+                     max_msaa_samples: max_samples,
++                    texture_levels: Default::default(),
+                 }),
+             },
+             info: Self::make_info(vendor, renderer, version),
+@@ -1132,6 +1133,7 @@
                  temp_query_results: Mutex::new(Vec::new()),
                  draw_buffer_count: AtomicU8::new(1),
                  current_index_buffer: Mutex::new(None),
@@ -10,8 +18,8 @@ diff -ru wgpu-hal-30.0.1/src/gles/adapter.rs wgpu-hal/src/gles/adapter.rs
          })
      }
 diff -ru wgpu-hal-30.0.1/src/gles/command.rs wgpu-hal/src/gles/command.rs
---- wgpu-hal-30.0.1/src/gles/command.rs	2006-07-24 03:21:28
-+++ wgpu-hal/src/gles/command.rs	2026-11-08 12:39:14
+--- wgpu-hal-30.0.1/src/gles/command.rs	2026-11-08 20:42:19
++++ wgpu-hal/src/gles/command.rs	2026-11-08 20:42:19
 @@ -40,6 +40,12 @@
      current_immediates_data: [u32; super::MAX_IMMEDIATES],
      end_of_pass_timestamp: Option<glow::Query>,
@@ -104,10 +112,42 @@ diff -ru wgpu-hal-30.0.1/src/gles/command.rs wgpu-hal/src/gles/command.rs
                  }
                  super::RawBinding::Image(ref binding) => {
                      self.cmd_buffer.commands.push(C::BindImage {
+diff -ru wgpu-hal-30.0.1/src/gles/device.rs wgpu-hal/src/gles/device.rs
+--- wgpu-hal-30.0.1/src/gles/device.rs	2026-11-08 20:42:19
++++ wgpu-hal/src/gles/device.rs	2026-11-08 20:42:19
+@@ -1112,6 +1112,8 @@
+                 }
+                 super::TextureInner::DefaultRenderbuffer => {}
+                 super::TextureInner::Texture { raw, .. } => {
++                    // isard's patch: its levels forgotten (a texture made later may take its name)
++                    self.shared.texture_levels.lock().remove(&raw);
+                     unsafe { gl.delete_texture(raw) };
+                 }
+                 #[cfg(webgl)]
 diff -ru wgpu-hal-30.0.1/src/gles/mod.rs wgpu-hal/src/gles/mod.rs
---- wgpu-hal-30.0.1/src/gles/mod.rs	2006-07-24 03:21:28
-+++ wgpu-hal/src/gles/mod.rs	2026-11-08 12:39:14
-@@ -374,6 +374,9 @@
+--- wgpu-hal-30.0.1/src/gles/mod.rs	2026-11-08 20:42:19
++++ wgpu-hal/src/gles/mod.rs	2026-11-08 20:42:19
+@@ -301,6 +301,11 @@
+     /// Cached here so it doesn't need to be queried every time texture format capabilities are requested.
+     /// (this has been shown to be a significant enough overhead)
+     max_msaa_samples: i32,
++
++    /// The mip levels (`TEXTURE_BASE_LEVEL`, `TEXTURE_MAX_LEVEL`) last set on each texture (isard's patch): a texture
++    /// bound again with the same levels is not given them again (two GL calls a texture bound on WebGL2); forgotten
++    /// when the texture is destroyed
++    texture_levels: Mutex<FastHashMap<glow::Texture, (u32, u32)>>,
+ }
+ 
+ impl fmt::Debug for AdapterShared {
+@@ -317,6 +322,7 @@
+             program_cache: _,
+             es,
+             max_msaa_samples,
++            texture_levels: _,
+         } = self;
+         f.debug_struct("AdapterShared")
+             .field("private_caps", private_caps)
+@@ -374,6 +380,9 @@
      temp_query_results: Mutex<Vec<u64>>,
      draw_buffer_count: AtomicU8,
      current_index_buffer: Mutex<Option<glow::Buffer>>,
@@ -118,8 +158,8 @@ diff -ru wgpu-hal-30.0.1/src/gles/mod.rs wgpu-hal/src/gles/mod.rs
  
  impl Drop for Queue {
 diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
---- wgpu-hal-30.0.1/src/gles/queue.rs	2006-07-24 03:21:28
-+++ wgpu-hal/src/gles/queue.rs	2026-11-08 12:39:14
+--- wgpu-hal-30.0.1/src/gles/queue.rs	2026-11-08 20:42:19
++++ wgpu-hal/src/gles/queue.rs	2026-11-08 20:42:19
 @@ -1353,7 +1353,11 @@
                  attribute_desc: ref vat,
              } => {
@@ -171,3 +211,30 @@ diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
              }
              C::SetVertexBuffer {
                  index,
+@@ -1580,16 +1601,16 @@
+                 unsafe { gl.active_texture(glow::TEXTURE0 + slot) };
+                 unsafe { gl.bind_texture(target, Some(texture)) };
+ 
+-                unsafe {
+-                    gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, mip_levels.start as i32)
+-                };
+-                unsafe {
+-                    gl.tex_parameter_i32(
+-                        target,
+-                        glow::TEXTURE_MAX_LEVEL,
+-                        (mip_levels.end - 1) as i32,
+-                    )
+-                };
++                // isard's patch: the levels set only when they change for this texture
++                let levels = (mip_levels.start, mip_levels.end - 1);
++                let set = self.shared.texture_levels.lock().insert(texture, levels) != Some(levels);
++
++                if set {
++                    unsafe {
++                        gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, levels.0 as i32)
++                    };
++                    unsafe { gl.tex_parameter_i32(target, glow::TEXTURE_MAX_LEVEL, levels.1 as i32) };
++                }
+ 
+                 let version = gl.version();
+                 let is_min_es_3_1 = version.is_embedded && (version.major, version.minor) >= (3, 1);

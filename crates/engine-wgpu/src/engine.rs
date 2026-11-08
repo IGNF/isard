@@ -144,7 +144,7 @@ pub struct Engine {
     copied_images: Vec<web_sys::ImageBitmap>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<surface::Probe>,
-    frame: u64,
+    pub(crate) frame: u64,
     /// The GPU memory the layers' tiles and the rasters' pools may hold all together (`setMemoryBudget`), and what
     /// the tiles held after the last frame (`keep_to_budget`), bytes
     memory_budget: usize,

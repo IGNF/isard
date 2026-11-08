@@ -16,7 +16,9 @@ against 1.4 ms through WebGPU.
 aspects and levels) and the sampler bound to it, and records a binding only when it changes; forgotten at the pass's
 start and end (copies outside passes bind textures too). The queue remembers which vertex attribute arrays of the main
 VAO are enabled and their divisors, and calls `enableVertexAttribArray`, `disableVertexAttribArray` and
-`vertexAttribDivisor` only when they change. Half the GL state calls of a frame are gone (`bun run profile
+`vertexAttribDivisor` only when they change. The adapter remembers the mip levels set on each texture
+(`TEXTURE_BASE_LEVEL`, `TEXTURE_MAX_LEVEL`, forgotten when it is destroyed) and sets them only when they change, across
+passes. Half the GL state calls of a frame are gone, and every `texParameteri` of a frame drawn again (`bun run profile
 --renderer=webgl2`).
 
 **Until.** To propose upstream (gfx-rs/wgpu); once a release has it, this folder and the `[patch]` go. A new wgpu

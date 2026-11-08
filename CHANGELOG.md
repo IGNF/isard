@@ -5,6 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Performance
+
+- Vector tiles out of view kept on the GPU, not drawn, and shown again without being cut nor uploaded when the view comes
+  back to them (a zoom out and in again, a pan back): each zoom out of three levels and back uploaded the same tiles
+  again, some 330 MB on the example 3D vector; now none. The map's memory budget unloads them, the least recently
+  shown first.
+- The WebGL2 fallback: wgpu's GL backend sets a texture's mip levels only when they change (vendored wgpu-hal), not at
+  each binding: two GL calls a texture bound gone. With the tiles kept, the fallback's CPU a frame while zooming on 3D
+  vector falls from 16 ms to 4 ms, turning and tilting from 9 ms to 2 ms (Apple M5, Chrome).
+
 ### Added
 
 - `isard/three`: `addThreeLayer(map, { scene, anchor })` draws a three.js scene in the map, laid out in metres around

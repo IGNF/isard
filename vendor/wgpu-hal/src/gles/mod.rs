@@ -301,6 +301,11 @@ struct AdapterShared {
     /// Cached here so it doesn't need to be queried every time texture format capabilities are requested.
     /// (this has been shown to be a significant enough overhead)
     max_msaa_samples: i32,
+
+    /// The mip levels (`TEXTURE_BASE_LEVEL`, `TEXTURE_MAX_LEVEL`) last set on each texture (isard's patch): a texture
+    /// bound again with the same levels is not given them again (two GL calls a texture bound on WebGL2); forgotten
+    /// when the texture is destroyed
+    texture_levels: Mutex<FastHashMap<glow::Texture, (u32, u32)>>,
 }
 
 impl fmt::Debug for AdapterShared {
@@ -317,6 +322,7 @@ impl fmt::Debug for AdapterShared {
             program_cache: _,
             es,
             max_msaa_samples,
+            texture_levels: _,
         } = self;
         f.debug_struct("AdapterShared")
             .field("private_caps", private_caps)
