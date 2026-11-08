@@ -6,13 +6,15 @@
 //! Meanwhile `Engine.customMatrix` turns a position into the model-view-projection matrix of a local east-north-up frame
 //! in metres there (WebGPU's clip depth, 0 to 1), made in f64 relative to the camera: exact at any zoom.
 //!
-//! On the WebGL2 fallback there is no `GPUDevice`: the layer draws nothing (the page warns once).
+//! On the WebGL2 fallback there is no `GPUDevice`: a canvas layer (`CanvasLayer`) is drawn by the page with a context
+//! of its own instead, its canvas copied into the frame, its depth beside its color tested against the scene's.
 
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use geo::view::camera::View;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 thread_local! {
@@ -47,11 +49,11 @@ pub struct CustomLayer {
     targets: Option<Targets>,
 }
 
-/// A layout of one texture read with `textureLoad` at `binding`
-fn texture_layout(device: &wgpu::Device, binding: u32) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("custom layer"),
-        entries: &[wgpu::BindGroupLayoutEntry {
+/// A layout of textures read with `textureLoad` at `bindings`
+fn texture_layout(device: &wgpu::Device, bindings: &[u32]) -> wgpu::BindGroupLayout {
+    let entries: Vec<_> = bindings
+        .iter()
+        .map(|&binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
@@ -60,51 +62,86 @@ fn texture_layout(device: &wgpu::Device, binding: u32) -> wgpu::BindGroupLayout 
                 multisampled: false,
             },
             count: None,
-        }],
+        })
+        .collect();
+
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("custom layer"),
+        entries: &entries,
     })
+}
+
+/// The module of the custom layers' passes
+fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("custom layer"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("custom.wgsl").into()),
+    })
+}
+
+/// A pass over the screen of the module's `fragment` into `target`
+fn pipeline(
+    (device, module): (&wgpu::Device, &wgpu::ShaderModule),
+    layout: &wgpu::BindGroupLayout,
+    fragment: &str,
+    target: wgpu::ColorTargetState,
+    (depth_stencil, multisample): (Option<wgpu::DepthStencilState>, wgpu::MultisampleState),
+) -> wgpu::RenderPipeline {
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("custom layer"),
+        bind_group_layouts: &[Some(layout)],
+        immediate_size: 0,
+    });
+
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("custom layer"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vertex"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(fragment),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(target)],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil,
+        multisample,
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// What the page drew laid over the frame (premultiplied), in its pass
+fn over(
+    engine: &Engine,
+) -> (
+    wgpu::ColorTargetState,
+    (Option<wgpu::DepthStencilState>, wgpu::MultisampleState),
+) {
+    (
+        wgpu::ColorTargetState {
+            format: engine.gpu.config.format,
+            blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        },
+        (
+            Some(crate::render::no_depth()),
+            crate::render::multisample(engine.gpu.samples),
+        ),
+    )
 }
 
 impl CustomLayer {
     fn new(engine: &Engine, render: js_sys::Function, depth: bool) -> Self {
         let device = &engine.gpu.device;
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("custom layer"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("custom.wgsl").into()),
-        });
-        let layouts = (texture_layout(device, 0), texture_layout(device, 1));
-        let pipeline =
-            |layout: &wgpu::BindGroupLayout,
-             fragment: &str,
-             target: wgpu::ColorTargetState,
-             (depth_stencil, multisample): (Option<wgpu::DepthStencilState>, wgpu::MultisampleState)| {
-                let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some("custom layer"),
-                    bind_group_layouts: &[Some(layout)],
-                    immediate_size: 0,
-                });
-
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some("custom layer"),
-                    layout: Some(&pipeline_layout),
-                    vertex: wgpu::VertexState {
-                        module: &module,
-                        entry_point: Some("vertex"),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
-                        buffers: &[],
-                    },
-                    fragment: Some(wgpu::FragmentState {
-                        module: &module,
-                        entry_point: Some(fragment),
-                        compilation_options: wgpu::PipelineCompilationOptions::default(),
-                        targets: &[Some(target)],
-                    }),
-                    primitive: wgpu::PrimitiveState::default(),
-                    depth_stencil,
-                    multisample,
-                    multiview_mask: None,
-                    cache: None,
-                })
-            };
+        let module = module(device);
+        let layouts = (texture_layout(device, &[0]), texture_layout(device, &[1]));
+        let pipeline = |layout, fragment, target, depth| pipeline((device, &module), layout, fragment, target, depth);
         let fill = pipeline(
             &layouts.0,
             "fragment_fill",
@@ -124,19 +161,8 @@ impl CustomLayer {
                 wgpu::MultisampleState::default(),
             ),
         );
-        let over = pipeline(
-            &layouts.1,
-            "fragment_over",
-            wgpu::ColorTargetState {
-                format: engine.gpu.config.format,
-                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                write_mask: wgpu::ColorWrites::ALL,
-            },
-            (
-                Some(crate::render::no_depth()),
-                crate::render::multisample(engine.gpu.samples),
-            ),
-        );
+        let (target, depth_ms) = over(engine);
+        let over = pipeline(&layouts.1, "fragment_over", target, depth_ms);
 
         Self {
             render,
@@ -241,14 +267,17 @@ impl CustomLayer {
     }
 }
 
+/// The canvas's size in device pixels
+fn frame_size(frame: &Frame) -> (u32, u32) {
+    (
+        (frame.camera.width * frame.pixel_ratio).round().max(1.0) as u32,
+        (frame.camera.height * frame.pixel_ratio).round().max(1.0) as u32,
+    )
+}
+
 impl Layer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        let size = (
-            (frame.camera.width * frame.pixel_ratio).round().max(1.0) as u32,
-            (frame.camera.height * frame.pixel_ratio).round().max(1.0) as u32,
-        );
-
-        self.targets(frame.device, size);
+        self.targets(frame.device, frame_size(frame));
 
         let layout = &self.layouts.0;
 
@@ -318,6 +347,196 @@ impl Layer for CustomLayer {
     }
 }
 
+/// The page's last image in a canvas layer, and the group reading it (with the scene's depth it was bound with)
+struct Drawn {
+    texture: wgpu::Texture,
+    group: wgpu::BindGroup,
+    scene: Option<wgpu::TextureView>,
+}
+
+/// A layer the page draws with a context of its own (a WebGL2 library: three.js's `WebGLRenderer`…) into a canvas the
+/// engine copies before the frame's pass, on WebGPU and on the WebGL2 fallback alike. In the `'3d'` mode the canvas
+/// is twice as wide: the color on the left, on the right each pixel's depth packed as the scene's (24 bits, the low
+/// byte in red, alpha 1 where drawn), laid over the frame only where the scene does not hide it
+pub struct CanvasLayer {
+    /// `(target) => canvas | undefined`, which never throws (the package catches the page's errors)
+    render: js_sys::Function,
+    depth: bool,
+    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::RenderPipeline,
+    /// The canvas's size in this frame (device pixels), the scene's depth (`'3d'`), and what the page drew
+    size: (u32, u32),
+    scene: Option<wgpu::TextureView>,
+    drawn: RefCell<Option<Drawn>>,
+}
+
+impl CanvasLayer {
+    fn new(engine: &Engine, render: js_sys::Function, depth: bool) -> Self {
+        let device = &engine.gpu.device;
+        let module = module(device);
+        let layout = texture_layout(device, if depth { &[0, 1] } else { &[1] });
+        let (target, depth_ms) = over(engine);
+        let fragment = if depth { "fragment_canvas" } else { "fragment_over" };
+        let pipeline = pipeline((device, &module), &layout, fragment, target, depth_ms);
+
+        Self {
+            render,
+            depth,
+            layout,
+            pipeline,
+            size: (1, 1),
+            scene: None,
+            drawn: RefCell::new(None),
+        }
+    }
+
+    /// The page's canvas copied into the layer's texture, made again at a new size (or the group, at a new scene depth)
+    fn copy(&self, device: &wgpu::Device, queue: &wgpu::Queue, canvas: &JsValue) {
+        let (source, width, height) = if let Some(c) = canvas.dyn_ref::<web_sys::HtmlCanvasElement>() {
+            (
+                wgpu::ExternalImageSource::HTMLCanvasElement(c.clone()),
+                c.width(),
+                c.height(),
+            )
+        } else if let Some(c) = canvas.dyn_ref::<web_sys::OffscreenCanvas>() {
+            (
+                wgpu::ExternalImageSource::OffscreenCanvas(c.clone()),
+                c.width(),
+                c.height(),
+            )
+        } else {
+            return;
+        };
+        let max = device.limits().max_texture_dimension_2d;
+        let size = wgpu::Extent3d {
+            width: width.min(max),
+            height: height.min(max),
+            depth_or_array_layers: 1,
+        };
+
+        if size.width == 0 || size.height == 0 {
+            return;
+        }
+
+        let mut drawn = self.drawn.borrow_mut();
+
+        if drawn
+            .as_ref()
+            .is_none_or(|d| d.texture.size() != size || d.scene != self.scene)
+        {
+            let texture = match drawn.take() {
+                Some(d) if d.texture.size() == size => d.texture,
+                _ => device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("canvas layer"),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: COLOR,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_DST
+                        | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                }),
+            };
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let mut entries = vec![wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&view),
+            }];
+
+            // Without the scene's depth yet (a first frame), nothing laid over: the group waits for it
+            if self.depth {
+                let Some(scene) = &self.scene else {
+                    return;
+                };
+
+                entries.push(wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(scene),
+                });
+            }
+
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("canvas layer"),
+                layout: &self.layout,
+                entries: &entries,
+            });
+
+            *drawn = Some(Drawn {
+                texture,
+                group,
+                scene: self.scene.clone(),
+            });
+        }
+
+        if let Some(d) = drawn.as_ref() {
+            // A WebGL canvas's alpha is premultiplied: copied as it is
+            crate::gpu::copy_external_image(
+                queue,
+                &wgpu::CopyExternalImageSourceInfo {
+                    source,
+                    origin: wgpu::Origin2d::ZERO,
+                    flip_y: false,
+                },
+                wgpu::CopyExternalImageDestInfo {
+                    texture: &d.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                    color_space: wgpu::PredefinedColorSpace::Srgb,
+                    premultiplied_alpha: true,
+                },
+                size,
+            );
+        }
+    }
+}
+
+impl Layer for CanvasLayer {
+    fn prepare(&mut self, frame: &Frame) -> bool {
+        self.size = frame_size(frame);
+        self.scene = if self.depth { frame.scene_depth.cloned() } else { None };
+
+        false
+    }
+
+    fn wants_scene_depth(&self) -> bool {
+        self.depth
+    }
+
+    fn draws_page(&self) -> bool {
+        true
+    }
+
+    fn draw_page(&self, (device, queue): (&wgpu::Device, &wgpu::Queue), view: &View) {
+        let target = js::object(&[("width", self.size.0.into()), ("height", self.size.1.into())]);
+
+        VIEW.set(Some(view.clone()));
+
+        let canvas = self.render.call1(&JsValue::NULL, &target);
+
+        VIEW.set(None);
+        // Nothing drawn this frame: the last image left out
+        match canvas {
+            Ok(canvas) if !canvas.is_undefined() => self.copy(device, queue, &canvas),
+            _ => *self.drawn.borrow_mut() = None,
+        }
+    }
+
+    fn encode(&self, pass: &mut FramePass<'_>, _encode: &Encode) {
+        let drawn = self.drawn.borrow();
+        let Some(drawn) = drawn.as_ref() else {
+            return;
+        };
+        let pass = pass.render();
+
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &drawn.group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
 /// A custom layer on the WebGL2 fallback: in its place among the layers, drawing nothing
 struct Absent;
 
@@ -376,6 +595,24 @@ impl Engine {
 
         self.add_layer(Box::new(layer))
     }
+
+    /// A layer the page draws with a context of its own into a canvas, on both renderers: `render(target)` is called
+    /// before every frame's pass with the size to draw at (`customMatrix` gives the matrices of that frame meanwhile)
+    /// and returns the canvas (twice as wide in the '3d' mode: the color on the left, the depth packed on the right) or
+    /// undefined for nothing; `depth`: hidden by the solid scene (`'3d'` mode)
+    #[wasm_bindgen(js_name = addCanvasLayer)]
+    pub fn add_canvas_layer(
+        &mut self,
+        #[wasm_bindgen(
+            unchecked_param_type = "(target: CanvasTarget) => HTMLCanvasElement | OffscreenCanvas | undefined"
+        )]
+        render: js_sys::Function,
+        depth: bool,
+    ) -> u32 {
+        let layer = CanvasLayer::new(self, render, depth);
+
+        self.add_layer(Box::new(layer))
+    }
 }
 
 #[wasm_bindgen(typescript_custom_section)]
@@ -388,6 +625,12 @@ export interface CustomTarget {
   format: 'rgba8unorm';
   depth?: GPUTexture;
   depthFormat: 'depth32float';
+  width: number;
+  height: number;
+}
+
+/** The size a canvas layer draws at, in device pixels: its canvas twice as wide in the '3d' mode */
+export interface CanvasTarget {
   width: number;
   height: number;
 }

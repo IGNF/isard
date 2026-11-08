@@ -2,7 +2,7 @@
 
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat } from '../types.ts';
-import type { Camera, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
+import type { Camera, CanvasTarget, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 // ── The page's own 3D content: custom layers, glTF models ──
@@ -40,38 +40,73 @@ export interface CustomFrame {
   readonly height: number;
 }
 
+/** What a custom layer gets to draw a frame into a canvas of its own (`CustomLayerInterface.renderCanvas`) */
+export interface CanvasFrame {
+  /**
+   * The model-view-projection matrix of a local frame at a position and altitude, as `CustomFrame.matrixAt` but in
+   * WebGL's clip depth (-1 to 1, as three.js's `WebGLRenderer` takes it): `gl_FragCoord.z` is then the depth to pack
+   * in the `'3d'` mode. Only during `renderCanvas`.
+   */
+  matrixAt(lonLat: LonLat, altitude?: number): Float32Array;
+  /** The camera of the frame */
+  readonly camera: Camera;
+  /** The size to draw at, in device pixels: the canvas is `width` × `height`, or `2 × width` × `height` in the `'3d'`
+   * mode */
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
- * A layer drawn by the page with its own WebGPU code, on the map's `GPUDevice`: before every frame's pass, `render`
- * encodes and submits its passes into the layer's color texture (and tests against the scene's depth in the `'3d'`
- * mode); what it draws is laid over the frame at the layer's place. The map is busy drawing meanwhile: `render` reads
- * the frame, not the map (`getCamera` excepted); it may call `requestRender` for an animation.
+ * A layer drawn by the page with its own code, in every frame, at its place among the layers. Two ways:
  *
- * On a browser without WebGPU (the map on its WebGL2 fallback) custom layers are not drawn: the console says so once.
+ * - `render`: with WebGPU, on the map's `GPUDevice`. Before every frame's pass, `render` encodes and submits its
+ *   passes into the layer's color texture (and tests against the scene's depth in the `'3d'` mode).
+ * - `renderCanvas`: with a context of the page's own, a WebGL2 library (three.js's `WebGLRenderer`, GLSL shaders), into
+ *   a canvas the map copies at the layer's place. Drawn on the WebGL2 fallback as on WebGPU.
+ *
+ * On WebGPU `render` is taken when given, else `renderCanvas`. On the WebGL2 fallback, only `renderCanvas`: a layer
+ * without it is not drawn, and the console says so once. The map is busy drawing meanwhile: both read the frame, not
+ * the map (`getCamera` excepted); they may call `requestRender` for an animation.
  */
 export interface CustomLayerInterface {
   /** A name for the application (the map numbers its layers) */
   id?: string;
   /** `'2d'` (the default): drawn over what is under it; `'3d'`: tested against the depth of the solid scene */
   renderingMode?: '2d' | '3d';
-  /** Creates the GPU objects: once added, and again on the device of a new engine (the GPU lost and given back) */
-  onAdd?(device: GPUDevice, map: GeoMap): void;
-  render(device: GPUDevice, frame: CustomFrame): void;
-  /** Frees the GPU objects: the layer is removed, or the map destroyed */
-  onRemove?(device: GPUDevice, map: GeoMap): void;
+  /** Creates the layer's objects once added: on the map's device for `render` (and again on the device of a new
+   * engine, the GPU lost and given back), the device undefined for `renderCanvas` */
+  onAdd?(device: GPUDevice | undefined, map: GeoMap): void;
+  render?(device: GPUDevice, frame: CustomFrame): void;
+  /**
+   * Draws the frame into the page's canvas and returns it (undefined: nothing this frame). Its alpha premultiplied (a
+   * WebGL canvas's), drawn without antialiasing in the `'3d'` mode. There, the canvas is twice as wide: the color on
+   * the left half, and on the right half each pixel's depth (`gl_FragCoord.z` with `frame.matrixAt`) packed in 24 bits
+   * (`d = round(z × 16777215)`: red its low byte, green the next, blue the high one), alpha 1 where drawn and 0
+   * elsewhere. The map lays the color over the frame where the scene does not hide it.
+   */
+  renderCanvas?(frame: CanvasFrame): HTMLCanvasElement | OffscreenCanvas | undefined;
+  /** Frees the layer's objects: the layer is removed, or the map destroyed (with `onAdd`'s device) */
+  onRemove?(device: GPUDevice | undefined, map: GeoMap): void;
 }
 
 /** The model-view-projection of a local frame in the engine running the map (`Engine.customMatrix`) */
 /** @internal */
 export type CustomMatrix = (lon: number, lat: number, altitude: number) => Float32Array | undefined;
 
-/** The page warned once that custom layers need WebGPU */
+/** The page warned once that a custom layer without `renderCanvas` needs WebGPU */
 let warned = false;
 
-/** A layer drawn by the page's WebGPU code (see `CustomLayerInterface`) */
+/** A matrix in WebGPU's clip depth (0 to 1) turned to WebGL's (-1 to 1): z' = 2z - w */
+const webglDepth = (m: Float32Array): Float32Array =>
+  m.map((value, i) => (i % 4 === 2 ? 2 * value - (m[i + 1] ?? 0) : value));
+
+/** A layer drawn by the page's own code (see `CustomLayerInterface`) */
 export class CustomLayer extends Layer {
-  /** The device `onAdd` made the layer's objects on (until `onRemove`), and whether it was lost since */
+  /** The device `onAdd` made the layer's objects on (until `onRemove`), and whether it was lost since; or whether
+   * `onAdd` ran for `renderCanvas` */
   private device: GPUDevice | undefined;
   private lost = false;
+  private canvas = false;
   private readonly matrix: CustomMatrix;
   private readonly camera: () => Camera;
 
@@ -92,9 +127,26 @@ export class CustomLayer extends Layer {
   /** @internal */
   protected create(engine: Engine): number {
     const device = engine.gpuDevice();
+    const { render, renderCanvas, renderingMode } = this.implementation;
+    const depth = renderingMode === '3d';
 
+    if ((!device || !render) && renderCanvas) {
+      if (!this.canvas) {
+        this.canvas = true;
+        try {
+          this.implementation.onAdd?.(undefined, this.owner);
+        } catch (error) {
+          report(error);
+        }
+      }
+
+      return engine.addCanvasLayer(this.drawCanvas, depth);
+    }
     if (!device) {
-      if (!warned) console.warn('isard: custom layers need WebGPU; on its WebGL2 fallback, the map does not draw them');
+      if (!warned)
+        console.warn(
+          'isard: a custom layer without renderCanvas needs WebGPU; on its WebGL2 fallback, the map does not draw it',
+        );
       warned = true;
     } else if (device !== this.device) {
       // Once, and again on the device of a new engine (its objects gone with the old one)
@@ -110,24 +162,47 @@ export class CustomLayer extends Layer {
       }
     }
 
-    return engine.addCustomLayer(this.draw, this.implementation.renderingMode === '3d');
+    return engine.addCustomLayer(this.draw, depth);
   }
+
+  /** `matrixAt` of the frame being drawn, its errors outside the callbacks */
+  private matrixAt(lonLat: LonLat, altitude: number): Float32Array {
+    const m = this.matrix(lonLat[0], lonLat[1], altitude);
+
+    if (!m) throw new Error('isard: frame.matrixAt is only available while the layer draws');
+
+    return m;
+  }
+
+  /** Called by the engine before the frame's pass for the page's canvas; the page's errors are reported, nothing
+   * drawn */
+  private readonly drawCanvas = (target: CanvasTarget): HTMLCanvasElement | OffscreenCanvas | undefined => {
+    const camera = this.camera;
+
+    try {
+      return this.implementation.renderCanvas?.({
+        matrixAt: (lonLat, altitude = 0) => webglDepth(this.matrixAt(lonLat, altitude)),
+        get camera() {
+          return camera();
+        },
+        width: target.width,
+        height: target.height,
+      });
+    } catch (error) {
+      report(error);
+
+      return undefined;
+    }
+  };
 
   /** Called by the engine before the frame's pass with the layer's targets; the page's errors are reported, the frame
    * goes on */
   private readonly draw = (target: CustomTarget): void => {
-    const { matrix } = this;
     const camera = this.camera;
 
     try {
-      this.implementation.render(target.device, {
-        matrixAt: ([lon, lat], altitude = 0) => {
-          const m = matrix(lon, lat, altitude);
-
-          if (!m) throw new Error('isard: frame.matrixAt is only available during render');
-
-          return m;
-        },
+      this.implementation.render?.(target.device, {
+        matrixAt: (lonLat, altitude = 0) => this.matrixAt(lonLat, altitude),
         get camera() {
           return camera();
         },
@@ -152,6 +227,14 @@ export class CustomLayer extends Layer {
   override dispose(): void {
     const device = this.device;
 
+    if (this.canvas) {
+      this.canvas = false;
+      try {
+        this.implementation.onRemove?.(undefined, this.owner);
+      } catch (error) {
+        report(error);
+      }
+    }
     if (!device) return;
     this.device = undefined;
     if (this.lost) return;

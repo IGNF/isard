@@ -5,6 +5,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `isard/three`: `addThreeLayer(map, { scene, anchor })` draws a three.js scene in the map, laid out in metres around
+  an anchor, its camera the map's, hidden by the relief and the 3D layers standing before it: through three's
+  `WebGPURenderer` on the map's device, through its `WebGLRenderer` on the WebGL2 fallback (and with
+  `renderer: 'webgl'`, for GLSL materials); `raycast(point)` the objects under a screen point (#317).
+- Custom layers on the WebGL2 fallback: `renderCanvas(frame)` draws with the page's own WebGL into a canvas the map
+  copies and lays at the layer's place, its depth packed beside its color tested against the scene's in the `'3d'`
+  mode (on WebGPU too, without `render`).
+- `bun run bench` keeps its frames in a window behind another (Chrome slowed them, the frames per second with).
+
+### Changed
+
+- A raster or vector tile's request that hangs is given up after 10 s, no longer 30 s: its tile asked again sooner
+  rather than missing for half a minute (a connection left unanswered now and then on the benchmark's runs).
+- `CustomLayerInterface`: `render` optional beside `renderCanvas`; `onAdd` and `onRemove` get `undefined` for the
+  device when the layer draws through `renderCanvas`. The example three.js in the map through `isard/three`, drawn on
+  the WebGL2 fallback, its objects named on a click.
+
 ## [2.23.0] - 2026-11-08
 
 With `isard-react-native` and `isard-map` (Python) 2.23.0.

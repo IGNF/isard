@@ -6,7 +6,8 @@ import type { Layer as LayerHandle } from '../layers/layers.ts';
 import { MapContext, useRank } from './context.ts';
 
 export interface CustomLayerProps {
-  /** Your WebGL code: `onAdd`, `render`, `onRemove` (see `map.addCustomLayer`); another object makes it anew */
+  /** Your drawing: `onAdd`, `render` or `renderCanvas`, `onRemove` (see `map.addCustomLayer`); another object makes it
+   * anew */
   layer: CustomLayerInterface;
   /** Its place among the layers of the components (as `<Layer order>`) */
   order?: number;

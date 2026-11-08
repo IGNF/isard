@@ -1,8 +1,9 @@
 # three.js in the map
 
-A custom layer renders a three.js scene with its WebGPU renderer on the map's `GPUDevice`, in the `'3d'` mode: the BD TOPO buildings hide
-the cubes circling between them, and the objects hide the buildings. The scene is laid out in metres around an
-anchor; `frame.matrixAt(anchor)` is its camera's matrix, exact at any zoom. See [custom layers](../layers/custom).
+`isard/three` draws a three.js scene in the map, in the `'3d'` mode: the BD TOPO buildings hide the cubes circling
+between them, and the objects hide the buildings. The scene is laid out in metres around an anchor, its camera the
+map's, exact at any zoom; a click names the object under it (three's raycaster). Through three's WebGPU renderer on the
+map's device, its WebGL renderer on the WebGL2 fallback. See [custom layers](../layers/custom#three-js).
 
 <LiveExample slug="threejs" react height="520px" />
 

@@ -538,7 +538,7 @@ describe('custom layers', () => {
     expect(engine.args('addCustomLayer').map(([, depth]) => depth)).toEqual([false, false]);
     // Outside the engine's frame: no matrix
     expect(() => draw(engine)).not.toThrow();
-    expect(String(reported[0])).toContain('only available during render');
+    expect(String(reported[0])).toContain('only available while the layer draws');
     expect(String(reported[1])).toContain('page bug');
     expect(failing.id).toBeGreaterThanOrEqual(0);
   });
@@ -689,10 +689,63 @@ describe('custom layers', () => {
       map.addCustomLayer(second.layer);
       expect(first.layer.onAdd).not.toHaveBeenCalled();
       expect(engine.args('addCustomLayer').length).toBe(2);
-      expect(warn.mock.calls.filter(([m]) => String(m).includes('need WebGPU')).length).toBeLessThanOrEqual(1);
+      expect(warn.mock.calls.filter(([m]) => String(m).includes('needs WebGPU')).length).toBeLessThanOrEqual(1);
     } finally {
       console.warn = original;
     }
+  });
+
+  test("renderCanvas on the WebGL2 fallback: onAdd without a device, the matrices in WebGL's clip depth", async () => {
+    const map = await create();
+    const engine = engineOf(map);
+    const canvas = { width: 8, height: 2 };
+    const sizes: number[][] = [];
+    const matrices: Float32Array[] = [];
+    const layer = {
+      renderingMode: '3d' as const,
+      onAdd: mock((_device: GPUDevice | undefined, _map: unknown) => undefined),
+      renderCanvas: mock((frame: { width: number; height: number; matrixAt(p: [number, number]): Float32Array }) => {
+        sizes.push([frame.width, frame.height]);
+        matrices.push(frame.matrixAt([2, 48]));
+
+        return canvas as unknown as HTMLCanvasElement;
+      }),
+      onRemove: mock((_device: GPUDevice | undefined, _map: unknown) => undefined),
+    };
+
+    engine.webgl2 = true;
+
+    const handle = map.addCustomLayer(layer);
+
+    expect(engine.args('addCustomLayer').length).toBe(0);
+    expect(engine.last('addCanvasLayer')?.[1]).toBe(true);
+    expect(layer.onAdd.mock.calls[0]).toEqual([undefined, map]);
+
+    // z' = 2z - w in each column: a depth of 0.5 at w = 1 is WebGL's 0
+    FakeEngine.matrix = Float32Array.of(1, 0, 0.5, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.25, 1);
+    try {
+      const [callback] = engine.last('addCanvasLayer') ?? [];
+
+      expect((callback as (t: { width: number; height: number }) => unknown)({ width: 4, height: 2 })).toBe(canvas);
+    } finally {
+      FakeEngine.matrix = undefined;
+    }
+    expect(sizes).toEqual([[4, 2]]);
+    expect(Array.from(matrices[0] ?? [])).toEqual([1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, -0.5, 1]);
+    handle.remove();
+    map.destroy();
+    expect(layer.onRemove.mock.calls).toEqual([[undefined, map]]);
+  });
+
+  test('on WebGPU: render when given, else renderCanvas', async () => {
+    const map = await create();
+    const engine = engineOf(map);
+    const renderCanvas = () => undefined;
+
+    map.addCustomLayer({ render: () => undefined, renderCanvas });
+    map.addCustomLayer({ renderCanvas });
+    expect(engine.args('addCustomLayer').length).toBe(1);
+    expect(engine.args('addCanvasLayer').length).toBe(1);
   });
 
   test('a 3D Tiles layer added after it leaves it alone: the same engine, its objects kept', async () => {

@@ -36,7 +36,8 @@ const BUDGETS = {
   // 658 the relief round the projectors too, in their depths                                               +0.9
   // 659 the relief along the lines of sight, a source slowing down when its server throttles, video frames through a
   //     canvas where WebGPU takes no video (Firefox)                                                       +0.5
-  'isard_webgpu_bg.wasm': 659,
+  // 661 custom layers drawn by the page's own WebGL: its canvas copied, its depth tested against the scene's   +1.4
+  'isard_webgpu_bg.wasm': 661,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -48,7 +49,8 @@ const BUDGETS = {
   // 1591 the relief round a viewshed's observers: its tiles loaded and drawn in their cubes, wherever the view +5
   // 1592 the relief along the lines of sight, a source slowing down when its server throttles                    +0.6
   // 1593 models under 2 pixels left out (their size in each view)                                                +0.1
-  'isard_webgl2_bg.wasm': 1593,
+  // 1595 custom layers drawn by the page's own WebGL, the fallback's first: its canvas copied, its depth tested  +2
+  'isard_webgl2_bg.wasm': 1595,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   'isard_points_bg.wasm': 46,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, glb, pnts, meshopt), loaded by the decoding
@@ -96,7 +98,8 @@ const BUDGETS = {
   // 37.5 videos thrown onto the scene (`addProjector`, `setProjector`, `setProjectorImage`)            +0.4
   // 37.7 videos on quads in space (`addQuad`, `setQuad`, `setQuadImage`, `removeQuad`)              +0.1
   // 37.9 lines of sight (`lineOfSight`, `setSightLines`)                                              +0.1
-  bindings: 37.9,
+  // 38   custom layers drawn by the page's own WebGL (`addCanvasLayer`)                                 +0.1
+  bindings: 38,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

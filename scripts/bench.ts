@@ -68,6 +68,10 @@ const browser = await puppeteer.launch({
     '--enable-unsafe-webgpu',
     '--no-sandbox',
     '--window-size=1280,890',
+    // A window behind another or in the background keeps its frames (Chrome slows them otherwise, and the fps with)
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
     ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
     ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
   ],

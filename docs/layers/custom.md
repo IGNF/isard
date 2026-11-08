@@ -1,8 +1,9 @@
 # Custom layers
 
-Your own WebGPU drawing in the map's frame, at its place among the layers: raw WebGPU, three.js's WebGPU renderer or
-any library that can draw with an existing `GPUDevice`. As MapLibre's custom layers, with the matrices to put it
-exactly on the map. In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
+Your own drawing in the map's frame, at its place among the layers: raw WebGPU or any library that can draw with an
+existing `GPUDevice` (`render`), or your own WebGL in a canvas of yours (`renderCanvas`, on the WebGL2 fallback too). As
+MapLibre's custom layers, with the matrices to put it exactly on the map. For a three.js scene, [`isard/three`](#three-js)
+does it all. In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
 
 ```ts
 const layer = map.addCustomLayer({
@@ -27,8 +28,9 @@ The map's render pass cannot be lent to the page: `render` draws into the layer'
 under it is drawn first, what is above it after. The map draws frames on demand: for an animation, ask for one every
 frame (`map.requestRender()` from `requestAnimationFrame`, or from `render` itself).
 
-On a browser without WebGPU (the map then draws through its WebGL2 fallback), custom layers are not drawn: the console
-says so once.
+On a browser without WebGPU (the map then draws through its WebGL2 fallback), there is no `GPUDevice`: a layer is drawn
+there through `renderCanvas` ([your own WebGL](#your-own-webgl)), and a layer without it is not drawn (the console says
+so once).
 
 ## The targets
 
@@ -63,7 +65,7 @@ which gives the frame's camera); change layers or the camera in a `render` event
 
 `onAdd(device, map)` runs when the layer is added, and again on the device of a new engine when the GPU was lost and
 given back (its objects were lost with the old one: create them again). `onRemove(device, map)` runs when the layer is
-removed or the map destroyed.
+removed or the map destroyed. Drawn through `renderCanvas`, both get `undefined` for the device.
 
 ## Raw WebGPU
 
@@ -125,73 +127,79 @@ map.addCustomLayer({
 });
 ```
 
-## three.js
+## Your own WebGL
 
-A three.js scene laid out in metres around an anchor, z up, drawn by three's WebGPU renderer on the map's device into
-a target of its own: the scene's depth copied into its depth first (the buildings hide what passes behind them), its
-color copied into the layer's after.
+`renderCanvas(frame)` draws with a context of your own, a WebGL2 library or GLSL shaders, into a canvas of yours and
+returns it: the map copies it before its frame and lays it at the layer's place. It is taken on the WebGL2 fallback, and
+on WebGPU too when the layer has no `render`.
 
 ```ts
-import * as THREE from 'three/webgpu';
-
-const anchor: [number, number] = [2.4225, 48.8452];
-const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
-const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(14, 4), new THREE.MeshLambertMaterial({ color: 0xe8553b }));
-knot.position.set(0, 0, 60); // 60 m above the anchor
-scene.add(knot);
-const camera = new THREE.Camera();
-camera.coordinateSystem = THREE.WebGPUCoordinateSystem; // the map's matrix as it is
-let renderer: THREE.WebGPURenderer | undefined;
-let target: THREE.RenderTarget | undefined;
-// The GPUTexture three made for one of its textures
-const gpuTexture = (texture: THREE.Texture): GPUTexture => (renderer as any).backend.get(texture).texture;
+const canvas = document.createElement('canvas');
+const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: true })!;
 
 map.addCustomLayer({
   renderingMode: '3d',
-  onAdd(device) {
-    const made = new THREE.WebGPURenderer({ device });
-    made.autoClear = false;
-    made.setClearColor(0x000000, 0);
-    made.init().then(() => {
-      renderer = made;
-      map.requestRender();
-    });
-  },
-  render(device, frame) {
-    if (!renderer || !frame.depth) return;
-    if (target?.width !== frame.width || target.height !== frame.height) {
-      target?.dispose();
-      target = new THREE.RenderTarget(frame.width, frame.height, {
-        depthTexture: new THREE.DepthTexture(frame.width, frame.height, THREE.FloatType), // depth32float
-      });
-      target.texture.colorSpace = THREE.SRGBColorSpace; // the canvas's encoding
-      renderer.initRenderTarget(target);
-    }
-    camera.projectionMatrix.fromArray(frame.matrixAt(anchor));
-    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-
-    const size = [frame.width, frame.height];
-    const before = device.createCommandEncoder();
-    before.copyTextureToTexture({ texture: frame.depth }, { texture: gpuTexture(target.depthTexture!) }, size);
-    device.queue.submit([before.finish()]);
-    renderer.setRenderTarget(target);
-    renderer.clearColor();
-    renderer.render(scene, camera);
-    const after = device.createCommandEncoder();
-    after.copyTextureToTexture({ texture: gpuTexture(target.texture) }, { texture: frame.color }, size);
-    device.queue.submit([after.finish()]);
-  },
-  onRemove() {
-    target?.dispose();
-    renderer?.dispose();
+  renderCanvas(frame) {
+    canvas.width = 2 * frame.width; // the color on the left half, the depth on the right ('3d')
+    canvas.height = frame.height;
+    const matrix = frame.matrixAt([2.4225, 48.8452]); // WebGL's clip depth (-1 to 1)
+    gl.viewport(0, 0, frame.width, frame.height);
+    // draw the color: premultiplied alpha, sRGB-encoded
+    gl.viewport(frame.width, 0, frame.width, frame.height);
+    // draw again, each fragment's depth packed: d = round(gl_FragCoord.z × 16777215),
+    // vec4(mod(d, 256), mod(floor(d / 256), 256), floor(d / 65536), 255) / 255
+    return canvas;
   },
 });
 ```
 
-The camera stays at the origin with the view in its projection matrix: materials that depend on the eye's position
-(specular highlights, `MeshStandardMaterial`'s reflections) need it set from the matrix's inverse; Lambert and basic
-materials do not. The map's picking does not see a custom layer's objects.
+- `frame.width` × `frame.height`: the size to draw at, in device pixels. The canvas is that size in `'2d'`, twice as
+  wide in `'3d'`.
+- `frame.matrixAt(lonLat, altitude)`: as `render`'s, in WebGL's clip depth (-1 to 1, three.js's `WebGLRenderer`'s), so
+  that `gl_FragCoord.z` is the depth the map compares.
+- In `'3d'`, the right half holds the depth of each pixel in 24 bits (red its low byte, green the next, blue the high
+  one) and alpha 1 where something was drawn, 0 elsewhere. The map lays a pixel of the color only where it stands
+  before the solid scene (the relief, the buildings, the 3D Tiles, the models). Draw without antialiasing there: a
+  depth blended at an edge means nothing.
+- Return `undefined` to draw nothing in that frame.
+
+The copy costs a texture upload a frame (a few milliseconds on a large canvas through Firefox, less in Chrome):
+WebGPU's `render` remains the light way where the map has a device.
+
+## three.js
+
+`isard/three` draws a three.js scene (three.js 0.171 or later, a peer dependency) laid out in metres around an anchor,
+z up, at the layer's place, hidden by the solid scene standing before it. Through three's `WebGPURenderer` on the map's
+device where the map draws through WebGPU, through its `WebGLRenderer` in a canvas of its own on the WebGL2 fallback
+(and always with `renderer: 'webgl'`, for GLSL materials: `ShaderMaterial`, `onBeforeCompile`).
+
+```ts
+import { addThreeLayer } from 'isard/three';
+import { HemisphereLight, Mesh, MeshLambertMaterial, Scene, TorusKnotGeometry } from 'three';
+
+const anchor: [number, number] = [2.4225, 48.8452];
+const scene = new Scene();
+scene.add(new HemisphereLight(0xffffff, 0x8899aa, 1.6));
+const knot = new Mesh(new TorusKnotGeometry(14, 4), new MeshLambertMaterial({ color: 0xe8553b }));
+knot.position.set(0, 0, 60); // 60 m above the anchor
+scene.add(knot);
+
+const three = addThreeLayer(map, { scene, anchor });
+// What is under a click: three's raycaster from the camera of the last frame
+map.on('click', ({ point }) => console.log(three.raycast(point)[0]?.object));
+// After a change of the scene: map.requestRender(); every frame for an animation
+three.layer.remove();
+```
+
+Options: `altitude` of the anchor (metres above the ellipsoid), `renderingMode` (`'3d'` by default), `renderer`, `id`,
+`before`. `three.camera` is three's camera, the map's at each frame; `three.raycast(point, objects?)` the objects under
+a screen point, the nearest first, those hidden by the map's scene included.
+
+On the WebGL path, the depth is drawn in a second pass with a material of its own (`scene.overrideMaterial`): a
+material that moves its vertices in its shader hides the map where its geometry stood. The camera stays at the origin
+with the view in its projection matrix: materials that depend on the eye's position (specular highlights,
+`MeshStandardMaterial`'s reflections) need it set from the matrix's inverse; Lambert and basic materials do not. The
+map's `pick` does not see the scene's objects: `three.raycast` does.
 
 <LiveExample slug="threejs" height="480px" />
 
