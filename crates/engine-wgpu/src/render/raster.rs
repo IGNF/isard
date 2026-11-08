@@ -62,7 +62,7 @@ const REST_MS: i32 = 120;
 const STALE_GRACE_MS: f64 = 300.0;
 /// Age past which a request is given up as hung (ms): aborted and counted a failure, its tile asked again once cooled
 /// down, rather than waiting on a connection that never answers while it holds one of the requests allowed
-const REQUEST_TIMEOUT_MS: f64 = 30_000.0;
+const REQUEST_TIMEOUT_MS: f64 = 10_000.0;
 /// A frame asked for when a cooldown ends or a request may have hung comes this much later (ms): never before it
 const WAKE_MARGIN_MS: i32 = 500;
 /// Tiles of a flight destination loaded in advance, per layer

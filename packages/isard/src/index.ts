@@ -98,7 +98,7 @@ export {
   lidarHdFiles,
 } from './geoplateforme.ts';
 export { type Grid, windAt, windFields } from './grids.ts';
-export type { CustomFrame, CustomLayerInterface } from './layers/custom.ts';
+export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
 export { CustomLayer } from './layers/custom.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './layers/extrusions.ts';
 export { ExtrusionLayer } from './layers/extrusions.ts';

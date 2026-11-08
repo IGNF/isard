@@ -1599,9 +1599,9 @@ export class GeoMap {
   }
 
   /**
-   * The page's own WebGPU drawing at its place among the layers, in every frame (see `CustomLayerInterface`): raw
-   * WebGPU, three.js's WebGPU renderer… with the map's device and the matrices of the frame (`frame.matrixAt`); under
-   * `before` if given. Not drawn on the WebGL2 fallback
+   * The page's own drawing at its place among the layers, in every frame (see `CustomLayerInterface`): WebGPU with the
+   * map's device (`render`), or the page's own WebGL in a canvas the map copies (`renderCanvas`, the WebGL2 fallback
+   * too), with the matrices of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
   addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
     const custom = new CustomLayer(

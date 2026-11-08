@@ -97,16 +97,20 @@
       "devDependencies": {
         "@types/react": "^19.1.0",
         "@types/react-dom": "^19.1.0",
+        "@types/three": "0.187.0",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
+        "three": "^0.187.0",
       },
       "peerDependencies": {
         "react": ">=18",
         "react-dom": ">=18",
+        "three": ">=0.171.0",
       },
       "optionalPeers": [
         "react",
         "react-dom",
+        "three",
       ],
     },
     "packages/react-native": {

@@ -59,7 +59,7 @@ export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
 /** Longest a tile's request may take, its body included (ms): past it the request fails and the tile is asked again,
  * rather than every view of it waiting on a connection that hangs */
-const TILE_TIMEOUT_MS = 30_000;
+const TILE_TIMEOUT_MS = 10_000;
 
 /** Requests in progress, and those of them aborted (both forgotten once answered) */
 export const active = new Set<number>();

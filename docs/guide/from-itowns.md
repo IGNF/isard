@@ -53,16 +53,47 @@ isard's scene is not a three.js scene. What takes its place:
 - **Data it draws itself**: models (`addModels`, glTF, many instances, moving along paths), extrusions, 3D Tiles, a
   ground shader of your own WGSL (`addGround`) cover most of what applications added as three.js objects, picked and
   hidden by the relief like the rest.
-- **A custom layer** (`addCustomLayer`, [custom layers](../layers/custom)): your drawing on the map's `GPUDevice`, raw
-  WebGPU or three.js's WebGPU renderer, with `frame.matrixAt(lonLat)` to place it exactly. three.js materials in GLSL
-  (`ShaderMaterial`, `onBeforeCompile`) are to be written in TSL or WGSL. On a browser without WebGPU, custom layers
-  are not drawn ([#254](https://github.com/IGNF/isard/issues/254)).
+- **A three.js scene** (`addThreeLayer` from `isard/three`, [three.js](../layers/custom#three-js)): your meshes in a
+  `Scene` laid out in metres around an anchor (z up), drawn at the layer's place with the map's camera, hidden by the
+  relief and the buildings, picked with three's raycaster (`raycast(point)`). On WebGPU and on the WebGL2 fallback.
+- **A custom layer** (`addCustomLayer`, [custom layers](../layers/custom)): your own drawing, raw WebGPU on the map's
+  `GPUDevice` or your own WebGL in a canvas, with `frame.matrixAt(lonLat)` to place it exactly.
+
+A `ShaderMaterial` moves over as it is with three's WebGL renderer (`renderer: 'webgl'`, on WebGPU too); with three's
+WebGPU renderer it is to be written in TSL. An iTowns mesh tinted by its height:
+
+```ts
+import { addThreeLayer } from 'isard/three';
+import { Mesh, PlaneGeometry, Scene, ShaderMaterial } from 'three';
+
+// iTowns: view.scene.add(mesh), the mesh in the view's coordinates (EPSG:4978 or the planar view's CRS)
+// isard: the mesh in metres around an anchor, x east, y north, z up
+const scene = new Scene();
+const mesh = new Mesh(
+  new PlaneGeometry(400, 400, 64, 64),
+  new ShaderMaterial({
+    vertexShader: `varying float h;
+      void main() {
+        h = sin(position.x / 40.0) * cos(position.y / 40.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 30.0 + 20.0 * h, 1.0);
+      }`,
+    fragmentShader: `varying float h;
+      void main() { gl_FragColor = vec4(mix(vec3(0.1, 0.4, 0.9), vec3(0.9, 0.3, 0.1), h * 0.5 + 0.5), 1.0); }`,
+  }),
+);
+scene.add(mesh);
+addThreeLayer(map, { scene, anchor: [2.4225, 48.8452], renderer: 'webgl' });
+```
+
+The depth is drawn in a second pass with a material of its own: what the vertex shader moves is hidden at its geometry's
+place (here a flat plane at the anchor's altitude), not where it is drawn. Displace the geometry itself when what it
+hides matters.
 
 ## Browsers
 
 iTowns draws through WebGL2 everywhere. isard draws through WebGPU (Chrome and Edge, Safari 26, Firefox on Windows), and
-through its WebGL2 fallback elsewhere, Firefox on Linux among them: the same layers, slower, without custom
-layers ([devices](./devices)).
+through its WebGL2 fallback elsewhere, Firefox on Linux among them: the same layers, slower; custom layers there through
+their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 
 ## Not in isard yet
 

@@ -10,8 +10,8 @@
     <div id="map"></div>
     <div class="panel">
       <h1>three.js in the map</h1>
-      <p>A custom layer draws a three.js scene in the map's frame, with its depth: the BD TOPO buildings hide the objects that pass behind them, and the objects hide the buildings.</p>
-      <p id="webgl2" class="note" hidden>This browser has no WebGPU: the map draws through WebGL2, where custom layers are not drawn. To turn WebGPU on: in Chrome on Linux, chrome://flags/#enable-vulkan; in Firefox, dom.webgpu.enabled in about:config; then relaunch.</p>
+      <p>A three.js scene drawn in the map's frame, with its depth: the BD TOPO buildings hide the objects that pass behind them, and the objects hide the buildings. Click an object to name it.</p>
+      <p>Picked: <strong id="picked">nothing yet</strong></p>
     </div>
     <script type="module" src="../dist/threejs/main.js"></script>
   </body>

@@ -92,7 +92,10 @@ const MOVES = `async () => {
     ['setDrape', 'tiles3d'], ['setUniform', 'ground'], ['setField', 'flow'], ['setGroups', 'symbols'],
     ['setValues', 'features'],
   ];
-  const kind = (layer) => KINDS.find(([method]) => typeof layer[method] === 'function')?.[1] ?? layer.constructor.name;
+  const kind = (layer) =>
+    'implementation' in layer
+      ? 'custom'
+      : (KINDS.find(([method]) => typeof layer[method] === 'function')?.[1] ?? layer.constructor.name);
   const gpu = map.setGpuTiming(true);
   const start = map.getCamera();
   const { width, height } = map.getContainer().getBoundingClientRect();
