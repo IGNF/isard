@@ -29,7 +29,7 @@ An iTowns source and its layer are one call in isard, the source's settings amon
 | `ElevationLayer` (WMTS, BIL) | `terrain: { model: 'ign' }` or `setTerrain(…)`: the RGE ALTI, Terrarium, a WMS, a COG ([basemaps](./basemaps)) |
 | `VectorTilesSource` | `basemap` with a MapLibre style, `vectorTiles({ style })` |
 | `FileSource` + GeoJSON / KML / GPX / Shapefile / CSV parser, `FeatureGeometryLayer` | `addLines`, `addFills`, `addCircles`, `addExtrusions` with GeoJSON; `parseKml`, `parseGpx`, `loadShapefile`, `parseCsv` (`isard/formats`) |
-| `WFSSource` | `geoplateformeWfs(typeName, box)` (the Géoplateforme, one area), `ogcFeatures(url, collection, …)` |
+| `WFSSource` | `map.followWfs(layer, { typeName })` (tile by tile as the view moves, any WFS 2.0), `geoplateformeWfs(typeName, box)` (one area), `ogcFeatures(url, collection, …)` |
 | `C3DTilesLayer`, `OGC3DTilesLayer` | `addTiles3d({ url, maxScreenSpaceError })` ([3D Tiles](../layers/tiles3d)) |
 | `CopcLayer` | `addPointCloud({ url })`, the LiDAR HD's tiles by `lidarHd()` ([point clouds](../layers/pointclouds)) |
 | `OrientedImageLayer` | `addPanoramas({ url, orientationsUrl, calibrationUrl })`: iTowns' calibration format is read |
@@ -100,7 +100,6 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 - A view drawn in Lambert-93 (iTowns' `PlanarView` in any CRS).
 - Potree (1.x, 2.0) and EPT point clouds: converted to COPC (PDAL, untwine), they are read.
 - 3D Tiles' `i3dm` and `cmpt` contents.
-- WFS loaded tile by tile as the view moves.
 - WebXR, custom camera controls, a free flight on the keyboard, an orthographic camera, composable post-processing
   ([roadmap](./roadmap)).
 

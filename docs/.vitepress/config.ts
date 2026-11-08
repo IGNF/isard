@@ -121,6 +121,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Trees', 'trees'],
       ["An ortho on the city's roofs", 'ortho-city'],
       ['Buildings', 'buildings'],
+      ['A WFS followed', 'wfs-tiles'],
     ],
   ],
   [

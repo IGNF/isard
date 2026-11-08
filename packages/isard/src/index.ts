@@ -162,6 +162,7 @@ export { SymbolLayer } from './layers/symbols.ts';
 export { Tiles3dLayer } from './layers/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
+export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './map/follow-wfs.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './map/projected-image.ts';

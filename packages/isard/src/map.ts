@@ -8,6 +8,7 @@
 
 import { SEA } from './basemap/basemaps.ts';
 import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
+import { tileTriples } from './basemap/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
 import {
@@ -35,12 +36,13 @@ import {
   LineLayer,
   type LineOptions,
   lineStyle,
+  type Properties,
 } from './layers/features.ts';
 import { FlowLayer, type FlowOptions } from './layers/flow.ts';
 import type { Glyphs } from './layers/glyphs.ts';
 import { GroundLayer, type GroundOptions } from './layers/ground.ts';
 import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
-import type { Layer } from './layers/layers.ts';
+import { Layer } from './layers/layers.ts';
 import { ModelLayer, type ModelOptions } from './layers/models.ts';
 import { NetworkLayer } from './layers/network.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/panoramas.ts';
@@ -61,6 +63,7 @@ import { Credits } from './map/credits.ts';
 import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
+import { type FeatureDataLayer, type FollowedWfs, type FollowWfsOptions, followWfs } from './map/follow-wfs.ts';
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
@@ -1596,6 +1599,28 @@ export class GeoMap {
    * view, a 360° one on a band round its camera; resolves once its image is read */
   addPhoto(options: PhotoOptions): Promise<ModelLayer> {
     return addPhoto((o) => this.addModels(o), options);
+  }
+
+  /**
+   * Follows a WFS as the camera moves, as iTowns' `WFSSource`: the features of the tiles in view at one level (`zoom`,
+   * default 15), each a box asked for, cached and handed to `layer` (`setData`: a fill, line, circle or extrusion
+   * layer) as they arrive; the requests of tiles left behind cancelled. The Géoplateforme's by default (`url` for
+   * another WFS 2.0 with GeoJSON output). Stops with the layer, or with `stop()`.
+   * `map.followWfs(map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 }), { typeName: 'BDTOPO_V3:batiment' })`
+   */
+  followWfs<P = Properties>(layer: FeatureDataLayer<P>, options: FollowWfsOptions): FollowedWfs<P> {
+    const followed = followWfs<P>(
+      {
+        tilesInView: (zoom) => tileTriples(this.engine.vectorTilesInView(zoom, zoom, this.quality.reach)),
+        onMoveEnd: (listener) => this.on('moveend', listener),
+      },
+      layer,
+      options,
+    );
+
+    if (layer instanceof Layer) layer.whenRemoved.push(() => followed.stop());
+
+    return followed;
   }
 
   /**

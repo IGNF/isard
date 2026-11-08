@@ -549,6 +549,15 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "wfs-tiles": {
+    "api": ["GeoMap.create", "addExtrusions", "followWfs"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
+  },
   "wind": {
     "api": ["GeoMap.create", "readGrids", "addFlow"],
     "page": ["isard_webgpu"],
