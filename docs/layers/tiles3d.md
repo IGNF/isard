@@ -15,7 +15,8 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 
 :::
 
-3D Tiles 1.0 (b3dm, and pnts point clouds) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
+3D Tiles 1.0 (b3dm; i3dm, a model repeated at its instances, east-north-up or by their normals, scaled, each picked
+as its feature; cmpt, its tiles drawn together; and pnts point clouds) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
 Draco geometry and KTX2 (Basis Universal) textures decoded in workers by the official modules, loaded on first use;
 KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). Traversal by screen-space error, children
@@ -26,7 +27,7 @@ map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with t
 
 A 3D Tiles layer is picked like the others: `pickFeature` (or the `hoverfeature` event) gives the feature under the
 point and its properties, from its tile's `EXT_mesh_features` feature IDs and `EXT_structural_metadata` property
-table (3D Tiles 1.1: scalars, booleans, strings, enums), or a b3dm's `_BATCHID` and batch table (3D Tiles 1.0, its
+table (3D Tiles 1.1: scalars, booleans, strings, enums), or a b3dm's `_BATCHID` or an i3dm's `BATCH_ID` and batch table (3D Tiles 1.0, its
 JSON arrays). The IGN's Bâtiments 3D answer with their BD TOPO attributes:
 
 ::: code-group

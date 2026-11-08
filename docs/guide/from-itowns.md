@@ -99,7 +99,6 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 
 - A view drawn in Lambert-93 (iTowns' `PlanarView` in any CRS).
 - Potree (1.x, 2.0) and EPT point clouds: converted to COPC (PDAL, untwine), they are read.
-- 3D Tiles' `i3dm` and `cmpt` contents.
 - WebXR, custom camera controls, a free flight on the keyboard, an orthographic camera, composable post-processing
   ([roadmap](./roadmap)).
 

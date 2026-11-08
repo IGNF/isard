@@ -60,7 +60,7 @@ pub enum Kind {
 #[must_use]
 pub fn sniff(bytes: &[u8]) -> Kind {
     match bytes.get(..4) {
-        Some(b"b3dm" | b"pnts" | b"glTF") => Kind::Mesh,
+        Some(b"b3dm" | b"i3dm" | b"cmpt" | b"pnts" | b"glTF") => Kind::Mesh,
         Some(b"subt") => Kind::Subtree,
         _ if bytes.trim_ascii_start().starts_with(b"{") => Kind::Json,
         _ => Kind::Other,
@@ -133,7 +133,7 @@ fn classify(url: &str, uri: &str) -> Content {
 
     match extension.as_str() {
         "json" => Content::Tileset(absolute),
-        "i3dm" | "cmpt" | "gltf" | "vctr" | "geom" | "geojson" => Content::Unsupported,
+        "gltf" | "vctr" | "geom" | "geojson" => Content::Unsupported,
         _ => Content::Mesh(absolute),
     }
 }
@@ -452,7 +452,9 @@ mod tests {
         assert_eq!(sniff(b"subt...."), Kind::Subtree);
         assert_eq!(sniff(b" \n{\"asset\":{}}"), Kind::Json);
         assert_eq!(sniff(b"pnts"), Kind::Mesh);
-        assert_eq!(sniff(b"i3dm"), Kind::Other);
+        assert_eq!(sniff(b"i3dm"), Kind::Mesh);
+        assert_eq!(sniff(b"cmpt"), Kind::Mesh);
+        assert_eq!(sniff(b"vctr"), Kind::Other);
         assert_eq!(sniff(b""), Kind::Other);
     }
 
