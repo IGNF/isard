@@ -62,7 +62,8 @@ Built in, besides the navigation and the attribution:
 |---|---|
 | `new ScaleControl({ maxWidth })` | a bar of a round length (1, 2 or 5 times a power of ten) at the centre of the map, hidden where the centre sees no ground |
 | `new TimeControl({ range, speed, loop, format })` | the map's time, a button running or stopping its clock and a slider over its range ([Time](./time)) |
-| `new SearchControl({ geocode, onSelect, placeholder, maxResults })` | a search box: places suggested as the user types (the Géoplateforme's geocoding by default, `geoplateformeGeocode`, or your `geocode`), the map flying to the one picked; arrows, Enter and Escape in the list |
+| `new SearchControl({ geocode, onSelect, placeholder, maxResults, crs })` | a search box: places suggested as the user types (the Géoplateforme's geocoding by default, `geoplateformeGeocode`, or your `geocode`), the map flying to the one picked; arrows, Enter and Escape in the list; two numbers typed: degrees, else coordinates in `crs` (Lambert-93 by default) |
+| `new CoordinatesControl({ crs, label, decimals })` | the pointer's coordinates in a CRS (Lambert-93 by default), a click copying them ([Working in Lambert-93](./lambert93)) |
 | `new MinimapControl({ basemap, zoomOffset, size, color })` | a flat map in the corner, a few levels out, following the map and outlining its view; a click takes the map there |
 
 ```ts

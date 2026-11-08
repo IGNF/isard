@@ -442,8 +442,9 @@ export interface GeocodedPlace {
   /** The full label (`10 Rue de Rivoli, 75004 Paris`) */
   label: string;
   lonLat: [lon: number, lat: number];
-  /** `'address'` (a street address) or `'place'` (a place name: a town, a monument, a summit) */
-  kind: 'address' | 'place';
+  /** `'address'` (a street address), `'place'` (a place name: a town, a monument, a summit) or `'coordinates'` (typed
+   * in the search bar) */
+  kind: 'address' | 'place' | 'coordinates';
 }
 
 const GEOCODING_URL = 'https://data.geopf.fr/geocodage/completion';

@@ -3,6 +3,7 @@
  * flying to the one picked. A combobox for screen readers: arrows move in the list, Enter picks, Escape closes.
  */
 
+import { type CrsLike, getCrs } from '../data/crs.ts';
 import { type GeocodedPlace, geoplateformeGeocode } from '../geoplateforme.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
@@ -16,14 +17,43 @@ export interface SearchOptions {
   placeholder?: string;
   /** Suggestions shown at most (default 8) */
   maxResults?: number;
+  /** The CRS of coordinates typed as two numbers past degrees (`652000 6862000`; default `'EPSG:2154'`, Lambert-93);
+   * two numbers within degrees are a longitude and a latitude */
+  crs?: CrsLike;
 }
+
+/** Two numbers typed (separated by spaces, a comma or a semicolon; decimal commas read): a place there, in degrees or
+ * in `crs` */
+export const typedCoordinates = (text: string, crs: CrsLike = 'EPSG:2154'): GeocodedPlace | undefined => {
+  const parts = text
+    .trim()
+    .split(/\s*[;\s]\s*|,\s+/)
+    .filter(Boolean)
+    .map((p) => Number(p.replace(',', '.')));
+  const [a, b] = parts;
+
+  if (parts.length !== 2 || a === undefined || b === undefined || !Number.isFinite(a) || !Number.isFinite(b)) {
+    return undefined;
+  }
+  if (Math.abs(a) <= 180 && Math.abs(b) <= 90) return { label: `${a}, ${b}`, lonLat: [a, b], kind: 'coordinates' };
+
+  const [lon = 0, lat = 0] = getCrs(crs).inverse([a, b]);
+
+  if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) return undefined;
+
+  return {
+    label: `${a} ${b} (${crs === 'EPSG:2154' ? 'Lambert-93' : String(crs)})`,
+    lonLat: [lon, lat],
+    kind: 'coordinates',
+  };
+};
 
 /** Milliseconds of typing before the text is looked up */
 const DEBOUNCE_MS = 250;
 
 /** The default pick: a flight to the place, an address seen closer than a town */
 const flyThere = (place: GeocodedPlace, map: GeoMap) =>
-  map.flyTo({ center: place.lonLat, zoom: place.kind === 'address' ? 17 : 14 });
+  map.flyTo({ center: place.lonLat, zoom: place.kind === 'place' ? 14 : 17 });
 
 /** A text box and the places it suggests, in a corner of the map */
 export class SearchControl implements Control {
@@ -103,10 +133,13 @@ export class SearchControl implements Control {
       const query = new AbortController();
 
       state.query = query;
+      // Coordinates typed: the place they name first, then what the geocoding finds
+      const typed = typedCoordinates(input.value, this.options.crs);
+
       lookUp(input.value, query.signal).then(
         (places) => {
           if (query.signal.aborted) return;
-          state.places = places.slice(0, maxResults);
+          state.places = [...(typed ? [typed] : []), ...places].slice(0, maxResults);
           state.active = -1;
           show();
         },

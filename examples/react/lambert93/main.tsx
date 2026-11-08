@@ -4,10 +4,10 @@
  * Mercator grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the
  * layers reproject it); a GPX file: a boat trip down the Seine and its bridges.
  */
-import type { Properties } from 'isard';
+import { CoordinatesControl, NavigationControl, type Properties } from 'isard';
 import { geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
-import { gpx, IsardMap, Layer, useSource, wfs } from 'isard/react';
-import { useState } from 'react';
+import { Control, gpx, IsardMap, Layer, useMap, useSource, wfs } from 'isard/react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -39,6 +39,23 @@ const timed = (p: Properties) => p.time !== undefined;
 const anchor = (_: Properties, i: number): 'top' | 'bottom' => (i % 2 ? 'top' : 'bottom');
 const offset = (_: Properties, i: number): [number, number] => [0, i % 2 ? 0.7 : -0.7];
 
+/** Lambert-93's kilometric grid over the map around while mounted */
+const L93Grid = () => {
+  const map = useMap();
+
+  useEffect(() => {
+    const grid = map?.addCrsGrid({ crs: 'EPSG:2154' });
+
+    return () => grid?.remove();
+  }, [map]);
+
+  return null;
+};
+
+// The compass facing Lambert-93's grid north, the pointer's coordinates in Lambert-93 (a click copies them)
+const NAVIGATION = new NavigationControl({ north: 'EPSG:2154' });
+const COORDINATES = new CoordinatesControl({ crs: 'EPSG:2154' });
+
 const App = () => {
   const [grid, setGrid] = useState<Grid>('2154_10cm_6_20');
   const [opacity, setOpacity] = useState(0.6);
@@ -53,6 +70,9 @@ const App = () => {
       <IsardMap id="map" center={[2.317, 48.8595]} zoom={13.2} projection="mercator" attributionControl={ATTRIBUTION}>
         {/* Another grid makes the layer anew, in its place under the others */}
         <Layer type="raster" {...PLANS[grid]} opacity={opacity} />
+        <L93Grid />
+        <Control control={NAVIGATION} position="top-right" />
+        <Control control={COORDINATES} position="bottom-left" />
         {arrondissements && (
           <Layer type="lines" data={arrondissements} color="#7a2e8e" width={2.5} dash={DASH} order={1} />
         )}

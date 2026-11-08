@@ -11,7 +11,7 @@ or WebGL2 where a browser has no WebGPU. This page maps one onto the other, and 
 | iTowns | isard |
 |---|---|
 | `new GlobeView(div, placement)` | `await GeoMap.create(div, { center, zoom, pitch, bearing, projection: 'globe' })` |
-| `new PlanarView(div, extent)` in Lambert-93 | `GeoMap.create(div, { projection: 'mercator' })`: the view is Web Mercator; data in Lambert-93 is read and reprojected ([projections](./projections)), the view is not drawn in it |
+| `new PlanarView(div, extent)` in Lambert-93 | `GeoMap.create(div, { projection: 'mercator' })` and the Lambert-93 mode: `addCrsGrid`, `CoordinatesControl`, the compass to its north, coordinates searched; the data read and reprojected ([Working in Lambert-93](./lambert93)), the view itself Web Mercator |
 | `placement: { coord, range, tilt, heading }` | `{ center, zoom, pitch, bearing }`; or `fitBounds(box)` |
 | `view.controls.lookAtCoordinate(…)`, `CameraUtils.animateCameraToLookAtTarget` | `setCamera`, `easeTo`, `flyTo` |
 | `view.notifyChange()` | nothing to call: the map draws when something changed; `map.requestRender()` for a page's own animation |
@@ -99,7 +99,7 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 
 ## Not in isard yet
 
-- A view drawn in Lambert-93 (iTowns' `PlanarView` in any CRS).
+- A view drawn in Lambert-93 itself (iTowns' `PlanarView` in any CRS): [its mode](./lambert93) covers coordinates, grid and north.
 - Potree 1.x point clouds: converted to COPC (PDAL, untwine), they are read.
 - WebXR, custom camera controls, a free flight on the keyboard, an orthographic camera, composable post-processing
   ([roadmap](./roadmap)).

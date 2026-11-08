@@ -58,6 +58,11 @@ const CSS = `
   box-sizing: border-box; padding: 0 5px; border: 2px solid var(--isard-ctrl-fg); border-top: 0;
   background: var(--isard-attrib-bg); color: var(--isard-ctrl-fg); font: 11px/1.4 system-ui, sans-serif; white-space: nowrap;
 }
+.isard-ctrl-coordinates {
+  padding: 2px 6px; border: 0; border-radius: 4px; cursor: copy; background: var(--isard-attrib-bg);
+  color: var(--isard-ctrl-fg); font: 11px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: pre;
+}
+.isard-ctrl-coordinates:focus-visible { outline: 2px solid var(--isard-focus); }
 .isard-ctrl-search { position: relative; width: 260px; }
 .isard-ctrl-search input {
   box-sizing: border-box; width: 100%; padding: 6px 10px; border: 0; border-radius: 4px; outline: none;

@@ -33,6 +33,10 @@ const App = () => {
 
     // Its opacity: the handle's `.setStyle({ opacity: 0.9 })`
     api.addRaster(plan);
+    // Working in Lambert-93: its kilometric grid, the pointer's coordinates in it, the compass facing its north
+    api.addCrsGrid({ crs: 'EPSG:2154' });
+    api.addControl(view.make('NavigationControl', { north: 'EPSG:2154' }), 'top-right');
+    api.addControl(view.make('CoordinatesControl', { crs: 'EPSG:2154' }), 'bottom-left');
 
     // The arrondissements in Lambert-93 (EPSG:2154), as the Géoplateforme gives them: the map reprojects them
     const arrondissements = geoplateforme.geoplateformeWfs(

@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Working in Lambert-93 (#316): `map.addCrsGrid()` (a projected CRS's grid, Lambert-93's kilometric one by default,
+  its step fitted to the zoom, labelled), `CoordinatesControl` (the pointer's coordinates in a CRS, copied by a
+  click), `NavigationControl({ north: 'EPSG:2154' })` and `map.gridNorth(crs)` (its grid north up), the search bar
+  reading coordinates typed (degrees, else in its `crs`, Lambert-93 by default: `typedCoordinates`). The example
+  Lambert-93 data with them; a guide, Working in Lambert-93.
+
 ## [2.25.0] - 2026-11-08
 
 With `isard-react-native` and `isard-map` (Python) 2.25.0.

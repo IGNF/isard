@@ -2,6 +2,7 @@
  * Controls: elements in a corner of the map. A control is anything with `onAdd` and `onRemove`, as in MapLibre, so
  * applications write their own; the navigation buttons and the attribution are built in.
  */
+import type { CrsLike } from '../data/crs.ts';
 import type { GeoMap } from '../map.ts';
 import { RAD } from '../util/geo.ts';
 
@@ -48,6 +49,9 @@ export interface NavigationOptions {
   showCompass?: boolean;
   /** The compass also tilts with the pitch (default false) */
   visualizePitch?: boolean;
+  /** A click on the compass faces this CRS's grid north at the view's center (`'EPSG:2154'`: Lambert-93's), not true
+   * north */
+  north?: CrsLike;
 }
 
 /** Zoom buttons and compass */
@@ -56,7 +60,7 @@ export class NavigationControl implements Control {
   private stopListening: (() => void) | undefined;
 
   constructor(options: NavigationOptions = {}) {
-    this.options = { showZoom: true, showCompass: true, visualizePitch: false, ...options };
+    this.options = { showZoom: true, showCompass: true, visualizePitch: false, north: 'EPSG:4326', ...options };
   }
 
   onAdd(map: GeoMap): HTMLElement {
@@ -74,7 +78,10 @@ export class NavigationControl implements Control {
     }
     if (this.options.showCompass) {
       const compass = button('isard-ctrl-compass', 'Reset bearing to north', COMPASS, () =>
-        map.easeTo({ bearing: 0, pitch: 0 }, 300),
+        map.easeTo(
+          { bearing: this.options.north === 'EPSG:4326' ? 0 : map.gridNorth(this.options.north), pitch: 0 },
+          300,
+        ),
       );
       const needle = compass.firstElementChild;
       const turn = () => {
