@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A WFS followed (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3376,48.8606" zoom="15.6" pitch="55" bearing="-20" basemap="ign-plan-grey-vector" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>A WFS followed</h1>
+      <p>The BD TOPO's buildings asked for tile by tile around the view as it moves, never the whole city at once.</p>
+      <p id="info">&nbsp;</p>
+    </div>
+    <script type="module" src="../../dist/element/wfs-tiles/main.js"></script>
+  </body>
+</html>

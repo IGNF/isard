@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A WFS followed as the camera moves (`map.followWfs(layer, { typeName })`, #312), as iTowns' `WFSSource`: the
+  features of the tiles in view at one level requested box by box, cached, the requests of tiles left behind
+  cancelled, handed to a fill, line, circle or extrusion layer as they arrive; the Géoplateforme's WFS or any WFS 2.0
+  with GeoJSON output. The example A WFS followed: the BD TOPO's buildings of Paris, never the whole city at once.
+
 - Shapefile and CSV (`isard/formats`, #313): `loadShapefile` reads a zip of its parts or a `.shp` and its parts beside
   it, `parseShapefile` its parts' bytes: points, lines, polygons with holes, altitudes, the `.dbf`'s attributes in the
   encoding its `.cpg` or `.cst` names, reprojected from its `.prj` (`crsOfWkt`: an EPSG code, Lambert-93 by its ESRI

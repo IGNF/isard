@@ -109,6 +109,28 @@ a shadow volume: each polygon lifted into a prism, the ground inside it counted 
 on hills and valleys at any size, exact to the pixel: a veil as large as the world with a hole for a region costs a few
 full-screen passes at most.
 
+## A WFS followed
+
+A large WFS (the BD TOPO over a city, the cadastre) is not loaded at once: `followWfs` asks for the features of the
+tiles in view as the camera moves, a box a tile at one level, and hands them to a layer, as iTowns' `WFSSource` does.
+
+```ts
+const buildings = map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 });
+const followed = map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
+// followed.data: the features drawn; followed.pending: tiles still asked for; followed.stop()
+```
+
+- `zoom` (default 15): the level of the tiles asked for; a box of that level each, at most 48 of them, the nearest
+  first, within three times the distance from the camera to the view's center, whatever the map's quality (beyond,
+  nothing is asked: the view's horizon stays empty).
+- `url`: another WFS 2.0 with GeoJSON output (default the Géoplateforme's); `count` features a tile at most (5000),
+  `srsName` (the layer reprojects), `params` for the rest of the request (`CQL_FILTER`, `PROPERTYNAME`).
+- The tiles left behind: their requests cancelled; `kept` tiles (64) stay loaded to come back to; the layer gets the
+  features of the tiles in view, one feature once by its id where it crosses tiles.
+- It stops with the layer (`layer.remove()`), or with `followed.stop()`.
+
+<LiveExample slug="wfs-tiles" height="440px" />
+
 ## Other CRSs and formats
 
 ::: code-group
