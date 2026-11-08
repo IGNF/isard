@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.25.0] - 2026-11-08
+
+With `isard-react-native` and `isard-map` (Python) 2.25.0.
+
 ### Added
 
 - Potree 2.0 point clouds (#310): `addPointCloud({ url: '…/metadata.json' })`, its hierarchy's chunks and nodes read
