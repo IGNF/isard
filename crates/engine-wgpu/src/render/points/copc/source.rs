@@ -6,22 +6,54 @@ use super::hierarchy::Crs;
 use crate::js;
 use crate::render::tiles3d::state::States;
 use glam::DVec3;
-use pointcloud::copc::{Copc, Hierarchy};
+use pointcloud::copc::Hierarchy;
 use pointcloud::points::Layout;
 use std::collections::HashMap;
 
+/// How a cloud keeps its nodes
+pub(super) enum Format {
+    /// A COPC file: each node a LAZ chunk of it, read by a range request, decompressed as its LAZ VLR says
+    Copc { laz: Vec<u8> },
+    /// An EPT: each node a LAZ file beside its `ept.json` (`base`: the folder, its trailing `/` included), each
+    /// hierarchy file too
+    Ept { base: String },
+}
+
 /// A file once its head is read
 pub(super) struct Cloud {
-    pub(super) copc: Copc,
+    pub(super) format: Format,
     pub(super) hierarchy: Hierarchy,
     pub(super) crs: Crs,
     pub(super) layout: Layout,
+    /// Points of the whole cloud
+    pub(super) points: u64,
+    /// The LAS point format of a COPC file (an EPT's nodes say theirs)
+    pub(super) point_format: Option<u8>,
+    /// The lowest and highest altitudes of its points (CRS z)
+    pub(super) altitudes: [f64; 2],
+    /// The WKT of its CRS, as the file gives it
+    pub(super) wkt: Option<String>,
+    /// Its points have colors (LAS point formats 2, 3, 7 and 8; an EPT's schema with them)
+    pub(super) colors: bool,
 }
 
 impl Cloud {
-    /// Its points have colors (LAS point formats 7 and 8)
+    /// Its points have colors
     pub(super) fn has_colors(&self) -> bool {
-        self.layout.format >= 7
+        self.colors
+    }
+
+    /// The URL of an EPT's file for a node: its points (`ept-data`) or its hierarchy (`ept-hierarchy`)
+    pub(super) fn ept_url(&self, folder: &str, node: usize, extension: &str) -> Option<String> {
+        let Format::Ept { base } = &self.format else {
+            return None;
+        };
+        let key = self.hierarchy.nodes.get(node)?.key;
+
+        Some(format!(
+            "{base}{folder}/{}.{extension}",
+            pointcloud::ept::key_name(&key)
+        ))
     }
 }
 

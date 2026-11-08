@@ -10,7 +10,7 @@ import { fetchOk, httpError } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setHeaderRules, withHeaders } from '../util/requests.ts';
-import initPoints, { decodeCopc } from '../wasm/isard_points.js';
+import initPoints, { decodeCopc, decodeLazFile } from '../wasm/isard_points.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
 import initTiles3d, { decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
@@ -49,6 +49,9 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       break;
     case 'points':
       void loadPoints(message);
+      break;
+    case 'pointsFile':
+      void loadPointsFile(message);
       break;
     case 'abort':
       controllers.get(message.id)?.abort();
@@ -236,6 +239,39 @@ const fetchRange = async (
   }
 };
 
+/** The point cloud module, loaded once (a failure tried again by the next node) */
+const pointsModule = (): Promise<unknown> => {
+  points ??= initPoints({ module_or_path: pointsUrl }).catch((error: unknown) => {
+    points = undefined;
+    throw error;
+  });
+
+  return points;
+};
+
+/** The points of an EPT node: its whole LAS or LAZ file fetched, decompressed and positioned by the point cloud
+ * module */
+const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFile' }>): Promise<void> => {
+  const { id, url, grid, priority } = message;
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    const init = { signal: controller.signal, ...(priority ? { priority } : {}) };
+    const [response] = await Promise.all([fetch(url, withHeaders(url, init)), pointsModule()]);
+
+    if (!response.ok) throw httpError(url, response.status);
+
+    const vertices = decodeLazFile(new Uint8Array(await response.arrayBuffer()), grid) as Uint8Array<ArrayBuffer>;
+
+    reply({ type: 'points', id, vertices }, [vertices.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
 /** The points of a COPC node: its chunk fetched, decompressed and positioned by the point cloud module */
 const loadPoints = async (message: Extract<WorkerRequest, { type: 'points' }>): Promise<void> => {
   const { id, url, offset, size, laz, layout, grid, count, priority } = message;
@@ -243,13 +279,7 @@ const loadPoints = async (message: Extract<WorkerRequest, { type: 'points' }>): 
 
   controllers.set(id, controller);
   try {
-    points ??= initPoints({ module_or_path: pointsUrl }).catch((error: unknown) => {
-      // A later chunk tries again
-      points = undefined;
-      throw error;
-    });
-
-    const [bytes] = await Promise.all([fetchRange(url, offset, size, controller.signal, priority), points]);
+    const [bytes] = await Promise.all([fetchRange(url, offset, size, controller.signal, priority), pointsModule()]);
     const vertices = decodeCopc(bytes, laz, layout, grid, count) as Uint8Array<ArrayBuffer>;
 
     reply({ type: 'points', id, vertices }, [vertices.buffer]);

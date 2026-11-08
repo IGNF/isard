@@ -72,20 +72,19 @@ impl Engine {
         let Some(cloud) = self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::first_cloud) else {
             return JsValue::UNDEFINED;
         };
-        let header = &cloud.copc.header;
         let vertical = cloud.crs.units.vertical;
         let root = &cloud.hierarchy.nodes[0].geodetic;
+        let [low, high] = cloud.altitudes;
         let mut entries = vec![
-            ("points", (header.point_count as f64).into()),
-            ("format", header.point_format.into()),
+            ("points", (cloud.points as f64).into()),
             ("center", js::pair(root.x, root.y)),
-            (
-                "altitudes",
-                js::pair(header.min[2] * vertical, header.max[2] * vertical),
-            ),
+            ("altitudes", js::pair(low * vertical, high * vertical)),
         ];
 
-        if let Some(wkt) = &cloud.copc.wkt {
+        if let Some(format) = cloud.point_format {
+            entries.push(("format", format.into()));
+        }
+        if let Some(wkt) = &cloud.wkt {
             entries.push(("wkt", JsValue::from_str(wkt)));
         }
 

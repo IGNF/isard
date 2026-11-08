@@ -146,4 +146,14 @@ memory for it.
 
 <LiveExample slug="pointcloud" height="520px" />
 
-EPT and Potree (1.x, 2.0) are not read: their trees are many files, which COPC puts in one.
+## EPT
+
+An EPT (Entwine Point Tile, the USGS's 3DEP LiDAR among others) is read by its `ept.json`: `addPointCloud({ url:
+'…/ept.json' })`. Its octree is the same as COPC's, traversed by the same budget and error: its hierarchy files
+(`ept-hierarchy/`) loaded as the traversal reaches them, each node's LAZ file (`ept-data/`, LAS 1.0 to 1.4, point
+formats 0 to 3 or 6 to 8) decoded in the workers. Its CRS from its `srs` (the WKT, else its EPSG code), colored by
+RGB when its schema has them. Nodes in another format than LAZ (`binary`, `zstandard`) are not read.
+
+<LiveExample slug="pointcloud-ept" height="480px" />
+
+Potree (1.x, 2.0) is not read yet: converted to COPC (PDAL, untwine), it is.

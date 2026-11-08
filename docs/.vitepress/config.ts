@@ -140,6 +140,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Point clouds',
     [
       ['Point clouds', 'pointcloud'],
+      ['An EPT point cloud', 'pointcloud-ept'],
       ['LiDAR HD over France', 'lidar-hd'],
       ['A virtual point cloud', 'vpc'],
     ],

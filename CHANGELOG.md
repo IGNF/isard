@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- EPT point clouds (Entwine Point Tile, #310): `addPointCloud({ url: '…/ept.json' })`, its octree traversed as a COPC
+  file's (the same budget and error), its hierarchy files loaded as the traversal reaches them, each node's LAZ file
+  decoded in the workers. LAS 1.0 to 1.4 and point formats 0 to 3 read besides 6 to 8 (EPT's nodes are often LAS
+  1.2). The example An EPT point cloud: the USGS's LiDAR of Los Angeles, 75 billion points.
 - 3D Tiles' instanced models and composite tiles (#311): an i3dm's glTF repeated at its instances (positions plain or
   quantized, around `RTC_CENTER`; turned by their up and right normals, plain or oct-encoded, or to east-north-up;
   scaled), each instance picked as its feature (`BATCH_ID`, the batch table's properties); a cmpt's tiles (b3dm, i3dm,

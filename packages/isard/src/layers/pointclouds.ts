@@ -89,8 +89,9 @@ export interface VirtualPointCloud {
 }
 
 export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
-  /** A COPC file (`.copc.laz`), a Virtual Point Cloud of them (`.vpc`: its files over the view opened as with
-   * `files`, from zoom 0 unless `minZoom`) or a 3D Tiles `tileset.json` of points; or `files` */
+  /** A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Virtual Point Cloud of
+   * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`) or a 3D Tiles
+   * `tileset.json` of points; or `files` */
   url?: string;
   /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`): its files over the view, asked again each
    * time the camera stops; those nearest the center open (`maxFiles` at most), traversed as one, the others closed */
@@ -99,8 +100,8 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   minZoom?: number;
   /** With `files`: files open at most, the nearest the center (default 36) */
   maxFiles?: number;
-  /** Default: `'3dtiles'` for a `.json` URL, else `'copc'` */
-  format?: 'copc' | '3dtiles';
+  /** Default: `'ept'` for an `ept.json`, `'3dtiles'` for another `.json` URL, else `'copc'` */
+  format?: 'copc' | 'ept' | '3dtiles';
   /** The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`) */
   crs?: CrsLike;
   /** Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the
@@ -288,11 +289,19 @@ const absolute = (url: string): string => {
   return base ? new URL(url, base).href : url;
 };
 
-/** A point cloud (`GeoMap.addPointCloud`): COPC or 3D Tiles points; `pickFeature` gives a COPC point's attributes */
+/** The format of a point cloud's URL: an EPT's `ept.json`, a 3D Tiles `tileset.json` (any other JSON), else COPC */
+const formatOf = (url: string): 'copc' | 'ept' | '3dtiles' => {
+  if (/(?:^|\/)ept\.json(?:[?#]|$)/i.test(url)) return 'ept';
+
+  return /\.json(?:[?#]|$)/i.test(url) ? '3dtiles' : 'copc';
+};
+
+/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT or 3D Tiles points; `pickFeature` gives a COPC or EPT point's
+ * attributes */
 export class PointCloudLayer extends Layer {
   /** Its file; undefined for a cloud cut in tiles (`files`) */
   readonly url: string | undefined;
-  readonly format: 'copc' | '3dtiles';
+  readonly format: 'copc' | 'ept' | '3dtiles';
   private style: PointCloudStyle;
   /** @internal Its options, the `files` of a VPC read from its URL */
   readonly options: PointCloudOptions;
@@ -308,7 +317,7 @@ export class PointCloudLayer extends Layer {
 
     this.url = options.url === undefined ? undefined : absolute(options.url);
     this.files = this.url === undefined || vpc ? [] : [this.url];
-    this.format = options.format ?? (/\.json(?:[?#]|$)/i.test(options.url ?? '') ? '3dtiles' : 'copc');
+    this.format = options.format ?? formatOf(options.url ?? '');
     this.options = this.url !== undefined && vpc ? { minZoom: 0, ...options, files: vpcFiles(this.url) } : options;
 
     const tiles = this.format === '3dtiles';

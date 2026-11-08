@@ -265,3 +265,28 @@ describe('COPC chunks', () => {
     expect((await answered(1))[0]?.message).toMatchObject({ type: 'error', id: 6, aborted: true });
   });
 });
+
+describe('EPT nodes', () => {
+  test("a node's whole file fetched (no range), decoded by the point cloud module, its vertices transferred", async () => {
+    const grid = new Float64Array(30);
+
+    respond = async () => new Response(new Uint8Array(70), { status: 200 });
+    send({ type: 'pointsFile', id: 40, url: 'ept-data/2-0-2-2.laz', grid, priority: 'low' });
+
+    const [answer] = await answered(1);
+
+    expect(fetches.at(-1)?.url).toBe('ept-data/2-0-2-2.laz');
+    expect(fetches.at(-1)?.init.headers).toBeUndefined();
+    expect(pointsWasm.decodeLazFile.mock.calls.at(-1)?.[0]?.length).toBe(70);
+    expect(pointsWasm.decodeLazFile.mock.calls.at(-1)?.[1]).toBe(grid);
+    expect((answer?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(60);
+
+    // A node the server does not have: an error, not points
+    respond = async () => new Response('', { status: 404 });
+    send({ type: 'pointsFile', id: 41, url: 'ept-data/9-9-9-9.laz', grid });
+
+    const missing = (await answered(2))[1];
+
+    expect(missing?.message.type).toBe('error');
+  });
+});

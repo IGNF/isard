@@ -1,9 +1,12 @@
 //! The LAZ chunk of a COPC node decompressed into its point records: LAS 1.4 layered compression (point formats 6 to
 //! 8, their colors, near infrared and extra bytes), by the `laz` crate. A chunk is decompressed alone: its point count
-//! is known from the hierarchy, its layers from its first bytes.
+//! is known from the hierarchy, its layers from its first bytes. And a whole LAS or LAZ file (an EPT node: LAS 1.0 to
+//! 1.4, point formats 0 to 3 or 6 to 8), its header read for its records' layout.
 
+use crate::las::Header;
+use crate::points::Layout;
 use laz::record::{LayeredPointRecordDecompressor, RecordDecompressor};
-use laz::{LazItemType, LazVlr};
+use laz::{LasZipDecompressor, LazItemType, LazVlr};
 use std::io::Cursor;
 
 /// Points a chunk may hold: past it, refused before anything is allocated (COPC writers make chunks of a few hundred
@@ -61,6 +64,65 @@ pub fn decompress(chunk: &[u8], vlr: &[u8], record_length: usize, count: usize) 
     Ok(out)
 }
 
+/// The point records of a whole LAS or LAZ file and their layout: the header's format, record length, scale and
+/// offset; the points after the VLRs, decompressed as its LAZ VLR (`laszip encoded`) says when its format has the
+/// compression bit
+///
+/// # Errors
+///
+/// Errors on a malformed header or VLRs, a point format other than 0 to 3 or 6 to 8, more points than `MAX_POINTS`,
+/// a compressed file without its LAZ VLR, or points that do not decompress (or fall short)
+pub fn decompress_file(bytes: &[u8]) -> Result<(Layout, Vec<u8>), String> {
+    let header = Header::parse(bytes)?;
+    let layout = Layout::parse(
+        &Layout {
+            format: header.point_format,
+            record_length: usize::from(header.record_length),
+            scale: header.scale,
+            offset: header.offset,
+        }
+        .numbers(),
+    )?;
+    let count = usize::try_from(header.point_count).unwrap_or(usize::MAX);
+
+    if count > MAX_POINTS {
+        return Err(format!("a file of {count} points: more than {MAX_POINTS}"));
+    }
+
+    let length = count.checked_mul(layout.record_length).ok_or("a file too large")?;
+    let start = header.point_data_offset as usize;
+    let mut out = vec![0; length];
+
+    // Bit 7 of the format byte: the points are LAZ
+    if bytes.get(104).is_some_and(|f| f & 0x80 == 0) {
+        out.copy_from_slice(
+            bytes
+                .get(start..start + length)
+                .ok_or("a LAS file shorter than its points")?,
+        );
+
+        return Ok((layout, out));
+    }
+
+    let vlrs = header.vlrs(bytes)?;
+    let vlr = vlrs
+        .iter()
+        .find(|v| v.user == "laszip encoded" && v.record == 22204)
+        .ok_or("a LAZ file without its LAZ VLR")?;
+    let vlr = LazVlr::read_from(vlr.data).map_err(|e| format!("LAZ VLR: {e}"))?;
+    let mut source = Cursor::new(bytes);
+
+    source.set_position(u64::from(header.point_data_offset));
+
+    let mut decompressor = LasZipDecompressor::new(source, vlr).map_err(|e| format!("LAZ: {e}"))?;
+
+    decompressor
+        .decompress_many(&mut out)
+        .map_err(|e| format!("LAZ points: {e}"))?;
+
+    Ok((layout, out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -68,6 +130,30 @@ mod tests {
     use crate::las::i32_at;
     use laz::LazItemRecordBuilder;
     use laz::record::{LayeredPointRecordCompressor, RecordCompressor};
+
+    /// A node of the USGS's EPT of Los Angeles (2016): LAZ of LAS 1.2, point format 1 with 5 extra bytes, 13 points
+    const EPT_NODE: &[u8] = include_bytes!("../tests/data/ept_usgs_2-0-2-2.laz");
+
+    #[test]
+    fn decompresses_a_whole_laz_file_of_las_1_2() {
+        let (layout, records) = decompress_file(EPT_NODE).unwrap();
+
+        assert_eq!((layout.format, layout.record_length), (1, 33));
+        assert_eq!(records.len(), 13 * 33);
+
+        // In the EPT's cube (Web Mercator metres, the cube's bounds of its ept.json)
+        records.chunks(33).for_each(|r| {
+            let [x, y, z] =
+                [0, 1, 2].map(|i| f64::from(i32_at(r, i * 4).unwrap()) * layout.scale[i] + layout.offset[i]);
+
+            assert!((-13_271_559.0..=-13_064_831.0).contains(&x), "{x}");
+            assert!((3_934_093.0..=4_140_821.0).contains(&y), "{y}");
+            assert!((-102_275.0..=104_453.0).contains(&z), "{z}");
+        });
+        // Cut short: an error, not a panic
+        assert!(decompress_file(&EPT_NODE[..EPT_NODE.len() - 200]).is_err());
+        assert!(decompress_file(&EPT_NODE[..100]).is_err());
+    }
 
     fn head(bytes: &[u8]) -> Copc {
         match Copc::parse(bytes).unwrap() {

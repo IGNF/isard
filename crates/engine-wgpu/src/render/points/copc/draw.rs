@@ -37,10 +37,9 @@ impl PointCloudLayer {
             ColorBy::Elevation => {
                 let altitudes = clouds()
                     .map(|cloud| {
-                        let header = &cloud.copc.header;
                         let vertical = cloud.crs.units.vertical;
 
-                        [header.min[2] * vertical, header.max[2] * vertical]
+                        cloud.altitudes.map(|z| z * vertical)
                     })
                     .reduce(|[low, high], [min, max]| [low.min(min), high.max(max)])
                     .unwrap_or([0.0, 100.0]);
