@@ -63,33 +63,8 @@
     "status": 200,
     "type": "application/x-protobuf"
   },
-  "5e242576a01cfff80164": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/12/2074/1408.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
   "961d18f051f79a758dbd": {
     "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/12/2075/1409.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "2f2e67b570c134518ac8": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4148/2817.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "a8073017bcfbf0e8184a": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4148/2818.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "62a0da088259e116a6a1": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4149/2817.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "9765cbdac7f2fedd8528": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4149/2818.pbf",
     "status": 200,
     "type": "application/x-protobuf"
   },
@@ -100,26 +75,6 @@
   },
   "e2de544b64ba6cd5dbd2": {
     "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4151/2818.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "28419f909afa64a4e429": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8297/5635.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "116c8567754ba9bbe63e": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8297/5636.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "24226dd3c5b61aba30b5": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8298/5635.pbf",
-    "status": 200,
-    "type": "application/x-protobuf"
-  },
-  "89b67950a7878321de96": {
-    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8298/5636.pbf",
     "status": 200,
     "type": "application/x-protobuf"
   },
@@ -163,33 +118,8 @@
     "status": 200,
     "type": "application/json;charset=UTF-8"
   },
-  "914e4f24aedea7ac7fb1": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.857487002645485%2C2.3291015625%2C48.861101012692735%2C2.3345947265625%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
-    "status": 200,
-    "type": "application/json;charset=UTF-8"
-  },
-  "8f62bfdacbd83e50109a": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.857487002645485%2C2.3345947265625%2C48.861101012692735%2C2.340087890625%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
-    "status": 200,
-    "type": "application/json;charset=UTF-8"
-  },
-  "68d6f0e708377cf5fbaf": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.857487002645485%2C2.340087890625%2C48.861101012692735%2C2.3455810546875%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
-    "status": 200,
-    "type": "application/json;charset=UTF-8"
-  },
-  "957ebd6de553f88a7e6d": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.861101012692735%2C2.3291015625%2C48.86471476180277%2C2.3345947265625%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
-    "status": 200,
-    "type": "application/json;charset=UTF-8"
-  },
-  "b0633ceb8189b56833ac": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.861101012692735%2C2.3345947265625%2C48.86471476180277%2C2.340087890625%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
-    "status": 200,
-    "type": "application/json;charset=UTF-8"
-  },
-  "9ff8ea2c98caa87d3952": {
-    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.861101012692735%2C2.340087890625%2C48.86471476180277%2C2.3455810546875%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
+  "f757bb1623d0a0f4412f": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A4326&BBOX=48.84%2C2.414%2C48.851%2C2.432%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
     "status": 200,
     "type": "application/json;charset=UTF-8"
   },
