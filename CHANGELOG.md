@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Shapefile and CSV (`isard/formats`, #313): `loadShapefile` reads a zip of its parts or a `.shp` and its parts beside
+  it, `parseShapefile` its parts' bytes: points, lines, polygons with holes, altitudes, the `.dbf`'s attributes in the
+  encoding its `.cpg` or `.cst` names, reprojected from its `.prj` (`crsOfWkt`: an EPSG code, Lambert-93 by its ESRI
+  name, a Lambert Conformal Conic or Transverse Mercator from its parameters, latitude-first axes). `parseCsv`: a point
+  a row from its coordinate columns, or the geometry of its WKT column (`parseWktGeometry`). Tested on the BD TOPO and
+  ADMIN EXPRESS as the Géoplateforme's WFS zips them. The viewer takes them dropped, opened or given to its server.
+
 ## [2.24.0] - 2026-11-08
 
 With `isard-react-native` and `isard-map` (Python) 2.24.0.

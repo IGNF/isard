@@ -7,11 +7,14 @@
 import {
   type Basemap,
   GeoMap,
+  loadShapefile,
   NavigationControl,
   PMTiles,
   PointCloudLayer,
+  parseCsv,
   parseGpx,
   parseKml,
+  parseShapefile,
   parseTopoJson,
   type Topology,
 } from 'isard';
@@ -227,6 +230,8 @@ const kindOf = (name: string) => {
   if (lower.endsWith('.glb') || lower.endsWith('.gltf')) return 'model';
   if (lower.endsWith('.kml')) return 'kml';
   if (lower.endsWith('.gpx')) return 'gpx';
+  if (lower.endsWith('.csv')) return 'csv';
+  if (lower.endsWith('.zip') || lower.endsWith('.shp')) return 'shapefile';
   if (lower.endsWith('.mbtiles')) return 'mbtiles';
   if (lower.endsWith('tileset.json')) return 'tiles3d';
 
@@ -253,6 +258,14 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
           return collection(JSON.parse(body));
         };
         const data = parse();
+        const entry = layers.add({ type: 'addGeoJSON', id, name, data });
+
+        if (entry.bounds) fit(entry.bounds);
+        break;
+      }
+      case 'csv':
+      case 'shapefile': {
+        const data = kind === 'csv' ? parseCsv(await text()) : await loadShapefile(source);
         const entry = layers.add({ type: 'addGeoJSON', id, name, data });
 
         if (entry.bounds) fit(entry.bounds);
@@ -325,9 +338,37 @@ const flyToCloud = (id: string): void => {
   poll();
 };
 
+/** A Shapefile's parts dropped together (`.shp`, `.dbf`, `.prj`, `.cpg`): read as one layer */
+const addShapefileParts = async (shp: File, parts: File[]): Promise<void> => {
+  const id = idOf(shp.name);
+  const part = (extension: string) =>
+    parts.find((f) => f.name.toLowerCase() === shp.name.toLowerCase().replace(/\.shp$/, `.${extension}`));
+  const [dbf, prj, cpg] = ['dbf', 'prj', 'cpg'].map(part);
+
+  try {
+    const data = parseShapefile({
+      shp: await shp.arrayBuffer(),
+      ...(dbf ? { dbf: await dbf.arrayBuffer() } : {}),
+      ...(prj ? { prj: await prj.text() } : {}),
+      ...(cpg ? { cpg: await cpg.text() } : {}),
+    });
+    const entry = layers.add({ type: 'addGeoJSON', id, name: shp.name, data });
+
+    if (entry.bounds) fit(entry.bounds);
+  } catch (error) {
+    report(error instanceof Error ? error.message : String(error), id);
+  }
+};
+
+/** The parts of a Shapefile beside its .shp, not layers of their own */
+const SHAPEFILE_PART = /\.(?:dbf|prj|cpg|cst|shx|sbn|sbx|qmd|xml)$/i;
+
 const addFiles = (files: Iterable<File>, at?: LonLat) => {
-  Array.from(files).forEach((file) => {
-    void addSource(file.name, file, at);
+  const all = Array.from(files);
+
+  all.forEach((file) => {
+    if (/\.shp$/i.test(file.name)) void addShapefileParts(file, all);
+    else if (!SHAPEFILE_PART.test(file.name)) void addSource(file.name, file, at);
   });
 };
 

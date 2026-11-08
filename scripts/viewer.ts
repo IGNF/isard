@@ -33,7 +33,7 @@ import { parseHeader } from '../packages/isard/src/basemap/pmtiles.ts';
 const root = join(import.meta.dir, '..');
 
 /**
- * The package's readers of KML, GPX, TopoJSON and other CRSs, loaded at run time: their types reach the package's
+ * The package's readers of KML, GPX, TopoJSON, Shapefile, CSV and other CRSs, loaded at run time: their types reach the package's
  * DOM types, which the scripts' type check (no DOM) does not have
  */
 interface Formats {
@@ -41,20 +41,27 @@ interface Formats {
   parseGpx(text: string): GeoJsonCollection;
   parseTopoJson(topology: unknown, name?: string): GeoJsonCollection;
   reproject(data: unknown): GeoJsonCollection;
+  parseShapefile(parts: { shp: ArrayBuffer; dbf?: ArrayBuffer; prj?: string; cpg?: string }): GeoJsonCollection;
+  loadShapefile(archive: ArrayBuffer): Promise<GeoJsonCollection>;
+  parseCsv(text: string): GeoJsonCollection;
 }
 const isFormats = (value: unknown): value is Formats =>
   isRecord(value) &&
-  ['parseKml', 'parseGpx', 'parseTopoJson', 'reproject'].every((name) => typeof value[name] === 'function');
+  ['parseKml', 'parseGpx', 'parseTopoJson', 'reproject', 'parseShapefile', 'loadShapefile', 'parseCsv'].every(
+    (name) => typeof value[name] === 'function',
+  );
 let formats: Promise<Formats> | undefined;
 const loadFormats = (): Promise<Formats> => {
   const src = join(root, 'packages/isard/src');
 
   formats ??= Promise.all(
-    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'data/crs.ts'].map((m) => import(join(src, m))),
+    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'data/crs.ts', 'data/shapefile.ts', 'data/csv.ts'].map(
+      (m) => import(join(src, m)),
+    ),
   ).then((modules) => {
     const all: unknown = Object.assign({}, ...modules);
 
-    if (!isFormats(all)) throw new Error('isard viewer: the package lacks its readers of KML, GPX or TopoJSON');
+    if (!isFormats(all)) throw new Error('isard viewer: the package lacks its readers of vector files');
 
     return all;
   });
@@ -355,6 +362,31 @@ export const fileMessages = async (
         return parseTopoJson(json, Object.keys(isRecord(json.objects) ? json.objects : {})[0]);
 
       return featureCollection(json);
+    };
+    const data = await parse();
+
+    return { messages: [{ type: 'addGeoJSON', ...named, data }], bounds: collectionBounds(data) };
+  }
+  if (ext === '.zip' || ext === '.shp' || ext === '.csv') {
+    const { loadShapefile, parseShapefile, parseCsv } = await loadFormats();
+    // A .shp with its parts beside it, those missing left out
+    const sibling = async (extension: string) => {
+      const part = Bun.file(file.path.replace(/\.shp$/i, `.${extension}`));
+
+      return (await part.exists()) ? part : undefined;
+    };
+    const parse = async (): Promise<GeoJsonCollection> => {
+      if (ext === '.csv') return parseCsv(await Bun.file(file.path).text());
+      if (ext === '.zip') return loadShapefile(await Bun.file(file.path).arrayBuffer());
+
+      const [dbf, prj, cpg] = await Promise.all(['dbf', 'prj', 'cpg'].map(sibling));
+
+      return parseShapefile({
+        shp: await Bun.file(file.path).arrayBuffer(),
+        ...(dbf ? { dbf: await dbf.arrayBuffer() } : {}),
+        ...(prj ? { prj: await prj.text() } : {}),
+        ...(cpg ? { cpg: await cpg.text() } : {}),
+      });
     };
     const data = await parse();
 
