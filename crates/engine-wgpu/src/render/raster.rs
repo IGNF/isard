@@ -52,6 +52,10 @@ const POOL_BYTES: usize = 96 << 20;
 pub(crate) const TILE_PX: f64 = 362.0;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none)
 const RETRY_PAUSES_MS: [i32; 3] = [400, 800, 0];
+/// Pause of a source's new requests after its server asked for fewer (429, 503; ms)
+const THROTTLE_PAUSE_MS: f64 = 1000.0;
+/// Requests in flight a throttled source keeps at least
+const THROTTLED_REQUESTS: usize = 2;
 /// Delay after the camera stops before the deferred (off-center) tiles load (ms)
 const REST_MS: i32 = 120;
 /// Age under which a request no longer needed is let finish rather than aborted (ms)
@@ -203,6 +207,10 @@ pub struct RasterSource {
     wake: Rc<Cell<bool>>,
     /// Cooldowns begun since the last frame (ms): a frame is asked for at their end, a still map drawing none
     cooldowns: Vec<f64>,
+    /// The requests in flight its server takes, and until when it takes none (ms): halved and paused at each request
+    /// it throttles (429, 503), one more at each tile it serves, up to the map's limit (additive increase,
+    /// multiplicative decrease: the source finds the pace the server allows instead of retrying into its limit)
+    throttle: (usize, f64),
     /// Flight destination: generation and its tiles
     preload: (u64, Vec<TileId>),
     /// Tiles loaded and kept off the view too, as the preload's: the relief round a viewshed's observers
@@ -295,6 +303,7 @@ impl RasterSource {
             fading: false,
             wake: Rc::default(),
             cooldowns: Vec::new(),
+            throttle: (usize::MAX, 0.0),
             preload: (0, Vec::new()),
             around: Vec::new(),
             generation,
@@ -321,6 +330,7 @@ impl RasterSource {
             match pixels {
                 Ok(pixels) => {
                     self.cache.succeeded(tile);
+                    self.throttle.0 = self.throttle.0.saturating_add(1);
 
                     if self.queued.insert(tile) {
                         self.queue.push_back((tile, pixels));
@@ -336,6 +346,16 @@ impl RasterSource {
                     }
                 }
                 Err(Fetch::Transient) => self.cooldowns.push(self.cache.failed(tile, now)),
+                Err(Fetch::Throttled) => {
+                    let in_flight = self.in_flight.len() + 1;
+
+                    self.throttle = (
+                        (self.throttle.0.min(in_flight) / 2).max(THROTTLED_REQUESTS),
+                        now + THROTTLE_PAUSE_MS,
+                    );
+                    self.cooldowns.push(self.cache.failed(tile, now));
+                    self.cooldowns.push(THROTTLE_PAUSE_MS);
+                }
             }
         }
     }
@@ -584,6 +604,11 @@ impl RasterSource {
                         pixels = Err(Fetch::Missing);
                         break;
                     }
+                    // Throttled: not asked again now, the source slowing down first
+                    Err(Fetch::Throttled) => {
+                        pixels = Err(Fetch::Throttled);
+                        break;
+                    }
                     Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !signal.aborted() => {
                         crate::js::sleep(*pause).await;
                     }
@@ -695,7 +720,12 @@ impl RasterSource {
             std::mem::take(&mut self.plan.urgent),
         );
 
-        self.request_all(&missing, &urgent, redraw, ctx.loading.raster_requests, now);
+        // Within what the server takes (`throttle`), none while it is paused
+        if now >= self.throttle.1 {
+            let limit = ctx.loading.raster_requests.min(self.throttle.0);
+
+            self.request_all(&missing, &urgent, redraw, limit, now);
+        }
         (self.plan.missing, self.plan.urgent) = (missing, urgent);
         // The tiles that failed asked again once cooled down, the camera still or not
         for ms in self.cooldowns.drain(..) {

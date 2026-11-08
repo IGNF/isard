@@ -4,7 +4,7 @@
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
-/// Copies the page's image (a video's current frame or an image bitmap) into `image`, made at its size (the device's
+/// Copies the page's image (a video's current frame, a canvas holding one, or an image bitmap) into `image`, made at its size (the device's
 /// largest at most), made again when the size changes (a stream's resolution, another photo) or the kind: None if
 /// there was none to copy, else whether the texture was made (the groups binding it to make again). An image bitmap, a
 /// still image (a photo), gets its mipmaps (`mips`), seen from far without shimmering; a video's frames, copied at each
@@ -19,6 +19,14 @@ pub(super) fn copy_image(
             wgpu::ExternalImageSource::HTMLVideoElement(video.clone()),
             video.video_width(),
             video.video_height(),
+            false,
+        )
+    } else if let Some(canvas) = source.dyn_ref::<web_sys::HtmlCanvasElement>() {
+        // A video's frame drawn into a canvas, where the device copies no video (Firefox's WebGPU)
+        (
+            wgpu::ExternalImageSource::HTMLCanvasElement(canvas.clone()),
+            canvas.width(),
+            canvas.height(),
             false,
         )
     } else {

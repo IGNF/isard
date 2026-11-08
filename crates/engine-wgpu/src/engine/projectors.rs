@@ -357,13 +357,13 @@ impl Engine {
         }
     }
 
-    /// The image a projector throws, copied now: a video (its current frame: called again at each new one) or an image
-    /// bitmap
+    /// The image a projector throws, copied now: a video, or a canvas holding its frame (its current frame: called again
+    /// at each new one), or an image bitmap
     #[wasm_bindgen(js_name = setProjectorImage)]
     pub fn set_projector_image(
         &mut self,
         id: u32,
-        #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | ImageBitmap")] image: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | HTMLCanvasElement | ImageBitmap")] image: &JsValue,
     ) {
         let slot = self.projectors.as_mut().and_then(|p| p.slot_mut(id));
 

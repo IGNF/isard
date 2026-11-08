@@ -5,6 +5,31 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Videos in Firefox through WebGPU (`addVideo`): Firefox's WebGPU copies no video (`copyExternalImageToTexture` takes
+  images, bitmaps and canvases), and the map stopped at the first frame (`unreachable`), the examples A video in the
+  scene and A drone's video among others. Where a device refuses a video, each frame is drawn into a canvas first.
+- Lines of sight measured on the relief as it stands: `measure()` answered from the relief loaded at that moment
+  (coarse, or not there off screen), so that the same line was seen at one load and hidden at the next. The relief
+  along a line drawn (`addLineOfSight`) is now loaded for it wherever the view is, as round a viewshed's observers,
+  and `measure()` answers once the map has loaded it.
+- A server limiting its requests (HTTP 429, 503: the Géoplateforme's relief under load): each tile retried three times
+  in a second, adding to the load, and the map waited on tiles cooling down. A source now halves its requests in
+  flight and pauses a second at each refusal, and takes one more at each tile it is served, up to the map's limit.
+
+### Added
+
+- Coming from iTowns (the guide): its views, sources and layers in isard's calls, what isard does not do yet.
+- Develop: a layer from end to end, from the API to the engine and its WGSL, and how a change is checked.
+- `bun run port --browser=firefox`: the examples in Firefox, WebGPU on then off (Firefox's own WebGL, the fallback's
+  on Linux), and the renderer each map took.
+- `bun run bench`: isard through its WebGL2 fallback too, beside iTowns (both on WebGL2).
+
+### Changed
+
+- The engine described as WebGPU first (WebGL2 where a browser has none) in the package's description and the site's.
+
 ## [2.22.2] - 2026-11-07
 
 With `isard-react-native` and `isard-map` (Python) 2.22.2.

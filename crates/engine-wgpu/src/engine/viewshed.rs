@@ -11,12 +11,13 @@
 
 use super::Engine;
 use super::projectors::Projectors;
+use super::sights::Sights;
 use super::timing::{FrameParts, Part};
 use crate::layer::Encode;
 use geo::view::camera::View;
 use geo::view::cube::face_view;
 use geo::view::tiles::TileId;
-use geo::viewshed::{Eye, OBSERVERS, Settings, relief_tiles};
+use geo::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use glam::DVec3;
 use wasm_bindgen::prelude::*;
 
@@ -627,18 +628,20 @@ impl Engine {
         self.viewshed.as_ref().is_some_and(|v| !v.settings.observers.is_empty())
     }
 
-    /// The relief round the viewshed's observers and the projectors throwing an image (`relief_tiles`): its mesh's
-    /// tiles and the elevation tiles they take their heights from, empty without observers or relief
+    /// The relief round the viewshed's observers, the projectors throwing an image and along the lines of sight drawn
+    /// (`relief_tiles`): its mesh's tiles and the elevation tiles they take their heights from, empty without them or
+    /// relief
     pub(super) fn observed_relief(&self, view: &View) -> (Vec<TileId>, Vec<TileId>) {
         let Some((terrain, _)) = &self.terrain else {
             return (Vec::new(), Vec::new());
         };
         let viewshed = self.viewshed.iter().flat_map(|v| &v.settings.observers);
         let projectors = self.projectors.iter().flat_map(Projectors::observers);
+        let sights = self.sights.iter().flat_map(Sights::reaches);
 
-        // Without observers, none
+        // Without observers nor lines, none
         relief_tiles(
-            viewshed.chain(projectors),
+            viewshed.chain(projectors).map(Reach::from).chain(sights),
             view.body.circumference(),
             terrain.options.max_z,
         )

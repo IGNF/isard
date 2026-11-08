@@ -51,6 +51,9 @@ export class FakeEngine {
     lost: new Promise<{ reason: string; message: string }>((resolve) => {
       this.resolveLost = resolve;
     }),
+    // What the probe of a video's copy uses (`map/in-scene.ts`): a device taking videos
+    createTexture: () => ({ destroy: () => undefined }),
+    queue: { copyExternalImageToTexture: () => undefined },
   };
   webgl2 = false;
   private nextId = 1;
