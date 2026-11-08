@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.24.0] - 2026-11-08
+
+With `isard-react-native` and `isard-map` (Python) 2.24.0.
+
 ### Performance
 
 - Vector tiles out of view kept on the GPU, not drawn, and shown again without being cut nor uploaded when the view comes

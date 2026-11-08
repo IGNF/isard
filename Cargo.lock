@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "isard-geo"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "isard-grid"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "isard-pointcloud"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "glam",
  "isard-geo",
@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "isard-tess"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "bytemuck",
  "isard-geo",
@@ -456,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "isard-tiles3d"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "criterion",
  "flate2",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "isard-wgpu"
-version = "2.23.0"
+version = "2.24.0"
 dependencies = [
  "bytemuck",
  "glam",
