@@ -22,6 +22,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Performance
 
+- The WebGL2 fallback: wgpu's GL backend binds a texture, a sampler, a vertex attribute array or its divisor again only
+  when it changes (`vendor/wgpu-hal`, patched until wgpu takes it). A dense scene made some 26,000 `texParameteri` and
+  23,000 texture and sampler bindings a frame (each tile setting its groups again); its GL state calls are halved, the
+  main thread's time panning a third lighter (globe-ign 8.3 → 5.2 ms, vector-3d 13.9 → 10.1 ms, Chrome, M5).
 - Models too small to see left out: an instance whose model would be under 2 pixels across (a tree on the horizon, the
   city's trees zoomed out) is not drawn, nor cast into the sun's shadow map under one of its texels.
 
