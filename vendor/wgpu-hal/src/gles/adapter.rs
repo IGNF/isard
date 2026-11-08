@@ -958,6 +958,7 @@ impl super::Adapter {
                     program_cache: Default::default(),
                     es: es_ver.is_some(),
                     max_msaa_samples: max_samples,
+                    texture_levels: Default::default(),
                 }),
             },
             info: Self::make_info(vendor, renderer, version),

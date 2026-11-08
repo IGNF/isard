@@ -428,6 +428,7 @@ export const METHODS = [
   'resampler',
   'resize',
   'resolveGrid',
+  'restoreVectorTile',
   'retryWith',
   'revolve',
   'rgb',

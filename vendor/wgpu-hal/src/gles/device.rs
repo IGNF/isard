@@ -1112,6 +1112,8 @@ impl crate::Device for super::Device {
                 }
                 super::TextureInner::DefaultRenderbuffer => {}
                 super::TextureInner::Texture { raw, .. } => {
+                    // isard's patch: its levels forgotten (a texture made later may take its name)
+                    self.shared.texture_levels.lock().remove(&raw);
                     unsafe { gl.delete_texture(raw) };
                 }
                 #[cfg(webgl)]

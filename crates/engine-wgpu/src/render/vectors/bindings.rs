@@ -121,6 +121,7 @@ impl VectorLayer {
         };
 
         tile.upload_fills(device, ready.vertices, ready.indices);
+        self.parked.remove(&key);
         self.tiles.insert(key, tile);
 
         Ok(())
@@ -412,11 +413,35 @@ impl Engine {
         Ok(())
     }
 
-    /// Removes tile `key` of a vector tile layer (nothing if there is none)
+    /// Removes tile `key` of a vector tile layer (nothing if there is none); `keep`: kept on the GPU, not drawn, until
+    /// `restoreVectorTile` shows it again or the map's memory budget unloads it (else freed, a kept one too)
     #[wasm_bindgen(js_name = removeVectorTile)]
-    pub fn remove_vector_tile(&mut self, id: u32, key: u32) {
+    pub fn remove_vector_tile(&mut self, id: u32, key: u32, keep: bool) {
+        let frame = self.frame;
+
         if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
-            layer.tiles.remove(&key);
+            let tile = layer.tiles.remove(&key);
+
+            layer.parked.remove(&key);
+            if let (Some(tile), true) = (tile, keep) {
+                layer.parked.insert(key, (tile, frame));
+            }
         }
+    }
+
+    /// Shows again tile `key` of a vector tile layer, kept by `removeVectorTile`: false if it is not kept (never, or
+    /// unloaded since)
+    #[wasm_bindgen(js_name = restoreVectorTile)]
+    pub fn restore_vector_tile(&mut self, id: u32, key: u32) -> bool {
+        let Some(layer) = self.layer_mut::<VectorLayer>(id) else {
+            return false;
+        };
+        let Some((tile, _)) = layer.parked.remove(&key) else {
+            return false;
+        };
+
+        layer.tiles.insert(key, tile);
+
+        true
     }
 }

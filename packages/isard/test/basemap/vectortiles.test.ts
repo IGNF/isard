@@ -308,12 +308,24 @@ describe('vectors', () => {
     await flush();
     await flush();
     expect(vector.tileKeys).toEqual(['3/2/2']);
-    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => args[1])).toEqual([0, 1]);
+    // Kept by the engine out of view, not freed: shown again without an upload if the view comes back
+    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => [args[1], args[2]])).toEqual([
+      [0, true],
+      [1, true],
+    ]);
 
     // A paint change: the workers' copy restyled, then the tiles' styles asked for (not the tiles)
     vector.setPaintProperty('water', 'fill-color', '#123456');
     await flush();
     await flush();
+
+    // The tiles kept out of view freed: they hold the old style
+    expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => [args[1], args[2]])).toEqual([
+      [0, true],
+      [1, true],
+      [0, false],
+      [1, false],
+    ]);
 
     const init = worker.messages.filter((m) => m.type === 'init').at(-1);
 

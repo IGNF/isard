@@ -60,8 +60,14 @@ interface Tile {
   vectors: Pick<TileVectors, 'properties' | 'sublayer'>;
 }
 
+/** Tiles out of view kept on the GPU at most, past the map's memory budget (a zoom out and in again, a pan back) */
+const PARKED_TILES = 256;
+
 export class VectorLayer extends Layer {
   private readonly tiles = new Map<string, Tile>();
+  /** The tiles out of view the engine keeps on the GPU (`removeTile`), the oldest first: shown again without being cut
+   * nor uploaded if the view comes back to them (`restoreTile`); the engine unloads them past the map's memory budget */
+  private readonly parked = new Map<string, Tile>();
   /** The tiles waiting for their upload (`UPLOAD_MS` a frame), each with what resolves its `setTile` */
   private readonly queue = new Map<string, { vectors: TileVectors; uploaded: () => void }>();
   private flushing = false;
@@ -162,9 +168,10 @@ export class VectorLayer extends Layer {
 
   /** Sends a tile to the engine (its blocks whole, mapped at their buffer's creation); its key */
   private upload(tile: string, vectors: TileVectors): number {
-    const key = this.tiles.get(tile)?.key ?? this.nextKey++;
+    const key = this.tiles.get(tile)?.key ?? this.parked.get(tile)?.key ?? this.nextKey++;
     const { properties, sublayer } = vectors;
 
+    this.parked.delete(tile);
     this.tiles.set(tile, { key, vectors: { properties, sublayer } });
     this.sendTile(this.map.engine, this.id, key, vectors);
 
@@ -201,6 +208,7 @@ export class VectorLayer extends Layer {
     });
     this.queue.clear();
     this.tiles.clear();
+    this.parked.clear();
   }
 
   /** @internal */
@@ -212,8 +220,42 @@ export class VectorLayer extends Layer {
 
     if (!t) return;
     this.tiles.delete(tile);
-    this.map.engine.removeVectorTile(this.id, t.key);
+    // Kept by the engine, not drawn; the oldest freed past `PARKED_TILES`
+    this.parked.set(tile, t);
+    this.map.engine.removeVectorTile(this.id, t.key, true);
+    if (this.parked.size > PARKED_TILES) {
+      const [oldest] = this.parked;
+
+      if (oldest) this.forget(...oldest);
+    }
     this.map.requestRender();
+  }
+
+  /** @internal Shows again a tile out of view the engine kept (`removeTile`): false if it is not kept (never, or
+   * unloaded since), the tile to be cut and uploaded */
+  restoreTile(tile: string): boolean {
+    const t = this.parked.get(tile);
+
+    if (!t) return false;
+    this.parked.delete(tile);
+    if (!this.map.engine.restoreVectorTile(this.id, t.key)) return false;
+    this.tiles.set(tile, t);
+    this.map.requestRender();
+
+    return true;
+  }
+
+  /** @internal The tiles kept out of view freed: cut under another style, they would come back with its old one */
+  forgetParked(): void {
+    [...this.parked].forEach(([tile, t]) => {
+      this.forget(tile, t);
+    });
+  }
+
+  /** A tile kept out of view freed */
+  private forget(tile: string, t: Tile): void {
+    this.parked.delete(tile);
+    this.map.engine.removeVectorTile(this.id, t.key, false);
   }
 
   /** The feature of a picked index (no geometry: the tiles hold it cut), its properties and style layer. Tiles are

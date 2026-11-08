@@ -1601,16 +1601,16 @@ impl super::Queue {
                 unsafe { gl.active_texture(glow::TEXTURE0 + slot) };
                 unsafe { gl.bind_texture(target, Some(texture)) };
 
-                unsafe {
-                    gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, mip_levels.start as i32)
-                };
-                unsafe {
-                    gl.tex_parameter_i32(
-                        target,
-                        glow::TEXTURE_MAX_LEVEL,
-                        (mip_levels.end - 1) as i32,
-                    )
-                };
+                // isard's patch: the levels set only when they change for this texture
+                let levels = (mip_levels.start, mip_levels.end - 1);
+                let set = self.shared.texture_levels.lock().insert(texture, levels) != Some(levels);
+
+                if set {
+                    unsafe {
+                        gl.tex_parameter_i32(target, glow::TEXTURE_BASE_LEVEL, levels.0 as i32)
+                    };
+                    unsafe { gl.tex_parameter_i32(target, glow::TEXTURE_MAX_LEVEL, levels.1 as i32) };
+                }
 
                 let version = gl.version();
                 let is_min_es_3_1 = version.is_embedded && (version.major, version.minor) >= (3, 1);
