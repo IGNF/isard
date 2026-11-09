@@ -62,6 +62,7 @@ import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
+import { Effect, type EffectOptions } from './map/effect.ts';
 import { conicCode, mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
@@ -167,7 +168,7 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number):
 
 /** A map (see `GeoMap.create`); layers take it as their host */
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
-const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors'] as const;
+const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors', 'effects'] as const;
 
 export class GeoMap {
   readonly canvas: HTMLCanvasElement;
@@ -918,6 +919,23 @@ export class GeoMap {
   setViewshed(options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void {
     this.viewshed = options;
     if (applyViewshed(this.engine, options)) this.requestRender();
+  }
+
+  /**
+   * An effect over the frame, in WGSL (`EffectOptions`): drawn over the whole frame once it is drawn, labels and
+   * overlays' images included, the effects one after the other in their `order`. An outline from the scene's depth,
+   * a color grading, a fog. Through WebGPU and the WebGL2 fallback; one that does not compile is reported in the
+   * console and left out. An effect that moves with the time (`fx.size.z`) asks for its frames
+   * (`requestRender`)
+   */
+  addEffect(options: EffectOptions): Effect {
+    const effect = new Effect(this.sceneHost, options);
+
+    effect.attach(this.engine);
+    this.inScene.add(effect);
+    this.requestRender();
+
+    return effect;
   }
 
   /** A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the

@@ -224,3 +224,49 @@ with the view in its projection matrix: materials that depend on the eye's posit
 <LiveExample slug="threejs" height="480px" />
 
 For glTF models at positions, [`addModels`](./models) draws them in the engine, instanced and picked, without three.js.
+
+## Effects over the frame
+
+`map.addEffect({ wgsl, depth, order, values })` draws the application's own pass over the whole frame once it is
+drawn (the layers, the labels, the overlays' images): an outline from the scene's depth, a color grading, a fog, a
+night or thermal look. The effects are drawn one after the other in their `order` (the lower first), each reading the
+image of the one before (the frame's, for the first); the last draws into the canvas. Their WGSL goes through wgpu:
+they run on WebGPU and on the WebGL2 fallback alike.
+
+The WGSL defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of device pixel `p` (`uv` from 0 to
+1 over the canvas, rows down), with these before it:
+
+| | |
+|---|---|
+| `color_at(p: vec2<i32>)`, `color(uv)` | the frame so far, at a pixel or filtered |
+| `depth_at(p)` | the scene's depth, 0 near to 1 far: the relief and the solid layers (with `depth: true`; 1 without, or where nothing solid stands) |
+| `position_at(p)`, `distance_at(p)` | where the scene stands, metres from the view's center (x east, y south, z up), and from the eye |
+| `fx.values` | the application's numbers, `array<vec4<f32>, 12>` (`values`, `setValues`) |
+| `fx.size` | the canvas in device pixels, the time in seconds, the pixel ratio |
+| `view` | the frame's view (its matrix, its eye) |
+
+```ts
+const outline = map.addEffect({
+  depth: true,
+  values: [0.1, 0.1, 0.15, 1],
+  wgsl: `
+fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let q = vec2<i32>(p);
+  let d = distance_at(q);
+  let jump = abs(distance_at(q + vec2<i32>(1, 0)) - d) + abs(distance_at(q + vec2<i32>(0, 1)) - d);
+  let c = color_at(q);
+  return vec4<f32>(mix(c.rgb, fx.values[0].rgb, smoothstep(0.02, 0.06, jump / max(d, 1.0))), c.a);
+}`,
+});
+outline.setEnabled(false); // and back; outline.setValues([…]); outline.remove()
+```
+
+An effect is drawn once its WGSL compiled; one that does not is reported in the console and left out, the map drawn
+without it. Each costs a pass over the whole canvas (some 1 to 2 ms of GPU a frame on a laptop's screen), and with
+`depth`, the scene's depth drawn for it as the shadows draw it; a map without effects draws as before. An effect that
+moves with the time (`fx.size.z`) asks for its frames (`map.requestRender()`). In React, `<Effect wgsl depth order
+values enabled />`.
+
+Not yet: the features' ids as an input (an outline of the selection), the effects built in (Eye-Dome Lighting, the
+viewshed's tint, the swipe) moved onto them ([#182](https://github.com/IGNF/isard/issues/182)).
+

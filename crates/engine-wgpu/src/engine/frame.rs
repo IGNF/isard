@@ -67,6 +67,7 @@ impl Engine {
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
         // (`surface`) once something solid stands on the ground
         let wants_depth = self.scene.is_some()
+            || self.effects.wants_depth()
             || self.wants_viewshed()
             || self.wants_panorama()
             || self.wants_projectors()
@@ -136,6 +137,7 @@ impl Engine {
         }
         self.prepare_quads(&view);
         self.prepare_sights(&view, (w, h));
+        self.prepare_effects();
         self.encode(&view, &steps, (now, moving));
         for image in self.copied_images.drain(..) {
             image.close();
@@ -438,7 +440,9 @@ impl Engine {
         else {
             return;
         };
-        let target = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let canvas = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        // With effects, the frame is drawn into their texture, the last drawing into the canvas
+        let target = self.effects.frame_view().unwrap_or(&canvas);
         let mut encoder = self
             .gpu
             .device
@@ -460,9 +464,9 @@ impl Engine {
                 .begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("frame"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: self.gpu.msaa.as_ref().unwrap_or(&target),
+                        view: self.gpu.msaa.as_ref().unwrap_or(target),
                         depth_slice: None,
-                        resolve_target: self.gpu.msaa.as_ref().map(|_| &target),
+                        resolve_target: self.gpu.msaa.as_ref().map(|_| target),
                         ops: wgpu::Operations {
                             load: if first {
                                 wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 })
@@ -670,6 +674,20 @@ impl Engine {
             self.draw_viewshed(pass.render());
         }
 
+        if self.effects.frame_view().is_some() {
+            let (encoder, timestamps) = pass.standalone(Part::Effects);
+
+            self.effects.encode(
+                (&self.gpu.device, &self.gpu.queue),
+                encoder,
+                &canvas,
+                (view, &self.view_binding.group),
+                self.scene_depth.as_ref().map(|d| &d.color),
+                (now / 1000.0, self.pixel_ratio),
+                timestamps.as_ref(),
+            );
+        }
+
         let parts = pass.finish();
         let read = self
             .timing
@@ -689,6 +707,14 @@ impl Engine {
 }
 
 impl Engine {
+    /// The page's effects over the frame: the frame drawn into a texture of their own while one draws
+    fn prepare_effects(&mut self) {
+        let config = &self.gpu.config;
+
+        self.effects
+            .prepare(&self.gpu.device, (config.width, config.height), config.format);
+    }
+
     /// Runs `encode` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over
     /// all of it
     fn in_columns(&self, pass: &mut FramePass<'_>, id: u32, encode: impl FnOnce(&mut FramePass<'_>)) {
@@ -816,7 +842,7 @@ pub struct FramePass<'a> {
     next: u32,
 }
 
-impl FramePass<'_> {
+impl<'a> FramePass<'a> {
     /// The pass to record into
     pub fn render(&mut self) -> &mut wgpu::RenderPass<'static> {
         let first = std::mem::replace(&mut self.first, false);
@@ -837,6 +863,16 @@ impl FramePass<'_> {
         let first = std::mem::replace(&mut self.first, false);
 
         self.pass = Some((self.begin)(self.encoder, first, parts.next(part)));
+    }
+
+    /// Ends the frame's pass for passes of its own after it (`part`, timed if the frame is): its encoder and timestamps
+    pub(super) fn standalone(
+        &mut self,
+        part: Part,
+    ) -> (&mut wgpu::CommandEncoder, Option<wgpu::RenderPassTimestampWrites<'a>>) {
+        self.pass = None;
+
+        (self.encoder, self.parts.as_mut().and_then(|p| p.next(part)))
     }
 
     /// Ends the frame's pass: the parts timed, if timed

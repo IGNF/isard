@@ -1,4 +1,4 @@
-# Viewsheds, swipe, section box
+# Viewsheds, effects, swipe, section box
 
 ## Viewshed
 
@@ -15,6 +15,21 @@ Live: [Viewshed](../examples/viewshed).
 ```
 
 The options are compared by value: a new position array at each render is no change.
+
+## Effects over the frame
+
+`<Effect>` is `map.addEffect` (see [Effects over the frame](../layers/custom#effects-over-the-frame)): its numbers and
+whether it is drawn follow its props (`values`, `enabled`), a new `wgsl`, `depth` or `order` makes it again. Keep
+`values` in a memo or at the module's level.
+
+Live: [Effects over the frame](../examples/effects).
+
+```tsx
+<IsardMap>
+  <Effect wgsl={OUTLINE} depth values={OUTLINE_COLOR} enabled={outlined} />
+  <Effect wgsl={GRADING} order={1} />
+</IsardMap>
+```
 
 ## Swipe
 

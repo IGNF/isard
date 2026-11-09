@@ -661,7 +661,7 @@ export interface MapGpuTimings {
   /** The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the
    * shadows, the panorama, the viewshed */
   parts: {
-    part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed' | 'projectors';
+    part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed' | 'projectors' | 'effects';
     layer?: Layer;
     ms: number;
   }[];

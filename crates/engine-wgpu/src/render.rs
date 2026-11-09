@@ -3,6 +3,7 @@
 pub mod backdrop;
 pub mod custom;
 pub mod draped;
+pub mod effects;
 pub mod extrusions;
 pub mod features;
 pub mod flow;

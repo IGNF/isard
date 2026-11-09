@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Effects over the frame · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Effects over the frame</h1>
+      <p>The application's own passes in WGSL over the whole frame: the buildings outlined where the scene's depth jumps, then a warm grading.</p>
+      <p><label><input id="outline" type="checkbox" checked /> Outlines</label> <label><input id="grading" type="checkbox" checked /> Grading</label></p>
+    </div>
+    <script type="module" src="../dist/effects/main.js"></script>
+  </body>
+</html>

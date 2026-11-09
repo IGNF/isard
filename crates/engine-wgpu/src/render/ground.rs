@@ -642,8 +642,11 @@ impl GroundLayer {
             entries: &group_entries,
         });
 
+        // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
+        let popped = errors.pop();
+
         wasm_bindgen_futures::spawn_local(async move {
-            if let Some(error) = errors.pop().await {
+            if let Some(error) = popped.await {
                 web_sys::console::error_1(&format!("isard: the ground shader does not compile: {error}").into());
             }
         });

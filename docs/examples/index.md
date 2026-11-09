@@ -146,6 +146,7 @@ a browser gives isard.
 |---|---|
 | [Swipe](./swipe) | the orthophotos of 1950-1965 against today's, either side of a line |
 | [Swipe on a mesh](./swipe-mesh) | the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line |
+| [Effects over the frame](./effects) | the application's passes in WGSL: the buildings outlined from the depth, a grading |
 
 ## Performance
 

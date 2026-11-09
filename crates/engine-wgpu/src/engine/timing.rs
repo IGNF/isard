@@ -32,11 +32,13 @@ pub(super) enum Part {
     Viewshed,
     /// The projectors' depths and images, the quads'
     Projectors,
+    /// The page's effects over the frame (`addEffect`)
+    Effects,
 }
 
 impl Part {
     /// Its code and its layer's id (-1 for none), as `gpuTimings` gives them: backdrop 0, ground 1, layer 2, shadows 3,
-    /// panorama 4, viewshed 5, projectors 6
+    /// panorama 4, viewshed 5, projectors 6, effects 7
     fn code(self) -> [f64; 2] {
         match self {
             Self::Backdrop => [0.0, -1.0],
@@ -46,6 +48,7 @@ impl Part {
             Self::Panorama => [4.0, -1.0],
             Self::Viewshed => [5.0, -1.0],
             Self::Projectors => [6.0, -1.0],
+            Self::Effects => [7.0, -1.0],
         }
     }
 }
