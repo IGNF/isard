@@ -247,7 +247,11 @@ const fetchRange = async (
 };
 
 /** A whole file */
-const fetchFile = async (url: string, signal: AbortSignal, priority: 'high' | 'low' | undefined): Promise<Uint8Array> => {
+const fetchFile = async (
+  url: string,
+  signal: AbortSignal,
+  priority: 'high' | 'low' | undefined,
+): Promise<Uint8Array> => {
   const response = await fetch(url, withHeaders(url, { signal, ...(priority ? { priority } : {}) }));
 
   if (!response.ok) throw httpError(url, response.status);
@@ -303,7 +307,9 @@ const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): 
       : undefined;
 
     const [bytes] = await Promise.all([
-      size > 0 ? fetchRange(url, offset, size, controller.signal, priority) : fetchFile(url, controller.signal, priority),
+      size > 0
+        ? fetchRange(url, offset, size, controller.signal, priority)
+        : fetchFile(url, controller.signal, priority),
       brotli ? potree : pointsModule(),
     ]);
     const decode = brotli ? decodeBrotliPotree : decodePotree;

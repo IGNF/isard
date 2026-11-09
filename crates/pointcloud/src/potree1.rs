@@ -266,7 +266,7 @@ mod tests {
 
     /// The City of Melbourne (`PotreeConverter` 1.7, UTM 55 S, 254,009,097 points, iTowns' example): its metadata and
     /// the root's hierarchy file
-    const CLOUD: &[u8] = include_bytes!("../tests/data/potree1_melbourne_cloud.js");
+    const CLOUD: &[u8] = include_bytes!("../tests/data/potree1_melbourne_cloud.json");
     const ROOT: &[u8] = include_bytes!("../tests/data/potree1_melbourne_r.hrc");
 
     /// The key of a node's name
@@ -315,15 +315,11 @@ mod tests {
         assert!(parse(old.as_bytes()).is_err());
         assert!(parse(other.as_bytes()).unwrap_err().contains("CURVATURE"));
         assert!(parse(br#"{"version":"2.0"}"#).is_err());
+        let mut laz: Value = serde_json::from_slice(CLOUD).unwrap();
+
+        laz["pointAttributes"] = Value::from("LAZ");
         assert!(matches!(
-            parse(
-                String::from_utf8_lossy(CLOUD)
-                    .replace(
-                        "[\n        \"POSITION_CARTESIAN\",\n        \"COLOR_PACKED\"\n    ]",
-                        "\"LAZ\""
-                    )
-                    .as_bytes()
-            ),
+            parse(&serde_json::to_vec(&laz).unwrap()),
             Ok(Potree1 {
                 nodes: Nodes::Las("laz"),
                 ..
