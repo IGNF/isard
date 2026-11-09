@@ -81,8 +81,7 @@ pub(super) fn copy_image(
         (texture, view)
     });
 
-    crate::gpu::copy_external_image(
-        &gpu.queue,
+    gpu.queue.copy_external_image_to_texture(
         &wgpu::CopyExternalImageSourceInfo {
             source,
             origin: wgpu::Origin2d::ZERO,

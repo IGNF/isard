@@ -478,6 +478,10 @@ impl super::Queue {
                     web_sys::WebGl2RenderingContext::UNPACK_PREMULTIPLY_ALPHA_WEBGL;
 
                 unsafe {
+                    // The layout a buffer copy left to the context applies to images too, and Firefox refuses an
+                    // image larger than it (`INVALID_OPERATION`, the texture keeping what it held): the image's own
+                    gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
+                    gl.pixel_store_i32(glow::UNPACK_IMAGE_HEIGHT, 0);
                     if src.flip_y {
                         gl.pixel_store_bool(UNPACK_FLIP_Y_WEBGL, true);
                     }

@@ -21,5 +21,10 @@ VAO are enabled and their divisors, and calls `enableVertexAttribArray`, `disabl
 passes. Half the GL state calls of a frame are gone, and every `texParameteri` of a frame drawn again (`bun run profile
 --renderer=webgl2`).
 
+**Images in Firefox.** A copy from a buffer leaves its layout to the context (`UNPACK_ROW_LENGTH`,
+`UNPACK_IMAGE_HEIGHT`), and an image copied after it was laid out by it: Firefox refuses such a copy
+(`INVALID_OPERATION`, the texture keeping what it held: tiles missing or another tile's in their place, #288). The
+copy of an image sets both to 0, its own layout, in place of isard writing a row of each image first.
+
 **Until.** To propose upstream (gfx-rs/wgpu); once a release has it, this folder and the `[patch]` go. A new wgpu
 release: apply `wgpu-hal.patch` to its `wgpu-hal` again, or drop it if upstream took it.

@@ -602,8 +602,7 @@ impl CanvasLayer {
 
         if let Some(d) = drawn.as_ref() {
             // A WebGL canvas's alpha is premultiplied: copied as it is
-            crate::gpu::copy_external_image(
-                queue,
+            queue.copy_external_image_to_texture(
                 &wgpu::CopyExternalImageSourceInfo {
                     source,
                     origin: wgpu::Origin2d::ZERO,

@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The WebGL2 fallback in Firefox (#288), at its source: wgpu's GL backend (vendored) copies an image with its own
+  layout, not the one the last buffer copy left to the context, which Firefox refused (tiles missing or another
+  tile's in their place). isard no longer writes a row of each image before copying it: a write less a tile.
 - The world's copies (zoomed out wider than the world, 2.26.0): picked on every copy; each layer of a copy no longer
   covered by the next copy's ground (features missing on a copy); a tilted view a few levels in no longer draws copies
   for the few rows of pixels of ground past a quarter of a world (the GPU's time of a frame at zoom 5 to 7 and a pitch
