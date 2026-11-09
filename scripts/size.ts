@@ -130,7 +130,8 @@ const BUDGETS = {
   // 38   custom layers drawn by the page's own WebGL (`addCanvasLayer`)                                 +0.1
   // 38.2 vector tiles kept out of view (`removeVectorTile`'s `keep`, `restoreVectorTile`)              +0.2
   // 38.4 a cloud's format in its info (`format` optional)                                        +0.1
-  bindings: 38.4,
+  // 38.5 an orthographic camera (`setOrthographic`)                                                +0.1
+  bindings: 38.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
