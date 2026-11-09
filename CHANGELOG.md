@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The example *A Shapefile*: the communes around Lyon from a zipped Shapefile of the IGN in Lambert-93, reprojected,
+  colored by their population; a Shapefile of the user's dropped on the map or opened (its zip, or its `.shp` with its
+  parts), added the same way. `shapefile(url)`, a source of `isard/react` (`useSource`).
+
 ### Fixed
 
 - Fill layers over the relief whose features have colors of their own (a ramp, a color each): in a tilted view, parts

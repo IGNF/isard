@@ -39,6 +39,7 @@ export {
   gpx,
   ogcFeatures,
   type Source,
+  shapefile,
   source,
   useLoaded,
   useLoadedEvent,

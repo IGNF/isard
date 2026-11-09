@@ -151,7 +151,7 @@ map.addLines({ data: reproject(data, 'EPSG:32631') });
 map.addLines({ data: parseGpx(await (await fetch('walk.gpx')).text()) });
 map.addFills({ data: parseKml(kmlText) });
 map.addFills({ data: parseTopoJson(topology, 'counties') });
-map.addFills({ data: await loadShapefile('batiments.zip') }); // the parts in a zip, or the .shp's URL
+map.addFills({ data: await loadShapefile('batiments.zip') }); // the parts in a zip, or the .shp's URL (example: A Shapefile)
 map.addCircles({ data: parseCsv(await (await fetch('stations.csv')).text()) });
 ```
 
