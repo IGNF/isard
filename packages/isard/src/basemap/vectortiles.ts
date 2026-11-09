@@ -197,6 +197,39 @@ export class VectorTiles {
 
   /** Sends a renderer of these layers to every worker (`again`: under that key, restyled), with the style's sprites if
    * it `draws` the tiles into images with patterns (the raster path: the others take their images in the page) */
+  /**
+   * @internal Images of the map's tiles drawn by the workers from these vector tiles: the style's layers `drawn` and
+   * `extraLayers` (of its source) after them, `size` pixels a side; a tile past the source's deepest level drawn from
+   * its tile of that level
+   */
+  tileLoader(
+    drawn: (layer: StyleLayer) => boolean,
+    extraLayers: StyleLayer[],
+    size: number,
+  ): (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null> {
+    const renderer = this.renderer(drawn, extraLayers, { draws: true });
+
+    // Its failure is reported by `ready` and each tile
+    renderer.catch(() => undefined);
+
+    return async (z, x, y, signal) => {
+      const { key, maxzoom } = await renderer;
+      // The vector tile it is drawn from (see the worker)
+      const vz = clamp(z - 1, 0, maxzoom);
+      const shift = z - vz;
+      const priority = tilePriority(z, x, y, this.map.getCamera());
+      const response = await this.request(
+        vz,
+        x >> shift,
+        y >> shift,
+        { type: 'render', key, z, x, y, size, priority },
+        signal,
+      );
+
+      return 'image' in response ? response.image : null;
+    };
+  }
+
   private async renderer(
     select: (layer: StyleLayer) => boolean,
     extra: StyleLayer[],
@@ -232,27 +265,7 @@ export class VectorTiles {
   raster(options: VectorRasterOptions = {}): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
-    const renderer = this.renderer(drawn, extraLayers, { draws: true });
-
-    // Its failure is reported by `ready` and each tile
-    renderer.catch(() => undefined);
-
-    const loader = async (z: number, x: number, y: number, signal: AbortSignal) => {
-      const { key, maxzoom } = await renderer;
-      // The vector tile it is drawn from (see the worker)
-      const vz = clamp(z - 1, 0, maxzoom);
-      const shift = z - vz;
-      const priority = tilePriority(z, x, y, this.map.getCamera());
-      const response = await this.request(
-        vz,
-        x >> shift,
-        y >> shift,
-        { type: 'render', key, z, x, y, size: texture, priority },
-        signal,
-      );
-
-      return 'image' in response ? response.image : null;
-    };
+    const loader = this.tileLoader(drawn, extraLayers, texture);
     const layer = this.map.addRaster({
       url: '',
       size: texture,

@@ -89,6 +89,26 @@ describe('layers', () => {
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
   });
 
+  test("a mask of data on the map: the tiles cut as they load (a loader), the engine's polygons cleared", async () => {
+    const { map, engine } = await create();
+    const other = map.addRaster({ url: 'https://other.example/{z}/{x}/{y}.png' });
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
+
+    expect(engine.calls.filter(([name]) => name === 'setRasterSource')).toEqual([]);
+    raster.setMask({ raster: other, outside: true });
+
+    const [id, url, loader] = engine.last('setRasterSource') ?? [];
+
+    expect(id).toBe(raster.id);
+    expect(url).toBe('https://tiles.example/{z}/{x}/{y}.png');
+    // The engine fetches the tiles no more: the page does, cut by the other raster's
+    expect(typeof loader).toBe('function');
+    expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
+    // Back to no mask: the engine fetches them again
+    raster.setMask(undefined);
+    expect(engine.last('setRasterSource')?.[2]).toBeUndefined();
+  });
+
   test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });

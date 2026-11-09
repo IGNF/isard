@@ -1,6 +1,9 @@
 /** Public types of the `isard` package */
 
 import type { TileGrid } from './basemap/grid.ts';
+import type { PngEncoding } from './basemap/terrain.ts';
+import type { Json } from './basemap/vectorstyle.ts';
+import type { VectorTiles } from './basemap/vectortiles.ts';
 import type { CrsLike } from './data/crs.ts';
 import type { DecoderUrls } from './decoding/decoders.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './layers/features.ts';
@@ -550,14 +553,37 @@ export interface RasterTime {
 
 /** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut
  * along their edges, as sharp as the tiles' pixels */
-export interface RasterMask {
-  /** Polygons in longitudes and latitudes, their holes left out, those that overlap joined: a geometry or features,
-   * other geometries ignored */
-  polygons: Geometry | FeatureData;
-  /** Shown outside the polygons rather than within them (default false): a nautical chart at sea, the polygons the
-   * land */
-  outside?: boolean;
-}
+/**
+ * Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart
+ * at sea, the polygons the land). GeoJSON polygons (`polygons`); the polygons of a vector tiles' source layer
+ * (`vectorTiles`, `layer`, a MapLibre `filter`: a coastline, a municipality), drawn for each tile by their workers; the
+ * alpha of another raster layer's tiles (`raster`). The tiles the mask leaves wholly out are not fetched
+ */
+export type RasterMask =
+  | {
+      /** Polygons in longitudes and latitudes, their holes left out, those that overlap joined: a geometry or
+       * features, other geometries ignored */
+      polygons: Geometry | FeatureData;
+      outside?: boolean;
+    }
+  | {
+      vectorTiles: VectorTiles;
+      /** The source layer of its polygons (`water`, `landuse`…) */
+      layer: string;
+      /** A MapLibre filter of its features (`['==', ['get', 'class'], 'ocean']`) */
+      filter?: Json;
+      outside?: boolean;
+    }
+  | {
+      /** Its tiles' alpha: shown where they are opaque; or, with `range`, its altitudes */
+      raster: RasterLayer;
+      /** Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in
+       * `encoding` (land and sea from an elevation: `[0, 9000]`) */
+      range?: [min: number, max: number];
+      /** The other raster's encoding of its altitudes (default 'terrarium') */
+      encoding?: PngEncoding;
+      outside?: boolean;
+    };
 
 export interface NetworkStyle {
   /** Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2) */

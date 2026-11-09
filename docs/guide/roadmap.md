@@ -14,7 +14,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="warning" text="P2" /> | then | [Volumes between a floor and a ceiling](#defence-and-civil-security) ([#265](https://github.com/IGNF/isard/issues/265)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Military symbols and tactical graphics](#defence-and-civil-security) ([#266](https://github.com/IGNF/isard/issues/266)) | engine |
 | <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
-| <Badge type="warning" text="P2" /> | then | [A raster's mask from another raster or from vector tiles](#smaller-items) ([#250](https://github.com/IGNF/isard/issues/250)) | engine |
 | <Badge type="warning" text="P2" /> | then | [The fills of GeoJSON layers held to the ground](#smaller-items) ([#251](https://github.com/IGNF/isard/issues/251)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)), [custom layers on the WebGL2 fallback](#smaller-items) ([#254](https://github.com/IGNF/isard/issues/254)) | engine |
@@ -251,8 +250,6 @@ reprojected the same way.
 
 ## Smaller items
 
-- <Badge type="warning" text="P2" /> A raster's mask from another raster (its alpha, a range of its values), or from a
-  vector tiles layer's polygons (today GeoJSON polygons, [Rasters](../layers/rasters#within-an-area); [#250](https://github.com/IGNF/isard/issues/250)).
 - <Badge type="warning" text="P2" /> The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
   shadow volumes still span the body's whole relief; [#251](https://github.com/IGNF/isard/issues/251)).
 - <Badge type="tip" text="P3" /> Custom layers on the WebGL2 fallback (not drawn there today, [Custom layers](../layers/custom);
