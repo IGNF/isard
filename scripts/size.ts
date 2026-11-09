@@ -53,7 +53,8 @@ const BUDGETS = {
   // 698   a flat view in Lambert-93 and the CC zones: the conic projection, its plane in the view (#316)     +3.7
   // 703.5 effects over the frame: the page's passes in WGSL, the frame drawn into their textures (#182)        +5.4
   // 706.5 the effects read the features' ids: the picking pass over the canvas, the fills' ids pipelines (#182)  +3
-  'isard_webgpu_bg.wasm': 706.5,
+  // 708.5 the fills over the relief: each pixel's feature found before the frame (#351)                       +1.7
+  'isard_webgpu_bg.wasm': 708.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -81,7 +82,8 @@ const BUDGETS = {
   // 1634  a flat view in Lambert-93 and the CC zones (#316)                                              +3.1
   // 1640.5 effects over the frame (#182)                                                              +6.4
   // 1643.5 the effects read the features' ids (#182)                                                    +3
-  'isard_webgl2_bg.wasm': 1643.5,
+  // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                  +2.2
+  'isard_webgl2_bg.wasm': 1646,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

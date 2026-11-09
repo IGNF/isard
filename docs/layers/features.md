@@ -107,7 +107,10 @@ m.add_fills(data, color=prop("color"), opacity=0.5)
 Polygons with their holes (earcut), cut along a grid so that they follow the globe. Over the relief a fill is drawn as
 a shadow volume: each polygon lifted into a prism, the ground inside it counted in the stencil, then colored. It lies
 on hills and valleys at any size, exact to the pixel: a veil as large as the world with a hole for a region costs a few
-full-screen passes at most.
+full-screen passes at most. Features of colors of their own (a value through a ramp, a color each) take each pixel's
+feature from a pass of their own before the frame (the prisms' faces behind the ground, the nearest: the prism holding
+the ground point), the relief's depth drawn for it: some 2 ms of GPU more in a tilted view of a few dozen polygons over
+the Alps, one color for the layer costing nothing more.
 
 ## A WFS followed
 
