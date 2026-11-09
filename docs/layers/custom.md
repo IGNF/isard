@@ -67,6 +67,21 @@ which gives the frame's camera); change layers or the camera in a `render` event
 given back (its objects were lost with the old one: create them again). `onRemove(device, map)` runs when the layer is
 removed or the map destroyed. Drawn through `renderCanvas`, both get `undefined` for the device.
 
+## Picking
+
+A layer with a `pick(point)` is picked by `map.pick` and `map.pickFeature` where what it drew shows: in the `'3d'` mode
+at the depth it drew at, before what stands behind it and hidden by what stands before it; in the `'2d'` mode over
+everything. The hit's `object` is what `pick` answers at that point (the layer finds its own object there: a ray of its
+own, a lookup in what it drew).
+
+```ts
+map.addCustomLayer({
+  renderingMode: '3d',
+  render(device, frame) { /* … */ },
+  pick: (point) => myObjectAt(point),
+});
+```
+
 ## Raw WebGPU
 
 A triangle 200 metres wide standing on the ground:
@@ -185,21 +200,26 @@ knot.position.set(0, 0, 60); // 60 m above the anchor
 scene.add(knot);
 
 const three = addThreeLayer(map, { scene, anchor });
-// What is under a click: three's raycaster from the camera of the last frame
-map.on('click', ({ point }) => console.log(three.raycast(point)[0]?.object));
+// What is under a click, the map's features and the scene's objects alike: the nearest that shows
+map.on('click', async ({ point }) => {
+  const hit = await map.pickFeature(point);
+
+  if (hit?.layer === three.layer) console.log((hit.object as Intersection).object);
+});
 // After a change of the scene: map.requestRender(); every frame for an animation
 three.layer.remove();
 ```
 
 Options: `altitude` of the anchor (metres above the ellipsoid), `renderingMode` (`'3d'` by default), `renderer`, `id`,
-`before`. `three.camera` is three's camera, the map's at each frame; `three.raycast(point, objects?)` the objects under
-a screen point, the nearest first, those hidden by the map's scene included.
+`before`. `three.camera` is three's camera, the map's at each frame. `map.pick` and `map.pickFeature` see the scene
+where it shows, before the buildings and the relief behind it, hidden by those before it: the hit's `object` is three's
+nearest `Intersection` there. `three.raycast(point, objects?)` gives every object under a screen point, the nearest
+first, those hidden by the map's scene included.
 
 On the WebGL path, the depth is drawn in a second pass with a material of its own (`scene.overrideMaterial`): a
 material that moves its vertices in its shader hides the map where its geometry stood. The camera stays at the origin
 with the view in its projection matrix: materials that depend on the eye's position (specular highlights,
-`MeshStandardMaterial`'s reflections) need it set from the matrix's inverse; Lambert and basic materials do not. The
-map's `pick` does not see the scene's objects: `three.raycast` does.
+`MeshStandardMaterial`'s reflections) need it set from the matrix's inverse; Lambert and basic materials do not.
 
 <LiveExample slug="threejs" height="480px" />
 

@@ -51,7 +51,8 @@ export interface ThreeLayer {
   /** three's camera, the map's at each frame (its projection matrix, the view in it) */
   readonly camera: Camera;
   /** The scene's objects under a screen point (CSS pixels) as last drawn, the nearest first (three's `Raycaster`;
-   * those hidden by the map's scene included) */
+   * those hidden by the map's scene included). `map.pickFeature` gives the nearest where it shows, before the map's
+   * own features: its `object` */
   raycast(point: Point, objects?: Object3D[]): Intersection[];
 }
 
@@ -117,7 +118,24 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
     return target;
   };
 
+  const raycaster = new Raycaster();
+  const raycast = (point: Point, objects: Object3D[] = [scene]): Intersection[] => {
+    if (!last) return [];
+
+    const canvas = map.getCanvas();
+    const [x, y] = [(point[0] / canvas.clientWidth) * 2 - 1, 1 - (point[1] / canvas.clientHeight) * 2];
+    const inverse = last.matrix.clone().invert();
+    const from = new Vector3(x, y, last.near).applyMatrix4(inverse);
+    const to = new Vector3(x, y, 1).applyMatrix4(inverse);
+
+    raycaster.set(from, to.sub(from).normalize());
+
+    return raycaster.intersectObjects(objects, true);
+  };
+
   const implementation: CustomLayerInterface = {
+    // Picked where its objects show (`map.pickFeature`): the nearest object there
+    pick: (point) => raycast(point)[0],
     ...(options.id === undefined ? {} : { id: options.id }),
     renderingMode,
     onAdd(device) {
@@ -215,23 +233,6 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
     },
   };
   const layer = map.addCustomLayer(implementation, options.before ? { before: options.before } : {});
-  const raycaster = new Raycaster();
 
-  return {
-    layer,
-    camera,
-    raycast(point, objects = [scene]) {
-      if (!last) return [];
-
-      const canvas = map.getCanvas();
-      const [x, y] = [(point[0] / canvas.clientWidth) * 2 - 1, 1 - (point[1] / canvas.clientHeight) * 2];
-      const inverse = last.matrix.clone().invert();
-      const from = new Vector3(x, y, last.near).applyMatrix4(inverse);
-      const to = new Vector3(x, y, 1).applyMatrix4(inverse);
-
-      raycaster.set(from, to.sub(from).normalize());
-
-      return raycaster.intersectObjects(objects, true);
-    },
-  };
+  return { layer, camera, raycast };
 };

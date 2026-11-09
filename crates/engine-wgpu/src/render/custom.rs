@@ -8,6 +8,9 @@
 //!
 //! On the WebGL2 fallback there is no `GPUDevice`: a canvas layer (`CanvasLayer`) is drawn by the page with a context
 //! of its own instead, its canvas copied into the frame, its depth beside its color tested against the scene's.
+//!
+//! A layer the page can pick (`pickable`) draws into the picking pass where what it drew shows, at its depth: picked as
+//! its feature 0 when it stands before the rest (`custom_pick.wgsl`), the page then asked what is there.
 
 use crate::engine::Engine;
 use crate::js;
@@ -35,6 +38,8 @@ struct Targets {
     depth: Option<(wgpu::Texture, wgpu::TextureView)>,
     fill: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     over: wgpu::BindGroup,
+    /// The color and the depth for the picking pass (`'3d'`, a layer the page picks)
+    pick: Option<wgpu::BindGroup>,
 }
 
 /// A layer drawn by the page
@@ -46,6 +51,8 @@ pub struct CustomLayer {
     layouts: (wgpu::BindGroupLayout, wgpu::BindGroupLayout),
     /// Filling the depth, laying the color over the frame
     pipelines: (wgpu::RenderPipeline, wgpu::RenderPipeline),
+    /// Into the picking pass, and its group's layout (the color and the depth, `'3d'`): a layer the page picks
+    pick: Option<(wgpu::RenderPipeline, wgpu::BindGroupLayout)>,
     targets: Option<Targets>,
 }
 
@@ -72,6 +79,58 @@ fn texture_layout(device: &wgpu::Device, bindings: &[u32]) -> wgpu::BindGroupLay
 }
 
 /// The module of the custom layers' passes
+/// The layout of a layer's color (1) and depth (2) read in the picking pass (`custom_pick.wgsl`)
+fn deep_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("custom layer picking"),
+        entries: &[
+            texture(1, wgpu::TextureSampleType::Float { filterable: false }),
+            texture(2, wgpu::TextureSampleType::Depth),
+        ],
+    })
+}
+
+/// The picking pass's pipeline of a layer the page picks (`custom_pick.wgsl`'s `fragment`): the view's group (0), the
+/// layer's textures (1, `layout`); its depth written, tested against the other layers'
+fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str) -> wgpu::RenderPipeline {
+    let device = &engine.gpu.device;
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("custom layer picking"),
+        source: wgpu::ShaderSource::Wgsl(format!("{}{}", super::view::WGSL, include_str!("custom_pick.wgsl")).into()),
+    });
+    pipeline(
+        (device, &module),
+        &[&engine.shared.view_layout, layout],
+        fragment,
+        wgpu::ColorTargetState {
+            format: super::PICK_FORMAT,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        },
+        (
+            Some(wgpu::DepthStencilState {
+                format: crate::gpu::DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            wgpu::MultisampleState::default(),
+        ),
+    )
+}
+
 fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("custom layer"),
@@ -82,14 +141,15 @@ fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
 /// A pass over the screen of the module's `fragment` into `target`
 fn pipeline(
     (device, module): (&wgpu::Device, &wgpu::ShaderModule),
-    layout: &wgpu::BindGroupLayout,
+    groups: &[&wgpu::BindGroupLayout],
     fragment: &str,
     target: wgpu::ColorTargetState,
     (depth_stencil, multisample): (Option<wgpu::DepthStencilState>, wgpu::MultisampleState),
 ) -> wgpu::RenderPipeline {
+    let groups: Vec<_> = groups.iter().copied().map(Some).collect();
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("custom layer"),
-        bind_group_layouts: &[Some(layout)],
+        bind_group_layouts: &groups,
         immediate_size: 0,
     });
 
@@ -137,11 +197,12 @@ fn over(
 }
 
 impl CustomLayer {
-    fn new(engine: &Engine, render: js_sys::Function, depth: bool) -> Self {
+    fn new(engine: &Engine, render: js_sys::Function, (depth, pickable): (bool, bool)) -> Self {
         let device = &engine.gpu.device;
         let module = module(device);
         let layouts = (texture_layout(device, &[0]), texture_layout(device, &[1]));
-        let pipeline = |layout, fragment, target, depth| pipeline((device, &module), layout, fragment, target, depth);
+        let pipeline =
+            |layout, fragment, target, depth| pipeline((device, &module), &[layout], fragment, target, depth);
         let fill = pipeline(
             &layouts.0,
             "fragment_fill",
@@ -164,11 +225,28 @@ impl CustomLayer {
         let (target, depth_ms) = over(engine);
         let over = pipeline(&layouts.1, "fragment_over", target, depth_ms);
 
+        // Its color alone over the frame, or its depth too ('3d')
+        let pick = pickable.then(|| {
+            let layout = if depth {
+                deep_layout(device)
+            } else {
+                texture_layout(device, &[1])
+            };
+            let fragment = if depth {
+                "fragment_pick_deep"
+            } else {
+                "fragment_pick_over"
+            };
+
+            (pick_pipeline(engine, &layout, fragment), layout)
+        });
+
         Self {
             render,
             depth,
             layouts,
             pipelines: (fill, over),
+            pick,
             targets: None,
         }
     }
@@ -215,6 +293,23 @@ impl CustomLayer {
 
             (depth, view)
         });
+        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
+        let pick = self.pick.as_ref().map(|(_, layout)| {
+            let mut entries = vec![(1, view(&color))];
+
+            entries.extend(depth.as_ref().map(|(d, _)| (2, view(d))));
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("custom layer picking"),
+                layout,
+                entries: &entries
+                    .iter()
+                    .map(|(binding, view)| wgpu::BindGroupEntry {
+                        binding: *binding,
+                        resource: wgpu::BindingResource::TextureView(view),
+                    })
+                    .collect::<Vec<_>>(),
+            })
+        });
 
         self.targets = Some(Targets {
             size,
@@ -222,6 +317,7 @@ impl CustomLayer {
             depth,
             fill: None,
             over,
+            pick,
         });
     }
 
@@ -345,6 +441,22 @@ impl Layer for CustomLayer {
         pass.set_bind_group(0, &targets.over, &[]);
         pass.draw(0..3, 0..1);
     }
+
+    fn pickable(&self) -> bool {
+        self.pick.is_some()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        let (Some((pipeline, _)), Some(group)) = (&self.pick, self.targets.as_ref().and_then(|t| t.pick.as_ref()))
+        else {
+            return;
+        };
+
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(1, group, &[]);
+        pass.draw(0..3, 0..1);
+    }
 }
 
 /// The page's last image in a canvas layer, and the group reading it (with the scene's depth it was bound with)
@@ -364,6 +476,8 @@ pub struct CanvasLayer {
     depth: bool,
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
+    /// Into the picking pass, reading the same group: a layer the page picks
+    pick: Option<wgpu::RenderPipeline>,
     /// The canvas's size in this frame (device pixels), the scene's depth (`'3d'`), and what the page drew
     size: (u32, u32),
     scene: Option<wgpu::TextureView>,
@@ -371,19 +485,31 @@ pub struct CanvasLayer {
 }
 
 impl CanvasLayer {
-    fn new(engine: &Engine, render: js_sys::Function, depth: bool) -> Self {
+    fn new(engine: &Engine, render: js_sys::Function, (depth, pickable): (bool, bool)) -> Self {
         let device = &engine.gpu.device;
         let module = module(device);
         let layout = texture_layout(device, if depth { &[0, 1] } else { &[1] });
         let (target, depth_ms) = over(engine);
         let fragment = if depth { "fragment_canvas" } else { "fragment_over" };
-        let pipeline = pipeline((device, &module), &layout, fragment, target, depth_ms);
+        let pipeline = pipeline((device, &module), &[&layout], fragment, target, depth_ms);
+        let pick = pickable.then(|| {
+            pick_pipeline(
+                engine,
+                &layout,
+                if depth {
+                    "fragment_pick_canvas"
+                } else {
+                    "fragment_pick_over"
+                },
+            )
+        });
 
         Self {
             render,
             depth,
             layout,
             pipeline,
+            pick,
             size: (1, 1),
             scene: None,
             drawn: RefCell::new(None),
@@ -535,6 +661,21 @@ impl Layer for CanvasLayer {
         pass.set_bind_group(0, &drawn.group, &[]);
         pass.draw(0..3, 0..1);
     }
+
+    fn pickable(&self) -> bool {
+        self.pick.is_some()
+    }
+
+    fn encode_pick(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        let (Some(pipeline), Some(drawn)) = (&self.pick, self.drawn.borrow().as_ref().map(|d| d.group.clone())) else {
+            return;
+        };
+
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(1, &drawn, &[]);
+        pass.draw(0..3, 0..1);
+    }
 }
 
 /// A custom layer on the WebGL2 fallback: in its place among the layers, drawing nothing
@@ -579,19 +720,21 @@ impl Engine {
 
     /// A layer drawn by the page: `render(target)` is called before every frame's pass with its targets (the device,
     /// the color, the depth in `'3d'`: `customMatrix` gives the matrices of that frame meanwhile), what it drew laid over
-    /// the frame at the layer's place; `depth`: with the depth of the solid scene (`'3d'` mode)
+    /// the frame at the layer's place; `depth`: with the depth of the solid scene (`'3d'` mode); `pickable`: drawn into
+    /// the picking pass where it drew (its feature 0)
     #[wasm_bindgen(js_name = addCustomLayer)]
     pub fn add_custom_layer(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "(target: CustomTarget) => void")] render: js_sys::Function,
         depth: bool,
+        pickable: bool,
     ) -> u32 {
         // Nothing on the WebGL2 fallback: no device for the page (it warns)
         if self.gpu.device.as_webgpu().is_none() {
             return self.add_layer(Box::new(Absent));
         }
 
-        let layer = CustomLayer::new(self, render, depth);
+        let layer = CustomLayer::new(self, render, (depth, pickable));
 
         self.add_layer(Box::new(layer))
     }
@@ -599,7 +742,8 @@ impl Engine {
     /// A layer the page draws with a context of its own into a canvas, on both renderers: `render(target)` is called
     /// before every frame's pass with the size to draw at (`customMatrix` gives the matrices of that frame meanwhile)
     /// and returns the canvas (twice as wide in the '3d' mode: the color on the left, the depth packed on the right) or
-    /// undefined for nothing; `depth`: hidden by the solid scene (`'3d'` mode)
+    /// undefined for nothing; `depth`: hidden by the solid scene (`'3d'` mode); `pickable`: drawn into the picking pass
+    /// where it drew (its feature 0)
     #[wasm_bindgen(js_name = addCanvasLayer)]
     pub fn add_canvas_layer(
         &mut self,
@@ -608,8 +752,9 @@ impl Engine {
         )]
         render: js_sys::Function,
         depth: bool,
+        pickable: bool,
     ) -> u32 {
-        let layer = CanvasLayer::new(self, render, depth);
+        let layer = CanvasLayer::new(self, render, (depth, pickable));
 
         self.add_layer(Box::new(layer))
     }

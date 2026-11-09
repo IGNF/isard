@@ -57,7 +57,8 @@ isard's scene is not a three.js scene. What takes its place:
   hidden by the relief like the rest.
 - **A three.js scene** (`addThreeLayer` from `isard/three`, [three.js](../layers/custom#three-js)): your meshes in a
   `Scene` laid out in metres around an anchor (z up), drawn at the layer's place with the map's camera, hidden by the
-  relief and the buildings, picked with three's raycaster (`raycast(point)`). On WebGPU and on the WebGL2 fallback.
+  relief and the buildings, picked by `map.pick` as the map's own features (the hit's `object`: three's
+  `Intersection`). On WebGPU and on the WebGL2 fallback.
 - **A custom layer** (`addCustomLayer`, [custom layers](../layers/custom)): your own drawing, raw WebGPU on the map's
   `GPUDevice` or your own WebGL in a canvas, with `frame.matrixAt(lonLat)` to place it exactly.
 
