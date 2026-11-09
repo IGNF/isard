@@ -527,7 +527,7 @@ impl Probe {
     fn new(device: &wgpu::Device, views: &crate::render::view::ViewBinding) -> Self {
         Self {
             target: scene::SceneDepth::probe(device, SIDE),
-            view: views.pick_group(device),
+            view: views.separate_group(device),
             asked: Vec::new(),
             pending: None,
             spare: None,

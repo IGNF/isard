@@ -121,7 +121,8 @@ fn vertex(q: Quad) -> SymbolOut {
   out.halo.a *= opacity;
   let halo_width = textureLoad(labels, table_texel(row + 3u), 0).x;
   let merc = anchor.origin + offset;
-  var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, altitude(merc) + head.z), 1.0);
+  // On the copy of the world nearest to the center, as its placement (`geo::symbols`) put it
+  var c = view.matrix * vec4<f32>(project_up(plane_of_nearest(offset), merc, altitude(merc) + head.z), 1.0);
   // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text overlaps
   // a wall
   if (symbols.depths.w > 0.5 && behind_scene(c)) {

@@ -152,6 +152,9 @@ pub struct Scene<'a> {
     pub view: &'a View,
     /// The relief; None on flat ground
     pub relief: Option<Relief<'a>>,
+    /// The copies of the world the view draws besides (`View::copies`): a label off the screen on its copy nearest
+    /// to the center is placed on one of them that shows it
+    pub copies: &'a [f64],
 }
 
 /// The labels of a symbol layer, their placement and their fading: what its engine uploads and draws

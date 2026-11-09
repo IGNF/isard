@@ -423,13 +423,23 @@ impl Labels {
             }
 
             let altitude = ground_altitude(scene, label.merc) + label.height;
-            let Some((at, distance)) = screen_point(scene, label.merc, altitude) else {
+            let on_screen = |at: DVec2| {
+                at.x >= -MARGIN && at.y >= -MARGIN && at.x <= camera.width + MARGIN && at.y <= camera.height + MARGIN
+            };
+            // On its copy of the world nearest to the center, else on another the view draws that shows it
+            let nearest = -(label.merc.x - camera.center.x).round();
+            let Some((shift, (at, distance))) = std::iter::once(0.0)
+                .chain(scene.copies.iter().copied())
+                .filter_map(|copy| {
+                    Some((
+                        nearest + copy,
+                        screen_point(scene, label.merc, altitude, nearest + copy)?,
+                    ))
+                })
+                .find(|(_, (at, _))| on_screen(*at))
+            else {
                 continue;
             };
-
-            if at.x < -MARGIN || at.y < -MARGIN || at.x > camera.width + MARGIN || at.y > camera.height + MARGIN {
-                continue;
-            }
 
             // Smaller further away, as MapLibre's perspective ratio: a tilted view keeps its far labels sparse
             let perspective = (0.5 + 0.5 * view.center_distance / distance).clamp(0.5, 1.5);
@@ -448,7 +458,7 @@ impl Labels {
                     .map(|(_, r)| f64::from((r[0] + r[2] / 2.0).abs() + r[2]))
                     .fold(0.0, f64::max)
                     * scale;
-                let project = |m: DVec2| screen_point(scene, m, altitude).map(|(p, _)| p);
+                let project = |m: DVec2| screen_point(scene, m, altitude, shift).map(|(p, _)| p);
 
                 line_on_screen(label, reach, project, &mut curve.points).and_then(|anchor| {
                     place_curved(
@@ -461,7 +471,7 @@ impl Labels {
                     )
                 })
             } else {
-                let line = line_angle(scene, label, at, altitude);
+                let line = line_angle(scene, label, at, (altitude, shift));
 
                 place_label(label, at, (scale, icon_scale), line, room.as_deref_mut())
             };
@@ -497,21 +507,21 @@ fn ground_altitude(scene: &Scene, m: DVec2) -> f64 {
 
 /// The angle on screen (radians, clockwise) of the line a label at `at` runs along, from a step of one pixel along its
 /// direction; None for a label that does not turn with one
-fn line_angle(scene: &Scene, label: &Label, at: DVec2, altitude: f64) -> Option<f64> {
+fn line_angle(scene: &Scene, label: &Label, at: DVec2, (altitude, shift): (f64, f64)) -> Option<f64> {
     if label.direction == DVec2::ZERO || label.flags & (flag::TEXT_ALONG | flag::ICON_ALONG) == 0 {
         return None;
     }
 
     let step = label.direction.normalize() / scene.view.world_size;
 
-    screen_point(scene, label.merc + step, altitude).map(|(ahead, _)| angle_of(at, ahead))
+    screen_point(scene, label.merc + step, altitude, shift).map(|(ahead, _)| angle_of(at, ahead))
 }
 
-/// Screen point (CSS pixels) of a Mercator point at `altitude` (metres) and its distance to the eye (pixels of the
-/// local frame); none past the horizon of the globe, hidden by the body (as `Engine::project`), or behind the camera
-fn screen_point(scene: &Scene, m: DVec2, altitude: f64) -> Option<(DVec2, f64)> {
+/// Screen point (CSS pixels) of a Mercator point at `altitude` (metres) on the copy of the world `shift` worlds east,
+/// and its distance to the eye (pixels of the local frame); none past the horizon of the globe, hidden by the body (as
+/// `Engine::project`), or behind the camera
+fn screen_point(scene: &Scene, m: DVec2, altitude: f64, shift: f64) -> Option<(DVec2, f64)> {
     let (camera, view) = (scene.camera, scene.view);
-    let shift = -(m.x - camera.center.x).round();
     let ground = view.position(m, shift);
 
     if view.globe.factor > 0.0 && !view.faces_camera(ground) {

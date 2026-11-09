@@ -103,6 +103,60 @@ impl View {
         plane.lerp(self.sphere(m), self.globe.factor)
     }
 
+    /// The copies of the world drawn besides the one around the center (whole worlds added to x), on the plane: what
+    /// is drawn is a world of tiles each on its copy nearest to the center (`position`), whole within a quarter of a
+    /// world of it (a tile is half a world at most where the view reaches that far); past it, the view sees the next
+    /// copies. Two at most each side; none on the globe
+    #[must_use]
+    pub fn copies(&self) -> Vec<f64> {
+        if self.globe.factor > 0.0 {
+            return Vec::new();
+        }
+
+        // Where the screen's edges and middle lines meet the plane (or reach the far plane, above the horizon)
+        let (mut low, mut high) = (0f64, 0f64);
+
+        for (x, y) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (f64::from(x), f64::from(y)))) {
+            let near = self.inverse.project_point3(DVec3::new(x, y, -1.0));
+            let far = self.inverse.project_point3(DVec3::new(x, y, 1.0));
+            let t = near.z / (near.z - far.z);
+            let p = if (0.0..=1.0).contains(&t) {
+                near.lerp(far, t)
+            } else {
+                far
+            };
+
+            low = low.min(p.x / self.world_size);
+            high = high.max(p.x / self.world_size);
+        }
+
+        (1..=2)
+            .flat_map(|k| {
+                let reach = f64::from(k) - 0.75;
+
+                [
+                    (low < -reach).then_some(-f64::from(k)),
+                    (high > reach).then_some(f64::from(k)),
+                ]
+            })
+            .flatten()
+            .collect()
+    }
+
+    /// This view moved `shift` worlds west: what it draws shows `shift` worlds east, the next copy of the world
+    /// (`copies`)
+    #[must_use]
+    pub fn copy(&self, shift: f64) -> Self {
+        let offset = DVec3::new(shift * self.world_size, 0.0, 0.0);
+        let mut copy = self.clone();
+
+        copy.view_proj = self.view_proj * DMat4::from_translation(offset);
+        copy.inverse = copy.view_proj.inverse();
+        copy.eye = self.eye - offset;
+
+        copy
+    }
+
     /// Position in the local frame of a Mercator point `h` pixels above the ground, on the world's copy nearest to
     /// the center: up the plane's vertical and the sphere's normal, blended as the layers draw it (`PROJECT`)
     #[must_use]

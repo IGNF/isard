@@ -45,16 +45,17 @@ impl ViewBinding {
         write_as(queue, &self.buffer, view, (0, false), clip);
     }
 
-    /// A group of the view for the layer of `ordinal` (1 to 255) in a picking pass (`pick_color`): its own buffer
-    pub fn pick_group(&self, device: &wgpu::Device) -> (wgpu::Buffer, wgpu::BindGroup) {
+    /// A group of the view with its own buffer (`write_as`): for the layer of `ordinal` (1 to 255) in a picking pass
+    /// (`pick_color`), a copy of the world (`View::copy`)
+    pub fn separate_group(&self, device: &wgpu::Device) -> (wgpu::Buffer, wgpu::BindGroup) {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pick view"),
+            label: Some("view, separate"),
             size: size_of::<ViewUniforms>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pick view"),
+            label: Some("view, separate"),
             layout: &self.layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,

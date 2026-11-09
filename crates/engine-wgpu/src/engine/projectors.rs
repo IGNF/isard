@@ -332,7 +332,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
             depth: side_texture(device, "projector depth", crate::render::SCENE_DEPTH_FORMAT),
             image: None,
-            view: self.view_binding.pick_group(device),
+            view: self.view_binding.separate_group(device),
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("projector"),
                 size: size_of::<ProjectUniforms>() as u64,
