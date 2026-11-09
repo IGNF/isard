@@ -25,46 +25,6 @@ pub fn js(error: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&error.to_string())
 }
 
-/// Copies an image (a bitmap, a video's frame) into `destination`, as `Queue::copy_external_image_to_texture`
-///
-/// Through WebGL2, `wgpu` leaves the layout of the last texture written from a buffer to the context
-/// (`UNPACK_ROW_LENGTH`, `UNPACK_IMAGE_HEIGHT`: that write's width and height) and copies an image without setting it
-/// again: Firefox applies it to the image and refuses the copy when it is smaller than the image, the texture keeping
-/// what it held (a tile missing, another tile's in its place; #288). The copy's first row written first, as wide as
-/// the image and laid out as high, gives the context the image's layout; the image covers it.
-pub fn copy_external_image(
-    queue: &wgpu::Queue,
-    source: &wgpu::CopyExternalImageSourceInfo,
-    destination: wgpu::CopyExternalImageDestInfo<&wgpu::Texture>,
-    size: wgpu::Extent3d,
-) {
-    if cfg!(feature = "webgl") {
-        let texel = destination.texture.format().block_copy_size(None).unwrap_or(4);
-
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: destination.texture,
-                mip_level: destination.mip_level,
-                origin: destination.origin,
-                aspect: destination.aspect,
-            },
-            &vec![0; (size.width * texel) as usize],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: None,
-                rows_per_image: Some(size.height),
-            },
-            wgpu::Extent3d {
-                width: size.width,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
-
-    queue.copy_external_image_to_texture(source, destination, size);
-}
-
 impl Gpu {
     /// The device of `canvas`: through WebGPU, or through WebGL2 in a module built with the `webgl` feature
     ///

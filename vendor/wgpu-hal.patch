@@ -1,6 +1,6 @@
 diff -ru wgpu-hal-30.0.1/src/gles/adapter.rs wgpu-hal/src/gles/adapter.rs
---- wgpu-hal-30.0.1/src/gles/adapter.rs	2026-11-08 20:42:19
-+++ wgpu-hal/src/gles/adapter.rs	2026-11-08 20:42:19
+--- wgpu-hal-30.0.1/src/gles/adapter.rs	2026-11-09 08:34:47
++++ wgpu-hal/src/gles/adapter.rs	2026-11-09 08:34:47
 @@ -958,6 +958,7 @@
                      program_cache: Default::default(),
                      es: es_ver.is_some(),
@@ -18,8 +18,8 @@ diff -ru wgpu-hal-30.0.1/src/gles/adapter.rs wgpu-hal/src/gles/adapter.rs
          })
      }
 diff -ru wgpu-hal-30.0.1/src/gles/command.rs wgpu-hal/src/gles/command.rs
---- wgpu-hal-30.0.1/src/gles/command.rs	2026-11-08 20:42:19
-+++ wgpu-hal/src/gles/command.rs	2026-11-08 20:42:19
+--- wgpu-hal-30.0.1/src/gles/command.rs	2026-11-09 08:34:47
++++ wgpu-hal/src/gles/command.rs	2026-11-09 08:34:47
 @@ -40,6 +40,12 @@
      current_immediates_data: [u32; super::MAX_IMMEDIATES],
      end_of_pass_timestamp: Option<glow::Query>,
@@ -113,8 +113,8 @@ diff -ru wgpu-hal-30.0.1/src/gles/command.rs wgpu-hal/src/gles/command.rs
                  super::RawBinding::Image(ref binding) => {
                      self.cmd_buffer.commands.push(C::BindImage {
 diff -ru wgpu-hal-30.0.1/src/gles/device.rs wgpu-hal/src/gles/device.rs
---- wgpu-hal-30.0.1/src/gles/device.rs	2026-11-08 20:42:19
-+++ wgpu-hal/src/gles/device.rs	2026-11-08 20:42:19
+--- wgpu-hal-30.0.1/src/gles/device.rs	2026-11-09 08:34:47
++++ wgpu-hal/src/gles/device.rs	2026-11-09 08:34:47
 @@ -1112,6 +1112,8 @@
                  }
                  super::TextureInner::DefaultRenderbuffer => {}
@@ -125,8 +125,8 @@ diff -ru wgpu-hal-30.0.1/src/gles/device.rs wgpu-hal/src/gles/device.rs
                  }
                  #[cfg(webgl)]
 diff -ru wgpu-hal-30.0.1/src/gles/mod.rs wgpu-hal/src/gles/mod.rs
---- wgpu-hal-30.0.1/src/gles/mod.rs	2026-11-08 20:42:19
-+++ wgpu-hal/src/gles/mod.rs	2026-11-08 20:42:19
+--- wgpu-hal-30.0.1/src/gles/mod.rs	2026-11-09 08:34:47
++++ wgpu-hal/src/gles/mod.rs	2026-11-09 08:34:47
 @@ -301,6 +301,11 @@
      /// Cached here so it doesn't need to be queried every time texture format capabilities are requested.
      /// (this has been shown to be a significant enough overhead)
@@ -158,9 +158,20 @@ diff -ru wgpu-hal-30.0.1/src/gles/mod.rs wgpu-hal/src/gles/mod.rs
  
  impl Drop for Queue {
 diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
---- wgpu-hal-30.0.1/src/gles/queue.rs	2026-11-08 20:42:19
-+++ wgpu-hal/src/gles/queue.rs	2026-11-08 20:42:19
-@@ -1353,7 +1353,11 @@
+--- wgpu-hal-30.0.1/src/gles/queue.rs	2026-11-09 08:34:47
++++ wgpu-hal/src/gles/queue.rs	2026-11-09 08:34:47
+@@ -478,6 +478,10 @@
+                     web_sys::WebGl2RenderingContext::UNPACK_PREMULTIPLY_ALPHA_WEBGL;
+ 
+                 unsafe {
++                    // The layout a buffer copy left to the context applies to images too, and Firefox refuses an
++                    // image larger than it (`INVALID_OPERATION`, the texture keeping what it held): the image's own
++                    gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
++                    gl.pixel_store_i32(glow::UNPACK_IMAGE_HEIGHT, 0);
+                     if src.flip_y {
+                         gl.pixel_store_bool(UNPACK_FLIP_Y_WEBGL, true);
+                     }
+@@ -1353,7 +1357,11 @@
                  attribute_desc: ref vat,
              } => {
                  unsafe { gl.bind_buffer(glow::ARRAY_BUFFER, buffer) };
@@ -173,7 +184,7 @@ diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
  
                  if buffer.is_none() {
                      match vat.format_desc.attrib_kind {
-@@ -1379,6 +1383,10 @@
+@@ -1379,6 +1387,10 @@
                      //Note: there is apparently a bug on AMD 3500U:
                      // this call is ignored if the current array is disabled.
                      unsafe { gl.vertex_attrib_binding(vat.location, vat.buffer_index) };
@@ -184,7 +195,7 @@ diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
                  } else {
                      match vat.format_desc.attrib_kind {
                          super::VertexAttribKind::Float => unsafe {
-@@ -1401,11 +1409,24 @@
+@@ -1401,11 +1413,24 @@
                              )
                          },
                      }
@@ -211,7 +222,7 @@ diff -ru wgpu-hal-30.0.1/src/gles/queue.rs wgpu-hal/src/gles/queue.rs
              }
              C::SetVertexBuffer {
                  index,
-@@ -1580,16 +1601,16 @@
+@@ -1580,16 +1605,16 @@
                  unsafe { gl.active_texture(glow::TEXTURE0 + slot) };
                  unsafe { gl.bind_texture(target, Some(texture)) };
  

@@ -12,6 +12,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `OrthographicCamera`); the tiles measured at that scale everywhere, the labels of one size, hidden by the scene at
   their depth. The section box example toggles it.
 
+### Fixed
+
+- The WebGL2 fallback in Firefox (#288), at its source: wgpu's GL backend (vendored) copies an image with its own
+  layout, not the one the last buffer copy left to the context, which Firefox refused (tiles missing or another
+  tile's in their place). isard no longer writes a row of each image before copying it: a write less a tile.
+
 ## [2.26.0] - 2026-11-09
 
 With `isard-react-native` and `isard-map` (Python) 2.26.0.
