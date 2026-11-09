@@ -8,6 +8,12 @@
 //! are then drawn once more, coloring the counted pixels and clearing the count. The cost is a few full-screen passes
 //! at worst, whatever the relief, and the edges are exact to the pixel.
 //!
+//! The count says that a pixel's ground lies in a prism, not in which: the first face drawn over it would color it, a
+//! neighbour's wall at times in a tilted view. Features of colors of their own (`Features::varied_colors`), or their
+//! ids read by an effect, take their pixel's feature from a pass before the frame's (`offscreen`): the prisms' faces
+//! behind the ground (its depth, `Frame::ground_depth`), the nearest kept, which is the one of the prism holding the
+//! pixel's ground point (`fills.wgsl`'s `fragment_feature`).
+//!
 //! The triangles are cut along a grid fine enough for the layer (`geo::mesh::shapes::square_for`) and sorted by square,
 //! their order kept within a square (triangles of different squares never overlap): only the squares in view are
 //! drawn, flat or in relief. On flat ground only the top cap is built and uploaded; the prism is, from the polygons
@@ -16,7 +22,7 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::gpu::js;
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::features::{self, Features};
 use crate::render::{Shared, view};
 use geo::mesh::pieces::{self, Grid, Visible};
@@ -87,21 +93,43 @@ pub fn volume() -> (wgpu::DepthStencilState, wgpu::DepthStencilState) {
 
 /// The pipelines of the fill layers, made with the first: flat, and the two halves of a shadow volume
 pub struct Pipelines {
-    /// Group 1: the layer's uniforms
+    /// Group 1: the layer's uniforms, the relief's depth, each pixel's feature
     layout: wgpu::BindGroupLayout,
     /// The triangles as they are, on flat ground
     flat: wgpu::RenderPipeline,
     /// The faces of the prisms behind the ground counted in the stencil (z-fail, back faces add, front faces subtract)
     count: wgpu::RenderPipeline,
-    /// The counted ground colored once per pixel, the count cleared on the way
+    /// The counted ground colored once per pixel, the count cleared on the way: from the face drawn, or from the
+    /// pixel's feature
     color: wgpu::RenderPipeline,
-    /// The flat one into the features' ids the effects read (`render::PICK_FORMAT`, single sampled, not blended)
+    color_varied: wgpu::RenderPipeline,
+    /// Each pixel's feature over the relief (`PIXEL_FEATURES`): the prisms' faces behind the ground, the nearest
+    feature: wgpu::RenderPipeline,
+    /// Into the features' ids the effects read (`render::PICK_FORMAT`, single sampled, not blended): flat, and over the
+    /// relief the count then the pixel's feature
     ids: wgpu::RenderPipeline,
+    ids_count: wgpu::RenderPipeline,
+    ids_varied: wgpu::RenderPipeline,
+    /// Group 1's textures while none is drawn
+    no_ground: wgpu::TextureView,
+    no_features: wgpu::TextureView,
+}
+
+/// Each pixel's feature over the relief: its number + 1, 0 for none
+const PIXEL_FEATURES: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
+
+/// A pipeline's target: the picking's format, single sampled (`Ids`); the pixels' features (`PIXEL_FEATURES`); the
+/// frame's
+#[derive(Clone, Copy, PartialEq)]
+enum Target {
+    Frame,
+    Ids,
+    Features,
 }
 
 impl Pipelines {
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
-        let layout = crate::render::uniform_layout(device, "fills");
+        let layout = group_layout(device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("fills"),
             source: wgpu::ShaderSource::Wgsl(
@@ -115,7 +143,13 @@ impl Pipelines {
             ),
         });
         let pipeline_layout = shared.pipeline_layout(device, "fills", &[&layout, &shared.features_layout]);
-        let pipeline = |depth_stencil: wgpu::DepthStencilState, write_mask: wgpu::ColorWrites, ids: bool| {
+        let pipeline = |depth_stencil: wgpu::DepthStencilState, write_mask, (fragment, target): (&str, Target)| {
+            let (format, blend, samples) = match target {
+                Target::Frame => (shared.format, Some(crate::render::BLEND), shared.samples),
+                Target::Ids => (crate::render::PICK_FORMAT, None, 1),
+                Target::Features => (PIXEL_FEATURES, None, 1),
+            };
+
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("fills"),
                 layout: Some(&pipeline_layout),
@@ -131,29 +165,42 @@ impl Pipelines {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some(if ids { "fragment_ids" } else { "fragment" }),
+                    entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: if ids { crate::render::PICK_FORMAT } else { shared.format },
-                        blend: (!ids).then_some(crate::render::BLEND),
+                        format,
+                        blend,
                         write_mask,
                     })],
                 }),
-                // Both faces: the volume counts them apart
+                // Both faces: the volume counts them apart, the pixels' features take the nearest behind the ground
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(depth_stencil),
-                multisample: crate::render::multisample(if ids { 1 } else { shared.samples }),
+                multisample: crate::render::multisample(samples),
                 multiview_mask: None,
                 cache: None,
             })
         };
         let (count, color) = volume();
-
+        let all = wgpu::ColorWrites::ALL;
+        let nearest = wgpu::DepthStencilState {
+            format: crate::gpu::DEPTH,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Less),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        };
         Self {
-            flat: pipeline(crate::render::no_depth(), wgpu::ColorWrites::ALL, false),
-            count: pipeline(count, wgpu::ColorWrites::empty(), false),
-            color: pipeline(color, wgpu::ColorWrites::ALL, false),
-            ids: pipeline(crate::render::no_depth(), wgpu::ColorWrites::ALL, true),
+            flat: pipeline(crate::render::no_depth(), all, ("fragment", Target::Frame)),
+            count: pipeline(count.clone(), wgpu::ColorWrites::empty(), ("fragment", Target::Frame)),
+            color: pipeline(color.clone(), all, ("fragment", Target::Frame)),
+            color_varied: pipeline(color.clone(), all, ("fragment_varied", Target::Frame)),
+            feature: pipeline(nearest, all, ("fragment_feature", Target::Features)),
+            ids: pipeline(crate::render::no_depth(), all, ("fragment_ids", Target::Ids)),
+            ids_count: pipeline(count, wgpu::ColorWrites::empty(), ("fragment_ids", Target::Ids)),
+            ids_varied: pipeline(color, all, ("fragment_ids_varied", Target::Ids)),
+            no_ground: blank(device, "fills, no ground", wgpu::TextureFormat::Rgba8Unorm),
+            no_features: blank(device, "fills, no features", PIXEL_FEATURES),
             layout,
         }
     }
@@ -161,6 +208,132 @@ impl Pipelines {
     /// The pipelines of the engine's fill layers, made with the first
     fn of(device: &wgpu::Device, shared: &Shared) -> Rc<Self> {
         shared.fills.get_or_init(|| Rc::new(Self::new(device, shared))).clone()
+    }
+
+    /// The layer's group (1): its uniforms, the relief's depth and the pixels' features (stand-ins without them)
+    fn group(
+        &self,
+        device: &wgpu::Device,
+        uniforms: &wgpu::Buffer,
+        textures: Option<(&wgpu::TextureView, &wgpu::TextureView)>,
+    ) -> wgpu::BindGroup {
+        let (ground, features) = textures.unwrap_or((&self.no_ground, &self.no_features));
+
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("fills"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniforms.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(ground),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(features),
+                },
+            ],
+        })
+    }
+}
+
+/// The layout of a fill layer's group (1): its uniforms, the relief's depth, the pixels' features
+fn group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("fills"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: crate::render::UNIFORM_STAGES,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            texture(1, wgpu::TextureSampleType::Float { filterable: false }),
+            texture(2, wgpu::TextureSampleType::Uint),
+        ],
+    })
+}
+
+/// A texture of one pixel, nothing in it: a group's stand-in
+fn blank(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// Each pixel's feature over the relief (`PIXEL_FEATURES`) and the depth its pass keeps the nearest face with, at the
+/// canvas's size
+struct PixelFeatures {
+    size: (u32, u32),
+    color: wgpu::TextureView,
+    depth: wgpu::TextureView,
+    /// The layer's group for their own pass: the relief's depth, not the pixels' features they write
+    group: Option<wgpu::BindGroup>,
+}
+
+impl PixelFeatures {
+    fn new(device: &wgpu::Device, size: (u32, u32)) -> Self {
+        let view = |label, format, usage| {
+            device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: size.0.max(1),
+                        height: size.1.max(1),
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                })
+                .create_view(&wgpu::TextureViewDescriptor::default())
+        };
+        let attachment = wgpu::TextureUsages::RENDER_ATTACHMENT;
+
+        Self {
+            size,
+            color: view(
+                "fills, pixel features",
+                PIXEL_FEATURES,
+                attachment | wgpu::TextureUsages::TEXTURE_BINDING,
+            ),
+            depth: view("fills, pixel features depth", crate::gpu::DEPTH, attachment),
+            group: None,
+        }
     }
 }
 
@@ -170,7 +343,7 @@ pub struct FillLayer {
     pub features: Features,
     pipelines: Rc<Pipelines>,
     uniforms: wgpu::Buffer,
-    /// Group 1: the uniforms
+    /// Group 1: the uniforms, and the relief's depth and the pixels' features while they are drawn (`prepare_varied`)
     group: wgpu::BindGroup,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
@@ -194,6 +367,11 @@ pub struct FillLayer {
     top: Vec<(u32, u32)>,
     rest: Vec<(u32, u32)>,
     volume: bool,
+    /// Whether the last frame wanted each pixel's feature over the relief (the relief's depth asked for); its target
+    /// while it is drawn before the frame (`PixelFeatures`: its features in colors of their own, or their ids read by
+    /// an effect)
+    wants_varied: bool,
+    pixel_features: Option<PixelFeatures>,
 }
 
 impl FillLayer {
@@ -213,14 +391,7 @@ impl FillLayer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("fills"),
-            layout: &pipelines.layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniforms.as_entire_binding(),
-            }],
-        });
+        let group = pipelines.group(device, &uniforms, None);
         let mut layer = Self {
             features,
             pipelines,
@@ -240,6 +411,8 @@ impl FillLayer {
             top: Vec::new(),
             rest: Vec::new(),
             volume: false,
+            wants_varied: false,
+            pixel_features: None,
         };
 
         layer.set_geometry(device, polygons, feature);
@@ -282,6 +455,43 @@ impl FillLayer {
         for &(first, end) in self.top.iter().chain(&self.rest) {
             pass.draw_indexed(first..end, 0, 0..1);
         }
+    }
+
+    /// Binds its groups and buffers for a draw, `group` its own (1)
+    fn bind(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, group: &wgpu::BindGroup) {
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(1, group, &[]);
+        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+    }
+
+    /// Whether each pixel's feature is drawn this frame, over the relief, with the relief's depth there; its target at
+    /// the canvas's size and its group bound to both. True while it waits for the relief's depth (a frame asked)
+    fn prepare_varied(&mut self, frame: &Frame) -> bool {
+        self.wants_varied = self.volume && (self.features.varied_colors() || frame.effect_ids);
+
+        let Some(ground) = frame.ground_depth.filter(|_| self.wants_varied) else {
+            if self.pixel_features.take().is_some() {
+                self.group = self.pipelines.group(frame.device, &self.uniforms, None);
+            }
+
+            return self.wants_varied;
+        };
+
+        if self.pixel_features.as_ref().is_none_or(|t| t.size != frame.canvas) {
+            self.pixel_features = Some(PixelFeatures::new(frame.device, frame.canvas));
+        }
+
+        let Some(target) = &mut self.pixel_features else {
+            return false;
+        };
+        let pipelines = &self.pipelines;
+
+        target.group = Some(pipelines.group(frame.device, &self.uniforms, Some((ground, &pipelines.no_features))));
+        self.group = pipelines.group(frame.device, &self.uniforms, Some((ground, &target.color)));
+
+        false
     }
 }
 
@@ -348,7 +558,47 @@ impl Layer for FillLayer {
             }),
         );
 
-        false
+        self.prepare_varied(frame)
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        self.wants_varied && self.features.layer.shows(zoom)
+    }
+
+    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
+        let Some(target) = self.pixel_features.as_ref().filter(|_| !self.top.is_empty()) else {
+            return;
+        };
+        // Not the layer's group: a pass takes in every group bound, and that one reads the target written here
+        let Some(group) = &target.group else {
+            return;
+        };
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("fills, pixel features"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &target.color,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &target.depth,
+                depth_ops: Some(wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(1.0),
+                    store: wgpu::StoreOp::Discard,
+                }),
+                stencil_ops: None,
+            }),
+            timestamp_writes: times.render(),
+            ..Default::default()
+        });
+
+        self.bind(&mut pass, encode, group);
+        pass.set_pipeline(&self.pipelines.feature);
+        self.draw(&mut pass);
     }
 
     fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
@@ -370,21 +620,22 @@ impl Layer for FillLayer {
         true
     }
 
-    /// On flat ground only: over the relief, the shadow volume colors a pixel from whichever prism's face it meets
-    /// first, a neighbour's at times; its ids would be as wrong
+    /// Flat, or over the relief each pixel's feature (`prepare_varied`): a shadow volume from the clear stencil the picking pass
+    /// starts with, left clear
     fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
-        if self.top.is_empty() || self.volume {
+        if self.top.is_empty() || (self.volume && self.pixel_features.is_none()) {
             return;
         }
 
-        let flat = &self.pipelines.ids;
-
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, &self.group, &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
-        pass.set_vertex_buffer(0, self.vertices.slice(..));
-        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        pass.set_pipeline(flat);
+        self.bind(pass, encode, &self.group);
+        if self.volume {
+            pass.set_stencil_reference(0);
+            pass.set_pipeline(&self.pipelines.ids_count);
+            self.draw(pass);
+            pass.set_pipeline(&self.pipelines.ids_varied);
+        } else {
+            pass.set_pipeline(&self.pipelines.ids);
+        }
         self.draw(pass);
     }
 
@@ -399,16 +650,16 @@ impl Layer for FillLayer {
 
         let pass = frame.render();
 
-        pass.set_bind_group(0, encode.view_group, &[]);
-        pass.set_bind_group(1, &self.group, &[]);
-        pass.set_bind_group(2, &self.features.group, &[]);
-        pass.set_vertex_buffer(0, self.vertices.slice(..));
-        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        self.bind(pass, encode, &self.group);
         if self.volume {
             pass.set_stencil_reference(0);
             pass.set_pipeline(&self.pipelines.count);
             self.draw(pass);
-            pass.set_pipeline(&self.pipelines.color);
+            pass.set_pipeline(if self.pixel_features.is_some() {
+                &self.pipelines.color_varied
+            } else {
+                &self.pipelines.color
+            });
             self.draw(pass);
         } else {
             pass.set_pipeline(&self.pipelines.flat);

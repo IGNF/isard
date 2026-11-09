@@ -88,9 +88,13 @@ pub struct Frame<'a> {
     /// The solid scene's depth from the camera in a color (`engine::scene`), when a layer asks for it or the sun's
     /// shadows draw it
     pub scene_depth: Option<&'a wgpu::TextureView>,
-    /// The relief's ground alone from the camera in a color (`engine::scene`), on a flat view in relief when a layer
-    /// asks for it (`Layer::wants_ground_depth`)
+    /// The relief's ground alone from the camera in a color (`engine::scene`), in relief when a layer asks for it
+    /// (`Layer::wants_ground_depth`)
     pub ground_depth: Option<&'a wgpu::TextureView>,
+    /// The canvas (device pixels)
+    pub canvas: (u32, u32),
+    /// An effect reads the features' ids this frame (`Layer::encode_ids`)
+    pub effect_ids: bool,
 }
 
 /// What a layer gets to encode its draws into the frame's pass

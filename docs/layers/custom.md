@@ -270,9 +270,10 @@ values enabled />`.
 
 With `ids: true`, the layers are drawn once more each frame as the picking draws them, the whole canvas through: each
 pixel's layer and feature, the selection outlined or tinted by its id. Every pickable layer is there (lines, circles,
-buildings, models, 3D Tiles, point clouds, custom layers), and the fills on flat ground, the GeoJSON ones and the vector
-tiles' (the picking tests those on the CPU): over the relief, the fills are left out, their vector tiles' outlines
-only. The pass costs as much as the picking layers' draws.
+buildings, models, 3D Tiles, point clouds, custom layers), and the fills, which the picking tests on the CPU: the
+GeoJSON ones on flat ground and over the relief (their pixels' features found as their colors are, see
+[fills](./features)), the vector tiles' on flat ground (over the relief, their outlines only). The pass costs as much as
+the picking layers' draws.
 
 ```ts
 const selected = map.addEffect({

@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Fill layers over the relief whose features have colors of their own (a ramp, a color each): in a tilted view, parts
+  of a feature showed a neighbour's color, in bands (#351). The shadow volume's count says that a pixel's ground lies
+  in a prism, not in which, and the first face drawn colored it: each pixel's feature is now found before the frame,
+  the prisms' faces behind the ground (the relief's depth) drawn into a texture of their own, the nearest kept, which
+  is the prism holding the ground point's. One color for the layer draws as before. The effects read those fills' ids
+  over the relief too (`ids`).
+
 ### Added
 
 - Effects over the frame read the features' ids (#182): `ids: true`, the layers drawn once more each frame as the

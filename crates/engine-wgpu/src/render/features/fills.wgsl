@@ -1,5 +1,7 @@
 // A fill layer (after `view.wgsl` and the feature styles): the triangles of its polygons, drawn as they are on flat
-// ground; over the relief the prisms of a shadow volume, from below the lowest ground to above the highest
+// ground; over the relief the prisms of a shadow volume, from below the lowest ground to above the highest. Its
+// features in colors of their own, each pixel colored by its own feature (`fragment_feature`), not by whichever prism's
+// face meets it first
 
 struct Fill {
   // The camera center (Mercator) in two parts, as the positions
@@ -10,6 +12,10 @@ struct Fill {
 }
 
 @group(1) @binding(0) var<uniform> fill: Fill;
+// The relief's ground alone from the camera in a color (24 bits, alpha 0 where nothing was drawn: `depth_color`), and
+// each pixel's feature over the relief (its number + 1, 0 for none: `fragment_feature`)
+@group(1) @binding(1) var ground_depth: texture_2d<f32>;
+@group(1) @binding(2) var pixel_features: texture_2d<u32>;
 
 struct Vertex {
   // Position (Mercator) in two parts, feature, level (0 bottom of the prism, 1 top)
@@ -60,4 +66,46 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
 @fragment
 fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {
   return pick_color(in.feature);
+}
+
+// The relief's depth at a pixel, 1 where it has none
+fn ground_at(p: vec2<i32>) -> f32 {
+  let packed = textureLoad(ground_depth, p, 0);
+  if (packed.a < 0.5) {
+    return 1.0;
+  }
+  let bytes = vec3<u32>(round(packed.rgb * 255.0));
+  return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
+}
+
+// Each pixel's feature over the relief, from the prisms' faces: the prisms are disjoint, the ray through a pixel
+// leaves the one holding its ground point through one of its faces, and a prism wholly behind that point has all its
+// faces farther. So the nearest face behind the ground is its feature's (whatever the faces' winding): those in front
+// of the ground left out here, the depth test keeping the nearest
+@fragment
+fn fragment_feature(in: FillOut) -> @location(0) u32 {
+  if (in.position.z <= ground_at(vec2<i32>(in.position.xy))) {
+    discard;
+  }
+  return in.feature + 1u;
+}
+
+// The feature of the pixel (`fragment_feature`), none: the face's
+fn pixel_feature(in: FillOut) -> u32 {
+  let n = textureLoad(pixel_features, vec2<i32>(in.position.xy), 0).r;
+  return select(in.feature, n - 1u, n > 0u);
+}
+
+// The counted ground in its pixel's feature's color
+@fragment
+fn fragment_varied(in: FillOut) -> @location(0) vec4<f32> {
+  var c = feature_color(pixel_feature(in), 0u);
+  c.a *= layer_opacity();
+  return c;
+}
+
+// The counted ground into the features' ids the effects read, its pixel's feature
+@fragment
+fn fragment_ids_varied(in: FillOut) -> @location(0) vec4<f32> {
+  return pick_color(pixel_feature(in));
 }

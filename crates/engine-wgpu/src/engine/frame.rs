@@ -346,6 +346,8 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
+            canvas: (self.gpu.config.width, self.gpu.config.height),
+            effect_ids: self.effects.wants_ids(),
         }
     }
 

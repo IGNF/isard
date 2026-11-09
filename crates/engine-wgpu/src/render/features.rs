@@ -144,6 +144,9 @@ pub struct Features {
     /// Per feature: its color or its second color (the one it moves to with the zoom, a vector tile's: opaque at a
     /// tile's first zoom, maybe translucent at its last) has an alpha under 1 (`zoom_colors_translucent_in`)
     translucent: Vec<bool>,
+    /// The features' colors differ (one from another, or a value through the ramp): a fill over the relief finds each
+    /// pixel's feature (`fills.rs`) rather than color it from any prism's face
+    varied_colors: bool,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
 }
@@ -220,6 +223,7 @@ impl Features {
             translucent_style: false,
             translucent_ramp: false,
             translucent: vec![false; count],
+            varied_colors: false,
             layer: LayerStyle::default(),
         };
 
@@ -237,6 +241,11 @@ impl Features {
         // The features past the style given keep theirs, and whether one of them was translucent
         let translucent = geo::style::style_translucent(given, 3);
         let kept = given.len() < self.count * FLOATS;
+        let colors = given.as_chunks::<FLOATS>().0;
+        let first = colors.first().map(|c| &c[..4]);
+
+        // Some of the features keep their colors: they may differ from the given ones
+        self.varied_colors = (kept && !given.is_empty()) || colors.iter().any(|c| Some(&c[..4]) != first);
 
         self.translucent_style = translucent || (kept && self.translucent_style);
         // The alphas of its color and of its second color
@@ -281,6 +290,12 @@ impl Features {
 
         self.translucent_ramp = geo::style::ramp_translucent(&rgba[..RAMP * 4]);
         table::write(queue, &self.ramp, &rgba[..RAMP * 4]);
+    }
+
+    /// Whether the features' colors differ, one from another or through the ramp of their values
+    #[must_use]
+    pub fn varied_colors(&self) -> bool {
+        self.varied_colors || self.ramp_range.is_some()
     }
 
     /// Whether a feature's color, or the ramp in use, has an alpha under 1: what is drawn may then show through
