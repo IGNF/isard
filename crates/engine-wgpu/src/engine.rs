@@ -158,6 +158,8 @@ pub struct Engine {
     sky: Sky,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
+    /// The page's effects over the frame (`addEffect`)
+    effects: crate::render::effects::Effects,
     /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
     copy_views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
@@ -223,6 +225,7 @@ impl Engine {
         Ok(Self {
             grid: Grid::new(&gpu.device),
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
+            effects: crate::render::effects::Effects::new(&gpu.device),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
             raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
@@ -489,6 +492,35 @@ impl Engine {
             layer.set_source(url, loader);
             layer.set_caps(&device, caps);
         }
+    }
+
+    /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
+    /// vec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`; its id. One that
+    /// does not compile is reported in the console and left out, one that does drawn once it has
+    #[wasm_bindgen(js_name = addEffect)]
+    pub fn add_effect(&mut self, wgsl: &str, order: f64, depth: bool) -> u32 {
+        let target = (&self.view_binding.layout, self.gpu.config.format);
+
+        self.effects
+            .add(&self.gpu.device, target, wgsl, (order, depth), &self.redraw)
+    }
+
+    /// The numbers an effect's WGSL reads (`fx.values`: 48 at most, 12 vec4)
+    #[wasm_bindgen(js_name = setEffectValues)]
+    pub fn set_effect_values(&mut self, id: u32, values: &[f32]) {
+        self.effects.set_values(id, values);
+    }
+
+    /// Shows or hides an effect
+    #[wasm_bindgen(js_name = setEffectEnabled)]
+    pub fn set_effect_enabled(&mut self, id: u32, enabled: bool) {
+        self.effects.set_enabled(id, enabled);
+    }
+
+    /// Removes an effect
+    #[wasm_bindgen(js_name = removeEffect)]
+    pub fn remove_effect(&mut self, id: u32) {
+        self.effects.remove(id);
     }
 
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id

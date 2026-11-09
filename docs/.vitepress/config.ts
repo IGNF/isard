@@ -203,6 +203,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['Swipe', 'swipe'],
       ['Swipe on a mesh', 'swipe-mesh'],
+      ['Effects over the frame', 'effects'],
     ],
   ],
   ['Performance', [['Performance report', 'perf-report']]],
@@ -304,7 +305,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Layers', link: '/react/layers' },
             { text: 'Markers, popups, panels', link: '/react/overlays' },
             { text: 'Loading data', link: '/react/loading' },
-            { text: 'Viewsheds, swipe, section box', link: '/react/effects' },
+            { text: 'Viewsheds, effects, swipe, section box', link: '/react/effects' },
           ],
         },
         {

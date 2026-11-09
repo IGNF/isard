@@ -70,6 +70,15 @@
     "services": ["Amazon S3", "OpenFreeMap", "imagery.nationalmap.gov", "jsDelivr (isard-data)"],
     "libraries": []
   },
+  "effects": {
+    "api": ["GeoMap.create", "vectorTiles", "addEffect", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
   "find-building": {
     "api": ["GeoMap.create", "addTiles3d"],
     "page": ["isard_webgpu"],

@@ -43,6 +43,8 @@ map.easeTo({ bearing: map.gridNorth('EPSG:2154') }); // Lambert-93's north up
 
 ## A flat view in Lambert-93
 
-The map is not drawn in Lambert-93 itself (the shape of France as on a Lambert-93 plan, its tiles not resampled): the
-difference is a rotation and a scale of a few thousandths at a city's size, the grid north above at hand. A view drawn
-in a projected CRS ([#316](https://github.com/IGNF/isard/issues/316)) waits for an application that needs it.
+`projection: 'EPSG:2154'` (or `map.setProjection('EPSG:2154')`) draws the map itself flat in Lambert-93, as iTowns'
+`PlanarView`: France in the shape of a Lambert-93 plan, the grid's north up, the kilometric grid square, the models,
+3D Tiles and point clouds on its plane, `map.projected(point)` the easting and northing under the pointer. The CC
+zones too (`'EPSG:3942'` to `'EPSG:3950'`). See [Projections](./projections#a-flat-view-in-lambert-93) for how and
+its limits; the example above switches its view.

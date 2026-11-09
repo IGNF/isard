@@ -5,6 +5,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Effects over the frame (#182): `map.addEffect({ wgsl, depth, order, values })`, the application's passes in WGSL
+  over the whole frame once it is drawn, one after the other in their order, each reading the image of the one before
+  and, with `depth`, the scene's depth (`color_at`, `depth_at`, `position_at`, `distance_at`, `fx.values`); through
+  WebGPU and the WebGL2 fallback. One that does not compile is reported and left out. `setValues`, `setEnabled`,
+  `remove`; `<Effect>` in React. The frame is drawn into their textures only while one draws. The example *Effects over
+  the frame*.
+
+### Fixed
+
+- The ground shader's compile errors read from their WebGPU error scope at once: popped later, another scope pushed
+  meanwhile made wgpu panic.
+
 ## [2.28.0] - 2026-11-09
 
 With `isard-react-native` and `isard-map` (Python) 2.28.0.

@@ -24,6 +24,7 @@ export { ClipVolume, type ClipVolumeProps } from './ClipVolume.tsx';
 export { Control, type ControlProps } from './Control.tsx';
 export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
 export { useMap, useMapEvent, useMapRedraw } from './context.ts';
+export { Effect, type EffectProps } from './Effect.tsx';
 export { Ifc, type IfcProps, useFrame } from './Ifc.tsx';
 export { IsardMap, type IsardMapProps, type MapEventProps } from './IsardMap.tsx';
 export { Layer, type LayerHandles, type LayerProps, type LayerType } from './Layer.tsx';
