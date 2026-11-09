@@ -188,10 +188,13 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
             gpu.render(scene, camera);
             if (!color) return;
 
-            // What three drew into the layer's color
+            // What three drew into the layer's color, and its depth into the layer's: the map's picking finds the scene
+            // where it drew, at its depth
             const after = device.createCommandEncoder();
 
             after.copyTextureToTexture({ texture: color }, { texture: frame.color }, size);
+            if (frame.depth && ownDepth)
+              after.copyTextureToTexture({ texture: ownDepth }, { texture: frame.depth }, size);
             device.queue.submit([after.finish()]);
           },
         }),

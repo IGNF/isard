@@ -150,6 +150,35 @@ describe('hover', () => {
     expect(await map.pick([1, 1])).toBeUndefined();
   });
 
+  test("pickFeature: a custom layer that picks, asked for what it drew there, its answer the hit's object", async () => {
+    const { map, engine } = await create();
+    const asked: unknown[] = [];
+    const custom = map.addCustomLayer({
+      renderingMode: '3d',
+      render: () => {},
+      pick: (point) => {
+        asked.push(point);
+
+        return { name: 'knot' };
+      },
+    });
+    // Without pick: not drawn into the picking pass
+    map.addCustomLayer({ render: () => {} });
+
+    expect(engine.args('addCustomLayer').map(([, depth, pickable]) => [depth, pickable])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+
+    engine.polls = [{ ...hit, hit: { layer: custom.id, index: 0 } }];
+
+    const picked = map.pickFeature([10, 20]);
+
+    frames.run();
+    expect(await picked).toEqual({ layer: custom, index: 0, feature: undefined, object: { name: 'knot' } });
+    expect(asked).toEqual([[10, 20]]);
+  });
+
   test('no picking while nobody listens to hoverfeature', async () => {
     const { map, engine } = await create();
 
