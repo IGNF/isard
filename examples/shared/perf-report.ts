@@ -17,7 +17,12 @@ export const TURN_MS = 120_000;
 /** What the panel reads of a report */
 export interface ReportLike {
   renderer: string;
-  frames: { count: number; fps: number; interval: { median: number; p95: number }; cpuMs: { median: number } };
+  frames: {
+    count: number;
+    fps: number;
+    interval: { mean: number; median: number; p95: number };
+    cpuMs: { median: number };
+  };
   gpu?: { ms: number; parts: { part: string; layer?: { id: number }; ms: number }[] };
   longTasks?: { count: number; ms: number };
   requests: { count: number; hosts: { host: string; requests: number; ms: { median: number } }[] };
@@ -44,7 +49,7 @@ export const reportLines = (report: ReportLike): { title: string; lines: string[
       title: `Frames (${report.renderer})`,
       lines: [
         frames.fps > 0
-          ? `${frames.fps} a second, ${frames.interval.median} ms apart (${frames.interval.p95} at the 95th percentile)`
+          ? `${frames.fps} a second, ${frames.interval.mean} ms apart on average (${frames.interval.median} at the median, ${frames.interval.p95} at the 95th percentile)`
           : 'the map stood still: nothing drawn',
         `engine on the main thread: ${frames.cpuMs.median} ms a frame`,
         ...(longTasks ? [`long tasks: ${longTasks.count}, ${longTasks.ms.toFixed(0)} ms`] : []),

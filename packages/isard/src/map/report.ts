@@ -47,8 +47,10 @@ export interface ReportHost {
 const SECONDS = 5;
 /** Frames further apart than this (ms) were not drawn one after the other: the map stood still between them */
 const RUN_GAP_MS = 100;
-/** Frames slower than this (ms, under 40 a second) are slow */
+/** Frames slower than this on average (ms, under 40 a second) are slow */
 const SLOW_FRAME_MS = 25;
+/** Frames slower than this on average (ms, under 55 a second) miss the display's: what takes them holds the map back */
+const DISPLAY_FRAME_MS = 18;
 /** The engine's work on the main thread a frame past which the frames wait on the CPU (ms) */
 const CPU_FRAME_MS = 12;
 /** A server slower than this at its median (ms) */
@@ -77,7 +79,12 @@ const spread = (values: readonly number[]): MapReportSpread => {
   const sorted = [...values].sort((a, b) => a - b);
   const at = (q: number) => round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0);
 
-  return { median: at(0.5), p95: at(0.95), worst: round(sorted.at(-1) ?? 0) };
+  return {
+    mean: round(sorted.reduce((sum, v) => sum + v, 0) / Math.max(1, sorted.length)),
+    median: at(0.5),
+    p95: at(0.95),
+    worst: round(sorted.at(-1) ?? 0),
+  };
 };
 
 /** A layer's kind, as the report names it */
@@ -138,7 +145,7 @@ export const limitOf = (
 ): MapReportLimit => {
   const { frames, gpu, longTasks, requests } = report;
   const found = (code: MapReportCause['code']) => causes.some((c) => c.code === code);
-  const budget = `a frame every ${ms1(frames.interval.median)}`;
+  const budget = `a frame every ${ms1(frames.interval.mean)}`;
 
   if (found('gpu-bound')) {
     return { by: 'gpu', message: `the GPU: ${ms1(gpu?.ms ?? 0)} of work for ${budget}` };
@@ -176,38 +183,41 @@ export const limitOf = (
 export const causesOf = (report: Omit<MapReport, 'causes' | 'limit' | 'toJSON'>): MapReportCause[] => {
   const causes: MapReportCause[] = [];
   const { frames, gpu, longTasks, requests, layers, memory } = report;
-  const slow = frames.fps > 0 && frames.interval.median > SLOW_FRAME_MS;
+  const { mean } = frames.interval;
+  const slow = frames.fps > 0 && mean > SLOW_FRAME_MS;
+  // Under the display's rate, the frames wait on what takes most of their time: the GPU's or the engine's
+  const missing = frames.fps > 0 && mean > DISPLAY_FRAME_MS;
+  const gpuBound = missing && gpu !== undefined && gpu.ms > 0.8 * mean;
+  const cpuBound = missing && frames.cpuMs.median > CPU_FRAME_MS;
+  const bound = slow ? 'high' : 'medium';
 
   if (slow) {
-    const gpuBound = gpu !== undefined && gpu.ms > 0.8 * frames.interval.median;
-    const cpuBound = frames.cpuMs.median > CPU_FRAME_MS;
-
     causes.push({
       code: 'slow-frames',
-      severity: frames.interval.median > 2 * SLOW_FRAME_MS ? 'high' : 'medium',
-      message: `${frames.fps} frames a second (a frame every ${ms1(frames.interval.median)}, ${ms1(frames.interval.p95)} at the 95th percentile)`,
+      severity: mean > 2 * SLOW_FRAME_MS ? 'high' : 'medium',
+      message: `${frames.fps} frames a second (a frame every ${ms1(mean)} on average, ${ms1(frames.interval.p95)} at the 95th percentile)`,
       remedy:
         gpuBound || cpuBound
           ? 'see the causes below; the quality steps down by itself with quality: "auto"'
           : "neither the GPU nor the engine takes the frames: the page's own work between them (listeners, other scripts), or the browser slowing the tab down (in the background, on battery)",
     });
-    if (gpuBound) {
-      causes.push({
-        code: 'gpu-bound',
-        severity: 'high',
-        message: `the GPU takes ${ms1(gpu.ms)} a frame: the frames wait on it`,
-        remedy: 'lower the quality (setQuality), or lighten the costliest layers below',
-      });
-    }
-    if (cpuBound) {
-      causes.push({
-        code: 'cpu-bound',
-        severity: 'high',
-        message: `the engine works ${ms1(frames.cpuMs.median)} a frame on the main thread`,
-        remedy:
-          'fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker',
-      });
-    }
+  }
+  if (gpuBound) {
+    causes.push({
+      code: 'gpu-bound',
+      severity: bound,
+      message: `the GPU takes ${ms1(gpu.ms)} a frame: the frames wait on it`,
+      remedy: 'lower the quality (setQuality), or lighten the costliest layers below',
+    });
+  }
+  if (cpuBound) {
+    causes.push({
+      code: 'cpu-bound',
+      severity: bound,
+      message: `the engine works ${ms1(frames.cpuMs.median)} a frame on the main thread`,
+      remedy:
+        'fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker',
+    });
   }
   if (gpu && gpu.ms > 0) {
     layers
@@ -406,7 +416,7 @@ export const record = async (host: ReportHost, seconds = SECONDS): Promise<MapRe
     renderer: host.renderer,
     frames: {
       count: frames.length,
-      fps: interval.median > 0 ? Math.round(1000 / interval.median) : 0,
+      fps: interval.mean > 0 ? Math.round(1000 / interval.mean) : 0,
       interval,
       cpuMs: spread(frames.map((f) => f.ms)),
       still: frames.filter((f) => f.still).length,

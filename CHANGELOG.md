@@ -11,6 +11,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (their average color before); `fill-translate` and `line-translate` move the geometry along the ground, as MapLibre
   does, foreshortened in a tilted view (on the screen before) (#255).
 
+### Fixed
+
+- `map.report()` judges the frames on their mean interval (`frames.interval.mean`, new; `frames.fps` from it), not
+  their median: frames alternating between one and two refreshes (a median of 16.7 ms, 44 a second) were reported at
+  60 a second, the GPU taking them unseen. The GPU or the main thread is found holding the map back as soon as the
+  frames miss the display's rate (under 55 a second), not only under 40: Firefox's WebGPU at 40 a second, its GPU 26 ms
+  a frame, read "nothing". Every spread of the report (`MapReportSpread`) gives its mean.
+
 ## [2.27.0] - 2026-11-09
 
 With `isard-react-native` and `isard-map` (Python) 2.27.0.
