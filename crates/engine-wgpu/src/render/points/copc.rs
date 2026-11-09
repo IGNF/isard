@@ -300,6 +300,10 @@ impl Layer for PointCloudLayer {
         self.prepare_cloud(frame)
     }
 
+    fn repeats(&self) -> bool {
+        false
+    }
+
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
         self.draws.offscreen(encoder, encode, times, self.drawn());
     }

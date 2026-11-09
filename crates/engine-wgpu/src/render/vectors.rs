@@ -675,6 +675,7 @@ impl VectorLayer {
             heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
         );
 
+        let copies = view.copies();
         // The picking pass numbers the layer's features in turn, tile after tile (in view or not)
         let mut base = 0u32;
 
@@ -704,13 +705,18 @@ impl VectorLayer {
                 prism_heights(ground, exaggeration, tile.grid.size, view.body.radius, whole)
             });
 
-            // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
+            // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy; in
+            // view on it or on a copy the view draws again
             let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
-            let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
+            let seen = |range: (f64, f64), shift: f64, all: bool| {
+                std::iter::once(0.0)
+                    .chain(copies.iter().copied())
+                    .any(|copy| !pieces::squares_in_view(&tile.grid, view, range, shift + copy, 0.0, all).is_empty())
+            };
+            let fills = seen(prism, 0.0, !volume);
             let shift = anchor::shift(tile.origin, view);
-            let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
-            let blocks = tile.block_ranges.iter().any(|r| r.1 > r.0)
-                && !pieces::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
+            let lines = seen(heights, shift, true);
+            let blocks = tile.block_ranges.iter().any(|r| r.1 > r.0) && seen(raised, shift, true);
 
             tile.shown = (fills, lines, blocks);
             if fills || lines || blocks {

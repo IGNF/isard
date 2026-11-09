@@ -303,6 +303,10 @@ impl Layer for CustomLayer {
         self.depth
     }
 
+    fn repeats(&self) -> bool {
+        false
+    }
+
     fn draws_page(&self) -> bool {
         true
     }
@@ -503,6 +507,10 @@ impl Layer for CanvasLayer {
 
     fn wants_scene_depth(&self) -> bool {
         self.depth
+    }
+
+    fn repeats(&self) -> bool {
+        false
     }
 
     fn draws_page(&self) -> bool {

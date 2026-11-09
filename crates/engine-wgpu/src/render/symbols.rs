@@ -369,9 +369,11 @@ impl Layer for SymbolLayer {
 
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
         let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
+        let copies = frame.view.copies();
         let scene = Scene {
             camera: frame.camera,
             view: frame.view,
+            copies: &copies,
             relief: frame.relief.map(|(source, exaggeration)| Relief {
                 altitude: &altitude,
                 generation: source.generation(),

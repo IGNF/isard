@@ -108,9 +108,10 @@ pub fn select_within(view: &View, min_z: u8, max_z: u8, tile_px: f64, reach: f64
     let globe = view.globe.factor > 0.0;
     let mut out = Vec::new();
     let mut stack = vec![TileId::new(0, 0, 0)];
+    let copies = view.copies();
 
     while let Some(tile) = stack.pop() {
-        let Some((apparent, distance, angle)) = measure(view, tile) else {
+        let Some((apparent, distance, angle)) = measure(view, tile, &copies) else {
             continue;
         };
         let far = distance / view.center_distance;
@@ -157,34 +158,38 @@ fn contains(tile: TileId, m: DVec2) -> bool {
 }
 
 /// Size on screen (CSS pixels), distance to the camera and angle from the view axis (radians, of its point nearest
-/// to the axis) of a visible tile; None if out of view
-fn measure(view: &View, tile: TileId) -> Option<(f64, f64, f64)> {
+/// to the axis) of a visible tile, on its copy of the world nearest to the center or on another the view draws
+/// (`copies`); None if out of view
+fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)> {
     // Coarse tiles are large and curved: more samples
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
-    let shift = tile.shift(view.center);
     // The samples stand at the altitude of the camera's center (`view.lift`, its ground's: 0 without relief or over
     // the sea), for the size and the distance
     let up = DVec3::new(0.0, 0.0, view.lift);
-    let mut points = [DVec3::ZERO; 25];
+    let samples = |shift: f64| {
+        let mut points = [DVec3::ZERO; 25];
 
-    for j in 0..n {
-        for i in 0..n {
-            let t = DVec2::new(i as f64, j as f64) / (n - 1) as f64;
+        for j in 0..n {
+            for i in 0..n {
+                let t = DVec2::new(i as f64, j as f64) / (n - 1) as f64;
 
-            points[j * n + i] = view.position(min + (max - min) * t, shift) + up;
+                points[j * n + i] = view.position(min + (max - min) * t, shift) + up;
+            }
         }
-    }
 
-    let points = &points[..n * n];
+        points
+    };
     // On the globe, the tiles of the first levels are split whatever they measure: their samples, a quarter of the
     // world apart, can all lie beyond one plane of the frustum, or out of the cap the camera sees, while the sphere
     // bulging between them is in view
     let coarse = view.globe.factor > 0.0 && tile.z < GLOBE_MIN_Z;
-
-    if !coarse && !visible(view, tile, shift, points, up) {
-        return None;
-    }
+    let nearest = tile.shift(view.center);
+    let (shift, points) = std::iter::once(0.0)
+        .chain(copies.iter().copied())
+        .map(|copy| (nearest + copy, samples(nearest + copy)))
+        .find(|(shift, points)| coarse || visible(view, tile, *shift, &points[..n * n], up))?;
+    let points = &points[..n * n];
 
     // Longest side between neighbouring samples, scaled to the whole tile
     let mut side = 0f64;

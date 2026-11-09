@@ -40,6 +40,13 @@ fn plane_of(offset: vec2<f32>) -> vec2<f32> {
   return ((offset - anchor.camera_hi) - anchor.camera_lo) * view.up.w;
 }
 
+// The same on the copy of the world nearest to the camera's center, whatever the layer's: for a point (a label) of a
+// layer as large as the world, the copy the placement put it on
+fn plane_of_nearest(offset: vec2<f32>) -> vec2<f32> {
+  let d = (offset - anchor.camera_hi) - anchor.camera_lo;
+  return vec2<f32>(d.x - round(d.x), d.y) * view.up.w;
+}
+
 // The same of an offset in two parts (`anchor::split`): exact for a layer as large as the world
 fn plane_of_parts(hi: vec2<f32>, lo: vec2<f32>) -> vec2<f32> {
   return (((hi - anchor.camera_hi) - anchor.camera_lo) + lo) * view.up.w;
