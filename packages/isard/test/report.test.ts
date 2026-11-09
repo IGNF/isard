@@ -10,8 +10,8 @@ const smooth = (): Omit<MapReport, 'causes' | 'limit' | 'toJSON'> => ({
   frames: {
     count: 300,
     fps: 60,
-    interval: { median: 16.7, p95: 17, worst: 20 },
-    cpuMs: { median: 1, p95: 2, worst: 4 },
+    interval: { mean: 16.7, median: 16.7, p95: 17, worst: 20 },
+    cpuMs: { mean: 1, median: 1, p95: 2, worst: 4 },
     still: 0,
   },
   gpu: { frames: 100, ms: 5, parts: [] },
@@ -31,7 +31,7 @@ describe('the causes of a report', () => {
   test('slow frames waiting on the GPU', () => {
     const report = smooth();
 
-    report.frames = { ...report.frames, fps: 25, interval: { median: 40, p95: 50, worst: 60 } };
+    report.frames = { ...report.frames, fps: 25, interval: { mean: 40, median: 40, p95: 50, worst: 60 } };
     report.gpu = { frames: 100, ms: 38, parts: [] };
     expect(codes(report).sort()).toEqual(['gpu-bound', 'slow-frames']);
   });
@@ -39,9 +39,28 @@ describe('the causes of a report', () => {
   test('slow frames waiting on the main thread', () => {
     const report = smooth();
 
-    report.frames = { ...report.frames, fps: 30, interval: { median: 33, p95: 40, worst: 50 } };
-    report.frames.cpuMs = { median: 20, p95: 25, worst: 30 };
+    report.frames = { ...report.frames, fps: 30, interval: { mean: 33, median: 33, p95: 40, worst: 50 } };
+    report.frames.cpuMs = { mean: 20, median: 20, p95: 25, worst: 30 };
     expect(codes(report).sort()).toEqual(['cpu-bound', 'slow-frames']);
+  });
+
+  test("frames under the display's rate waiting on the GPU, not yet slow", () => {
+    const report = smooth();
+
+    // 40 a second, the GPU's 26 ms a frame taking them (Firefox's WebGPU on an integrated GPU)
+    report.frames = { ...report.frames, fps: 40, interval: { mean: 25, median: 25, p95: 48, worst: 62 } };
+    report.gpu = { frames: 100, ms: 26, parts: [] };
+    expect(causesOf(report).map((c) => [c.code, c.severity])).toEqual([['gpu-bound', 'medium']]);
+  });
+
+  test('frames alternating between one and two refreshes, judged on their mean', () => {
+    const report = smooth();
+
+    // A median of one refresh hides a frame of two every other time: 44 a second, the GPU's 23 ms taking them
+    report.frames = { ...report.frames, fps: 44, interval: { mean: 22.6, median: 16.7, p95: 33.4, worst: 50 } };
+    report.gpu = { frames: 100, ms: 23.3, parts: [] };
+    expect(codes(report)).toEqual(['gpu-bound']);
+    expect(limitOf(report, causesOf(report)).message).toBe('the GPU: 23.3 ms of work for a frame every 22.6 ms');
   });
 
   test('a standing map redrawn all the time', () => {
@@ -60,7 +79,7 @@ describe('the causes of a report', () => {
         requests: 20,
         bytes: 0,
         failed: 4,
-        ms: { median: 1500, p95: 3000, worst: 4000 },
+        ms: { mean: 1800, median: 1500, p95: 3000, worst: 4000 },
         wms: true,
       },
     ];
@@ -90,7 +109,7 @@ describe('what holds a map back', () => {
   const slow = () => {
     const report = smooth();
 
-    report.frames = { ...report.frames, fps: 25, interval: { median: 40, p95: 50, worst: 60 } };
+    report.frames = { ...report.frames, fps: 25, interval: { mean: 40, median: 40, p95: 50, worst: 60 } };
 
     return report;
   };
@@ -105,7 +124,7 @@ describe('what holds a map back', () => {
 
     const cpu = slow();
 
-    cpu.frames.cpuMs = { median: 30, p95: 35, worst: 40 };
+    cpu.frames.cpuMs = { mean: 30, median: 30, p95: 35, worst: 40 };
     expect(limit(cpu)).toBe('main-thread');
     // Slow, with the GPU and the engine idle: the page, the browser or the machine
     expect(limit(slow())).toBe('other');
@@ -120,7 +139,7 @@ describe('what holds a map back', () => {
         requests: 30,
         bytes: 0,
         failed: 0,
-        ms: { median: 2500, p95: 4000, worst: 5000 },
+        ms: { mean: 2800, median: 2500, p95: 4000, worst: 5000 },
         wms: false,
       },
     ];
@@ -162,6 +181,7 @@ describe('a report recorded', () => {
     const report = await record(map, 0.6);
 
     expect(report.frames.count).toBeGreaterThan(20);
+    expect(report.frames.fps).toBe(Math.round(1000 / report.frames.interval.mean));
     expect(report.frames.fps).toBeGreaterThan(30);
     expect(report.frames.cpuMs.median).toBe(2);
     expect(report.gpu?.parts).toEqual([{ part: 'ground', ms: 3 }]);

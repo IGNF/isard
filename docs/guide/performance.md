@@ -109,7 +109,7 @@ layers, and names the causes of slowness it finds, each with what to do about it
 const report = await map.report({ seconds: 5 });
 
 report.limit; // { by: 'gpu' | 'main-thread' | 'network' | 'other' | 'none', message }: what holds the map back
-report.frames; // frames a second, their intervals, the engine's time a frame on the main thread, those drawn for nothing
+report.frames; // frames a second (from their mean interval), their intervals, the engine's time a frame on the main thread, those drawn for nothing
 report.gpu; // the GPU's time a frame by part: the backdrop, the ground, each layer, the shadows
 report.requests.hosts; // each server: requests, bytes, failures, durations; whether it serves WMS
 report.causes; // [{ code: 'wms', severity: 'medium', message: '…', remedy: 'the same layer as WMTS…' }, …]
@@ -123,7 +123,8 @@ machine busy elsewhere (a shared or remote desktop, another heavy tab).
 
 | Cause | Found when | What to do |
 |---|---|---|
-| `slow-frames`, `gpu-bound`, `cpu-bound` | the frames are under 40 a second, and the GPU or the main thread takes them | lower the quality, lighten the costliest layer; work of the page's each frame to a shader or a worker |
+| `slow-frames` | the frames are under 40 a second | the causes with it; the page's own work between frames if none |
+| `gpu-bound`, `cpu-bound` | the frames miss the display's rate (under 55 a second) and the GPU or the main thread takes them | lower the quality, lighten the costliest layer; work of the page's each frame to a shader or a worker |
 | `gpu-layer` | a layer takes most of the GPU's time | by its kind: a coarser `maxScreenSpaceError`, a lower `pointBudget`, fewer raster layers stacked… |
 | `long-tasks` | the main thread is held (Chromium only) | large data decoded or computed in a worker, long work cut into pieces |
 | `still-frames` | frames are drawn while nothing moves nor loads | `requestRender` only when something changed, not in an animation loop |

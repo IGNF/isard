@@ -656,8 +656,9 @@ export interface MapReportOptions {
   seconds?: number;
 }
 
-/** Milliseconds: the median, the 95th percentile, the worst */
+/** Milliseconds: the mean, the median, the 95th percentile, the worst */
 export interface MapReportSpread {
+  mean: number;
   median: number;
   p95: number;
   worst: number;
@@ -728,7 +729,8 @@ export interface MapReport {
   renderer: 'webgpu' | 'webgl2';
   frames: {
     count: number;
-    /** Frames a second while drawn one after the other, 0 if the map stood still */
+    /** Frames a second while drawn one after the other (from their mean interval: frames alternating between one and
+     * two refreshes count both), 0 if the map stood still */
     fps: number;
     interval: MapReportSpread;
     /** The engine's work on the main thread a frame */
