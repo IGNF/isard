@@ -95,54 +95,61 @@ fn open(mut cloud: Cloud) -> Result<Read, String> {
     Ok(Read::Open(Box::new(cloud)))
 }
 
-/// A file's head read: an EPT's `ept.json` (`url` its address), else a COPC file's header and VLRs; the CRS from the
+/// A file's head read: a Potree's `metadata.json` or `cloud.js`, an EPT's `ept.json` (`url` its address), else a COPC
+/// file's header and VLRs; the CRS from the
 /// page (`resolve`), the root placed
 fn read_head(bytes: &[u8], url: &str, resolve: &js_sys::Function) -> Result<Read, String> {
-    if is_potree(url) {
-        let potree = pointcloud::potree::parse(bytes)?;
-        let crs = resolve_crs(potree.crs.as_deref(), &potree.info, resolve)?;
-
-        return open(Cloud {
-            format: Format::Potree {
-                base: folder(url),
-                layout: potree.layout,
-            },
-            hierarchy: Hierarchy::new(potree.info),
-            crs,
-            // Not a LAS layout: a placeholder, its colors those of the attributes
+    // A cloud of files beside its metadata: its layout each node's own, this one a placeholder, its colors those of
+    // the metadata
+    let files = |format: Format, info: Info, crs: Option<String>, points: u64, altitudes: [f64; 2], colors: bool| {
+        open(Cloud {
+            format,
+            crs: resolve_crs(crs.as_deref(), &info, resolve)?,
+            hierarchy: Hierarchy::new(info),
             layout: Layout {
-                format: if potree.colors { 3 } else { 1 },
+                format: if colors { 3 } else { 1 },
                 record_length: 34,
                 scale: [1.0; 3],
                 offset: [0.0; 3],
             },
-            points: potree.points,
+            points,
             point_format: None,
-            altitudes: potree.altitudes,
-            wkt: potree.crs,
-            colors: potree.colors,
-        });
+            altitudes,
+            wkt: crs,
+            colors,
+        })
+    };
+
+    if is_potree(url) {
+        let p = pointcloud::potree::parse(bytes)?;
+        let format = Format::Potree {
+            base: folder(url),
+            layout: p.layout,
+        };
+
+        return files(format, p.info, p.crs, p.points, p.altitudes, p.colors);
+    }
+    if is_potree1(url) {
+        let p = pointcloud::potree1::parse(bytes)?;
+        let format = Format::Potree1 {
+            base: format!("{}{}/", folder(url), p.octree_dir),
+            step: p.step,
+            nodes: p.nodes,
+        };
+
+        return files(format, p.info, p.crs, p.points, p.altitudes, p.colors);
     }
     if is_ept(url) {
-        let ept = pointcloud::ept::parse(bytes)?;
-        let crs = resolve_crs(ept.crs.as_deref(), &ept.info, resolve)?;
-        return open(Cloud {
-            format: Format::Ept { base: folder(url) },
-            hierarchy: Hierarchy::new(ept.info),
-            crs,
-            // Each node's own (a LAS file each): this one a placeholder, its colors those of the schema
-            layout: Layout {
-                format: if ept.colors { 3 } else { 1 },
-                record_length: 34,
-                scale: [1.0; 3],
-                offset: [0.0; 3],
-            },
-            points: ept.points,
-            point_format: None,
-            altitudes: ept.altitudes,
-            wkt: ept.crs,
-            colors: ept.colors,
-        });
+        let e = pointcloud::ept::parse(bytes)?;
+
+        return files(
+            Format::Ept { base: folder(url) },
+            e.info,
+            e.crs,
+            e.points,
+            e.altitudes,
+            e.colors,
+        );
     }
 
     let copc = match Copc::parse(bytes)? {
@@ -186,6 +193,13 @@ pub(super) fn is_potree(url: &str) -> bool {
         .is_some_and(|path| path.ends_with("metadata.json"))
 }
 
+/// Whether a URL is a Potree 1.x's `cloud.js`
+pub(super) fn is_potree1(url: &str) -> bool {
+    url.split(['?', '#'])
+        .next()
+        .is_some_and(|path| path.ends_with("cloud.js"))
+}
+
 /// The folder of a URL, its trailing `/` included: where a cloud's other files are
 pub(super) fn folder(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
@@ -202,6 +216,9 @@ impl Source {
         let entries = match &cloud.format {
             Format::Ept { .. } => pointcloud::ept::parse_hierarchy(bytes)?,
             Format::Potree { .. } => pointcloud::potree::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key)?,
+            Format::Potree1 { step, .. } => {
+                pointcloud::potree1::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key, *step)?
+            }
             Format::Copc { .. } => parse_page(bytes)?,
         };
         let added = cloud.hierarchy.add_page(node, entries)?;
@@ -241,8 +258,8 @@ impl PointCloudLayer {
         let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
 
         wasm_bindgen_futures::spawn_local(async move {
-            // An EPT's ept.json whole (a few kilobytes), a COPC file's head by a range
-            let bytes = if is_ept(&url) || is_potree(&url) {
+            // A Potree's or an EPT's metadata whole (a few kilobytes), a COPC file's head by a range
+            let bytes = if is_ept(&url) || is_potree(&url) || is_potree1(&url) {
                 fetch_bytes(&url, None, false, "high")
                     .await
                     .map_err(|e| format!("{e:?}"))
@@ -266,8 +283,9 @@ impl PointCloudLayer {
         let Some(page) = cloud.hierarchy.page(node) else {
             return;
         };
-        // An EPT's hierarchy file of the node; else the page's range, in a Potree's `hierarchy.bin` or the COPC file
-        let ept = cloud.ept_url("ept-hierarchy", node, "json");
+        // The node's hierarchy file (EPT, Potree 1.x); else the page's range, in a Potree's `hierarchy.bin` or the COPC
+        // file
+        let file = cloud.node_url(node, true);
         let ranged = match &cloud.format {
             Format::Potree { base, .. } => format!("{base}hierarchy.bin"),
             _ => source.url.clone(),
@@ -280,7 +298,7 @@ impl PointCloudLayer {
 
         wasm_bindgen_futures::spawn_local(async move {
             let url = ranged;
-            let bytes = match ept {
+            let bytes = match file {
                 Some(file) => fetch_bytes(&file, None, false, "high")
                     .await
                     .map_err(|e| format!("{e:?}")),

@@ -246,6 +246,19 @@ const fetchRange = async (
   }
 };
 
+/** A whole file */
+const fetchFile = async (
+  url: string,
+  signal: AbortSignal,
+  priority: 'high' | 'low' | undefined,
+): Promise<Uint8Array> => {
+  const response = await fetch(url, withHeaders(url, { signal, ...(priority ? { priority } : {}) }));
+
+  if (!response.ok) throw httpError(url, response.status);
+
+  return new Uint8Array(await response.arrayBuffer());
+};
+
 /** The point cloud module, loaded once (a failure tried again by the next node) */
 const pointsModule = (): Promise<unknown> => {
   points ??= initPoints({ module_or_path: pointsUrl }).catch((error: unknown) => {
@@ -256,7 +269,7 @@ const pointsModule = (): Promise<unknown> => {
   return points;
 };
 
-/** The points of an EPT node: its whole LAS or LAZ file fetched, decompressed and positioned by the point cloud
+/** The points of an EPT or Potree 1.x node: its whole LAS or LAZ file fetched, decompressed and positioned by the point cloud
  * module */
 const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFile' }>): Promise<void> => {
   const { id, url, grid, priority } = message;
@@ -264,12 +277,8 @@ const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFil
 
   controllers.set(id, controller);
   try {
-    const init = { signal: controller.signal, ...(priority ? { priority } : {}) };
-    const [response] = await Promise.all([fetch(url, withHeaders(url, init)), pointsModule()]);
-
-    if (!response.ok) throw httpError(url, response.status);
-
-    const vertices = decodeLazFile(new Uint8Array(await response.arrayBuffer()), grid) as Uint8Array<ArrayBuffer>;
+    const [bytes] = await Promise.all([fetchFile(url, controller.signal, priority), pointsModule()]);
+    const vertices = decodeLazFile(bytes, grid) as Uint8Array<ArrayBuffer>;
 
     reply({ type: 'points', id, vertices }, [vertices.buffer]);
   } catch (error) {
@@ -279,8 +288,8 @@ const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFil
   }
 };
 
-/** The points of a Potree 2.0 node: its range of `octree.bin` fetched, decoded (decompressed first when BROTLI) and
- * positioned by the point cloud module */
+/** The points of a Potree node: its range of `octree.bin` (2.0) or its whole file (1.x, `size` 0) fetched, decoded
+ * (decompressed first when BROTLI) and positioned by the point cloud module */
 const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): Promise<void> => {
   const { id, url, offset, size, layout, grid, count, priority } = message;
   const controller = new AbortController();
@@ -298,7 +307,9 @@ const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): 
       : undefined;
 
     const [bytes] = await Promise.all([
-      fetchRange(url, offset, size, controller.signal, priority),
+      size > 0
+        ? fetchRange(url, offset, size, controller.signal, priority)
+        : fetchFile(url, controller.signal, priority),
       brotli ? potree : pointsModule(),
     ]);
     const decode = brotli ? decodeBrotliPotree : decodePotree;

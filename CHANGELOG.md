@@ -16,6 +16,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   click), `NavigationControl({ north: 'EPSG:2154' })` and `map.gridNorth(crs)` (its grid north up), the search bar
   reading coordinates typed (degrees, else in its `crs`, Lambert-93 by default: `typedCoordinates`). The example
   Lambert-93 data with them; a guide, Working in Lambert-93.
+- Potree 1.x point clouds (#330): `addPointCloud({ url: '…/cloud.js' })` (PotreeConverter 1.4 to 1.8), traversed as
+  an EPT is: its hierarchy files (`.hrc`) loaded as reached, each node's file decoded in the workers, interleaved
+  records (`.bin`, positions from the node's corner) or a LAS or LAZ file.
 
 ### Fixed
 

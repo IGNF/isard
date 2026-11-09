@@ -2,7 +2,7 @@
 //! here from the page's CRS), the nearest first, held to the server's rate by a token bucket; aborted when they leave
 //! the selection
 
-use super::source::{Format, fail};
+use super::source::{Cloud, Format, fail};
 use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::layer::Frame;
@@ -45,45 +45,7 @@ impl PointCloudLayer {
         let id = next_request();
         let priority = JsValue::from_str(if urgent { "high" } else { "low" });
         let grid = js_sys::Float64Array::from(&grid.numbers()[..]).into();
-        // A COPC chunk by its range and LAZ VLR; an EPT node's whole file
-        let (method, values) = match &cloud.format {
-            Format::Copc { laz } => (
-                "loadPoints",
-                vec![
-                    JsValue::from(id),
-                    JsValue::from_str(&source.url),
-                    JsValue::from(offset as f64),
-                    JsValue::from(size),
-                    js_sys::Uint8Array::from(&laz[..]).into(),
-                    js_sys::Float64Array::from(&cloud.layout.numbers()[..]).into(),
-                    grid,
-                    JsValue::from(count),
-                    priority,
-                ],
-            ),
-            Format::Potree { base, layout } => (
-                "loadPotree",
-                vec![
-                    JsValue::from(id),
-                    JsValue::from_str(&format!("{base}octree.bin")),
-                    JsValue::from(offset as f64),
-                    JsValue::from(size),
-                    js_sys::Float64Array::from(&layout.numbers()[..]).into(),
-                    grid,
-                    JsValue::from(count),
-                    priority,
-                ],
-            ),
-            Format::Ept { .. } => (
-                "loadPointsFile",
-                vec![
-                    JsValue::from(id),
-                    JsValue::from_str(&cloud.ept_url("ept-data", node, "laz").unwrap_or_default()),
-                    grid,
-                    priority,
-                ],
-            ),
-        };
+        let (method, values) = load_call(cloud, &source.url, node, (offset, size, count), id, grid, priority);
         let load: js_sys::Function = js_get(loader, method)
             .dyn_into()
             .map_err(|_| "the decoding workers do not decode point clouds")?;
@@ -169,5 +131,77 @@ impl PointCloudLayer {
         }
 
         false
+    }
+}
+
+/// The decoding workers' method for a node's points and its arguments: a COPC chunk by its range and LAZ VLR, a
+/// Potree 2.0 node by its range; an EPT or Potree 1.x node's whole file
+fn load_call(
+    cloud: &Cloud,
+    url: &str,
+    node: usize,
+    (offset, size, count): (u64, u32, u32),
+    id: u32,
+    grid: JsValue,
+    priority: JsValue,
+) -> (&'static str, Vec<JsValue>) {
+    match &cloud.format {
+        Format::Copc { laz } => (
+            "loadPoints",
+            vec![
+                JsValue::from(id),
+                JsValue::from_str(url),
+                JsValue::from(offset as f64),
+                JsValue::from(size),
+                js_sys::Uint8Array::from(&laz[..]).into(),
+                js_sys::Float64Array::from(&cloud.layout.numbers()[..]).into(),
+                grid,
+                JsValue::from(count),
+                priority,
+            ],
+        ),
+        Format::Potree { base, layout } => (
+            "loadPotree",
+            vec![
+                JsValue::from(id),
+                JsValue::from_str(&format!("{base}octree.bin")),
+                JsValue::from(offset as f64),
+                JsValue::from(size),
+                js_sys::Float64Array::from(&layout.numbers()[..]).into(),
+                grid,
+                JsValue::from(count),
+                priority,
+            ],
+        ),
+        // A Potree 1.x binary node's whole file (size 0), positioned from the node's corner
+        Format::Potree1 {
+            nodes: pointcloud::potree1::Nodes::Binary(layout),
+            ..
+        } => (
+            "loadPotree",
+            vec![
+                JsValue::from(id),
+                JsValue::from_str(&cloud.node_url(node, false).unwrap_or_default()),
+                JsValue::from(0),
+                JsValue::from(0),
+                js_sys::Float64Array::from(
+                    &pointcloud::potree1::node_layout(layout, &cloud.hierarchy.info, &cloud.hierarchy.nodes[node].key)
+                        .numbers()[..],
+                )
+                .into(),
+                grid,
+                JsValue::from(count),
+                priority,
+            ],
+        ),
+        Format::Ept { .. } | Format::Potree1 { .. } => (
+            "loadPointsFile",
+            vec![
+                JsValue::from(id),
+                JsValue::from_str(&cloud.node_url(node, false).unwrap_or_default()),
+                grid,
+                priority,
+            ],
+        ),
     }
 }

@@ -50,7 +50,7 @@ export type WorkerRequest =
       priority?: 'high' | 'low';
     }
   | {
-      /** A Potree 2.0 node: its range of `octree.bin`, stored as `layout` says (`potree::Layout::numbers`) */
+      /** A Potree node: its range of `octree.bin` (2.0) or its whole file (1.x, `size` 0), stored as `layout` says (`potree::Layout::numbers`) */
       type: 'potree';
       id: number;
       url: string;
