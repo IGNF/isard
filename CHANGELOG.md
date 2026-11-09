@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- The world's copies (zoomed out wider than the world, 2.26.0): picked on every copy; each layer of a copy no longer
+  covered by the next copy's ground (features missing on a copy); a tilted view a few levels in no longer draws copies
+  for the few rows of pixels of ground past a quarter of a world (the GPU's time of a frame at zoom 5 to 7 and a pitch
+  of 85 from 12–27 ms back to 2.7 ms).
+
 ## [2.26.0] - 2026-11-09
 
 With `isard-react-native` and `isard-map` (Python) 2.26.0.

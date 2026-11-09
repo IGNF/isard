@@ -919,4 +919,14 @@ fn the_plane_draws_the_next_worlds_where_the_view_reaches_them() {
 
     // On the globe, none
     assert_eq!(globe(0.5).view().copies(), Vec::<f64>::new());
+
+    // Tilted to the horizon a few levels in, none: the ground past a quarter of a world is a few rows of pixels there,
+    // and each copy draws the ground and the layers again
+    let mut tilted = Camera::new(2.35, 48.85, 6.0);
+
+    tilted.width = 1280.0;
+    tilted.height = 800.0;
+    tilted.max_pitch = 85.0;
+    tilted.pitch = 85.0;
+    assert_eq!(tilted.view().copies(), Vec::<f64>::new());
 }

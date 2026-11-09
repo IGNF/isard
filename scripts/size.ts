@@ -45,7 +45,8 @@ const BUDGETS = {
   //       selected, the ground and the layers drawn again a world over, the labels placed on a copy that shows them +3
   // 685.5 Potree 1.x: its cloud.js and hierarchy files read, its nodes' files asked of the workers          +4
   // 687   custom layers picked: their picking pass where they drew, at their depth (its shader)            +1.5
-  'isard_webgpu_bg.wasm': 687,
+  // 687.5 the world's copies picked, the squares of a layer seen on a copy kept                                 +0.3
+  'isard_webgpu_bg.wasm': 687.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -66,7 +67,8 @@ const BUDGETS = {
   // 1616  the world again on each side when the flat view is wider (its copies drawn)                          +2.6
   // 1620.5 Potree 1.x: its cloud.js and hierarchy files read, its nodes' files asked of the workers         +4.1
   // 1622.5 custom layers picked: their picking pass where they drew, at their depth (its shader)           +2
-  'isard_webgl2_bg.wasm': 1622.5,
+  // 1623.5 the world's copies picked, the squares of a layer seen on a copy kept                                +0.8
+  'isard_webgl2_bg.wasm': 1623.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

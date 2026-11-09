@@ -63,6 +63,10 @@ pub struct View {
     pub body: Body,
 }
 
+/// How far from the eye the view's ground counts for the copies of the world it draws, in center distances (as far as
+/// the tiles keep their size, `tiles::FAR_COARSENING`)
+const COPIES_REACH: f64 = 4.0;
+
 impl View {
     /// A perspective view in the local frame of this one (sharing its frame, its globe, its body): from `eye` along
     /// `forward` (`up` its up), `fov_y` radians up and down, `aspect` across over up, from `near` to `far`. The
@@ -113,17 +117,25 @@ impl View {
             return Vec::new();
         }
 
-        // Where the screen's edges and middle lines meet the plane (or reach the far plane, above the horizon)
+        // Where the screen's edges and middle lines meet the plane (or reach the far plane, above the horizon), no
+        // farther than `COPIES_REACH` center distances from the eye: past it, toward the horizon of a tilted view, the
+        // ground is a few rows of pixels a copy would draw again whole
         let (mut low, mut high) = (0f64, 0f64);
+        let reach = COPIES_REACH * self.center_distance;
 
         for (x, y) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (f64::from(x), f64::from(y)))) {
             let near = self.inverse.project_point3(DVec3::new(x, y, -1.0));
             let far = self.inverse.project_point3(DVec3::new(x, y, 1.0));
             let t = near.z / (near.z - far.z);
-            let p = if (0.0..=1.0).contains(&t) {
+            let ground = if (0.0..=1.0).contains(&t) {
                 near.lerp(far, t)
             } else {
                 far
+            };
+            let p = if ground.distance(self.eye) > reach {
+                self.eye + (ground - self.eye).normalize() * reach
+            } else {
+                ground
             };
 
             low = low.min(p.x / self.world_size);
