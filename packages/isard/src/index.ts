@@ -208,6 +208,7 @@ export type {
   ClipPolygon,
   ClipVolume,
   ClockOptions,
+  ConicProjection,
   Drape,
   FeatureColor,
   FeatureHit,

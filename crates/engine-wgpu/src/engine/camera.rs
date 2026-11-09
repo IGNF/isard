@@ -249,7 +249,7 @@ impl Engine {
                     .unwrap_or_else(|| {
                         let (_, far) = self.camera.ray(&view, x, y);
 
-                        self.camera.center + DVec2::new(far.x, far.y) / view.world_size
+                        view.plane_mercator(DVec2::new(far.x, far.y))
                     });
 
                 camera::lon_lat(m)

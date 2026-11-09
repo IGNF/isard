@@ -62,7 +62,7 @@ import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
-import { mapSettings, sendHeaders } from './map/engine-settings.ts';
+import { conicCode, mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import {
@@ -789,7 +789,9 @@ export class GeoMap {
 
   setProjection(projection: Projection): void {
     this.settings.globe = projection === 'globe';
+    this.settings.conic = conicCode(projection);
     this.engine.setGlobe(this.settings.globe);
+    this.engine.setConic(this.settings.conic);
     this.requestRender();
   }
 

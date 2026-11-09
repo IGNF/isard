@@ -164,6 +164,13 @@ fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)>
     // Coarse tiles are large and curved: more samples
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
+
+    // A conic plane wraps round its axis: the longitudes far from its central meridian would cover the others
+    if let Some(conic) = &view.conic
+        && !conic.conic.reaches(min.x, max.x)
+    {
+        return None;
+    }
     // The samples stand at the altitude of the camera's center (`view.lift`, its ground's: 0 without relief or over
     // the sea), for the size and the distance
     let up = DVec3::new(0.0, 0.0, view.lift);
@@ -281,14 +288,16 @@ fn nearest_under(view: &View, tile: TileId, shift: f64) -> DVec3 {
     view.position(DVec2::new(x.clamp(min.x, max.x), under.y.clamp(min.y, max.y)), shift)
 }
 
-/// Distance from the camera to the tile's rectangle on the plane (exact for the Mercator plane, a bound otherwise)
+/// Distance from the camera to the tile's rectangle on the plane (exact for the Mercator plane, a bound otherwise: on
+/// a conic plane, the box of its corners)
 fn nearest_on_plane(view: &View, min: DVec2, max: DVec2, shift: f64) -> f64 {
     if view.globe.factor > 0.0 {
         return f64::INFINITY;
     }
 
-    let a = view.position(min, shift);
-    let b = view.position(max, shift);
+    let corners = [min, DVec2::new(max.x, min.y), DVec2::new(min.x, max.y), max].map(|m| view.position(m, shift));
+    let a = corners.iter().fold(DVec3::INFINITY, |a, c| a.min(*c));
+    let b = corners.iter().fold(DVec3::NEG_INFINITY, |b, c| b.max(*c));
     let nearest = DVec2::new(view.eye.x.clamp(a.x, b.x), view.eye.y.clamp(a.y, b.y));
 
     (DVec3::new(nearest.x, nearest.y, view.lift) - view.eye).length()

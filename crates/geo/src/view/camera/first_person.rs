@@ -50,6 +50,7 @@ impl Camera {
             globe,
             body: self.body,
             orthographic: false,
+            conic: self.conic_frame(),
         }
     }
 }

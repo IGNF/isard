@@ -86,7 +86,7 @@ impl Camera {
 
             let p = a + (b - a) * t;
 
-            Some(self.center + DVec2::new(p.x, p.y) / view.world_size)
+            Some(view.plane_mercator(DVec2::new(p.x, p.y)))
         };
 
         if f >= 1.0 {
@@ -159,12 +159,7 @@ impl Camera {
                 (p.distance(view.sphere_center()) - view.globe.radius) / view.vertical,
             )
         };
-        let plane = || {
-            (
-                view.center + DVec2::new(p.x, p.y) / view.world_size,
-                p.z / view.vertical,
-            )
-        };
+        let plane = || (view.plane_mercator(DVec2::new(p.x, p.y)), p.z / view.vertical);
 
         if f >= 1.0 {
             return sphere();

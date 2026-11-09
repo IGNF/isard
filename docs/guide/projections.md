@@ -2,8 +2,9 @@
 
 The map is drawn in Web Mercator, flat or on the globe. Data in another coordinate reference system (CRS) is
 reprojected into it as it loads, as MapLibre does: raster tiles of another grid are redrawn into Web Mercator tiles,
-GeoJSON in projected coordinates is turned into longitudes and latitudes. There is no view in another projection: a
-map in Lambert-93 is shown in Web Mercator, its features at their place.
+GeoJSON in projected coordinates is turned into longitudes and latitudes. The map can also be drawn flat in
+Lambert-93 or a CC zone ([A flat view in Lambert-93](#a-flat-view-in-lambert-93)), the data placed in it point by
+point.
 
 Flat, the map goes on across the antimeridian, and zoomed out wider than the world it shows it again on each side, as
 MapLibre does (`renderWorldCopies`): the ground, the tiles, the features and their labels, once on every copy. A
@@ -159,9 +160,32 @@ WFS asked for in another `SRSNAME`), once per collection. `reproject(data, crs)`
 CRS of your own; it copies the features with new geometries (properties shared, altitudes kept). The features a layer
 hands back (`pickFeature`, `hoverfeature`) are the reprojected ones, in longitudes and latitudes.
 
+## A flat view in Lambert-93
+
+`projection: 'EPSG:2154'` (in `GeoMap.create`'s options, or `map.setProjection('EPSG:2154')`) draws the map flat in
+Lambert-93, as iTowns' `PlanarView`: France in its true shape and scale (Web Mercator's grows by some 45 % from the
+Pyrenees to the north), the grid's north up, the kilometric grid square. The conic conformal zones are there too
+(`'EPSG:3942'` to `'EPSG:3950'`).
+
+```ts
+const map = await GeoMap.create(element, { center: [2.35, 48.85], zoom: 12, projection: 'EPSG:2154' });
+map.setProjection('mercator'); // and back
+```
+
+The data stays as it is: the tiles, the features, the relief keep their Web Mercator form, and every point is placed
+on the plane of the projection as it is drawn (on the GPU, from its offset to the view's center: as precise as Web
+Mercator's plane at street level). A zoom level has the metres per pixel of Web Mercator's at the projection's
+latitude of origin (46.5° for Lambert-93), wherever the view goes. The picking, the coordinates under the pointer and
+the camera's moves work on that plane.
+
+Its limits, for now: a raster served in Lambert-93 is still reprojected into Web Mercator's tiles, then placed on
+the plane (resampled twice); glTF models, 3D Tiles and point clouds are placed at their spot, not yet turned by the
+meridians' convergence (a degree or two across France); the view goes no farther out than zoom 3, nor than some 115° of
+longitude from the projection's central meridian, where the cone would wrap round onto itself.
+
 ## Limits
 
-- No view in another projection: the map is Web Mercator (or the globe); a map in Lambert-93 is reprojected into it.
+- Views in Web Mercator, on the globe, or flat in Lambert-93 and the CC zones; no other projection.
 - The polar caps have no relief, and 1024 pixels a pole: the globe's view of them, not a map of the poles to zoom
   into (the flat view stops at 85.05°).
 - Datum shifts are not applied: the built-in CRSs share WGS 84's datum (within a metre); a CRS on another datum

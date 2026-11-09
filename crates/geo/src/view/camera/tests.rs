@@ -972,3 +972,40 @@ fn an_orthographic_view_keeps_the_scale_of_the_center_everywhere() {
     g.orthographic = true;
     assert!(!g.view().orthographic);
 }
+
+#[test]
+fn a_conic_view_places_the_ground_and_finds_it_again() {
+    let mut c = Camera::new(2.35, 48.85, 15.0);
+
+    c.width = 1024.0;
+    c.height = 640.0;
+    c.globe = true;
+    c.conic = Conic::from_epsg(2154);
+    c.clamp();
+
+    let view = c.view();
+
+    // Flat, whatever the globe asked
+    assert!(view.globe.factor <= 0.0);
+    assert_eq!(view.copies(), Vec::<f64>::new());
+    // The center at the origin, a point and back
+    assert!(view.position(c.center, 0.0).length() < 1e-6);
+
+    let m = mercator(2.36, 48.86);
+    let p = view.position(m, 0.0);
+
+    assert!((view.plane_mercator(DVec2::new(p.x, p.y)) - m).length() < 1e-12);
+    // The ground under the screen's center is the center, and under another pixel the point placed there
+    let under = c.ground(&view, 512.0, 320.0).unwrap();
+
+    assert!((under - c.center).length() < 1e-9, "{under}");
+    // A zoom level the metres per pixel of Web Mercator at 46.5°, wherever the view goes
+    let k = view.pixels_per_metre(48.85);
+
+    c.center = mercator(5.0, 44.0);
+    assert!((c.view().pixels_per_metre(44.0) - k).abs() < 1e-12);
+    // Not past the cone's zoom floor
+    c.zoom = 0.0;
+    c.clamp();
+    assert!(c.zoom >= 3.0);
+}

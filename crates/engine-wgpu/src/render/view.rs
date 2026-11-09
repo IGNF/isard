@@ -15,6 +15,8 @@ struct ViewUniforms {
     north: [f32; 4],
     up: [f32; 4],
     body: [f32; 4],
+    /// The plane of a conic projection (`ConicFrame::uniforms`), zeros on Web Mercator's
+    conic: [[f32; 4]; 2],
     clip: Clip,
 }
 
@@ -94,6 +96,7 @@ pub fn write_as(
                 f32::from(ordinal),
                 if off_camera { 1.0 } else { 0.0 },
             ],
+            conic: view.conic.map_or([[0.0; 4]; 2], |c| c.uniforms()),
             clip: *clip,
         }),
     );
