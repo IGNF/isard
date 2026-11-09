@@ -42,10 +42,10 @@ pub struct Sublayer {
     pub miter_limit: f32,
     /// Its lines glow at night (streets)
     pub lit: bool,
-    /// How far its fills or lines are moved on screen (CSS pixels, x right, y down: `fill-translate`,
-    /// `line-translate`), turning with the map unless `translate_viewport` (`*-translate-anchor`)
+    /// How far its fills or lines are moved along the ground (CSS pixels at the camera's zoom, x east, y south:
+    /// `fill-translate`, `line-translate`), in the screen's directions when `translate_viewport` (`*-translate-anchor`)
     pub translate: [f32; 2],
-    /// Its translation stays on the screen as the map turns
+    /// Its translation keeps its direction on the screen as the map turns
     pub translate_viewport: bool,
     /// Its fills have patterns (`fill-pattern`): over the relief they read the ground's depth
     pub patterned: bool,
@@ -123,26 +123,11 @@ impl Sublayer {
             .collect()
     }
 
-    /// Its translation in clip units (what a clip position moves by, times its w) on a screen of `width` × `height`
-    /// CSS pixels: turned with the map's `bearing` (degrees) unless anchored to the viewport
+    /// Its translation on the ground (Mercator, east and south), the geometry moved in its tiles as `MapLibre`'s: CSS pixels
+    /// at the camera's `zoom`, in the map's frame, or on the screen of a camera turned by `bearing` (degrees) when
+    /// anchored to the viewport
     #[must_use]
-    pub fn clip_translation(&self, bearing: f64, (width, height): (f64, f64)) -> [f32; 2] {
-        let [x, y] = self.translate.map(f64::from);
-        let (x, y) = if self.translate_viewport {
-            (x, y)
-        } else {
-            // A vector of the map's frame (east, south) on the screen of a camera turned by its bearing
-            rotate((x, y), -bearing)
-        };
-
-        // Screen y runs down, clip y up
-        [(2.0 * x / width) as f32, (-2.0 * y / height) as f32]
-    }
-
-    /// Where a point of the ground was before its translation (Mercator), as the picking on the CPU tests it, under a
-    /// camera at `zoom` turned by `bearing` (degrees)
-    #[must_use]
-    pub fn untranslated(&self, m: DVec2, zoom: f64, bearing: f64) -> DVec2 {
+    pub fn ground_translation(&self, zoom: f64, bearing: f64) -> DVec2 {
         let [x, y] = self.translate.map(f64::from);
         // Anchored to the viewport: the screen's vector back in the map's frame (east, south)
         let (x, y) = if self.translate_viewport {
@@ -151,7 +136,13 @@ impl Sublayer {
             (x, y)
         };
 
-        m - DVec2::new(x, y) / (TILE_SIZE * 2f64.powf(zoom))
+        DVec2::new(x, y) / (TILE_SIZE * 2f64.powf(zoom))
+    }
+
+    /// Where a point of the ground was before its translation (Mercator), as the picking on the CPU tests it
+    #[must_use]
+    pub fn untranslated(&self, m: DVec2, zoom: f64, bearing: f64) -> DVec2 {
+        m - self.ground_translation(zoom, bearing)
     }
 }
 

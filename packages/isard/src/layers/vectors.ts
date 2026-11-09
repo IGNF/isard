@@ -35,8 +35,8 @@ export interface VectorSublayer {
    * (`line-miter-limit`); round and 2 if left out */
   join?: 'miter' | 'bevel' | 'round';
   miterLimit?: number;
-  /** How far its fills or lines move on screen (`fill-translate`, `line-translate`: CSS pixels, x right, y down),
-   * turning with the map or staying on the screen (`*-translate-anchor`); none and `map` if left out */
+  /** How far its fills or lines move along the ground (`fill-translate`, `line-translate`: CSS pixels at the camera's
+   * zoom, x east, y south), or in the screen's directions (`*-translate-anchor`); none and `map` if left out */
   translate?: [number, number];
   translateAnchor?: 'map' | 'viewport';
   /** Its fills have patterns (`fill-pattern`, `background-pattern`): over the relief, the engine finds the ground under

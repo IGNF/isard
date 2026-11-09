@@ -12,8 +12,7 @@
 //! 2) and the uniforms of what the sublayer draws (in the layer's group, 3, with the icon atlas of the patterns).
 //!
 //! The page clips the geometry to its tile: the tiles meet at their edges without overlapping. A tile is in `tile`, the
-//! JavaScript API in `bindings`. Not ported yet: the picking, the streets' glow and the buildings' windows at night, the
-//! patterns on the buildings and, over the relief, the fills' patterns read on the ground (their average shows)
+//! JavaScript API in `bindings`.
 
 mod bindings;
 mod tile;
@@ -51,7 +50,7 @@ const EMPTY_SIZE: f64 = 1e-9;
 const LAYOUT: Layout = Layout::VECTOR;
 
 /// The declarations of the vector tiles' lines (`lines::WGSL` after them): a sublayer's uniforms (as a line layer's,
-/// then the joins, the miter limit and the translation, the icon atlas's size), the line table of a tile, the icon
+/// then the joins, the miter limit and the translation along the ground, the icon atlas's size), the line table of a tile, the icon
 /// atlas
 const LINE_DECLARATIONS: &str = "
 struct Line {
@@ -453,7 +452,7 @@ pub struct VectorLayer {
     generation: u64,
     /// Group 3, and the icon atlas and the relief's ground depth it binds
     group: Option<(Bound, wgpu::BindGroup)>,
-    /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations on the screen
+    /// The camera's bearing this frame (degrees): the picking on the CPU undoes the translations anchored to the screen
     bearing: f64,
     /// This frame: drawn at all, in relief, per sublayer whether it shows and is translucent
     draw: bool,
@@ -600,7 +599,8 @@ impl VectorLayer {
                 zoom_colors,
             )));
 
-            let [tx, ty] = sublayer.clip_translation(camera.bearing, (width, height));
+            let t = sublayer.ground_translation(camera.zoom, camera.bearing);
+            let (tx, ty) = (t.x as f32, t.y as f32);
             let line = LineSlot {
                 dash: sublayer.dash,
                 params: [segments, f32::from(sublayer.cap.min(2)), 0.0, 0.0],
