@@ -110,7 +110,10 @@ on hills and valleys at any size, exact to the pixel: a veil as large as the wor
 full-screen passes at most. Features of colors of their own (a value through a ramp, a color each) take each pixel's
 feature from a pass of their own before the frame (the prisms' faces behind the ground, the nearest: the prism holding
 the ground point), the relief's depth drawn for it: some 2 ms of GPU more in a tilted view of a few dozen polygons over
-the Alps, one color for the layer costing nothing more.
+the Alps, one color for the layer costing nothing more. This holds for polygons that do not overlap (communes, parcels,
+zones): where two overlap, the pixel takes either's color, not always the one drawn last. A vector style's fills
+(`vectors()`) over the relief keep the shadow volume's first face: a data-driven color there may show a neighbour's in
+a tilted view, the raster path (`raster()`) drawing them exactly.
 
 ## A WFS followed
 
