@@ -2,9 +2,10 @@
  * Data in Lambert-93 on a Web Mercator map: the Géoplateforme's PLAN IGN as served in its Lambert-93 tile matrix set
  * (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap (or the same map in its Web Mercator
  * grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the layers
- * reproject it); a GPX file: a boat trip down the Seine and its bridges.
+ * reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's kilometric grid over it, the
+ * pointer's coordinates in Lambert-93, the compass facing its grid north.
  */
-import { GeoMap, type RasterLayer } from 'isard';
+import { CoordinatesControl, GeoMap, NavigationControl, type RasterLayer } from 'isard';
 import { parseGpx } from 'isard/formats';
 import { geoplateformeWfs, geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
 import { element } from '../shared/page.ts';
@@ -30,6 +31,12 @@ const plan = (matrixSet: keyof typeof GRIDS) => {
   return map.addRaster(geoplateformeWmts(layer, { matrixSet, format, opacity: 0.6 }));
 };
 let raster: RasterLayer = plan('2154_10cm_6_20');
+
+// Working in Lambert-93: its kilometric grid, the pointer's coordinates in it (a click copies them), the compass
+// facing its north
+map.addCrsGrid({ crs: 'EPSG:2154' });
+map.addControl(new NavigationControl({ north: 'EPSG:2154' }), 'top-right');
+map.addControl(new CoordinatesControl({ crs: 'EPSG:2154' }), 'bottom-left');
 
 // The arrondissements in Lambert-93: their `crs` member is enough
 const arrondissements = await geoplateformeWfs(

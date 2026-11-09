@@ -1,0 +1,48 @@
+# Working in Lambert-93
+
+isard draws on the globe and in Web Mercator, and takes Lambert-93 (EPSG:2154) everywhere else: the data in it are
+reprojected, and the map shows, measures and takes coordinates in it. What iTowns' `PlanarView` gives an application in
+Lambert-93 is here without a second kind of view: the same layers, the same precision (f64 relative to the camera,
+centimetres at any zoom).
+
+## The data
+
+| Data in Lambert-93 | In isard |
+|---|---|
+| A WMTS in its Lambert-93 matrix set (`2154_10cm_6_20`, `LAMB93`) | `geoplateformeWmts(layer, { matrixSet: '2154_10cm_6_20' })`, or `grid: lambert93Grid(…)` for another server: reprojected by the workers |
+| A WMS in EPSG:2154 | `geoplateformeWms(layers, { crs: 'EPSG:2154' })` |
+| A WFS in EPSG:2154 | `geoplateformeWfs(type, box, { srsName: 'EPSG:2154' })`, `map.followWfs(layer, { srsName: 'EPSG:2154' })`: the collection names its CRS, the layers reproject it |
+| GeoJSON in Lambert-93 | its `crs` member, or `reproject(data, 'EPSG:2154')` |
+| A Shapefile, a CSV | `loadShapefile` (its `.prj`), `parseCsv(text, { crs: 'EPSG:2154' })` |
+| LiDAR HD (COPC), EPT, Potree | `addPointCloud`: the CRS of the file, its NGF-IGN69 altitudes raised by the RAF20 geoid |
+| 3D Tiles (Bâtiments 3D) | in ECEF, as 3D Tiles are |
+
+## Coordinates, grid, north
+
+```ts
+import { CoordinatesControl, NavigationControl, SearchControl } from 'isard';
+
+map.addCrsGrid({ crs: 'EPSG:2154' }); // the kilometric grid, labelled, its step fitted to the zoom
+map.addControl(new CoordinatesControl({ crs: 'EPSG:2154' }), 'bottom-left'); // the pointer's X and Y; a click copies them
+map.addControl(new NavigationControl({ north: 'EPSG:2154' })); // the compass faces Lambert-93's north
+map.addControl(new SearchControl({ crs: 'EPSG:2154' })); // "652469 6862035" flies there, as an address does
+map.easeTo({ bearing: map.gridNorth('EPSG:2154') }); // Lambert-93's north up
+```
+
+- `addCrsGrid({ crs, spacing, color, width, opacity, labels })`: the CRS's lines every round step (1, 2 or 5 times a
+  power of ten, some 150 CSS pixels apart; 40 lines at most an axis), straight in the CRS, curved on the map; their
+  coordinates along the view's west and south edges, in kilometres from a step of 1 km. Made again as the camera
+  stops. `grid.remove()`.
+- `gridNorth(crs, lonLat)`: the meridian convergence there, the bearing that puts the CRS's north up: 0 on
+  Lambert-93's 3° E meridian, some 5.4° at Brest and 3.4° at Strasbourg.
+- `CoordinatesControl({ crs, label, decimals })`: metres for a projected CRS, degrees for `'EPSG:4326'`.
+- The search bar reads two numbers: degrees when they are, else coordinates in its `crs` (Lambert-93 by default).
+- Any other projected CRS works the same once named (`registerCrs('EPSG:3949', …)`, the CC zones built in).
+
+<LiveExample slug="lambert93" height="480px" />
+
+## A flat view in Lambert-93
+
+The map is not drawn in Lambert-93 itself (the shape of France as on a Lambert-93 plan, its tiles not resampled): the
+difference is a rotation and a scale of a few thousandths at a city's size, the grid north above at hand. A view drawn
+in a projected CRS ([#316](https://github.com/IGNF/isard/issues/316)) waits for an application that needs it.

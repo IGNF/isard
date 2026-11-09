@@ -22,6 +22,12 @@ plan = m.module("isard/geoplateforme").geoplateforme_wmts(
 raster = m.add_raster(plan)
 # Its opacity: raster.set_style(opacity=0.9)
 
+# Working in Lambert-93: its kilometric grid, the pointer's coordinates in it (a click copies them), the compass facing
+# its north
+m.add_crs_grid(crs="EPSG:2154")
+m.add_control(m.new("NavigationControl", north="EPSG:2154"), "top-right")
+m.add_control(m.new("CoordinatesControl", crs="EPSG:2154"), "bottom-left")
+
 # The arrondissements (a frame in any CRS: the map takes it in longitudes and latitudes)
 # The arrondissements in Lambert-93 (EPSG:2154), as the Géoplateforme gives them: the map takes them in longitudes and
 # latitudes

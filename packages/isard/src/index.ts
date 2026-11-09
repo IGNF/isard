@@ -162,6 +162,7 @@ export { SymbolLayer } from './layers/symbols.ts';
 export { Tiles3dLayer } from './layers/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
+export type { CrsGrid, CrsGridLabel, CrsGridOptions } from './map/crs-grid.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './map/follow-wfs.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -259,6 +260,7 @@ export {
   NavigationControl,
   type NavigationOptions,
 } from './ui/controls.ts';
+export { CoordinatesControl, type CoordinatesOptions } from './ui/coordinates.ts';
 export { MinimapControl, type MinimapOptions } from './ui/minimap.ts';
 export {
   type Anchor,
@@ -273,7 +275,7 @@ export {
   type PopupOptions,
 } from './ui/overlay.ts';
 export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
-export { SearchControl, type SearchOptions } from './ui/search.ts';
+export { SearchControl, type SearchOptions, typedCoordinates } from './ui/search.ts';
 export { TimeControl, type TimeControlOptions } from './ui/time.ts';
 export { setRequestHeaders } from './util/requests.ts';
 export type { RoofMode } from './util/roofs.ts';

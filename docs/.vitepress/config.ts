@@ -36,6 +36,7 @@ const guide = [
       { text: 'Géoplateforme (IGN) data', link: '/guide/geoplateforme' },
       { text: 'OGC APIs', link: '/guide/ogcapi' },
       { text: 'Projections', link: '/guide/projections' },
+      { text: 'Working in Lambert-93', link: '/guide/lambert93' },
       { text: 'Time', link: '/guide/time' },
     ],
   },

@@ -11,6 +11,7 @@ import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { tileTriples } from './basemap/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
+import type { CrsLike } from './data/crs.ts';
 import {
   destroyedEngine,
   type EngineClass,
@@ -60,6 +61,7 @@ import { checkBasemap, report, validateNetwork } from './map/checks.ts';
 import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
+import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
 import { mapSettings, sendHeaders } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
@@ -1605,6 +1607,21 @@ export class GeoMap {
    * view, a 360° one on a band round its camera; resolves once its image is read */
   addPhoto(options: PhotoOptions): Promise<ModelLayer> {
     return addPhoto((o) => this.addModels(o), options);
+  }
+
+  /**
+   * The grid of a projected CRS over the map (see `CrsGridOptions`): Lambert-93's kilometric grid by default, its lines
+   * every round step fitted to the zoom, labelled with their coordinate along the view's west and south edges, made
+   * again as the camera stops. `grid.remove()` takes it away
+   */
+  addCrsGrid(options: CrsGridOptions = {}): CrsGrid {
+    return addCrsGrid(this, options);
+  }
+
+  /** The bearing (degrees) at which a projected CRS's grid north points up at a position (default the view's
+   * center): `map.easeTo({ bearing: map.gridNorth('EPSG:2154') })` faces Lambert-93's north */
+  gridNorth(crs: CrsLike, lonLat?: LonLat): number {
+    return gridNorth(crs, lonLat ?? this.getCamera().center);
   }
 
   /**
