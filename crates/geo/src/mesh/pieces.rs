@@ -313,21 +313,26 @@ pub fn squares_in_view(grid: &Grid, view: &View, heights: (f64, f64), shift: f64
     squares
 }
 
-/// `squares_in_view` into `out` (cleared first), with (heights, shift, margin, far)
+/// `squares_in_view` into `out` (cleared first), with (heights, shift, margin, far): in view on the layer's copy of the
+/// world or on another the view draws
 fn squares_in_view_into(grid: &Grid, view: &View, (heights, shift, margin, far): Look, out: &mut Vec<u32>) {
     out.clear();
 
     let reach = 0.5 + margin.max(0.0) / grid.size;
     let planes = if far { ALL_PLANES } else { NO_FAR_PLANE };
 
-    visit(
-        grid,
-        view,
-        (heights, shift, reach, planes),
-        (0, 0, grid.cols, grid.rows),
-        out,
-    );
+    // On its copy of the world, and on those the view draws besides (`View::copies`)
+    for copy in std::iter::once(0.0).chain(view.copies()) {
+        visit(
+            grid,
+            view,
+            (heights, shift + copy, reach, planes),
+            (0, 0, grid.cols, grid.rows),
+            out,
+        );
+    }
     out.sort_unstable();
+    out.dedup();
 }
 
 /// How a layer looks for its squares in view (as `squares_in_view` takes them): heights, shift, margin, far
