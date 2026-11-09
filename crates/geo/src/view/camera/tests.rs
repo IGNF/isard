@@ -890,3 +890,33 @@ fn not_a_box_is_not_framed() {
             .is_none()
     );
 }
+
+#[test]
+fn the_plane_draws_the_next_worlds_where_the_view_reaches_them() {
+    // Zoomed in: the world around the center alone
+    assert_eq!(camera().view().copies(), Vec::<f64>::new());
+
+    // The whole world narrower than the screen (2400 px across, the world 512): a copy each side, and the next ones
+    let mut c = Camera::new(-170.0, 0.0, 0.0);
+
+    c.width = 2400.0;
+    c.height = 800.0;
+
+    let view = c.view();
+
+    assert_eq!(view.copies(), [-1.0, 1.0, -2.0, 2.0]);
+
+    // A copy draws what the view draws a world east: the point at the center shows a world to its right
+    let copy = view.copy(1.0);
+    let at = |v: &View, p: DVec3| {
+        let clip = v.view_proj * DVec4::new(p.x, p.y, p.z, 1.0);
+
+        f64::midpoint(clip.x / clip.w, 1.0) * c.width
+    };
+
+    assert!((at(&copy, DVec3::ZERO) - at(&view, DVec3::ZERO) - view.world_size).abs() < 1e-6);
+    assert!((copy.eye.x - (view.eye.x - view.world_size)).abs() < 1e-6);
+
+    // On the globe, none
+    assert_eq!(globe(0.5).view().copies(), Vec::<f64>::new());
+}

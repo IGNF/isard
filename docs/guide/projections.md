@@ -5,6 +5,11 @@ reprojected into it as it loads, as MapLibre does: raster tiles of another grid 
 GeoJSON in projected coordinates is turned into longitudes and latitudes. There is no view in another projection: a
 map in Lambert-93 is shown in Web Mercator, its features at their place.
 
+Flat, the map goes on across the antimeridian, and zoomed out wider than the world it shows it again on each side, as
+MapLibre does (`renderWorldCopies`): the ground, the tiles, the features and their labels, once on every copy. A
+marker stands on its copy nearest to the center; point clouds, 3D Tiles, the network's heat map and custom layers
+are drawn on that copy only.
+
 ## Built-in CRSs
 
 | CRS | |

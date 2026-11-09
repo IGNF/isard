@@ -316,7 +316,7 @@ impl Engine {
 
         self.picking.target_of(device, size);
         while self.picking.views.len() < slots.len() {
-            self.picking.views.push(self.view_binding.pick_group(device));
+            self.picking.views.push(self.view_binding.separate_group(device));
         }
 
         let clip = self.clip_in(&view);

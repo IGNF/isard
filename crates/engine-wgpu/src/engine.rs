@@ -158,6 +158,8 @@ pub struct Engine {
     sky: Sky,
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
+    /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
+    copy_views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
     pub(crate) shared: Rc<Shared>,
     /// The glyph and icon atlases shared by the symbol layers (`setGlyphPages`, `setIconAtlas`)
@@ -234,6 +236,7 @@ impl Engine {
             icons: None,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
+            copy_views: (0..4).map(|_| view_binding.separate_group(&gpu.device)).collect(),
             view_binding,
             layers: Vec::new(),
             next_id: 1,

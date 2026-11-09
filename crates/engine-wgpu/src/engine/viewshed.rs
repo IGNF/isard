@@ -450,7 +450,7 @@ impl Viewshed {
     /// and its bands
     fn write(&mut self, (device, queue): (&wgpu::Device, &wgpu::Queue), view: &View, eyes: &[Eye], frame: Frame) {
         while self.views.len() < 6 * eyes.len() {
-            self.views.push(frame.views.pick_group(device));
+            self.views.push(frame.views.separate_group(device));
         }
         self.faces.clear();
 
