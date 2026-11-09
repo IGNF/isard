@@ -1,13 +1,13 @@
 /**
- * Models along paths: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
+ * Models along paths: Kenney's vans driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
  * streets) and people walking round the Arc de Triomphe, each along its path at the map's time (`ModelInstance.path`),
  * turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its
- * loop again and again (`play`). A truck picked is followed by the camera (`position`, at each `'time'` event). Over a
+ * loop again and again (`play`). A van picked is followed by the camera (`position`, at each `'time'` event). Over a
  * 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among them), the trees, lamps
  * and street names.
  */
 import { GeoMap, OPENFREEMAP_STYLES } from 'isard';
-import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../shared/model-paths.ts';
+import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, VAN, WALKER, WALKING, WHEELS } from '../shared/model-paths.ts';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), { ...CAMERA, time: 0, basemap: 'none' });
@@ -18,21 +18,20 @@ tiles.vectors({ roofs: 'generated' }).setPaintProperty('building-3d', 'fill-extr
 tiles.trees({ colors: { crown: CROWN } });
 tiles.lamps();
 tiles.labels();
-const trucks = map.addModels({ url: TRUCK, instances: INSTANCES, animation: WHEELS });
+const vans = map.addModels({ url: VAN, instances: INSTANCES, animation: WHEELS });
 
 map.addModels({ url: WALKER, instances: WALKING, animation: STRIDE });
 let followed: number | undefined;
 
 map.play({ range: [0, LOOP], speed: 1 });
 map.on('click', async ({ point }) => {
-  const hit = await map.pickFeature(point, { layers: [trucks], radius: 6 });
+  const hit = await map.pickFeature(point, { layers: [vans], radius: 6 });
 
   followed = hit?.index;
-  element('info').textContent =
-    followed === undefined ? 'Click a truck to follow it' : `Following truck ${followed + 1}`;
+  element('info').textContent = followed === undefined ? 'Click a van to follow it' : `Following van ${followed + 1}`;
 });
 map.on('time', () => {
-  const at = followed === undefined ? undefined : trucks.position(followed);
+  const at = followed === undefined ? undefined : vans.position(followed);
 
   if (at) map.setCamera({ center: at.lonLat, bearing: at.heading });
 });

@@ -1,4 +1,9 @@
 {
+  "0becb6e08175f4445680": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb",
+    "status": 200,
+    "type": "model/gltf-binary"
+  },
   "fadce9d805ce1fbeba75": {
     "url": "https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/Source%20Sans%20Pro%20Bold/0-255.pbf",
     "status": 200,
@@ -223,8 +228,18 @@
     "status": 200,
     "type": "image/x-bil;bits=32"
   },
+  "4454c96ca024c464011e": {
+    "url": "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX=313086.06785608083,5479006.187481433,332653.9470970854,5498574.06672244&WIDTH=256&HEIGHT=256&FORMAT=image/x-bil;bits=32",
+    "status": 200,
+    "type": "image/x-bil;bits=32"
+  },
   "30b4c57955e2f95bf684": {
     "url": "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX=313086.06785608083,5479006.187481433,352221.8263380937,5518141.945963444&WIDTH=256&HEIGHT=256&FORMAT=image/x-bil;bits=32",
+    "status": 200,
+    "type": "image/x-bil;bits=32"
+  },
+  "61e8a6f15adc603c859d": {
+    "url": "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX=313086.06785608083,5479006.187481433,391357.5848201029,5557277.704445455&WIDTH=256&HEIGHT=256&FORMAT=image/x-bil;bits=32",
     "status": 200,
     "type": "image/x-bil;bits=32"
   },
@@ -2068,6 +2083,16 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "8de85666e0545efb5fb7": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1039/742.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "26f294b5b0ffb91667c0": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1039/743.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "a883cbbd81a3ce9b2cec": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1040/743.pbf",
     "status": 200,
@@ -2418,6 +2443,11 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "c477a40963ee755260b8": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/7/64/46.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "43d6c755f440fc9b9d3b": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/8/129/88.pbf",
     "status": 200,
@@ -2430,6 +2460,11 @@
   },
   "df10306d105dc36d8a7a": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/9/259/177.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "907374bd4fa41af62b1e": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/9/259/185.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },

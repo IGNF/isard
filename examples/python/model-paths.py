@@ -1,4 +1,4 @@
-"""Models along paths: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
+"""Models along paths: Kenney's vans driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
 streets) and people walking round the Arc de Triomphe, each along its path at the map's time (instances with a `path`),
 turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its loop
 again and again (`play`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch
@@ -13,13 +13,13 @@ import pathlib
 from isard_map import Map, ref
 
 CENTER = (2.29504, 48.87378)
-LOOP = 180_000  # the clock's loop, in milliseconds: a few laps of each truck, one of the walkers
+LOOP = 180_000  # the clock's loop, in milliseconds: a few laps of each van, one of the walkers
 SPEED = 30 / 3.6  # about 30 km/h
 WALK = 1.4 * LOOP / 1000 / (2 * math.pi)  # the walkers' circle at 1.4 m/s
-STEPS, TRUCKS, WALKERS = 90, 1000, 10
+STEPS, VANS, WALKERS = 90, 1000, 10
 NORTH, EAST = 110_540, 111_320 * math.cos(math.radians(48.874))  # metres a degree, at the Étoile
 SAMPLES = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models"
-TRUCK = f"{SAMPLES}/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb"
+VAN = "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb"
 WALKER = f"{SAMPLES}/CesiumMan/glTF-Binary/CesiumMan.glb"
 # OpenStreetMap's streets of the 8th arrondissement and round the Étoile (ODbL): `oneway` 1 along their points
 STREETS = pathlib.Path(__file__).parent.parent / "shared" / "paris-8-streets.json"
@@ -160,7 +160,7 @@ def lane(edges: list, metres: float) -> list:
 
 
 def vehicles(streets: list[dict], count: int, seed: int = 7) -> list[dict]:
-    """`count` trucks, each driving its own loop again and again over the clock's loop, at about `SPEED` (each a little
+    """`count` vans, each driving its own loop again and again over the clock's loop, at about `SPEED` (each a little
     faster or slower, so that a whole number of laps fills the loop)"""
     graph = graph_of(streets)
     next_number = random(seed)
@@ -172,7 +172,7 @@ def vehicles(streets: list[dict], count: int, seed: int = 7) -> list[dict]:
         if k in ahead and k in back
     }
     junctions = list(kept)
-    trucks = []
+    vans = []
     for _ in range(count):
         start = junctions[math.floor(next_number() * len(junctions))]
         points = lane(loop_from(kept, start, next_number, 3 + math.floor(next_number() * 4)), 2.5)
@@ -182,15 +182,15 @@ def vehicles(streets: list[dict], count: int, seed: int = 7) -> list[dict]:
         along = list(itertools.accumulate((length([a, b]) for a, b in itertools.pairwise(points)), initial=0.0))
         path = [p for k in range(laps) for p in (points if k == 0 else points[1:])]
         times = [k * lap + d / metres * lap for k in range(laps) for d in (along if k == 0 else along[1:])]
-        trucks.append({"path": {"points": path, "times": times}, "heading": 0, "scale": 1.5})
-    return trucks
+        vans.append({"path": {"points": path, "times": times}, "heading": 0, "scale": 1})
+    return vans
 
 
 streets = [
     {"points": f["geometry"]["coordinates"], "oneway": f["properties"]["oneway"] == 1}
     for f in json.loads(STREETS.read_text())["features"]
 ]
-trucks = vehicles(streets, TRUCKS)
+vans = vehicles(streets, VANS)
 walkers = [{"path": circle(WALK, 1, k / WALKERS, -1)} for k in range(WALKERS)]
 
 m = Map(center=CENTER, zoom=16.8, pitch=55, bearing=-30, basemap="none", time=0)
@@ -200,8 +200,8 @@ tiles.vectors(roofs="generated").set_paint_property("building-3d", "fill-extrusi
 tiles.trees(colors={"crown": [0.2, 0.42, 0.12, 1]})
 tiles.lamps()
 tiles.labels()
-# The wheels turning as fast as the trucks go, the walkers' steps at their pace
-m.add_models(url=TRUCK, instances=trucks, animation={"clock": True, "speed": 2.6})
+# The wheels turning as fast as the vans go, the walkers' steps at their pace
+m.add_models(url=VAN, instances=vans, animation={"clock": True, "speed": 2.4})
 m.add_models(url=WALKER, instances=walkers, animation={"clock": True, "speed": 1})
 m.play(range=[0, LOOP], speed=1)
 m
