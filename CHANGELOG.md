@@ -5,12 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.26.0] - 2026-11-09
+
+With `isard-react-native` and `isard-map` (Python) 2.26.0.
+
 ### Added
 
 - Custom layers picked (#331): a layer with a `pick(point)` is found by `map.pick` and `map.pickFeature` where what it
   drew shows, at its depth in the `'3d'` mode (before what stands behind it, hidden by what stands before), the hit's
   `object` what its `pick` answers. `isard/three`'s scenes are: the hit's `object` three's nearest `Intersection`.
-
 - Working in Lambert-93 (#316): `map.addCrsGrid()` (a projected CRS's grid, Lambert-93's kilometric one by default,
   its step fitted to the zoom, labelled), `CoordinatesControl` (the pointer's coordinates in a CRS, copied by a
   click), `NavigationControl({ north: 'EPSG:2154' })` and `map.gridNorth(crs)` (its grid north up), the search bar

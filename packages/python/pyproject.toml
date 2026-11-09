@@ -1,6 +1,6 @@
 [project]
 name = "isard-map"
-version = "2.25.0"
+version = "2.26.0"
 description = "isard maps in Jupyter: the IGN's WebGPU map engine (globe, relief, 3D Tiles, vector tiles) as a notebook widget"
 readme = "README.md"
 license = "MIT"
