@@ -2,7 +2,7 @@
 //! by the page's loader; and the timer of the retries
 
 use geo::raster::TILE;
-use geo::raster::data::{apply_mask, fill_no_data, to_ellipsoid};
+use geo::raster::data::{apply_mask, mark_no_data, to_ellipsoid};
 use geo::view::tiles::TileId;
 use std::cell::Cell;
 use wasm_bindgen::{JsCast, JsValue};
@@ -115,7 +115,7 @@ pub async fn draw_heights(
 
     let mut heights = grid.to_vec();
 
-    fill_no_data(&mut heights, no_data);
+    mark_no_data(&mut heights, no_data);
     if geoid {
         to_ellipsoid(tile, &mut heights);
     }
@@ -125,8 +125,7 @@ pub async fn draw_heights(
 
 /// Altitudes of a tile: a full grid of 256 × 256 little-endian f32, maybe followed by the validity mask of an `ArcGIS`
 /// image service (1 bit per pixel). A server error may come as a 200 with an XML exception: only a grid counts.
-/// No-data (outside the coverage, under `no_data`) takes the lowest altitude of the tile: neither pit nor wall at the
-/// coast
+/// No-data (outside the coverage, under `no_data`) is marked, filled at the upload (`data::fill_no_data`)
 pub async fn fetch_heights(
     url: &str,
     (tile, geoid, no_data): (TileId, bool, f32),
@@ -157,7 +156,7 @@ pub async fn fetch_heights(
             &js_sys::Uint8Array::new_with_byte_offset(&buffer, grid).to_vec(),
         );
     }
-    fill_no_data(&mut heights, no_data);
+    mark_no_data(&mut heights, no_data);
     if geoid {
         to_ellipsoid(tile, &mut heights);
     }

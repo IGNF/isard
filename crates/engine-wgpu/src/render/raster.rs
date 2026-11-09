@@ -397,9 +397,14 @@ impl RasterSource {
         let mut uploaded = 0;
 
         while uploaded == 0 || crate::js::now() - start < budget_ms {
-            let Some((tile, pixels)) = self.queue.pop_front() else {
+            let Some((tile, mut pixels)) = self.queue.pop_front() else {
                 break;
             };
+
+            // Where the relief's coverage stops, its coarser tile goes on
+            if let Pixels::Heights(heights) = &mut pixels {
+                data::fill_no_data(heights, tile, self.cache.ancestor_heights(tile));
+            }
 
             uploaded += 1;
             self.upload(queue, tile, &pixels, frame, now);

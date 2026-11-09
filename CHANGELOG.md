@@ -13,6 +13,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   reading coordinates typed (degrees, else in its `crs`, Lambert-93 by default: `typedCoordinates`). The example
   Lambert-93 data with them; a guide, Working in Lambert-93.
 
+### Fixed
+
+- The relief past the edge of its coverage (the IGN's, France's only): the altitudes its server mixes with its no-data
+  along the edge left out, the ground served going on past it, a tile not served at all taking its ancestor's. No
+  more walls and pits a thousand metres deep at the borders, under the Mont Blanc's Italian side.
+
 ## [2.25.0] - 2026-11-08
 
 With `isard-react-native` and `isard-map` (Python) 2.25.0.

@@ -40,7 +40,8 @@ const BUDGETS = {
   // 663.5 vector tiles out of view kept on the GPU, shown again without an upload (a zoom out and in again)   +2.5
   // 673   EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +9
   // 677.5 Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
-  'isard_webgpu_bg.wasm': 677.5,
+  // 678.5 the relief past the edge of its coverage: the ground served goes on, a tile not served its ancestor's +0.5
+  'isard_webgpu_bg.wasm': 678.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -57,7 +58,8 @@ const BUDGETS = {
   // 1599 vector tiles out of view kept on the GPU; the GL backend's texture levels set only when they change     +3.5
   // 1607.5 EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +8
   // 1612  Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
-  'isard_webgl2_bg.wasm': 1612,
+  // 1613  the relief past the edge of its coverage: the ground served goes on, a tile not served its ancestor's +0.4
+  'isard_webgl2_bg.wasm': 1613,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
