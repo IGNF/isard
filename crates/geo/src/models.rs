@@ -178,7 +178,6 @@ pub fn visible(
     (view, half_height): (&View, f64),
 ) -> Vec<u32> {
     let planes = frustum_planes(view);
-    let circumference = view.body.circumference();
     // Clip units per unit of the local frame, up the target: the projection's focal length (a perspective's over the
     // distance, `w`)
     let m = view.view_proj;
@@ -193,8 +192,8 @@ pub fn visible(
             }
 
             let at = view.surface(mercator(instance.lon, instance.lat), altitude(*i) * view.vertical);
-            // Pixels a metre across (Mercator's scale there) and up, the larger
-            let across = view.world_size / (circumference * instance.lat.to_radians().cos());
+            // Pixels a metre across (the plane's scale there) and up, the larger
+            let across = view.pixels_per_metre(instance.lat);
             let radius = reach * instance.scale.abs() * across.max(view.vertical);
 
             let w = (m * at.extend(1.0)).w.abs().max(f64::MIN_POSITIVE);

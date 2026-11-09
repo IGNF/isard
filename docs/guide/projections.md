@@ -176,12 +176,13 @@ The data stays as it is: the tiles, the features, the relief keep their Web Merc
 on the plane of the projection as it is drawn (on the GPU, from its offset to the view's center: as precise as Web
 Mercator's plane at street level). A zoom level has the metres per pixel of Web Mercator's at the projection's
 latitude of origin (46.5° for Lambert-93), wherever the view goes. The picking, the coordinates under the pointer and
-the camera's moves work on that plane.
+the camera's moves work on that plane; `map.projected(point)` gives the easting and northing under a screen point (in
+the map's conic projection, or the CRS asked for). glTF models, 3D Tiles, point clouds and the page's custom layers
+stand on it turned by the meridians' convergence where they are, at its scale.
 
-Its limits, for now: a raster served in Lambert-93 is still reprojected into Web Mercator's tiles, then placed on
-the plane (resampled twice); glTF models, 3D Tiles and point clouds are placed at their spot, not yet turned by the
-meridians' convergence (a degree or two across France); the view goes no farther out than zoom 3, nor than some 115° of
-longitude from the projection's central meridian, where the cone would wrap round onto itself.
+Its limits: a raster served in Lambert-93 is reprojected into Web Mercator's tiles, then placed on the plane
+(resampled twice, a little softer than in its own grid); the view goes no farther out than zoom 3, nor than some 115°
+of longitude from the projection's central meridian, where the cone would wrap round onto itself.
 
 ## Limits
 

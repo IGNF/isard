@@ -11,7 +11,7 @@ import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { tileTriples } from './basemap/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
-import type { CrsLike } from './data/crs.ts';
+import { type CrsLike, getCrs } from './data/crs.ts';
 import {
   destroyedEngine,
   type EngineClass,
@@ -1202,6 +1202,20 @@ export class GeoMap {
   /** Position under a screen point (CSS pixels), undefined above the horizon */
   unproject(point: Point): LonLat | undefined {
     return this.engine.ground(point[0], point[1]);
+  }
+
+  /** Coordinates in `crs` (metres of a projected CRS: easting, northing) under a screen point (CSS pixels), by default
+   * in the map's own conic projection (`projection: 'EPSG:2154'`), else Web Mercator's (EPSG:3857); undefined above the
+   * horizon */
+  projected(point: Point, crs?: CrsLike): [x: number, y: number] | undefined {
+    const lonLat = this.unproject(point);
+    const code = this.settings.conic;
+
+    if (!lonLat) return undefined;
+
+    const [x = Number.NaN, y = Number.NaN] = getCrs(crs ?? (code ? `EPSG:${code}` : 'EPSG:3857')).forward(lonLat);
+
+    return [x, y];
   }
 
   /**

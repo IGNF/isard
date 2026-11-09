@@ -62,18 +62,26 @@ fn local_of(v: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(dot(v, view.east.xyz), -dot(v, view.north.xyz), dot(v, view.up.xyz));
 }
 
-// The east, north and up axes at the instance (its latitude's and longitude's cosine and sine), local units per metre,
-// as View::enu_matrix
-fn enu_at(trig: vec4<f32>) -> mat3x3<f32> {
+// The east, north and up axes at the instance (its latitude's and longitude's cosine and sine; `d` its Mercator offset
+// to the view's center), local units per metre, as View::enu_matrix: on a conic plane, turned by the meridians'
+// convergence there
+fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   let cos_lat = trig.x;
   let sin_lat = trig.y;
   let cos_lon = trig.z;
   let sin_lon = trig.w;
-  let k = view.up.w / (view.body.x * cos_lat);
   let globe = view.east.w;
   var e = vec3<f32>(1.0, 0.0, 0.0);
   var n = vec3<f32>(0.0, -1.0, 0.0);
   var u = vec3<f32>(0.0, 0.0, 1.0);
+  if (view.conic[1].z > 0.5) {
+    let theta = view.conic[0].z + view.conic[0].x * 6.2831853 * d.x;
+    let k = view.conic[1].y;
+    e = vec3<f32>(cos(theta), -sin(theta), 0.0);
+    n = vec3<f32>(-sin(theta), -cos(theta), 0.0);
+    return mat3x3<f32>(e * k, n * k, u * k);
+  }
+  let k = view.up.w / (view.body.x * cos_lat);
   if (globe > 0.0) {
     e = mix(e, local_of(vec3<f32>(-sin_lon, cos_lon, 0.0)), globe);
     n = mix(n, local_of(vec3<f32>(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat)), globe);
@@ -86,7 +94,8 @@ fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
   var out: ModelOut;
   out.id = select(instance, u32(max(feature, 0.0) + 0.5), primitive.pick.x > 0.5);
   let merc = anchor.origin + i.at.xy;
-  let ground = project_up(plane_of_parts(i.at.xy, i.lo), merc, 0.0);
+  let plane = plane_of_parts(i.at.xy, i.lo);
+  let ground = project_up(plane, merc, 0.0);
   out.uv = v.uv;
   out.feature = feature;
   // Past the horizon of the globe: left out
@@ -98,7 +107,7 @@ fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
   out.up = model.z;
   // Metres east and north to Mercator (y down) at the instance's latitude
   out.drape = raster_cells(i.at.xy + vec2<f32>(model.x, -model.y) / (view.body.x * i.trig.x));
-  let p = ground + enu_at(i.trig) * (model + vec3<f32>(0.0, 0.0, i.at.z));
+  let p = ground + enu_at(i.trig, plane / view.up.w) * (model + vec3<f32>(0.0, 0.0, i.at.z));
   out.local = p;
   out.position = view.matrix * vec4<f32>(p, 1.0);
   return out;
