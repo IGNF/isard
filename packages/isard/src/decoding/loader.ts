@@ -111,7 +111,7 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
-  /** Called by the engine: the points of a Potree 2.0 node, its range fetched and decoded off the main thread */
+  /** Called by the engine: the points of a Potree node, its range (2.0) or whole file (1.x, `size` 0) fetched and decoded off the main thread */
   loadPotree(
     id: number,
     url: string,

@@ -6,6 +6,7 @@
 //! - `copc`: the COPC info, the hierarchy pages and the octree they describe (`Hierarchy`), loaded page by page
 //! - `ept`: an EPT's metadata and hierarchy files, as COPC's info and pages (the same octree)
 //! - `potree`: a Potree 2.0's metadata and hierarchy chunks, as COPC's, and its nodes' points (DEFAULT, BROTLI)
+//! - `potree1`: a Potree 1.x's metadata and hierarchy files, as EPT's, its nodes' files decoded as `potree`'s
 //! - `traversal`: the nodes to draw and to load for a view, by screen-space error within a point budget
 //! - `frame`: the coordinates of the file (its CRS) to ECEF offsets, through a grid of positions computed exactly
 //! - `points`: the records of a chunk to the vertices of the GPU (`STRIDE` bytes each)
@@ -31,5 +32,6 @@ pub mod laz;
 mod module;
 pub mod points;
 pub mod potree;
+pub mod potree1;
 pub mod stream;
 pub mod traversal;
