@@ -7,7 +7,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | | Priority | What | In the engine, or in an application |
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
-| <Badge type="danger" text="P1" /> | next | [Composable effects over the frame](#first-what-digital-twin-applications-need) ([#182](https://github.com/IGNF/isard/issues/182)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
 | <Badge type="warning" text="P2" /> | then | [On a closed network: every asset self-hosted, an audited build](#defence-and-civil-security) ([#262](https://github.com/IGNF/isard/issues/262)) | engine |
 | <Badge type="warning" text="P2" /> | then | [MGRS and UTM, a grid over the map](#defence-and-civil-security) ([#263](https://github.com/IGNF/isard/issues/263)) | engine |
@@ -30,8 +29,8 @@ Why this order: the requirements of digital twin applications first (P1). Of the
 every layer, the rotation around a roof, the raster draped on some objects, the cut volume, the trees scaled by an
 attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done, and since then
 their work programme's time (2.16, #180), objects along paths (2.16, #181), photos and video thrown onto the meshes
-(2.17 and 2.18, #187, #192) and the thematic map checked never to flicker (2.19, #249). A phone holding the map,
-composable effects and WebXR remain. Then what defence and civil security ask of a 3D map, anticipated (P2: closed networks, their coordinates,
+(2.17 and 2.18, #187, #192), the thematic map checked never to flicker (2.19, #249) and effects over the frame
+(#182). A phone holding the map and WebXR remain. Then what defence and civil security ask of a 3D map, anticipated (P2: closed networks, their coordinates,
 symbols, terrain analysis and formats), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
 cost over the relief, grids other than Web Mercator), the rest later (P3) or when time allows (P4).
 
@@ -92,10 +91,10 @@ attribute](../examples/batiments-3d-theme)).
 **Next**, by priority (see [Priorities](#priorities)), the engine's part first, then the applications' (each as an
 example):
 
-- <Badge type="danger" text="P1" /> **Composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): the application's passes over
-  the frame in WGSL are there (`map.addEffect`: its color and the scene's depth, ordered, on WebGPU and the WebGL2
-  fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)), the features' ids as an input too (an
-  outline of the selection); left, the fills over the relief in the ids.
+- Done: **composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): the application's
+  passes in WGSL (`map.addEffect`: the frame's color, the scene's depth, the features' ids, ordered, on WebGPU and the
+  WebGL2 fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)); the fills over the relief in the
+  ids wait for [#351](https://github.com/IGNF/isard/issues/351).
 
 ## Defence and civil security <Badge type="warning" text="P2" />
 
