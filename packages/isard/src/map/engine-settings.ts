@@ -13,7 +13,7 @@ import {
   type TerrainLoaders,
   terrainSettings,
 } from '../settings.ts';
-import type { GeoMapOptions } from '../types.ts';
+import type { GeoMapOptions, Projection } from '../types.ts';
 import { type HeaderRules, headerRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
@@ -26,6 +26,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
     maxPitch: options.maxPitch ?? 70,
     globe: (options.projection ?? 'globe') === 'globe',
+    conic: conicCode(options.projection),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
@@ -36,6 +37,10 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     globeColor: earth ? SEA['osm-positron'] : rgb(body.color),
   };
 };
+
+/** The EPSG code of a conic projection (`'EPSG:2154'`), undefined for Web Mercator and the globe */
+export const conicCode = (projection: Projection | undefined): number | undefined =>
+  projection?.startsWith('EPSG:') ? Number(projection.slice(5)) : undefined;
 
 /** A map's GPU memory budget in bytes (`GeoMapOptions.memory`): `'auto'` lower on a touch screen, a phone's or a
  * tablet's */
@@ -59,6 +64,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
     zoomRange,
     maxPitch,
     globe,
+    conic,
     orthographic,
     sky,
     atmosphere,
@@ -74,6 +80,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setZoomRange(...zoomRange);
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);
+  engine.setConic(conic);
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);

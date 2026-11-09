@@ -1,7 +1,7 @@
 //! Where a point is, in each frame of reference of the camera: Mercator and the body's unit vectors, then a `View`'s
 //! local frame (pixels around the center), ECEF and east-north-up frames placed in it, and what the horizon hides.
 
-use super::{Globe, MAX_LAT};
+use super::{ConicFrame, Globe, MAX_LAT};
 use crate::body::geodesy::{self, Body};
 use glam::{DMat3, DMat4, DVec2, DVec3};
 use std::f64::consts::PI;
@@ -63,6 +63,8 @@ pub struct View {
     pub body: Body,
     /// Seen through parallel rays (`Camera::orthographic`): what stands far is as large as what stands near
     pub orthographic: bool,
+    /// The plane of a conic projection (Lambert-93…) in place of Web Mercator's (`Camera::conic`)
+    pub conic: Option<ConicFrame>,
 }
 
 /// How far from the eye the view's ground counts for the copies of the world it draws, in center distances (as far as
@@ -97,6 +99,10 @@ impl View {
     /// tile on the copy of the world nearest to the center.
     #[must_use]
     pub fn position(&self, m: DVec2, shift: f64) -> DVec3 {
+        if let Some(conic) = &self.conic {
+            return conic.offset(m).extend(0.0);
+        }
+
         let plane = DVec3::new(
             (m.x + shift - self.center.x) * self.world_size,
             (m.y - self.center.y) * self.world_size,
@@ -110,13 +116,21 @@ impl View {
         plane.lerp(self.sphere(m), self.globe.factor)
     }
 
+    /// The Mercator point of a place on the local frame's plane (pixels): `position`'s inverse off the globe
+    #[must_use]
+    pub fn plane_mercator(&self, p: DVec2) -> DVec2 {
+        self.conic
+            .as_ref()
+            .map_or_else(|| self.center + p / self.world_size, |conic| conic.mercator(p))
+    }
+
     /// The copies of the world drawn besides the one around the center (whole worlds added to x), on the plane: what
     /// is drawn is a world of tiles each on its copy nearest to the center (`position`), whole within a quarter of a
     /// world of it (a tile is half a world at most where the view reaches that far); past it, the view sees the next
     /// copies. Two at most each side; none on the globe
     #[must_use]
     pub fn copies(&self) -> Vec<f64> {
-        if self.globe.factor > 0.0 {
+        if self.globe.factor > 0.0 || self.conic.is_some() {
             return Vec::new();
         }
 
@@ -176,6 +190,10 @@ impl View {
     /// the center: up the plane's vertical and the sphere's normal, blended as the layers draw it (`PROJECT`)
     #[must_use]
     pub fn surface(&self, m: DVec2, h: f64) -> DVec3 {
+        if let Some(conic) = &self.conic {
+            return conic.offset(m).extend(h);
+        }
+
         let shift = -(m.x - self.center.x).round();
         let flat = DVec3::new(
             (m.x + shift - self.center.x) * self.world_size,
@@ -222,6 +240,10 @@ impl View {
     /// over the body's
     #[must_use]
     pub fn pixels_per_metre(&self, lat: f64) -> f64 {
+        if let Some(conic) = &self.conic {
+            return conic.pixels_per_metre;
+        }
+
         let plane = self.world_size / (2.0 * PI * self.body.radius * lat.to_radians().cos().max(1e-6));
         let sphere = self.globe.radius / self.body.radius;
 
@@ -253,6 +275,12 @@ impl View {
         let mut origin = self.position(m, shift);
         let (mut e, mut n, mut u) = (DVec3::X, DVec3::NEG_Y, DVec3::Z);
 
+        // On a conic plane, the meridians converge: the east and the north turned
+        if let Some(conic) = &self.conic {
+            let (east, north, _) = conic.axes(m);
+
+            (e, n) = (east.extend(0.0), north.extend(0.0));
+        }
         if self.globe.factor > 0.0 {
             let [east, north, up] = geodesy::enu(g.x, g.y);
             let factor = self.globe.factor;

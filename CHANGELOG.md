@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A flat view in Lambert-93 (#316, iTowns' `PlanarView`): `projection: 'EPSG:2154'`, or a CC zone (`'EPSG:3942'` to
+  `'EPSG:3950'`), in `GeoMap.create` and `setProjection`. The data keeps its Web Mercator form; each point is placed on
+  the plane of the conic projection as it is drawn, on the GPU from its Mercator offset to the view's center (the conic
+  is a function of Mercator's two coordinates: as precise as Web Mercator's plane at street level), on the CPU for the
+  picking, the coordinates under the pointer and the camera's moves. A zoom level has the metres per pixel of Web
+  Mercator's at the latitude of origin, wherever the view goes. The Lambert-93 example switches its view.
 - OGC API - Tiles: map tilesets in any tile matrix set, not only Web Mercator's (#252). Their definition (the OGC 2D
   Tile Matrix Set in JSON, 17-083r4: CRS, matrices, axis order) is read from the tileset's `tiling-scheme` link with
   the tileset's limits, and `ogcMapTiles` gives it as the raster layer's `grid`, reprojected by the map as a WMTS in

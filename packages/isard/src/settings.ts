@@ -42,6 +42,8 @@ export interface Settings {
   zoomRange: [min: number, max: number];
   maxPitch: number;
   globe: boolean;
+  /** The EPSG code of a flat view's conic projection (`ConicProjection`), undefined on Web Mercator or the globe */
+  conic: number | undefined;
   /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
   orthographic: boolean;
   sky: boolean;

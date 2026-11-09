@@ -51,7 +51,7 @@ impl Camera {
     /// The sphere of this camera: its blend with the plane (zoom put off by the tilt), its radius in pixels and the
     /// local axes at the center
     pub(super) fn globe(&self) -> Globe {
-        let factor = if self.globe {
+        let factor = if self.globe && self.conic.is_none() {
             let zoom = self.zoom - self.globe_tilt();
 
             ((GLOBE_NONE - zoom) / (GLOBE_NONE - GLOBE_FULL)).clamp(0.0, 1.0)

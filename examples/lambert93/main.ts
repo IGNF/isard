@@ -3,7 +3,8 @@
  * (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap (or the same map in its Web Mercator
  * grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the layers
  * reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's kilometric grid over it, the
- * pointer's coordinates in Lambert-93, the compass facing its grid north.
+ * pointer's coordinates in Lambert-93, the compass facing its grid north. The map itself drawn flat in Lambert-93 (as
+ * iTowns' `PlanarView`), its kilometric grid then square, or in Web Mercator.
  */
 import { CoordinatesControl, GeoMap, NavigationControl, type RasterLayer } from 'isard';
 import { parseGpx } from 'isard/formats';
@@ -82,3 +83,15 @@ Object.keys(GRIDS)
     };
   });
 opacity.oninput = () => raster.setStyle({ opacity: Number(opacity.value) });
+
+// The map's own projection: Web Mercator, or a flat view in Lambert-93
+const VIEWS = { 'view-mercator': 'mercator', 'view-2154': 'EPSG:2154' } as const;
+
+Object.entries(VIEWS).forEach(([id, projection]) => {
+  element(id).onclick = () => {
+    map.setProjection(projection);
+    Object.keys(VIEWS).forEach((other) => {
+      element(other).classList.toggle('on', other === id);
+    });
+  };
+});

@@ -90,9 +90,25 @@ export interface TerrainSource {
  */
 export type LoadingMode = 'immediate' | 'smooth';
 
+/** A conic conformal projection of France the map can be drawn flat in: Lambert-93, the CC zones */
+export type ConicProjection =
+  | 'EPSG:2154'
+  | 'EPSG:3942'
+  | 'EPSG:3943'
+  | 'EPSG:3944'
+  | 'EPSG:3945'
+  | 'EPSG:3946'
+  | 'EPSG:3947'
+  | 'EPSG:3948'
+  | 'EPSG:3949'
+  | 'EPSG:3950';
+
 /** 'globe': a sphere at low zoom, blending into Web Mercator between zooms 5 and 7, up to three levels later under a
- * tilted camera (it sees much farther than its center: the horizon stays curved) */
-export type Projection = 'globe' | 'mercator';
+ * tilted camera (it sees much farther than its center: the horizon stays curved). A `ConicProjection`
+ * (`'EPSG:2154'`, Lambert-93): a flat view in it, as iTowns' `PlanarView`, its north the grid's, a zoom level the
+ * metres per pixel of Web Mercator's at the projection's latitude of origin (46.5° for Lambert-93) wherever the view
+ * goes; the data placed in it point by point */
+export type Projection = 'globe' | 'mercator' | ConicProjection;
 
 /** A body to draw the map on, other than the named ones (`CelestialBody`) */
 export interface BodyOptions {
