@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.28.0] - 2026-11-09
+
+With `isard-react-native` and `isard-map` (Python) 2.28.0.
+
 ### Added
 
 - A flat view in Lambert-93 (#316, iTowns' `PlanarView`): `projection: 'EPSG:2154'`, or a CC zone (`'EPSG:3942'` to
