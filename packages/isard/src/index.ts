@@ -24,6 +24,7 @@ export {
   zxyToTileId,
 } from './basemap/pmtiles.ts';
 export { basicStyle, type PmtilesOptions } from './basemap/pmtileslayer.ts';
+export { parseTileMatrixSet } from './basemap/tms.ts';
 export type {
   CandidateIcon,
   CandidateOverlap,
@@ -72,6 +73,7 @@ export {
   type OgcFeaturesOptions,
   type OgcSource,
   type OgcTileset,
+  type OgcTilesOptions,
   ogcFeatures,
   ogcMapTiles,
   ogcSource,

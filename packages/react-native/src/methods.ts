@@ -351,6 +351,7 @@ export const METHODS = [
   'parseKml',
   'parseShapefile',
   'parseTileKey',
+  'parseTileMatrixSet',
   'parseTopoJson',
   'parseWktGeometry',
   'parseWmtsGrid',

@@ -1,9 +1,12 @@
 /**
  * The OGC APIs: features from OGC API - Features (by box and by a CQL2 filter, in another CRS, paged by their links)
  * for the feature layers; tiles from OGC API - Tiles (a tileset's metadata: its URL template, its levels) for a raster
- * layer or a vector style's source. The tilesets in Web Mercator (`WebMercatorQuad`), the engine's grid.
+ * layer or a vector style's source. A map tileset in another tile matrix set (`WorldCRS84Quad`, a Lambert-93 grid…) is
+ * reprojected by the map, its grid read from its `tiling-scheme` link; vector tilesets in Web Mercator (`WebMercatorQuad`).
  */
 
+import type { TileGrid } from '../basemap/grid.ts';
+import { parseTileMatrixSet } from '../basemap/tms.ts';
 import type { FeatureCollection, Properties } from '../layers/features.ts';
 import type { RasterOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
@@ -108,13 +111,23 @@ export const ogcFeatures = async <P = Properties>(
 };
 
 /** A tileset of OGC API - Tiles as isard reads it: its tiles' URL template (`{z}`, `{x}`, `{y}`), its levels, whether
- * its tiles are images (`'map'`) or vector tiles (`'vector'`), its credits */
+ * its tiles are images (`'map'`) or vector tiles (`'vector'`), its credits; in another grid than Web Mercator, that
+ * grid (its levels then the grid's matrices) */
 export interface OgcTileset {
   url: string;
   minZoom: number;
   maxZoom: number;
   dataType: 'map' | 'vector';
   attribution?: string;
+  grid?: TileGrid;
+}
+
+/** What `ogcTiles` asks for */
+export interface OgcTilesOptions {
+  /** Of a list of tilesets, the one in this tile matrix set (its id, `'WorldCRS84Quad'`, or its URI); default the
+   * one in Web Mercator, else the first */
+  tileMatrixSet?: string;
+  signal?: AbortSignal;
 }
 
 /** The level numbers of a tileset's limits, if it has some */
@@ -123,34 +136,42 @@ const levelsOf = (tileset: Record<string, unknown>): number[] =>
     .map((limit) => (isRecord(limit) ? Number(limit.tileMatrix) : Number.NaN))
     .filter(Number.isInteger);
 
-/** Whether a tileset's grid is Web Mercator's */
-const isWebMercator = (tileset: Record<string, unknown>): boolean =>
-  [tileset.tileMatrixSetURI, tileset.tileMatrixSetId, tileset.tileMatrixSet].some(
-    (id) => typeof id === 'string' && /WebMercatorQuad$/i.test(id),
-  );
+/** Whether a tileset's grid is the tile matrix set `id` (its id, or the end of its URI) */
+const isIn =
+  (id: string) =>
+  (tileset: Record<string, unknown>): boolean =>
+    [tileset.tileMatrixSetURI, tileset.tileMatrixSetId, tileset.tileMatrixSet].some(
+      (t) => typeof t === 'string' && (t === id || t.toLowerCase().endsWith(`/${id.toLowerCase()}`)),
+    );
+
+const isWebMercator = isIn('WebMercatorQuad');
+
+/** The link of an answer to its tile matrix set's definition */
+const isTilingScheme = (l: Link) => l.rel?.endsWith('tiling-scheme') === true;
 
 /**
  * A tileset of OGC API - Tiles read from its metadata (`…/tiles/WebMercatorQuad`, or the list of a collection's
- * tilesets `…/tiles`, its Web Mercator one taken): its tiles' URL template, its levels, its kind. In Web Mercator only
- * (`WebMercatorQuad`, the engine's grid)
+ * tilesets `…/tiles`, the one in `tileMatrixSet` taken, else its Web Mercator one, else the first): its tiles' URL
+ * template, its levels, its kind. In another grid than Web Mercator, its tile matrix set read from its `tiling-scheme`
+ * link: the grid the map reprojects its tiles from (map tilesets only)
  */
-export const ogcTiles = async (url: string | URL, { signal }: { signal?: AbortSignal } = {}): Promise<OgcTileset> => {
+export const ogcTiles = async (url: string | URL, options: OgcTilesOptions = {}): Promise<OgcTileset> => {
+  const { signal, tileMatrixSet } = options;
   const answer: unknown = await json(url, signal);
 
   if (!isRecord(answer)) throw new Error(`isard: ${String(url)}: not a tileset`);
-  // A list of tilesets: its Web Mercator one
+  // A list of tilesets: the one asked for, else its Web Mercator one, else the first
   if (Array.isArray(answer.tilesets)) {
-    const listed = answer.tilesets.filter(isRecord).find(isWebMercator);
+    const tilesets = answer.tilesets.filter(isRecord);
+    const listed = tileMatrixSet ? tilesets.find(isIn(tileMatrixSet)) : (tilesets.find(isWebMercator) ?? tilesets[0]);
     // Its own link (`self`), else the first that is not its tiling scheme's
     const links = listed ? linksOf(listed) : [];
-    const link = links.find((l) => l.rel === 'self') ?? links.find((l) => !l.rel?.endsWith('tiling-scheme'));
+    const link = links.find((l) => l.rel === 'self') ?? links.find((l) => !isTilingScheme(l));
 
-    if (!link) throw new Error(`isard: ${String(url)}: no tileset in Web Mercator (WebMercatorQuad)`);
+    if (!link) throw new Error(`isard: ${String(url)}: no tileset in ${tileMatrixSet ?? 'Web Mercator'}`);
 
     return ogcTiles(resolve(link.href, url), signal ? { signal } : {});
   }
-  if (!isWebMercator(answer))
-    throw new Error(`isard: ${String(url)}: a tileset in Web Mercator (WebMercatorQuad) only`);
 
   const tiles = linksOf(answer).filter((l) => l.rel === 'item' && l.href.includes('{tileMatrix}'));
   const vector = tiles.find((l) => /mapbox-vector-tile|mvt|pbf/i.test(l.type ?? ''));
@@ -166,6 +187,11 @@ export const ogcTiles = async (url: string | URL, { signal }: { signal?: AbortSi
     .replace('_tileRow_', '{y}')
     .replace('_tileCol_', '{x}');
   const levels = levelsOf(answer);
+  if (!isWebMercator(answer) && dataType === 'vector') {
+    throw new Error(`isard: ${String(url)}: vector tiles in Web Mercator (WebMercatorQuad) only`);
+  }
+
+  const grid = isWebMercator(answer) ? undefined : await gridOf(answer, url, signal);
 
   return {
     url: template,
@@ -173,23 +199,39 @@ export const ogcTiles = async (url: string | URL, { signal }: { signal?: AbortSi
     maxZoom: levels.length > 0 ? Math.max(...levels) : 22,
     dataType,
     ...(typeof answer.attribution === 'string' ? { attribution: answer.attribution } : {}),
+    ...(grid ? { grid } : {}),
   };
 };
 
-/** A raster layer's options from an OGC API - Tiles map tileset (`ogcTiles`): `map.addRaster(await ogcMapTiles(url))` */
+/** The tile grid of a tileset in another grid than Web Mercator: its tile matrix set from its `tiling-scheme` link,
+ * restricted to its limits */
+const gridOf = async (
+  tileset: Record<string, unknown>,
+  url: string | URL,
+  signal: AbortSignal | undefined,
+): Promise<TileGrid> => {
+  const scheme = linksOf(tileset).find(isTilingScheme);
+
+  if (!scheme) throw new Error(`isard: ${String(url)}: not in Web Mercator, and no link to its tile matrix set`);
+
+  return parseTileMatrixSet(await json(resolve(scheme.href, url), signal), tileset.tileMatrixSetLimits);
+};
+
+/** A raster layer's options from an OGC API - Tiles map tileset (`ogcTiles`): `map.addRaster(await ogcMapTiles(url))`;
+ * in another grid than Web Mercator, with that grid (`grid`), reprojected by the map */
 export const ogcMapTiles = async (
   url: string | URL,
-  options: Omit<RasterOptions, 'url'> & { signal?: AbortSignal } = {},
+  options: Omit<RasterOptions, 'url'> & OgcTilesOptions = {},
 ): Promise<RasterOptions> => {
-  const { signal, ...raster } = options;
-  const tileset = await ogcTiles(url, signal ? { signal } : {});
+  const { signal, tileMatrixSet, ...raster } = options;
+  const tileset = await ogcTiles(url, { ...(signal ? { signal } : {}), ...(tileMatrixSet ? { tileMatrixSet } : {}) });
 
   if (tileset.dataType !== 'map') throw new Error(`isard: ${String(url)}: vector tiles, a style's source (ogcSource)`);
 
   return {
     url: tileset.url,
-    minZoom: tileset.minZoom,
-    maxZoom: tileset.maxZoom,
+    // In another grid, the map's zooms those its matrices span
+    ...(tileset.grid ? { grid: tileset.grid } : { minZoom: tileset.minZoom, maxZoom: tileset.maxZoom }),
     ...(tileset.attribution ? { attribution: tileset.attribution } : {}),
     ...raster,
   };
@@ -216,8 +258,11 @@ export const ogcSource = async (
     maxZoom: maxzoom,
     dataType,
     attribution,
+    grid,
   } = await ogcTiles(url, signal ? { signal } : {});
   const credit = attribution ? { attribution } : {};
+
+  if (grid) throw new Error(`isard: ${String(url)}: a style's source in Web Mercator only (ogcMapTiles reprojects it)`);
 
   return dataType === 'vector'
     ? { type: 'vector', tiles: [template], minzoom, maxzoom, ...credit }

@@ -14,7 +14,7 @@ declarations.
 | `isard/three` | `addThreeLayer`, `ThreeLayer`, `ThreeLayerOptions`: a three.js scene in the map, on WebGPU and on the WebGL2 fallback, three.js a peer dependency ([three.js](./layers/custom#three-js)) |
 | `isard/vite` | the Vite plugin serving the engines and workers ([with a bundler](./guide/getting-started#with-a-bundler)) |
 | `isard/formats` | `parseKml`, `parseGpx`, `parseKlv`, `parseTopoJson`, `loadShapefile`, `parseShapefile`, `parseCsv`, `parseWktGeometry`, `crsOfWkt`, `loadCollada`, `parseCollada`, `colladaImages`, `loadIfc` |
-| `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, the `Crs` and `TileGrid` types |
+| `isard/projections` | `getCrs`, `registerCrs`, `lambertConformalConic`, `transverseMercator`, `reproject`, `wmtsGrid`, `parseWmtsGrid`, `parseTileMatrixSet`, the `Crs` and `TileGrid` types |
 | `isard/geoplateforme` | `geoplateformeWmts`, `geoplateformeWms`, `geoplateformeWfs`, `geoplateformeGeocode`, `lambert93Grid`, `IGN_ATTRIBUTION` |
 
 The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` are also exported by `isard` itself.
@@ -162,8 +162,9 @@ configuration](./layers/#from-a-configuration)).
 | `lidarHd(options)`, `lidarHdFiles` | the IGN's LiDAR HD over France as one point cloud (`addPointCloud`): its tiles around the center opened as the camera moves, from zoom 14; the files of its tiles over a box (the vector tiles of their footprints, as cartes.gouv.fr shows them) ([a survey cut in tiles](./layers/pointclouds#a-survey-cut-in-tiles)) |
 | `geoplateformeWfs(typeName, [west, south, east, north], { count, signal, srsName })` | the Géoplateforme's features in a box, as GeoJSON (in `srsName` if given, reprojected by the layers) |
 | `ogcFeatures(url, collection, { bbox, filter, crs, properties, count })` | the features of an OGC API - Features collection as GeoJSON: by box, by a CQL2 filter, in another CRS, paged by their links ([OGC APIs](./guide/ogcapi)) |
-| `ogcTiles(url)`, `ogcMapTiles(url, options)`, `ogcSource(url)` | an OGC API - Tiles tileset in Web Mercator read from its metadata: its template and levels, a raster layer's options, a style's source (vector or raster, as the tileset is) ([OGC APIs](./guide/ogcapi)) |
+| `ogcTiles(url, { tileMatrixSet })`, `ogcMapTiles(url, options)`, `ogcSource(url)` | an OGC API - Tiles tileset read from its metadata: its template and levels, a raster layer's options (in another tile matrix set than Web Mercator, its `grid`, reprojected by the map), a style's source (vector or raster, as the tileset is, in Web Mercator) ([OGC APIs](./guide/ogcapi)) |
 | `wmtsGrid(capabilitiesUrl, layer, matrixSet)`, `parseWmtsGrid(xml, layer, matrixSet)` | the `TileGrid` of a WMTS layer, for `addRaster({ url, grid })` |
+| `parseTileMatrixSet(json, limits)` | the `TileGrid` of an OGC 2D Tile Matrix Set (JSON), a tileset's limits in it, for `addRaster({ url, grid })` ([projections](./guide/projections#from-ogc-api-tiles)) |
 | `getCrs(crs)`, `registerCrs(name, crs)`, `lambertConformalConic(…)`, `transverseMercator(…)` | CRSs: built in (EPSG:4326, 3857, 2154, 3942-3950, UTM), proj4's converters, or yours ([projections](./guide/projections)) |
 | `reproject(data, crs)` | GeoJSON in a CRS (default the one its `crs` member names) to longitudes and latitudes |
 | `parseKml(text)`, `parseGpx(text)`, `parseTopoJson(topology, name)`, `loadShapefile(source)`, `parseCsv(text)` | other formats as GeoJSON ([formats](./layers/features#other-crss-and-formats)) |

@@ -94,6 +94,13 @@ from the scale denominators (in degrees for a geographic CRS), corners (EPSG:432
 layer's `TileMatrixLimits` and its `WGS84BoundingBox`. `parseWmtsGrid(xml, layer, matrixSet)` reads a document you
 have.
 
+### From OGC API - Tiles
+
+`ogcMapTiles(url, { tileMatrixSet })` reads a map tileset in any tile matrix set: its definition (the OGC 2D Tile Matrix
+Set in JSON, 17-083r4) from the tileset's `tiling-scheme` link, the tileset's limits in it, as the raster layer's
+`grid` (see [OGC APIs](./ogcapi#tiles)). `parseTileMatrixSet(json, limits)` reads a tile matrix set you have into a
+`grid`, for tiles of any URL template.
+
 ### A WMS in another CRS
 
 ```ts

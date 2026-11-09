@@ -51,7 +51,8 @@ m.add_fills(vineyards, color="#7b2d5b", opacity=0.45)  # a GeoDataFrame
 ## Tiles
 
 A tileset of OGC API - Tiles describes its tiles: their URL template, their levels, their grid. `ogcTiles(url)` reads
-it (or a list of tilesets, taking its Web Mercator one, the engine's grid) into a template in `{z}/{x}/{y}`:
+it (or a list of tilesets, taking the one in `tileMatrixSet` if given, else its Web Mercator one, the engine's grid,
+else the first) into a template in `{z}/{x}/{y}`:
 
 - `ogcMapTiles(url, options)`: a map tileset (images) as a raster layer's options, `map.addRaster(await
   ogcMapTiles(url))`;
@@ -72,6 +73,16 @@ map
   .vectors();
 ```
 
-Only the tilesets in Web Mercator (`WebMercatorQuad`) are read; another grid throws.
+A map tileset in another tile matrix set than Web Mercator (`WorldCRS84Quad`, `EuropeanETRS89_LAEAQuad`, a
+Lambert-93 grid…) is read too: its tile matrix set comes from its `tiling-scheme` link (the
+[OGC 2D Tile Matrix Set](https://docs.ogc.org/is/17-083r4/17-083r4.html) in JSON: its CRS, its matrices, the tileset's
+limits in it), and `ogcMapTiles` gives it to the raster layer as its `grid`, reprojected by the map as a WMTS in
+another CRS is (see [Projections](./projections#rasters-in-another-grid)). Its CRS has to be known (built in, or named by
+`registerCrs`). Vector tilesets and the sources of a style stay in Web Mercator; a tile matrix set whose origin is not
+its top-left corner, or whose rows coalesce tiles (`variableMatrixWidths`), throws.
+
+```ts
+map.addRaster(await ogcMapTiles(`${service}/collections/relief/map/tiles`, { tileMatrixSet: 'WorldCRS84Quad' }));
+```
 
 See the examples [OGC API - Features](../examples/ogc-features) and [OGC API - Tiles](../examples/ogc-tiles).

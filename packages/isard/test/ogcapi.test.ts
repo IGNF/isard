@@ -127,7 +127,7 @@ describe('ogcTiles', () => {
     await expect(ogcMapTiles('https://example.org/collections/c/tiles')).rejects.toThrow("a style's source");
   });
 
-  test("a map tileset: a raster layer's options; another grid than Web Mercator throws", async () => {
+  test("a map tileset: a raster layer's options", async () => {
     serve(() => ({
       dataType: 'map',
       tileMatrixSetId: 'WebMercatorQuad',
@@ -148,7 +148,61 @@ describe('ogcTiles', () => {
       minzoom: 0,
       maxzoom: 22,
     });
-    serve(() => ({ tileMatrixSetId: 'WorldCRS84Quad', links: [] }));
-    await expect(ogcTiles('https://example.org/t')).rejects.toThrow('Web Mercator');
+  });
+
+  test('another grid: its tile matrix set from its tiling-scheme link, the raster reprojected by the map', async () => {
+    const tms = {
+      id: 'WorldCRS84Quad',
+      crs: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84',
+      tileMatrices: [
+        { id: '0', cellSize: 0.703125, pointOfOrigin: [-180, 90], matrixWidth: 2, matrixHeight: 1 },
+        { id: '1', cellSize: 0.3515625, pointOfOrigin: [-180, 90], matrixWidth: 4, matrixHeight: 2 },
+      ],
+    };
+    const tileset = (id: string) => ({
+      dataType: 'map',
+      tileMatrixSetURI: `http://www.opengis.net/def/tilematrixset/OGC/1.0/${id}`,
+      tileMatrixSetLimits: [{ tileMatrix: '1', minTileCol: 0, minTileRow: 0, maxTileCol: 3, maxTileRow: 1 }],
+      links: [
+        { rel: 'http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme', href: `/tileMatrixSets/${id}` },
+        { rel: 'item', type: 'image/png', href: `${id}/{tileMatrix}/{tileRow}/{tileCol}.png` },
+      ],
+    });
+    const asked = serve((url) => {
+      if (url.pathname.startsWith('/tileMatrixSets/')) return tms;
+      if (url.pathname.endsWith('/tiles')) {
+        return {
+          tilesets: ['WorldCRS84Quad', 'EuropeanETRS89_LAEAQuad'].map((id) => ({
+            tileMatrixSetURI: `http://www.opengis.net/def/tilematrixset/OGC/1.0/${id}`,
+            links: [{ rel: 'self', href: `tiles/${id}` }],
+          })),
+        };
+      }
+
+      return tileset(url.pathname.split('/').at(-1) ?? '');
+    });
+    // No Web Mercator tileset: the first
+    const options = await ogcMapTiles('https://example.org/c/map/tiles', { opacity: 0.5 });
+
+    expect(options).toMatchObject({
+      url: 'https://example.org/c/map/tiles/WorldCRS84Quad/{z}/{y}/{x}.png',
+      opacity: 0.5,
+      grid: { crs: tms.crs, name: 'WorldCRS84Quad', matrices: [{ id: '1', limits: [0, 0, 3, 1] }] },
+    });
+    expect(options.minZoom).toBeUndefined();
+    expect(asked.map((u) => u.pathname)).toContain('/tileMatrixSets/WorldCRS84Quad');
+    // The one asked for
+    expect((await ogcTiles('https://example.org/c/map/tiles', { tileMatrixSet: 'EuropeanETRS89_LAEAQuad' })).url).toBe(
+      'https://example.org/c/map/tiles/EuropeanETRS89_LAEAQuad/{z}/{y}/{x}.png',
+    );
+    // Not a style's source; vector tiles in Web Mercator only; a grid without its definition
+    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow('Web Mercator only');
+    serve(() => ({ ...tileset('WorldCRS84Quad'), dataType: 'vector' }));
+    await expect(ogcTiles('https://example.org/t')).rejects.toThrow('vector tiles in Web Mercator');
+    serve(() => ({
+      tileMatrixSetId: 'WorldCRS84Quad',
+      links: [{ rel: 'item', href: '{tileMatrix}/{tileRow}/{tileCol}' }],
+    }));
+    await expect(ogcTiles('https://example.org/t')).rejects.toThrow('no link to its tile matrix set');
   });
 });
