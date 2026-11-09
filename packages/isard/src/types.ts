@@ -167,6 +167,9 @@ export interface GeoMapOptions extends Partial<Camera> {
   maxZoom?: number;
   /** Highest pitch, degrees, up to 85 (default 70) */
   maxPitch?: number;
+  /** Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
+   * scale the perspective has at the center (default false); on the plane only, the globe in perspective */
+  orthographic?: boolean;
   /** Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
    * (MapLibre's `setSky`); default none: the background color */
   atmosphere?: AtmosphereOptions;

@@ -102,6 +102,9 @@ pub struct Camera {
     /// Seen from an eye standing above the center instead of around it (a street-level view): `pitch` then from
     /// straight down (0) to straight up (180)
     pub first_person: Option<FirstPerson>,
+    /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
+    /// center: a top view or a section without vanishing lines; not on the globe
+    pub orthographic: bool,
 }
 
 impl Camera {
@@ -123,6 +126,7 @@ impl Camera {
             elevation: 0.0,
             body: Body::EARTH,
             first_person: None,
+            orthographic: false,
         }
     }
 
@@ -238,7 +242,15 @@ impl Camera {
         }
 
         let near = self.height / 50.0;
-        let proj = glam::dcamera::rh::proj::opengl::perspective(FOV, self.width / self.height, near, far);
+        // Parallel rays on the plane, the viewport's pixels at the center's scale as in the perspective
+        let orthographic = self.orthographic && globe.factor <= 0.0;
+        let proj = if orthographic {
+            let (w, h) = (self.width / 2.0, self.height / 2.0);
+
+            glam::dcamera::rh::proj::opengl::orthographic(-w, w, -h, h, near, far)
+        } else {
+            glam::dcamera::rh::proj::opengl::perspective(FOV, self.width / self.height, near, far)
+        };
         // The center stands at its altitude: the local frame goes down under the camera
         let vertical = self.vertical(&globe);
         let lift = self.elevation * vertical;
@@ -264,6 +276,7 @@ impl Camera {
             center: self.center,
             globe,
             body: self.body,
+            orthographic,
         }
     }
 

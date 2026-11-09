@@ -10,7 +10,7 @@
     <isard-map id="map" center="8.43668,49.10044" zoom="20.8" pitch="55" bearing="20" max-pitch="85" basemap="osm-liberty"></isard-map>
     <div class="panel">
       <h1>A section box</h1>
-      <p>The KIT's FZK-Haus, two storeys under a gabled roof, cut by a box, a cylinder or a prism on a polygon: what lies inside it, all around it staying, or what lies outside it, as a BIM viewer's section box. The walls and slabs cut are filled. Drag a disc on a face, the rim or a vertex to size it, the one at its middle to move it. Stand inside to look all around, up to the sky.</p>
+      <p>The KIT's FZK-Haus, two storeys under a gabled roof, cut by a box, a cylinder or a prism on a polygon: what lies inside it, all around it staying, or what lies outside it, as a BIM viewer's section box. The walls and slabs cut are filled. Drag a disc on a face, the rim or a vertex to size it, the one at its middle to move it. Stand inside to look all around, up to the sky; orthographic, the cut without vanishing lines.</p>
       <div class="buttons">
         <button type="button" id="box" class="on">Box</button>
         <button type="button" id="cylinder">Cylinder</button>
@@ -21,7 +21,10 @@
         <button type="button" id="outside">Keep inside</button>
         <button type="button" id="off">Off</button>
       </div>
-      <div class="buttons"><button type="button" id="stand">Stand inside</button></div>
+      <div class="buttons">
+        <button type="button" id="stand">Stand inside</button>
+        <button type="button" id="orthographic">Orthographic</button>
+      </div>
       <p class="credit" id="size"></p>
       <p class="credit">AC20-FZK-Haus: Karlsruhe Institute of Technology (KIT), Institute for Automation and Applied Informatics. Read by web-ifc (ThatOpen, MPL-2.0).</p>
     </div>

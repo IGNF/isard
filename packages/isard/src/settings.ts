@@ -42,6 +42,8 @@ export interface Settings {
   zoomRange: [min: number, max: number];
   maxPitch: number;
   globe: boolean;
+  /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
+  orthographic: boolean;
   sky: boolean;
   atmosphere: Float32Array | undefined;
   terrain:

@@ -226,7 +226,14 @@ fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)>
             .fold(f64::INFINITY, f64::min)
     };
 
-    Some((side * (n - 1) as f64 * view.center_distance / distance, distance, angle))
+    // Through parallel rays, as large far as near: at the scale of the center
+    let scale = if view.orthographic {
+        1.0
+    } else {
+        view.center_distance / distance
+    };
+
+    Some((side * (n - 1) as f64 * scale, distance, angle))
 }
 
 /// Whether the samples of a tile, and on the globe its point nearest to the one under the camera, are in the frustum
@@ -384,6 +391,35 @@ mod tests {
         c.pitch = pitch;
 
         c
+    }
+
+    #[test]
+    fn through_parallel_rays_far_tiles_measure_as_near_ones() {
+        let mut camera = crate::view::camera::Camera::new(2.35, 48.85, 14.0);
+
+        camera.width = 1200.0;
+        camera.height = 800.0;
+        camera.pitch = 60.0;
+
+        let mut sizes = |orthographic: bool| {
+            camera.orthographic = orthographic;
+
+            let view = camera.view();
+            let center = view.center * 16384.0;
+            let at = |dy: f64| TileId::new(14, center.x as u32, (center.y + dy) as u32);
+
+            (
+                measure(&view, at(1.0), &[]).map(|m| m.0),
+                measure(&view, at(-1.0), &[]).map(|m| m.0),
+            )
+        };
+        let (near, far) = sizes(false);
+
+        assert!(near.unwrap() > 1.2 * far.unwrap());
+
+        let (near, far) = sizes(true);
+
+        assert!((near.unwrap() - far.unwrap()).abs() < 0.1 * near.unwrap());
     }
 
     #[test]

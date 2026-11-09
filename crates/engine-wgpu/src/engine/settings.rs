@@ -21,6 +21,13 @@ impl Engine {
         self.camera.globe = globe;
     }
 
+    /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
+    /// center; the perspective on the globe
+    #[wasm_bindgen(js_name = setOrthographic)]
+    pub fn set_orthographic(&mut self, orthographic: bool) {
+        self.camera.orthographic = orthographic;
+    }
+
     /// How tiles load and show: `true`, immediately (everything visible loads, no fade, the default); `false`,
     /// smoothly (levels skipped during flights, off-center tiles waiting while the camera moves, fade-in)
     #[wasm_bindgen(js_name = setImmediateLoading)]

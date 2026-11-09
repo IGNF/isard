@@ -441,8 +441,13 @@ impl Labels {
                 continue;
             };
 
-            // Smaller further away, as MapLibre's perspective ratio: a tilted view keeps its far labels sparse
-            let perspective = (0.5 + 0.5 * view.center_distance / distance).clamp(0.5, 1.5);
+            // Smaller further away, as MapLibre's perspective ratio: a tilted view keeps its far labels sparse (through
+            // parallel rays, their size everywhere)
+            let perspective = if view.orthographic {
+                1.0
+            } else {
+                (0.5 + 0.5 * view.center_distance / distance).clamp(0.5, 1.5)
+            };
             let scale = layer_scale * stops(&label.size, camera.zoom) * perspective;
             let icon_scale = layer_scale * stops(&label.icon_size, camera.zoom) * perspective;
 
