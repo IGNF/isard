@@ -218,7 +218,7 @@ export class GeoMap {
       this.emit('hoverfeature', {
         point: [result.x, result.y],
         lonLat: result.lonLat,
-        hit: result.hit && this.featureHit(result.hit),
+        hit: result.hit && this.featureHit(result.hit, [result.x, result.y]),
       }),
   );
   /** What 'hoverfeature' looks for: within `radius` CSS pixels, in `layers` only if given */
@@ -1164,14 +1164,20 @@ export class GeoMap {
   async pickFeature(point: Point, options: PickOptions = {}): Promise<FeatureHit | undefined> {
     const hit = await this.pick(point, options);
 
-    return hit && this.featureHit(hit);
+    return hit && this.featureHit(hit, point);
   }
 
-  /** A hit with its layer handle and feature; undefined if the layer is gone */
-  private featureHit(hit: PickHit): FeatureHit | undefined {
+  /** A hit at `point` with its layer handle and feature (a custom layer's: what its `pick` answers there); undefined
+   * if the layer is gone */
+  private featureHit(hit: PickHit, point: Point): FeatureHit | undefined {
     const layer = this.layers.find((l) => l.id === hit.layer);
 
     if (!layer) return undefined;
+    if (layer instanceof CustomLayer) {
+      const object = layer.pickAt(point);
+
+      return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
+    }
 
     const feature = hasFeatures(layer) ? layer.featureAt(hit.index) : undefined;
 

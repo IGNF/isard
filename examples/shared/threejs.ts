@@ -1,10 +1,12 @@
 /** The example three.js in the map: its scene, in metres around an anchor (x east, y north, z up), and its moves */
-import type { LonLat } from 'isard';
+import type { FeatureHit, LonLat } from 'isard';
+import type { ThreeLayer } from 'isard/three';
 import {
   BoxGeometry,
   DirectionalLight,
   Group,
   HemisphereLight,
+  type Intersection,
   Mesh,
   MeshLambertMaterial,
   Scene,
@@ -69,4 +71,15 @@ export const makeScene = () => {
   animate(2);
 
   return { scene, animate };
+};
+
+/** What a click picked, named: an object of the scene (three's `Intersection`), a building standing before it, nothing */
+export const pickedName = (hit: FeatureHit | undefined, three: ThreeLayer): string => {
+  if (hit?.layer === three.layer) {
+    const object = hit.object as Intersection | undefined;
+
+    return object?.object.name ?? 'the scene';
+  }
+
+  return hit ? 'a building' : 'nothing';
 };

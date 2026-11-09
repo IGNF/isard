@@ -1,7 +1,7 @@
 /** The page's own WebGPU drawing as a layer, called in every frame with the map's matrices and targets */
 
 import type { GeoMap } from '../map.ts';
-import type { LayerHost, LonLat } from '../types.ts';
+import type { LayerHost, LonLat, Point } from '../types.ts';
 import type { Camera, CanvasTarget, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
@@ -87,6 +87,12 @@ export interface CustomLayerInterface {
   renderCanvas?(frame: CanvasFrame): HTMLCanvasElement | OffscreenCanvas | undefined;
   /** Frees the layer's objects: the layer is removed, or the map destroyed (with `onAdd`'s device) */
   onRemove?(device: GPUDevice | undefined, map: GeoMap): void;
+  /**
+   * What the layer drew under a screen point (CSS pixels), for `map.pickFeature`: given, the layer is picked where what
+   * it drew shows, before what stands behind it in the `'3d'` mode (over everything in the `'2d'` one), and this
+   * answers what is there (`FeatureHit.object`; `isard/three`: three's nearest `Intersection`)
+   */
+  pick?(point: Point): unknown;
 }
 
 /** The model-view-projection of a local frame in the engine running the map (`Engine.customMatrix`) */
@@ -127,8 +133,9 @@ export class CustomLayer extends Layer {
   /** @internal */
   protected create(engine: Engine): number {
     const device = engine.gpuDevice();
-    const { render, renderCanvas, renderingMode } = this.implementation;
+    const { render, renderCanvas, renderingMode, pick } = this.implementation;
     const depth = renderingMode === '3d';
+    const pickable = pick !== undefined;
 
     if ((!device || !render) && renderCanvas) {
       if (!this.canvas) {
@@ -140,7 +147,7 @@ export class CustomLayer extends Layer {
         }
       }
 
-      return engine.addCanvasLayer(this.drawCanvas, depth);
+      return engine.addCanvasLayer(this.drawCanvas, depth, pickable);
     }
     if (!device) {
       if (!warned)
@@ -162,7 +169,18 @@ export class CustomLayer extends Layer {
       }
     }
 
-    return engine.addCustomLayer(this.draw, depth);
+    return engine.addCustomLayer(this.draw, depth, pickable);
+  }
+
+  /** @internal What the application's `pick` answers at a screen point, its errors reported */
+  pickAt(point: Point): unknown {
+    try {
+      return this.implementation.pick?.(point);
+    } catch (error) {
+      report(error);
+
+      return undefined;
+    }
   }
 
   /** `matrixAt` of the frame being drawn, its errors outside the callbacks */

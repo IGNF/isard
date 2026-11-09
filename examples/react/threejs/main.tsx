@@ -3,14 +3,14 @@
  * mode: the IGN's BD TOPO buildings (Géoplateforme WFS), raised to their height, hide the objects passing behind them.
  * The scene is laid out in metres around an anchor (x east, y north, z up), the camera the map's at each frame.
  * Through three's WebGPU renderer where the map draws through WebGPU, its WebGL renderer on the WebGL2 fallback. A
- * click names the object under it (three's raycaster).
+ * click names what is under it: the scene's objects picked as the map's features (`map.pickFeature`).
  */
 import { IsardMap, Layer, useFrame, useMap, useMapEvent, useSource, wfs } from 'isard/react';
 import { addThreeLayer, type ThreeLayer } from 'isard/three';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
-import { ANCHOR, BOX, CAMERA, makeScene, still } from '../../shared/threejs.ts';
+import { ANCHOR, BOX, CAMERA, makeScene, pickedName, still } from '../../shared/threejs.ts';
 
 type Building = { hauteur: number | null };
 const height = (p: Building) => p.hauteur ?? 6;
@@ -35,8 +35,8 @@ const ThreeScene = ({ onPick }: { onPick: (name: string) => void }) => {
     animate(time / 1000);
     map?.requestRender();
   });
-  useMapEvent('click', ({ point }) => {
-    if (three) onPick(three.raycast(point)[0]?.object.name ?? 'nothing of the scene');
+  useMapEvent('click', async ({ point }) => {
+    if (map && three) onPick(pickedName(await map.pickFeature(point), three));
   });
 
   return null;
