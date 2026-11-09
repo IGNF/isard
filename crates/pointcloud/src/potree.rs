@@ -32,7 +32,7 @@ pub enum Kind {
 impl Kind {
     fn of(name: &str) -> Self {
         match name {
-            "position" | "POSITION_CARTESIAN" => Self::Position,
+            "position" => Self::Position,
             "intensity" => Self::Intensity,
             "return number" => Self::ReturnNumber,
             "number of returns" => Self::NumberOfReturns,
@@ -174,7 +174,7 @@ pub fn parse(bytes: &[u8]) -> Result<Potree, String> {
     let json: Value = serde_json::from_slice(bytes).map_err(|e| format!("metadata.json: {e}"))?;
 
     if !json["version"].as_str().is_some_and(|v| v.starts_with("2.")) {
-        return Err("metadata.json: Potree 2 is read (1.x: converted to COPC)".into());
+        return Err("metadata.json: Potree 2 is read here (1.x: its cloud.js)".into());
     }
 
     let min = numbers::<3>(&json["boundingBox"]["min"]).ok_or("metadata.json without its bounding box")?;
@@ -362,6 +362,8 @@ pub fn decode(bytes: &[u8], layout: &Layout, count: usize) -> Result<Vec<([f64; 
                                 .map(|o| f64::from(i32::from_le_bytes(b[o..o + 4].try_into().unwrap_or_default()))),
                         );
                     }
+                    // Potree 1.x's COLOR_PACKED: red, green, blue, alpha (u8 each)
+                    Kind::Rgb if size == 4 => point.1.rgb = [b[0], b[1], b[2]],
                     Kind::Rgb if size >= 6 => {
                         let c = [0, 2, 4].map(|o| u16::from_le_bytes([b[o], b[o + 1]]));
                         let wide = c.iter().any(|&v| v > 255);

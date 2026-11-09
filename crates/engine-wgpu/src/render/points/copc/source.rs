@@ -23,6 +23,13 @@ pub(super) enum Format {
         base: String,
         layout: pointcloud::potree::Layout,
     },
+    /// A Potree 1.x: each node a file (`r….bin`, `.laz` or `.las`) in the octree's folder (`base`, its trailing `/`
+    /// included), each hierarchy file (`r….hrc`) every `step` levels
+    Potree1 {
+        base: String,
+        step: u32,
+        nodes: pointcloud::potree1::Nodes,
+    },
 }
 
 /// A file once its head is read
@@ -39,7 +46,7 @@ pub(super) struct Cloud {
     pub(super) altitudes: [f64; 2],
     /// The WKT of its CRS, as the file gives it
     pub(super) wkt: Option<String>,
-    /// Its points have colors (LAS point formats 2, 3, 7 and 8; an EPT's schema with them)
+    /// Its points have colors (LAS point formats 2, 3, 7 and 8; an EPT's schema with them, a Potree's attributes)
     pub(super) colors: bool,
 }
 
@@ -49,17 +56,35 @@ impl Cloud {
         self.colors
     }
 
-    /// The URL of an EPT's file for a node: its points (`ept-data`) or its hierarchy (`ept-hierarchy`)
-    pub(super) fn ept_url(&self, folder: &str, node: usize, extension: &str) -> Option<String> {
-        let Format::Ept { base } = &self.format else {
-            return None;
-        };
+    /// The URL of a node's own file, for the formats of a file a node (EPT, Potree 1.x): its points, or its
+    /// hierarchy (`hierarchy`); None for the others
+    pub(super) fn node_url(&self, node: usize, hierarchy: bool) -> Option<String> {
         let key = self.hierarchy.nodes.get(node)?.key;
 
-        Some(format!(
-            "{base}{folder}/{}.{extension}",
-            pointcloud::ept::key_name(&key)
-        ))
+        match &self.format {
+            Format::Ept { base } => {
+                let (folder, extension) = if hierarchy {
+                    ("ept-hierarchy", "json")
+                } else {
+                    ("ept-data", "laz")
+                };
+
+                Some(format!(
+                    "{base}{folder}/{}.{extension}",
+                    pointcloud::ept::key_name(&key)
+                ))
+            }
+            Format::Potree1 { base, step, nodes } => {
+                let extension = match nodes {
+                    _ if hierarchy => "hrc",
+                    pointcloud::potree1::Nodes::Binary(_) => "bin",
+                    pointcloud::potree1::Nodes::Las(extension) => extension,
+                };
+
+                Some(format!("{base}{}", pointcloud::potree1::path(&key, *step, extension)))
+            }
+            Format::Copc { .. } | Format::Potree { .. } => None,
+        }
     }
 }
 

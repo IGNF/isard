@@ -90,7 +90,7 @@ export interface VirtualPointCloud {
 
 export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   /** A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its
-   * `metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Virtual Point Cloud of
+   * `metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Potree 1.x (its `cloud.js`), a Virtual Point Cloud of
    * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`) or a 3D Tiles
    * `tileset.json` of points; or `files` */
   url?: string;
@@ -101,7 +101,7 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   minZoom?: number;
   /** With `files`: files open at most, the nearest the center (default 36) */
   maxFiles?: number;
-  /** Default: `'ept'` for an `ept.json`, `'potree'` for a `metadata.json`, `'3dtiles'` for another `.json` URL, else
+  /** Default: `'ept'` for an `ept.json`, `'potree'` for a `metadata.json` or a `cloud.js`, `'3dtiles'` for another `.json` URL, else
    * `'copc'` */
   format?: 'copc' | 'ept' | 'potree' | '3dtiles';
   /** The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`) */
@@ -310,16 +310,16 @@ const absolute = (url: string): string => {
   return base ? new URL(url, base).href : url;
 };
 
-/** The format of a point cloud's URL: an EPT's `ept.json`, a Potree 2.0's `metadata.json`, a 3D Tiles `tileset.json`
+/** The format of a point cloud's URL: an EPT's `ept.json`, a Potree's `metadata.json` (2.0) or `cloud.js` (1.x), a 3D Tiles `tileset.json`
  * (any other JSON), else COPC */
 const formatOf = (url: string): 'copc' | 'ept' | 'potree' | '3dtiles' => {
   if (/(?:^|\/)ept\.json(?:[?#]|$)/i.test(url)) return 'ept';
-  if (/(?:^|\/)metadata\.json(?:[?#]|$)/i.test(url)) return 'potree';
+  if (/(?:^|\/)(?:metadata\.json|cloud\.js)(?:[?#]|$)/i.test(url)) return 'potree';
 
   return /\.json(?:[?#]|$)/i.test(url) ? '3dtiles' : 'copc';
 };
 
-/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT, Potree 2.0 or 3D Tiles points; `pickFeature` gives a COPC, EPT
+/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT, Potree (1.x, 2.0) or 3D Tiles points; `pickFeature` gives a COPC, EPT
  * or Potree point's attributes */
 export class PointCloudLayer extends Layer {
   /** Its file; undefined for a cloud cut in tiles (`files`) */

@@ -168,4 +168,15 @@ in the Tuileries: `crs: transverseMercator({ lon0, k0: 1, x0: 0, y0: -northing }
 
 <LiveExample slug="pointcloud-potree" height="480px" />
 
-Potree 1.x is not read: converted to COPC (PDAL, untwine), it is.
+A Potree 1.x cloud (PotreeConverter 1.4 to 1.8) is read by its `cloud.js`: `addPointCloud({ url: '…/cloud.js' })`,
+as an EPT is: its hierarchy files (`r….hrc`, every `hierarchyStepSize` levels) loaded as the traversal reaches them,
+each node's file in the octree's folder (`octreeDir`) decoded in the workers: interleaved records (`r….bin`: positions
+from the node's corner, `COLOR_PACKED`, `INTENSITY`, `CLASSIFICATION`, returns) or a LAS or LAZ file each. Its CRS from
+its `projection` when it gives one, else `crs` (often empty: `crs: 'EPSG:32755'` for a cloud in UTM 55 S).
+
+```ts
+map.addPointCloud({
+  url: 'https://raw.githubusercontent.com/masonproco/melbournePotree/f1a32efa243bd3c7a61f975e3c1155078ecf73d5/pointcloud/cloud.js',
+  crs: 'EPSG:32755',
+});
+```
