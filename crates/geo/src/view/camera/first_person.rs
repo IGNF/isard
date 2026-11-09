@@ -49,6 +49,7 @@ impl Camera {
             center: self.center,
             globe,
             body: self.body,
+            orthographic: false,
         }
     }
 }

@@ -17,6 +17,16 @@ map.getBounds(); // [west, south, east, north] of the ground in view
 Two projections: `'globe'` (a sphere up to zoom 5, blending into Web Mercator up to zoom 7; under a tilted camera, which
 sees much farther than its center, up to three levels later, so that the horizon stays curved) and `'mercator'`.
 
+On the plane, the camera can look through parallel rays (`orthographic: true`, or `map.setOrthographic(true)`): what
+stands far is as large as what stands near, at the scale the perspective has at the center, so the zoom keeps its
+meaning. A plan seen from above, or a section seen from the side, without vanishing lines (iTowns'
+`OrthographicCamera`). Tilted, it sees no horizon: the screen covers so much ground. On the globe, the perspective.
+
+```ts
+const map = await GeoMap.create(element, { projection: 'mercator', orthographic: true });
+map.setOrthographic(false); // back to the perspective
+```
+
 ## Frames on demand
 
 Nothing runs while the map is idle. A frame is drawn when the camera moves, a tile arrives, a layer changes. Pointer

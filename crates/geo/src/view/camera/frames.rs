@@ -61,6 +61,8 @@ pub struct View {
     pub globe: Globe,
     /// The body of the camera
     pub body: Body,
+    /// Seen through parallel rays (`Camera::orthographic`): what stands far is as large as what stands near
+    pub orthographic: bool,
 }
 
 /// How far from the eye the view's ground counts for the copies of the world it draws, in center distances (as far as
@@ -86,6 +88,7 @@ impl View {
         looking.eye = eye;
         looking.near = near;
         looking.far = far;
+        looking.orthographic = false;
 
         looking
     }

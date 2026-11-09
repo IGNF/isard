@@ -930,3 +930,45 @@ fn the_plane_draws_the_next_worlds_where_the_view_reaches_them() {
     tilted.pitch = 85.0;
     assert_eq!(tilted.view().copies(), Vec::<f64>::new());
 }
+
+#[test]
+fn an_orthographic_view_keeps_the_scale_of_the_center_everywhere() {
+    let mut c = camera();
+
+    c.pitch = 60.0;
+    c.bearing = 30.0;
+
+    let perspective = c.view();
+
+    c.orthographic = true;
+
+    let view = c.view();
+
+    assert!(view.orthographic && !perspective.orthographic);
+    // The center's scale: a point beside the center as far on screen in both
+    let screen = |v: &View, p: DVec3| {
+        let clip = v.view_proj * DVec4::new(p.x, p.y, p.z, 1.0);
+
+        DVec2::new(clip.x / clip.w, clip.y / clip.w) * DVec2::new(c.width, c.height) / 2.0
+    };
+    let beside = DVec3::new(1.0, 0.0, 0.0);
+
+    assert!((screen(&view, beside).length() - screen(&perspective, beside).length()).abs() < 1e-3);
+    // Parallel rays: the same direction through any screen point, unlike the perspective's
+    let direction = |v: &View, x: f64, y: f64| {
+        let (a, b) = c.ray(v, x, y);
+
+        (b - a).normalize()
+    };
+
+    assert!(direction(&view, 0.0, 0.0).distance(direction(&view, c.width, c.height)) < 1e-9);
+    assert!(direction(&perspective, 0.0, 0.0).distance(direction(&perspective, c.width, c.height)) > 0.1);
+    // The ground under a screen point still found
+    assert!(c.ground_at(&view, 100.0, 700.0, 0.0).is_some());
+
+    // On the globe, the perspective
+    let mut g = globe(3.0);
+
+    g.orthographic = true;
+    assert!(!g.view().orthographic);
+}

@@ -19,6 +19,7 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options:
   maxPitch: (map, o) => map.setMaxPitch(o.maxPitch ?? 70),
   atmosphere: (map, o) => map.setAtmosphere(o.atmosphere),
   projection: (map, o) => map.setProjection(o.projection ?? 'globe'),
+  orthographic: (map, o) => map.setOrthographic(o.orthographic ?? false),
   loading: (map, o) => map.setLoading(o.loading ?? 'immediate'),
   sky: (map, o) => map.setSky(o.sky ?? true),
   sun: (map, o) => map.setSun(o.sun),

@@ -534,6 +534,7 @@ export const METHODS = [
   'setNetworkValues',
   'setOffset',
   'setOpacity',
+  'setOrthographic',
   'setPaintProperty',
   'setPanorama',
   'setPanoramaImage',

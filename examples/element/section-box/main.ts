@@ -6,7 +6,7 @@
  * filled. Or what lies outside it, as a BIM viewer's section box. Its handles size it (a disc on each of a box's
  * faces, on a cylinder's rim, on each of a polygon's vertices, on its top and bottom) and move it (the one at its
  * middle); the map tells each change (`'clipvolume'`). Standing inside (`setFirstPerson`), the eye looks all around,
- * up to the sky.
+ * up to the sky. Orthographic (`setOrthographic`): the cut seen through parallel rays, as a plan or an elevation.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from
  * it (`ready`).
@@ -126,5 +126,13 @@ map.on('click', ({ lonLat }) => {
   eye.picking = false;
   map.setFirstPerson({ lonLat, height: 1.6, bearing: map.getCamera().bearing });
   element('stand').textContent = 'Back to the map';
+});
+// Through parallel rays: the walls' sections as on a plan, without vanishing lines
+const projection = { orthographic: false };
+
+element('orthographic').addEventListener('click', () => {
+  projection.orthographic = !projection.orthographic;
+  map.setOrthographic(projection.orthographic);
+  element('orthographic').classList.toggle('on', projection.orthographic);
 });
 show();
