@@ -1,5 +1,5 @@
 /**
- * Models along paths in a React Native app: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement
+ * Models along paths in a React Native app: Kenney's vans driving loops of a few blocks in the 8th arrondissement
  * (OpenStreetMap's streets) and people walking round the Arc de Triomphe, each along its path at the map's time
  * (`<IsardMapView>`'s `layers`: models whose instances have a `path`), turned along it, their animations played with
  * the clock (`animation`), the clock running its loop again and again (`play`, through isard's API from the app). Over
@@ -8,11 +8,11 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, ref } from 'isard-react-native';
 import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
-import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, TRUCK, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
+import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, VAN, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
 
 const OPTIONS = { ...CAMERA, time: 0, basemap: 'none' };
 const LAYERS: MapLayer[] = [
-  { id: 'trucks', type: 'models', url: TRUCK, instances: INSTANCES, animation: WHEELS },
+  { id: 'vans', type: 'models', url: VAN, instances: INSTANCES, animation: WHEELS },
   { id: 'walkers', type: 'models', url: WALKER, instances: WALKING, animation: STRIDE },
 ];
 

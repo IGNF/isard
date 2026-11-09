@@ -17,6 +17,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as it is, the others cut in the page. The *Raster within an area* example takes its mask from the vector tiles' water
   too.
 
+### Changed
+
+- The examples' vehicles (*glTF models*, *Models along paths*): Kenney's van (the Car Kit, CC0) in place of Cesium's
+  milk truck, at its real size, its wheels turning in a clip added to it, served from isard-data.
+
 ### Fixed
 
 - Fill layers over the relief whose features have colors of their own (a ramp, a color each): in a tilted view, parts

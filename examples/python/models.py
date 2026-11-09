@@ -1,13 +1,13 @@
 """glTF models: a wind turbine (a small GLB next to the TypeScript example) drawn at a row of positions on the IGN
-relief, one instanced draw, each instance standing on the ground and facing the wind; Cesium's milk truck (Khronos glTF
-sample, textured) from GitHub. The instance under the cursor is told."""
+relief, one instanced draw, each instance standing on the ground and facing the wind; Kenney's van (Car Kit, CC0)
+from isard-data. The instance under the cursor is told."""
 
 import pathlib
 
 from isard_map import Map
 
 TURBINE = pathlib.Path(__file__).parent.parent / "models" / "wind-turbine.glb"
-TRUCK = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb"
+VAN = "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb"
 
 m = Map(
     center=(2.8, 44.1852),
@@ -26,7 +26,7 @@ turbines = [
 ]
 m.add_models(data=TURBINE.read_bytes(), instances=turbines)
 m.add_models(
-    url=TRUCK,
+    url=VAN,
     instances=[{"lon_lat": [2.7992 + i * 0.0003, 44.1846 + i * 0.00015], "heading": 60, "scale": 3} for i in range(3)],
 )
 

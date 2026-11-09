@@ -1,8 +1,8 @@
-/** Trucks driving loops of a few blocks in the streets of the 8th arrondissement and people walking round the Arc de
+/** Vans driving loops of a few blocks in the streets of the 8th arrondissement and people walking round the Arc de
  * Triomphe:
- * paths of models at the map's time, their animations played with it (the trucks' wheels, the walkers' steps). The
+ * paths of models at the map's time, their animations played with it (the vans' wheels, the walkers' steps). The
  * streets are OpenStreetMap's (ODbL), their one-way streets kept: a graph of the stretches between junctions, each
- * truck's loop a few stretches at random from a junction and the shortest drive back to it */
+ * van's loop a few stretches at random from a junction and the shortest drive back to it */
 import type { LonLat, ModelAnimation, ModelInstance } from 'isard';
 import STREETS from './paris-8-streets.json';
 
@@ -10,7 +10,7 @@ import STREETS from './paris-8-streets.json';
 const CENTER: [number, number] = [2.29504, 48.87378];
 /** 30 km/h */
 const SPEED = 30 / 3.6;
-/** The clock's loop (ms): a few laps of each truck (each a little faster or slower, so that a whole number of laps
+/** The clock's loop (ms): a few laps of each van (each a little faster or slower, so that a whole number of laps
  * fills it), one of the walkers */
 export const LOOP = 180_000;
 /** A walker's pace (m/s), and the circle round the arch it makes in a loop (metres from the arch) */
@@ -18,23 +18,23 @@ const PACE = 1.4;
 const WALK = (PACE * LOOP) / 1000 / (2 * Math.PI);
 /** Points of a lap */
 const STEPS = 90;
-/** Trucks in the arrondissement's streets, walkers round the arch */
-const TRUCKS = 1000;
+/** Vans in the arrondissement's streets, walkers round the arch */
+const VANS = 1000;
 const WALKERS = 10;
 
 /** The arch seen from above the avenue Kléber, tilted */
 export const CAMERA = { center: CENTER, zoom: 16.8, pitch: 55, bearing: -30 };
 
 const SAMPLES = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models';
-export const TRUCK = `${SAMPLES}/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb`;
+export const VAN = 'https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb';
 export const WALKER = `${SAMPLES}/CesiumMan/glTF-Binary/CesiumMan.glb`;
 
 /** The city's trees' crowns, a summer green */
 export const CROWN: [number, number, number, number] = [0.2, 0.42, 0.12, 1];
 
-/** The clips played at the map's time: the wheels turning as fast as the trucks go (a turn in the clip's 1.25 s, 0.64 m
- * wheels at 30 km/h: 2.6 times as fast), the walkers' steps at their pace */
-export const WHEELS: ModelAnimation = { clock: true, speed: 2.6 };
+/** The clips played at the map's time: the wheels turning as fast as the vans go (a turn in the clip's second, 1.09 m
+ * wheels at 30 km/h: 2.4 turns a second), the walkers' steps at their pace */
+export const WHEELS: ModelAnimation = { clock: true, speed: 2.4 };
 export const STRIDE: ModelAnimation = { clock: true, speed: 1 };
 
 /** The point at `radius` metres from the arch, at angle `a` (radians from the east, anticlockwise) */
@@ -320,18 +320,18 @@ const vehicles = (
       along.slice(l === 0 ? 0 : 1).map((d) => l * lap + (d / metres) * lap),
     ).flat();
 
-    return { path: { points: path, times }, heading: 0, scale: 1.5 };
+    return { path: { points: path, times }, heading: 0, scale: 1 };
   });
 };
 
-/** The trucks, each its own loop from its own junction anywhere in the arrondissement, on the right of the street */
+/** The vans, each its own loop from its own junction anywhere in the arrondissement, on the right of the street */
 export const INSTANCES: ModelInstance[] = vehicles(
   STREETS.features.map((f) => ({
     points: f.geometry.coordinates.flatMap((c) => (isLonLat(c) ? [c] : [])),
     oneway: f.properties.oneway === 1,
   })),
   {
-    count: TRUCKS,
+    count: VANS,
     loop: LOOP,
     speed: SPEED,
   },

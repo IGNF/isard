@@ -1,7 +1,7 @@
 /**
  * glTF models in a React Native app: a wind turbine (a small GLB next to the TypeScript example) drawn at a row of
  * positions on the IGN relief, one instanced draw, each instance standing on the ground and facing the wind; Cesium's
- * milk truck (Khronos glTF sample, textured) from GitHub, through isard's API from the app (the view's `api`). The
+ * van (Car Kit, CC0) from isard-data, through isard's API from the app (the view's `api`). The
  * instance under the cursor is told in a sheet of React Native views.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
@@ -10,8 +10,7 @@ import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native'
 
 /** The turbine next to the TypeScript example, by its URL from this page (the map's page reads it against it) */
 const TURBINE = '../../models/wind-turbine.glb';
-const TRUCK =
-  'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb';
+const VAN = 'https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb';
 
 const OPTIONS = {
   center: [2.8, 44.1852],
@@ -47,7 +46,7 @@ const App = () => {
   const ready = ({ api }: IsardMapViewHandle) => {
     api.addModels({ url: TURBINE, instances: TURBINES });
     api.addModels({
-      url: TRUCK,
+      url: VAN,
       instances: [0, 1, 2].map((i) => ({
         lonLat: [2.7992 + i * 0.0003, 44.1846 + i * 0.00015],
         heading: 60,
@@ -62,9 +61,7 @@ const App = () => {
     <View style={styles.screen}>
       <IsardMapView style={styles.map} options={OPTIONS} onReady={ready} />
       <View style={styles.sheet}>
-        <Text style={styles.title}>
-          {hovered === undefined ? 'A wind farm and milk trucks' : `Instance ${hovered + 1}`}
-        </Text>
+        <Text style={styles.title}>{hovered === undefined ? 'A wind farm and vans' : `Instance ${hovered + 1}`}</Text>
       </View>
     </View>
   );
