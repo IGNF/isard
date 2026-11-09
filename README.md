@@ -196,8 +196,8 @@ By priority:
   volume in 3D (#264; lines of sight and the coverage at an altitude done), volumes between a floor and a ceiling (#265), military symbols (#266), DTED, GeoPackage,
   MBTiles and NITF (#267); a raster's mask from another raster or from vector tiles (#250), the fills of GeoJSON layers
   held to the ground (#251), several projections on the globe (#252).
-- **P3**, later: Gaussian splats further (#253), custom layers on the WebGL2 fallback (#254), the whole MapLibre style
-  drawn as vectors (#255), flood maps by river section (#256), BIM further (#257).
+- **P3**, later: Gaussian splats further (#253), custom layers on the WebGL2 fallback (#254), flood maps by river
+  section (#256), BIM further (#257).
 - **P4**, when time allows: a 3D vector map to walk through (#258), Panoramax further (#259), fluids further (#260).
 
 See [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).

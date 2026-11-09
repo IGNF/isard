@@ -75,9 +75,8 @@ impl Engine {
                 .iter()
                 .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.wants_scene_depth() || layer.solid()));
 
-        // The relief's ground alone, on a flat view, for the fills' patterns over it
+        // The relief's ground alone, for the fills' patterns over it
         let wants_ground = self.terrain.is_some()
-            && view.globe.factor <= 0.0
             && self
                 .layers
                 .iter()

@@ -19,7 +19,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="warning" text="P2" /> | then | [The fills of GeoJSON layers held to the ground](#smaller-items) ([#251](https://github.com/IGNF/isard/issues/251)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)), [custom layers on the WebGL2 fallback](#smaller-items) ([#254](https://github.com/IGNF/isard/issues/254)) | engine |
-| <Badge type="tip" text="P3" /> | later | [The whole MapLibre style drawn as vectors](#the-whole-maplibre-style-drawn-as-vectors) ([#255](https://github.com/IGNF/isard/issues/255)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Flood maps by river section](#smaller-items) ([#256](https://github.com/IGNF/isard/issues/256)), [BIM, further](#smaller-items) ([#257](https://github.com/IGNF/isard/issues/257)) | engine, an example |
 | <Badge type="info" text="P4" /> | when time allows | [A 3D vector map to walk through](#a-3d-vector-map-to-walk-through) ([#258](https://github.com/IGNF/isard/issues/258)), [Panoramax](#panoramax-s-street-level-photos) ([#259](https://github.com/IGNF/isard/issues/259)), [fluids](#fluids-on-the-globe) ([#260](https://github.com/IGNF/isard/issues/260)) | engine |
 
@@ -142,7 +141,7 @@ GPX, KML, TopoJSON, glTF, IFC and COLLADA.
 [COPC](https://copc.io) and the [VPC](https://github.com/PDAL/wrench/blob/main/vpc-spec.md),
 [Cloud-Optimized GeoTIFF](https://www.cogeo.org).
 
-## The whole MapLibre style drawn as vectors <Badge type="tip" text="P3" />
+## The whole MapLibre style drawn as vectors
 
 **Today.** `vectorTiles().vectors()` draws the fills, lines and circles of the tiles as geometry on the globe and the relief
 (see [Basemaps and relief](./basemaps)): sharp at any zoom and pitch, restyled at run time, picked by feature. The
@@ -156,12 +155,9 @@ source's deepest level, its tiles are cut again into deeper ones down to level 1
 their level, no wall rising where a building is cut at a tile's edge. The rest of the style is still drawn into images
 by `raster()`.
 
-**Next** ([#255](https://github.com/IGNF/isard/issues/255)). The rest of MapLibre's style in the geometry, as Mapbox GL and MapLibre draw it on their globe:
-
-- the fills' patterns over the relief on the globe (their average color there today);
-- the translations along the ground in a tilted view (on the screen today).
-
-The raster path stays, as a fallback for heavy styles and small devices.
+The fills' patterns are read on the ground under each pixel over the relief, on the globe too, and the translations
+move the geometry along the ground, as Mapbox GL and MapLibre draw them (#255). The raster path stays, as a fallback
+for heavy styles and small devices.
 
 **Standards.** The [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec), the
 [MapLibre style specification](https://maplibre.org/maplibre-style-spec/),

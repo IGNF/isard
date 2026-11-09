@@ -141,12 +141,13 @@ The fills' outlines (`fill-outline-color`) are drawn one pixel wide over them, t
 says, their joins as their `line-join` says (`miter` by default, bevelled past `line-miter-limit`; `bevel`, `round`)
 and offset by `line-offset` (to the right of the line, each feature's own, following the zoom), and the colors and
 opacities follow the camera's zoom across the tiles of every level. The patterns come from the style's sprite, as
-MapLibre's: the fills' (`fill-pattern`, `background-pattern`) anchored to the world, over the relief too (on the
-globe, their average color), and fading from one zoom's to the next's; the lines' (`line-pattern`) as tall as the line,
+MapLibre's: the fills' (`fill-pattern`, `background-pattern`) anchored to the world, over the relief too (the ground
+under each pixel, on the globe as on the plane), and fading from one zoom's to the next's; the lines' (`line-pattern`) as tall as the line,
 repeated along it; the buildings' (`fill-extrusion-pattern`) on their roofs as the fills' and along their walls. The
 circle layers' points are drawn as circles facing the screen (`circle-color`, `circle-radius`, `circle-stroke-width`
 and `circle-stroke-color`, their opacities). The lines' edges fade over their `line-blur`, and the fills and lines move
-by their `fill-translate` and `line-translate` on the screen, turning with the map or not (`*-translate-anchor`). The
+by their `fill-translate` and `line-translate` along the ground, in the map's directions or the screen's
+(`*-translate-anchor`), as MapLibre moves them. The
 labels stay `labels()`'s. A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom
 under the camera's: `['>=', ['zoom'], 15]` shows its features from zoom 15, whatever the level of the tile drawn.
 `raster()` stays the lighter path, for heavy styles and small devices.
