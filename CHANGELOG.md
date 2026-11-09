@@ -5,16 +5,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
-### Added
+## [2.29.0] - 2026-11-09
 
-- Effects over the frame read the features' ids (#182): `ids: true`, the layers drawn once more each frame as the
-  picking draws them, `layer_at(p)` and `feature_at(p)` in the WGSL (a layer's `id`, a hit's `index`): the selection
-  outlined or tinted. The pickable layers, and the fills on flat ground (GeoJSON and vector tiles, picked on the CPU).
-  The *Effects over the frame* example outlines the feature under the pointer.
-
-## [2.28.0] - 2026-11-09
-
-With `isard-react-native` and `isard-map` (Python) 2.28.0.
+With `isard-react-native` and `isard-map` (Python) 2.29.0.
 
 ### Added
 
@@ -24,6 +17,10 @@ With `isard-react-native` and `isard-map` (Python) 2.28.0.
   WebGPU and the WebGL2 fallback. One that does not compile is reported and left out. `setValues`, `setEnabled`,
   `remove`; `<Effect>` in React. The frame is drawn into their textures only while one draws. The example *Effects over
   the frame*.
+- Effects over the frame read the features' ids (#182): `ids: true`, the layers drawn once more each frame as the
+  picking draws them, `layer_at(p)` and `feature_at(p)` in the WGSL (a layer's `id`, a hit's `index`): the selection
+  outlined or tinted. The pickable layers, and the fills on flat ground (GeoJSON and vector tiles, picked on the CPU).
+  The *Effects over the frame* example outlines the feature under the pointer.
 
 ### Fixed
 
