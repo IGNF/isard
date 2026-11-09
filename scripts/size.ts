@@ -41,8 +41,10 @@ const BUDGETS = {
   // 673   EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +9
   // 677.5 Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
   // 678.5 the relief past the edge of its coverage: the ground served goes on, a tile not served its ancestor's +0.5
-  // 680   custom layers picked: their picking pass where they drew, at their depth (its shader)            +1.3
-  'isard_webgpu_bg.wasm': 680,
+  // 681.5 the world again on each side when the flat view is wider: the copies it reaches, the tiles seen on them
+  //       selected, the ground and the layers drawn again a world over, the labels placed on a copy that shows them +3
+  // 683.5 custom layers picked: their picking pass where they drew, at their depth (its shader)            +1.5
+  'isard_webgpu_bg.wasm': 683.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -60,8 +62,9 @@ const BUDGETS = {
   // 1607.5 EPT point clouds: its ept.json and hierarchy files read, its nodes' files asked of the workers +8
   // 1612  Potree 2.0: its metadata and hierarchy chunks read, its nodes asked of the workers +4
   // 1613  the relief past the edge of its coverage: the ground served goes on, a tile not served its ancestor's +0.4
-  // 1614.5 custom layers picked: their picking pass where they drew, at their depth (its shader)           +1.3
-  'isard_webgl2_bg.wasm': 1614.5,
+  // 1616  the world again on each side when the flat view is wider (its copies drawn)                          +2.6
+  // 1618  custom layers picked: their picking pass where they drew, at their depth (its shader)            +1.9
+  'isard_webgl2_bg.wasm': 1618,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

@@ -22,6 +22,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The relief past the edge of its coverage (the IGN's, France's only): the altitudes its server mixes with its no-data
   along the edge left out, the ground served going on past it, a tile not served at all taking its ancestor's. No
   more walls and pits a thousand metres deep at the borders, under the Mont Blanc's Italian side.
+- Zoomed out wider than the world on the flat map, the world is shown again on each side, as MapLibre does: its tiles,
+  features and labels, once on every copy. The labels of a tile drawn on its copy of the world nearest to the center
+  are, each label on that copy too (some were a world away from their tile).
 
 ## [2.25.0] - 2026-11-08
 

@@ -221,6 +221,13 @@ pub trait Layer: Any {
         None
     }
 
+    /// Whether it is drawn again on the copies of the world the view reaches (`View::copies`): not a layer laying over
+    /// the frame what it drew off it (a point cloud's lit points, splats, a heat map, the page's own drawing), which
+    /// would cover the frame twice
+    fn repeats(&self) -> bool {
+        true
+    }
+
     /// Whether it draws on the ground's tiles of the frame (`RasterPass::encode_ground`), which are then drawn even
     /// with no raster layer nor relief under it
     fn draws_on_ground(&self) -> bool {

@@ -525,6 +525,10 @@ impl Layer for Tiles3dLayer {
         in_flight > prefetching || !self.queue.is_empty()
     }
 
+    fn repeats(&self) -> bool {
+        false
+    }
+
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
         self.encode_projection(encoder, encode, times);
     }

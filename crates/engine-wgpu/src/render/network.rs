@@ -531,6 +531,10 @@ impl Layer for NetworkLayer {
         false
     }
 
+    fn repeats(&self) -> bool {
+        false
+    }
+
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
         if self.halo != Halo::Heat || self.ranges.is_empty() {
             return;

@@ -102,6 +102,9 @@ impl Engine {
         let clip = self.clip_in(&view);
 
         self.view_binding.write(&self.gpu.queue, &view, &clip);
+        for ((buffer, _), copy) in self.copy_views.iter().zip(view.copies()) {
+            crate::render::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
+        }
 
         let (steps, loading) = self.prepare_slots(&ctx);
 
@@ -570,21 +573,44 @@ impl Engine {
         // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
         // lights go over it
         let mut above = Vec::new();
+        // The view, then the copies of the world it reaches besides (`View::copies`): the ground and the layers drawn
+        // again a world over, but those laying over the frame what they drew off it (`Layer::repeats`)
+        let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
+        let views = std::iter::once((view, &self.view_binding.group))
+            .chain(worlds.iter().zip(self.copy_views.iter().map(|(_, group)| group)))
+            .collect::<Vec<_>>();
+        let per_world = views
+            .iter()
+            .map(|&(view, view_group)| Encode {
+                view,
+                view_group,
+                ..encode
+            })
+            .collect::<Vec<_>>();
 
-        for step in steps {
-            match step {
-                Step::Rasters(draw) => {
-                    pass.part(Part::Ground);
-                    self.raster_pass
-                        .encode(pass.render(), *draw, view, &self.view_binding.group, &self.grid);
-                }
-                Step::Layer(i) => {
-                    if let Some((id, Slot::Layer(layer))) = self.layers.get(*i) {
+        for (copy, encode) in per_world.iter().enumerate() {
+            for step in steps {
+                match step {
+                    Step::Rasters(draw) => {
+                        pass.part(Part::Ground);
+                        self.raster_pass
+                            .encode(pass.render(), *draw, encode.view, encode.view_group, &self.grid);
+                    }
+                    Step::Layer(i) => {
+                        let Some((id, Slot::Layer(layer))) = self.layers.get(*i) else {
+                            continue;
+                        };
+
+                        if copy > 0 && !layer.repeats() {
+                            continue;
+                        }
                         if self.scene.is_some() && layer.above_shadows() {
-                            above.push((*id, layer));
+                            if copy == 0 {
+                                above.push((*id, layer));
+                            }
                         } else {
                             pass.part(Part::Layer(*id));
-                            self.in_columns(&mut pass, *id, |pass| layer.encode(pass, &encode));
+                            self.in_columns(&mut pass, *id, |pass| layer.encode(pass, encode));
                         }
                     }
                 }
@@ -603,9 +629,11 @@ impl Engine {
                     }
                 }
             }
-            for (id, layer) in above {
-                pass.part(Part::Layer(id));
-                self.in_columns(&mut pass, id, |pass| layer.encode(pass, &encode));
+            for (copy, encode) in per_world.iter().enumerate() {
+                for &(id, layer) in above.iter().filter(|(_, layer)| copy == 0 || layer.repeats()) {
+                    pass.part(Part::Layer(id));
+                    self.in_columns(&mut pass, id, |pass| layer.encode(pass, encode));
+                }
             }
         }
 

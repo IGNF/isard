@@ -247,7 +247,7 @@ impl Scene {
             sun,
             map: SceneDepth::new(device, "sun map", (MAP, MAP)),
             camera: None,
-            sun_view: engine.view_binding.pick_group(device),
+            sun_view: engine.view_binding.separate_group(device),
             pipeline,
             layout,
             uniforms: device.create_buffer(&wgpu::BufferDescriptor {
