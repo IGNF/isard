@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- OGC API - Tiles: map tilesets in any tile matrix set, not only Web Mercator's (#252). Their definition (the OGC 2D
+  Tile Matrix Set in JSON, 17-083r4: CRS, matrices, axis order) is read from the tileset's `tiling-scheme` link with
+  the tileset's limits, and `ogcMapTiles` gives it as the raster layer's `grid`, reprojected by the map as a WMTS in
+  another CRS is (`WorldCRS84Quad`, Lambert-93 grids; a CRS not built in named by `registerCrs`). `tileMatrixSet`
+  picks a tileset of a list (by default its Web Mercator one, else the first).
+
 ### Changed
 
 - `vectors()`: the fills' patterns over the relief on the globe read on the ground under each pixel, as on the plane

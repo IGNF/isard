@@ -10,6 +10,7 @@
  */
 
 export type { TileGrid, TileMatrix } from './basemap/grid.ts';
+export { parseTileMatrixSet } from './basemap/tms.ts';
 export { parseWmtsGrid, wmtsGrid } from './basemap/wmts.ts';
 export {
   type Crs,
