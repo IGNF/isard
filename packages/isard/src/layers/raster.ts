@@ -1,6 +1,7 @@
 /** Raster tiles (basemaps, overlays) as a layer */
 
 import type { CapDraw } from '../basemap/grid.ts';
+import { ancestorTiles, isDataMask, maskedTiles, maskTiles, urlTiles } from '../map/raster-mask.ts';
 import type { Drape, LayerHost, RasterMask, RasterOptions, RasterStyle, RasterTime } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { Geometry, Position } from './features.ts';
@@ -56,10 +57,30 @@ export class RasterLayer extends Layer {
 
     const url = this.url();
 
-    const { loader, caps } = this.sourceFor(url);
+    const { loader, caps } = this.source(url);
 
     this.map.engine.setRasterSource(this.id, url, loader, caps);
     this.map.requestRender();
+  }
+
+  /** The loaders of the tiles and polar caps of a URL, its tiles within its mask when the mask is data on the map (a
+   * vector tiles' layer, another raster: `map/raster-mask.ts`) */
+  private source(url: string): { loader: RasterOptions['loader']; caps?: CapDraw | undefined } {
+    const { loader, caps } = this.sourceFor(url);
+    const { mask, size = 256 } = this.options;
+
+    if (!isDataMask(mask)) return { loader, caps };
+
+    return { loader: maskedTiles(loader ?? urlTiles(url), maskTiles(mask, size), mask.outside ?? false, size), caps };
+  }
+
+  /** @internal The image of its tile `z`/`x`/`y` as it is served, without its mask (another raster's mask): past its
+   * deepest level, its ancestor's part */
+  tileImage(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {
+    const url = this.url();
+    const { loader } = this.sourceFor(url);
+
+    return ancestorTiles(loader ?? urlTiles(url), this.options.maxZoom)(z, x, y, signal);
   }
 
   /** Changes the opacity or saturation, the other kept */
@@ -70,10 +91,21 @@ export class RasterLayer extends Layer {
     this.map.requestRender();
   }
 
-  /** Shows the layer within other polygons, or outside them (undefined: everywhere); its tiles load again */
+  /** Shows the layer within another mask, or outside it (undefined: everywhere); its tiles load again */
   setMask(mask: RasterMask | undefined): void {
+    const reload = isDataMask(this.options.mask) || isDataMask(mask);
+
     this.options.mask = mask;
-    if (this.id >= 0) sendMask(this.map.engine, this.id, mask);
+    if (this.id >= 0) {
+      sendMask(this.map.engine, this.id, mask);
+      // A mask of data on the map cuts the tiles as they load
+      if (reload) {
+        const url = this.url();
+        const { loader, caps } = this.source(url);
+
+        this.map.engine.setRasterSource(this.id, url, loader, caps);
+      }
+    }
     this.map.requestRender();
   }
 
@@ -84,7 +116,7 @@ export class RasterLayer extends Layer {
     this.#shown = this.timeKey();
 
     const url = this.url();
-    const { loader, caps } = this.sourceFor(url);
+    const { loader, caps } = this.source(url);
     const id = engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader, ground, caps);
 
     if (mask) sendMask(engine, id, mask);
@@ -119,8 +151,11 @@ const polygonsOf = (geometry: Geometry | null): Position[][][] => {
   }
 };
 
+/** A mask of GeoJSON polygons */
+type PolygonMask = Extract<RasterMask, { polygons: unknown }>;
+
 /** The geometries of a mask's polygons, whichever way they are given */
-const geometriesOf = (polygons: RasterMask['polygons']): (Geometry | null)[] => {
+const geometriesOf = (polygons: PolygonMask['polygons']): (Geometry | null)[] => {
   if (Array.isArray(polygons)) return polygons.map((f) => f.geometry);
   if (polygons.type === 'FeatureCollection') return polygons.features.map((f) => f.geometry);
   if (polygons.type === 'Feature') return [polygons.geometry];
@@ -132,7 +167,7 @@ const geometriesOf = (polygons: RasterMask['polygons']): (Geometry | null)[] => 
  * polygon */
 export const maskRings = ({
   polygons,
-}: RasterMask): { coordinates: Float64Array; lengths: Uint32Array; rings: Uint32Array } => {
+}: PolygonMask): { coordinates: Float64Array; lengths: Uint32Array; rings: Uint32Array } => {
   const all = geometriesOf(polygons).flatMap(polygonsOf);
   const rings = all.flat();
 
@@ -144,12 +179,15 @@ export const maskRings = ({
   };
 };
 
+/** Sends a mask of GeoJSON polygons to the engine, which cuts the tiles' slots; none for another mask (the tiles cut
+ * as they load) */
 const sendMask = (engine: Engine, id: number, mask: RasterMask | undefined): void => {
-  const { coordinates, lengths, rings } = mask
-    ? maskRings(mask)
+  const polygons = mask && 'polygons' in mask ? mask : undefined;
+  const { coordinates, lengths, rings } = polygons
+    ? maskRings(polygons)
     : { coordinates: new Float64Array(), lengths: new Uint32Array(), rings: new Uint32Array() };
 
-  engine.setRasterMask(id, coordinates, lengths, rings, mask?.outside ?? false);
+  engine.setRasterMask(id, coordinates, lengths, rings, polygons?.outside ?? false);
 };
 
 /** @internal Sends the raster draped on 3D layer `id` (3D Tiles, extrusions): none until its raster is on the map */

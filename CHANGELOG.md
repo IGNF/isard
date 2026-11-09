@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A raster's mask from data on the map (#250): the polygons of a vector tiles' source layer (`mask: { vectorTiles,
+  layer, filter }`), another raster's alpha (`mask: { raster }`) or its altitudes within a range (`mask: { raster,
+  range, encoding }`: land and sea from a relief's PNG tiles). Each tile's mask is an image of the tile (drawn by the
+  vector tiles' workers, or the other raster's), read first: a tile wholly out of it not fetched, one wholly in it drawn
+  as it is, the others cut in the page. The *Raster within an area* example takes its mask from the vector tiles' water
+  too.
+
 ### Fixed
 
 - Fill layers over the relief whose features have colors of their own (a ramp, a color each): in a tilted view, parts

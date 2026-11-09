@@ -57,6 +57,30 @@ is not fetched, a tile it keeps whole is drawn as it arrives, a tile its edges c
 raster is draped on show the same cut, as sharp as the tiles' pixels: past the raster's `maxZoom`, its tiles stretched,
 the edge stretches with them. `setMask` loads the layer's tiles again. [Example](../examples/raster-mask).
 
+### A mask from data on the map
+
+The mask can also come from data already on the map:
+
+- the polygons of a vector tiles' source layer: `mask: { vectorTiles, layer, filter }` (a coastline, the sea, a
+  municipality; `filter` a MapLibre filter of its features);
+- another raster layer: `mask: { raster }`, shown where its tiles are opaque (a survey's footprint, a layer's
+  coverage), or `mask: { raster, range, encoding }`, where its altitudes lie in `range` (land and sea from a relief's
+  PNG tiles, `'terrarium'` or `'mapbox'`).
+
+```ts
+const tiles = map.vectorTiles(); // OpenFreeMap's, as the basemap's
+chart.setMask({ vectorTiles: tiles, layer: 'water' }); // the chart on the sea and the rivers
+const relief = map.addRaster({ url: 'https://…/terrarium/{z}/{x}/{y}.png', maxZoom: 15, opacity: 0 });
+ortho.setMask({ raster: relief, range: [5, 9000] }); // the orthophotos above 5 m
+```
+
+Each tile's mask is an image of the tile, read before the tile: the vector tiles' polygons drawn by their workers (past
+their deepest level, from their tile there), the other raster's tile (past its `maxZoom`, its ancestor's part). A tile
+wholly out of the mask is not fetched, a tile wholly in it drawn as it is, the others have their pixels out of the mask
+cleared in the page before the engine takes them: as sharp as the mask's tile, its edge following the vector tiles'
+polygons as their level draws them. The raster's tiles are then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or
+its loader's.
+
 ## PMTiles
 
 ::: code-group
