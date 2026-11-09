@@ -8,6 +8,7 @@ use crate::body::geodesy::Body;
 use crate::body::geoid;
 use crate::view::camera::lon_lat;
 use crate::view::tiles::TileId;
+use glam::DVec2;
 
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth
@@ -81,21 +82,132 @@ pub fn apply_mask(heights: &mut [f32], mask: &[u8]) {
     }
 }
 
-/// No-data (outside the coverage, under `below`) takes the lowest altitude of the tile: neither pit nor wall at the
-/// coast; 0 if the whole tile is no-data
-pub fn fill_no_data(heights: &mut [f32], below: f32) {
-    let lowest = heights
-        .iter()
-        .copied()
-        .filter(|&h| h > below && h.is_finite())
-        .fold(f32::INFINITY, f32::min);
-    let fill = if lowest.is_finite() { lowest } else { 0.0 };
+/// Pixels around a no-data pixel taken as no-data too: a server resampling its grid mixes its no-data (-99999) into
+/// them, pits of hundreds of metres along the edge of its coverage
+const NO_DATA_BAND: usize = 2;
 
-    for h in heights {
-        if *h <= below || !h.is_finite() {
-            *h = fill;
+/// No-data (outside the coverage, under `below`, not a number) marked as NaN, with the band of pixels around it, for
+/// `fill_no_data` to fill once the tile is uploaded, when the coarser tiles loaded around it are known
+pub fn mark_no_data(heights: &mut [f32], below: f32) {
+    let size = TILE as usize;
+    let void: Vec<bool> = heights.iter().map(|&h| h <= below || !h.is_finite()).collect();
+
+    // Most tiles: served whole
+    if !void.contains(&true) {
+        return;
+    }
+    if heights.len() != size * size {
+        for (h, _) in heights.iter_mut().zip(&void).filter(|(_, v)| **v) {
+            *h = f32::NAN;
+        }
+
+        return;
+    }
+
+    for (k, h) in heights.iter_mut().enumerate() {
+        let (i, j) = (k % size, k / size);
+        let (i0, i1) = (i.saturating_sub(NO_DATA_BAND), (i + NO_DATA_BAND).min(size - 1));
+        let (j0, j1) = (j.saturating_sub(NO_DATA_BAND), (j + NO_DATA_BAND).min(size - 1));
+
+        if (j0..=j1).any(|b| void[b * size + i0..=b * size + i1].contains(&true)) {
+            *h = f32::NAN;
         }
     }
+}
+
+/// The no-data of a tile (`mark_no_data`) filled. In a tile partly served, each pixel takes the altitude of the
+/// nearest pixel served: the ground goes on past the edge of the coverage, neither wall at a border nor pit at the
+/// coast. A tile not served at all takes its nearest ancestor loaded (`ancestor`: that tile and its coarse copy,
+/// `Coarse::heights`), else 0
+pub fn fill_no_data(heights: &mut [f32], tile: TileId, ancestor: Option<(TileId, &[f32])>) {
+    if !heights.iter().any(|h| h.is_nan()) {
+        return;
+    }
+
+    let size = TILE as usize;
+
+    if heights.len() == size * size && !heights.iter().all(|h| h.is_nan()) {
+        nearest_fill(heights, size);
+
+        return;
+    }
+
+    let (min, max) = tile.bounds();
+    let at = |i: usize, lo: f64, hi: f64| lo + (hi - lo) * (i as f64 + 0.5) / size as f64;
+
+    for (k, h) in heights.iter_mut().enumerate().filter(|(_, h)| h.is_nan()) {
+        let m = DVec2::new(at(k % size, min.x, max.x), at(k / size, min.y, max.y));
+
+        *h = ancestor.map_or(0.0, |(a, coarse)| bilinear(coarse, a, m) as f32);
+    }
+}
+
+/// Each NaN of a square grid set to the value of the nearest pixel that is not (chamfer distances, two passes)
+fn nearest_fill(heights: &mut [f32], size: usize) {
+    let mut distance: Vec<f32> = heights
+        .iter()
+        .map(|h| if h.is_nan() { f32::INFINITY } else { 0.0 })
+        .collect();
+    let diagonal = std::f32::consts::SQRT_2;
+    let mut relax = |k: usize, from: usize, step: f32| {
+        if distance[from] + step < distance[k] {
+            distance[k] = distance[from] + step;
+            heights[k] = heights[from];
+        }
+    };
+
+    for k in 0..size * size {
+        let (i, j) = (k % size, k / size);
+
+        if i > 0 {
+            relax(k, k - 1, 1.0);
+        }
+        if j > 0 {
+            relax(k, k - size, 1.0);
+            if i > 0 {
+                relax(k, k - size - 1, diagonal);
+            }
+            if i + 1 < size {
+                relax(k, k - size + 1, diagonal);
+            }
+        }
+    }
+    for k in (0..size * size).rev() {
+        let (i, j) = (k % size, k / size);
+
+        if i + 1 < size {
+            relax(k, k + 1, 1.0);
+        }
+        if j + 1 < size {
+            relax(k, k + size, 1.0);
+            if i + 1 < size {
+                relax(k, k + size + 1, diagonal);
+            }
+            if i > 0 {
+                relax(k, k + size - 1, diagonal);
+            }
+        }
+    }
+}
+
+/// Altitude at a Mercator point of `tile` from its coarse copy (`CPU_HEIGHTS`² altitudes, rows from the north):
+/// bilinear, the samples at the cell centers
+#[must_use]
+pub fn bilinear(coarse: &[f32], tile: TileId, m: DVec2) -> f64 {
+    let n = f64::from(1u32 << tile.z);
+    let side = CPU_HEIGHTS as f64;
+    let p = ((m * n - DVec2::new(f64::from(tile.x), f64::from(tile.y))) * side - 0.5)
+        .clamp(DVec2::ZERO, DVec2::splat(side - 1.0));
+    let (i, f) = (p.floor(), p - p.floor());
+    let at = |x: f64, y: f64| {
+        let (x, y) = ((x as usize).min(CPU_HEIGHTS - 1), (y as usize).min(CPU_HEIGHTS - 1));
+
+        f64::from(coarse[y * CPU_HEIGHTS + x])
+    };
+    let top = at(i.x, i.y) * (1.0 - f.x) + at(i.x + 1.0, i.y) * f.x;
+    let bottom = at(i.x, i.y + 1.0) * (1.0 - f.x) + at(i.x + 1.0, i.y + 1.0) * f.x;
+
+    top * (1.0 - f.y) + bottom * f.y
 }
 
 /// Altitudes of a tile to heights above the ellipsoid, those of 3D Tiles: plus the geoid height at each pixel center
@@ -226,20 +338,57 @@ mod tests {
     }
 
     #[test]
-    fn no_data_takes_the_lowest_altitude() {
+    fn no_data_takes_the_nearest_altitude_served() {
+        let size = TILE as usize;
         let below = no_data(&Body::EARTH);
 
         assert_eq!(below, -1250.0);
 
-        let mut h = vec![12.0, -99_999.0, 5.0, f32::NAN, 30.0];
+        // Served on the west half only, a slope rising east to 1254 m at its edge; past it, a pixel mixed with the
+        // server's no-data (a pit)
+        let mut h: Vec<f32> = (0..size * size)
+            .map(|k| match k % size {
+                i if i < 128 => 1000.0 + 2.0 * i as f32,
+                128 => -700.0,
+                _ => -99_999.0,
+            })
+            .collect();
 
-        fill_no_data(&mut h, below);
-        assert_eq!(h, vec![12.0, 5.0, 5.0, 5.0, 30.0]);
+        mark_no_data(&mut h, below);
+        // The band along the edge marked, the pit with it
+        assert!(h[127].is_nan() && h[128].is_nan() && !h[126].is_nan());
+        fill_no_data(&mut h, TileId::new(10, 0, 0), None);
+        // The ground goes on at the altitude of the edge: no pit, no wall
+        assert_eq!(h[200], h[126]);
+        assert!(h.iter().all(|&v| (1000.0..=1254.0).contains(&v)));
 
-        let mut all = vec![-99_999.0; 4];
+        // Nothing served and no ancestor: 0
+        let mut all = vec![-99_999.0; size * size];
 
-        fill_no_data(&mut all, below);
-        assert_eq!(all, vec![0.0; 4]);
+        mark_no_data(&mut all, below);
+        fill_no_data(&mut all, TileId::new(0, 0, 0), None);
+        assert!(all.iter().all(|&v| v == 0.0));
+    }
+
+    #[test]
+    fn a_tile_not_served_takes_its_ancestor() {
+        // Outside the coverage: the altitudes of its parent there (a slope rising east)
+        let tile = TileId::new(3, 2, 2);
+        let parent = tile.parent().unwrap();
+        let coarse: Vec<f32> = (0..CPU_HEIGHTS * CPU_HEIGHTS)
+            .map(|k| 1000.0 + 100.0 * (k % CPU_HEIGHTS) as f32)
+            .collect();
+        let size = TILE as usize;
+        let mut h = vec![-99_999.0; size * size];
+
+        mark_no_data(&mut h, no_data(&Body::EARTH));
+        fill_no_data(&mut h, tile, Some((parent, &coarse)));
+
+        let (min, max) = tile.bounds();
+        let east = DVec2::new(max.x - (max.x - min.x) / 512.0, f64::midpoint(min.y, max.y));
+
+        assert!((f64::from(h[size * 128 + size - 1]) - bilinear(&coarse, parent, east)).abs() < 1.0);
+        assert!(h[size * 128 + size - 1] > h[size * 128] && h[size * 128] >= 1000.0);
     }
 
     #[test]
@@ -247,13 +396,13 @@ mod tests {
         // Hellas and the South Pole-Aitken basin lie 8 and 9 km deep: data there; the 16-bit no-data is not
         let mut mars = vec![-8201.0, 21_241.0, -32_768.0, -1500.0];
 
-        fill_no_data(&mut mars, no_data(&Body::MARS));
-        assert_eq!(mars, vec![-8201.0, 21_241.0, -8201.0, -1500.0]);
+        mark_no_data(&mut mars, no_data(&Body::MARS));
+        assert!(!mars[0].is_nan() && mars[2].is_nan() && !mars[3].is_nan());
 
         let mut moon = vec![-9126.0, 10_767.0, -3.4e38];
 
-        fill_no_data(&mut moon, no_data(&Body::MOON));
-        assert_eq!(moon, vec![-9126.0, 10_767.0, -9126.0]);
+        mark_no_data(&mut moon, no_data(&Body::MOON));
+        assert!(!moon[0].is_nan() && moon[2].is_nan());
     }
 
     #[test]
@@ -281,10 +430,8 @@ mod tests {
         apply_mask(&mut h, &[0b1011_1111, 0b1000_0000]);
         assert!(h[1].is_nan() && h[9].is_nan());
         assert_eq!(h.iter().filter(|v| v.is_nan()).count(), 2);
-        fill_no_data(&mut h, no_data(&Body::MARS));
-        assert_eq!(h[1], 0.0);
-        assert_eq!(h[9], 0.0);
-        assert_eq!(h[8], 800.0);
+        mark_no_data(&mut h, no_data(&Body::MARS));
+        assert!(h[1].is_nan() && h[9].is_nan() && (h[8] - 800.0).abs() < 1e-6);
     }
 
     #[test]

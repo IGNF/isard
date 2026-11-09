@@ -378,6 +378,22 @@ impl Cache {
         None
     }
 
+    /// The nearest ancestor of a tile with its altitudes loaded, and their coarse copy: what goes on where the tile's
+    /// coverage stops (`data::fill_no_data`)
+    #[must_use]
+    pub fn ancestor_heights(&self, tile: TileId) -> Option<(TileId, &[f32])> {
+        let mut ancestor = tile.parent();
+
+        while let Some(a) = ancestor {
+            if let Some(coarse) = self.slots.get(&a).and_then(|loaded| loaded.heights.as_ref()) {
+                return Some((a, &coarse.heights));
+            }
+            ancestor = a.parent();
+        }
+
+        None
+    }
+
     /// Lists the loaded descendants of a tile, down to `levels` levels
     fn push_descendants(&self, tile: TileId, levels: u8, out: &mut Vec<TileId>) {
         if levels == 0 {
@@ -693,20 +709,7 @@ impl Cache {
             else {
                 continue;
             };
-            // Bilinear, samples at the cell centers
-            let side = CPU_HEIGHTS as f64;
-            let p = ((m * n - glam::DVec2::new(f64::from(tile.x), f64::from(tile.y))) * side - 0.5)
-                .clamp(glam::DVec2::ZERO, glam::DVec2::splat(side - 1.0));
-            let (i, f) = (p.floor(), p - p.floor());
-            let at = |x: f64, y: f64| {
-                let (x, y) = ((x as usize).min(CPU_HEIGHTS - 1), (y as usize).min(CPU_HEIGHTS - 1));
-
-                f64::from(heights[y * CPU_HEIGHTS + x])
-            };
-            let top = at(i.x, i.y) * (1.0 - f.x) + at(i.x + 1.0, i.y) * f.x;
-            let bottom = at(i.x, i.y + 1.0) * (1.0 - f.x) + at(i.x + 1.0, i.y + 1.0) * f.x;
-
-            return Some(top * (1.0 - f.y) + bottom * f.y);
+            return Some(super::data::bilinear(heights, tile, m));
         }
 
         None
