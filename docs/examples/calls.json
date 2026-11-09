@@ -413,6 +413,15 @@
       }
     ]
   },
+  "shapefile": {
+    "api": ["GeoMap.create", "addFills", "addLines", "addSymbols", "loadShapefile"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
   "smithsonian": {
     "api": ["GeoMap.create", "vectorTiles", "addModels", "vectors"],
     "page": ["isard_webgpu"],

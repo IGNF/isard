@@ -1,7 +1,7 @@
 /**
  * What a component loads, declared rather than written as an effect: `useSource(wfs(typeName, box))` gives the
  * Géoplateforme's features once fetched (undefined before), to give to a `<Layer>`'s `data`; `geojson(url)`,
- * `gpx(url)`, `collada(url)`, `windGrids(url)` the same, `useLoaded(key, load)` anything else. Loaded again only when
+ * `gpx(url)`, `shapefile(url)`, `collada(url)`, `windGrids(url)` the same, `useLoaded(key, load)` anything else. Loaded again only when
  * the source changes (its key), given up when the component goes; React's strict mode, mounting twice, loads once what
  * it keeps. A source is plain data compared by its key: written inline at each render, it loads nothing again.
  */
@@ -36,6 +36,17 @@ export const geojson = <P = Properties>(url: string): Source<FeatureCollection<P
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
 
     return response.json();
+  });
+
+/** A Shapefile's features (`loadShapefile`): its zip, or its `.shp` with its parts beside it, reprojected from its
+ * `.prj` */
+export const shapefile = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
+  source(`shapefile:${url}`, async (signal) => {
+    const { loadShapefile } = await import('../data/shapefile.ts');
+
+    signal.throwIfAborted();
+
+    return loadShapefile<P>(url);
   });
 
 /** A GPX file's tracks, routes and waypoints (`parseGpx`) */

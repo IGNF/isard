@@ -600,6 +600,7 @@ export const METHODS = [
   'setWind',
   'setZoomRange',
   'shape',
+  'shapefile',
   'show',
   'shown',
   'simplifyLine',

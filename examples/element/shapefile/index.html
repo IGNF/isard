@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A Shapefile (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="4.87,45.79" zoom="10.4" projection="mercator"></isard-map>
+    <div class="panel">
+      <h1>A Shapefile</h1>
+      <p>The communes around Lyon from the IGN's ADMIN EXPRESS, a zipped Shapefile in Lambert-93, colored by their population. Drop your own on the map.</p>
+    </div>
+    <script type="module" src="../../dist/element/shapefile/main.js"></script>
+  </body>
+</html>

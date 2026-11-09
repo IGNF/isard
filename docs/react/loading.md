@@ -30,6 +30,7 @@ const City = () => {
 |---|---|
 | `geojson(url)` | a GeoJSON file |
 | `gpx(url)` | a GPX file's tracks, routes and waypoints (`parseGpx`) |
+| `shapefile(url)` | a Shapefile, zipped or its `.shp` with the parts beside it, reprojected from its `.prj` (`loadShapefile`) |
 | `wfs(typeName, box, { count, srsName })` | the Géoplateforme's features of a type in a box (`geoplateformeWfs`) |
 | `collada(url)` | a COLLADA model read into a glTF binary: a models layer's `data` |
 | `windGrids(url, { u, v, level })` | the wind of a GRIB2 or NetCDF file (`map.readGrids`, `windFields`): a flow layer's `fields`, read by the map's workers (inside an `<IsardMap>`, or `useSource(source, { map })` with the map its `onLoad` gave) |

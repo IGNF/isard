@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A Shapefile · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>A Shapefile</h1>
+      <p>The communes around Lyon from the IGN's ADMIN EXPRESS, a zipped Shapefile in Lambert-93, read in the page and reprojected from its <code>.prj</code>, colored by their population. Drop your own on the map (its zip, or its <code>.shp</code> with its parts), or open it.</p>
+      <p><input id="open" type="file" accept=".zip,.shp,.dbf,.prj,.cpg,.shx" multiple aria-label="Open a Shapefile" /></p>
+      <p id="status"></p>
+    </div>
+    <script type="module" src="../dist/shapefile/main.js"></script>
+  </body>
+</html>
