@@ -232,14 +232,62 @@ export const planTile = (g: Resolved, url: string, z: number, x: number, y: numb
     if (latitude(y / tiles) <= s || latitude((y + 1) / tiles) >= n) return null;
   }
 
+  return planMesh(g, url, [z, x, y], size, (i, j) => [longitude((x + i / N) / tiles), latitude((y + j / N) / tiles)]);
+};
+
+/** Latitudes past which Web Mercator's tiles stop and a polar cap begins (degrees) */
+export const CAP_LATITUDE = 85.0511287798066;
+
+/** Where a pixel of a polar cap's image lies (`u`, `v` from -1 to 1, rows down): an azimuthal view of the pole, its
+ * disc reaching `CAP_LATITUDE` (as the engine's `caps.wgsl` reads it) */
+export const capLonLat = (pole: 0 | 1, u: number, v: number): [lon: number, lat: number] => {
+  const colatitude = (90 - CAP_LATITUDE) * Math.hypot(u, v);
+  const lon = (Math.atan2(u, pole === 0 ? v : -v) * 180) / Math.PI;
+
+  return [lon, pole === 0 ? 90 - colatitude : colatitude - 90];
+};
+
+/**
+ * The plan of a polar cap's image (`pole` 0 the north, 1 the south; `size` pixels a side) from a source of URL
+ * template `url` in grid `g`; null where the source does not reach past `CAP_LATITUDE`
+ */
+export const planCap = (g: Resolved, url: string, pole: 0 | 1, size: number): Job | null => {
+  if (g.bounds && (pole === 0 ? g.bounds[3] <= CAP_LATITUDE : g.bounds[1] >= -CAP_LATITUDE)) return null;
+
+  // The size of its pixels in the source CRS, along the meridians at the disc's edge (at the pole, the middle of
+  // the image, the longitudes meet: the pixel size there says nothing)
+  const step = (2 * (90 - CAP_LATITUDE)) / size;
+  const edge = pole === 0 ? CAP_LATITUDE : -CAP_LATITUDE;
+  const [x0 = 0, y0 = 0] = g.crs.forward([0, edge]);
+  const [x1 = 0, y1 = 0] = g.crs.forward([0, edge + (pole === 0 ? step : -step)]);
+  const target = Math.hypot(x1 - x0, y1 - y0);
+
+  return planMesh(
+    g,
+    url,
+    [-1, pole, 0],
+    size,
+    (i, j) => capLonLat(pole, (2 * i) / N - 1, (2 * j) / N - 1),
+    Number.isFinite(target) && target > 0 ? target : undefined,
+  );
+};
+
+/** The plan of an image of `size` pixels whose mesh corner (`i`, `j`, 0 to `N`) lies at `lonLat`; `key` names it in a
+ * WMS's URL ({z}, {x}, {y}); `pixel`: the size of its pixels in the source CRS (default measured around its middle) */
+const planMesh = (
+  g: Resolved,
+  url: string,
+  [z, x, y]: [number, number, number],
+  size: number,
+  lonLat: (i: number, j: number) => [number, number],
+  pixel?: number,
+): Job | null => {
   // The mesh in the source CRS
   const points = new Float64Array(2 * (N + 1) ** 2);
 
   for (let j = 0; j <= N; j += 1) {
-    const lat = latitude((y + j / N) / tiles);
-
     for (let i = 0; i <= N; i += 1) {
-      const [px = Number.NaN, py = Number.NaN] = g.crs.forward([longitude((x + i / N) / tiles), lat]);
+      const [px = Number.NaN, py = Number.NaN] = g.crs.forward(lonLat(i, j));
 
       points[2 * (j * (N + 1) + i)] = px;
       points[2 * (j * (N + 1) + i) + 1] = py;
@@ -278,7 +326,8 @@ export const planTile = (g: Resolved, url: string, z: number, x: number, y: numb
   // The level of the same pixel size, along the axis the grid stretches least (up to MAX_BOOST levels finer)
   const [sx, sy] = pixelSize(points, size);
   const across = Math.max(sx, sy);
-  const target = Number.isFinite(across) ? Math.max(Math.min(sx, sy), across / 2 ** MAX_BOOST) : (b[2] - b[0]) / size;
+  const measured = Number.isFinite(across) ? Math.max(Math.min(sx, sy), across / 2 ** MAX_BOOST) : (b[2] - b[0]) / size;
+  const target = pixel ?? measured;
   // Where the pixels of the tile are sampled: the centers of its edge pixels and the mesh, within the source's extent
   const centers = sampled(points, size, b);
 
@@ -370,6 +419,10 @@ export const gridZooms = (g: Resolved): { minZoom: number; maxZoom: number } => 
 /** Draws a Mercator tile `z`/`x`/`y`: its image, null where the source has nothing; rejects on errors */
 type Draw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
 
+/** Draws a polar cap (`pole` 0 the north, 1 the south) at `size` pixels a side: its image, null where the source has
+ * nothing there; rejects on errors */
+export type CapDraw = (pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
+
 /** A planned tile drawn in a worker; undefined when the map has no workers (drawn in the page) */
 export type RemoteReprojection = (
   job: Job,
@@ -382,14 +435,37 @@ export type RemoteReprojection = (
  * planned here, drawn in a worker of the map through `remote` when it can, else in the page
  */
 export const gridLoader = (url: string, grid: Resolved, size: number, remote?: RemoteReprojection): Draw => {
-  let local: ReturnType<typeof resampler>['draw'] | undefined;
+  const draw = drawer(remote);
 
   return async (z, x, y, signal) => {
     const job = planTile(grid, url, z, x, y, size);
 
-    if (!job) return null;
+    return job ? draw(job, [z, x, y], signal) : null;
+  };
+};
 
-    const drawn = remote?.(job, [z, x, y], signal);
+/** The polar caps of a source of URL template `url` in tile grid `grid`, as `gridLoader` draws its tiles; undefined
+ * where its bounds reach neither pole's cap */
+export const gridCaps = (url: string, grid: Resolved, remote?: RemoteReprojection): CapDraw | undefined => {
+  const [, south = -90, , north = 90] = grid.bounds ?? [];
+
+  if (north <= CAP_LATITUDE && south >= -CAP_LATITUDE) return undefined;
+
+  const draw = drawer(remote);
+
+  return async (pole, size, signal) => {
+    const job = planCap(grid, url, pole === 0 ? 0 : 1, size);
+
+    return job ? draw(job, [-1, pole, 0], signal) : null;
+  };
+};
+
+/** Draws a planned image in a worker of the map through `remote` when it can, else in the page */
+const drawer = (remote: RemoteReprojection | undefined) => {
+  let local: ReturnType<typeof resampler>['draw'] | undefined;
+
+  return (job: Job, key: [number, number, number], signal: AbortSignal): Promise<ImageBitmap | null> => {
+    const drawn = remote?.(job, key, signal);
 
     if (drawn) return drawn;
     local ??= resampler().draw;

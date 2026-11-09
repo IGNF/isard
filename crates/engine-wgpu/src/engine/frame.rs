@@ -568,6 +568,14 @@ impl Engine {
         pass.part(Part::Backdrop);
         self.sky.draw(pass.render());
         self.globe.draw(pass.render(), &self.grid);
+        self.globe.draw_caps(
+            pass.render(),
+            &self.grid,
+            self.layers.iter().filter_map(|(_, slot)| match slot {
+                Slot::Raster(source) => source.caps(),
+                Slot::Layer(_) => None,
+            }),
+        );
 
         // With a sun, the labels wait for the end: the shadows and the night darken all the rest, under them, and the
         // lights go over it

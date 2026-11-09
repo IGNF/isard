@@ -119,6 +119,14 @@ puts the latitude first: ask for `CRS=CRS:84` with a `grid` in `'CRS:84'` instea
 `grid: 'equirectangular'` is the grid of NASA's Trek and of WorldCRS84Quad (two 256 px tiles side by side at level 0)
 as a preset of the above, its `minZoom` and `maxZoom` levels of that grid ([rasters](../layers/rasters#equirectangular-tiles)).
 
+### The poles
+
+Web Mercator's tiles stop at 85.05° of latitude. A raster whose grid reaches past it (longitudes and latitudes, a polar
+grid; no `bounds` short of it) fills the globe's polar caps too: once the globe shows, each pole's image is planned as
+an azimuthal view of the pole to 85.05° (1024 pixels a side, some 1.1 km a pixel), drawn from the source's level of
+that size by the same workers, and laid on the sphere over the globe's color, in the layers' order, with their
+opacity and saturation. The caps lie at the datum (no relief over them), and fade into the plane with the globe.
+
 ## The Géoplateforme in Lambert-93
 
 The Géoplateforme serves some layers in Lambert-93 only, or in Lambert-93 too: PLAN IGN (`GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93`),
@@ -154,6 +162,8 @@ hands back (`pickFeature`, `hoverfeature`) are the reprojected ones, in longitud
 ## Limits
 
 - No view in another projection: the map is Web Mercator (or the globe); a map in Lambert-93 is reprojected into it.
+- The polar caps have no relief, and 1024 pixels a pole: the globe's view of them, not a map of the poles to zoom
+  into (the flat view stops at 85.05°).
 - Datum shifts are not applied: the built-in CRSs share WGS 84's datum (within a metre); a CRS on another datum
   (NTF…) needs proj4 with its `+towgs84` or grid.
 - Rasters are resampled once, into the map's tiles: a source drawn at its own pixel size, not sharper. Their colors are
