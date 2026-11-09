@@ -8,7 +8,7 @@ const DEPTH_BIAS: f32 = 0.01;
 struct Symbols {
   // Size of a page of the glyph atlas, size of the icon atlas (texels)
   sizes: vec4<f32>,
-  // The pixel ratio, the layer's opacity, how dark the night is (0 to 1)
+  // The pixel ratio, the layer's opacity, how dark the night is (0 to 1), 1 through parallel rays
   misc: vec4<f32>,
   // What puts the scene's depths back into distances (near and far planes, local units per metre), 1 to hide a
   // label behind the solid scene
@@ -55,12 +55,24 @@ struct SymbolOut {
   @location(5) @interpolate(flat) kind: f32,
 }
 
-// The distance along the view of a depth of the scene (0 to 1; WebGL's perspective, its depth from -1 to 1)
+// The distance along the view of a depth of the scene (0 to 1; WebGL's projection, its depth from -1 to 1):
+// perspective, or through parallel rays (`misc.w`), linear
 fn distance_of(depth: f32) -> f32 {
   let z = depth * 2.0 - 1.0;
   let near = symbols.depths.x;
   let far = symbols.depths.y;
+  if (symbols.misc.w > 0.5) {
+    return (z * (far - near) + far + near) / 2.0;
+  }
   return 2.0 * near * far / (far + near - z * (far - near));
+}
+
+// The distance along the view of a clip position: its w in the perspective, its depth through parallel rays
+fn distance_along(c: vec4<f32>) -> f32 {
+  if (symbols.misc.w > 0.5) {
+    return distance_of(c.z / c.w * 0.5 + 0.5);
+  }
+  return c.w;
 }
 
 // The scene's depth at a pixel (1 where nothing was drawn)
@@ -85,12 +97,13 @@ fn behind_scene(c: vec4<f32>) -> bool {
   // Pixels from the top left, as the texture's rows
   let size = vec2<f32>(textureDimensions(scene_depth));
   let at = vec2<i32>(floor(vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * size));
-  let margin = max(3.0 * symbols.depths.z, 0.02 * c.w);
+  let distance = distance_along(c);
+  let margin = max(3.0 * symbols.depths.z, 0.02 * distance);
   // The anchor and two pixels around it
   var taps = array<vec2<i32>, 5>(vec2<i32>(0), vec2<i32>(2, 0), vec2<i32>(-2, 0), vec2<i32>(0, 2), vec2<i32>(0, -2));
   var nearer = 0;
   for (var k = 0; k < 5; k += 1) {
-    if (distance_of(scene_depth_at(at + taps[k])) < c.w - margin) {
+    if (distance_of(scene_depth_at(at + taps[k])) < distance - margin) {
       nearer += 1;
     }
   }

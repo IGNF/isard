@@ -3,7 +3,8 @@
  * by an `<Ifc>` (its storeys shown as they are meshed) and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a
  * `<ClipVolume>`: a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays, or what
  * lies outside it, as a BIM viewer's section box; the walls' sections filled. Its handles size and move it, the volume
- * kept in a state (`onChange`). Standing inside (`setFirstPerson`), the eye looks all around, up to the sky.
+ * kept in a state (`onChange`). Standing inside (`setFirstPerson`), the eye looks all around, up to the sky. Orthographic
+ * (`orthographic`): the cut seen through parallel rays, as a plan or an elevation.
  */
 import type { IfcPlace, LonLat, ClipVolume as Volume } from 'isard';
 import { ClipVolume, Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
@@ -88,6 +89,7 @@ const App = () => {
   const [eye, setEye] = useState<'map' | 'picking' | 'standing'>('map');
   const [volume, setVolume] = useState<Volume>();
   const [on, setOn] = useState(true);
+  const [orthographic, setOrthographic] = useState(false);
 
   const cut = (side: 'inside' | 'outside') => {
     setVolume((v) => v && { ...v, cut: side });
@@ -108,6 +110,7 @@ const App = () => {
         bearing={20}
         maxPitch={85}
         basemap="osm-liberty"
+        orthographic={orthographic}
       >
         {/* The house read in a worker, its storeys shown as they are meshed, on its plot by its site, on the ground */}
         <Ifc
@@ -134,7 +137,7 @@ const App = () => {
           The KIT's FZK-Haus, two storeys under a gabled roof, cut by a box, a cylinder or a prism on a polygon: what
           lies inside it, all around it staying, or what lies outside it, as a BIM viewer's section box. The walls and
           slabs cut are filled. Drag a disc on a face, the rim or a vertex to size it, the one at its middle to move it.
-          Stand inside to look all around, up to the sky.
+          Stand inside to look all around, up to the sky; orthographic, the cut without vanishing lines.
         </p>
         <div className="buttons">
           {SHAPES.map(([shape, label]) => (
@@ -162,6 +165,9 @@ const App = () => {
         <div className="buttons">
           <button type="button" onClick={() => setEye(eye === 'map' ? 'picking' : 'map')}>
             {{ map: 'Stand inside', picking: 'Click where to stand', standing: 'Back to the map' }[eye]}
+          </button>
+          <button type="button" className={orthographic ? 'on' : ''} onClick={() => setOrthographic(!orthographic)}>
+            Orthographic
           </button>
         </div>
         <p className="credit">{volume && sizeOf(volume)}</p>

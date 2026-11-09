@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- An orthographic camera (`orthographic: true`, `map.setOrthographic`): on the plane, the view through parallel rays at
+  the scale the perspective has at the center, a plan or a section without vanishing lines (iTowns'
+  `OrthographicCamera`); the tiles measured at that scale everywhere, the labels of one size, hidden by the scene at
+  their depth. The section box example toggles it.
+
 ## [2.26.0] - 2026-11-09
 
 With `isard-react-native` and `isard-map` (Python) 2.26.0.

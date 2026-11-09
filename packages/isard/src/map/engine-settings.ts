@@ -26,6 +26,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
     maxPitch: options.maxPitch ?? 70,
     globe: (options.projection ?? 'globe') === 'globe',
+    orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
     terrain: terrainSettings(options.terrain, options.body, body, loaders),
@@ -54,13 +55,26 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendHeaders(engine, headerRules());
 
-  const { zoomRange, maxPitch, globe, sky, atmosphere, terrain, loading, memory, background, globeColor } = settings;
+  const {
+    zoomRange,
+    maxPitch,
+    globe,
+    orthographic,
+    sky,
+    atmosphere,
+    terrain,
+    loading,
+    memory,
+    background,
+    globeColor,
+  } = settings;
 
   // Before the layers: a raster's pool takes the budget as it is when the raster is made
   engine.setMemoryBudget(memory);
   engine.setZoomRange(...zoomRange);
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);
+  engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
   engine.setTerrain(terrain?.url, terrain?.exaggeration ?? 1, terrain?.maxZoom, terrain?.geoid, terrain?.loader);

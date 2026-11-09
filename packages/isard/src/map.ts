@@ -793,6 +793,13 @@ export class GeoMap {
     this.requestRender();
   }
 
+  /** Seen through parallel rays, or in perspective (see `GeoMapOptions.orthographic`) */
+  setOrthographic(orthographic: boolean): void {
+    this.settings.orthographic = orthographic;
+    this.engine.setOrthographic(orthographic);
+    this.requestRender();
+  }
+
   /** How tiles load and show (see `LoadingMode`) */
   setLoading(mode: LoadingMode): void {
     this.settings.loading = mode;

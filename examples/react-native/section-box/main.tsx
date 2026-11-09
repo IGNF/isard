@@ -42,6 +42,13 @@ const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
   const [mode, setMode] = useState<Mode>('inside');
   const [eye, setEye] = useState<'map' | 'picking' | 'standing'>('map');
+  const [orthographic, setOrthographic] = useState(false);
+
+  // Through parallel rays: the walls' sections as on a plan, without vanishing lines
+  const project = () => {
+    map.current?.api.setOrthographic(!orthographic);
+    setOrthographic(!orthographic);
+  };
 
   /** A box over the house, along its walls, from 1.2 m above its ground floor to over its roof: a plan's cut (a cylinder:
    * `shape: 'cylinder'` and a `radius`; a plot: `shape: 'polygon'` and its `polygon`) */
@@ -120,6 +127,9 @@ const App = () => {
             <Text style={styles.label}>
               {{ map: 'Stand inside', picking: 'Tap where to stand', standing: 'Back' }[eye]}
             </Text>
+          </Pressable>
+          <Pressable style={[styles.button, orthographic && styles.chosen]} onPress={project}>
+            <Text style={styles.label}>Orthographic</Text>
           </Pressable>
         </View>
       </View>

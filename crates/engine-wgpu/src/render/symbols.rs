@@ -430,7 +430,7 @@ impl Layer for SymbolLayer {
                     frame.pixel_ratio as f32,
                     stops(&labels.style.opacity, frame.camera.zoom) as f32,
                     frame.night,
-                    0.0,
+                    if frame.view.orthographic { 1.0 } else { 0.0 },
                 ],
                 depths: [
                     frame.view.near as f32,
