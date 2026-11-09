@@ -13,6 +13,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is a function of Mercator's two coordinates: as precise as Web Mercator's plane at street level), on the CPU for the
   picking, the coordinates under the pointer and the camera's moves. A zoom level has the metres per pixel of Web
   Mercator's at the latitude of origin, wherever the view goes. The Lambert-93 example switches its view.
+- In a Lambert-93 view, glTF models turned by the meridians' convergence where they stand and at the plane's scale (3D
+  Tiles, point clouds and custom layers through their east-north-up frames); `map.projected(point, crs)`: the easting
+  and northing under a screen point (#316).
 - OGC API - Tiles: map tilesets in any tile matrix set, not only Web Mercator's (#252). Their definition (the OGC 2D
   Tile Matrix Set in JSON, 17-083r4: CRS, matrices, axis order) is read from the tileset's `tiling-scheme` link with
   the tileset's limits, and `ogcMapTiles` gives it as the raster layer's `grid`, reprojected by the map as a WMTS in

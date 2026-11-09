@@ -396,6 +396,7 @@ export const METHODS = [
   'preload',
   'prism',
   'project',
+  'projected',
   'promoteFlowNext',
   'properties',
   'propsKey',

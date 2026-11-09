@@ -759,3 +759,21 @@ describe('custom layers', () => {
     expect(calls).toEqual(['add']);
   });
 });
+
+describe('a flat view in Lambert-93 (#316)', () => {
+  test('the projection sent to the engine; the coordinates under a point in it', async () => {
+    const map = await create({ projection: 'EPSG:2154' });
+    const conic = (engine: FakeEngine) =>
+      engine.calls.filter(([name]) => name === 'setConic').map(([, args]) => (args as unknown[])[0]);
+
+    expect(conic(engineOf(map))).toEqual([2154]);
+    // The fake engine's ground: a tenth of the pixels in degrees; the Panthéon
+    const [x = 0, y = 0] = map.projected([23.460_222, 488.462_222]) ?? [];
+
+    expect(x).toBeCloseTo(652_006, -1);
+    expect(y).toBeCloseTo(6_860_885, -2);
+    expect(map.projected([23.5, 488.5], 'EPSG:4326')?.map((v) => Math.round(v * 100) / 100)).toEqual([2.35, 48.85]);
+    map.setProjection('mercator');
+    expect(conic(engineOf(map)).at(-1)).toBeUndefined();
+  });
+});

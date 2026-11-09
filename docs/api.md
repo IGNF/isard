@@ -57,6 +57,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `getBounds()` | `[west, south, east, north]` of the ground in view |
 | `setMinZoom(z)`, `setMaxZoom(z)`, `setMaxPitch(p)` | |
 | `project(lonLat, height)`, `unproject(point)` | CSS pixels ↔ degrees, on the relief (or `height` metres above it) |
+| `projected(point, crs)` | easting and northing under a screen point: in the map's conic projection (`'EPSG:2154'`), else Web Mercator's, or in `crs` |
 | `setFirstPerson({ lonLat, height, bearing, pitch, fov })`, `firstPerson` | an eye at street level, the drag turning it; undefined to turn around a point again ([street level](./guide/streetview#the-street-level-view)) |
 | `metersPerPixel(point)`, `elevationAt(lonLat)` | metres per CSS pixel at a screen point (a scale bar); the relief's altitude at a position |
 | `setDoubleClickZoom(enabled)` | a double click zooms or not (off while a drawing takes double clicks) |
