@@ -1,5 +1,6 @@
 /** Raster tiles (basemaps, overlays) as a layer */
 
+import type { CapDraw } from '../basemap/grid.ts';
 import type { Drape, LayerHost, RasterMask, RasterOptions, RasterStyle, RasterTime } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { Geometry, Position } from './features.ts';
@@ -15,11 +16,14 @@ export class RasterLayer extends Layer {
     > & {
       size: number | undefined;
       loader: RasterOptions['loader'] | undefined;
+      /** Draws its polar caps (a grid reaching past Web Mercator's tiles) */
+      caps?: CapDraw | undefined;
       mask: RasterMask | undefined;
       time: RasterTime | undefined;
     },
-    /** The loader of the tiles of a URL (its `{time}` replaced), none where the engine fetches them */
-    private readonly loaderFor: (url: string) => RasterOptions['loader'] | undefined = () => options.loader,
+    /** The loaders of the tiles and polar caps of a URL (its `{time}` replaced), none where the engine fetches them */
+    private readonly sourceFor: (url: string) => { loader: RasterOptions['loader']; caps?: CapDraw | undefined } = () =>
+      options,
   ) {
     super(map);
     if (options.time) this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
@@ -52,7 +56,9 @@ export class RasterLayer extends Layer {
 
     const url = this.url();
 
-    this.map.engine.setRasterSource(this.id, url, this.loaderFor(url));
+    const { loader, caps } = this.sourceFor(url);
+
+    this.map.engine.setRasterSource(this.id, url, loader, caps);
     this.map.requestRender();
   }
 
@@ -78,7 +84,8 @@ export class RasterLayer extends Layer {
     this.#shown = this.timeKey();
 
     const url = this.url();
-    const id = engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, this.loaderFor(url), ground);
+    const { loader, caps } = this.sourceFor(url);
+    const id = engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader, ground, caps);
 
     if (mask) sendMask(engine, id, mask);
 

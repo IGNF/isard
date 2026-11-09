@@ -421,7 +421,9 @@ impl Engine {
 
     /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
     /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only
+    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
+    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
+    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side)
     #[wasm_bindgen(js_name = addRaster)]
     #[expect(
         clippy::too_many_arguments,
@@ -440,8 +442,12 @@ impl Engine {
         )]
         loader: Option<js_sys::Function>,
         ground: Option<bool>,
+        #[wasm_bindgen(
+            unchecked_param_type = "((pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
+        )]
+        caps: Option<js_sys::Function>,
     ) -> u32 {
-        let layer = RasterSource::new(
+        let mut layer = RasterSource::new(
             &self.gpu.device,
             RasterOptions {
                 url,
@@ -458,10 +464,11 @@ impl Engine {
             },
         );
 
+        layer.set_caps(&self.gpu.device, caps);
         self.push(Slot::Raster(Box::new(layer)))
     }
 
-    /// Another URL or loader for a raster layer, its tiles kept until replaced
+    /// Another URL or loader for a raster layer, and of its polar caps, its tiles and caps kept until replaced
     #[wasm_bindgen(js_name = setRasterSource)]
     pub fn set_raster_source(
         &mut self,
@@ -471,9 +478,16 @@ impl Engine {
             unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
         )]
         loader: Option<js_sys::Function>,
+        #[wasm_bindgen(
+            unchecked_param_type = "((pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
+        )]
+        caps: Option<js_sys::Function>,
     ) {
+        let device = self.gpu.device.clone();
+
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url, loader);
+            layer.set_caps(&device, caps);
         }
     }
 

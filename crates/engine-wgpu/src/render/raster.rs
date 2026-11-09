@@ -17,6 +17,7 @@
 //! - `mask`: the masks applied in the pools
 //! - `pass`: the GPU pass, its shader `ground.wgsl`
 
+pub mod caps;
 mod fetch;
 mod mask;
 mod pass;
@@ -245,6 +246,8 @@ pub struct RasterSource {
     mask: Option<Mask>,
     /// The slots to clear or cut by the mask since the last frame, once their images are copied in (`apply_mask`)
     masking: Vec<Job>,
+    /// Its polar caps, where its grid reaches past Web Mercator's tiles (`set_caps`)
+    caps: Option<caps::Caps>,
 }
 
 /// Source of `RasterSource::generation`
@@ -328,7 +331,23 @@ impl RasterSource {
             stats: RasterStats::default(),
             mask: None,
             masking: Vec::new(),
+            caps: None,
         }
+    }
+
+    /// The loader of its polar caps (`caps::Caps`), none: the globe's color past Web Mercator's tiles
+    pub fn set_caps(&mut self, device: &wgpu::Device, loader: Option<js_sys::Function>) {
+        match (&mut self.caps, loader) {
+            (Some(caps), Some(loader)) => caps.set_loader(loader),
+            (caps, loader) => *caps = loader.map(|loader| caps::Caps::new(device, loader)),
+        }
+    }
+
+    /// Its polar caps to draw: on the ground, shown
+    pub fn caps(&self) -> Option<&caps::Caps> {
+        let shows = self.options.ground && self.options.opacity > 0.0;
+
+        self.caps.as_ref().filter(|caps| shows && caps.ready.contains(&true))
     }
 
     /// Takes the tiles that arrived, uploads a few of them (those of `wanted_set` first)
@@ -706,6 +725,15 @@ impl RasterSource {
     pub fn prepare(&mut self, queue: &wgpu::Queue, ctx: &DrawContext) -> bool {
         let (view, frame, redraw, now) = (ctx.view, ctx.frame, ctx.redraw, ctx.now);
 
+        if let Some(caps) = &mut self.caps {
+            caps.prepare(
+                queue,
+                view.globe.factor,
+                [self.options.opacity, self.options.saturation],
+                redraw,
+            );
+        }
+
         self.wanted = tiles::select(view, self.options.min_z, self.options.max_z, self.tile_px());
         self.update_preload(ctx);
         self.wanted_set.clear();
@@ -842,6 +870,9 @@ impl RasterSource {
     pub fn release(&mut self) {
         for pixels in self.uploaded.drain(..) {
             pixels.close();
+        }
+        if let Some(caps) = &mut self.caps {
+            caps.release();
         }
     }
 

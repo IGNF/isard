@@ -1,5 +1,15 @@
 import { afterAll, describe, expect, mock, test } from 'bun:test';
-import { equirectangularGrid, gridLoader, gridZooms, planTile, resolveGrid } from '../../src/basemap/grid.ts';
+import {
+  CAP_LATITUDE,
+  capLonLat,
+  equirectangularGrid,
+  gridCaps,
+  gridLoader,
+  gridZooms,
+  planCap,
+  planTile,
+  resolveGrid,
+} from '../../src/basemap/grid.ts';
 import { type Job, resample, resampler } from '../../src/basemap/resample.ts';
 import { getCrs } from '../../src/data/crs.ts';
 import { geoplateformeWms, geoplateformeWmts, lambert93Grid } from '../../src/geoplateforme.ts';
@@ -368,5 +378,49 @@ describe("the Géoplateforme's Lambert-93 layers", () => {
     expect(options.grid).toMatchObject({ crs: 'EPSG:2154', bounds: [-5.5, 41, 10, 51.5] });
     expect(geoplateformeWms('X', { crs: 'EPSG:4326' }).url).toContain('CRS=CRS:84');
     expect(geoplateformeWms('X').url).toContain('CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256');
+  });
+});
+
+describe('the polar caps', () => {
+  test("a cap's image: an azimuthal view of its pole, its disc reaching Web Mercator's last latitude", () => {
+    const close = ([lon, lat]: [number, number], [elon, elat]: [number, number]) => {
+      expect(lon).toBeCloseTo(elon, 9);
+      expect(lat).toBeCloseTo(elat, 9);
+    };
+
+    close(capLonLat(0, 0, 0), [0, 90]);
+    // The north: longitude 0 down the image, 90° east to its right
+    close(capLonLat(0, 0, 1), [0, CAP_LATITUDE]);
+    close(capLonLat(0, 1, 0), [90, CAP_LATITUDE]);
+    // The south: longitude 0 up the image
+    close(capLonLat(1, 0, -1), [0, -CAP_LATITUDE]);
+    close(capLonLat(1, 1, 0), [90, -CAP_LATITUDE]);
+  });
+
+  test('planned from a grid reaching the poles: its first rows for the north, its last for the south', () => {
+    const grid = resolveGrid(equirectangularGrid(0, 8));
+    // The sources' level and rows ({z}/{y}/{x})
+    const rows = (pole: 0 | 1) => {
+      const job = planCap(grid, '{z}/{y}/{x}', pole, 1024);
+      const parts = job?.sources.map((s) => s.url.split('/').map(Number)) ?? [];
+
+      return { level: parts[0]?.[0] ?? -1, rows: [...new Set(parts.map((p) => p[1]))], size: job?.size };
+    };
+    const north = rows(0);
+    const south = rows(1);
+
+    expect(north.size).toBe(1024);
+    // Some 0.0097° a pixel along the meridians: a level finer than the coarsest, as fine as its mosaic fits
+    expect(north.level).toBeGreaterThan(1);
+    expect(north.rows).toEqual([0]);
+    expect(south.rows).toEqual([2 ** south.level - 1]);
+  });
+
+  test("none where the grid's bounds stop short of the caps", () => {
+    const grid = resolveGrid({ ...equirectangularGrid(0, 4), bounds: [-10, 40, 10, 80] });
+
+    expect(gridCaps('{z}/{y}/{x}', grid)).toBeUndefined();
+    expect(planCap(resolveGrid({ ...equirectangularGrid(0, 4), bounds: [-180, -90, 180, 80] }), '', 0, 512)).toBeNull();
+    expect(gridCaps('{z}/{y}/{x}', resolveGrid(equirectangularGrid(0, 4)))).toBeDefined();
   });
 });

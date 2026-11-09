@@ -75,6 +75,38 @@ pub async fn draw_tile(
     resized.map_err(|_| Fetch::Transient)
 }
 
+/// A polar cap drawn by the page's loader (`(pole, size, signal) => Promise<ImageBitmap | null>`, `pole` 0 the north,
+/// 1 the south): an image of `size` pixels a side (another size resized), `null` for nothing there
+pub async fn draw_cap(
+    loader: &js_sys::Function,
+    pole: u32,
+    size: i32,
+    signal: &web_sys::AbortSignal,
+) -> Result<web_sys::ImageBitmap, Fetch> {
+    let promise = loader
+        .call3(&JsValue::NULL, &pole.into(), &size.into(), signal.as_ref())
+        .map_err(|_| Fetch::Transient)?;
+    let value = JsFuture::from(js_sys::Promise::resolve(&promise))
+        .await
+        .map_err(|_| Fetch::Transient)?;
+
+    if value.is_null() || value.is_undefined() {
+        return Err(Fetch::Missing);
+    }
+
+    let bitmap: web_sys::ImageBitmap = value.dyn_into().map_err(|_| Fetch::Transient)?;
+
+    if bitmap.width() == size as u32 && bitmap.height() == size as u32 {
+        return Ok(bitmap);
+    }
+
+    let resized = resize(&bitmap, size).await;
+
+    bitmap.close();
+
+    resized.map_err(|_| Fetch::Transient)
+}
+
 /// An image at the pool's size, decoded again off the main thread
 async fn resize(bitmap: &web_sys::ImageBitmap, size: i32) -> Result<web_sys::ImageBitmap, JsValue> {
     let window = web_sys::window().ok_or("no window")?;

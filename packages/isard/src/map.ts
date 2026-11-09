@@ -1321,11 +1321,11 @@ export class GeoMap {
   addRaster(options: RasterOptions): RasterLayer {
     const { url, opacity = 1, saturation = 1, size, before, ground = true, mask, time } = options;
     const remote = this.workers.remoteReprojection;
-    const { loader, minZoom, maxZoom } = rasterSource(options, remote);
-    const raster = { url, minZoom, maxZoom, opacity, saturation, size, loader, ground, mask, time };
-    // A series in time: the loader of each time's URL (a grid's, a COG's)
-    const loaderFor = time ? (at: string) => rasterSource({ ...options, url: at }, remote).loader : undefined;
-    const layer = new RasterLayer(this, raster, loaderFor);
+    const { loader, caps, minZoom, maxZoom } = rasterSource(options, remote);
+    const raster = { url, minZoom, maxZoom, opacity, saturation, size, loader, caps, ground, mask, time };
+    // A series in time: the loaders of each time's URL (a grid's, a COG's)
+    const sourceFor = time ? (at: string) => rasterSource({ ...options, url: at }, remote) : undefined;
+    const layer = new RasterLayer(this, raster, sourceFor);
 
     this.place(layer, before);
     if (options.attribution) this.credits.set(layer, options.attribution);

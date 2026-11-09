@@ -48,7 +48,9 @@ const BUDGETS = {
   // 687.5 an orthographic camera: its projection, the tiles and labels at the scale of the center           +0.2
   // 688.5 the world's copies picked, the squares of a layer seen on a copy kept                                 +0.5
   // 689   the fills' patterns over the relief on the globe: the ground under a pixel found on the sphere (#255) +0.4
-  'isard_webgpu_bg.wasm': 689,
+  // 694   the polar caps of the rasters whose grid reaches the poles: their images asked of the page, their pipeline
+  //       (#252)                                                                                         +4.9
+  'isard_webgpu_bg.wasm': 694,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -72,7 +74,8 @@ const BUDGETS = {
   // 1623  an orthographic camera: its projection, the tiles and labels at the scale of the center           +0.1
   // 1624  the world's copies picked, the squares of a layer seen on a copy kept                                +0.8
   // 1625  the fills' patterns over the relief on the globe: the ground under a pixel found on the sphere (#255) +0.6
-  'isard_webgl2_bg.wasm': 1625,
+  // 1630.5 the polar caps of the rasters whose grid reaches the poles (#252)                                 +5
+  'isard_webgl2_bg.wasm': 1630.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -135,7 +138,8 @@ const BUDGETS = {
   // 38.2 vector tiles kept out of view (`removeVectorTile`'s `keep`, `restoreVectorTile`)              +0.2
   // 38.4 a cloud's format in its info (`format` optional)                                        +0.1
   // 38.5 an orthographic camera (`setOrthographic`)                                                +0.1
-  bindings: 38.5,
+  // 38.7 the rasters' polar caps (`addRaster` and `setRasterSource` take their loader)                +0.1
+  bindings: 38.7,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

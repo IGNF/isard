@@ -12,6 +12,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the tileset's limits, and `ogcMapTiles` gives it as the raster layer's `grid`, reprojected by the map as a WMTS in
   another CRS is (`WorldCRS84Quad`, Lambert-93 grids; a CRS not built in named by `registerCrs`). `tileMatrixSet`
   picks a tileset of a list (by default its Web Mercator one, else the first).
+- The poles on the globe (#252): a raster whose grid reaches past Web Mercator's 85.05° (longitudes and latitudes, a
+  polar grid) fills the polar caps, each pole's image an azimuthal view of it planned and reprojected by the workers
+  as the tiles are (1024 pixels a side), laid on the sphere in the layers' order with their opacity and saturation,
+  over the globe's color that showed there before. At the datum, without relief.
 
 ### Changed
 

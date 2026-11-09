@@ -235,13 +235,14 @@ ECMWF), [OGC API - Environmental Data Retrieval](https://ogcapi.ogc.org/edr/), Z
 
 **Today.** The map is Web Mercator, or the globe built on Web Mercator tiles. Data in another projection (Lambert-93
 WMTS, GeoJSON in EPSG:2154) is reprojected into it by the workers or the layer (see [Projections](./projections)),
-and the poles beyond 85° are out of reach. OGC API - Tiles reads map tilesets in any tile matrix set (its
-definition read from the tileset's link), reprojected the same way.
+past 85° the globe's polar caps show the rasters whose grid reaches the poles (an azimuthal view of each pole, at the
+datum). OGC API - Tiles reads map tilesets in any tile matrix set (its definition read from the tileset's link),
+reprojected the same way.
 
 **Next** ([#252](https://github.com/IGNF/isard/issues/252)).
 
-- Tile grids other than Web Mercator taken as they are on the globe: EPSG:4326, Lambert-93, the polar grids, the poles
-  included, each tile placed by its own grid rather than reprojected into Web Mercator first.
+- Tile grids other than Web Mercator taken as they are on the globe: EPSG:4326, Lambert-93, the polar grids, each tile
+  placed by its own grid rather than reprojected into Web Mercator first; the relief over the polar caps.
 - Flat views in another projection than Web Mercator (Lambert-93 for France, a polar stereographic view).
 
 **Standards.** [OGC Two Dimensional Tile Matrix Set](https://docs.ogc.org/is/17-083r4/17-083r4.html) (17-083r4),
