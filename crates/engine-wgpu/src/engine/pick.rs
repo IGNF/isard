@@ -284,6 +284,23 @@ impl Engine {
         })
     }
 
+    /// The picking pass's target at `size`, and the groups of `views`: `layers` a view, each with its layer's ordinal
+    fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
+        let device = &self.gpu.device;
+
+        self.picking.target_of(device, size);
+        while self.picking.views.len() < layers * views.len() {
+            self.picking.views.push(self.view_binding.separate_group(device));
+        }
+        for (v, view) in views.iter().enumerate() {
+            let clip = self.clip_in(view);
+
+            for (k, (buffer, _)) in self.picking.views[v * layers..(v + 1) * layers].iter().enumerate() {
+                view::write_as(&self.gpu.queue, buffer, view, ((k + 1) as u8, false), &clip);
+            }
+        }
+    }
+
     /// Draws the picking pass around a screen point and copies its pixels into a buffer; None with no layer to draw,
     /// or off the canvas
     fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
@@ -310,21 +327,15 @@ impl Engine {
         }
 
         let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
-        // The layers' buffers are the last frame's: drawn with its view
-        let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
+        // (`View::copies`), as the frame is
+        let drawn = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        let views: Vec<camera::View> = std::iter::once(drawn.clone())
+            .chain(drawn.copies().into_iter().map(|copy| drawn.copy(copy)))
+            .collect();
+        self.write_pick_views(&views, slots.len(), size);
+
         let device = &self.gpu.device;
-
-        self.picking.target_of(device, size);
-        while self.picking.views.len() < slots.len() {
-            self.picking.views.push(self.view_binding.separate_group(device));
-        }
-
-        let clip = self.clip_in(&view);
-
-        for (k, (buffer, _)) in self.picking.views.iter().take(slots.len()).enumerate() {
-            view::write_as(&self.gpu.queue, buffer, &view, ((k + 1) as u8, false), &clip);
-        }
-
         let (color, depth, texture) = self.picking.target.as_ref()?;
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("pick") });
 
@@ -361,23 +372,29 @@ impl Engine {
                 block.width as u32,
                 block.height as u32,
             );
-            // The relief first, its depth alone: the hills hide what lies behind them
-            if self.terrain.is_some()
-                && let Some((_, group)) = self.picking.views.first()
-            {
-                self.raster_pass.encode_pick_depth(&mut pass, &view, group, &self.grid);
-            }
-            for ((_, slot), (_, group)) in slots.iter().zip(&self.picking.views) {
-                if let Some((_, Slot::Layer(layer))) = self.layers.get(*slot) {
-                    let encode = Encode {
-                        view: &view,
-                        view_group: group,
-                        ground: &self.raster_pass,
-                        grid: &self.grid,
-                        clipped: self.clip_volume.is_some(),
-                    };
+            for (v, view) in views.iter().enumerate() {
+                let groups = &self.picking.views[v * slots.len()..(v + 1) * slots.len()];
 
-                    layer.encode_pick(&mut pass, &encode);
+                // The relief first, its depth alone: the hills hide what lies behind them
+                if self.terrain.is_some()
+                    && let Some((_, group)) = groups.first()
+                {
+                    self.raster_pass.encode_pick_depth(&mut pass, view, group, &self.grid);
+                }
+                for ((_, slot), (_, group)) in slots.iter().zip(groups) {
+                    if let Some((_, Slot::Layer(layer))) = self.layers.get(*slot)
+                        && (v == 0 || layer.repeats())
+                    {
+                        let encode = Encode {
+                            view,
+                            view_group: group,
+                            ground: &self.raster_pass,
+                            grid: &self.grid,
+                            clipped: self.clip_volume.is_some(),
+                        };
+
+                        layer.encode_pick(&mut pass, &encode);
+                    }
                 }
             }
         }

@@ -588,8 +588,9 @@ impl Engine {
             })
             .collect::<Vec<_>>();
 
-        for (copy, encode) in per_world.iter().enumerate() {
-            for step in steps {
+        // Each step on every copy before the next: the ground of a copy under the layers of the others
+        for step in steps {
+            for (copy, encode) in per_world.iter().enumerate() {
                 match step {
                     Step::Rasters(draw) => {
                         pass.part(Part::Ground);
@@ -629,10 +630,12 @@ impl Engine {
                     }
                 }
             }
-            for (copy, encode) in per_world.iter().enumerate() {
-                for &(id, layer) in above.iter().filter(|(_, layer)| copy == 0 || layer.repeats()) {
-                    pass.part(Part::Layer(id));
-                    self.in_columns(&mut pass, id, |pass| layer.encode(pass, encode));
+            for &(id, layer) in &above {
+                for (copy, encode) in per_world.iter().enumerate() {
+                    if copy == 0 || layer.repeats() {
+                        pass.part(Part::Layer(id));
+                        self.in_columns(&mut pass, id, |pass| layer.encode(pass, encode));
+                    }
                 }
             }
         }
