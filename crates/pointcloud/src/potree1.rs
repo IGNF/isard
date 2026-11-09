@@ -100,14 +100,12 @@ pub fn parse(bytes: &[u8]) -> Result<Potree1, String> {
         Value::String(s) if s == "LAZ" => Nodes::Las("laz"),
         Value::String(s) if s == "LAS" => Nodes::Las("las"),
         Value::Array(names) => {
-            let attributes = names
-                .iter()
-                .map(|n| {
-                    let name = n.as_str().unwrap_or("");
+            // A loop, not a collect into a Result: the engine holds this parser, its size counts
+            let mut attributes = Vec::with_capacity(names.len());
 
-                    attribute(name).ok_or_else(|| format!("a Potree attribute {name}: not read"))
-                })
-                .collect::<Result<Vec<_>, _>>()?;
+            for name in names.iter().map(|n| n.as_str().unwrap_or("")) {
+                attributes.push(attribute(name).ok_or_else(|| format!("a Potree attribute {name}: not read"))?);
+            }
 
             if !attributes.contains(&(Kind::Position, 12)) {
                 return Err("cloud.js without positions".into());
@@ -120,7 +118,7 @@ pub fn parse(bytes: &[u8]) -> Result<Potree1, String> {
                 offset: [0.0; 3],
             })
         }
-        other => return Err(format!("Potree nodes as {other}: binary, LAS and LAZ are read")),
+        _ => return Err("Potree nodes in another format than binary, LAS and LAZ: not read".into()),
     };
     let spacing = json["spacing"]
         .as_f64()
@@ -148,8 +146,7 @@ pub fn parse(bytes: &[u8]) -> Result<Potree1, String> {
         nodes,
         octree_dir: json["octreeDir"]
             .as_str()
-            .unwrap_or("data")
-            .trim_matches('/')
+            .map_or("data", |dir| dir.strip_suffix('/').unwrap_or(dir))
             .to_owned(),
         step,
         crs: json["projection"]
