@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- `vectors()`: the fills' patterns over the relief on the globe read on the ground under each pixel, as on the plane
+  (their average color before); `fill-translate` and `line-translate` move the geometry along the ground, as MapLibre
+  does, foreshortened in a tilted view (on the screen before) (#255).
+
 ## [2.27.0] - 2026-11-09
 
 With `isard-react-native` and `isard-map` (Python) 2.27.0.

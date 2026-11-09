@@ -1,5 +1,5 @@
 // The vector tiles' lines (after `features/lines.wgsl` and the declarations of `vectors.rs`): their joins as
-// `line-join` says (round, miter, bevel), their offset (`line-offset`, the feature's second size), their translation,
+// `line-join` says (round, miter, bevel), their offset (`line-offset`, the feature's second size), their translation along the ground,
 // their blur (`line-blur`) and their pattern (`line-pattern`) from the icon atlas
 
 struct Bent {
@@ -74,7 +74,9 @@ fn miter(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
 fn vertex_bent(b: Bent) -> BentOut {
   var out: BentOut;
   out.position = HIDDEN;
-  let p = Piece(b.index, b.piece, b.fractions, b.line);
+  // Moved along the ground by its translation (Mercator, `line.joins.zw`)
+  let piece = b.piece + line.joins.zwzw;
+  let p = Piece(b.index, piece, b.fractions, b.line);
   let lift = vec2<f32>(0.0);
   let entry = textureLoad(line_table, table_texel(p.line), 0).xy;
   let f = u32(entry.x);
@@ -100,9 +102,9 @@ fn vertex_bent(b: Bent) -> BentOut {
   // far enough for a miter
   let u = toward(c0, c1, vec2<f32>(1.0, 0.0));
   let n = vec2<f32>(-u.y, u.x);
-  let l = length(b.piece.zw - b.piece.xy);
-  let back = b.piece.xy - l * normalize(diamond(b.bends.x));
-  let ahead = b.piece.zw + l * normalize(diamond(b.bends.y));
+  let l = length(piece.zw - piece.xy);
+  let back = piece.xy - l * normalize(diamond(b.bends.x));
+  let ahead = piece.zw + l * normalize(diamond(b.bends.y));
   let u0 = select(u, toward(offset_clip(back), c0, u), b.fractions.x > 0.0);
   let u1 = select(u, toward(c1, offset_clip(ahead), u), b.fractions.y < 1.0);
   let turns = vec4<f32>(dot(u0, u), dot(u0, n), dot(u1, u), dot(u1, n));
@@ -136,7 +138,7 @@ fn vertex_bent(b: Bent) -> BentOut {
   // The normal is to the left (y up): the offset goes the other way
   let across = select(select(normal, m1, k == segments), m0, k == 0);
   let s = screen(c) - across * offset + normal * side * half_width + dir * cap * half_width * cap_length;
-  out.position = vec4<f32>(s / anchor.viewport * c.w + line.joins.zw * c.w, c.z, c.w);
+  out.position = vec4<f32>(s / anchor.viewport * c.w, c.z, c.w);
 
   let pushed = half_width * cap_length;
   let along = select(select(t * len, len + pushed, cap > 0.0), -pushed, cap < 0.0);

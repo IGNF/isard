@@ -47,7 +47,8 @@ const BUDGETS = {
   // 687   custom layers picked: their picking pass where they drew, at their depth (its shader)            +1.5
   // 687.5 an orthographic camera: its projection, the tiles and labels at the scale of the center           +0.2
   // 688.5 the world's copies picked, the squares of a layer seen on a copy kept                                 +0.5
-  'isard_webgpu_bg.wasm': 688.5,
+  // 689   the fills' patterns over the relief on the globe: the ground under a pixel found on the sphere (#255) +0.4
+  'isard_webgpu_bg.wasm': 689,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -70,7 +71,8 @@ const BUDGETS = {
   // 1622.5 custom layers picked: their picking pass where they drew, at their depth (its shader)           +2
   // 1623  an orthographic camera: its projection, the tiles and labels at the scale of the center           +0.1
   // 1624  the world's copies picked, the squares of a layer seen on a copy kept                                +0.8
-  'isard_webgl2_bg.wasm': 1624,
+  // 1625  the fills' patterns over the relief on the globe: the ground under a pixel found on the sphere (#255) +0.6
+  'isard_webgl2_bg.wasm': 1625,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
