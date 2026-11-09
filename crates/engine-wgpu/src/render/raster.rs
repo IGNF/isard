@@ -448,8 +448,7 @@ impl RasterSource {
             Pixels::Image(bitmap) => {
                 let size = self.options.size as u32;
 
-                crate::gpu::copy_external_image(
-                    queue,
+                queue.copy_external_image_to_texture(
                     &wgpu::CopyExternalImageSourceInfo {
                         source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
                         origin: wgpu::Origin2d::ZERO,
