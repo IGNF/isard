@@ -10,6 +10,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The example *A Shapefile*: the communes around Lyon from a zipped Shapefile of the IGN in Lambert-93, reprojected,
   colored by their population; a Shapefile of the user's dropped on the map or opened (its zip, or its `.shp` with its
   parts), added the same way. `shapefile(url)`, a source of `isard/react` (`useSource`).
+- A raster's mask from data on the map (#250): the polygons of a vector tiles' source layer (`mask: { vectorTiles,
+  layer, filter }`), another raster's alpha (`mask: { raster }`) or its altitudes within a range (`mask: { raster,
+  range, encoding }`: land and sea from a relief's PNG tiles). Each tile's mask is an image of the tile (drawn by the
+  vector tiles' workers, or the other raster's), read first: a tile wholly out of it not fetched, one wholly in it drawn
+  as it is, the others cut in the page. The *Raster within an area* example takes its mask from the vector tiles' water
+  too.
 
 ### Fixed
 

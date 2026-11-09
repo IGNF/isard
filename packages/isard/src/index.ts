@@ -24,6 +24,7 @@ export {
   zxyToTileId,
 } from './basemap/pmtiles.ts';
 export { basicStyle, type PmtilesOptions } from './basemap/pmtileslayer.ts';
+export type { PngEncoding } from './basemap/terrain.ts';
 export { parseTileMatrixSet } from './basemap/tms.ts';
 export type {
   CandidateIcon,
