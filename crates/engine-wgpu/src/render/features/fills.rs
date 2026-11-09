@@ -95,6 +95,8 @@ pub struct Pipelines {
     count: wgpu::RenderPipeline,
     /// The counted ground colored once per pixel, the count cleared on the way
     color: wgpu::RenderPipeline,
+    /// The flat one into the features' ids the effects read (`render::PICK_FORMAT`, single sampled, not blended)
+    ids: wgpu::RenderPipeline,
 }
 
 impl Pipelines {
@@ -113,7 +115,7 @@ impl Pipelines {
             ),
         });
         let pipeline_layout = shared.pipeline_layout(device, "fills", &[&layout, &shared.features_layout]);
-        let pipeline = |depth_stencil: wgpu::DepthStencilState, write_mask: wgpu::ColorWrites| {
+        let pipeline = |depth_stencil: wgpu::DepthStencilState, write_mask: wgpu::ColorWrites, ids: bool| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("fills"),
                 layout: Some(&pipeline_layout),
@@ -129,18 +131,18 @@ impl Pipelines {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &module,
-                    entry_point: Some("fragment"),
+                    entry_point: Some(if ids { "fragment_ids" } else { "fragment" }),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: shared.format,
-                        blend: Some(crate::render::BLEND),
+                        format: if ids { crate::render::PICK_FORMAT } else { shared.format },
+                        blend: (!ids).then_some(crate::render::BLEND),
                         write_mask,
                     })],
                 }),
                 // Both faces: the volume counts them apart
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(depth_stencil),
-                multisample: crate::render::multisample(shared.samples),
+                multisample: crate::render::multisample(if ids { 1 } else { shared.samples }),
                 multiview_mask: None,
                 cache: None,
             })
@@ -148,9 +150,10 @@ impl Pipelines {
         let (count, color) = volume();
 
         Self {
-            flat: pipeline(crate::render::no_depth(), wgpu::ColorWrites::ALL),
-            count: pipeline(count, wgpu::ColorWrites::empty()),
-            color: pipeline(color, wgpu::ColorWrites::ALL),
+            flat: pipeline(crate::render::no_depth(), wgpu::ColorWrites::ALL, false),
+            count: pipeline(count, wgpu::ColorWrites::empty(), false),
+            color: pipeline(color, wgpu::ColorWrites::ALL, false),
+            ids: pipeline(crate::render::no_depth(), wgpu::ColorWrites::ALL, true),
             layout,
         }
     }
@@ -361,6 +364,28 @@ impl Layer for FillLayer {
             .rev()
             .find(|p| p.holds(&polygons, m))
             .map(|p| p.feature)
+    }
+
+    fn has_ids(&self) -> bool {
+        true
+    }
+
+    /// On flat ground only: over the relief, the shadow volume colors a pixel from whichever prism's face it meets
+    /// first, a neighbour's at times; its ids would be as wrong
+    fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.top.is_empty() || self.volume {
+            return;
+        }
+
+        let flat = &self.pipelines.ids;
+
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(1, &self.group, &[]);
+        pass.set_bind_group(2, &self.features.group, &[]);
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+        pass.set_pipeline(flat);
+        self.draw(pass);
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {

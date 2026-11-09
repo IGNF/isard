@@ -285,7 +285,7 @@ impl Engine {
     }
 
     /// The picking pass's target at `size`, and the groups of `views`: `layers` a view, each with its layer's ordinal
-    fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
+    pub(super) fn write_pick_views(&mut self, views: &[camera::View], layers: usize, size: (u32, u32)) {
         let device = &self.gpu.device;
 
         self.picking.target_of(device, size);
@@ -304,18 +304,9 @@ impl Engine {
     /// Draws the picking pass around a screen point and copies its pixels into a buffer; None with no layer to draw,
     /// or off the canvas
     fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
-        let slots: Vec<(u32, usize)> = self
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, (id, slot))| {
-                only.is_none_or(|o| o.contains(id)) && matches!(slot, Slot::Layer(layer) if layer.pickable())
-            })
-            .map(|(i, (id, _))| (*id, i))
-            .collect();
+        let slots = self.pick_slots(only, false)?;
 
-        // Their ordinal goes in the alpha channel
-        if slots.is_empty() || slots.len() > 255 || !x.is_finite() || !y.is_finite() {
+        if !x.is_finite() || !y.is_finite() {
             return None;
         }
 
@@ -372,31 +363,7 @@ impl Engine {
                 block.width as u32,
                 block.height as u32,
             );
-            for (v, view) in views.iter().enumerate() {
-                let groups = &self.picking.views[v * slots.len()..(v + 1) * slots.len()];
-
-                // The relief first, its depth alone: the hills hide what lies behind them
-                if self.terrain.is_some()
-                    && let Some((_, group)) = groups.first()
-                {
-                    self.raster_pass.encode_pick_depth(&mut pass, view, group, &self.grid);
-                }
-                for ((_, slot), (_, group)) in slots.iter().zip(groups) {
-                    if let Some((_, Slot::Layer(layer))) = self.layers.get(*slot)
-                        && (v == 0 || layer.repeats())
-                    {
-                        let encode = Encode {
-                            view,
-                            view_group: group,
-                            ground: &self.raster_pass,
-                            grid: &self.grid,
-                            clipped: self.clip_volume.is_some(),
-                        };
-
-                        layer.encode_pick(&mut pass, &encode);
-                    }
-                }
-            }
+            self.encode_pick_layers(&mut pass, &views, (&slots, false));
         }
 
         let (buffer, row) = read_block(device, &mut encoder, texture, &block);
@@ -409,6 +376,66 @@ impl Engine {
             buffer,
             row,
         })
+    }
+}
+
+impl Engine {
+    /// The pickable layers (those of `only`, if given; with `ids`, those drawing the effects' features' ids): their
+    /// ids and slots in the frame's order; None without one or past 255 (their ordinal goes in the alpha channel)
+    pub(super) fn pick_slots(&self, only: Option<&[u32]>, ids: bool) -> Option<Vec<(u32, usize)>> {
+        let slots: Vec<(u32, usize)> = self
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, (id, slot))| {
+                only.is_none_or(|o| o.contains(id))
+                    && matches!(slot, Slot::Layer(layer) if if ids { layer.has_ids() } else { layer.pickable() })
+            })
+            .map(|(i, (id, _))| (*id, i))
+            .collect();
+
+        (!slots.is_empty() && slots.len() <= 255).then_some(slots)
+    }
+
+    /// The pickable layers `slots` drawn into a picking pass on `views`, each feature in the color of its number and
+    /// its layer's ordinal in alpha (their groups written by `write_pick_views`): the relief's depth first, the hills
+    /// hiding what lies behind them; with `ids`, as the effects read the features' ids (`Layer::encode_ids`)
+    pub(super) fn encode_pick_layers(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        views: &[camera::View],
+        (slots, ids): (&[(u32, usize)], bool),
+    ) {
+        for (v, view) in views.iter().enumerate() {
+            let Some(groups) = self.picking.views.get(v * slots.len()..(v + 1) * slots.len()) else {
+                continue;
+            };
+
+            if self.terrain.is_some()
+                && let Some((_, group)) = groups.first()
+            {
+                self.raster_pass.encode_pick_depth(pass, view, group, &self.grid);
+            }
+            for ((_, slot), (_, group)) in slots.iter().zip(groups) {
+                if let Some((_, Slot::Layer(layer))) = self.layers.get(*slot)
+                    && (v == 0 || layer.repeats())
+                {
+                    let encode = Encode {
+                        view,
+                        view_group: group,
+                        ground: &self.raster_pass,
+                        grid: &self.grid,
+                        clipped: self.clip_volume.is_some(),
+                    };
+
+                    if ids {
+                        layer.encode_ids(pass, &encode);
+                    } else {
+                        layer.encode_pick(pass, &encode);
+                    }
+                }
+            }
+        }
     }
 }
 

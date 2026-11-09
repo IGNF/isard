@@ -22,6 +22,7 @@ struct Vertex {
 struct FillOut {
   @builtin(position) position: vec4<f32>,
   @location(0) @interpolate(flat) color: vec4<f32>,
+  @location(1) @interpolate(flat) feature: u32,
 }
 
 @vertex
@@ -29,6 +30,7 @@ fn vertex(v: Vertex) -> FillOut {
   var out: FillOut;
   let f = v.feature;
   out.color = feature_color(f, 0u);
+  out.feature = f;
   out.color.a *= layer_opacity();
   if (!feature_visible(f)) {
     out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -52,4 +54,10 @@ fn vertex(v: Vertex) -> FillOut {
 @fragment
 fn fragment(in: FillOut) -> @location(0) vec4<f32> {
   return in.color;
+}
+
+// Into the features' ids the effects read (`Layer::encode_ids`): the feature's number, the layer's ordinal
+@fragment
+fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {
+  return pick_color(in.feature);
 }

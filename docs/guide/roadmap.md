@@ -94,8 +94,8 @@ example):
 
 - <Badge type="danger" text="P1" /> **Composable effects over the frame** ([#182](https://github.com/IGNF/isard/issues/182)): the application's passes over
   the frame in WGSL are there (`map.addEffect`: its color and the scene's depth, ordered, on WebGPU and the WebGL2
-  fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)); next, the features' ids as an input (an
-  outline of the selection), and Eye-Dome Lighting, the viewshed's tint and the swipe moved onto them.
+  fallback; [Effects over the frame](../layers/custom#effects-over-the-frame)), the features' ids as an input too (an
+  outline of the selection); left, the fills over the relief in the ids.
 
 ## Defence and civil security <Badge type="warning" text="P2" />
 

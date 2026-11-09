@@ -137,7 +137,7 @@ impl Engine {
         }
         self.prepare_quads(&view);
         self.prepare_sights(&view, (w, h));
-        self.prepare_effects();
+        self.prepare_effects(&view);
         self.encode(&view, &steps, (now, moving));
         for image in self.copied_images.drain(..) {
             image.close();
@@ -676,6 +676,7 @@ impl Engine {
 
         if self.effects.frame_view().is_some() {
             let (encoder, timestamps) = pass.standalone(Part::Effects);
+            let ids_views: Vec<View> = std::iter::once(view.clone()).chain(worlds.iter().cloned()).collect();
 
             self.effects.encode(
                 (&self.gpu.device, &self.gpu.queue),
@@ -685,6 +686,7 @@ impl Engine {
                 self.scene_depth.as_ref().map(|d| &d.color),
                 (now / 1000.0, self.pixel_ratio),
                 timestamps.as_ref(),
+                |pass| self.encode_pick_layers(pass, &ids_views, (&self.effect_slots, true)),
             );
         }
 
@@ -707,12 +709,28 @@ impl Engine {
 }
 
 impl Engine {
-    /// The page's effects over the frame: the frame drawn into a texture of their own while one draws
-    fn prepare_effects(&mut self) {
-        let config = &self.gpu.config;
+    /// The page's effects over the frame: the frame drawn into a texture of their own while one draws; the pickable
+    /// layers' views and ids for those reading the features' ids
+    fn prepare_effects(&mut self, view: &View) {
+        let size = (self.gpu.config.width, self.gpu.config.height);
 
-        self.effects
-            .prepare(&self.gpu.device, (config.width, config.height), config.format);
+        self.effects.prepare(&self.gpu.device, size, self.gpu.config.format);
+        self.effect_slots = if self.effects.wants_ids() {
+            self.pick_slots(None, true).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        if self.effect_slots.is_empty() {
+            return;
+        }
+
+        let views: Vec<View> = std::iter::once(view.clone())
+            .chain(view.copies().into_iter().map(|copy| view.copy(copy)))
+            .collect();
+        let ids: Vec<u32> = self.effect_slots.iter().map(|&(id, _)| id).collect();
+
+        self.write_pick_views(&views, ids.len(), size);
+        self.effects.set_layers(&self.gpu.queue, &ids);
     }
 
     /// Runs `encode` in the columns of the canvas of layer `id` if it is a layer of the swipe (a scissor), else over

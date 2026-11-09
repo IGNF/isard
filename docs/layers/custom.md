@@ -227,7 +227,7 @@ For glTF models at positions, [`addModels`](./models) draws them in the engine, 
 
 ## Effects over the frame
 
-`map.addEffect({ wgsl, depth, order, values })` draws the application's own pass over the whole frame once it is
+`map.addEffect({ wgsl, depth, ids, order, values })` draws the application's own pass over the whole frame once it is
 drawn (the layers, the labels, the overlays' images): an outline from the scene's depth, a color grading, a fog, a
 night or thermal look. The effects are drawn one after the other in their `order` (the lower first), each reading the
 image of the one before (the frame's, for the first); the last draws into the canvas. Their WGSL goes through wgpu:
@@ -241,6 +241,7 @@ The WGSL defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the colo
 | `color_at(p: vec2<i32>)`, `color(uv)` | the frame so far, at a pixel or filtered |
 | `depth_at(p)` | the scene's depth, 0 near to 1 far: the relief and the solid layers (with `depth: true`; 1 without, or where nothing solid stands) |
 | `position_at(p)`, `distance_at(p)` | where the scene stands, metres from the view's center (x east, y south, z up), and from the eye |
+| `layer_at(p)`, `feature_at(p)` | the layer drawn there (its `id`, 0 for none) and its feature's index (a hit's `index`, `0xffffffff` for none), with `ids: true` |
 | `fx.values` | the application's numbers, `array<vec4<f32>, 12>` (`values`, `setValues`) |
 | `fx.size` | the canvas in device pixels, the time in seconds, the pixel ratio |
 | `view` | the frame's view (its matrix, its eye) |
@@ -267,6 +268,23 @@ without it. Each costs a pass over the whole canvas (some 1 to 2 ms of GPU a fra
 moves with the time (`fx.size.z`) asks for its frames (`map.requestRender()`). In React, `<Effect wgsl depth order
 values enabled />`.
 
-Not yet: the features' ids as an input (an outline of the selection), the effects built in (Eye-Dome Lighting, the
-viewshed's tint, the swipe) moved onto them ([#182](https://github.com/IGNF/isard/issues/182)).
+With `ids: true`, the layers are drawn once more each frame as the picking draws them, the whole canvas through: each
+pixel's layer and feature, the selection outlined or tinted by its id. Every pickable layer is there (lines, circles,
+buildings, models, 3D Tiles, point clouds, custom layers), and the fills on flat ground, the GeoJSON ones and the vector
+tiles' (the picking tests those on the CPU): over the relief, the fills are left out, their vector tiles' outlines
+only. The pass costs as much as the picking layers' draws.
+
+```ts
+const selected = map.addEffect({
+  ids: true,
+  wgsl: `
+fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32> {
+  let q = vec2<i32>(p);
+  let c = color_at(q);
+  let inside = layer_at(q) == u32(fx.values[0].x) && feature_at(q) == u32(fx.values[0].y);
+  return select(c, vec4<f32>(mix(c.rgb, vec3<f32>(1.0, 0.45, 0.1), 0.4), c.a), inside);
+}`,
+});
+map.on('hoverfeature', ({ hit }) => selected.setValues(hit ? [hit.layer.id, hit.index] : [0, 0]));
+```
 

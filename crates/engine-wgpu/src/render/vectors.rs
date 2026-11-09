@@ -150,6 +150,8 @@ pub struct Pipelines {
     /// Group 3: a sublayer's uniforms (dynamic offset), the icon atlas, the relief's ground depth
     layout: wgpu::BindGroupLayout,
     fill: [wgpu::RenderPipeline; 3],
+    /// The flat one into the features' ids the effects read (`Layer::encode_ids`)
+    fill_ids: wgpu::RenderPipeline,
     line: [wgpu::RenderPipeline; 2],
     circle: wgpu::RenderPipeline,
     /// The picking pass's lines and circles
@@ -319,18 +321,19 @@ impl Pipelines {
             crate::render::pipeline(device, &pipeline_layout, module, shared.target(), parts)
         };
         let fill_buffers = vertices(size_of::<Vertex>(), &VERTEX_ATTRIBUTES);
-        let fill = |depth_stencil, write_mask| {
+        // `ids`: into the features' ids the effects read, else the frame
+        let fill = |depth_stencil, write_mask, ids: bool| {
             make(
                 &fill_module,
                 PipelineParts {
                     label: "vector fills",
                     vertex: "vertex",
                     buffers: &fill_buffers,
-                    fragment: "fragment",
+                    fragment: if ids { "fragment_ids" } else { "fragment" },
                     topology: wgpu::PrimitiveTopology::TriangleList,
                     depth_stencil,
                     write_mask,
-                    pick: false,
+                    pick: ids,
                 },
             )
         };
@@ -410,10 +413,11 @@ impl Pipelines {
             glow,
             blocks,
             fill: [
-                fill(crate::render::no_depth(), wgpu::ColorWrites::ALL),
-                fill(count, wgpu::ColorWrites::empty()),
-                fill(color, wgpu::ColorWrites::ALL),
+                fill(crate::render::no_depth(), wgpu::ColorWrites::ALL, false),
+                fill(count, wgpu::ColorWrites::empty(), false),
+                fill(color, wgpu::ColorWrites::ALL, false),
             ],
+            fill_ids: fill(crate::render::no_depth(), wgpu::ColorWrites::ALL, true),
             line: [line(wgpu::StencilState::default(), false), line(lines::once(), false)],
             circle: circle(false),
             pick: [line(wgpu::StencilState::default(), true), circle(true)],
@@ -759,18 +763,40 @@ impl VectorLayer {
 
     /// Encodes the fills of sublayer `s`: flat, or a shadow volume over the relief
     fn encode_fills(&self, frame: &mut FramePass<'_>, s: usize, view: &wgpu::BindGroup) {
-        let volume = self.relief;
-        let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
-
-        if !self.tiles.values().any(|t| ranges(t).is_some()) {
+        if !self.has_fills(s) {
             return;
         }
         // A shadow volume counts from a clear stencil, and leaves it clear
-        if volume {
+        if self.relief {
             frame.clear_stencil();
         }
+        let [flat, count, color] = &self.pipelines.fill;
 
-        let pass = frame.render();
+        self.record_fills(frame.render(), (s, view), (flat, Some((count, color))));
+    }
+
+    /// Whether sublayer `s` has fills to draw this frame
+    fn has_fills(&self, s: usize) -> bool {
+        self.tiles.values().any(|t| {
+            let [(first, end), ..] = t.fill_ranges(s, self.relief);
+
+            t.shown.0 && end > first
+        })
+    }
+
+    /// Records the fills of sublayer `s`: flat, or over the relief with a shadow volume's two halves (`volume`), from
+    /// a clear stencil
+    fn record_fills(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        (s, view): (usize, &wgpu::BindGroup),
+        (flat, halves): (
+            &wgpu::RenderPipeline,
+            Option<(&wgpu::RenderPipeline, &wgpu::RenderPipeline)>,
+        ),
+    ) {
+        let volume = self.relief;
+        let ranges = |t: &Tile| Some(t.fill_ranges(s, volume)).filter(|r| t.shown.0 && r[0].1 > r[0].0);
         let wants = |tile: &Tile| ranges(tile).is_some();
         let draw = |pass: &mut wgpu::RenderPass<'_>, tile: &Tile| {
             let Some(ranges) = ranges(tile) else {
@@ -785,12 +811,13 @@ impl VectorLayer {
         };
 
         pass.set_stencil_reference(0);
-        if volume {
-            pass.set_pipeline(&self.pipelines.fill[1]);
-            self.each_tile(pass, (s, false, view), wants, draw);
-            pass.set_pipeline(&self.pipelines.fill[2]);
-        } else {
-            pass.set_pipeline(&self.pipelines.fill[0]);
+        match halves.filter(|_| volume) {
+            Some((count, color)) => {
+                pass.set_pipeline(count);
+                self.each_tile(pass, (s, false, view), wants, draw);
+                pass.set_pipeline(color);
+            }
+            None => pass.set_pipeline(flat),
         }
         self.each_tile(pass, (s, false, view), wants, draw);
     }
@@ -1029,6 +1056,23 @@ impl Layer for VectorLayer {
                 self.record_blocks(pass, s, encode.view_group);
             }
         }
+    }
+
+    /// Its fills too on flat ground, under their outlines: the picking tests them on the CPU (`pick_ground`), the
+    /// effects read them. Over the relief, the shadow volume colors a pixel from whichever prism's face it meets first,
+    /// a neighbour's at times: their ids would be as wrong, their outlines alone are drawn
+    fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        if self.draw && !self.relief {
+            for (s, sublayer) in self.sublayers.iter().enumerate() {
+                if sublayer.kind == Kind::Fill
+                    && self.shows.get(s).is_some_and(|&(shows, _)| shows)
+                    && self.has_fills(s)
+                {
+                    self.record_fills(pass, (s, encode.view_group), (&self.pipelines.fill_ids, None));
+                }
+            }
+        }
+        self.encode_pick(pass, encode);
     }
 
     /// Its lines (a fill sublayer's outlines), circles and blocks; its fills are picked on the CPU (`pick_ground`)

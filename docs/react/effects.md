@@ -19,7 +19,7 @@ The options are compared by value: a new position array at each render is no cha
 ## Effects over the frame
 
 `<Effect>` is `map.addEffect` (see [Effects over the frame](../layers/custom#effects-over-the-frame)): its numbers and
-whether it is drawn follow its props (`values`, `enabled`), a new `wgsl`, `depth` or `order` makes it again. Keep
+whether it is drawn follow its props (`values`, `enabled`), a new `wgsl`, `depth`, `ids` or `order` makes it again. Keep
 `values` in a memo or at the module's level.
 
 Live: [Effects over the frame](../examples/effects).
