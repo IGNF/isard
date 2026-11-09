@@ -48,6 +48,7 @@ a browser gives isard.
 |---|---|
 | [GeoJSON layers](./geojson) | fills by value, outlines, labels, picking |
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
+| [A Shapefile](./shapefile) | the communes around Lyon from a zipped Shapefile in Lambert-93; drop your own |
 | [Travel times on hover](./network) | a network recolored at every move |
 
 ## Services and access
