@@ -46,6 +46,7 @@ struct FillOut {
   @location(3) @interpolate(flat) average: vec4<f32>,
   // Where the pixel lies in CSS pixels of the world at the two zooms
   @location(4) at: vec4<f32>,
+  @location(5) @interpolate(flat) feature: u32,
 }
 
 // The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
@@ -129,6 +130,7 @@ fn vertex(v: Vertex) -> FillOut {
   var out: FillOut;
   let f = v.feature;
   out.color = feature_color(f, 0u);
+  out.feature = f;
   out.color.a *= layer_opacity();
   if (!feature_visible(f)) {
     out.position = HIDDEN;
@@ -181,4 +183,11 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
   // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine
   let p = mix(pattern_at(at.xy, in.pattern, in.ratio), pattern_at(at.zw, in.pattern, in.ratio), fill.zoom.y);
   return vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);
+}
+
+// Into the features' ids the effects read (`Layer::encode_ids`): the feature's number across the layer's tiles (its
+// tile's first, `pick_base`), the layer's ordinal
+@fragment
+fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {
+  return pick_color(pick_base() + in.feature);
 }

@@ -160,6 +160,8 @@ pub struct Engine {
     view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`)
     effects: crate::render::effects::Effects,
+    /// The pickable layers whose ids the effects read this frame (`pick_slots`)
+    effect_slots: Vec<(u32, usize)>,
     /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
     copy_views: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     /// What the layers over the ground share: their groups' layouts, their pipelines
@@ -226,6 +228,7 @@ impl Engine {
             grid: Grid::new(&gpu.device),
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
             effects: crate::render::effects::Effects::new(&gpu.device),
+            effect_slots: Vec::new(),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
             raster_pass: RasterPass::new(&gpu.device, target, &view_binding.layout),
@@ -495,14 +498,15 @@ impl Engine {
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
-    /// vec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`; its id. One that
+    /// vec4<f32>`, at `order` among the others (the lower first), reading the scene's depth if `depth`, the features'
+    /// ids if `ids` (the picking pass drawn over the canvas each frame); its id. One that
     /// does not compile is reported in the console and left out, one that does drawn once it has
     #[wasm_bindgen(js_name = addEffect)]
-    pub fn add_effect(&mut self, wgsl: &str, order: f64, depth: bool) -> u32 {
+    pub fn add_effect(&mut self, wgsl: &str, order: f64, depth: bool, ids: bool) -> u32 {
         let target = (&self.view_binding.layout, self.gpu.config.format);
 
         self.effects
-            .add(&self.gpu.device, target, wgsl, (order, depth), &self.redraw)
+            .add(&self.gpu.device, target, wgsl, (order, depth, ids), &self.redraw)
     }
 
     /// The numbers an effect's WGSL reads (`fx.values`: 48 at most, 12 vec4)

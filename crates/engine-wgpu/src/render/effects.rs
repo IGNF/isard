@@ -6,7 +6,8 @@
 //!
 //! An effect defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the color of the device pixel `p`
 //! (`uv` from 0 to 1 over the canvas), with `EFFECT_PRELUDE`'s helpers before it (`color_at`, `color`, `depth_at`,
-//! `position_at`, `fx.values`). One is drawn once its WGSL compiled; one that does not is reported in the console and
+//! `position_at`, `layer_at`, `feature_at`, `fx.values`). One that asks for the features' ids has the picking pass
+//! drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and
 //! left out.
 
 use std::cell::Cell;
@@ -40,16 +41,22 @@ struct Effect {
     values: [f32; VALUES],
     order: f64,
     depth: bool,
+    ids: bool,
     enabled: bool,
     /// Its WGSL compiled (`push_error_scope`): drawn from then on; one that did not never is
     compiled: Rc<Cell<bool>>,
 }
 
-/// The frame's images the effects pass between them
+/// The frame's images the effects pass between them, and the features' ids when one reads them: the picking pass's
+/// colors and depth
 struct Targets {
     size: (u32, u32),
     views: [wgpu::TextureView; 2],
+    ids: Option<(wgpu::TextureView, wgpu::TextureView)>,
 }
+
+/// Layers whose ids a pixel can tell (their ordinal in the picking pass's alpha)
+const LAYERS: usize = 256;
 
 /// The effects of a map, in their order
 pub struct Effects {
@@ -57,9 +64,11 @@ pub struct Effects {
     next: u32,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    /// The depth's stand-in while none is drawn (a pixel, nothing there)
+    /// The depth's and the ids' stand-in while none is drawn (a pixel, nothing there)
     no_depth: wgpu::TextureView,
     targets: Option<Targets>,
+    /// The layers' ids by their ordinal in the picking pass (`layer_at`)
+    layers: wgpu::Buffer,
 }
 
 impl Effects {
@@ -96,6 +105,17 @@ impl Effects {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                texture(5),
             ],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -128,17 +148,23 @@ impl Effects {
             sampler,
             no_depth,
             targets: None,
+            layers: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("effect layers"),
+                size: (LAYERS * 4) as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
         }
     }
 
     /// Adds an effect of WGSL `source` (its `effect` function) at `order` among the others (the lower first; the same,
-    /// in the order added), reading the scene's depth if `depth`; its id
+    /// in the order added), reading the scene's depth if `depth`, the features' ids if `ids`; its id
     pub fn add(
         &mut self,
         device: &wgpu::Device,
         (view_layout, format): (&wgpu::BindGroupLayout, wgpu::TextureFormat),
         source: &str,
-        (order, depth): (f64, bool),
+        (order, depth, ids): (f64, bool, bool),
         redraw: &Rc<dyn Fn()>,
     ) -> u32 {
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -205,6 +231,7 @@ impl Effects {
             values: [0.0; VALUES],
             order,
             depth,
+            ids,
             enabled: true,
             compiled,
         });
@@ -246,6 +273,20 @@ impl Effects {
         self.drawn().any(|e| e.depth)
     }
 
+    /// Whether one of those drawn reads the features' ids
+    #[must_use]
+    pub fn wants_ids(&self) -> bool {
+        self.drawn().any(|e| e.ids)
+    }
+
+    /// The layers' ids by their ordinal in the picking pass this frame (`layer_at`)
+    pub fn set_layers(&self, queue: &wgpu::Queue, ids: &[u32]) {
+        let mut table = [0u32; LAYERS];
+
+        table[..ids.len().min(LAYERS)].copy_from_slice(&ids[..ids.len().min(LAYERS)]);
+        queue.write_buffer(&self.layers, 0, bytemuck::cast_slice(&table));
+    }
+
     fn drawn(&self) -> impl Iterator<Item = &Effect> {
         self.list.iter().filter(|e| e.enabled && e.compiled.get())
     }
@@ -257,14 +298,20 @@ impl Effects {
             self.targets = None;
             return;
         }
-        if self.targets.as_ref().is_some_and(|t| t.size == size) {
+        let ids = self.wants_ids();
+
+        if self
+            .targets
+            .as_ref()
+            .is_some_and(|t| t.size == size && t.ids.is_some() == ids)
+        {
             return;
         }
 
-        let view = || {
+        let view = |label, format| {
             device
                 .create_texture(&wgpu::TextureDescriptor {
-                    label: Some("effect frame"),
+                    label: Some(label),
                     size: wgpu::Extent3d {
                         width: size.0.max(1),
                         height: size.1.max(1),
@@ -282,7 +329,13 @@ impl Effects {
 
         self.targets = Some(Targets {
             size,
-            views: [view(), view()],
+            views: [view("effect frame", format), view("effect frame", format)],
+            ids: ids.then(|| {
+                (
+                    view("effect ids", super::PICK_FORMAT),
+                    view("effect ids depth", crate::gpu::DEPTH),
+                )
+            }),
         });
     }
 
@@ -292,9 +345,52 @@ impl Effects {
         self.targets.as_ref().filter(|_| self.active()).map(|t| &t.views[0])
     }
 
-    /// Draws the effects one after the other, from the frame's image (`frame_target`) to `canvas`; `depth`: the
-    /// scene's depth in a color (`engine::scene`), `view` the frame's (group 0), `frame` its metres per unit of the
-    /// local frame and the view, `timestamps` the beginning of the first pass and the end of the last
+    /// The group of an effect drawn from `input`: its uniforms, the scene's depth, the features' ids
+    fn group(
+        &self,
+        device: &wgpu::Device,
+        effect: &Effect,
+        input: &wgpu::TextureView,
+        depth: Option<&wgpu::TextureView>,
+        targets: &Targets,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("effect"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: effect.uniforms.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(input),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(depth.unwrap_or(&self.no_depth)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.layers.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(
+                        targets.ids.as_ref().map_or(&self.no_depth, |(color, _)| color),
+                    ),
+                },
+            ],
+        })
+    }
+
+    /// Draws the effects one after the other, from the frame's image (`frame_view`) to `canvas`; `depth`: the scene's
+    /// depth in a color (`engine::scene`), `view` the frame's (group 0), `timestamps` the beginning of the first pass
+    /// and the end of the last; `ids` draws the pickable layers into a picking pass first, while an effect reads them
     #[expect(
         clippy::too_many_arguments,
         reason = "a frame's passes: their inputs, target and timing"
@@ -308,12 +404,20 @@ impl Effects {
         depth: Option<&wgpu::TextureView>,
         (time, pixel_ratio): (f64, f64),
         timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>,
+        ids: impl FnOnce(&mut wgpu::RenderPass<'_>),
     ) {
         let Some(targets) = &self.targets else {
             return;
         };
         let effects: Vec<&Effect> = self.drawn().collect();
         let last = effects.len().saturating_sub(1);
+        // The features' ids first, in the part's time
+        let first = if let Some(target) = &targets.ids {
+            encode_ids(encoder, target, timestamps, ids);
+            None
+        } else {
+            Some(0)
+        };
 
         for (k, effect) in effects.iter().enumerate() {
             let (input, output) = (
@@ -335,41 +439,27 @@ impl Effects {
                     frame: [
                         (1.0 / view.vertical) as f32,
                         if depth.is_some() && effect.depth { 1.0 } else { 0.0 },
-                        0.0,
+                        if targets.ids.is_some() && effect.ids { 1.0 } else { 0.0 },
                         0.0,
                     ],
                     values: effect.values,
                 }),
             );
 
-            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("effect"),
-                layout: &self.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: effect.uniforms.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(input),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(depth.unwrap_or(&self.no_depth)),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                ],
-            });
+            let group = self.group(device, effect, input, depth, targets);
             // The frame's timestamps: its first pass begins the part, its last ends it
-            let timestamp_writes = timestamps.map(|t| wgpu::RenderPassTimestampWrites {
-                query_set: t.query_set,
-                beginning_of_pass_write_index: if k == 0 { t.beginning_of_pass_write_index } else { None },
-                end_of_pass_write_index: if k == last { t.end_of_pass_write_index } else { None },
-            });
+            // (none for the passes between: WebGPU takes no timestamps without one of the two)
+            let timestamp_writes = timestamps
+                .map(|t| wgpu::RenderPassTimestampWrites {
+                    query_set: t.query_set,
+                    beginning_of_pass_write_index: if first == Some(k) {
+                        t.beginning_of_pass_write_index
+                    } else {
+                        None
+                    },
+                    end_of_pass_write_index: if k == last { t.end_of_pass_write_index } else { None },
+                })
+                .filter(|t| t.beginning_of_pass_write_index.is_some() || t.end_of_pass_write_index.is_some());
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("effect"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -391,4 +481,45 @@ impl Effects {
             pass.draw(0..3, 0..1);
         }
     }
+}
+
+/// The pickable layers drawn by `ids` into the features' ids' `target` (a picking pass over the whole canvas), with the
+/// part's beginning timestamp
+fn encode_ids(
+    encoder: &mut wgpu::CommandEncoder,
+    (color, depth): &(wgpu::TextureView, wgpu::TextureView),
+    timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>,
+    ids: impl FnOnce(&mut wgpu::RenderPass<'_>),
+) {
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("effect ids"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: color,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Discard,
+            }),
+            stencil_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0),
+                store: wgpu::StoreOp::Discard,
+            }),
+        }),
+        timestamp_writes: timestamps.map(|t| wgpu::RenderPassTimestampWrites {
+            query_set: t.query_set,
+            beginning_of_pass_write_index: t.beginning_of_pass_write_index,
+            end_of_pass_write_index: None,
+        }),
+        ..Default::default()
+    });
+
+    ids(&mut pass);
 }

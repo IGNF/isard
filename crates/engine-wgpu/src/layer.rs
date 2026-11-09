@@ -200,6 +200,17 @@ pub trait Layer: Any {
     /// depth the frame's format
     fn encode_pick(&self, _pass: &mut wgpu::RenderPass<'_>, _encode: &Encode) {}
 
+    /// Whether it draws into the features' ids the effects read (`render::effects`, `encode_ids`)
+    fn has_ids(&self) -> bool {
+        self.pickable()
+    }
+
+    /// Records its draws into the features' ids the effects read: a picking pass over the whole canvas. Its picking
+    /// draws, and what the picking tests on the CPU instead (`pick_ground`: the fills)
+    fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
+        self.encode_pick(pass, encode);
+    }
+
     /// Where the data of its feature `index` picked lies on the GPU, to read back once picked (a point cloud's point:
     /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)
     fn pick_bytes(&self, _index: u32) -> Option<(wgpu::Buffer, u64, u64)> {

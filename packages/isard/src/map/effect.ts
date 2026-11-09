@@ -15,6 +15,8 @@ const VALUES = 48;
  * - `depth_at(p)`: the scene's depth, 0 near to 1 far (1 where nothing solid stands, or without `depth`);
  * - `position_at(p)`: where the scene stands, metres from the view's center (x east, y south, z up), and
  *   `distance_at(p)`: metres from the eye;
+ * - `layer_at(p)`, `feature_at(p)`: the layer drawn there (its `id`, 0 for none) and its feature's index (a hit's
+ *   `index`, `0xffffffff` for none), with `ids`;
  * - `fx.values`: the page's numbers (`array<vec4<f32>, 12>`), `fx.size`: the canvas in device pixels, the time in
  *   seconds, the pixel ratio; `view`: the frame's view (`view.wgsl`).
  */
@@ -24,6 +26,9 @@ export interface EffectOptions {
   values?: ArrayLike<number>;
   /** Reads the scene's depth (`depth_at`, `position_at`): the relief and the solid layers (default false) */
   depth?: boolean;
+  /** Reads the features' ids (`layer_at`, `feature_at`): the pickable layers and the fills drawn once more each frame,
+   * as the picking draws them (default false) */
+  ids?: boolean;
   /** Its place among the effects, the lower first (default 0; the same, in the order added) */
   order?: number;
 }
@@ -45,10 +50,10 @@ export class Effect implements InScene {
 
   /** @internal */
   attach(engine: Engine): void {
-    const { wgsl, order = 0, depth = false } = this.options;
+    const { wgsl, order = 0, depth = false, ids = false } = this.options;
 
     this.#engine = engine;
-    this.#id = engine.addEffect(wgsl, order, depth);
+    this.#id = engine.addEffect(wgsl, order, depth, ids);
     engine.setEffectValues(this.#id, this.#values);
     if (!this.#enabled) engine.setEffectEnabled(this.#id, false);
   }
