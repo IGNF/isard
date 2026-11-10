@@ -4,7 +4,7 @@
  * pushing it to main is its release. Once the checks pass on main, the Release workflow runs `--publish`: each package
  * whose version is not on npm yet is built and published with provenance through npm's trusted publishing (no token
  * anywhere), isard first (isard-react-native's page loads it); isard's commit is then tagged `v<version>` with a GitHub
- * release of its changelog section. On a machine, `bun run release:dry` checks a release before pushing it (isard's
+ * release of its changelog section and its bill of materials (`scripts/sbom.ts`, CycloneDX). On a machine, `bun run release:dry` checks a release before pushing it (isard's
  * version described in the changelog, the same in the crates; build, lint, types, tests) and packs each new version
  * without publishing: its file list. A package npm does not have yet is left to `--first` (isard-react-native's first
  * version, published from a machine logged in to npm: npm's trusted publishing is set up in a package's settings, after
@@ -146,6 +146,12 @@ if (publish) {
     const sha = process.env.RELEASE_SHA ?? (await $`git rev-parse HEAD`.text()).trim();
 
     await $`gh release create v${version} --target ${sha} --title ${`isard ${version}`} --notes ${notes}`;
+
+    // Its bill of materials (CycloneDX): the crates of its WebAssembly modules, the Python package's dependencies
+    const sbom = `isard-${version}.cdx.json`;
+
+    await $`bun scripts/sbom.ts ${sbom}`;
+    await $`gh release upload v${version} ${sbom}`;
   }
   if (nativeNew) {
     await prepareNative();

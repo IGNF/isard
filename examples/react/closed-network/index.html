@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- A strict Content Security Policy: what the closed network allows, no eval -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://cdn.jsdelivr.net https://data.geopf.fr; img-src 'self' blob: data:; worker-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self'; font-src 'self'" />
     <title>A closed network (React) · Isard</title>
     <link rel="stylesheet" href="../../shared/page.css" />
   </head>

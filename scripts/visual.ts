@@ -436,6 +436,11 @@ const answer = async (requestId: string, request: Protocol.Network.Request): Pro
 /** Counts the frames asked for; for frozen examples, pins performance.now and the rAF timestamps */
 const instrument = (frozen: boolean) => `(() => {
   const raf = window.requestAnimationFrame.bind(window);
+  // What the page's Content Security Policy refused (an example on a closed network sets a strict one)
+  window.__csp = [];
+  document.addEventListener('securitypolicyviolation', (e) => {
+    window.__csp.push(e.effectiveDirective + ' ' + e.blockedURI);
+  });
   window.__frames = 0;
   ${frozen ? 'const t = performance.now(); performance.now = () => t;' : ''}
   window.requestAnimationFrame = (callback) => {
@@ -471,12 +476,12 @@ const instrument = (frozen: boolean) => `(() => {
       return super.postMessage(message, transfer);
     }
   };
-  // Only the map canvas is compared: HTML panels, controls and markers use the system fonts
+  // Only the map canvas is compared: HTML panels, controls and markers use the system fonts. A constructable sheet: a
+  // strict Content Security Policy (an example on a closed network) refuses a <style>
   document.addEventListener('DOMContentLoaded', () => {
-    const style = document.createElement('style');
-    style.textContent =
-      'body * { visibility: hidden !important; } #map canvas, iframe { visibility: visible !important; }';
-    document.head.append(style);
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('body * { visibility: hidden !important; } #map canvas, iframe { visibility: visible !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   });
 })();`;
 
@@ -558,6 +563,8 @@ for (const name of examples) {
   // Two more frames, the last one composited
   await frame.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
+  const refusedByCsp: unknown = await frame.evaluate('window.__csp');
+  const violations = Array.isArray(refusedByCsp) ? refusedByCsp.map(String) : [];
   const canvas = await frame.$('#map canvas');
   const shot = Buffer.from((await canvas?.screenshot({ type: 'png' })) ?? []);
 
@@ -579,6 +586,7 @@ for (const name of examples) {
     missing.size ? `${missing.size} requests without fixture (${[...missing][0]?.slice(0, 120)})` : '',
     errors.length ? `page errors: ${errors[0]}` : '',
     leaked.length ? `${leaked.length} requests off its network (${leaked[0]?.slice(0, 120)})` : '',
+    violations.length ? `${violations.length} refused by its Content Security Policy (${violations[0]})` : '',
   ].filter(Boolean);
   const baseline = join(baselines, `${base}.png`);
 
@@ -612,7 +620,7 @@ for (const name of examples) {
     return ratio;
   };
   const ratio = compare();
-  const ok = ratio <= MAX_DIFF && leaked.length === 0;
+  const ok = ratio <= MAX_DIFF && leaked.length === 0 && violations.length === 0;
 
   // Shown on the run's summary in CI: fixtures to record if it keeps coming back
   if (missing.size && process.env.GITHUB_ACTIONS) {

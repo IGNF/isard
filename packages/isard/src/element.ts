@@ -9,6 +9,7 @@
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { GeoMap } from './map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
+import { addStyle } from './ui/style.ts';
 import type { Camera } from './wasm/isard_webgpu.js';
 
 /** The element's attributes and the options they give, read as numbers, a position, a flag or text */
@@ -288,11 +289,7 @@ export const defineIsardMap = (tag = 'isard-map'): typeof IsardMapElement => {
   if (customElements.get(tag)) return IsardMapElement;
   customElements.define(tag, IsardMapElement);
 
-  const sheet = document.createElement('style');
-
-  sheet.dataset.isardElement = tag;
-  sheet.textContent = style(tag);
-  document.head.append(sheet);
+  addStyle(document, `element:${tag}`, style(tag));
 
   return IsardMapElement;
 };

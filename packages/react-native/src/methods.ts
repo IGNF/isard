@@ -36,6 +36,7 @@ export const METHODS = [
   'addSplats',
   'addSprite',
   'addSprites',
+  'addStyle',
   'addSymbols',
   'addThreeLayer',
   'addTiles3d',
