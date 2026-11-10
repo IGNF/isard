@@ -106,12 +106,27 @@ export type ConicProjection =
   | 'EPSG:3949'
   | 'EPSG:3950';
 
+/** A transverse Mercator projection the map can be drawn flat in: the UTM zones of WGS 84 (EPSG:32601 to 32660 north,
+ * 32701 to 32760 south) and of ETRS89 (25828 to 25838), the French overseas territories' grids: the Antilles (RGAF09,
+ * EPSG:5490), French Guiana (RGFG95, 2972), Réunion (RGR92, 2975), Mayotte (RGM04, 4471), Saint Pierre and Miquelon
+ * (RGSPM06, 4467) */
+export type TransverseProjection =
+  | 'EPSG:5490'
+  | 'EPSG:2972'
+  | 'EPSG:2975'
+  | 'EPSG:4471'
+  | 'EPSG:4467'
+  | `EPSG:326${number}`
+  | `EPSG:327${number}`
+  | `EPSG:258${number}`;
+
 /** 'globe': a sphere at low zoom, blending into Web Mercator between zooms 5 and 7, up to three levels later under a
  * tilted camera (it sees much farther than its center: the horizon stays curved). A `ConicProjection`
- * (`'EPSG:2154'`, Lambert-93): a flat view in it, as iTowns' `PlanarView`, its north the grid's, a zoom level the
- * metres per pixel of Web Mercator's at the projection's latitude of origin (46.5° for Lambert-93) wherever the view
- * goes; the data placed in it point by point */
-export type Projection = 'globe' | 'mercator' | ConicProjection;
+ * (`'EPSG:2154'`, Lambert-93) or a `TransverseProjection` (`'EPSG:5490'`, the Antilles' UTM 20 N): a flat view in it,
+ * as iTowns' `PlanarView`, its north the grid's, a zoom level the metres per pixel of Web Mercator's at the
+ * projection's latitude of origin (46.5° for Lambert-93, the equator for a UTM zone) wherever the view goes; the data
+ * placed in it point by point */
+export type Projection = 'globe' | 'mercator' | ConicProjection | TransverseProjection;
 
 /** A body to draw the map on, other than the named ones (`CelestialBody`) */
 export interface BodyOptions {

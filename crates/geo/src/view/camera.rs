@@ -35,14 +35,18 @@ mod frames;
 mod globe;
 mod ground;
 mod interactions;
+mod plane;
 #[cfg(test)]
 mod tests;
+mod transverse;
 
 pub use conic::{Conic, ConicFrame};
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
 pub use frames::{View, lon_lat, mercator, unit};
 pub use globe::Globe;
+pub use plane::{Plane, PlaneFrame};
+pub use transverse::{Transverse, TransverseFrame};
 
 use crate::body::geodesy::Body;
 use glam::{DMat4, DVec2, DVec3};
@@ -59,8 +63,6 @@ pub const PITCH_LIMIT: f64 = 85.0;
 /// Under a camera tilted past the horizon, the ground is drawn up to this many center distances away (where the
 /// fog of `Atmosphere` hides the edge)
 pub const FAR_LIMIT: f64 = 100.0;
-/// Lowest zoom of a conic plane (`Camera::conic`): a continent across, what a projection of a country draws
-const CONIC_MIN_ZOOM: f64 = 3.0;
 
 /// Default lower zoom bound (`Camera::min_zoom`); on the globe the floor is lowered with the latitude (`clamp`)
 pub const MIN_ZOOM: f64 = 0.0;
@@ -110,8 +112,8 @@ pub struct Camera {
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the
     /// center: a top view or a section without vanishing lines; not on the globe
     pub orthographic: bool,
-    /// A flat view in a conic projection (Lambert-93…) in place of Web Mercator's plane; not on the globe
-    pub conic: Option<Conic>,
+    /// A flat view in a projected CRS (Lambert-93, a UTM zone…) in place of Web Mercator's plane; not on the globe
+    pub plane: Option<Plane>,
 }
 
 impl Camera {
@@ -134,7 +136,7 @@ impl Camera {
             body: Body::EARTH,
             first_person: None,
             orthographic: false,
-            conic: None,
+            plane: None,
         }
     }
 
@@ -196,8 +198,8 @@ impl Camera {
 
         // On the globe, the zoom follows the latitude to keep the globe's size (`shift_center`): the floor is the
         // equator's, lowered by the same amount, so the whole globe can be seen from any latitude
-        let floor = if self.conic.is_some() {
-            self.min_zoom.max(CONIC_MIN_ZOOM)
+        let floor = if let Some(plane) = &self.plane {
+            self.min_zoom.max(plane.min_zoom())
         } else if self.globe {
             self.min_zoom + lon_lat(self.center).y.to_radians().cos().max(1e-3).log2()
         } else {
@@ -287,20 +289,20 @@ impl Camera {
             globe,
             body: self.body,
             orthographic,
-            conic: self.conic_frame(),
+            plane: self.plane_frame(),
         }
     }
 
-    /// The plane of its conic projection around its center, if it has one
-    pub(super) fn conic_frame(&self) -> Option<ConicFrame> {
-        self.conic.map(|c| ConicFrame::new(c, self.center, self.world_size()))
+    /// The plane of its projection around its center, if it has one
+    pub(super) fn plane_frame(&self) -> Option<PlaneFrame> {
+        self.plane.map(|p| PlaneFrame::new(p, self.center, self.world_size()))
     }
 
     /// Pixels of the local frame per metre of altitude at the center (`View::vertical`): as Web Mercator scales it
     /// on the plane, the sphere's radius over the body's on the globe, blended
     fn vertical(&self, globe: &Globe) -> f64 {
-        if let Some(frame) = self.conic_frame() {
-            return frame.pixels_per_metre;
+        if let Some(frame) = self.plane_frame() {
+            return frame.pixels_per_metre();
         }
 
         let lat = (PI * (1.0 - 2.0 * self.center.y)).sinh().atan();

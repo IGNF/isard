@@ -760,11 +760,13 @@ describe('custom layers', () => {
   });
 });
 
-describe('a flat view in Lambert-93 (#316)', () => {
+describe('a flat view in Lambert-93 (#316), in a UTM zone (#252)', () => {
+  const plane = (engine: FakeEngine) =>
+    engine.calls.filter(([name]) => name === 'setPlane').map(([, args]) => (args as unknown[])[0]);
+
   test('the projection sent to the engine; the coordinates under a point in it', async () => {
     const map = await create({ projection: 'EPSG:2154' });
-    const conic = (engine: FakeEngine) =>
-      engine.calls.filter(([name]) => name === 'setConic').map(([, args]) => (args as unknown[])[0]);
+    const conic = plane;
 
     expect(conic(engineOf(map))).toEqual([2154]);
     // The fake engine's ground: a tenth of the pixels in degrees; the Panthéon
@@ -775,5 +777,19 @@ describe('a flat view in Lambert-93 (#316)', () => {
     expect(map.projected([23.5, 488.5], 'EPSG:4326')?.map((v) => Math.round(v * 100) / 100)).toEqual([2.35, 48.85]);
     map.setProjection('mercator');
     expect(conic(engineOf(map)).at(-1)).toBeUndefined();
+  });
+
+  test("an overseas territory's UTM zone: sent, its coordinates under a point", async () => {
+    const map = await create({ projection: 'EPSG:5490' });
+
+    expect(plane(engineOf(map))).toEqual([5490]);
+
+    // The fake engine's ground: a tenth of the pixels in degrees; Pointe-à-Pitre (UTM 20 N)
+    const [x = 0, y = 0] = map.projected([-615.333, 162.411]) ?? [];
+
+    expect(x).toBeCloseTo(656_749, -1);
+    expect(y).toBeCloseTo(1_796_166, -1);
+    map.setProjection('EPSG:2975');
+    expect(plane(engineOf(map)).at(-1)).toBe(2975);
   });
 });

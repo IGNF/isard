@@ -980,7 +980,7 @@ fn a_conic_view_places_the_ground_and_finds_it_again() {
     c.width = 1024.0;
     c.height = 640.0;
     c.globe = true;
-    c.conic = Conic::from_epsg(2154);
+    c.plane = Plane::from_epsg(2154);
     c.clamp();
 
     let view = c.view();
@@ -1008,4 +1008,39 @@ fn a_conic_view_places_the_ground_and_finds_it_again() {
     c.zoom = 0.0;
     c.clamp();
     assert!(c.zoom >= 3.0);
+}
+
+#[test]
+fn a_transverse_view_places_the_ground_and_finds_it_again() {
+    // Guadeloupe in the Antilles' grid (UTM 20 N)
+    let mut c = Camera::new(-61.53, 16.24, 15.0);
+
+    c.width = 1024.0;
+    c.height = 640.0;
+    c.globe = true;
+    c.plane = Plane::from_epsg(5490);
+    c.clamp();
+
+    let view = c.view();
+
+    assert!(view.globe.factor <= 0.0);
+    assert!(view.position(c.center, 0.0).length() < 1e-6);
+
+    let m = mercator(-61.52, 16.25);
+    let p = view.position(m, 0.0);
+
+    assert!((view.plane_mercator(DVec2::new(p.x, p.y)) - m).length() < 1e-12);
+
+    let under = c.ground(&view, 512.0, 320.0).unwrap();
+
+    assert!((under - c.center).length() < 1e-9, "{under}");
+    // A zoom level the metres per pixel of Web Mercator at the equator, wherever the view goes
+    let k = view.pixels_per_metre(16.24);
+
+    c.center = mercator(-61.0, 14.6);
+    assert!((c.view().pixels_per_metre(14.6) - k).abs() < 1e-12);
+    // Not past the series' zoom floor
+    c.zoom = 0.0;
+    c.clamp();
+    assert!(c.zoom >= 5.0);
 }

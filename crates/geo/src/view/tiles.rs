@@ -165,9 +165,10 @@ fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)>
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
 
-    // A conic plane wraps round its axis: the longitudes far from its central meridian would cover the others
-    if let Some(conic) = &view.conic
-        && !conic.conic.reaches(min.x, max.x)
+    // A projected plane draws the longitudes near its central meridian only: a conic one wraps round its axis, the
+    // others would cover the rest; a transverse one's series holds there
+    if let Some(plane) = &view.plane
+        && !plane.plane().reaches(min.x, max.x)
     {
         return None;
     }

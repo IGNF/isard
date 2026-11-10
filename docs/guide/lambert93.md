@@ -46,5 +46,6 @@ map.easeTo({ bearing: map.gridNorth('EPSG:2154') }); // Lambert-93's north up
 `projection: 'EPSG:2154'` (or `map.setProjection('EPSG:2154')`) draws the map itself flat in Lambert-93, as iTowns'
 `PlanarView`: France in the shape of a Lambert-93 plan, the grid's north up, the kilometric grid square, the models,
 3D Tiles and point clouds on its plane, `map.projected(point)` the easting and northing under the pointer. The CC
-zones too (`'EPSG:3942'` to `'EPSG:3950'`). See [Projections](./projections#a-flat-view-in-lambert-93) for how and
-its limits; the example above switches its view.
+zones too (`'EPSG:3942'` to `'EPSG:3950'`), and the overseas territories in their UTM zones (`'EPSG:5490'` for the
+Antilles: [A flat view in a UTM zone](./projections#a-flat-view-in-a-utm-zone)). See
+[Projections](./projections#a-flat-view-in-lambert-93) for how and its limits; the example above switches its view.

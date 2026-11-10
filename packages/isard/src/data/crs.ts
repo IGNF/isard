@@ -5,7 +5,9 @@
  *
  * Built in, exact to the millimetre against PROJ: EPSG:4326 (and the geographic ETRS89, RGF93), EPSG:3857, Lambert-93
  * (EPSG:2154), the nine conic zones CC42 to CC50 (EPSG:3942 to 3950), the UTM zones of WGS 84 (EPSG:32601 to 32660
- * north, 32701 to 32760 south) and of ETRS89 (EPSG:25828 to 25838). WGS 84, ETRS89 and RGF93 are taken as one datum:
+ * north, 32701 to 32760 south) and of ETRS89 (EPSG:25828 to 25838), the French overseas territories' grids (the
+ * Antilles' RGAF09 UTM 20 N, EPSG:5490; French Guiana's RGFG95 UTM 22 N, 2972; Réunion's RGR92 UTM 40 S, 2975;
+ * Mayotte's RGM04 UTM 38 S, 4471; Saint Pierre and Miquelon's RGSPM06 UTM 21 N, 4467). WGS 84, ETRS89 and RGF93 are taken as one datum:
  * they differ by less than a metre. Any other CRS is plugged in as an object with `forward` and `inverse`, such as
  * `proj4('EPSG:27572')`, directly or by name through `registerCrs`.
  */
@@ -222,6 +224,19 @@ const builtin = (code: number): Crs | undefined => {
   if (code >= 32601 && code <= 32660) return utm(code - 32600, false, WGS84);
   if (code >= 32701 && code <= 32760) return utm(code - 32700, true, WGS84);
   if (code >= 25828 && code <= 25838) return utm(code - 25800, false, GRS80);
+
+  /** The French overseas territories' grids, UTM zones on GRS 80: the Antilles, French Guiana, Réunion, Mayotte, Saint
+   * Pierre and Miquelon */
+  const overseas: Record<number, [zone: number, south: boolean]> = {
+    5490: [20, false],
+    2972: [22, false],
+    2975: [40, true],
+    4471: [38, true],
+    4467: [21, false],
+  };
+  const zone = overseas[code];
+
+  if (zone) return utm(zone[0], zone[1], GRS80);
 
   return undefined;
 };

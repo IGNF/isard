@@ -63,7 +63,7 @@ import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
-import { conicCode, mapSettings, sendRules } from './map/engine-settings.ts';
+import { mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import {
@@ -820,9 +820,9 @@ export class GeoMap {
 
   setProjection(projection: Projection): void {
     this.settings.globe = projection === 'globe';
-    this.settings.conic = conicCode(projection);
+    this.settings.plane = planeCode(projection);
     this.engine.setGlobe(this.settings.globe);
-    this.engine.setConic(this.settings.conic);
+    this.engine.setPlane(this.settings.plane);
     this.requestRender();
   }
 
@@ -1253,11 +1253,11 @@ export class GeoMap {
   }
 
   /** Coordinates in `crs` (metres of a projected CRS: easting, northing) under a screen point (CSS pixels), by default
-   * in the map's own conic projection (`projection: 'EPSG:2154'`), else Web Mercator's (EPSG:3857); undefined above the
-   * horizon */
+   * in the map's own projection (`projection: 'EPSG:2154'`, `'EPSG:5490'`), else Web Mercator's (EPSG:3857); undefined
+   * above the horizon */
   projected(point: Point, crs?: CrsLike): [x: number, y: number] | undefined {
     const lonLat = this.unproject(point);
-    const code = this.settings.conic;
+    const code = this.settings.plane;
 
     if (!lonLat) return undefined;
 

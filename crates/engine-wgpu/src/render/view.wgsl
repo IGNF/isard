@@ -14,10 +14,12 @@ struct View {
   // The body's circumference and radius (metres); the ordinal of the layer drawn in a picking pass (0: the frame); 1
   // for a view other than the camera's (the sun's depth map, a probe's, a viewshed's cube)
   body: vec4<f32>,
-  // The plane of a conic projection (Lambert-93…, `ConicFrame`) in place of Web Mercator's: the cone's constant, ρ at
-  // the center (pixels), θ at the center, the ellipsoid's eccentricity; the eccentricity's term of the center's
-  // isometric latitude, pixels per metre, 1 for a conic view (0 on Web Mercator's plane)
-  conic: array<vec4<f32>, 2>,
+  // The plane of a projected CRS in place of Web Mercator's (`PlaneFrame`). A conic one (Lambert-93…, `ConicFrame`):
+  // the cone's constant, ρ at the center (pixels), θ at the center, the ellipsoid's eccentricity; then the
+  // eccentricity's term of the center's isometric latitude, pixels per metre, 1. A transverse one (a UTM zone,
+  // `TransverseFrame`): its series' first two coefficients (pixels, real and imaginary parts); the eccentricity's term,
+  // pixels per metre, 2, the eccentricity; the third and fourth coefficients; the fifth. Zeros on Web Mercator's plane
+  plane: array<vec4<f32>, 4>,
   // The clipping volume (`engine::clip`): its center (w: 0 without one, 1 what is outside it cut, 2 what is inside),
   // its axes across, along and up (unit; w: their half lengths, a cylinder's radius across), the color of the faces
   // its cut opens (w: 1 to fill them), its shape (x: 0 a box, 1 a cylinder, 2 a prism on a polygon; y: the polygon's
@@ -115,23 +117,71 @@ fn expm1(x: f32) -> f32 {
 // from the center (`d`, the precise part) and its latitude (only for the ellipsoid's small term): ρ = ρc e^(−n Δψ),
 // θ = θc + n Δλ (`conic.rs`), their differences written so that nothing large cancels
 fn conic_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
-  let c0 = view.conic[0];
+  let c0 = view.plane[0];
   let n = c0.x;
   let e = c0.w;
-  let dpsi = -6.2831853 * d.y - (e * atanh(e * sin(lat)) - view.conic[1].x);
+
+  let dpsi = -6.2831853 * d.y - (e * atanh(e * sin(lat)) - view.plane[1].x);
   let q = expm1(-n * dpsi);
+
   let b = n * 6.2831853 * d.x;
   let theta = c0.z + b;
   let s = 2.0 * sin(0.5 * b);
   let mid = c0.z + 0.5 * b;
+
   return c0.y * vec2<f32>(q * sin(theta) + s * cos(mid), q * cos(theta) - s * sin(mid));
+}
+
+// The product of two complex numbers (real, imaginary)
+fn cmul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
+  return vec2<f32>(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
+}
+
+// A point's isometric offset to the view's center, Δψ + i Δλ, from its Mercator offset (`d`) and its latitude (only
+// for the ellipsoid's small term), as `conic_offset` takes it
+fn isometric_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
+  let e = view.plane[1].w;
+
+  return vec2<f32>(-6.2831853 * d.y - (e * atanh(e * sin(lat)) - view.plane[1].x), 6.2831853 * d.x);
+}
+
+// A point's place on a transverse projection's plane (pixels from the center, x east, y south): its series in the
+// isometric offset δ (`TransverseFrame`), northing + i easting, summed from its highest term (Horner)
+fn series_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
+  let delta = isometric_offset(d, lat);
+
+  var w = view.plane[3].xy;
+  w = cmul(w, delta) + view.plane[2].zw;
+  w = cmul(w, delta) + view.plane[2].xy;
+  w = cmul(w, delta) + view.plane[0].zw;
+  w = cmul(w, delta) + view.plane[0].xy;
+  w = cmul(w, delta);
+
+  return vec2<f32>(w.y, -w.x);
+}
+
+// The series' derivative at a point (pixels per unit of δ, northing + i easting): its scale and its turn there
+fn series_slope(d: vec2<f32>, lat: f32) -> vec2<f32> {
+  let delta = isometric_offset(d, lat);
+
+  var a = 5.0 * view.plane[3].xy;
+  a = cmul(a, delta) + 4.0 * view.plane[2].zw;
+  a = cmul(a, delta) + 3.0 * view.plane[2].xy;
+  a = cmul(a, delta) + 2.0 * view.plane[0].zw;
+
+  return cmul(a, delta) + view.plane[0].xy;
 }
 
 fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   let lat = latitude(merc);
-  if (view.conic[1].z > 0.5) {
-    return vec3<f32>(conic_offset(plane / view.up.w, lat), h * view.conic[1].y);
+
+  if (view.plane[1].z > 1.5) {
+    return vec3<f32>(series_offset(plane / view.up.w, lat), h * view.plane[1].y);
   }
+  if (view.plane[1].z > 0.5) {
+    return vec3<f32>(conic_offset(plane / view.up.w, lat), h * view.plane[1].y);
+  }
+
   // Pixels per metre on the plane at this latitude (Web Mercator scale), as View::pixels_per_metre
   let flat_ = vec3<f32>(plane, h * view.up.w / (view.body.x * cos(lat)));
   let factor = view.east.w;

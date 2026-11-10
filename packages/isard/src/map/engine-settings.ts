@@ -26,7 +26,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
     maxPitch: options.maxPitch ?? 70,
     globe: (options.projection ?? 'globe') === 'globe',
-    conic: conicCode(options.projection),
+    plane: planeCode(options.projection),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
@@ -38,8 +38,8 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
   };
 };
 
-/** The EPSG code of a conic projection (`'EPSG:2154'`), undefined for Web Mercator and the globe */
-export const conicCode = (projection: Projection | undefined): number | undefined =>
+/** The EPSG code of a flat view's projection (`'EPSG:2154'`, `'EPSG:5490'`), undefined for Web Mercator and the globe */
+export const planeCode = (projection: Projection | undefined): number | undefined =>
   projection?.startsWith('EPSG:') ? Number(projection.slice(5)) : undefined;
 
 /** A map's GPU memory budget in bytes (`GeoMapOptions.memory`): `'auto'` lower on a touch screen, a phone's or a
@@ -64,7 +64,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
     zoomRange,
     maxPitch,
     globe,
-    conic,
+    plane,
     orthographic,
     sky,
     atmosphere,
@@ -80,7 +80,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setZoomRange(...zoomRange);
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);
-  engine.setConic(conic);
+  engine.setPlane(plane);
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
