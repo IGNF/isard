@@ -81,12 +81,29 @@ The example [A closed network](../examples/closed-network) does this, in its fiv
 
 ## The browser's own lock
 
-A Content Security Policy keeps the rest of the page on the network too, isard's allowed origins its `connect-src`:
+A Content Security Policy keeps the rest of the page on the network too, isard's allowed origins its `connect-src`.
+isard needs no `'unsafe-eval'` nor `'unsafe-inline'`:
 
 ```
 Content-Security-Policy: default-src 'self'; connect-src 'self' https://maps.example.mil https://tiles.example.mil;
-  img-src 'self' blob: data:; worker-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval' blob:
+  img-src 'self' blob: data:; worker-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval' blob:;
+  style-src 'self'; font-src 'self'
 ```
 
-The Draco and Basis decoders are imported from `blob:` URLs (`script-src blob:`); where that is refused, they are
-evaluated (`'unsafe-eval'`). web-ifc runs in a worker of a `blob:` URL (`worker-src blob:`).
+- `'wasm-unsafe-eval'`: its engines and modules are WebAssembly.
+- `blob:` scripts: the Draco and Basis decoders are imported from `blob:` URLs (where that is refused, they are
+  evaluated, `'unsafe-eval'`); web-ifc runs in a worker of a `blob:` URL (`worker-src blob:`).
+- `blob:` and `data:` images: the images isard decodes and makes in the page.
+
+The example *A closed network* sets this policy (in a `<meta>`), and the visual tests fail it on anything the policy
+refuses, or on any request to another origin than the ones it allows: checked on every pull request.
+
+## The audit
+
+- **No telemetry**: isard sends nothing anywhere but the requests of its layers, basemaps and decoders, each one of the
+  table above, all of them kept on the allowed origins.
+- **A bill of materials**: each GitHub release has its `isard-<version>.cdx.json` (CycloneDX 1.5). The npm packages
+  have no dependency of their own, React, React Native and three.js being the application's (their peers); it lists
+  the crates `isard`'s WebAssembly modules are built from, each with the modules it is in and its licence, and the
+  Python package's dependencies from PyPI. `bun scripts/sbom.ts` makes it from the repository.
+- **The crates checked**: `cargo deny` on every pull request (known vulnerabilities, licences, sources: `deny.toml`).

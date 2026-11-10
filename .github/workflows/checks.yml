@@ -82,6 +82,8 @@ jobs:
       - run: bun run docs:site
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
+      # The bill of materials a release attaches (scripts/sbom.ts): made here too, so that it never breaks unseen
+      - run: bun scripts/sbom.ts "$RUNNER_TEMP/isard.cdx.json"
       # The tree a pull request's run tested (its merge commit's): main skips the checks of a push with that tree
       - if: github.event_name == 'pull_request'
         run: git rev-parse 'HEAD^{tree}' > tree

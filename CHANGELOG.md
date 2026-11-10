@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The audit on a closed network (#262): a bill of materials with each release (`isard-<version>.cdx.json` on its
+  GitHub release, CycloneDX 1.5, `scripts/sbom.ts`): the crates of isard's WebAssembly modules, each with the modules
+  it is in and its licence, and the Python package's dependencies; made on every pull request too. The example *A
+  closed network* under a strict Content Security Policy (no `'unsafe-eval'` nor `'unsafe-inline'`), the visual tests
+  failing it on anything the policy refuses (its overlays' styles are constructable style sheets now, in a cascade
+  layer of isard's, `@layer isard`, the application's rules winning whatever their order: no `<style>` element). The
+  guide's *The browser's own lock* and *The audit*.
+
 - The example *A closed network* (#262): the map's requests kept on the network's servers (`setAllowedOrigins`),
   PLAN IGN's style, sprite and fonts from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused and
   counted. In the visual tests, a request of an example on a closed network to an origin it does not allow fails it.
@@ -17,8 +25,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   from the folder (their sources left for the network's tile server); what to give the map printed. The guide *On a
   closed network*: the allowed origins, what is fetched from where by default and the option that moves it, the files,
   a Content Security Policy.
-
-### Added
 
 - On a closed network (#262): `setAllowedOrigins(origins, { onRefused })`, the origins isard's requests may go to,
   the page's always among them, for the whole page as `setRequestHeaders`: every request the page, its workers and its
