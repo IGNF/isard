@@ -185,6 +185,7 @@ impl SplatCenters {
     }
 
     /// Their order along `direction` (x, y, z), farthest first (`vertices::sort_splats`)
+    #[wasm_bindgen(unchecked_return_type = "Uint32Array<ArrayBuffer>")]
     pub fn sort(&mut self, direction: &[f32]) -> Uint32Array {
         let direction = [0, 1, 2].map(|i| direction.get(i).copied().unwrap_or(0.0));
 

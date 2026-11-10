@@ -217,7 +217,8 @@ Each splat is a small translucent ellipsoid: its center, its 3D covariance (its 
 nodes and the tile's transform), its color of degree 0 and its opacity. The decoding workers inflate the SPZ streams
 (the browser's gzip) and decode them in the 3D Tiles module; the GPU holds two texels a splat. Each tile's splats are
 drawn back to front, sorted again when the view turns by more than a degree (moving along the same direction keeps
-their order; half a million splats a frame at most, the nearest tiles first), the tiles farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
+their order: on WebGPU by a compute pass, on the WebGL2 fallback in the decoding workers, each tile's centers sent
+there once, its order back a frame or two later), the tiles farthest first; each splat is projected on the screen as an ellipse (its covariance by the derivative of the
 projection, on the plane as on the globe), its Gaussian blended over the meshes, points and ground drawn before it,
 which hide it where they are nearer. On WebGPU a compute pass projects each splat once a frame; the WebGL2 fallback,
 without compute, projects it at each corner of its quad. While the camera moves, a layer of splats is refined to twice

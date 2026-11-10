@@ -200,6 +200,20 @@ mock.module('../src/wasm/isard_tiles3d.js', () => ({
   decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
   spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
+  // Splat centers sorted farthest first along a direction, as the module does
+  SplatCenters: class {
+    constructor(readonly centers: Float32Array) {}
+    sort(d: Float32Array): Uint32Array {
+      const depth = (i: number) =>
+        (this.centers[3 * i] ?? 0) * (d[0] ?? 0) +
+        (this.centers[3 * i + 1] ?? 0) * (d[1] ?? 0) +
+        (this.centers[3 * i + 2] ?? 0) * (d[2] ?? 0);
+      const order = Array.from({ length: this.centers.length / 3 }, (_, i) => i).sort((a, b) => depth(b) - depth(a));
+
+      return Uint32Array.from(order);
+    }
+    free(): void {}
+  },
 }));
 mock.module('../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 mock.module('../src/wasm/isard_webgl2.js', bindings(GpuFakeEngine));
