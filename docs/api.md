@@ -61,8 +61,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `projected(point, crs)` | easting and northing under a screen point: in the map's conic projection (`'EPSG:2154'`), else Web Mercator's, or in `crs` |
 | `setFirstPerson({ lonLat, height, bearing, pitch, fov })`, `firstPerson` | an eye at street level, the drag turning it; undefined to turn around a point again ([street level](./guide/streetview#the-street-level-view)) |
 | `metersPerPixel(point)`, `elevationAt(lonLat)` | metres per CSS pixel at a screen point (a scale bar); the relief's altitude at a position |
-| `setDoubleClickZoom(enabled)` | a double click zooms or not (off while a drawing takes double clicks) |
-| `setRotateAroundPointer(enabled)` | a drag that turns and tilts goes around what is under the pointer (a roof, a mesh, the relief: on by default) or around the center |
+| `setGestures(gestures)`, `getGestures()` | the camera's gestures on or off and their speeds (`Gestures`: `dragPan`, `dragRotate`, `rotateAroundPointer`, `scrollZoom`, `doubleClickZoom`, `touch`, `keyboard`, `inertia`, `zoomSpeed`, `rotateSpeed`, `flySpeed`), the others kept; `gestures` among the map's options ([gestures](./guide/events#gestures)) |
 | `setProjection(p)`, `setLoading(mode)`, `setBackground(color)`, `setSky(b)` | |
 
 ## Basemap and relief

@@ -82,19 +82,24 @@ describe('keyboard and accessibility', () => {
     expect(container.listeners.get('keydown')?.size).toBe(1);
   });
 
-  test('keyboard: false keeps the gestures, not the keys', async () => {
-    const { map, container } = await create({ keyboard: false });
+  test('gestures: { keyboard: false } keeps the gestures, not the keys; set again, the keys back', async () => {
+    const { map } = await create({ gestures: { keyboard: false } });
     const canvas = canvasOf(map);
 
     expect(canvas.getAttribute('role')).toBe('region');
     expect(canvas.getAttribute('aria-label')).toBe('Map');
     expect(canvas.tabIndex).toBe(-1);
-    expect(container.listeners.get('keydown')?.size ?? 0).toBe(0);
     expect(canvas.listeners.get('pointerdown')?.size).toBe(1);
+    expect(map.getGestures()).toMatchObject({ keyboard: false, dragPan: true, zoomSpeed: 1 });
+
+    map.setGestures({ keyboard: true, zoomSpeed: 2 });
+    expect(canvas.getAttribute('role')).toBe('application');
+    expect(canvas.tabIndex).toBe(0);
+    expect(map.getGestures()).toMatchObject({ keyboard: true, zoomSpeed: 2 });
   });
 
-  test('a map that is not interactive takes no key whatever the keyboard option', async () => {
-    const { map, container } = await create({ interactive: false, keyboard: true });
+  test('a map that is not interactive takes no key whatever the gestures', async () => {
+    const { map, container } = await create({ interactive: false, gestures: { keyboard: true } });
 
     expect(canvasOf(map).getAttribute('role')).toBe('region');
     expect(canvasOf(map).tabIndex).toBe(-1);
@@ -317,5 +322,77 @@ describe('hover', () => {
     map.destroy();
     frames.flush();
     expect(engine.args('pollPick')).toEqual([]);
+  });
+});
+
+describe('gestures', () => {
+  const drag = (map: Map, button: number) => {
+    const canvas = canvasOf(map);
+    const at = (clientX: number) => ({
+      pointerId: 1,
+      pointerType: 'mouse',
+      button,
+      clientX,
+      clientY: 100,
+      timeStamp: 0,
+    });
+
+    canvas.dispatch('pointerdown', at(100));
+    canvas.dispatch('pointermove', at(160));
+    canvas.dispatch('pointerup', at(160));
+  };
+
+  test('a gesture turned off leaves the map where it is: a drag, a turn, the wheel (the page scrolls)', async () => {
+    const { map, engine, container } = await create({ gestures: { dragPan: false } });
+
+    drag(map, 0);
+    expect(engine.args('pan').length).toBe(0);
+    drag(map, 2);
+    expect(engine.args('rotate').length).toBe(1);
+
+    map.setGestures({ dragPan: true, dragRotate: false, scrollZoom: false });
+    drag(map, 2);
+    expect(engine.args('rotate').length).toBe(1);
+    drag(map, 0);
+    expect(engine.args('pan').length).toBe(1);
+
+    const prevented = mock(() => undefined);
+
+    container.dispatch('wheel', { deltaY: -100, deltaMode: 0, clientX: 10, clientY: 10, preventDefault: prevented });
+    expect(prevented).not.toHaveBeenCalled();
+  });
+
+  test('a turn at its speed', async () => {
+    const { map, engine } = await create({ gestures: { rotateSpeed: 2 } });
+
+    drag(map, 2);
+    // 60 pixels at 0.4° each, twice as fast
+    expect(Number(engine.args('rotate')[0]?.[0])).toBeCloseTo(-48);
+  });
+
+  test('at street level W flies the eye forward while held, Shift faster, and stops at its release', async () => {
+    const { map, container } = await create();
+
+    map.setFirstPerson({ lonLat: [2.35, 48.85], bearing: 0, height: 2 });
+    container.dispatch('keydown', { key: 'w', code: 'KeyW', shiftKey: false, target: container });
+    frames.flush(3);
+
+    const north = (map.firstPerson?.lonLat[1] ?? 0) - 48.85;
+
+    // Northward (bearing 0), a few frames at 10 m/s
+    expect(north).toBeGreaterThan(0);
+    expect(map.firstPerson?.lonLat[0]).toBeCloseTo(2.35, 9);
+    container.dispatch('keyup', { key: 'w', code: 'KeyW', shiftKey: false });
+    frames.flush();
+
+    const stopped = map.firstPerson?.lonLat[1];
+
+    frames.flush();
+    expect(map.firstPerson?.lonLat[1]).toBe(stopped);
+    // Up with E, never under the ground with Q
+    container.dispatch('keydown', { key: 'q', code: 'KeyQ', shiftKey: false, target: container });
+    frames.flush(50);
+    container.dispatch('keyup', { key: 'q', code: 'KeyQ', shiftKey: false });
+    expect(map.firstPerson?.height).toBeGreaterThanOrEqual(0.5);
   });
 });

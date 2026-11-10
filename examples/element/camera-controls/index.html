@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Camera controls (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3499,48.853" zoom="16.5" pitch="50" bearing="-20" projection="mercator" basemap="osm-liberty"></isard-map>
+    <div class="panel">
+      <h1>Camera controls</h1>
+      <p>The wheel off (the page scrolls over the map), the turn twice as fast. At street level, fly with W, A, S, D (Z, Q, S, D on AZERTY), E and Q up and down.</p>
+      <p><button type="button" id="street">Street level</button></p>
+    </div>
+    <script type="module" src="../../dist/element/camera-controls/main.js"></script>
+  </body>
+</html>

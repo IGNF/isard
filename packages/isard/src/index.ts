@@ -221,6 +221,7 @@ export type {
   FlyToOptions,
   FollowOptions,
   GeoMapOptions,
+  Gestures,
   LoadingMode,
   LonLat,
   MapEvents,
