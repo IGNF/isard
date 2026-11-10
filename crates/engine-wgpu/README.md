@@ -31,18 +31,24 @@ flowchart TB
 
 - One crate (`isard-wgpu`, `wgpu =30.0.1`, wasm32 only) built twice, `isard_webgpu` and `isard_webgl2` (feature
   `webgl`).
-  - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop.
-  - `render/`: `backdrop` (sky, globe), `raster` (pools, the stack's pass, `vertex.wgsl` shared by the ground's
-    pipelines), `ground` (ground layers), `view` (the view's uniforms, group 0 of every pipeline), `grid`,
-    `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the depth bias, the relief through a
-    page table), `features` (group 2: the per-feature tables; `lines`, `circles`, `fills`), `table` (the tables read
-    with `textureLoad`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
-    network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms, bound
-    with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`), `flow`,
-    `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of uniforms a
-    tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `mips` (mipmaps drawn on the GPU),
-    `models` (glTF models instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the
-    Eye-Dome Lighting drawn off the frame then laid over it; `points/copc` the COPC layer).
+  - `engine.rs` and `engine/`: the engine, the camera, the settings, the frame loop, the sun's shadows (`scene`), the
+    GPU timings; grouped by role: `picking` (`pick`, `surface`), `analysis` (`viewshed`, `sights`, `clip`), `media`
+    (`images`, `projectors`, `quads`, `panorama`).
+  - `render/`, three groups:
+    - `layers/`, one module a kind of layer: `raster` (pools, the stack's pass, `vertex.wgsl` shared by the ground's
+      pipelines), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
+      `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
+      network's values when linked), `vectors` (vector tiles drawn as geometry: per sublayer a slot of uniforms,
+      bound with dynamic offsets), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
+      `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of
+      uniforms a tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `models` (glTF models
+      instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
+      drawn off the frame then laid over it; `points/copc` the COPC layer), `custom` (the page's own layers).
+    - `passes/`, what is drawn once a frame around the layers: `backdrop` (sky, globe), `effects` (post-processing).
+    - `shared/`, what the layers share: `view` (the view's uniforms, group 0 of every pipeline; `common.wgsl` the
+      internal shaders' helpers), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
+      depth bias, the relief through a page table), `draped`, `table` (the tables read with `textureLoad`), `grid`,
+      `mips` (mipmaps drawn on the GPU).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
@@ -58,7 +64,7 @@ flowchart TB
   (`Layer::encode_lights`: the buildings' and 3D Tiles' lit windows, the landmarks floodlit, the lit streets' glow, the
   models' glow; added on the very faces drawn, `@invariant` positions, `render::lights_depth`), then the labels
   (`Layer::above_shadows`, in their night colors).
-- Picking (`engine/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
+- Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
   the CPU (`Layer::pick_ground`). Pure parts in `geo::pick`.
@@ -72,10 +78,10 @@ flowchart TB
   and patterns' origin (`mesh::vector_layer`), the network's style, costs, default ramp and levels of detail
   (`mesh::network`), the flows' field and particles (`flow`), the models' instances (`models`), a 3D tile's drape rows
   (`view::page::drape_rows`).
-- What is under a point (`engine/surface.rs`): the camera's depth of the solid scene copied every frame and read back
+- What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
-  camera without relief settles on. The viewshed (`engine/viewshed.rs`), the panoramas (`engine/panorama.rs`), the
-  custom layers (`render/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
+  camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas (`engine/media/panorama.rs`), the
+  custom layers (`render/layers/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
   timings of the frames' parts (`engine/timing.rs`, read by `map.report()` and `bun run profile`).
 - TypeScript: `engine-loader.ts` (`rendererKind`, the two modules), `map/engines.ts` (the engine made asynchronously).
 
@@ -104,7 +110,7 @@ flowchart TB
 - `pass`, `patch`, `class` and `from` are reserved words in WGSL too.
 - A switch of a pipeline (textured or not) as an `override` constant: branching on it is uniform, the samples and
   derivatives may follow it.
-- WebGPU has no `generateMipmap` (`render::mips`); a compressed texture's first level must be a whole number of
+- WebGPU has no `generateMipmap` (`render::shared::mips`); a compressed texture's first level must be a whole number of
   blocks, its copies of whole blocks (`physical_size`).
 - `queue.write_buffer` goes through the page's transfer buffer to the GPU process: megabytes of it hold the main
   thread (`CommandBufferProxyImpl::WaitForToken` in a trace). A buffer's first content goes in at its creation

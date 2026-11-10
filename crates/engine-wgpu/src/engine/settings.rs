@@ -3,8 +3,8 @@
 use super::Engine;
 use crate::js;
 use crate::layer::Loading;
-use crate::render::backdrop::sky::{self, Atmosphere};
-use crate::render::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use crate::render::layers::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use crate::render::passes::backdrop::sky::{self, Atmosphere};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

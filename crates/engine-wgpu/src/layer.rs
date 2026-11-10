@@ -2,10 +2,10 @@
 
 pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
-use crate::render::grid::Grid;
-use crate::render::raster::{RasterPass, RasterSource};
-use crate::render::symbols::{GlyphAtlas, IconAtlas};
-use crate::render::tiles3d::state::{Memory, Unloadable};
+use crate::render::layers::raster::{RasterPass, RasterSource};
+use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
+use crate::render::layers::tiles3d::state::{Memory, Unloadable};
+use crate::render::shared::grid::Grid;
 use geo::view::camera::{Camera, View};
 use std::any::Any;
 use wasm_bindgen::JsValue;

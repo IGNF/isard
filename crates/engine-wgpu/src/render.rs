@@ -1,25 +1,8 @@
 //! What the engine draws, each part with its pipelines and buffers
 
-pub mod backdrop;
-pub mod custom;
-pub mod draped;
-pub mod effects;
-pub mod extrusions;
-pub mod features;
-pub mod flow;
-pub mod grid;
-pub mod ground;
-pub mod mips;
-pub mod models;
-pub mod network;
-pub mod overlay;
-pub mod points;
-pub mod raster;
-pub mod symbols;
-pub mod table;
-pub mod tiles3d;
-pub mod vectors;
-pub mod view;
+pub mod layers;
+pub mod passes;
+pub mod shared;
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -49,20 +32,20 @@ pub struct Shared {
     /// Empty glyph and icon atlases: bound before the page gives its own
     pub empty_glyphs: wgpu::TextureView,
     pub empty_icons: wgpu::TextureView,
-    pub lines: OnceCell<Rc<features::lines::Pipelines>>,
-    pub circles: OnceCell<Rc<features::circles::Pipelines>>,
-    pub fills: OnceCell<Rc<features::fills::Pipelines>>,
-    pub extrusions: OnceCell<Rc<extrusions::Pipelines>>,
-    pub symbols: OnceCell<Rc<symbols::Pipelines>>,
-    pub vectors: OnceCell<Rc<vectors::Pipelines>>,
-    pub network: OnceCell<Rc<network::Pipelines>>,
-    pub flow: OnceCell<Rc<flow::Pipelines>>,
-    pub tiles3d: OnceCell<Rc<tiles3d::draw::Pipelines>>,
-    pub models: OnceCell<Rc<models::Pipelines>>,
-    pub points: OnceCell<Rc<points::Pipelines>>,
+    pub lines: OnceCell<Rc<layers::features::lines::Pipelines>>,
+    pub circles: OnceCell<Rc<layers::features::circles::Pipelines>>,
+    pub fills: OnceCell<Rc<layers::features::fills::Pipelines>>,
+    pub extrusions: OnceCell<Rc<layers::extrusions::Pipelines>>,
+    pub symbols: OnceCell<Rc<layers::symbols::Pipelines>>,
+    pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
+    pub network: OnceCell<Rc<layers::network::Pipelines>>,
+    pub flow: OnceCell<Rc<layers::flow::Pipelines>>,
+    pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
+    pub models: OnceCell<Rc<layers::models::Pipelines>>,
+    pub points: OnceCell<Rc<layers::points::Pipelines>>,
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
     /// reading them (trilinear: a video's single level as well)
-    pub mips: OnceCell<mips::Mips>,
+    pub mips: OnceCell<shared::mips::Mips>,
     pub images: wgpu::Sampler,
 }
 
@@ -78,9 +61,9 @@ impl Shared {
             samples,
             float_targets,
             view_layout: view_layout.clone(),
-            overlay_layout: overlay::bind_group_layout(device),
-            features_layout: features::bind_group_layout(device, false),
-            tile_features_layout: features::bind_group_layout(device, true),
+            overlay_layout: shared::overlay::bind_group_layout(device),
+            features_layout: layers::features::bind_group_layout(device, false),
+            tile_features_layout: layers::features::bind_group_layout(device, true),
             linear: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("linear"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -88,9 +71,9 @@ impl Shared {
                 ..Default::default()
             }),
             empty_page: empty_texel(device, "empty page", wgpu::TextureFormat::Rgba8Uint),
-            empty_heights: raster::empty(device, wgpu::TextureFormat::R32Float),
-            empty_pool: raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
-            empty_glyphs: raster::empty(device, wgpu::TextureFormat::R8Unorm),
+            empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
+            empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
+            empty_glyphs: layers::raster::empty(device, wgpu::TextureFormat::R8Unorm),
             empty_icons: empty_texel(device, "empty icons", wgpu::TextureFormat::Rgba8Unorm),
             lines: OnceCell::new(),
             circles: OnceCell::new(),

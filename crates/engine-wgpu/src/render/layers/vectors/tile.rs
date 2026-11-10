@@ -1,0 +1,171 @@
+//! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, the prisms its
+//! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
+
+use crate::render::Shared;
+use crate::render::layers::features::Features;
+use crate::render::layers::features::lines::buffer;
+use crate::render::shared::overlay::Overlay;
+use crate::render::shared::table;
+use geo::mesh::pieces::Grid;
+use geo::mesh::shapes::OwnedPolygons;
+use geo::mesh::vector_tiles;
+use glam::DVec2;
+use std::ops::Range;
+
+/// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
+/// of each sublayer), its blocks (triangles of each raised sublayer), its points
+pub(super) struct Tile {
+    pub(super) features: Features,
+    /// Per sublayer: its features (first, end)
+    pub(super) feature_ranges: Vec<(u32, u32)>,
+    pub(super) origin: DVec2,
+    /// One square over the tile's extent: whether it is in view
+    pub(super) grid: Grid,
+    /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
+    pub(super) overlay: Overlay,
+    pub(super) fill_vertices: wgpu::Buffer,
+    pub(super) fill_indices: wgpu::Buffer,
+    pub(super) polygons: OwnedPolygons,
+    /// Feature of each polygon, and the polygons of each sublayer
+    pub(super) polygon_feature: Vec<u32>,
+    /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_ground`)
+    pub(super) picks: Vec<geo::mesh::shapes::Pick>,
+    pub(super) fill_parts: Vec<Range<usize>>,
+    /// Per sublayer: its top cap, then the rest of its prism (indices)
+    pub(super) fill_ranges: Vec<[(u32, u32); 2]>,
+    pub(super) prism: bool,
+    /// Its line pieces (`vector_tiles::TilePiece`) and the table of its lines (feature and length)
+    pub(super) pieces: wgpu::Buffer,
+    pub(super) line_table: wgpu::Texture,
+    /// Per sublayer: its pieces
+    pub(super) line_ranges: Vec<(u32, u32)>,
+    pub(super) blocks: wgpu::Buffer,
+    pub(super) block_indices: wgpu::Buffer,
+    /// Per sublayer: its blocks' triangles
+    pub(super) block_ranges: Vec<(u32, u32)>,
+    /// Its points (`geo::mesh::points::Point`), drawn as the circle sublayers' circles; per sublayer, its points
+    pub(super) points: wgpu::Buffer,
+    pub(super) circle_ranges: Vec<(u32, u32)>,
+    /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
+    pub(super) raised: Vec<u8>,
+    /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
+    pub(super) ground: Option<(u64, (f32, f32))>,
+    /// Bottom and top of its prisms in relief (metres, exaggerated)
+    pub(super) heights: (f64, f64),
+    /// In view this frame: its fills, its lines, its blocks
+    pub(super) shown: (bool, bool, bool),
+    /// Its group (2), and the generation of the layer's uniforms it binds
+    pub(super) group: Option<(u64, wgpu::BindGroup)>,
+}
+
+impl Tile {
+    /// Its fills' vertices (as bytes) and triangles, uploaded again
+    pub(super) fn upload_fills(&mut self, device: &wgpu::Device, vertices: &[u8], indices: &[u32]) {
+        self.fill_vertices = buffer(device, wgpu::BufferUsages::VERTEX, vertices);
+        self.fill_indices = buffer(device, wgpu::BufferUsages::INDEX, bytemuck::cast_slice(indices));
+    }
+
+    /// Triangulates the polygons again with their prisms (a tile made flat, drawn in relief) and uploads them
+    pub(super) fn build_prisms(&mut self, device: &wgpu::Device) {
+        let polygons = self.polygons.as_polygons();
+        let (vertices, indices, ranges) =
+            vector_tiles::fill_mesh(&polygons, &self.polygon_feature, &self.fill_parts, &self.raised, true);
+
+        self.upload_fills(device, bytemuck::cast_slice(&vertices), &indices);
+        self.fill_ranges = ranges;
+        self.prism = true;
+    }
+
+    /// GPU memory of its buffers and tables (bytes): what the map's budget counts
+    pub(super) fn bytes(&self) -> usize {
+        let buffers: u64 = [
+            &self.fill_vertices,
+            &self.fill_indices,
+            &self.pieces,
+            &self.blocks,
+            &self.block_indices,
+            &self.points,
+        ]
+        .into_iter()
+        .map(wgpu::Buffer::size)
+        .sum();
+
+        buffers as usize + table::bytes(&self.line_table) + self.features.bytes()
+    }
+
+    /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms
+    pub(super) fn translucent(&self, s: usize) -> bool {
+        self.feature_ranges
+            .get(s)
+            .is_some_and(|&r| self.features.zoom_colors_translucent_in(r))
+    }
+
+    /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism in relief
+    pub(super) fn fill_ranges(&self, s: usize, volume: bool) -> [(u32, u32); 2] {
+        self.fill_ranges
+            .get(s)
+            .map_or([(0, 0); 2], |&[top, rest]| [top, if volume { rest } else { (0, 0) }])
+    }
+
+    /// The pieces of sublayer `s` (first, end) if it has some and the tile's lines are in view
+    pub(super) fn lines_shown(&self, s: usize) -> Option<(u32, u32)> {
+        shown_range(&self.line_ranges, s, self.shown.1)
+    }
+
+    /// The points of sublayer `s` (first, end) if it has some and the tile's lines are in view
+    pub(super) fn circles_shown(&self, s: usize) -> Option<(u32, u32)> {
+        shown_range(&self.circle_ranges, s, self.shown.1)
+    }
+
+    /// The blocks' triangles of sublayer `s` (first, end) if it has some and the tile's blocks are in view
+    pub(super) fn blocks_shown(&self, s: usize) -> Option<(u32, u32)> {
+        shown_range(&self.block_ranges, s, self.shown.2)
+    }
+
+    /// Makes its group (2) again if the layer's uniforms changed (`generation`): its tables, the sublayers' feature
+    /// uniforms (`slots`, a dynamic offset a sublayer), its line table
+    pub(super) fn bind(&mut self, device: &wgpu::Device, shared: &Shared, slots: &wgpu::Buffer, generation: u64) {
+        if self.group.as_ref().is_some_and(|(g, _)| *g == generation) {
+            return;
+        }
+
+        let [styles, values, mask, ramp] = self.features.views();
+        let table = self.line_table.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tile features"),
+            layout: &shared.tile_features_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: slots,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(
+                            size_of::<crate::render::layers::features::FeatureUniforms>() as u64
+                        ),
+                    }),
+                },
+                view(1, &styles),
+                view(2, &values),
+                view(3, &mask),
+                view(4, &ramp),
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::Sampler(&shared.linear),
+                },
+                view(6, &table),
+            ],
+        });
+
+        self.group = Some((generation, group));
+    }
+}
+
+/// The range of sublayer `s` among `ranges`, if it is not empty and `shown`
+fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32)> {
+    ranges.get(s).copied().filter(|&(first, end)| shown && end > first)
+}
