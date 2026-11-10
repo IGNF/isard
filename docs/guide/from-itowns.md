@@ -15,6 +15,7 @@ or WebGL2 where a browser has no WebGPU. This page maps one onto the other, and 
 | `THREE.OrthographicCamera` on a view | `orthographic: true`, `map.setOrthographic(on)` ([the camera](./concepts#the-camera)) |
 | `placement: { coord, range, tilt, heading }` | `{ center, zoom, pitch, bearing }`; or `fitBounds(box)` |
 | `view.controls.lookAtCoordinate(…)`, `CameraUtils.animateCameraToLookAtTarget` | `setCamera`, `easeTo`, `flyTo` |
+| iTowns' post-processing (`EffectComposer` passes) | `map.addEffect({ wgsl })`: your passes over the frame, its depth read ([effects](../layers/custom#effects-over-the-frame)) |
 | `view.notifyChange()` | nothing to call: the map draws when something changed; `map.requestRender()` for a page's own animation |
 | `GLOBE_VIEW_EVENTS.GLOBE_INITIALIZED` | `GeoMap.create` resolves once the map is ready; `map.on('idle', …)` once everything in view is drawn ([events](./events)) |
 | `FirstPersonControls`, `StreetControls` | `setFirstPerson`, the panoramas' street view ([street view](./streetview)) |
@@ -103,8 +104,7 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 ## Not in isard yet
 
 - A flat view in a projected CRS other than Lambert-93 and the CC zones (iTowns' `PlanarView` in any CRS).
-- WebXR, custom camera controls, a free flight on the keyboard ([roadmap](./roadmap)). iTowns' post-processing:
-  `map.addEffect` ([Effects over the frame](../layers/custom#effects-over-the-frame)).
+- WebXR, custom camera controls, a free flight on the keyboard ([roadmap](./roadmap)).
 
 ## In isard, not in iTowns
 
