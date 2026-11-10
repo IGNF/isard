@@ -287,6 +287,13 @@
     "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)"],
     "libraries": []
   },
+  "overseas": {
+    "api": ["GeoMap.create", "addCrsGrid"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
   "panels": {
     "api": ["GeoMap.create"],
     "page": ["isard_webgpu"],

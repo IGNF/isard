@@ -184,9 +184,37 @@ Its limits: a raster served in Lambert-93 is reprojected into Web Mercator's til
 (resampled twice, a little softer than in its own grid); the view goes no farther out than zoom 3, nor than some 115°
 of longitude from the projection's central meridian, where the cone would wrap round onto itself.
 
+## A flat view in a UTM zone
+
+The same in a transverse Mercator projection: the UTM zones of WGS 84 (`'EPSG:32601'` to `'EPSG:32660'` north,
+`'EPSG:32701'` to `'EPSG:32760'` south) and of ETRS89 (`'EPSG:25828'` to `'EPSG:25838'`), and the French overseas
+territories' grids, each a UTM zone on GRS 80, as the IGN maps them:
+
+| Territory | Projection | |
+|---|---|---|
+| Guadeloupe, Martinique, the northern Antilles | RGAF09 UTM 20 N | `'EPSG:5490'` |
+| French Guiana | RGFG95 UTM 22 N | `'EPSG:2972'` |
+| Réunion | RGR92 UTM 40 S | `'EPSG:2975'` |
+| Mayotte | RGM04 UTM 38 S | `'EPSG:4471'` |
+| Saint Pierre and Miquelon | RGSPM06 UTM 21 N | `'EPSG:4467'` |
+
+```ts
+const map = await GeoMap.create(element, { center: [-61.66, 16.04], zoom: 12, projection: 'EPSG:5490' });
+map.addCrsGrid({ crs: 'EPSG:5490' }); // its kilometres, square
+```
+
+The projection is conformal: a function of one complex variable, the isometric latitude and the longitude. Around the
+view's center the GPU sums its power series in a point's offset to the center (its first five terms, worked out in
+double precision as the view moves: within a tenth of a pixel over a territory), and the projection itself, exact to
+the millimetre (Krüger's series), places the camera and turns the plane back into longitudes and latitudes. A zoom
+level has the metres per pixel of Web Mercator's at the equator, the zones' latitude of origin (at Réunion's
+latitude, a map some 7 % smaller than Web Mercator's at the same zoom, a tenth of a level). The view goes no farther out than zoom 5, nor than some 28° of longitude
+from the zone's central meridian. [Example](../examples/overseas).
+
 ## Limits
 
-- Views in Web Mercator, on the globe, or flat in Lambert-93 and the CC zones; no other projection.
+- Views in Web Mercator, on the globe, or flat in Lambert-93, the CC zones and the UTM zones (the overseas
+  territories' grids among them); no other projection (a polar stereographic view among them).
 - The polar caps have no relief, and 1024 pixels a pole: the globe's view of them, not a map of the poles to zoom
   into (the flat view stops at 85.05°).
 - Datum shifts are not applied: the built-in CRSs share WGS 84's datum (within a metre); a CRS on another datum

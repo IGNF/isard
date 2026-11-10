@@ -63,7 +63,7 @@ fn local_of(v: vec3<f32>) -> vec3<f32> {
 }
 
 // The east, north and up axes at the instance (its latitude's and longitude's cosine and sine; `d` its Mercator offset
-// to the view's center), local units per metre, as View::enu_matrix: on a conic plane, turned by the meridians'
+// to the view's center), local units per metre, as View::enu_matrix: on a projected plane, turned by the meridians'
 // convergence there
 fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   let cos_lat = trig.x;
@@ -74,19 +74,40 @@ fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   var e = vec3<f32>(1.0, 0.0, 0.0);
   var n = vec3<f32>(0.0, -1.0, 0.0);
   var u = vec3<f32>(0.0, 0.0, 1.0);
-  if (view.conic[1].z > 0.5) {
-    let theta = view.conic[0].z + view.conic[0].x * 6.2831853 * d.x;
-    let k = view.conic[1].y;
+
+  // A transverse plane: the east and the north from the series' slope there (`series_slope`, northing + i easting a
+  // unit of the isometric offset), its length over the parallel's radius the pixels a metre of the ground spans
+  if (view.plane[1].z > 1.5) {
+    let a = series_slope(d, atan2(sin_lat, cos_lat));
+    let ecc = view.plane[1].w;
+    let parallel = view.body.y * cos_lat / sqrt(1.0 - ecc * ecc * sin_lat * sin_lat);
+    let k = length(a) / parallel;
+
+    e = vec3<f32>(a.x, a.y, 0.0) / parallel;
+    n = vec3<f32>(a.y, -a.x, 0.0) / parallel;
+
+    return mat3x3<f32>(e, n, u * k);
+  }
+
+  // A conic plane: turned by the meridians' convergence there
+  if (view.plane[1].z > 0.5) {
+    let theta = view.plane[0].z + view.plane[0].x * 6.2831853 * d.x;
+    let k = view.plane[1].y;
+
     e = vec3<f32>(cos(theta), -sin(theta), 0.0);
     n = vec3<f32>(-sin(theta), -cos(theta), 0.0);
+
     return mat3x3<f32>(e * k, n * k, u * k);
   }
+
   let k = view.up.w / (view.body.x * cos_lat);
+
   if (globe > 0.0) {
     e = mix(e, local_of(vec3<f32>(-sin_lon, cos_lon, 0.0)), globe);
     n = mix(n, local_of(vec3<f32>(-sin_lat * cos_lon, -sin_lat * sin_lon, cos_lat)), globe);
     u = mix(u, local_of(vec3<f32>(cos_lat * cos_lon, cos_lat * sin_lon, sin_lat)), globe);
   }
+
   return mat3x3<f32>(e * k, n * k, u * k);
 }
 

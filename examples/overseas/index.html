@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overseas in UTM · Isard</title>
+    <link rel="stylesheet" href="../shared/page.css" />
+  </head>
+  <body>
+    <div id="map"></div>
+    <div class="panel">
+      <h1>Overseas in UTM</h1>
+      <p>A French overseas territory drawn flat in its own grid, a UTM zone, as the IGN maps it: PLAN IGN over the relief, the grid's kilometres, the pointer's coordinates in it, the compass facing its north.</p>
+      <p>
+        <select id="territory" aria-label="Territory">
+          <option value="guadeloupe">Guadeloupe (UTM 20 N)</option>
+          <option value="martinique">Martinique (UTM 20 N)</option>
+          <option value="guyane">Guyane (UTM 22 N)</option>
+          <option value="reunion">La Réunion (UTM 40 S)</option>
+          <option value="mayotte">Mayotte (UTM 38 S)</option>
+        </select>
+      </p>
+    </div>
+    <script type="module" src="../dist/overseas/main.js"></script>
+  </body>
+</html>

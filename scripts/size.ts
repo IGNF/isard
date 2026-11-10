@@ -56,7 +56,8 @@ const BUDGETS = {
   // 708.5 the fills over the relief: each pixel's feature found before the frame (#351)                       +1.7
   // 709.5 refused 3D Tiles and point clouds never asked again, the page's check outside its borrow (#262)    +0.6
   // 712.5 the models' morph targets: their weights in the rig, the vertices blended again (#277)         +2.8
-  'isard_webgpu_bg.wasm': 712.5,
+  // 716.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)       +3.7
+  'isard_webgpu_bg.wasm': 716.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -87,7 +88,8 @@ const BUDGETS = {
   // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                  +2.2
   // 1646.5 the page's check of the engine's requests, on a closed network (`setAllowedOrigins`, #262)     +0.2
   // 1650  the models' morph targets: their weights in the rig, the vertices blended again (#277)         +3.2
-  'isard_webgl2_bg.wasm': 1650,
+  // 1653.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)      +3.5
+  'isard_webgl2_bg.wasm': 1653.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

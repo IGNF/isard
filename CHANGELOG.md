@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A flat view in a UTM zone (#252), as iTowns' `PlanarView`: `projection: 'EPSG:5490'` (the Antilles' RGAF09 UTM 20 N),
+  French Guiana's (2972), Réunion's (2975), Mayotte's (4471), Saint Pierre and Miquelon's (4467), any UTM zone of
+  WGS 84 or ETRS89. The transverse Mercator is conformal: the GPU sums its power series in a point's isometric offset
+  to the view's center (five terms, worked out in f64 as the view moves, within a tenth of a pixel over a territory),
+  the projection itself (Krüger's series, exact to the millimetre) placing the camera and the picking. The overseas
+  grids are built in CRSs too (`getCrs('EPSG:5490')`, `addCrsGrid`, `CoordinatesControl`). The example *Overseas in
+  UTM*.
+
 - Models (#277): their morph targets' weights played with their clips (glTF `weights` channels), the vertices of the
   primitives with targets blended again as the weights change (a face's expressions, a shape that swells); a model
   without animations drawn at its targets' weights at rest. `map.follow(layer, index, { zoom, pitch, turn })`: the

@@ -256,6 +256,7 @@ export type {
   TerrainSource,
   Tiles3dOptions,
   Tiles3dStyle,
+  TransverseProjection,
   ViewshedOptions,
 } from './types.ts';
 export {

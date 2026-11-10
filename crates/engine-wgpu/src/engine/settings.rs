@@ -21,11 +21,11 @@ impl Engine {
         self.camera.globe = globe;
     }
 
-    /// A flat view in a conic projection in place of Web Mercator's plane, by its EPSG code: Lambert-93 (2154), the
-    /// conic conformal zones (3942 to 3950); none (or another code): Web Mercator's
-    #[wasm_bindgen(js_name = setConic)]
-    pub fn set_conic(&mut self, code: Option<u32>) {
-        self.camera.conic = code.and_then(geo::view::camera::Conic::from_epsg);
+    /// A flat view in a projected CRS in place of Web Mercator's plane, by its EPSG code (`Plane::from_epsg`):
+    /// Lambert-93, the CC zones, the UTM zones; none (or another code): Web Mercator's
+    #[wasm_bindgen(js_name = setPlane)]
+    pub fn set_plane(&mut self, code: Option<u32>) {
+        self.camera.plane = code.and_then(geo::view::camera::Plane::from_epsg);
     }
 
     /// Seen through parallel rays (an orthographic projection) on the plane, at the scale the perspective has at the

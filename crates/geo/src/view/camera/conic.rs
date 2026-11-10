@@ -12,8 +12,8 @@ use std::f64::consts::PI;
 
 /// GRS 80, the ellipsoid of RGF93 (Lambert-93's datum, WGS 84's within a few centimetres): semi-major axis (m),
 /// first eccentricity
-const GRS80_A: f64 = 6_378_137.0;
-const GRS80_E: f64 = 0.081_819_191_042_815_8;
+pub(super) const GRS80_A: f64 = 6_378_137.0;
+pub(super) const GRS80_E: f64 = 0.081_819_191_042_815_8;
 
 /// Longitudes a conic plane draws either side of its central meridian (radians): its fan (n × 2π round) still clear of
 /// itself
@@ -37,14 +37,14 @@ pub struct Conic {
 }
 
 /// Isometric latitude on the ellipsoid (radians in, unitless out)
-fn isometric(lat: f64) -> f64 {
+pub(super) fn isometric(lat: f64) -> f64 {
     let s = lat.sin();
 
     (PI / 4.0 + lat / 2.0).tan().ln() - GRS80_E * (GRS80_E * s).atanh()
 }
 
 /// The eccentricity's part of the isometric latitude (`isometric` is the sphere's less this)
-fn eccentric(lat: f64) -> f64 {
+pub(super) fn eccentric(lat: f64) -> f64 {
     GRS80_E * (GRS80_E * lat.sin()).atanh()
 }
 

@@ -11,6 +11,7 @@ or WebGL2 where a browser has no WebGPU. This page maps one onto the other, and 
 | iTowns | isard |
 |---|---|
 | `new GlobeView(div, placement)` | `await GeoMap.create(div, { center, zoom, pitch, bearing, projection: 'globe' })` |
+| `new PlanarView(div, extent)` in a UTM zone (the overseas territories) | `GeoMap.create(div, { projection: 'EPSG:5490' })`: flat in the Antilles' UTM 20 N (French Guiana, Réunion, Mayotte, any UTM zone) ([projections](./projections#a-flat-view-in-a-utm-zone)) |
 | `new PlanarView(div, extent)` in Lambert-93 | `GeoMap.create(div, { projection: 'EPSG:2154' })`: the view flat in Lambert-93 (or a CC zone), with the Lambert-93 mode: `addCrsGrid`, `CoordinatesControl`, the compass to its north, coordinates searched, `map.projected` ([Working in Lambert-93](./lambert93)) |
 | `THREE.OrthographicCamera` on a view | `orthographic: true`, `map.setOrthographic(on)` ([the camera](./concepts#the-camera)) |
 | `placement: { coord, range, tilt, heading }` | `{ center, zoom, pitch, bearing }`; or `fitBounds(box)` |
@@ -102,7 +103,8 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 
 ## Not in isard yet
 
-- A flat view in a projected CRS other than Lambert-93 and the CC zones (iTowns' `PlanarView` in any CRS).
+- A flat view in a projected CRS other than Lambert-93, the CC zones and the UTM zones (iTowns' `PlanarView` in any
+  CRS).
 - WebXR, custom camera controls, a free flight on the keyboard ([roadmap](./roadmap)). iTowns' post-processing:
   `map.addEffect` ([Effects over the frame](../layers/custom#effects-over-the-frame)).
 

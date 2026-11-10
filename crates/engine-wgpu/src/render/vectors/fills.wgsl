@@ -75,10 +75,20 @@ const BLEND_STEPS: i32 = 3;
 // method from the blend of both (the point's Mercator and its altitude, three unknowns for its three coordinates)
 fn ground_offset(p: vec3<f32>) -> vec2<f32> {
   let s = view.up.w;
+  // A transverse plane: the series' first term undone at the center (northing + i easting over its coefficient), its
+  // first order as a conic plane's below
+  if (view.plane[1].z > 1.5) {
+    let a = view.plane[0].xy;
+    let w = vec2<f32>(-p.y, p.x);
+    let delta = vec2<f32>(w.x * a.x + w.y * a.y, w.y * a.x - w.x * a.y) / dot(a, a);
+
+    return vec2<f32>(delta.y, -delta.x) / 6.2831853;
+  }
+
   // A conic plane: turned by the meridians' convergence at the center and scaled, as `conic_offset` is there (its
   // first order, within a pixel of a pattern's place across a city)
-  if (view.conic[1].z > 0.5) {
-    let c0 = view.conic[0];
+  if (view.plane[1].z > 0.5) {
+    let c0 = view.plane[0];
     let sin_t = sin(c0.z);
     let cos_t = cos(c0.z);
     return vec2<f32>(cos_t * p.x - sin_t * p.y, sin_t * p.x + cos_t * p.y) / (c0.y * 6.2831853 * c0.x);
