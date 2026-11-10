@@ -4,7 +4,7 @@
 //!
 //! The projection is conformal: a function of one complex variable, the isometric coordinate ζ = ψ + i λ (the
 //! isometric latitude, which Mercator's y measures, and the longitude, its x). Around the view's center it is a power
-//! series in the offset δ = ζ − ζc; the GPU sums its first terms (`view.wgsl`'s `series_offset`), their coefficients
+//! series in the offset δ = ζ − ζc; the GPU sums its first terms (`view.wgsl`'s `isard_series_offset`), their coefficients
 //! worked out here in f64 (`TransverseFrame::new`), the 32-bit floats then exact at street level and within a pixel
 //! over a territory. The projection itself, exact to the millimetre over a zone (Krüger's series to the fourth order of
 //! the third flattening, as `data/crs.ts`), places the camera and turns the plane back into longitudes and latitudes.

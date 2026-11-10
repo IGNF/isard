@@ -107,7 +107,15 @@ fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str
     let device = &engine.gpu.device;
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("custom layer picking"),
-        source: wgpu::ShaderSource::Wgsl(format!("{}{}", super::view::WGSL, include_str!("custom_pick.wgsl")).into()),
+        source: wgpu::ShaderSource::Wgsl(
+            format!(
+                "{}\n{}{}",
+                super::view::COMMON,
+                super::view::WGSL,
+                include_str!("custom_pick.wgsl")
+            )
+            .into(),
+        ),
     });
     pipeline(
         (device, &module),
@@ -134,7 +142,7 @@ fn pick_pipeline(engine: &Engine, layout: &wgpu::BindGroupLayout, fragment: &str
 fn module(device: &wgpu::Device) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("custom layer"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("custom.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", super::view::COMMON, include_str!("custom.wgsl")).into()),
     })
 }
 

@@ -161,7 +161,14 @@ pub(super) fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages, dynami
 pub(super) fn module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(format!("{}\n{source}", include_str!("viewshed/screen.wgsl")).into()),
+        source: wgpu::ShaderSource::Wgsl(
+            format!(
+                "{}\n{}\n{source}",
+                crate::render::view::COMMON,
+                include_str!("viewshed/screen.wgsl")
+            )
+            .into(),
+        ),
     })
 }
 

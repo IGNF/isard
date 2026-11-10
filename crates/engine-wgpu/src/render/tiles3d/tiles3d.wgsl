@@ -109,14 +109,6 @@ fn anchor_axes() -> mat3x3<f32> {
   return mat3x3<f32>(east, cross(up, east), up);
 }
 
-fn hash(q: vec3<f32>) -> f32 {
-  var p = fract(q * vec3<f32>(0.1031, 0.1030, 0.0973));
-
-  p += dot(p, p.yxz + 33.33);
-
-  return fract((p.x + p.y) * p.z);
-}
-
 // The light on a face as on the blocks: a wall 0.72 to 0.92, the brightest facing the north-west; a roof 0.6 to 1
 fn face_shade(n: vec3<f32>) -> f32 {
   let light = vec2<f32>(-0.7071, 0.7071);

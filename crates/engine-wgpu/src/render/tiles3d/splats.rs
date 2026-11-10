@@ -412,7 +412,9 @@ impl AlonePipelines {
         });
         let compose_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("3d tiles splats laid over"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("compose.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                format!("{}\n{}", crate::render::view::COMMON, include_str!("compose.wgsl")).into(),
+            ),
         });
         let compose_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("3d tiles splats laid over"),

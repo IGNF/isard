@@ -83,7 +83,8 @@ impl Pipelines {
             label: Some("3d tiles"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{}\n{}",
+                    "{}\n{}\n{}\n{}\n{}\n{}",
+                    view::COMMON,
                     view::WGSL,
                     table::WGSL,
                     include_str!("tiles3d.wgsl"),

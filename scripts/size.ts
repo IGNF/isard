@@ -89,7 +89,8 @@ const BUDGETS = {
   // 1646.5 the page's check of the engine's requests, on a closed network (`setAllowedOrigins`, #262)     +0.2
   // 1650  the models' morph targets: their weights in the rig, the vertices blended again (#277)         +3.2
   // 1653.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)      +3.5
-  'isard_webgl2_bg.wasm': 1653.5,
+  // 1654  the shaders aired out: their blank lines in the module's text                              +0.1
+  'isard_webgl2_bg.wasm': 1654,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

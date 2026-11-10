@@ -135,14 +135,6 @@ fn vertex(v: Block) -> BlockOut {
   return out;
 }
 
-fn hash(q: vec3<f32>) -> f32 {
-  var p = fract(q * vec3<f32>(0.1031, 0.1030, 0.0973));
-
-  p += dot(p, p.yxz + 33.33);
-
-  return fract((p.x + p.y) * p.z);
-}
-
 @fragment
 fn fragment(in: BlockOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   // A wall's windows, a grid of bays (3 m) and floors (3.2 m) along the wall and up from its foot; worked out before

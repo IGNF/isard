@@ -246,6 +246,8 @@ The WGSL defines `fn effect(p: vec2<f32>, uv: vec2<f32>) -> vec4<f32>`, the colo
 | `fx.size` | the canvas in device pixels, the time in seconds, the pixel ratio |
 | `view` | the frame's view (its matrix, its eye) |
 
+The names prefixed `isard_` (and `ISARD_`) are the engine's: keep them out of your WGSL, every other name is yours.
+
 ```ts
 const outline = map.addEffect({
   depth: true,

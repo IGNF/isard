@@ -278,7 +278,14 @@ impl Pipelines {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
                 source: wgpu::ShaderSource::Wgsl(
-                    format!("{}\n{}\n{}\n{own}", view::WGSL, overlay::wgsl(), features::wgsl(LAYOUT)).into(),
+                    format!(
+                        "{}\n{}\n{}\n{}\n{own}",
+                        view::COMMON,
+                        view::WGSL,
+                        overlay::wgsl(),
+                        features::wgsl(LAYOUT)
+                    )
+                    .into(),
                 ),
             })
         };

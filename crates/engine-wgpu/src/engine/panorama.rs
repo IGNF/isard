@@ -71,7 +71,12 @@ impl Panorama {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("panorama"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("const CAMERAS: i32 = {CAMERAS};\n{}", include_str!("panorama.wgsl")).into(),
+                format!(
+                    "const CAMERAS: i32 = {CAMERAS};\n{}\n{}",
+                    crate::render::view::COMMON,
+                    include_str!("panorama.wgsl")
+                )
+                .into(),
             ),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

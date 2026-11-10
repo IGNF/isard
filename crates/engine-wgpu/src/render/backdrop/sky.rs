@@ -93,7 +93,7 @@ impl Pass {
     ) -> Self {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(label),
-            source: wgpu::ShaderSource::Wgsl(format!("{SCREEN}\n{source}").into()),
+            source: wgpu::ShaderSource::Wgsl(format!("{}\n{SCREEN}\n{source}", crate::render::view::COMMON).into()),
         });
         let (uniforms, layout, group) = render::uniforms(device, label, size);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

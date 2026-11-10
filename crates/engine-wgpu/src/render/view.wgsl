@@ -144,13 +144,13 @@ fn conic_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
 }
 
 // The product of two complex numbers (real, imaginary)
-fn cmul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
+fn isard_cmul(a: vec2<f32>, b: vec2<f32>) -> vec2<f32> {
   return vec2<f32>(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
 }
 
 // A point's isometric offset to the view's center, Δψ + i Δλ, from its Mercator offset (`d`) and its latitude (only
 // for the ellipsoid's small term), as `conic_offset` takes it
-fn isometric_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
+fn isard_isometric_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
   let e = view.plane[1].w;
 
   return vec2<f32>(-6.2831853 * d.y - (e * atanh(e * sin(lat)) - view.plane[1].x), 6.2831853 * d.x);
@@ -158,38 +158,38 @@ fn isometric_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
 
 // A point's place on a transverse projection's plane (pixels from the center, x east, y south): its series in the
 // isometric offset δ (`TransverseFrame`), northing + i easting, summed from its highest term (Horner)
-fn series_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
-  let delta = isometric_offset(d, lat);
+fn isard_series_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
+  let delta = isard_isometric_offset(d, lat);
 
   var w = view.plane[3].xy;
 
-  w = cmul(w, delta) + view.plane[2].zw;
-  w = cmul(w, delta) + view.plane[2].xy;
-  w = cmul(w, delta) + view.plane[0].zw;
-  w = cmul(w, delta) + view.plane[0].xy;
-  w = cmul(w, delta);
+  w = isard_cmul(w, delta) + view.plane[2].zw;
+  w = isard_cmul(w, delta) + view.plane[2].xy;
+  w = isard_cmul(w, delta) + view.plane[0].zw;
+  w = isard_cmul(w, delta) + view.plane[0].xy;
+  w = isard_cmul(w, delta);
 
   return vec2<f32>(w.y, -w.x);
 }
 
 // The series' derivative at a point (pixels per unit of δ, northing + i easting): its scale and its turn there
-fn series_slope(d: vec2<f32>, lat: f32) -> vec2<f32> {
-  let delta = isometric_offset(d, lat);
+fn isard_series_slope(d: vec2<f32>, lat: f32) -> vec2<f32> {
+  let delta = isard_isometric_offset(d, lat);
 
   var a = 5.0 * view.plane[3].xy;
 
-  a = cmul(a, delta) + 4.0 * view.plane[2].zw;
-  a = cmul(a, delta) + 3.0 * view.plane[2].xy;
-  a = cmul(a, delta) + 2.0 * view.plane[0].zw;
+  a = isard_cmul(a, delta) + 4.0 * view.plane[2].zw;
+  a = isard_cmul(a, delta) + 3.0 * view.plane[2].xy;
+  a = isard_cmul(a, delta) + 2.0 * view.plane[0].zw;
 
-  return cmul(a, delta) + view.plane[0].xy;
+  return isard_cmul(a, delta) + view.plane[0].xy;
 }
 
 fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   let lat = latitude(merc);
 
   if (view.plane[1].z > 1.5) {
-    return vec3<f32>(series_offset(plane / view.up.w, lat), h * view.plane[1].y);
+    return vec3<f32>(isard_series_offset(plane / view.up.w, lat), h * view.plane[1].y);
   }
 
   if (view.plane[1].z > 0.5) {

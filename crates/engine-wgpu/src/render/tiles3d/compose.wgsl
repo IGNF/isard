@@ -5,9 +5,9 @@
 
 @vertex
 fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  let p = fullscreen(i);
 
-  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+  return vec4<f32>(p, 0.0, 1.0);
 }
 
 @fragment

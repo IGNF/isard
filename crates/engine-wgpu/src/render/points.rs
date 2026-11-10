@@ -157,7 +157,7 @@ impl Pipelines {
         };
         let edl_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("edl"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("points/edl.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", view::COMMON, include_str!("points/edl.wgsl")).into()),
         });
         let edl_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("edl"),
