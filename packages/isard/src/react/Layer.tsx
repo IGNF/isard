@@ -27,6 +27,7 @@ import type { ModelLayer } from '../layers/models.ts';
 import type { NetworkLayer } from '../layers/network.ts';
 import type { PointCloudLayer } from '../layers/pointclouds.ts';
 import type { RasterLayer } from '../layers/raster.ts';
+import type { ShaderLayer } from '../layers/shader.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { Tiles3dLayer } from '../layers/tiles3d.ts';
 import type { LayerSpec } from '../map.ts';
@@ -41,6 +42,7 @@ export interface LayerHandles<P = Record<string, unknown>> {
   extrusions: ExtrusionLayer<P>;
   raster: RasterLayer;
   ground: GroundLayer;
+  shader: ShaderLayer;
   network: NetworkLayer;
   tiles3d: Tiles3dLayer;
   pointcloud: PointCloudLayer;

@@ -31,7 +31,7 @@ GEOJSON = {
 
 #: Options whose keys are names of their own (a shader's uniforms and textures, a feature's properties, a TopoJSON's
 #: objects), not options
-KEPT = {"uniforms", "properties", "textures", "objects"}
+KEPT = {"uniforms", "properties", "textures", "objects", "attributes"}
 
 
 def js(code: str) -> dict[str, str]:

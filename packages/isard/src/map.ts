@@ -42,6 +42,7 @@ import {
 import { FlowLayer, type FlowOptions } from './layers/flow.ts';
 import type { Glyphs } from './layers/glyphs.ts';
 import { GroundLayer, type GroundOptions } from './layers/ground.ts';
+import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
 import { Layer } from './layers/layers.ts';
 import { ModelLayer, type ModelOptions } from './layers/models.ts';
@@ -1502,6 +1503,12 @@ export class GeoMap {
   /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */
   addGround(options: GroundOptions): GroundLayer {
     return this.place(new GroundLayer(this, options), options.before);
+  }
+
+  /** The page's geometry drawn with its own WGSL among the layers, on WebGPU and the WebGL2 fallback alike (see
+   * `ShaderLayerOptions`); under `before` if given */
+  addShaderLayer(options: ShaderLayerOptions): ShaderLayer {
+    return this.place(new ShaderLayer(this, options), options.before);
   }
 
   /** Polygons raised into blocks with depth (buildings), styled per feature; tiles of them come with `setTile` */

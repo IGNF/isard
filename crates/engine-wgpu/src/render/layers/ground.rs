@@ -14,15 +14,11 @@ use crate::engine::Engine;
 use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::raster::VERTEX;
+use crate::render::shared::inputs::{Inputs, Region};
 use crate::render::shared::view;
 use glam::DVec2;
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::ops::Range;
 use wasm_bindgen::prelude::*;
-
-/// Textures a ground layer takes at most (with the raster pass's five, within the sixteen of WebGL2)
-const MAX_TEXTURES: usize = 8;
 
 /// What follows the application's code: the fragment shader, its bounds and fog
 const MAIN: &str = r"
@@ -69,300 +65,7 @@ const ISARD_STRUCT: &str = "struct Isard {
   range: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> isard: Isard;
-@group(2) @binding(2) var isard_linear: sampler;
-@group(2) @binding(3) var isard_nearest: sampler;
 ";
-
-/// The scalar a uniform's numbers are written as
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Scalar {
-    F32,
-    I32,
-    U32,
-}
-
-/// A uniform's type: its scalar, its columns and rows (1 for a scalar or a vector's columns), as WGSL lays it out
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct UniformType {
-    scalar: Scalar,
-    columns: usize,
-    rows: usize,
-}
-
-impl UniformType {
-    /// A type by its WGSL name (`f32`, `vec3f`, `vec2<u32>`, `mat4x4f`…); None for another
-    fn parse(name: &str) -> Option<Self> {
-        let name: String = name.chars().filter(|c| !c.is_whitespace()).collect();
-        let scalar_of = |s: &str| match s {
-            "f" | "f32" => Some(Scalar::F32),
-            "i" | "i32" => Some(Scalar::I32),
-            "u" | "u32" => Some(Scalar::U32),
-            _ => None,
-        };
-        let dims = |s: &str| s.parse::<usize>().ok().filter(|n| (2..=4).contains(n));
-
-        if let Some(scalar) = scalar_of(&name).filter(|_| name.len() == 3) {
-            return Some(Self {
-                scalar,
-                columns: 1,
-                rows: 1,
-            });
-        }
-        if let Some(rest) = name.strip_prefix("vec") {
-            let rows = dims(&rest[..1])?;
-            let scalar = scalar_of(rest[1..].trim_start_matches('<').trim_end_matches('>'))?;
-
-            return Some(Self {
-                scalar,
-                columns: 1,
-                rows,
-            });
-        }
-
-        let rest = name.strip_prefix("mat")?;
-        let (columns, rows) = (dims(rest.get(..1)?)?, dims(rest.get(2..3)?)?);
-
-        (rest.get(1..2)? == "x"
-            && scalar_of(rest[3..].trim_start_matches('<').trim_end_matches('>')) == Some(Scalar::F32))
-        .then_some(Self {
-            scalar: Scalar::F32,
-            columns,
-            rows,
-        })
-    }
-
-    /// Its WGSL name
-    fn wgsl(self) -> String {
-        let scalar = match self.scalar {
-            Scalar::F32 => "f32",
-            Scalar::I32 => "i32",
-            Scalar::U32 => "u32",
-        };
-
-        match (self.columns, self.rows) {
-            (1, 1) => scalar.to_owned(),
-            (1, n) => format!("vec{n}<{scalar}>"),
-            (c, r) => format!("mat{c}x{r}<{scalar}>"),
-        }
-    }
-
-    /// Bytes between its columns (a vec3's column takes a vec4's), and its alignment
-    fn column_stride(self) -> usize {
-        if self.rows == 3 { 16 } else { self.rows * 4 }
-    }
-
-    fn align(self) -> usize {
-        self.column_stride().max(4)
-    }
-
-    /// Its size in a uniform buffer
-    fn size(self) -> usize {
-        if self.columns == 1 {
-            self.rows * 4
-        } else {
-            self.columns * self.column_stride()
-        }
-    }
-}
-
-/// The uniforms of the application's code: each by name, its type and offset, laid out as WGSL does
-struct UniformLayout {
-    fields: BTreeMap<String, (UniformType, usize)>,
-    /// In declaration order
-    order: Vec<String>,
-    size: usize,
-}
-
-impl UniformLayout {
-    fn new(declarations: &[(String, String)]) -> Result<Self, String> {
-        let mut fields = BTreeMap::new();
-        let mut order = Vec::new();
-        let mut size = 0usize;
-
-        for (name, kind) in declarations {
-            if !is_wgsl_name(name) {
-                return Err(format!("ground uniform {name:?}: not a WGSL name"));
-            }
-
-            let uniform_type =
-                UniformType::parse(kind).ok_or_else(|| format!("ground uniform {name}: unknown type {kind}"))?;
-            let offset = size.next_multiple_of(uniform_type.align());
-
-            size = offset + uniform_type.size();
-            fields.insert(name.clone(), (uniform_type, offset));
-            order.push(name.clone());
-        }
-
-        Ok(Self {
-            fields,
-            order,
-            size: size.max(4).next_multiple_of(16),
-        })
-    }
-
-    /// The WGSL of the struct (`u` in the shader); a placeholder member when there is none
-    fn wgsl(&self) -> String {
-        let members: String = if self.order.is_empty() {
-            "  isard_none: f32,\n".to_owned()
-        } else {
-            self.order.iter().fold(String::new(), |mut out, name| {
-                let _ = writeln!(out, "  {name}: {},", self.fields[name].0.wgsl());
-
-                out
-            })
-        };
-
-        format!("struct Uniforms {{\n{members}}}\n@group(2) @binding(1) var<uniform> u: Uniforms;\n")
-    }
-
-    /// Writes `values` (column major for matrices, the vec3 columns padded) as uniform `name` into `bytes`
-    fn write(&self, bytes: &mut [u8], name: &str, values: &[f64]) -> Result<(), String> {
-        let &(uniform_type, offset) = self
-            .fields
-            .get(name)
-            .ok_or_else(|| format!("no uniform {name} declared for the ground shader"))?;
-        let (columns, rows) = (uniform_type.columns, uniform_type.rows);
-
-        if values.len() != columns * rows {
-            return Err(format!(
-                "ground uniform {name}: {} numbers, {} expected",
-                values.len(),
-                columns * rows
-            ));
-        }
-        for (index, &value) in values.iter().enumerate() {
-            let at = offset + (index / rows) * uniform_type.column_stride() + (index % rows) * 4;
-            let word = match uniform_type.scalar {
-                Scalar::F32 => (value as f32).to_le_bytes(),
-                Scalar::I32 => (value as i32).to_le_bytes(),
-                Scalar::U32 => (value as u32).to_le_bytes(),
-            };
-
-            bytes[at..at + 4].copy_from_slice(&word);
-        }
-
-        Ok(())
-    }
-}
-
-/// A texture format a ground layer takes: its name, the format, its WGSL sample type and bytes per texel, whether it
-/// can be filtered
-struct TexelFormat {
-    name: &'static str,
-    format: wgpu::TextureFormat,
-    sample: &'static str,
-    bytes: u32,
-    filterable: bool,
-}
-
-impl TexelFormat {
-    const fn new(
-        name: &'static str,
-        format: wgpu::TextureFormat,
-        sample: &'static str,
-        bytes: u32,
-        filterable: bool,
-    ) -> Self {
-        Self {
-            name,
-            format,
-            sample,
-            bytes,
-            filterable,
-        }
-    }
-}
-
-/// The texture formats a ground layer takes
-static FORMATS: [TexelFormat; 12] = [
-    TexelFormat::new("r8", wgpu::TextureFormat::R8Unorm, "f32", 1, true),
-    TexelFormat::new("r8ui", wgpu::TextureFormat::R8Uint, "u32", 1, false),
-    TexelFormat::new("r16ui", wgpu::TextureFormat::R16Uint, "u32", 2, false),
-    TexelFormat::new("r16i", wgpu::TextureFormat::R16Sint, "i32", 2, false),
-    TexelFormat::new("r32ui", wgpu::TextureFormat::R32Uint, "u32", 4, false),
-    TexelFormat::new("r32f", wgpu::TextureFormat::R32Float, "f32", 4, false),
-    TexelFormat::new("rg16ui", wgpu::TextureFormat::Rg16Uint, "u32", 4, false),
-    TexelFormat::new("rg32f", wgpu::TextureFormat::Rg32Float, "f32", 8, false),
-    TexelFormat::new("rgba8", wgpu::TextureFormat::Rgba8Unorm, "f32", 4, true),
-    TexelFormat::new("rgba8ui", wgpu::TextureFormat::Rgba8Uint, "u32", 4, false),
-    TexelFormat::new("rgba16ui", wgpu::TextureFormat::Rgba16Uint, "u32", 8, false),
-    TexelFormat::new("rgba32f", wgpu::TextureFormat::Rgba32Float, "f32", 16, false),
-];
-
-/// A texture format by name
-fn format(name: &str) -> Option<&'static TexelFormat> {
-    FORMATS.iter().find(|format| format.name == name)
-}
-
-/// Whether the application's name of a uniform or a texture can be a WGSL identifier
-fn is_wgsl_name(name: &str) -> bool {
-    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
-
-/// The view of a texture of `depth` (0 for a 2D texture, else the layers of a 2D array)
-fn view_dimension(depth: u32) -> wgpu::TextureViewDimension {
-    if depth > 0 {
-        wgpu::TextureViewDimension::D2Array
-    } else {
-        wgpu::TextureViewDimension::D2
-    }
-}
-
-/// A texture of a ground layer: its format and size (texels; `depth` 0 for a 2D texture, else the layers of a 2D
-/// array)
-struct Texture {
-    handle: wgpu::Texture,
-    view: wgpu::TextureView,
-    format: &'static TexelFormat,
-    size: (u32, u32, u32),
-}
-
-impl Texture {
-    /// Its declaration in the shader
-    fn wgsl(&self, name: &str, binding: usize) -> String {
-        let kind = if self.size.2 > 0 {
-            "texture_2d_array"
-        } else {
-            "texture_2d"
-        };
-
-        format!(
-            "@group(2) @binding({binding}) var {name}: {kind}<{}>;\n",
-            self.format.sample
-        )
-    }
-
-    /// Its entry in the layout of the layer's group
-    fn layout_entry(&self, binding: u32) -> wgpu::BindGroupLayoutEntry {
-        wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: match self.format.sample {
-                    "u32" => wgpu::TextureSampleType::Uint,
-                    "i32" => wgpu::TextureSampleType::Sint,
-                    _ => wgpu::TextureSampleType::Float {
-                        filterable: self.format.filterable,
-                    },
-                },
-                view_dimension: view_dimension(self.size.2),
-                multisampled: false,
-            },
-            count: None,
-        }
-    }
-}
-
-/// A region of a ground layer's texture, texels: `width` × `height` at (`x`, `y`) of layer `layer` (0 for a 2D
-/// texture)
-#[derive(Clone, Copy)]
-pub struct Region {
-    pub x: u32,
-    pub y: u32,
-    pub layer: u32,
-    pub width: u32,
-    pub height: u32,
-}
 
 /// What draws the layer: its pipeline and group, made again when its textures change or the relief comes or goes
 struct Pipeline {
@@ -377,13 +80,9 @@ struct Pipeline {
 pub struct GroundLayer {
     code: String,
     circumference: f64,
-    layout: UniformLayout,
-    /// The application's uniforms as written to their buffer
-    values: Vec<u8>,
+    /// The application's uniforms and textures
+    inputs: Inputs,
     isard: wgpu::Buffer,
-    uniforms: wgpu::Buffer,
-    samplers: (wgpu::Sampler, wgpu::Sampler),
-    textures: BTreeMap<String, Texture>,
     /// None until made, and again when the textures change
     pipeline: Option<Pipeline>,
     /// Mercator anchor of the offsets, and bounds (Mercator)
@@ -406,33 +105,17 @@ impl GroundLayer {
         anchor: DVec2,
         (min, max): (DVec2, DVec2),
     ) -> Result<Self, String> {
-        let layout = UniformLayout::new(uniforms)?;
-        let buffer = |label, size| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
-        let sampler = |filter| {
-            device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("ground"),
-                mag_filter: filter,
-                min_filter: filter,
-                ..Default::default()
-            })
-        };
-
         Ok(Self {
             code: code.to_owned(),
             circumference,
-            values: vec![0; layout.size],
-            isard: buffer("ground isard", size_of::<IsardUniforms>() as u64),
-            uniforms: buffer("ground uniforms", layout.size as u64),
-            layout,
-            samplers: (sampler(wgpu::FilterMode::Linear), sampler(wgpu::FilterMode::Nearest)),
-            textures: BTreeMap::new(),
+            inputs: Inputs::new(device, uniforms, wgpu::ShaderStages::FRAGMENT)
+                .map_err(|error| format!("ground layer: {error}"))?,
+            isard: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("ground isard"),
+                size: size_of::<IsardUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
             pipeline: None,
             anchor,
             min,
@@ -442,130 +125,18 @@ impl GroundLayer {
         })
     }
 
-    /// A uniform of the application's code; numbers for any type (matrices column major)
-    fn set_uniform(&mut self, name: &str, values: &[f64]) -> Result<(), String> {
-        self.layout.write(&mut self.values, name, values)
-    }
-
-    /// Creates (or replaces) texture `name`: `depth` 0 for a 2D texture, else the layers of a 2D array; `data`
-    /// (optional): its texels, row after row, layer after layer
-    fn set_texture(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        name: &str,
-        format_name: &str,
-        (width, height, depth): (u32, u32, u32),
-        data: Option<&[u8]>,
-    ) -> Result<(), String> {
-        let format = format(format_name).ok_or_else(|| format!("unknown texture format {format_name}"))?;
-
-        if !is_wgsl_name(name) {
-            return Err(format!("ground texture {name:?}: not a WGSL name"));
-        }
-        if !self.textures.contains_key(name) && self.textures.len() >= MAX_TEXTURES {
-            return Err(format!(
-                "too many textures in the ground layer ({MAX_TEXTURES} at most)"
-            ));
-        }
-
-        let expected = u64::from(width) * u64::from(height) * u64::from(depth.max(1)) * u64::from(format.bytes);
-
-        if width == 0 || height == 0 {
-            return Err(format!("texture {name}: bad size {width} × {height} × {depth}"));
-        }
-        if data.is_some_and(|d| (d.len() as u64) < expected) {
-            return Err(format!(
-                "texture {name}: {} bytes, {expected} expected",
-                data.map_or(0, <[u8]>::len)
-            ));
-        }
-
-        let layers = if depth > 0 {
-            crate::render::array_layers(depth)
-        } else {
-            1
-        };
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(name),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: layers,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: format.format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(view_dimension(depth)),
-            ..Default::default()
-        });
-        let texture = Texture {
-            handle: texture,
-            view,
-            format,
-            size: (width, height, depth),
-        };
-
-        if let Some(data) = data {
-            write_region(
-                queue,
-                &texture,
-                Region {
-                    x: 0,
-                    y: 0,
-                    layer: 0,
-                    width,
-                    height,
-                },
-                depth.max(1),
-                &data[..expected as usize],
-            );
-        }
-        // The shader declares it: made again with it
-        self.pipeline = None;
-        self.textures.insert(name.to_owned(), texture);
-
-        Ok(())
-    }
-
-    /// Replaces a region of texture `name` with `data` (its texels, row after row)
-    fn update_texture(&self, queue: &wgpu::Queue, name: &str, region: Region, data: &[u8]) -> Result<(), String> {
-        let texture = self.textures.get(name).ok_or_else(|| format!("no texture {name}"))?;
-        let expected = u64::from(region.width) * u64::from(region.height) * u64::from(texture.format.bytes);
-        let (width, height, depth) = texture.size;
-        let fits = region.x.checked_add(region.width).is_some_and(|x| x <= width)
-            && region.y.checked_add(region.height).is_some_and(|y| y <= height)
-            && region.layer < depth.max(1);
-
-        if (data.len() as u64) < expected || !fits || region.width == 0 || region.height == 0 {
-            return Err(format!("texture {name}: region out of its bounds or too few bytes"));
-        }
-        write_region(queue, texture, region, 1, &data[..expected as usize]);
-
-        Ok(())
-    }
-
     /// Its pipeline and group for the textures it has; the compilation's errors reported in the console
     fn make_pipeline(&self, frame: &Frame, lifted: bool) -> Pipeline {
         let device = frame.device;
-        let declarations: String = (4..)
-            .zip(&self.textures)
-            .map(|(binding, (name, texture))| texture.wgsl(name, binding))
-            .collect();
         let source = format!(
-            "{}\n{VERTEX}\n{ISARD_STRUCT}{}{declarations}const ISARD_CIRCUMFERENCE: f32 = {:.3};\n\n{}\n{MAIN}",
+            "{}\n{VERTEX}\n{ISARD_STRUCT}{}const ISARD_CIRCUMFERENCE: f32 = {:.3};\n\n{}\n{MAIN}",
             view::WGSL,
-            self.layout.wgsl(),
+            self.inputs.wgsl(2),
             self.circumference,
             self.code,
         );
-        let uniform = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
+        let entries: Vec<wgpu::BindGroupLayoutEntry> = std::iter::once(wgpu::BindGroupLayoutEntry {
+            binding: 0,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
@@ -573,25 +144,8 @@ impl GroundLayer {
                 min_binding_size: None,
             },
             count: None,
-        };
-        let sampler = |binding, kind| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Sampler(kind),
-            count: None,
-        };
-        let entries: Vec<wgpu::BindGroupLayoutEntry> = [
-            uniform(0),
-            uniform(1),
-            sampler(2, wgpu::SamplerBindingType::Filtering),
-            sampler(3, wgpu::SamplerBindingType::NonFiltering),
-        ]
-        .into_iter()
-        .chain(
-            (4..)
-                .zip(self.textures.values())
-                .map(|(binding, texture)| texture.layout_entry(binding)),
-        )
+        })
+        .chain(self.inputs.layout_entries())
         .collect();
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -608,33 +162,11 @@ impl GroundLayer {
             immediate_size: 0,
         });
         let pipeline = pipeline(device, &pipeline_layout, &module, frame.shared.target(), lifted);
-        let group_entries: Vec<wgpu::BindGroupEntry> = [
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: self.isard.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: self.uniforms.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(&self.samplers.0),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::Sampler(&self.samplers.1),
-            },
-        ]
-        .into_iter()
-        .chain(
-            (4..)
-                .zip(self.textures.values())
-                .map(|(binding, texture)| wgpu::BindGroupEntry {
-                    binding,
-                    resource: wgpu::BindingResource::TextureView(&texture.view),
-                }),
-        )
+        let group_entries: Vec<wgpu::BindGroupEntry> = std::iter::once(wgpu::BindGroupEntry {
+            binding: 0,
+            resource: self.isard.as_entire_binding(),
+        })
+        .chain(self.inputs.group_entries())
         .collect();
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ground layer"),
@@ -657,33 +189,6 @@ impl GroundLayer {
             lifted,
         }
     }
-}
-
-/// Writes `layers` layers of texels into a region of a texture
-fn write_region(queue: &wgpu::Queue, texture: &Texture, region: Region, layers: u32, data: &[u8]) {
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &texture.handle,
-            mip_level: 0,
-            origin: wgpu::Origin3d {
-                x: region.x,
-                y: region.y,
-                z: region.layer,
-            },
-            aspect: wgpu::TextureAspect::All,
-        },
-        data,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(region.width * texture.format.bytes),
-            rows_per_image: Some(region.height),
-        },
-        wgpu::Extent3d {
-            width: region.width,
-            height: region.height,
-            depth_or_array_layers: layers,
-        },
-    );
 }
 
 /// A ground layer's pipeline: the ground's vertex shader, the layer's fragment, premultiplied; in relief, depth tested
@@ -775,7 +280,7 @@ impl Layer for GroundLayer {
                 range: [start, end, 0.0, 0.0],
             }),
         );
-        frame.queue.write_buffer(&self.uniforms, 0, &self.values);
+        self.inputs.write(frame.queue);
 
         false
     }
@@ -862,7 +367,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setGroundUniform)]
     pub fn set_ground_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), JsValue> {
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
-            layer.set_uniform(name, values).map_err(js)?;
+            layer.inputs.set_uniform(name, values).map_err(js)?;
         }
 
         Ok(())
@@ -896,8 +401,11 @@ impl Engine {
 
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
             layer
+                .inputs
                 .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())
                 .map_err(js)?;
+            // The shader declares it: made again with it
+            layer.pipeline = None;
         }
 
         Ok(())
@@ -936,7 +444,7 @@ impl Engine {
                 height,
             };
 
-            ground.update_texture(&queue, name, region, data).map_err(js)?;
+            ground.inputs.update_texture(&queue, name, region, data).map_err(js)?;
         }
 
         Ok(())
