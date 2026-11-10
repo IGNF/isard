@@ -50,6 +50,7 @@ import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/pa
 import { addPhoto, type PhotoOptions } from './layers/photos.ts';
 import { followFiles, PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { RasterLayer } from './layers/raster.ts';
+import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { type SplatsOptions, splatsTileset } from './layers/splats.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
 import { Tiles3dLayer } from './layers/tiles3d.ts';
@@ -1502,6 +1503,12 @@ export class GeoMap {
   /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */
   addGround(options: GroundOptions): GroundLayer {
     return this.place(new GroundLayer(this, options), options.before);
+  }
+
+  /** The page's geometry drawn with its own WGSL among the layers, on WebGPU and the WebGL2 fallback alike (see
+   * `ShaderLayerOptions`); under `before` if given */
+  addShaderLayer(options: ShaderLayerOptions): ShaderLayer {
+    return this.place(new ShaderLayer(this, options), options.before);
   }
 
   /** Polygons raised into blocks with depth (buildings), styled per feature; tiles of them come with `setTile` */

@@ -31,7 +31,7 @@ GEOJSON = {
 
 #: Options whose keys are names of their own (a shader's uniforms and textures, a feature's properties, a TopoJSON's
 #: objects), not options
-KEPT = {"uniforms", "properties", "textures", "objects"}
+KEPT = {"uniforms", "properties", "textures", "objects", "attributes"}
 
 
 def js(code: str) -> dict[str, str]:
@@ -75,6 +75,18 @@ class JsObject:
         return f"<isard object {self._handle}>"
 
 
+def _numbers(value: Any) -> bool:
+    """Whether a value is a flat sequence of numbers, not empty (a list, a tuple, a NumPy array of one dimension)"""
+    if getattr(value, "ndim", None) == 1 and getattr(getattr(value, "dtype", None), "kind", None) in ("f", "i", "u"):
+        return True
+
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) > 0
+        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
+    )
+
+
 def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     """A Python value as the page reads it: the map and its objects as handles, dates, functions as callbacks, frames
     as GeoJSON, columns as lists; the keys of options in camelCase (not those of data)"""
@@ -91,6 +103,9 @@ def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
         return {"$date": moment.isoformat()}
     if callable(value):
         return {"$callback": widget._callback(value)}
+    if key == "data" and _numbers(value):
+        # A shader layer's attribute: its numbers as they are
+        return plain(value)
     if key == "data" or hasattr(value, "__geo_interface__"):
         return to_geojson(value) if value is not None else None
     if hasattr(value, "tolist"):

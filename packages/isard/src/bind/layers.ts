@@ -38,6 +38,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   models: new Set(),
   trees: new Set(),
   ground: new Set(),
+  shader: new Set(),
   flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
 };
 
@@ -58,6 +59,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   tiles3d: new Set(['facades', 'drape']),
   models: new Set(['instances', 'altitudeReference', 'drape', 'animation']),
   ground: new Set(['uniforms', 'textures']),
+  shader: new Set(['uniforms', 'textures', 'attributes', 'indices', 'vertices', 'instances', 'anchor', 'altitude']),
   flow: new Set(['field', 'fields', 'time', 'playing']),
 };
 
@@ -121,6 +123,10 @@ type Setter =
   | 'setInstances'
   | 'setUniform'
   | 'setTexture'
+  | 'setAttribute'
+  | 'setIndices'
+  | 'setCounts'
+  | 'setAnchor'
   | 'setField'
   | 'setFields'
   | 'setTime'
@@ -164,6 +170,16 @@ export const applyLayerChange = (
       set(layer, 'setTexture', name, texture);
     });
   }
+  if ('attributes' in own) {
+    Object.entries(own.attributes ?? {}).forEach(([name, attribute]) => {
+      set(layer, 'setAttribute', name, attribute);
+    });
+  }
+  if ('indices' in own) set(layer, 'setIndices', own.indices);
+  if ('vertices' in own || 'instances' in own) {
+    set(layer, 'setCounts', { vertices: spec.get('vertices'), instances: spec.get('instances') });
+  }
+  if ('anchor' in own || 'altitude' in own) set(layer, 'setAnchor', spec.get('anchor'), spec.get('altitude'));
   if ('facades' in own) set(layer, 'setFacades', own.facades ?? false);
   if ('drape' in own) set(layer, 'setDrape', own.drape);
   if ('mask' in own) set(layer, 'setMask', own.mask);

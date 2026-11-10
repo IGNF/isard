@@ -93,6 +93,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     'Relief and rasters',
     [
       ['Relief and a ground shader', 'relief'],
+      ['A shader layer', 'shader-layer'],
       ['A relief of several sources', 'relief-sources'],
       ['Cloud-Optimized GeoTIFF', 'cog'],
       ['A raster within an area', 'raster-mask'],
@@ -285,6 +286,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Networks', link: '/layers/networks' },
             { text: 'Buildings', link: '/layers/buildings' },
             { text: 'Ground shaders', link: '/layers/ground' },
+            { text: 'Shader layers', link: '/layers/shader' },
             { text: 'Rasters', link: '/layers/rasters' },
             { text: '3D Tiles', link: '/layers/tiles3d' },
             { text: 'glTF models', link: '/layers/models' },

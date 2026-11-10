@@ -73,9 +73,20 @@
     "libraries": []
   },
   "coverage": {
-    "api": ["GeoMap.create"],
+    "api": ["GeoMap.create", "addCircles", "addSymbols", "addModels", "play"],
     "page": ["isard_webgpu"],
-    "workers": {},
+    "workers": {
+      "decoding": ["isard_tiles3d"]
+    },
+    "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "diagnostics": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
+    },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
@@ -171,7 +182,7 @@
     ]
   },
   "lambert93": {
-    "api": ["GeoMap.create", "addRaster", "addLines", "addCircles", "addSymbols"],
+    "api": ["GeoMap.create", "addRaster", "addCrsGrid", "addLines", "addCircles", "addSymbols"],
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": []
@@ -197,7 +208,7 @@
     "libraries": []
   },
   "mall": {
-    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "api": ["GeoMap.create", "vectorTiles", "addExtrusions", "addSymbols", "vectors"],
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": ["isard_tess"]
@@ -224,12 +235,13 @@
     "libraries": []
   },
   "model-paths": {
-    "api": ["GeoMap.create", "addModels", "play"],
+    "api": ["GeoMap.create", "vectorTiles", "addModels", "play", "vectors"],
     "page": ["isard_webgpu"],
     "workers": {
+      "basemap": ["isard_tess"],
       "decoding": ["isard_tiles3d"]
     },
-    "services": ["GitHub (sample files)", "Géoplateforme (IGN)"],
+    "services": ["GitHub (sample files)", "OpenFreeMap", "jsDelivr (isard-data)"],
     "libraries": []
   },
   "models": {
@@ -239,7 +251,7 @@
       "basemap": [],
       "decoding": ["isard_tiles3d"]
     },
-    "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "OpenFreeMap"],
+    "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "OpenFreeMap", "jsDelivr (isard-data)"],
     "libraries": []
   },
   "moon": {
@@ -401,10 +413,12 @@
     "libraries": []
   },
   "raster-mask": {
-    "api": ["GeoMap.create", "addRaster"],
+    "api": ["GeoMap.create", "vectorTiles", "addRaster"],
     "page": ["isard_webgpu"],
-    "workers": {},
-    "services": ["Géoplateforme (IGN)"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
   },
   "relief": {
@@ -437,6 +451,13 @@
         "how": "downloaded"
       }
     ]
+  },
+  "shader-layer": {
+    "api": ["GeoMap.create", "addShaderLayer"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)"],
+    "libraries": []
   },
   "shapefile": {
     "api": ["GeoMap.create", "addFills", "addLines", "addSymbols", "loadShapefile"],
@@ -498,18 +519,13 @@
     "libraries": []
   },
   "threejs": {
-    "api": ["GeoMap.create", "addExtrusions", "addCustomLayer"],
+    "api": ["GeoMap.create", "addExtrusions", "addThreeLayer"],
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
-    "libraries": [
-      {
-        "name": "three",
-        "how": "bundled"
-      }
-    ]
+    "libraries": []
   },
   "tiles3d": {
     "api": ["GeoMap.create", "addTiles3d"],

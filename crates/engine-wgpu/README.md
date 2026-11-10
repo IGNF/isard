@@ -43,12 +43,14 @@ flowchart TB
       `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads, `draw` the pipelines and the frame's draws, a slot of
       uniforms a tile; the stand-in parents sorted by the stencil, `FramePass::own_stencil`), `models` (glTF models
       instanced, their meshes uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
-      drawn off the frame then laid over it; `points/copc` the COPC layer), `custom` (the page's own layers).
+      drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's geometry and WGSL
+      through the engine's pipelines: both renderers, solid, picked), `custom` (the page's own drawing).
     - `passes/`, what is drawn once a frame around the layers: `backdrop` (sky, globe), `effects` (post-processing).
     - `shared/`, what the layers share: `view` (the view's uniforms, group 0 of every pipeline; `common.wgsl` the
       internal shaders' helpers), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
       depth bias, the relief through a page table), `draped`, `table` (the tables read with `textureLoad`), `grid`,
-      `mips` (mipmaps drawn on the GPU).
+      `mips` (mipmaps drawn on the GPU), `inputs` (the uniforms and textures of the page's WGSL: ground and shader
+      layers).
   - `render::Shared` (`engine.shared`): the groups' layouts, the empty textures, the pipelines of each kind of layer,
     made once with its first layer.
   - `layer.rs`: `Layer::place` (labels), `Layer::prepare` (load, write buffers), `Layer::offscreen` (its own targets,
@@ -115,5 +117,7 @@ flowchart TB
 - `queue.write_buffer` goes through the page's transfer buffer to the GPU process: megabytes of it hold the main
   thread (`CommandBufferProxyImpl::WaitForToken` in a trace). A buffer's first content goes in at its creation
   (`create_buffer_init`, mapped: memory of its own).
+- WebGL2 binds a uniform buffer by whole multiples of 16 bytes: a uniform struct's size must be one (the page's
+  uniforms padded, `inputs`), else the pipeline is refused there alone.
 - One WGSL file for two pipeline layouts (`extrusions.wgsl`: the extrusion layer's, the vector tiles' blocks): what
   only one binds comes in a function each layer prepends (`block_value`).

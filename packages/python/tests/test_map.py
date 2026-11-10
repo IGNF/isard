@@ -207,3 +207,21 @@ def test_ogc_features_follows_the_next_links(monkeypatch):
     ]
     assert list(frame["n"]) == [0, 1, 2]
     assert frame.crs == "EPSG:4326"
+
+
+def test_a_shader_layer_attributes_as_numbers_their_names_kept():
+    m = Map()
+    sent = []
+    m.send = sent.append
+    m._message(m, {"kind": "ready"}, [])
+
+    m.add_shader_layer(
+        code="",
+        anchor=(2.35, 48.85),
+        attributes={"corner_xy": {"data": [0, 0.5, 1], "size": 1, "instanced": True}},
+        uniforms={"tallest": 212},
+    )
+
+    (options,) = sent[-1]["args"]
+    assert options["attributes"] == {"corner_xy": {"data": [0, 0.5, 1], "size": 1, "instanced": True}}
+    assert options["uniforms"] == {"tallest": 212}

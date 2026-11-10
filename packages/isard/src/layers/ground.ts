@@ -33,8 +33,8 @@ const typeOf = (values: readonly number[]): string => {
   return type;
 };
 
-/** A uniform's WGSL type and numbers */
-const uniformOf = (uniform: GroundUniform): { type: string; values: number[] } => {
+/** @internal A uniform's WGSL type and numbers */
+export const uniformOf = (uniform: GroundUniform): { type: string; values: number[] } => {
   if (typeof uniform === 'number' || Array.isArray(uniform)) {
     const values = [uniform].flat();
 
@@ -63,7 +63,8 @@ export interface GroundOptions extends Placement {
   uniforms?: Record<string, GroundUniform>;
 }
 
-const bytesOf = (data: ArrayBufferView) => new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+/** @internal The bytes of a typed array */
+export const bytesOf = (data: ArrayBufferView) => new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 
 /** The application's fragment shader run over the ground, draped on the relief (water depth, heat maps…) */
 export class GroundLayer extends Layer {

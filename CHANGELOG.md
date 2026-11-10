@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Shader layers (#254): the page's geometry drawn with its own WGSL among the layers (`map.addShaderLayer`,
+  `<Layer type="shader">`), through the map's pipelines, so on WebGPU and on the WebGL2 fallback alike. The page gives
+  its vertices' attributes (per vertex or per instance), indices, counts, uniforms and textures; its WGSL defines
+  `vertex` and `fragment`, `isard_clip` placing a point in metres around an anchor, exact at any zoom, and
+  `isard_color` its feature in the picking. Solid (by default an opaque one): it casts the sun's shadows, hides the
+  labels behind it, stands under the pointer and in the viewshed. Pickable as the map's features (`index`: the
+  feature the shader gives). The example *A shader layer*.
+
 - The camera's gestures configurable, as iTowns' and MapLibre's controls (`gestures` among the map's options,
   `map.setGestures`, `map.getGestures`): each one on or off (`dragPan`, `dragRotate`, `rotateAroundPointer`,
   `scrollZoom`, off letting the page scroll, `doubleClickZoom`, `touch`, `keyboard`, `inertia`) and their speeds
@@ -35,6 +43,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and `map.setGestures({ rotateAroundPointer })`, the `keyboard` option `gestures: { keyboard }`.
 
 ### Fixed
+
+- On the WebGL2 fallback, a ground shader whose uniforms do not fill a multiple of 16 bytes (the *Relief* example's: a
+  `vec2f` and an `f32`) compiles: its struct padded to its buffer's size.
 
 - On a closed network (#262), after a review of 2.31.0:
   - the overlays' styles (controls, popups, markers) are no longer in a cascade layer: a page's CSS resets (Tailwind's,
