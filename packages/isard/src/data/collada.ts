@@ -5,7 +5,7 @@
  * skins are left out; normals too (the models are shaded by their faces).
  */
 
-import { fetchOk } from '../util/fetch.ts';
+import { fetchOk, request } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
 import { child, children, childText, parseXml, type XmlElement } from './xml.ts';
@@ -383,7 +383,7 @@ export const loadCollada = async (url: string, init?: RequestInit): Promise<Uint
   const images = Object.fromEntries(
     await Promise.all(
       colladaImages(source).map(async (path) => {
-        const image = await fetch(new URL(path, base), init).catch(() => undefined);
+        const image = await request(new URL(path, base), init).catch(() => undefined);
 
         return [path, image?.ok ? new Uint8Array(await image.arrayBuffer()) : new Uint8Array()] as const;
       }),

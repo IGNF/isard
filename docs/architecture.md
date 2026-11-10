@@ -103,7 +103,10 @@ Two workers keep the heavy work off the main thread:
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
 Their messages are typed in `src/workers/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of
-the page (`setRequestHeaders`, `src/util/requests.ts`) are sent to them so that every request carries them.
+the page's request rules (`src/util/requests.ts`) are sent to them, and to the engine: the headers by URL prefix
+(`setRequestHeaders`) that every request carries, and on a closed network the origins allowed (`setAllowedOrigins`):
+a request elsewhere is refused before it goes out, the workers reporting theirs to the page on a `BroadcastChannel`,
+the engine asking the page's check before each of its own.
 
 ## A frame
 

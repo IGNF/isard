@@ -4,7 +4,7 @@
  * (`TileLoaderLike`); the main thread then only uploads the decoded arrays to the GPU.
  */
 
-import { headerRules, onHeaderRules } from '../util/requests.ts';
+import { onRequestRules, requestRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats, TileLoaderLike } from '../wasm/isard_tiles3d.js';
 import type { DecoderUrls } from './decoders.ts';
 import type { WorkerReply, WorkerRequest } from './protocol.ts';
@@ -23,9 +23,9 @@ export class TileLoader implements TileLoaderLike {
   /** Every worker failed: why */
   private failed: Error | undefined;
   /** The page's request headers, sent to the workers as they change */
-  private readonly unfollow = onHeaderRules((rules) => {
+  private readonly unfollow = onRequestRules((rules) => {
     this.workers.forEach((worker) => {
-      this.send(worker, { type: 'headers', rules });
+      this.send(worker, { type: 'requests', rules });
     });
   });
 
@@ -175,9 +175,9 @@ export class TileLoader implements TileLoaderLike {
 
         this.send(worker, { type: 'init', tiles3d, decoders, formats, points, sog, potree });
 
-        const rules = headerRules();
+        const rules = requestRules();
 
-        if (rules.length > 0) this.send(worker, { type: 'headers', rules });
+        if (rules.headers.length > 0 || rules.origins) this.send(worker, { type: 'requests', rules });
         this.workers.push(worker);
         this.busy.set(worker, 0);
       });

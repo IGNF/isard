@@ -175,6 +175,7 @@ configuration](./layers/#from-a-configuration)).
 | `loadIfc(url \| bytes, { webIfc })` | an IFC model (BIM) read by web-ifc in a worker: `storeys` (each meshed by `load()` into a glTF binary), `elements`, `properties(element)`, `place` (its map conversion, else its site) ([IFC](./layers/models#ifc-models)) |
 | `IGN_ATTRIBUTION`, `OPENFREEMAP_ATTRIBUTION`, `TERRAIN_TILES_ATTRIBUTION` | credits of the sources, for `customAttribution` or `attribution` |
 | `setRequestHeaders(prefix, headers)` | headers added to every request isard makes to URLs starting with `prefix`, from the page, its workers and its engine: an access token for private sources ([private sources](./guide/geoplateforme#private-sources)) |
+| `setAllowedOrigins(origins, { onRefused })` | on a closed network: isard's requests (the page's, its workers', its engine's) go only to these origins and the page's, any other refused before it goes out and reported (`onRefused`, by default a warning once per origin); without origins, any again |
 | `GLYPHS_URL`, `DEFAULT_FONT` | the default glyphs (OpenFreeMap's fonts) and font of labels |
 | `new PMTiles(url \| blob)`, `zxyToTileId`, `tileIdToZxy` | a PMTiles archive's `header()`, `metadata()`, `tile(z, x, y)` |
 | `basicStyle(source, layers)` | a plain MapLibre style for vector tiles known by their layers' names |

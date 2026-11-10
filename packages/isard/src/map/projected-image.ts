@@ -2,6 +2,7 @@
  * bitmap (at most `LARGEST` pixels a side, as the GPU takes it), its camera given to the engine as numbers, both set
  * again in a new engine. */
 
+import { request } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from './in-scene.ts';
 import { cameraNumbers, type ProjectorCamera } from './video.ts';
@@ -118,7 +119,7 @@ const isImage = (source: unknown): source is HTMLImageElement =>
   typeof HTMLImageElement !== 'undefined' && source instanceof HTMLImageElement;
 
 const fetched = async (url: string): Promise<Blob> => {
-  const response = await fetch(url);
+  const response = await request(url);
 
   if (!response.ok) throw new Error(`isard: the photo ${url} could not be read (${response.status})`);
 

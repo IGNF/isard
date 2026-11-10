@@ -12,7 +12,7 @@
 import type { Anchor } from '../ui/overlay.ts';
 import { httpError } from '../util/fetch.ts';
 import { clamp } from '../util/math.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
@@ -235,7 +235,7 @@ export class Glyphs {
     const url = (this.sources.get(font) ?? this.url)
       .replace('{fontstack}', encodeURIComponent(font))
       .replace('{range}', `${start}-${start + 255}`);
-    const pending = fetch(url, withHeaders(url))
+    const pending = fetch(url, requestInit(url))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(httpError(url, r.status))))
       .then((buffer) => {
         parse(buffer).forEach(({ glyph, bitmap }, id) => {

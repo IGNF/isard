@@ -6,7 +6,7 @@
 
 import { httpError } from '../util/fetch.ts';
 import { tileUrl } from '../util/geo.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = 'terrarium' | 'mapbox';
@@ -56,7 +56,7 @@ export const fetchHeights = async (
   signal: AbortSignal,
   surface: Surface,
 ): Promise<Float32Array | null> => {
-  const response = await fetch(url, withHeaders(url, { signal }));
+  const response = await fetch(url, requestInit(url, { signal }));
 
   if (response.status === 404 || response.status === 204 || response.status === 410) return null;
   if (!response.ok) throw httpError(url, response.status);

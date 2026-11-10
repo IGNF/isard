@@ -8,7 +8,7 @@ import type { LonLat, Placement } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { bounds, glbOf } from '../util/gltf.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 import type { ModelLayer, ModelOptions } from './models.ts';
 
 /** The options of `GeoMap.addPhoto` */
@@ -176,7 +176,7 @@ const imageOf = async ({ url, data }: PhotoOptions): Promise<Uint8Array> => {
       : new Uint8Array(data);
   if (!url) throw new Error('isard: a photo needs a url or data');
 
-  const response = await fetchOk(url, withHeaders(url));
+  const response = await fetchOk(url, requestInit(url));
 
   return new Uint8Array(await response.arrayBuffer());
 };

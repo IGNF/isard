@@ -204,6 +204,11 @@ async fn fetched(
     reload: bool,
     priority: &str,
 ) -> Result<web_sys::Response, Fetch> {
+    // Refused (`setAllowedOrigins`): never asked again
+    if !crate::js::allowed_url(url) {
+        return Err(Fetch::Missing);
+    }
+
     let response = fetch_response(url, signal, reload, priority)
         .await
         .map_err(|_| Fetch::Transient)?;

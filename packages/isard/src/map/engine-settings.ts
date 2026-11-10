@@ -14,7 +14,7 @@ import {
   terrainSettings,
 } from '../settings.ts';
 import type { GeoMapOptions, Projection } from '../types.ts';
-import { type HeaderRules, headerRules } from '../util/requests.ts';
+import { allowedUrl, type RequestRules, requestRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
@@ -52,13 +52,13 @@ export const memoryBudget = (memory: number | 'auto' | undefined): number => {
   return (touch ? 256 : 1024) * 2 ** 20;
 };
 
-/** Gives a new engine the settings and the page's request headers */
+/** Gives a new engine the settings and the page's request rules */
 export const applySettings = (engine: Engine, settings: Settings): void => {
   // The body first: the layers' shaders may take its size
   const { radius, flattening, atmosphere: air, relief } = settings.body;
 
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
-  sendHeaders(engine, headerRules());
+  sendRules(engine, requestRules());
 
   const {
     zoomRange,
@@ -90,11 +90,13 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setGlobeColor(...globeColor);
 };
 
-/** The page's request headers to an engine (its own requests: raster tiles, tilesets, point clouds) */
-export const sendHeaders = (engine: Engine, rules: HeaderRules): void => {
+/** The page's request rules to an engine (its own requests: raster tiles, tilesets, point clouds): the headers, the
+ * origins allowed */
+export const sendRules = (engine: Engine, { headers, origins }: RequestRules): void => {
   engine.setRequestHeaders(
-    rules.map(([prefix]) => prefix),
-    Uint32Array.from(rules, ([, headers]) => Object.keys(headers).length),
-    rules.flatMap(([, headers]) => Object.entries(headers).flat()),
+    headers.map(([prefix]) => prefix),
+    Uint32Array.from(headers, ([, set]) => Object.keys(set).length),
+    headers.flatMap(([, set]) => Object.entries(set).flat()),
   );
+  engine.setUrlCheck(origins ? allowedUrl : undefined);
 };

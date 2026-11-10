@@ -203,4 +203,10 @@ impl Engine {
 
         js::set_request_headers(rules);
     }
+
+    /// `check(url)`: false where a request may not go (`setAllowedOrigins`); none for any
+    #[wasm_bindgen(js_name = setUrlCheck)]
+    pub fn set_url_check(&self, check: Option<js_sys::Function>) {
+        js::set_url_check(check);
+    }
 }

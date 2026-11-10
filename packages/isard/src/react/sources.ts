@@ -12,6 +12,7 @@ import type * as Grids from '../grids.ts';
 import type { FeatureCollection, Properties } from '../layers/features.ts';
 import type { TimedField } from '../layers/flow.ts';
 import type { GeoMap } from '../map.ts';
+import { request } from '../util/fetch.ts';
 import { useMap } from './context.ts';
 
 /** Something a component loads: `$source` tells two sources apart (the same key, the same thing loaded), `load` loads
@@ -31,7 +32,7 @@ export const source = <T>(key: string, load: (signal: AbortSignal) => Promise<T>
 /** A GeoJSON file */
 export const geojson = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
   source(`geojson:${url}`, async (signal) => {
-    const response = await fetch(url, { signal });
+    const response = await request(url, { signal });
 
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
 
@@ -52,7 +53,7 @@ export const shapefile = <P = Properties>(url: string): Source<FeatureCollection
 /** A GPX file's tracks, routes and waypoints (`parseGpx`) */
 export const gpx = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
   source(`gpx:${url}`, async (signal) => {
-    const [{ parseGpx }, response] = await Promise.all([import('../data/gpx.ts'), fetch(url, { signal })]);
+    const [{ parseGpx }, response] = await Promise.all([import('../data/gpx.ts'), request(url, { signal })]);
 
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
 

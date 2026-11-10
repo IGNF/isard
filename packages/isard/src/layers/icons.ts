@@ -10,7 +10,7 @@ import type { Anchor } from '../ui/overlay.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 import { clamp } from '../util/math.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
@@ -110,8 +110,8 @@ export const loadSprites = async (
 ): Promise<LoadedSprite[]> => {
   const one = async ({ id, url }: SpriteSource, r: number): Promise<LoadedSprite | undefined> => {
     const [json, png] = await Promise.all([
-      fetch(spriteFile(url, 'json', r), withHeaders(spriteFile(url, 'json', r))),
-      fetch(spriteFile(url, 'png', r), withHeaders(spriteFile(url, 'png', r))),
+      fetch(spriteFile(url, 'json', r), requestInit(spriteFile(url, 'json', r))),
+      fetch(spriteFile(url, 'png', r), requestInit(spriteFile(url, 'png', r))),
     ]);
 
     if (!json.ok || !png.ok) return r > 1 ? one({ id, url }, 1) : undefined;

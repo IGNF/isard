@@ -7,7 +7,7 @@
  */
 
 import { fetchOk } from '../util/fetch.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** The bytes read first: a COG's directories come before its tiles */
 const HEAD = 64 * 1024;
@@ -109,7 +109,7 @@ const reader = (url: string, head: ArrayBuffer, signal: AbortSignal | undefined)
 
 /** The request of `length` bytes from `offset` of `url`, with the page's headers for it */
 export const rangeInit = (url: string, offset: number, length: number, signal?: AbortSignal): RequestInit =>
-  withHeaders(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` }, ...(signal ? { signal } : {}) });
+  requestInit(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` }, ...(signal ? { signal } : {}) });
 
 /** A number of a field's type at `at` */
 const valueAt = (view: DataView, at: number, type: number, little: boolean): number => {

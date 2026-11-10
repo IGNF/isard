@@ -8,7 +8,7 @@
 import { httpError } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** What a PMTiles archive's tiles are */
 export type PmtilesTileType = 'unknown' | 'mvt' | 'png' | 'jpeg' | 'webp' | 'avif';
@@ -238,7 +238,7 @@ export class PMTiles {
 
     const response = await fetch(
       this.source,
-      withHeaders(this.source, {
+      requestInit(this.source, {
         headers: { Range: `bytes=${offset}-${offset + Math.max(length, 1) - 1}` },
         ...(signal ? { signal } : {}),
       }),

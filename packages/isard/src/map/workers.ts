@@ -13,7 +13,7 @@ import { type Grid, gridOf } from '../grids.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** The workers of a map, created on first use */
 export class MapWorkers {
@@ -127,7 +127,7 @@ export class MapWorkers {
     // Against the page: the workers fetch it, and a relative URL would be theirs
     const absolute = url && typeof document !== 'undefined' ? new URL(url, document.baseURI).href : url;
     const fetchFile = async (at: string) => {
-      const response = await fetchOk(at, withHeaders(at, signal ? { signal } : {}));
+      const response = await fetchOk(at, requestInit(at, signal ? { signal } : {}));
 
       return response.arrayBuffer();
     };

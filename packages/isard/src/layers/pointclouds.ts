@@ -11,7 +11,7 @@ import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 import type {
   Engine,
   PointCloudCrs,
@@ -463,7 +463,7 @@ const vpcItems = (vpc: VirtualPointCloud, base: string | undefined): PointCloudF
 
 /** The files of the VPC at a URL */
 const readVpc = async (url: string): Promise<PointCloudFile[]> =>
-  vpcItems(await (await fetchOk(url, withHeaders(url))).json(), url);
+  vpcItems(await (await fetchOk(url, requestInit(url))).json(), url);
 
 /** Two boxes (west, south, east, north) overlap */
 const overlaps = (a: PointCloudFile['bbox'], b: PointCloudFile['bbox']): boolean =>

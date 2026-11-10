@@ -8,7 +8,7 @@ import type { Job } from '../../basemap/resample.ts';
 import type { PngEncoding } from '../../basemap/terrain.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../basemap/vectorstyle.ts';
 import type { GridDescription, StreetFlows } from '../../grid-module.ts';
-import type { HeaderRules } from '../../util/requests.ts';
+import type { RequestRules } from '../../util/requests.ts';
 import type { RoofMode } from '../../util/roofs.ts';
 import type { StreetWork } from './street.ts';
 import type { Sprite } from './tiles.ts';
@@ -102,8 +102,8 @@ export type BasemapWork =
   | { type: 'values'; job: Job; cached: number };
 
 export type BasemapRequest =
-  /** The page's request headers (`setRequestHeaders`) */
-  | { type: 'headers'; rules: HeaderRules }
+  /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
+  | { type: 'requests'; rules: RequestRules }
   /** Where the tessellation module is (`isard_tess_bg.wasm`), loaded with the first `vectors` job */
   | { type: 'tess'; url: string }
   | {

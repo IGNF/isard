@@ -45,8 +45,35 @@ pub fn set_request_headers(rules: Vec<HeaderRule>) {
     REQUEST_HEADERS.with(|r| *r.borrow_mut() = rules);
 }
 
-/// Sets on `init` the headers of the rules matching `url`, with `extra` (a range); nothing when none applies
+thread_local! {
+    /// The page's check of a request's URL (`setAllowedOrigins`: whether it may go there, reported when not); none
+    /// while any may
+    static URL_CHECK: std::cell::RefCell<Option<js_sys::Function>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Replaces the page's check of a request's URL
+pub fn set_url_check(check: Option<js_sys::Function>) {
+    URL_CHECK.with(|c| *c.borrow_mut() = check);
+}
+
+/// Whether a request may go to `url` (`setAllowedOrigins`), the page reporting it when not
+pub fn allowed_url(url: &str) -> bool {
+    URL_CHECK.with(|c| {
+        c.borrow().as_ref().is_none_or(|check| {
+            check
+                .call1(&JsValue::NULL, &JsValue::from_str(url))
+                .map_or(true, |allowed| allowed.as_bool() != Some(false))
+        })
+    })
+}
+
+/// Sets on `init` the headers of the rules matching `url`, with `extra` (a range); nothing when none applies. An error
+/// when the request may not go to `url` (`setAllowedOrigins`), reported
 pub fn request_headers(init: &web_sys::RequestInit, url: &str, extra: &[(&str, &str)]) -> Result<(), JsValue> {
+    if !allowed_url(url) {
+        return Err(JsValue::from_str("isard: outside the allowed origins"));
+    }
+
     let matching: Vec<(String, String)> = REQUEST_HEADERS.with(|r| {
         r.borrow()
             .iter()

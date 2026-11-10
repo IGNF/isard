@@ -12,6 +12,7 @@ import {
   usesZoom,
   vectorKind,
 } from '../../basemap/vectorstyle.ts';
+import { request } from '../../util/fetch.ts';
 import { metresAt, tileUrl } from '../../util/geo.ts';
 import { type RoofMode, roofHeightOf, roofNumber, roofShapeOf } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
@@ -809,7 +810,7 @@ export const tessellator = (): Promise<boolean> => {
 
   const ready =
     tess.ready ??
-    initTess({ module_or_path: tess.url }).then(
+    initTess({ module_or_path: request(tess.url) }).then(
       () => true,
       (error: unknown) => {
         console.warn('isard: the tessellation module failed to load, the main thread does its work', error);

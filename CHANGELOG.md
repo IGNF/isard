@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- On a closed network (#262): `setAllowedOrigins(origins, { onRefused })`, the origins isard's requests may go to,
+  the page's always among them, for the whole page as `setRequestHeaders`: every request the page, its workers and its
+  engine make elsewhere (a default on a third-party host: the OpenFreeMap styles, the Terrarium relief, the Draco and
+  Basis decoders, web-ifc) refused before it goes out, its tile or layer left empty, and reported (`onRefused`, by
+  default a warning once per origin). The engine's modules, the decoders' and a video's sources are checked too.
+
 ## [2.30.0] - 2026-11-10
 
 With `isard-react-native` and `isard-map` (Python) 2.30.0.
