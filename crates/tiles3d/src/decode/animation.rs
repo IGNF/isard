@@ -1,7 +1,8 @@
 //! The animations of a model (glTF `animations`, `skins`): its nodes kept as a tree beside the primitives flattened
 //! at rest, each vertex bound to entries of a palette of matrices (the joints of its skin, else its node alone),
 //! the palette made at a clip's time for the vertex shader (`Rig::pose`). Moved by the nodes' translations, rotations
-//! and scales; morph targets (`weights`) are left at rest.
+//! and scales, and by the weights of the morph targets (`Rig::weights`: a set a node whose mesh has targets, its
+//! primitives' vertices blended by the engine, `blend`).
 //!
 //! A vertex at rest `r` (its node's world transform applied, around the anchor, z-up) is posed by entry `j` as
 //! `root · world_j(t) · bind_j · r`: `root` the scene's axes and the anchor, `world_j(t)` the node's world transform
@@ -71,20 +72,41 @@ pub(super) struct Channel {
     values: Vec<f32>,
 }
 
+/// A channel of a clip on the weights of a set of morph targets (in `Rig::morphs`): its keys' times (seconds) and
+/// values, a weight a target a key
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct WeightChannel {
+    set: u32,
+    interpolation: Interpolation,
+    times: Vec<f32>,
+    values: Vec<f32>,
+}
+
 /// A clip: its name in the file, its length (seconds, its last key), its channels
 #[derive(Clone, Debug, PartialEq)]
 struct Clip {
     name: String,
     duration: f32,
     channels: Vec<Channel>,
+    weights: Vec<WeightChannel>,
 }
 
-/// A model's animations: its nodes, its palette's entries (a node and its bind matrix), its clips
+/// The weights of the morph targets of a node's mesh: the node (in `Rig::nodes`) and its weights at rest (the node's,
+/// else the mesh's, else zeros), one a target
+#[derive(Clone, Debug, PartialEq)]
+struct Morph {
+    node: u32,
+    rest: Vec<f32>,
+}
+
+/// A model's animations: its nodes, its palette's entries (a node and its bind matrix), its sets of morph targets'
+/// weights, its clips
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rig {
     root: Mat4,
     nodes: Vec<Node>,
     joints: Vec<(u32, Mat4)>,
+    morphs: Vec<Morph>,
     clips: Vec<Clip>,
 }
 
@@ -109,6 +131,40 @@ impl Rig {
         self.joints.len()
     }
 
+    /// The sets of morph targets' weights (`weights`)
+    #[must_use]
+    pub fn morphs(&self) -> usize {
+        self.morphs.len()
+    }
+
+    /// The time in clip `clip` at `seconds`, looping over its length (in f64: the seconds of a date stay exact)
+    fn clip_time(&self, clip: Option<usize>, seconds: f64) -> Option<(&Clip, f32)> {
+        let clip = self.clips.get(clip?)?;
+        let t = if clip.duration > 0.0 {
+            seconds.rem_euclid(f64::from(clip.duration)) as f32
+        } else {
+            0.0
+        };
+
+        Some((clip, t))
+    }
+
+    /// The weights of each set of morph targets at `seconds` of clip `clip` (None: at rest) into `out`, a list a set
+    pub fn weights(&self, clip: Option<usize>, seconds: f64, out: &mut Vec<Vec<f32>>) {
+        out.clear();
+        out.extend(self.morphs.iter().map(|m| m.rest.clone()));
+        if let Some((clip, t)) = self.clip_time(clip, seconds) {
+            for channel in &clip.weights {
+                if let Some(weights) = out.get_mut(channel.set as usize) {
+                    let width = weights.len();
+
+                    sample(&channel.times, &channel.values, channel.interpolation, t, weights);
+                    weights.truncate(width);
+                }
+            }
+        }
+    }
+
     /// The palette at `seconds` of clip `clip` (looping over its length, in f64: the seconds of a date stay exact; None:
     /// at rest), its entries' three rows (x, y, z, w each) into `out`
     pub fn pose(&self, clip: Option<usize>, seconds: f64, out: &mut Vec<[f32; 12]>) {
@@ -118,13 +174,7 @@ impl Rig {
             .map(|n| (n.translation, n.rotation, n.scale))
             .collect();
 
-        if let Some(clip) = clip.and_then(|c| self.clips.get(c)) {
-            let t = if clip.duration > 0.0 {
-                seconds.rem_euclid(f64::from(clip.duration)) as f32
-            } else {
-                0.0
-            };
-
+        if let Some((clip, t)) = self.clip_time(clip, seconds) {
             for channel in &clip.channels {
                 if let Some(local) = locals.get_mut(channel.node as usize) {
                     channel.apply(t, local);
@@ -154,61 +204,32 @@ impl Rig {
 impl Channel {
     /// Its value at `t` (seconds) put in the node's local transform; before its first key and after its last, theirs
     fn apply(&self, t: f32, (translation, rotation, scale): &mut (Vec3, Quat, Vec3)) {
-        let width = self.target.width();
-        let keys = self.times.len();
-
-        if keys == 0 {
+        if self.times.is_empty() {
             return;
         }
 
-        let next = self.times.partition_point(|&k| k <= t);
-        let (a, b, u) = match next {
-            0 => (0, 0, 0.0),
-            n if n >= keys => (keys - 1, keys - 1, 0.0),
-            n => {
-                let (t0, t1) = (self.times[n - 1], self.times[n]);
+        let mut v = [0.0; 4];
 
-                (n - 1, n, if t1 > t0 { (t - t0) / (t1 - t0) } else { 0.0 })
-            }
-        };
-        let value = |key: usize, part: usize| -> [f32; 4] {
-            // Cubic splines: an in-tangent, the value, an out-tangent a key
-            let at = (key * self.interpolation.parts() + part) * width;
-            let mut v = [0.0; 4];
+        // A rotation between two keys: normalized, along the shorter way (as a slerp between the close keys of a clip,
+        // without its sines)
+        if self.target == Target::Rotation && self.interpolation == Interpolation::Linear {
+            let (a, b, u) = bracket(&self.times, t);
+            let key = |k: usize| {
+                let at = k * 4;
 
-            for (i, slot) in v.iter_mut().take(width).enumerate() {
-                *slot = self.values.get(at + i).copied().unwrap_or(0.0);
-            }
+                Quat::from_array(std::array::from_fn(|i| self.values.get(at + i).copied().unwrap_or(0.0)))
+            };
 
-            v
-        };
-        let v = match self.interpolation {
-            Interpolation::Step => value(a, 0),
-            // Normalized, along the shorter way: as a slerp between the close keys of a clip, without its sines
-            Interpolation::Linear if self.target == Target::Rotation => {
-                let q = Quat::from_array(value(a, 0)).lerp(Quat::from_array(value(b, 0)), u);
-
-                q.to_array()
-            }
-            Interpolation::Linear => {
-                let (p, q) = (value(a, 0), value(b, 0));
-
-                [0, 1, 2, 3].map(|i| p[i] + (q[i] - p[i]) * u)
-            }
-            Interpolation::CubicSpline => {
-                let dt = self.times.get(b).copied().unwrap_or(0.0) - self.times.get(a).copied().unwrap_or(0.0);
-                let (p0, m0, p1, m1) = (value(a, 1), value(a, 2), value(b, 1), value(b, 0));
-                let (u2, u3) = (u * u, u * u * u);
-                let (h00, h10, h01, h11) = (
-                    2.0 * u3 - 3.0 * u2 + 1.0,
-                    u3 - 2.0 * u2 + u,
-                    -2.0 * u3 + 3.0 * u2,
-                    u3 - u2,
-                );
-
-                [0, 1, 2, 3].map(|i| h00 * p0[i] + h10 * dt * m0[i] + h01 * p1[i] + h11 * dt * m1[i])
-            }
-        };
+            v = key(a).lerp(key(b), u).to_array();
+        } else {
+            sample(
+                &self.times,
+                &self.values,
+                self.interpolation,
+                t,
+                &mut v[..self.target.width()],
+            );
+        }
 
         match self.target {
             Target::Translation => *translation = Vec3::new(v[0], v[1], v[2]),
@@ -218,9 +239,81 @@ impl Channel {
     }
 }
 
-/// The clips read from a file: their names and channels, each on a glTF node
+/// Where `t` (seconds) falls among a channel's keys `times`: the keys before and after it and how far between them,
+/// the first key before it and the last after it
+fn bracket(times: &[f32], t: f32) -> (usize, usize, f32) {
+    let keys = times.len();
+
+    match times.partition_point(|&k| k <= t) {
+        0 => (0, 0, 0.0),
+        n if n >= keys => (keys - 1, keys - 1, 0.0),
+        n => {
+            let (t0, t1) = (times[n - 1], times[n]);
+
+            (n - 1, n, if t1 > t0 { (t - t0) / (t1 - t0) } else { 0.0 })
+        }
+    }
+}
+
+/// The value of a channel at `t` into `out` (its width: a vector's three numbers, a quaternion's four, a set of
+/// weights' count), from its keys `times` and their `values` as `interpolation` lays them out (a cubic spline's
+/// in-tangent, value and out-tangent a key); nothing without keys
+fn sample(times: &[f32], values: &[f32], interpolation: Interpolation, t: f32, out: &mut [f32]) {
+    if times.is_empty() {
+        return;
+    }
+
+    let width = out.len();
+    let (a, b, u) = bracket(times, t);
+    let value = |key: usize, part: usize, i: usize| {
+        values
+            .get((key * interpolation.parts() + part) * width + i)
+            .copied()
+            .unwrap_or(0.0)
+    };
+
+    for (i, slot) in out.iter_mut().enumerate() {
+        *slot = match interpolation {
+            Interpolation::Step => value(a, 0, i),
+            Interpolation::Linear => value(a, 0, i) + (value(b, 0, i) - value(a, 0, i)) * u,
+            Interpolation::CubicSpline => {
+                let dt = times.get(b).copied().unwrap_or(0.0) - times.get(a).copied().unwrap_or(0.0);
+                let (p0, m0, p1, m1) = (value(a, 1, i), value(a, 2, i), value(b, 1, i), value(b, 0, i));
+                let (u2, u3) = (u * u, u * u * u);
+
+                (2.0 * u3 - 3.0 * u2 + 1.0) * p0
+                    + (u3 - 2.0 * u2 + u) * dt * m0
+                    + (-2.0 * u3 + 3.0 * u2) * p1
+                    + (u3 - u2) * dt * m1
+            }
+        };
+    }
+}
+
+/// The vertices of a primitive with morph targets at `weights`: its positions at rest (`rest`, x, y, z, u, v a vertex,
+/// as the GPU takes them) plus each target's offsets (x, y, z a vertex) times its weight, into `out`
+pub fn blend(rest: &[f32], offsets: &[Vec<f32>], weights: &[f32], out: &mut Vec<f32>) {
+    out.clear();
+    out.extend_from_slice(rest);
+    for (target, &weight) in offsets.iter().zip(weights) {
+        if weight == 0.0 {
+            continue;
+        }
+        for (vertex, offset) in out.as_chunks_mut::<5>().0.iter_mut().zip(target.as_chunks::<3>().0) {
+            for (p, d) in vertex.iter_mut().zip(offset) {
+                *p += weight * d;
+            }
+        }
+    }
+}
+
+/// A clip read from a file: its name, its channels and its channels of weights, each on a glTF node
 #[cfg(feature = "animation")]
-pub(super) type Clips = Vec<(String, Vec<(usize, Channel)>)>;
+pub(super) type ReadClip = (String, Vec<(usize, Channel)>, Vec<(usize, WeightChannel)>);
+
+/// The clips read from a file
+#[cfg(feature = "animation")]
+pub(super) type Clips = Vec<ReadClip>;
 
 /// A palette entry while the scene is walked: its node (the glTF's index for a skin's joint, met before or after the
 /// mesh), and what takes a vertex at rest to its space before the anchor (`bind · world⁻¹`)
@@ -240,6 +333,7 @@ pub(super) struct Builder {
     first: Vec<Option<u32>>,
     entries: Vec<Entry>,
     bindings: Vec<((Option<usize>, u32), u16)>,
+    morphs: Vec<Morph>,
 }
 
 #[cfg(feature = "animation")]
@@ -270,6 +364,16 @@ impl Builder {
     /// The first place in the tree of glTF node `index`, None if it is not in the scene
     fn first(&self, index: usize) -> Option<u32> {
         self.first.get(index).copied().flatten()
+    }
+
+    /// The set of morph targets' weights of node `at` (its mesh's primitives share it), its weights at rest `rest`
+    pub(super) fn morph(&mut self, at: u32, rest: Vec<f32>) -> u32 {
+        if let Some(set) = self.morphs.iter().position(|m| m.node == at) {
+            return set as u32;
+        }
+        self.morphs.push(Morph { node: at, rest });
+
+        (self.morphs.len() - 1) as u32
     }
 
     /// The first palette entry of the primitives of node `at` (`world` its world transform): its skin's joints (their
@@ -318,7 +422,7 @@ impl Builder {
             .collect::<Option<Vec<_>>>()?;
         let clips = clips
             .into_iter()
-            .map(|(name, channels)| {
+            .map(|(name, channels, weights)| {
                 let channels: Vec<Channel> = channels
                     .into_iter()
                     .filter_map(|(node, channel)| {
@@ -328,15 +432,32 @@ impl Builder {
                         })
                     })
                     .collect();
+                // On a node with a set of weights, a weight a target a key
+                let weights: Vec<WeightChannel> = weights
+                    .into_iter()
+                    .filter_map(|(node, channel)| {
+                        let at = self.first(node)?;
+                        let set = self.morphs.iter().position(|m| m.node == at)?;
+                        let per_key = channel.interpolation.parts() * self.morphs[set].rest.len();
+
+                        (channel.values.len() == channel.times.len() * per_key).then_some(WeightChannel {
+                            set: set as u32,
+                            ..channel
+                        })
+                    })
+                    .collect();
                 let duration = channels
                     .iter()
-                    .filter_map(|c| c.times.last())
+                    .map(|c| &c.times)
+                    .chain(weights.iter().map(|c| &c.times))
+                    .filter_map(|times| times.last())
                     .fold(0.0, |a: f32, &b| a.max(b));
 
                 Clip {
                     name,
                     duration,
                     channels,
+                    weights,
                 }
             })
             .collect();
@@ -345,13 +466,25 @@ impl Builder {
             root: (DMat4::from_translation(-anchor) * *root).as_mat4(),
             nodes: self.nodes,
             joints,
+            morphs: self.morphs,
             clips,
         })
     }
 }
 
+/// How a channel's values go from key to key, as the file names it (linear by default)
+#[cfg(feature = "animation")]
+fn interpolation(name: &str) -> Interpolation {
+    match name {
+        "STEP" => Interpolation::Step,
+        "CUBICSPLINE" => Interpolation::CubicSpline,
+        _ => Interpolation::Linear,
+    }
+}
+
 /// A channel read from the file, on glTF node `node` (its place in the tree set by `Builder::finish`): `path` its
-/// target (`translation`, `rotation`, `scale`; None for the morph targets' `weights`), `interpolation` as the file says
+/// target (`translation`, `rotation`, `scale`; None for the morph targets' `weights`: `weight_channel`),
+/// `interpolation` as the file says
 #[cfg(feature = "animation")]
 pub(super) fn channel(path: &str, interpolation: &str, times: Vec<f32>, values: Vec<f32>) -> Option<Channel> {
     let target = match path {
@@ -360,17 +493,25 @@ pub(super) fn channel(path: &str, interpolation: &str, times: Vec<f32>, values: 
         "scale" => Target::Scale,
         _ => return None,
     };
-    let interpolation = match interpolation {
-        "STEP" => Interpolation::Step,
-        "CUBICSPLINE" => Interpolation::CubicSpline,
-        _ => Interpolation::Linear,
-    };
+    let interpolation = self::interpolation(interpolation);
     let per_key = interpolation.parts() * target.width();
 
     (values.len() == times.len() * per_key && times.is_sorted()).then_some(Channel {
         node: 0,
         target,
         interpolation,
+        times,
+        values,
+    })
+}
+
+/// A channel of the morph targets' weights read from the file (`path` `weights`), its set and its values' count
+/// checked by `Builder::finish`; None if its keys are not in order
+#[cfg(feature = "animation")]
+pub(super) fn weight_channel(interpolation: &str, times: Vec<f32>, values: Vec<f32>) -> Option<WeightChannel> {
+    times.is_sorted().then_some(WeightChannel {
+        set: 0,
+        interpolation: self::interpolation(interpolation),
         times,
         values,
     })
@@ -425,6 +566,12 @@ impl Rig {
             out.u32(*node);
             out.floats(&bind.to_cols_array());
         }
+        out.count(self.morphs.len());
+        for m in &self.morphs {
+            out.u32(m.node);
+            out.count(m.rest.len());
+            out.floats(&m.rest);
+        }
         out.count(self.clips.len());
         for clip in &self.clips {
             out.count(clip.name.len());
@@ -434,6 +581,15 @@ impl Rig {
             for c in &clip.channels {
                 out.u32(c.node);
                 out.u32(c.target as u32);
+                out.u32(c.interpolation as u32);
+                out.count(c.times.len());
+                out.floats(&c.times);
+                out.count(c.values.len());
+                out.floats(&c.values);
+            }
+            out.count(clip.weights.len());
+            for c in &clip.weights {
+                out.u32(c.set);
                 out.u32(c.interpolation as u32);
                 out.count(c.times.len());
                 out.floats(&c.times);
@@ -455,6 +611,7 @@ impl Rig {
         let root = r.matrix()?;
         let mut nodes = Vec::new();
         let mut joints = Vec::new();
+        let mut morphs = Vec::new();
         let mut clips = Vec::new();
 
         // Nodes: a parent, then ten floats (translation, rotation, scale)
@@ -489,6 +646,13 @@ impl Rig {
         for _ in 0..r.count(68)? {
             joints.push((node(&mut r)?, r.matrix()?));
         }
+        // Sets of weights: a node and its weights at rest
+        for _ in 0..r.count(8)? {
+            morphs.push(Morph {
+                node: node(&mut r)?,
+                rest: r.floats()?,
+            });
+        }
         // Clips: a name's length, a duration and a channel count at least
         for _ in 0..r.count(12)? {
             let length = r.count(1)?;
@@ -515,10 +679,36 @@ impl Rig {
                     values: r.floats()?,
                 });
             }
+            let mut weights = Vec::new();
+
+            // Channels of weights: a set, an interpolation and two counts at least
+            for _ in 0..r.count(16)? {
+                let set = r.u32()?;
+                let interpolation = [Interpolation::Step, Interpolation::Linear, Interpolation::CubicSpline]
+                    .get(r.u32()? as usize)
+                    .copied()
+                    .ok_or("rig: a channel's interpolation")?;
+                let (times, values) = (r.floats()?, r.floats()?);
+                let width = morphs
+                    .get(set as usize)
+                    .map(|m: &Morph| m.rest.len())
+                    .ok_or("rig: a set of weights out of the rig")?;
+
+                if values.len() != times.len() * interpolation.parts() * width {
+                    return Err("rig: a channel's weights".into());
+                }
+                weights.push(WeightChannel {
+                    set,
+                    interpolation,
+                    times,
+                    values,
+                });
+            }
             clips.push(Clip {
                 name,
                 duration,
                 channels,
+                weights,
             });
         }
         if joints.len() > MAX_JOINTS {
@@ -529,6 +719,7 @@ impl Rig {
             root,
             nodes,
             joints,
+            morphs,
             clips,
         })
     }
@@ -638,7 +829,7 @@ mod tests {
         b.finish(
             &DMat4::IDENTITY,
             glam::DVec3::ZERO,
-            vec![("Turn".into(), vec![(0, channel)])],
+            vec![("Turn".into(), vec![(0, channel)], Vec::new())],
         )
         .unwrap()
     }
@@ -738,5 +929,71 @@ mod tests {
 
         huge[64..68].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(Rig::from_bytes(&huge).is_err());
+    }
+
+    /// A node with two morph targets at rest weights 0.5 and 0; a clip taking the second from 0 to 1 over a second
+    fn morphing() -> Rig {
+        let mut b = Builder::default();
+        let node = b.node(0, None, (Vec3::ZERO, Quat::IDENTITY, Vec3::ONE));
+
+        b.binding(node, &DMat4::IDENTITY, None);
+        assert_eq!(b.morph(node, vec![0.5, 0.0]), 0);
+        assert_eq!(b.morph(node, vec![9.0, 9.0]), 0);
+
+        let weights = weight_channel("LINEAR", vec![0.0, 1.0], vec![0.5, 0.0, 0.5, 1.0]).unwrap();
+
+        b.finish(
+            &DMat4::IDENTITY,
+            glam::DVec3::ZERO,
+            vec![("Smile".into(), Vec::new(), vec![(0, weights)])],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_weights_of_the_morph_targets_follow_their_clip_and_rest_without() {
+        let rig = morphing();
+        let mut out = Vec::new();
+
+        assert_eq!(rig.morphs(), 1);
+        rig.weights(None, 0.0, &mut out);
+        assert_eq!(out, vec![vec![0.5, 0.0]]);
+        rig.weights(Some(0), 0.25, &mut out);
+        assert_eq!(out, vec![vec![0.5, 0.25]]);
+        // A channel whose values do not match the set's targets: left out
+        let mut b = Builder::default();
+        let node = b.node(0, None, (Vec3::ZERO, Quat::IDENTITY, Vec3::ONE));
+
+        b.morph(node, vec![0.0, 0.0]);
+
+        let short = weight_channel("LINEAR", vec![0.0, 1.0], vec![0.0, 1.0]).unwrap();
+        let rig = b.finish(
+            &DMat4::IDENTITY,
+            glam::DVec3::ZERO,
+            vec![("Bad".into(), Vec::new(), vec![(0, short)])],
+        );
+
+        assert_eq!(rig.unwrap().clips[0].weights, []);
+        assert!(weight_channel("LINEAR", vec![1.0, 0.0], vec![0.0, 0.0]).is_none());
+    }
+
+    #[test]
+    fn blended_vertices_add_each_target_by_its_weight() {
+        // Two vertices (x, y, z, u, v), two targets
+        let rest = [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 0.0, 1.0];
+        let offsets = vec![vec![1.0, 0.0, 0.0, 0.0, 0.0, 0.0], vec![0.0, 2.0, 0.0, 0.0, 0.0, 4.0]];
+        let mut out = Vec::new();
+
+        blend(&rest, &offsets, &[0.5, 0.25], &mut out);
+        assert_eq!(out, vec![0.5, 0.5, 0.0, 0.5, 0.5, 1.0, 1.0, 2.0, 0.0, 1.0]);
+        blend(&rest, &offsets, &[0.0, 0.0], &mut out);
+        assert_eq!(out, rest);
+    }
+
+    #[test]
+    fn a_rig_with_morph_targets_crosses_as_bytes() {
+        let rig = morphing();
+
+        assert_eq!(Rig::from_bytes(&rig.to_bytes()), Ok(rig));
     }
 }

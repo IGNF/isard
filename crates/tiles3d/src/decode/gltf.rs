@@ -3,6 +3,8 @@
 //! from the binary chunk or decompressed by meshopt). Its splats are read by `splats`.
 
 #[cfg(feature = "animation")]
+use super::MorphTargets;
+#[cfg(feature = "animation")]
 use super::animation::{self, Builder};
 use super::container::parse_glb;
 use super::meshopt;
@@ -18,6 +20,15 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 /// A JSON index or count as usize (None if absent, negative or too large for this platform)
+/// The weights at rest of the `count` morph targets of a node's mesh: the node's, else the mesh's, else zeros (glTF)
+fn morph_weights(node: &Value, mesh: &Value, count: usize) -> Vec<f32> {
+    let given = node["weights"].as_array().or(mesh["weights"].as_array());
+
+    (0..count)
+        .map(|i| given.and_then(|w| w.get(i)).and_then(Value::as_f64).unwrap_or(0.0) as f32)
+        .collect()
+}
+
 pub(super) fn index(v: &Value) -> Option<usize> {
     v.as_u64().and_then(|n| usize::try_from(n).ok())
 }
@@ -454,16 +465,38 @@ impl<'a> Gltf<'a> {
                     if let Some(points) = self.points(key, primitive, &world)? {
                         out.points.push(points);
                     }
-                } else if let Some((triangles, positions)) = self.primitive(key, primitive, &world)? {
+                } else if let Some((triangles, mut positions)) = self.primitive(key, primitive, &world)? {
+                    let offsets = self.targets(primitive, &world, positions.len())?;
+                    let rest = morph_weights(node, &self.json["meshes"][mesh], offsets.len());
                     #[cfg(feature = "animation")]
                     let triangles = match at {
                         Some(at) => Primitive {
                             skin: self.skin(out, (at, &world), node, primitive, positions.len())?,
+                            morph: out
+                                .rig
+                                .as_mut()
+                                .filter(|_| !offsets.is_empty())
+                                .map(|rig| MorphTargets {
+                                    set: rig.morph(at, rest.clone()),
+                                    offsets: offsets.clone(),
+                                }),
                             ..triangles
                         },
                         None => triangles,
                     };
 
+                    // Not animated: its targets at their weights at rest, once
+                    if triangles.morph.is_none() {
+                        offsets
+                            .iter()
+                            .zip(&rest)
+                            .filter(|&(_, &w)| w != 0.0)
+                            .for_each(|(target, &w)| {
+                                positions.iter_mut().zip(target.as_chunks::<3>().0).for_each(|(p, d)| {
+                                    *p += DVec3::from(d.map(f64::from)) * f64::from(w);
+                                });
+                            });
+                    }
                     out.triangles.push((triangles, positions));
                 }
             }
@@ -559,7 +592,8 @@ impl<'a> Gltf<'a> {
             .collect())
     }
 
-    /// The clips of the file: their names (else `Animation <n>`) and channels on glTF nodes (the morph targets' left)
+    /// The clips of the file: their names (else `Animation <n>`), their channels on glTF nodes and those of the morph
+    /// targets' weights
     #[cfg(feature = "animation")]
     fn clips(&self) -> Result<animation::Clips, String> {
         let mut clips = Vec::new();
@@ -567,6 +601,7 @@ impl<'a> Gltf<'a> {
 
         for (n, clip) in list(&self.json["animations"]).iter().enumerate() {
             let mut channels = Vec::new();
+            let mut weights = Vec::new();
 
             for channel in list(&clip["channels"]) {
                 let target = &channel["target"];
@@ -580,15 +615,15 @@ impl<'a> Gltf<'a> {
                     continue;
                 };
 
-                if path == "weights" {
-                    continue;
-                }
-
                 let (times, values) = (self.floats(input)?, self.floats(output)?);
                 let interpolation = sampler["interpolation"].as_str().unwrap_or("LINEAR");
 
                 self.spend(times.len() + values.len())?;
-                if let Some(c) = animation::channel(path, interpolation, times.to_vec(), values.to_vec()) {
+                if path == "weights" {
+                    if let Some(c) = animation::weight_channel(interpolation, times.to_vec(), values.to_vec()) {
+                        weights.push((node, c));
+                    }
+                } else if let Some(c) = animation::channel(path, interpolation, times.to_vec(), values.to_vec()) {
                     channels.push((node, c));
                 }
             }
@@ -597,7 +632,7 @@ impl<'a> Gltf<'a> {
                 .as_str()
                 .map_or_else(|| format!("Animation {n}"), str::to_owned);
 
-            clips.push((name, channels));
+            clips.push((name, channels, weights));
         }
 
         Ok(clips)
@@ -739,9 +774,44 @@ impl<'a> Gltf<'a> {
                 color,
                 features,
                 skin: None,
+                morph: None,
             },
             world_positions,
         )))
+    }
+
+    /// The offsets of a primitive's morph targets (their `POSITION`s, x, y, z a vertex) in world axes (`world` without
+    /// its translation), each of `count` vertices; empty without targets, a target without positions empty
+    fn targets(&self, primitive: &Value, world: &DMat4, count: usize) -> Result<Vec<Vec<f32>>, String> {
+        let list = primitive["targets"].as_array().map_or(&[][..], Vec::as_slice);
+
+        list.iter()
+            .map(|target| {
+                let Some(accessor) = index(&target["POSITION"]) else {
+                    return Ok(Vec::new());
+                };
+
+                self.spend(count * 3)?;
+
+                let offsets = self.floats(accessor)?;
+
+                if offsets.len() != count * 3 {
+                    return Err("glTF morph target: positions not one a vertex".into());
+                }
+
+                Ok(offsets
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .flat_map(|d| {
+                        world
+                            .transform_vector3(DVec3::from(d.map(f64::from)))
+                            .as_vec3()
+                            .to_array()
+                    })
+                    .collect())
+            })
+            .collect()
     }
 
     /// A point primitive (mode 0): its positions, colors (`COLOR_0` times the material's base color, else that color)
@@ -1309,6 +1379,61 @@ mod tests {
         once["meshes"][0]["primitives"] = json!([{"attributes": {"POSITION": 0}}]);
         once["nodes"] = json!([{"mesh": 0}]);
         assert!(triangle(&once, &[]).is_ok());
+    }
+
+    #[test]
+    fn morph_targets_follow_their_weights_or_rest_at_theirs() {
+        // A triangle whose third vertex a target raises a metre along z; its mesh's weight at rest a quarter; a clip
+        // taking the weight from 0 to 1 over a second
+        let mut bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+
+        bin.extend(f32s(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]));
+        bin.extend(f32s(&[0.0, 1.0]));
+        bin.extend(f32s(&[0.0, 1.0]));
+
+        let mut json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": bin.len()}],
+            "bufferViews": [
+                {"buffer": 0, "byteLength": 36},
+                {"buffer": 0, "byteOffset": 36, "byteLength": 36},
+                {"buffer": 0, "byteOffset": 72, "byteLength": 8},
+                {"buffer": 0, "byteOffset": 80, "byteLength": 8}
+            ],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 1, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 2, "componentType": 5126, "count": 2, "type": "SCALAR"},
+                {"bufferView": 3, "componentType": 5126, "count": 2, "type": "SCALAR"}
+            ],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "targets": [{"POSITION": 1}]}], "weights": [0.25]}],
+            "nodes": [{"mesh": 0}],
+            "scenes": [{"nodes": [0]}],
+            "animations": [{
+                "samplers": [{"input": 2, "output": 3}],
+                "channels": [{"sampler": 0, "target": {"node": 0, "path": "weights"}}]
+            }]
+        });
+        let mesh = triangle(&json, &bin).unwrap();
+        let rig = mesh.rig.as_ref().unwrap();
+        let morph = mesh.primitives[0].morph.as_ref().unwrap();
+        let mut weights = Vec::new();
+
+        // The positions at rest, the target's offset kept for the engine; its weight at the clip's time
+        assert!((vertex(&mesh, 2) - vertex(&mesh, 0) - DVec3::Y).length() < 1e-6);
+        assert_eq!(morph.offsets, vec![vec![0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]]);
+        rig.weights(None, 0.0, &mut weights);
+        assert_eq!(weights[morph.set as usize], vec![0.25]);
+        rig.weights(Some(0), 0.5, &mut weights);
+        assert_eq!(weights[morph.set as usize], vec![0.5]);
+
+        // Without animations: the weight at rest applied to the positions, no targets kept
+        json.as_object_mut().unwrap().remove("animations");
+
+        let mesh = triangle(&json, &bin).unwrap();
+
+        assert!(mesh.primitives[0].morph.is_none());
+        assert!((vertex(&mesh, 2) - vertex(&mesh, 0) - DVec3::new(0.0, 1.0, 0.25)).length() < 1e-6);
     }
 
     #[test]

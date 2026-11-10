@@ -2,7 +2,7 @@
 //! decoding module (in the workers): a primitive's x, y, z, u, v; its points as a point cloud's (`pointcloud::points`),
 //! their RGB, their normal oct-encoded in the intensity (flagged in the returns); its splats' (`SPLAT_STRIDE`)
 
-use crate::decode::{Points, Primitive, Splats};
+use crate::decode::{MorphTargets, Points, Primitive, Splats};
 use pointcloud::points::{Attributes, STRIDE, push};
 
 /// The vertices of a primitive: x, y, z, u, v
@@ -15,6 +15,23 @@ pub fn interleaved(primitive: &Primitive) -> Vec<f32> {
         .iter()
         .zip(primitive.uvs.as_chunks::<2>().0)
         .flat_map(|(&[x, y, z], &[u, v])| [x, y, z, u, v])
+        .collect()
+}
+
+/// The offsets of a primitive's morph targets, target after target, `numbers` (its positions' x, y, z) each: a target
+/// without positions zeros
+#[must_use]
+pub fn morph_offsets(numbers: usize, morph: &MorphTargets) -> Vec<f32> {
+    morph
+        .offsets
+        .iter()
+        .flat_map(|offsets| {
+            if offsets.len() == numbers {
+                offsets.clone()
+            } else {
+                vec![0.0; numbers]
+            }
+        })
         .collect()
 }
 

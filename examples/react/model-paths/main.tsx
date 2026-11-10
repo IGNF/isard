@@ -3,7 +3,7 @@
  * (OpenStreetMap's streets) and people walking round the Arc de Triomphe, each along its path at the map's time (the
  * layers' instances with a `path`), turned along it, their animations played with the clock (`animation`: the wheels,
  * the steps), the clock running its loop again and again (`play` once the map is there). A van clicked is followed by
- * the camera (`position`, at each `onTime`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its
+ * the camera (`follow`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its
  * buildings raised (the arch among them), the trees, lamps and street names.
  */
 import { type GeoMap, type ModelLayer, OPENFREEMAP_STYLES } from 'isard';
@@ -31,12 +31,9 @@ const App = () => {
           const layer = vans.current;
           const hit = layer && (await map.current?.pickFeature(point, { layers: [layer], radius: 6 }));
 
+          // The camera behind the van picked, as it drives; elsewhere, free again
+          map.current?.follow(hit ? layer : undefined, hit?.index);
           setFollowed(hit?.index);
-        }}
-        onTime={() => {
-          const at = followed === undefined ? undefined : vans.current?.position(followed);
-
-          if (at) map.current?.setCamera({ center: at.lonLat, bearing: at.heading });
         }}
       >
         {/* The city as geometry: the buildings with roofs generated from their outlines; its trees, lamps and names */}

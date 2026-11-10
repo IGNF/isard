@@ -219,6 +219,7 @@ export type {
   FitBoundsOptions,
   FitBox,
   FlyToOptions,
+  FollowOptions,
   GeoMapOptions,
   LoadingMode,
   LonLat,

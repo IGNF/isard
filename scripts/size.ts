@@ -55,7 +55,8 @@ const BUDGETS = {
   // 706.5 the effects read the features' ids: the picking pass over the canvas, the fills' ids pipelines (#182)  +3
   // 708.5 the fills over the relief: each pixel's feature found before the frame (#351)                       +1.7
   // 709.5 refused 3D Tiles and point clouds never asked again, the page's check outside its borrow (#262)    +0.6
-  'isard_webgpu_bg.wasm': 709.5,
+  // 712.5 the models' morph targets: their weights in the rig, the vertices blended again (#277)         +2.8
+  'isard_webgpu_bg.wasm': 712.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -85,7 +86,8 @@ const BUDGETS = {
   // 1643.5 the effects read the features' ids (#182)                                                    +3
   // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                  +2.2
   // 1646.5 the page's check of the engine's requests, on a closed network (`setAllowedOrigins`, #262)     +0.2
-  'isard_webgl2_bg.wasm': 1646.5,
+  // 1650  the models' morph targets: their weights in the rig, the vertices blended again (#277)         +3.2
+  'isard_webgl2_bg.wasm': 1650,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -101,14 +103,16 @@ const BUDGETS = {
   // 90   i3dm (a model repeated at its instances) and cmpt (its tiles merged): decode no longer inlined (a cmpt
   //      decodes its tiles through it)                                                                    +9.7
   // 90.5 the point formats 0 to 3 of the shared point code                                              +0.2
-  'isard_tiles3d_bg.wasm': 90.5,
+  // 92.5  the morph targets read, their weights' channels and sets in the rig (#277)                    +1.7
+  'isard_tiles3d_bg.wasm': 92.5,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
   // 144  the 3D Tiles module's models' animations                                                        +7.3
   // 154.5 the 3D Tiles module's i3dm and cmpt                                                              +10.1
   // 155  the point formats 0 to 3 of the shared point code                                              +0.3
-  'isard_sog_bg.wasm': 155,
+  // 157   the morph targets read, their weights' channels and sets in the rig (#277)                    +1.8
+  'isard_sog_bg.wasm': 157,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5

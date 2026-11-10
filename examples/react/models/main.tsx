@@ -12,6 +12,10 @@ import { element } from '../../shared/page.ts';
 
 const TERRAIN = { model: 'ign', exaggeration: 1.5, maxZoom: 14 } as const;
 const VAN = 'https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb';
+const CUBE =
+  'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb';
+const CUBES: ModelInstance[] = [{ lonLat: [2.8006, 44.1852], heading: 30, scale: 12 }];
+const MORPH = { speed: 1 };
 
 // A row of turbines across the plateau, 250 m apart, the rotors facing the south-west wind
 const TURBINES: ModelInstance[] = Array.from({ length: 7 }, (_, i) => ({
@@ -52,6 +56,8 @@ const App = () => {
         {/* The GLB of the TypeScript example, its URL relative to this page */}
         <Layer type="models" url="../../models/wind-turbine.glb" instances={TURBINES} onLayer={setFarm} />
         <Layer type="models" url={VAN} instances={VANS} onLayer={setVans} />
+        {/* Khronos' morphing cube (CC0): its morph targets' weights played */}
+        <Layer type="models" url={CUBE} instances={CUBES} animation={MORPH} />
       </IsardMap>
       <div className="panel">
         <h1>glTF models</h1>

@@ -53,6 +53,12 @@ const App = () => {
         scale: 3,
       })),
     });
+    // Khronos' morphing cube (CC0): its morph targets' weights played
+    api.addModels({
+      url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb',
+      instances: [{ lonLat: [2.8006, 44.1852], heading: 30, scale: 12 }],
+      animation: { speed: 1 },
+    });
     // The instance under the cursor: its number in its layer
     api.on('hoverfeature', (event: unknown) => setHovered(isHit(event) ? event.hit.index : undefined));
   };

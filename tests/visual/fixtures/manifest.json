@@ -1888,6 +1888,11 @@
     "status": 200,
     "type": "text/plain; charset=utf-8"
   },
+  "53abb24111b61568ffe2": {
+    "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb",
+    "status": 200,
+    "type": "application/octet-stream"
+  },
   "e580d6705b2b7157fbd2": {
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb",
     "status": 200,

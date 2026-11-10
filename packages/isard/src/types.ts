@@ -429,6 +429,17 @@ export interface SwipeOptions {
   other?: readonly Layer[];
 }
 
+/** How the camera follows a model's instance (`GeoMap.follow`) */
+export interface FollowOptions {
+  /** The zoom it follows at (default the camera's) */
+  zoom?: number;
+  /** Its pitch (default the camera's) */
+  pitch?: number;
+  /** Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in
+   * the center */
+  turn?: boolean;
+}
+
 /** Animation of a camera move */
 export interface AnimationOptions {
   /** Milliseconds */

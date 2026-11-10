@@ -30,6 +30,13 @@ m.add_models(
     instances=[{"lon_lat": [2.7992 + i * 0.0003, 44.1846 + i * 0.00015], "heading": 60, "scale": 3} for i in range(3)],
 )
 
+# Khronos' morphing cube (CC0): its morph targets' weights played
+m.add_models(
+    url="https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb",
+    instances=[{"lon_lat": [2.8006, 44.1852], "heading": 30, "scale": 12}],
+    animation={"speed": 1},
+)
+
 # The instance under the cursor: its number in its layer
 m.on("hoverfeature", lambda event: event["hit"] and print(f"Instance {event['hit']['index'] + 1}"))
 m

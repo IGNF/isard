@@ -110,6 +110,7 @@ import type {
   FitBoundsOptions,
   FitBox,
   FlyToOptions,
+  FollowOptions,
   GeoMapOptions,
   LoadingMode,
   LonLat,
@@ -230,6 +231,8 @@ export class GeoMap {
   private readonly unwatchRatio: () => void;
   /** Stops following the page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   private unwatchRules: () => void = () => undefined;
+  /** Stops the camera following an instance (`follow`) */
+  private unfollow: () => void = () => undefined;
   /** Stops listening to the canvas's context loss and restoration */
   private readonly unwatchContext: () => void;
 
@@ -691,6 +694,33 @@ export class GeoMap {
 
     this.engine.setCamera(c.center[0], c.center[1], c.zoom, c.pitch, c.bearing);
     this.requestRender();
+  }
+
+  /**
+   * The camera following instance `index` of a model layer as it moves along its path (`ModelInstance.path`): in the
+   * center at each change of the map's time (`'time'`), turned with it from behind (`turn`), at `zoom` and `pitch` if
+   * given; another call follows another, none stops. The instance gone (its layer removed), the camera stays
+   */
+  follow(layer?: ModelLayer, index = 0, options: FollowOptions = {}): void {
+    this.unfollow();
+    this.unfollow = () => undefined;
+    if (!layer) return;
+
+    const { zoom, pitch, turn = true } = options;
+    const place = (first: boolean) => {
+      const at = layer.position(index);
+
+      if (!at) return;
+      this.setCamera({
+        center: at.lonLat,
+        ...(turn ? { bearing: at.heading } : {}),
+        ...(first && zoom !== undefined ? { zoom } : {}),
+        ...(first && pitch !== undefined ? { pitch } : {}),
+      });
+    };
+
+    place(true);
+    this.unfollow = this.on('time', () => place(false));
   }
 
   /** Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default */

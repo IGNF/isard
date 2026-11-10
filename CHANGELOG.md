@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- Models (#277): their morph targets' weights played with their clips (glTF `weights` channels), the vertices of the
+  primitives with targets blended again as the weights change (a face's expressions, a shape that swells); a model
+  without animations drawn at its targets' weights at rest. `map.follow(layer, index, { zoom, pitch, turn })`: the
+  camera following an instance along its path, turned with it from behind, `map.follow()` stops (the *Models along
+  paths* example follows the van picked with it). The *glTF models* example has Khronos' morphing cube.
+
 ### Fixed
 
 - On a closed network (#262), after a review of 2.31.0:

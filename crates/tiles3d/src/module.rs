@@ -26,6 +26,10 @@ export interface EncodedPrimitive {
   /** The skin of each vertex, 20 bytes: its four palette entries (u16), their weights (unorm16), its feature (f32);
    * in a model with animations */
   skin?: Uint8Array<ArrayBuffer>;
+  /** Its morph targets' offsets, x, y, z a vertex, target after target; in a model whose clips move their weights */
+  morph?: Float32Array<ArrayBuffer>;
+  /** Their set of weights in the rig (`Rig::weights`) */
+  morphSet?: number;
 }
 
 /** A tile decoded by `decodeTile` */
@@ -65,6 +69,9 @@ export interface DecodedPrimitive {
   features?: Float32Array<ArrayBuffer>;
   /** The skin of each vertex (`EncodedPrimitive.skin`) */
   skin?: Uint8Array<ArrayBuffer>;
+  /** Its morph targets' offsets and their set of weights (`EncodedPrimitive.morph`, `morphSet`) */
+  morph?: Float32Array<ArrayBuffer>;
+  morphSet?: number;
 }
 
 /**
@@ -353,6 +360,14 @@ fn primitive_object(
 
     if let Some(skin) = crate::vertices::skin(primitive) {
         set(&out, "skin", &Uint8Array::from(&skin[..]))?;
+    }
+    if let Some(morph) = &primitive.morph {
+        set(
+            &out,
+            "morph",
+            &Float32Array::from(&crate::vertices::morph_offsets(primitive.positions.len(), morph)[..]),
+        )?;
+        set(&out, "morphSet", &JsValue::from(morph.set))?;
     }
 
     Ok(out)
