@@ -8,7 +8,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
-| <Badge type="danger" text="P1" /> | next | [Custom layers on the WebGL2 fallback](#smaller-items) ([#254](https://github.com/IGNF/isard/issues/254)) | engine |
 | <Badge type="danger" text="P1" /> | next | Firefox under Linux, an IGN workstation: WebGPU and the WebGL2 fallback tested ([#340](https://github.com/IGNF/isard/issues/340)) | engine |
 | <Badge type="warning" text="P2" /> | then | [MGRS and UTM, a grid over the map](#defence-and-civil-security) ([#263](https://github.com/IGNF/isard/issues/263)) | engine |
 | <Badge type="warning" text="P2" /> | then | [A sensor's coverage volume in 3D](#defence-and-civil-security) ([#264](https://github.com/IGNF/isard/issues/264)) | engine |
@@ -253,8 +252,6 @@ reprojected the same way.
 
 - <Badge type="warning" text="P2" /> The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
   shadow volumes still span the body's whole relief; [#251](https://github.com/IGNF/isard/issues/251)).
-- <Badge type="tip" text="P3" /> Custom layers on the WebGL2 fallback (not drawn there today, [Custom layers](../layers/custom);
-  [#254](https://github.com/IGNF/isard/issues/254)).
 - <Badge type="tip" text="P3" /> Flood maps from a flood model's levels by river section (the example
   [Rising water](../examples/flood) has one flat level; [#256](https://github.com/IGNF/isard/issues/256)).
 - <Badge type="tip" text="P3" /> BIM models (today IFC by web-ifc: each element picked, highlighted and its properties shown, the storeys meshed one

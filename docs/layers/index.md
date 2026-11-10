@@ -7,6 +7,7 @@
 | [Networks](./networks) | `addNetwork` | millions of edges colored by a value per node: travel times, flows |
 | [Buildings](./buildings) | `addExtrusions` | polygons raised into blocks, colored by values or by a network |
 | [Ground shaders](./ground) | `addGround` | your WGSL over the ground: water depth, heat maps |
+| [Shader layers](./shader) | `addShaderLayer` | your geometry and WGSL, on WebGPU and the WebGL2 fallback alike: solid, picked |
 | [Rasters](./rasters) | `addRaster` | XYZ / WMTS tiles, or tiles drawn by your code |
 | [3D Tiles](./tiles3d) | `addTiles3d` | photomeshes, city models |
 | [glTF models](./models) | `addModels` | a glTF model at many positions: wind turbines, vehicles, street furniture |
@@ -46,7 +47,7 @@ for spec in layers:
 
 :::
 
-The types: `lines`, `circles`, `fills`, `symbols`, `extrusions`, `raster`, `ground`, `network`, `tiles3d`,
+The types: `lines`, `circles`, `fills`, `symbols`, `extrusions`, `raster`, `ground`, `shader`, `network`, `tiles3d`,
 `pointcloud`, `models`, `trees` (`map.addTrees`), `flow`.
 
 ## Comparing two layers: swipe

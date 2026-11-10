@@ -1,6 +1,6 @@
 //! The layers drawn over the ground and in the scene, each in its module: features (lines, fills, circles), vector
-//! tiles, extrusions, models, point clouds, 3D Tiles, networks, flows, symbols, rasters, the page's ground shaders and
-//! custom layers
+//! tiles, extrusions, models, point clouds, 3D Tiles, networks, flows, symbols, rasters, the page's ground shaders, shader
+//! layers and custom layers
 
 pub mod custom;
 pub mod extrusions;
@@ -11,6 +11,7 @@ pub mod models;
 pub mod network;
 pub mod points;
 pub mod raster;
+pub mod shader;
 pub mod symbols;
 pub mod tiles3d;
 pub mod vectors;

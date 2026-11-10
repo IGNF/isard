@@ -7,6 +7,7 @@ import type { GroundOptions } from '../layers/ground.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ModelOptions } from '../layers/models.ts';
 import type { PointCloudOptions } from '../layers/pointclouds.ts';
+import type { ShaderLayerOptions } from '../layers/shader.ts';
 import type { SymbolOptions } from '../layers/symbols.ts';
 import type { TreeOptions } from '../layers/trees.ts';
 import type { GeoMap } from '../map.ts';
@@ -21,6 +22,7 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'extrusions' } & ExtrusionOptions<P>)
   | ({ type: 'raster' } & RasterOptions)
   | ({ type: 'ground' } & GroundOptions)
+  | ({ type: 'shader' } & ShaderLayerOptions)
   | ({ type: 'network' } & NetworkOptions)
   | ({ type: 'tiles3d' } & Tiles3dOptions)
   | ({ type: 'pointcloud' } & PointCloudOptions)
@@ -45,6 +47,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addRaster(spec);
     case 'ground':
       return map.addGround(spec);
+    case 'shader':
+      return map.addShaderLayer(spec);
     case 'network':
       return map.addNetwork(spec);
     case 'tiles3d':
