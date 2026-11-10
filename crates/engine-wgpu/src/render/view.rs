@@ -2,7 +2,13 @@
 
 use super::{axis, clip_matrix};
 
-/// WGSL of the view: its uniforms and `project_up`, put before a pipeline's own
+/// WGSL several of the engine's pipelines share (`common.wgsl`: the triangle over the screen, a depth unpacked, a
+/// hash), put before their shaders. Not in `WGSL`: the page's WGSL is put after `WGSL` (`addEffect`, `addGround`), its
+/// names its own
+pub const COMMON: &str = include_str!("common.wgsl");
+
+/// WGSL of the view: its uniforms and `project_up`, put before a pipeline's own (the page's WGSL too: its helpers
+/// prefixed `isard_`, out of the page's names)
 pub const WGSL: &str = include_str!("view.wgsl");
 
 /// The view's uniforms, as `view.wgsl` reads them

@@ -75,10 +75,10 @@ fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   var n = vec3<f32>(0.0, -1.0, 0.0);
   var u = vec3<f32>(0.0, 0.0, 1.0);
 
-  // A transverse plane: the east and the north from the series' slope there (`series_slope`, northing + i easting a
+  // A transverse plane: the east and the north from the series' slope there (`isard_series_slope`, northing + i easting a
   // unit of the isometric offset), its length over the parallel's radius the pixels a metre of the ground spans
   if (view.plane[1].z > 1.5) {
-    let a = series_slope(d, atan2(sin_lat, cos_lat));
+    let a = isard_series_slope(d, atan2(sin_lat, cos_lat));
     let ecc = view.plane[1].w;
     let parallel = view.body.y * cos_lat / sqrt(1.0 - ecc * ecc * sin_lat * sin_lat);
     let k = length(a) / parallel;

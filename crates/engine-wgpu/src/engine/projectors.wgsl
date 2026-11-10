@@ -25,13 +25,6 @@ struct Project {
 @group(0) @binding(3) var image: texture_2d<f32>;
 @group(0) @binding(4) var linear: sampler;
 
-// A depth (0 to 1) packed in a color, 1 where nothing was drawn
-fn unpack(packed: vec4<f32>) -> f32 {
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
-
-  return select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
-}
-
 fn depth_at(texel: vec2<i32>) -> f32 {
   let side = i32(project.size.z) - 1;
 

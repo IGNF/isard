@@ -14,7 +14,7 @@ struct Space {
 
 @group(0) @binding(0) var<uniform> space: Space;
 
-fn hash(q: vec3<f32>) -> f32 {
+fn star_hash(q: vec3<f32>) -> f32 {
   var p = fract(q * 0.1031);
 
   p += dot(p, p.zyx + 31.32);
@@ -28,10 +28,10 @@ fn hash(q: vec3<f32>) -> f32 {
 fn stars(dir: vec3<f32>, cells: f32, density: f32, size: f32, px: f32) -> f32 {
   let p = dir * cells;
   let cell = floor(p);
-  let h = hash(cell);
-  let star = cell + 0.5 + 0.2 * vec3<f32>(hash(cell + 1.7) - 0.5, hash(cell + 3.1) - 0.5, hash(cell + 5.3) - 0.5);
+  let h = star_hash(cell);
+  let star = cell + 0.5 + 0.2 * vec3<f32>(star_hash(cell + 1.7) - 0.5, star_hash(cell + 3.1) - 0.5, star_hash(cell + 5.3) - 0.5);
   let d = length(p - star);
-  let brightness = 0.35 + 0.65 * hash(cell + 9.2);
+  let brightness = 0.35 + 0.65 * star_hash(cell + 9.2);
   let r = max(size, px * cells);
   let light = min(1.0, 2.0 * (size * size) / (r * r));
   let s = brightness * light * (1.0 - smoothstep(0.25, 0.45, px * cells)) * exp(-2.5 * (d * d) / (r * r));

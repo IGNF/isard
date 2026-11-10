@@ -105,7 +105,8 @@ struct EffectOut {
 
 @vertex
 fn effect_vertex(@builtin(vertex_index) i: u32) -> EffectOut {
-  // One triangle covering the screen
+  // One triangle covering the screen (`common.wgsl`'s `fullscreen`, not taken here: this prelude is the page's, its
+  // names kept for the page's own WGSL)
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
 
   return EffectOut(vec4<f32>(p, 0.0, 1.0), vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5));

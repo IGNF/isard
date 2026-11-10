@@ -66,6 +66,8 @@ water.set_uniform("level", 13.5)
   for the integer formats), read with `textureLoad`, or sampled with `isard_linear` (`r8`, `rgba8`) or `isard_nearest`.
 - Also there: `isard.zoom`, `isard.pixel_ratio`, and `fwidth` for pixel-wide lines. WGSL wants derivatives (`fwidth`,
   `textureSample`) before any branch that depends on the pixel: compute them first.
+- The names prefixed `isard_` (and `ISARD_`) are the engine's: keep them out of your code, every other name is
+  yours.
 - A shader that does not compile is reported in the browser's console, the layer drawing nothing.
 - Several ground layers with bounds (finer grids where they exist) draw only the tiles they meet.
 

@@ -98,7 +98,8 @@ impl Projectors {
             label: Some("projector"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}",
+                    "{}\n{}\n{}",
+                    crate::render::view::COMMON,
                     include_str!("viewshed/screen.wgsl"),
                     include_str!("projectors.wgsl")
                 )

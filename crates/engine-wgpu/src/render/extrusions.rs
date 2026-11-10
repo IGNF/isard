@@ -136,7 +136,8 @@ impl Pipelines {
             label: Some("extrusions"),
             source: wgpu::ShaderSource::Wgsl(
                 format!(
-                    "{}\n{}\n{}\n{LINKED}{}",
+                    "{}\n{}\n{}\n{}\n{LINKED}{}",
+                    view::COMMON,
                     view::WGSL,
                     overlay::wgsl(),
                     features::wgsl(Layout::EXTRUSION),

@@ -8,7 +8,7 @@ struct Out {
 @vertex
 fn screen(@builtin(vertex_index) i: u32) -> Out {
   // One triangle covering the screen
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+  let p = fullscreen(i);
 
   return Out(vec4<f32>(p, 1.0, 1.0), p);
 }

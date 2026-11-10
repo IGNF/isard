@@ -209,7 +209,12 @@ impl Scene {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("shade"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("const MAP: f32 = {MAP}.0;\n{}", include_str!("scene.wgsl")).into(),
+                format!(
+                    "const MAP: f32 = {MAP}.0;\n{}\n{}",
+                    crate::render::view::COMMON,
+                    include_str!("scene.wgsl")
+                )
+                .into(),
             ),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

@@ -38,10 +38,10 @@ struct Screen {
 
 @vertex
 fn vertex(@builtin(vertex_index) i: u32) -> Screen {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  let p = fullscreen(i);
   var out: Screen;
 
-  out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+  out.position = vec4<f32>(p, 0.0, 1.0);
 
   return out;
 }
