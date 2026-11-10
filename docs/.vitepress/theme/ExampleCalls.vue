@@ -192,7 +192,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     [
       'engine',
       "shows what follows the time: another time's tiles over the old ones, models along their paths",
-      'isard-wgpu · render/raster.rs · render/models.rs',
+      'isard-wgpu · render/layers/raster.rs · render/layers/models.rs',
     ],
   ],
   report: [

@@ -115,7 +115,7 @@ the engine asking the page's check before each of its own.
                                               │ (one frame per animation frame at most)
  frame-loop ──► Engine.render()
                  ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
-                 ├─ labels placed, the top layer first, in one collision grid (geo::collision)
+                 ├─ labels placed, the top layer first, in one collision grid (geo::symbols::collision)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, flows, 3D Tiles, models, point clouds, custom
                  ├─ the sun's shadows (a depth map from the sun); at night, its blue, then the lights (windows, streets)
@@ -131,7 +131,7 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
 **Labels.** The page shapes them (`src/layers/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
 box and, for a text that follows its line's bends, the line around it. The engine places them
 (`crates/geo/src/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
-text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/geo/src/collision.rs`), what
+text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/geo/src/symbols/collision.rs`), what
 fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it
 stops; in between, each layer takes its boxes again and only lays out the labels it shows for the new camera (angles,
 sizes, glyphs along their line), so a frame of motion costs about what the labels shown cost. A layer whose labels or

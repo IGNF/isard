@@ -4,8 +4,8 @@
 //! anything out.
 
 use super::{Label, Labels, Scene, SymbolStyle, flag};
-use crate::collision;
 use crate::style::stops;
+use crate::symbols::collision;
 use glam::{DVec2, DVec4};
 pub use shown::{ICON, TEXT};
 

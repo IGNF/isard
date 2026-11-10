@@ -115,7 +115,7 @@ pub struct Encode<'a> {
 pub trait Layer: Any {
     /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
     /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
-    fn place(&mut self, _frame: &Frame, _grid: &mut geo::collision::Grid, _full: bool) -> bool {
+    fn place(&mut self, _frame: &Frame, _grid: &mut geo::symbols::collision::Grid, _full: bool) -> bool {
         false
     }
 

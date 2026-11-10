@@ -178,7 +178,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The raster layers composited in one pass over the relief, the globe, the sky; the raster cache and its downloads.',
-    files: ['crates/engine-wgpu/src/render/raster.rs', 'crates/engine-wgpu/src/render/backdrop.rs'],
+    files: ['crates/engine-wgpu/src/render/layers/raster.rs', 'crates/engine-wgpu/src/render/passes/backdrop.rs'],
   },
   {
     id: 'layers',
@@ -191,7 +191,7 @@ const PARTS: Part[] = [
     info: 'Everything drawn over the ground, in its order: lines, circles, fills, extrusions, networks, vector tiles drawn as geometry, models, custom layers; then the viewsheds and the swipe.',
     files: [
       'crates/engine-wgpu/src/render/',
-      'crates/engine-wgpu/src/render/vectors.rs',
+      'crates/engine-wgpu/src/render/layers/vectors.rs',
       'crates/engine-wgpu/src/layer.rs',
     ],
   },
@@ -204,7 +204,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'The 3D Tiles tree and the COPC octree traversed each frame: what is drawn, what is wanted by priority, what is dropped over the budgets.',
-    files: ['crates/tiles3d/src/', 'crates/pointcloud/src/', 'crates/engine-wgpu/src/render/tiles3d.rs'],
+    files: ['crates/tiles3d/src/', 'crates/pointcloud/src/', 'crates/engine-wgpu/src/render/layers/tiles3d.rs'],
   },
   {
     id: 'labels',
@@ -215,7 +215,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'Text and icons at points and along lines, placed without overlap (greedy, by priority), drawn from signed distance field glyphs.',
-    files: ['crates/engine-wgpu/src/render/symbols.rs', 'crates/geo/src/collision.rs'],
+    files: ['crates/engine-wgpu/src/render/layers/symbols.rs', 'crates/geo/src/symbols/collision.rs'],
   },
   {
     id: 'gpu',

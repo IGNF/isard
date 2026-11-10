@@ -244,7 +244,7 @@ impl Engine {
         let mut grid = self
             .label_grid
             .take()
-            .unwrap_or_else(|| geo::collision::Grid::new(width, height));
+            .unwrap_or_else(|| geo::symbols::collision::Grid::new(width, height));
         let full = !ctx.moving || ctx.now - self.placed_at >= FADE_MS;
         let mut waiting = false;
 

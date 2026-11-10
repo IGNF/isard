@@ -7,17 +7,17 @@
 //! from it, and the cones' outline is drawn over the frame's depth.
 //!
 //! The scene drawn from an observer is the one the frame selected: tiles out of the camera's view are not there to
-//! hide anything. Observers, cones and outlines: `geo::viewshed`
+//! hide anything. Observers, cones and outlines: `geo::analysis::viewshed`
 
 use crate::engine::Engine;
 use crate::engine::analysis::sights::Sights;
 use crate::engine::media::projectors::Projectors;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
+use geo::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use geo::view::camera::View;
 use geo::view::cube::face_view;
 use geo::view::tiles::TileId;
-use geo::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use glam::DVec3;
 use wasm_bindgen::prelude::*;
 

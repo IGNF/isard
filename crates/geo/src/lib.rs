@@ -6,29 +6,23 @@
 //! - `mesh`: polygons, lines and vector tiles made ready for the GPU
 //! - `raster`: the bookkeeping of the raster tiles: which is in which slot of a pool, what to draw and load
 //! - `style`: the styles of the feature layers, as the GPU reads them
-//! - `symbols`: the labels of the symbol layers, their placement and fading
-//! - `collision`: label placement
+//! - `symbols`: the labels of the symbol layers, their placement and fading (`symbols::collision`: the screen's grid)
 //! - `flow`: the particles of the flow layers, carried by a field of velocities
 //! - `models`: the instances of the model layers, as the vertex shaders read them
 //! - `pick`: what a picking pass's pixels say is under a screen point
-//! - `viewshed`: what can be seen from points, the observers and their cubes of depths
-//! - `sight`: lines of sight, whether a point sees another
-//! - `projector`: a camera's image thrown onto the scene from where it stood
-//! - `panorama`: the oriented images of a street-level panorama projected onto the scene
+//! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
+//! - `media`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
 
 #![forbid(unsafe_code)]
 
+pub mod analysis;
 pub mod body;
-pub mod collision;
 pub mod flow;
+pub mod media;
 pub mod mesh;
 pub mod models;
-pub mod panorama;
 pub mod pick;
-pub mod projector;
 pub mod raster;
-pub mod sight;
 pub mod style;
 pub mod symbols;
 pub mod view;
-pub mod viewshed;

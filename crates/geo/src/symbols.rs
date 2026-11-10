@@ -7,15 +7,16 @@
 //! quad facing the screen.
 //!
 //! - `build`: the page's arrays turned into labels, their table and their quads;
+//! - `collision`: boxes on screen taken in priority order, a uniform grid keeping each test to the boxes nearby;
 //! - `placement`: where each label lands on screen and what of it fits in the collision grid.
 
 mod build;
+pub mod collision;
 mod placement;
 
 pub use build::{Built, build};
 pub use placement::shown;
 
-use crate::collision;
 use crate::view::camera::{Camera, View};
 use glam::DVec2;
 use placement::{Curve, PlaceKey, Room};
