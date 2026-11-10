@@ -59,6 +59,7 @@ a browser gives isard.
 | [OGC API - Features](./ogc-features) | the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
 | [OGC API - Tiles](./ogc-tiles) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
 | [Private sources](./private-sources) | a private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
+| [A closed network](./closed-network) | the map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused |
 
 ## 3D city
 

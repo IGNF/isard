@@ -77,6 +77,8 @@ const model = await loadIfc('building.ifc', { webIfc: `${ASSETS}web-ifc/` });
 A server serves the fonts' folders by their names, spaces included (`Noto%20Sans%20Regular/0-255.pbf`), with the
 `Access-Control-Allow-Origin` header when it is not the page's origin.
 
+The example [A closed network](../examples/closed-network) does this, in its five versions.
+
 ## The browser's own lock
 
 A Content Security Policy keeps the rest of the page on the network too, isard's allowed origins its `connect-src`:

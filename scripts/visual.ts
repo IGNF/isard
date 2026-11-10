@@ -90,6 +90,11 @@ const VIEWS: Record<string, [example: string, view: string]> = {
  * Cité, stay a few MB)
  */
 const QUERIES: Record<string, string> = { pointcloud: '?budget=250000' };
+/** Examples on a closed network: the origins their requests may go to besides their page's, any other failing them
+ * (refused by isard, a request never reaches the browser's network) */
+const CLOSED: Record<string, string[]> = {
+  'closed-network': ['https://cdn.jsdelivr.net', 'https://data.geopf.fr'],
+};
 
 /** Smaller viewports where the data is heavy (the fixtures stay small): terrain and hillshade under a pitched camera */
 const VIEWPORTS: Record<string, [number, number]> = {
@@ -314,6 +319,8 @@ const session: CDPSession = await browser.target().createCDPSession();
 let pending = 0;
 let lastActivity = Date.now();
 const missing = new Set<string>();
+/** Every URL the current example's page and workers asked for */
+const asked = new Set<string>();
 /** Bodies are stored gzipped (<hash>.gz): the WFS GeoJSON, vector tiles and elevation compress 2 to 10 times */
 const bodyPath = (h: string) => join(fixtures, `${h}.gz`);
 /** What the fixtures answered for the current example */
@@ -321,6 +328,7 @@ const served = { requests: 0, bytes: 0 };
 session.on('Fetch.requestPaused', (event: Protocol.Fetch.RequestPausedEvent) => {
   const { requestId, request } = event;
 
+  asked.add(request.url);
   // isard where a version loads it from jsDelivr (the Python and React Native pages): the local build
   const isard = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/(.+)$/.exec(request.url)?.[1];
 
@@ -500,6 +508,7 @@ for (const name of examples) {
   await page.setViewport({ width, height, deviceScaleFactor: 1 });
   await page.evaluateOnNewDocument(instrument(frozen));
   missing.clear();
+  asked.clear();
   served.requests = 0;
   served.bytes = 0;
 
@@ -555,11 +564,21 @@ for (const name of examples) {
   await page.close();
 
   const timedOut = Date.now() - start >= TIMEOUT_MS;
+  // An example on a closed network: a request to any other origin than its page's and the ones it allows went out
+  const allowed = CLOSED[base];
+  const leaked = allowed
+    ? [...asked].filter((u) => {
+        const at = new URL(u);
+
+        return at.origin !== origin && !['data:', 'blob:'].includes(at.protocol) && !allowed.includes(at.origin);
+      })
+    : [];
   const notes = [
     `${served.requests} requests, ${(served.bytes / 1e6).toFixed(1)} MB`,
     timedOut ? 'not idle in time' : '',
     missing.size ? `${missing.size} requests without fixture (${[...missing][0]?.slice(0, 120)})` : '',
     errors.length ? `page errors: ${errors[0]}` : '',
+    leaked.length ? `${leaked.length} requests off its network (${leaked[0]?.slice(0, 120)})` : '',
   ].filter(Boolean);
   const baseline = join(baselines, `${base}.png`);
 
@@ -593,7 +612,7 @@ for (const name of examples) {
     return ratio;
   };
   const ratio = compare();
-  const ok = ratio <= MAX_DIFF;
+  const ok = ratio <= MAX_DIFF && leaked.length === 0;
 
   // Shown on the run's summary in CI: fixtures to record if it keeps coming back
   if (missing.size && process.env.GITHUB_ACTIONS) {
