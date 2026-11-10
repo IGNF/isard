@@ -54,6 +54,7 @@ const guide = [
     items: [
       { text: 'Performance', link: '/guide/performance' },
       { text: 'Weaker GPUs and phones', link: '/guide/devices' },
+      { text: 'On a closed network', link: '/guide/closed-network' },
       { text: 'The viewer', link: '/guide/viewer' },
       { text: 'QGIS plugin', link: '/guide/qgis' },
     ],

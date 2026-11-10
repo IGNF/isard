@@ -26,6 +26,9 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "isard-assets": "./bin/isard-assets.js"
+  },
   "exports": {
     ".": {
       "isard-source": "./src/index.ts",
@@ -84,7 +87,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "vite.js",
-    "vite.d.ts"
+    "vite.d.ts",
+    "bin"
   ],
   "sideEffects": false,
   "publishConfig": {

@@ -7,6 +7,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `npx isard-assets <folder> --base <url>` (#262): the files isard takes from third-party hosts by default gathered
+  into a folder for a closed network, where the internet is reachable: the Draco and Basis decoders, web-ifc, the
+  labels' fonts, OpenFreeMap's and PLAN IGN's styles with their sprites and fonts, the styles rewritten to take them
+  from the folder (their sources left for the network's tile server); what to give the map printed. The guide *On a
+  closed network*: the allowed origins, what is fetched from where by default and the option that moves it, the files,
+  a Content Security Policy.
+
+### Added
+
 - On a closed network (#262): `setAllowedOrigins(origins, { onRefused })`, the origins isard's requests may go to,
   the page's always among them, for the whole page as `setRequestHeaders`: every request the page, its workers and its
   engine make elsewhere (a default on a third-party host: the OpenFreeMap styles, the Terrarium relief, the Draco and
