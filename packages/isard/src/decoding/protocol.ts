@@ -61,9 +61,20 @@ export type WorkerRequest =
       count: number;
       priority?: 'high' | 'low';
     }
-  | { type: 'abort'; id: number };
+  | { type: 'abort'; id: number }
+  | {
+      /** The order of a tile's splats along `direction`: their `centers` the first time, kept under `key` */
+      type: 'sortSplats';
+      id: number;
+      key: number;
+      centers?: Float32Array;
+      direction: Float32Array;
+    }
+  /** A tile's splat centers no longer sorted: let go */
+  | { type: 'forgetSplats'; key: number };
 
 export type WorkerReply =
   | { type: 'tile'; id: number; tile: DecodedTile }
   | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
+  | { type: 'order'; id: number; order: Uint32Array<ArrayBuffer> }
   | { type: 'error'; id: number; error: string; aborted: boolean };
