@@ -38,6 +38,7 @@ a browser gives isard.
 | | |
 |---|---|
 | [Relief and a ground shader](./relief) | your WGSL over the mountains |
+| [A shader layer](./shader-layer) | columns instanced by your WGSL, solid and picked, on WebGPU and the WebGL2 fallback |
 | [A relief of several sources](./relief-sources) | the IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon |
 | [Cloud-Optimized GeoTIFF](./cog) | the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored |
 | [A map in time](./time-series) | the IGN's orthophotos through the decades over Marne-la-Vallée, from the fields of the 1950s to Disneyland Paris and Val d'Europe, a time control running the clock |

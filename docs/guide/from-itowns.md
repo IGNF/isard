@@ -65,6 +65,8 @@ isard's scene is not a three.js scene. What takes its place:
   `Scene` laid out in metres around an anchor (z up), drawn at the layer's place with the map's camera, hidden by the
   relief and the buildings, picked by `map.pick` as the map's own features (the hit's `object`: three's
   `Intersection`). On WebGPU and on the WebGL2 fallback.
+- **A shader layer** (`addShaderLayer`, [shader layers](../layers/shader)): your geometry and WGSL drawn by the map,
+  on WebGPU and on the WebGL2 fallback alike, solid (shadows) and picked, `isard_clip` placing it in metres.
 - **A custom layer** (`addCustomLayer`, [custom layers](../layers/custom)): your own drawing, raw WebGPU on the map's
   `GPUDevice` or your own WebGL in a canvas, with `frame.matrixAt(lonLat)` to place it exactly.
 
@@ -101,8 +103,8 @@ hides matters.
 ## Browsers
 
 iTowns draws through WebGL2 everywhere. isard draws through WebGPU (Chrome and Edge, Safari 26, Firefox on Windows), and
-through its WebGL2 fallback elsewhere, Firefox on Linux among them: the same layers, slower; custom layers there through
-their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
+through its WebGL2 fallback elsewhere, Firefox on Linux among them: the same layers, slower; shader layers on both, custom
+layers there through their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 
 ## Not in isard yet
 

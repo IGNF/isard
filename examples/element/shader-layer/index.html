@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A shader layer (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3488,48.853" zoom="14.7" pitch="55" bearing="25" projection="mercator" basemap="ign-plan"></isard-map>
+    <div class="panel">
+      <h1>A shader layer</h1>
+      <p>576 columns over the centre of Paris drawn by the page's own WGSL, casting their shadows in the sun, the column under the pointer picked.</p>
+    </div>
+    <script type="module" src="../../dist/element/shader-layer/main.js"></script>
+  </body>
+</html>

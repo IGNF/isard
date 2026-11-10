@@ -189,7 +189,12 @@ export class ShaderLayer extends Layer {
   }
 }
 
-const sendAttribute = (engine: Engine, id: number, name: string, { data, size, instanced = false }: ShaderAttribute) => {
+const sendAttribute = (
+  engine: Engine,
+  id: number,
+  name: string,
+  { data, size, instanced = false }: ShaderAttribute,
+) => {
   engine.setShaderAttribute(id, name, data instanceof Float32Array ? data : Float32Array.from(data), size, instanced);
 };
 

@@ -134,8 +134,6 @@ export type { TextPart } from './layers/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './layers/glyphs.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './layers/ground.ts';
 export { GroundLayer } from './layers/ground.ts';
-export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
-export { ShaderLayer } from './layers/shader.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './layers/icons.ts';
 export { Layer } from './layers/layers.ts';
 export type { ModelAnimation, ModelInstance, ModelOptions, ModelPath } from './layers/models.ts';
@@ -161,6 +159,8 @@ export type {
 } from './layers/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './layers/pointclouds.ts';
 export { RasterLayer } from './layers/raster.ts';
+export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
+export { ShaderLayer } from './layers/shader.ts';
 export type { SplatsOptions } from './layers/splats.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './layers/symbols.ts';
 export { SymbolLayer } from './layers/symbols.ts';

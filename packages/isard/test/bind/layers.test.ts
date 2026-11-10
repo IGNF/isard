@@ -102,6 +102,40 @@ describe('applyLayerChange', () => {
       ['uniform', 't', 1],
     ]);
   });
+
+  test("a shader layer's attributes, indices, counts and anchor: its own setters, the layer kept", () => {
+    const calls: unknown[][] = [];
+    const layer = {
+      setAttribute: (n: string, a: unknown) => calls.push(['attribute', n, a]),
+      setIndices: (i: unknown) => calls.push(['indices', i]),
+      setCounts: (c: unknown) => calls.push(['counts', c]),
+      setAnchor: (a: unknown, h: unknown) => calls.push(['anchor', a, h]),
+    } as unknown as Layer;
+    const position = { data: [0, 0, 0], size: 3 } as const;
+    const prev: LayerSpec = { type: 'shader', code: '', anchor: [0, 0] };
+    const next: LayerSpec = {
+      ...prev,
+      attributes: { position },
+      indices: [0],
+      instances: 4,
+      anchor: [1, 2],
+      altitude: 5,
+    };
+    const change = layerChange(prev, next);
+
+    expect(change).toEqual({
+      rebuild: false,
+      style: {},
+      own: { attributes: { position }, indices: [0], instances: 4, anchor: [1, 2], altitude: 5 },
+    });
+    if (change && !change.rebuild) applyLayerChange(layer, next, change);
+    expect(calls).toEqual([
+      ['attribute', 'position', position],
+      ['indices', [0]],
+      ['counts', { vertices: undefined, instances: 4 }],
+      ['anchor', [1, 2], 5],
+    ]);
+  });
 });
 
 describe('LayerOrder', () => {

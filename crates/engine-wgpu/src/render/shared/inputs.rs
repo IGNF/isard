@@ -136,17 +136,25 @@ impl UniformLayout {
         })
     }
 
-    /// The WGSL of the struct (`u` in the shader, binding 1 of `group`); a placeholder member when there is none
+    /// The WGSL of the struct (`u` in the shader, binding 1 of `group`), padded to its buffer's size (a multiple of
+    /// 16 bytes, as WebGL2 binds it); a placeholder member when there is none
     fn wgsl(&self, group: u32) -> String {
-        let members: String = if self.order.is_empty() {
-            "  isard_none: f32,\n".to_owned()
-        } else {
-            self.order.iter().fold(String::new(), |mut out, name| {
-                let _ = writeln!(out, "  {name}: {},", self.fields[name].0.wgsl());
+        let end = self
+            .fields
+            .values()
+            .map(|(uniform_type, offset)| offset + uniform_type.size())
+            .max()
+            .unwrap_or(0);
+        let declared = self.order.iter().fold(String::new(), |mut out, name| {
+            let _ = writeln!(out, "  {name}: {},", self.fields[name].0.wgsl());
 
-                out
-            })
-        };
+            out
+        });
+        let members = (0..(self.size - end) / 4).fold(declared, |mut out, pad| {
+            let _ = writeln!(out, "  isard_pad{pad}: f32,");
+
+            out
+        });
 
         format!("struct Uniforms {{\n{members}}}\n@group({group}) @binding(1) var<uniform> u: Uniforms;\n")
     }

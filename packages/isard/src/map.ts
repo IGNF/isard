@@ -42,7 +42,6 @@ import {
 import { FlowLayer, type FlowOptions } from './layers/flow.ts';
 import type { Glyphs } from './layers/glyphs.ts';
 import { GroundLayer, type GroundOptions } from './layers/ground.ts';
-import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import type { Icons, ImageOptions, Pixels } from './layers/icons.ts';
 import { Layer } from './layers/layers.ts';
 import { ModelLayer, type ModelOptions } from './layers/models.ts';
@@ -51,6 +50,7 @@ import { loadPanoramas, type PanoramaOptions, type Panoramas } from './layers/pa
 import { addPhoto, type PhotoOptions } from './layers/photos.ts';
 import { followFiles, PointCloudLayer, type PointCloudOptions } from './layers/pointclouds.ts';
 import { RasterLayer } from './layers/raster.ts';
+import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { type SplatsOptions, splatsTileset } from './layers/splats.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.ts';
 import { Tiles3dLayer } from './layers/tiles3d.ts';
