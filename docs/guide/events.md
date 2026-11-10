@@ -36,8 +36,39 @@ The map is reached with Tab (the canvas is focusable, outlined when focused from
 | `0` | face north, level the view |
 
 Keys held with Ctrl, Meta or Alt, and keys typed in a field over the map (a popup's input), are left alone. The moves
-are short animations, instant under `prefers-reduced-motion`. `keyboard: false` turns the keys off (`interactive:
-false` too, and the canvas is then not focusable). The navigation control's buttons are plain buttons, with labels.
+are short animations, instant under `prefers-reduced-motion`. `gestures: { keyboard: false }` turns the keys off
+(`interactive: false` too, and the canvas is then not focusable). The navigation control's buttons are plain buttons,
+with labels.
+
+At street level (`map.setFirstPerson`), the arrows turn the eye and the keys fly it, as a game's: W, A, S, D forward,
+left, back and right (Z, Q, S, D on an AZERTY keyboard: the keys are told by their place), E and Q (A on AZERTY) up
+and down, Shift four times as fast; 10 m/s at 10 m above the ground, as fast as its height higher (`flySpeed`).
+
+## Gestures
+
+Each gesture is turned on or off and its speed set, at creation (`gestures`) or later (`map.setGestures`, the ones
+given changed, the others kept), as iTowns' and MapLibre's controls are:
+
+```ts
+const map = await GeoMap.create(element, { center, zoom, gestures: { scrollZoom: false, rotateSpeed: 0.5 } });
+
+map.setGestures({ doubleClickZoom: false }); // while a drawing takes double clicks
+map.getGestures(); // every one, with its value
+```
+
+| | Default | |
+|---|---|---|
+| `dragPan` | true | a drag moves the map |
+| `dragRotate` | true | a drag with the right button, Ctrl or Shift turns and tilts it |
+| `rotateAroundPointer` | true | that turn goes around what is under the pointer (a roof, a mesh, the relief), else the screen center |
+| `scrollZoom` | true | the wheel and the touchpad zoom; off, the page scrolls over the map |
+| `doubleClickZoom` | true | a double click zooms in (Shift: out) |
+| `touch` | true | two fingers pinch, turn and tilt |
+| `keyboard` | true | the keys above, the flight at street level |
+| `inertia` | true | a pan keeps going on release, slowing down |
+| `zoomSpeed`, `rotateSpeed`, `flySpeed` | 1 | how fast the wheel zooms, a drag turns and tilts, the eye flies |
+
+`interactive: false` turns them all off.
 
 ## Projecting
 

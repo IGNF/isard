@@ -66,8 +66,9 @@ to have WebGPU: Chrome on Linux needs Vulkan turned on ([WebGPU on the computers
 
 Nothing more is needed: the map follows the container's size, and drag,
 wheel, double click, right drag (turn and tilt) and two-finger gestures move the camera. A right drag turns around what
-it grabbed, a roof or a mesh as the relief, which stays under the pointer (`map.setRotateAroundPointer(false)`: around
-the screen center).
+it grabbed, a roof or a mesh as the relief, which stays under the pointer (`gestures: { rotateAroundPointer: false }`:
+around the screen center). Each gesture is turned on or off, its speed set, with `gestures` (`map.setGestures`):
+[Events and picking](./events#gestures).
 
 ## With a bundler
 

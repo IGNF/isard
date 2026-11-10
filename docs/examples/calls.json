@@ -45,6 +45,15 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "camera-controls": {
+    "api": ["GeoMap.create"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
   "closed-network": {
     "api": ["GeoMap.create", "vectorTiles", "addRaster"],
     "page": ["isard_webgpu"],

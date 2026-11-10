@@ -4,7 +4,7 @@
  */
 
 import type { GeoMap } from '../map.ts';
-import type { Point } from '../types.ts';
+import type { Gestures, Point } from '../types.ts';
 import { latitude, mercatorX, mercatorY, RAD } from '../util/geo.ts';
 import { clamp } from '../util/math.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
@@ -33,6 +33,52 @@ const KEY_BEARING = 15;
 const KEY_PITCH = 10;
 /** Duration of the moves made by keys, milliseconds */
 const KEY_DURATION = 300;
+
+/** Every gesture on, at its speed (`Gestures`) */
+export const DEFAULT_GESTURES: Required<Gestures> = {
+  dragPan: true,
+  dragRotate: true,
+  rotateAroundPointer: true,
+  scrollZoom: true,
+  doubleClickZoom: true,
+  touch: true,
+  keyboard: true,
+  inertia: true,
+  zoomSpeed: 1,
+  rotateSpeed: 1,
+  flySpeed: 1,
+};
+
+/** Every gesture off: a map that is not `interactive` */
+export const NO_GESTURES: Partial<Required<Gestures>> = {
+  dragPan: false,
+  dragRotate: false,
+  scrollZoom: false,
+  doubleClickZoom: false,
+  touch: false,
+  keyboard: false,
+  inertia: false,
+};
+
+/** Metres a second the eye flies at street level, 10 m above the ground (`Gestures.flySpeed`); as fast as its height
+ * over 10 m above it */
+const FLY_SPEED = 10;
+/** The eye no lower than this above the ground while it flies (metres) */
+const FLY_FLOOR = 0.5;
+
+/** Where the keys of the flight move the eye (`KeyboardEvent.code`: the key's place, the same on every layout):
+ * forward, right, up */
+const FLY_KEYS: Record<string, [forward: number, right: number, up: number]> = {
+  KeyW: [1, 0, 0],
+  KeyS: [-1, 0, 0],
+  KeyA: [0, -1, 0],
+  KeyD: [0, 1, 0],
+  KeyE: [0, 0, 1],
+  KeyQ: [0, 0, -1],
+};
+
+/** Metres of the ground per degree of latitude */
+const METRES_PER_DEGREE = 111_320;
 
 /** What a key does to the camera: a pan in CSS pixels, a zoom, rotation or tilt step, or facing north */
 export type KeyAction = { pan: Point } | { zoom: number } | { bearing: number } | { pitch: number } | { reset: true };
@@ -86,7 +132,7 @@ export const keyCamera = (action: KeyAction, camera: Camera): Partial<Camera> =>
 
 /** An element that takes the keys typed in it */
 const editable = (target: EventTarget | null): boolean => {
-  if (!(target instanceof HTMLElement)) return false;
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
 
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 };
@@ -133,15 +179,20 @@ export class Interaction {
   /** The canvas's place on the page, read once: reading it on every pointer move would force a layout each time.
    * Read again after a resize, a scroll, and when a pointer comes in or goes down */
   private rect: DOMRect | undefined;
-  /** A double click zooms in (Shift: out); off while the page takes double clicks (ending a drawing) */
-  doubleClickZoom = true;
-  /** A drag that turns and tilts goes around what is under the pointer where it starts (else around the center) */
-  rotateAroundPointer = true;
+  /** The gestures on and their speeds (`Gestures`) */
+  gestures: Required<Gestures>;
+  /** The flight's keys held down (`FLY_KEYS`), and the time of its last step (none before its first) */
+  private flying = new Set<string>();
+  private flown: number | undefined;
+  /** Shift held: the flight four times as fast */
+  private shift = false;
 
   constructor(
     private readonly map: GeoMap,
-    options: { keyboard?: boolean } = {},
+    gestures: Gestures = {},
   ) {
+    this.gestures = { ...DEFAULT_GESTURES, ...gestures };
+
     const canvas = map.canvas;
     const listen = <K extends keyof HTMLElementEventMap>(
       type: K,
@@ -182,16 +233,36 @@ export class Interaction {
     container.addEventListener('wheel', wheel, { passive: false });
     this.cleanup.push(() => container.removeEventListener('wheel', wheel));
     listen('dblclick', (e) => {
-      if (this.doubleClickZoom && !this.map.firstPerson) this.zoomBy(e.shiftKey ? -1 : 1, this.local(e));
+      if (this.gestures.doubleClickZoom && !this.map.firstPerson) this.zoomBy(e.shiftKey ? -1 : 1, this.local(e));
     });
     listen('contextmenu', (e) => e.preventDefault());
-    if (options.keyboard ?? true) {
-      // On the container: the keys work with the focus on a marker or a control too
-      const key = (e: KeyboardEvent) => this.onKey(e);
 
-      container.addEventListener('keydown', key);
-      this.cleanup.push(() => container.removeEventListener('keydown', key));
-    }
+    // On the container: the keys work with the focus on a marker or a control too; the flight's keys held until
+    // released, or until the map loses the focus
+    const key = (e: KeyboardEvent) => this.onKey(e);
+    const release = (e: KeyboardEvent) => {
+      this.shift = e.shiftKey;
+      this.flying.delete(e.code);
+    };
+    const blur = () => {
+      this.shift = false;
+      this.flying.clear();
+    };
+
+    container.addEventListener('keydown', key);
+    container.addEventListener('keyup', release);
+    container.addEventListener('focusout', blur);
+    this.cleanup.push(() => {
+      container.removeEventListener('keydown', key);
+      container.removeEventListener('keyup', release);
+      container.removeEventListener('focusout', blur);
+    });
+  }
+
+  /** Turns gestures on or off, changes their speeds: the ones given, the others kept */
+  setGestures(gestures: Gestures): void {
+    this.gestures = { ...this.gestures, ...gestures };
+    if (!this.gestures.keyboard) this.flying.clear();
   }
 
   destroy(): void {
@@ -216,7 +287,11 @@ export class Interaction {
 
     const point = this.local(e);
     const rotate = e.button === 2 || e.ctrlKey || e.shiftKey;
+    const touches = e.pointerType === 'touch' ? [...this.pointers.values()].length + 1 : 1;
+    const { dragPan, dragRotate, touch } = this.gestures;
 
+    // A gesture turned off: the pointer left to the page (a second finger, a turn, a pan)
+    if ((touches > 1 && !touch) || (rotate && !dragRotate) || (!rotate && touches === 1 && !dragPan)) return;
     this.pointers.set(e.pointerId, { point, start: point, button: e.button, rotate, moved: [0, 0] });
     // A new gesture: told again from here
     this.gesture = undefined;
@@ -224,7 +299,7 @@ export class Interaction {
       q.moved = [0, 0];
     });
     // A turn goes around what the pointer grabbed (a roof, a mesh, the relief); a pinch around the center
-    if (rotate && this.rotateAroundPointer && this.pointers.size === 1 && !this.map.firstPerson) {
+    if (rotate && this.gestures.rotateAroundPointer && this.pointers.size === 1 && !this.map.firstPerson) {
       this.map.engine.setPivot(...point);
     } else {
       this.map.engine.clearPivot();
@@ -269,7 +344,7 @@ export class Interaction {
     if (this.pointers.size === 2 && other) this.gesture ??= twoFingerGesture(p, other);
     if (this.pointers.size === 2 && this.gesture === 'tilt') {
       // Both fingers up or down: the midpoint moves by half of this one's move
-      engine.rotate(0, (-dy / 2) * TOUCH_PITCH_RATE);
+      engine.rotate(0, (-dy / 2) * TOUCH_PITCH_RATE * this.gestures.rotateSpeed);
     } else if (this.pointers.size === 2 && other && this.gesture === 'pinch') {
       // Pinch: zoom by the change of spread, turn by the change of angle, pan by the midpoint
       const before = Math.hypot(p.point[0] - other.point[0], p.point[1] - other.point[1]);
@@ -283,7 +358,9 @@ export class Interaction {
     } else if (this.pointers.size === 2) {
       // Two fingers whose gesture is not told yet: a few pixels left out
     } else if (p.rotate) {
-      engine.rotate(-dx * ROTATE_RATE, -dy * ROTATE_RATE);
+      const rate = ROTATE_RATE * this.gestures.rotateSpeed;
+
+      engine.rotate(-dx * rate, -dy * rate);
     } else {
       engine.pan(p.point[0], p.point[1], point[0], point[1]);
       this.trail.push([e.timeStamp, dx, dy]);
@@ -306,7 +383,9 @@ export class Interaction {
 
       return;
     }
-    if (!p.rotate && this.pointers.size === 0 && !this.map.firstPerson) this.inertia(e.timeStamp, p.point);
+    if (!p.rotate && this.pointers.size === 0 && !this.map.firstPerson && this.gestures.inertia) {
+      this.inertia(e.timeStamp, p.point);
+    }
   }
 
   /** Keeps panning at the release speed (last 50 ms), decaying exponentially */
@@ -343,6 +422,8 @@ export class Interaction {
   }
 
   private onWheel(e: WheelEvent): void {
+    // Off: the page scrolls over the map
+    if (!this.gestures.scrollZoom) return;
     e.preventDefault();
 
     // Lines (Firefox mouse wheels) are about 33 px
@@ -355,18 +436,33 @@ export class Interaction {
 
       return;
     }
-    this.zoomBy(clamp(-pixels * WHEEL_RATE, -1, 1), this.local(e), e.deltaMode === 0 && Math.abs(pixels) < 40);
+    this.zoomBy(
+      clamp(-pixels * WHEEL_RATE * this.gestures.zoomSpeed, -1, 1),
+      this.local(e),
+      e.deltaMode === 0 && Math.abs(pixels) < 40,
+    );
   }
 
   private onKey(e: KeyboardEvent): void {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || editable(e.target)) return;
+    this.shift = e.shiftKey;
+    if (!this.gestures.keyboard || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || editable(e.target)) {
+      return;
+    }
+
+    const eye = this.map.firstPerson;
+
+    // At street level, the flight's keys move the eye while held
+    if (eye && FLY_KEYS[e.code]) {
+      e.preventDefault();
+      this.fly(e.code);
+
+      return;
+    }
 
     const action = keyAction(e.key, e.shiftKey);
 
     if (!action) return;
     e.preventDefault();
-
-    const eye = this.map.firstPerson;
 
     if (eye) {
       // At street level the arrows turn the eye
@@ -408,6 +504,47 @@ export class Interaction {
       this.map.engine.zoomAt(step, this.wheel.at[0], this.wheel.at[1]);
 
       return this.wheel.pending !== 0;
+    });
+  }
+
+  /** The eye's flight at street level while a key is held (`FLY_KEYS`): forward and sideways along its bearing, up and
+   * down, as fast as its height above 10 m (`Gestures.flySpeed`), Shift four times as fast */
+  private fly(code: string): void {
+    const held = this.flying.size > 0;
+
+    this.flying.add(code);
+    if (held) return;
+    this.flown = undefined;
+    this.map.animate((now) => {
+      const eye = this.map.firstPerson;
+
+      if (!eye || this.flying.size === 0) return false;
+
+      // A frame's time at 60 Hz for the first step, 64 ms at most (a stall jumps no farther)
+      const dt = (this.flown === undefined ? 1000 / 60 : Math.min(64, now - this.flown)) / 1000;
+      const [forward, right, up] = [...this.flying].reduce<[number, number, number]>(
+        (sum, key) => {
+          const [f, r, u] = FLY_KEYS[key] ?? [0, 0, 0];
+
+          return [sum[0] + f, sum[1] + r, sum[2] + u];
+        },
+        [0, 0, 0],
+      );
+      const speed = FLY_SPEED * Math.max(1, eye.height / 10) * this.gestures.flySpeed * (this.shift ? 4 : 1);
+      const b = eye.bearing * RAD;
+      // Metres east and north
+      const east = (forward * Math.sin(b) + right * Math.cos(b)) * speed * dt;
+      const north = (forward * Math.cos(b) - right * Math.sin(b)) * speed * dt;
+      const [lon, lat] = eye.lonLat;
+
+      this.flown = now;
+      this.map.setFirstPerson({
+        ...eye,
+        lonLat: [lon + east / (METRES_PER_DEGREE * Math.cos(lat * RAD)), lat + north / METRES_PER_DEGREE],
+        height: Math.max(FLY_FLOOR, eye.height + up * speed * dt),
+      });
+
+      return true;
     });
   }
 }

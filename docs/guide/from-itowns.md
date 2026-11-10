@@ -20,6 +20,8 @@ or WebGL2 where a browser has no WebGPU. This page maps one onto the other, and 
 | `view.notifyChange()` | nothing to call: the map draws when something changed; `map.requestRender()` for a page's own animation |
 | `GLOBE_VIEW_EVENTS.GLOBE_INITIALIZED` | `GeoMap.create` resolves once the map is ready; `map.on('idle', …)` once everything in view is drawn ([events](./events)) |
 | `FirstPersonControls`, `StreetControls` | `setFirstPerson`, the panoramas' street view ([street view](./streetview)) |
+| `GlobeControls`, `PlanarControls` options (`enableRotation`, `zoomFactor`…) | `gestures: { dragRotate, scrollZoom, rotateSpeed, zoomSpeed, … }`, `map.setGestures` ([gestures](./events#gestures)) |
+| `FlyControls` | `setFirstPerson`, then the keys: W, A, S, D (Z, Q, S, D on AZERTY), E and Q up and down, Shift faster (`flySpeed`) |
 
 ## Sources and layers
 
@@ -106,7 +108,7 @@ their own WebGL (`renderCanvas`, `isard/three`) ([devices](./devices)).
 
 - A flat view in a projected CRS other than Lambert-93, the CC zones and the UTM zones (iTowns' `PlanarView` in any
   CRS).
-- WebXR, custom camera controls, a free flight on the keyboard ([roadmap](./roadmap)).
+- WebXR ([roadmap](./roadmap)).
 
 ## In isard, not in iTowns
 

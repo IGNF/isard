@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The camera's gestures configurable, as iTowns' and MapLibre's controls (`gestures` among the map's options,
+  `map.setGestures`, `map.getGestures`): each one on or off (`dragPan`, `dragRotate`, `rotateAroundPointer`,
+  `scrollZoom`, off letting the page scroll, `doubleClickZoom`, `touch`, `keyboard`, `inertia`) and their speeds
+  (`zoomSpeed`, `rotateSpeed`, `flySpeed`). At street level (`setFirstPerson`), a free flight on the keyboard: W, A, S,
+  D (Z, Q, S, D on AZERTY: the keys told by their place), E and Q up and down, Shift four times as fast, 10 m/s at 10 m
+  above the ground. The example *Camera controls*.
+
 - A flat view in a UTM zone (#252), as iTowns' `PlanarView`: `projection: 'EPSG:5490'` (the Antilles' RGAF09 UTM 20 N),
   French Guiana's (2972), Réunion's (2975), Mayotte's (4471), Saint Pierre and Miquelon's (4467), any UTM zone of
   WGS 84 or ETRS89. The transverse Mercator is conformal: the GPU sums its power series in a point's isometric offset
@@ -20,6 +27,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   without animations drawn at its targets' weights at rest. `map.follow(layer, index, { zoom, pitch, turn })`: the
   camera following an instance along its path, turned with it from behind, `map.follow()` stops (the *Models along
   paths* example follows the van picked with it). The *glTF models* example has Khronos' morphing cube.
+
+
+### Changed
+
+- `map.setDoubleClickZoom(enabled)` and `map.setRotateAroundPointer(enabled)` are `map.setGestures({ doubleClickZoom })`
+  and `map.setGestures({ rotateAroundPointer })`, the `keyboard` option `gestures: { keyboard }`.
 
 ### Fixed
 

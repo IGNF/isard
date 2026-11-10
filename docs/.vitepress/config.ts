@@ -78,6 +78,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['The globe', 'globe'],
       ['Globe IGN', 'globe-ign'],
       ['Stops on a line (React)', 'stops'],
+      ['Camera controls', 'camera-controls'],
     ],
   ],
   [
