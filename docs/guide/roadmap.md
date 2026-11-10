@@ -8,7 +8,8 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 |---|---|---|---|
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
-| <Badge type="warning" text="P2" /> | then | [On a closed network: every asset self-hosted, an audited build](#defence-and-civil-security) ([#262](https://github.com/IGNF/isard/issues/262)) | engine |
+| <Badge type="danger" text="P1" /> | next | [Custom layers on the WebGL2 fallback](#smaller-items) ([#254](https://github.com/IGNF/isard/issues/254)) | engine |
+| <Badge type="danger" text="P1" /> | next | Firefox under Linux, an IGN workstation: WebGPU and the WebGL2 fallback tested ([#340](https://github.com/IGNF/isard/issues/340)) | engine |
 | <Badge type="warning" text="P2" /> | then | [MGRS and UTM, a grid over the map](#defence-and-civil-security) ([#263](https://github.com/IGNF/isard/issues/263)) | engine |
 | <Badge type="warning" text="P2" /> | then | [A sensor's coverage volume in 3D](#defence-and-civil-security) ([#264](https://github.com/IGNF/isard/issues/264)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Volumes between a floor and a ceiling](#defence-and-civil-security) ([#265](https://github.com/IGNF/isard/issues/265)) | engine |
@@ -16,7 +17,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
 | <Badge type="warning" text="P2" /> | then | [The fills of GeoJSON layers held to the ground](#smaller-items) ([#251](https://github.com/IGNF/isard/issues/251)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
-| <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)), [custom layers on the WebGL2 fallback](#smaller-items) ([#254](https://github.com/IGNF/isard/issues/254)) | engine |
+| <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Flood maps by river section](#smaller-items) ([#256](https://github.com/IGNF/isard/issues/256)), [BIM, further](#smaller-items) ([#257](https://github.com/IGNF/isard/issues/257)) | engine, an example |
 | <Badge type="info" text="P4" /> | when time allows | [A 3D vector map to walk through](#a-3d-vector-map-to-walk-through) ([#258](https://github.com/IGNF/isard/issues/258)), [Panoramax](#panoramax-s-street-level-photos) ([#259](https://github.com/IGNF/isard/issues/259)), [fluids](#fluids-on-the-globe) ([#260](https://github.com/IGNF/isard/issues/260)) | engine |
 
@@ -29,8 +30,9 @@ every layer, the rotation around a roof, the raster draped on some objects, the 
 attribute, the raster within an area (2.15, #190) and the performance report (2.14, #191) are done, and since then
 their work programme's time (2.16, #180), objects along paths (2.16, #181), photos and video thrown onto the meshes
 (2.17 and 2.18, #187, #192), the thematic map checked never to flicker (2.19, #249) and effects over the frame
-(#182). A phone holding the map and WebXR remain. Then what defence and civil security ask of a 3D map, anticipated (P2: closed networks, their coordinates,
-symbols, terrain analysis and formats), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
+(#182). A phone holding the map and WebXR remain, with the custom layers on the WebGL2 fallback and the map tested on
+Firefox under Linux (the IGN's workstations, which draw through it). Then what defence and civil security ask of a 3D
+map, anticipated (P2: their coordinates, symbols, terrain analysis and formats; closed networks done, 2.31, #262), and the engine's own gaps (P2 too: the masks' other sources, the GeoJSON fills'
 cost over the relief, grids other than Web Mercator), the rest later (P3) or when time allows (P4).
 
 ## On phones: a memory budget <Badge type="danger" text="P1" />
@@ -106,13 +108,12 @@ effects for night or thermal views (#182), WebXR for training (#185).
 and the 3D Tiles, the [Elevation profile](../examples/profile) and [Measure](../examples/measure) examples read the
 ground, `setClipVolume` cuts the scene; `lineOfSight` and `addLineOfSight` tell whether a point sees another and the
 first obstacle ([Lines of sight](../examples/line-of-sight)), and `setViewshed` with an `altitude` a radar's coverage
-at that altitude ([A radar's coverage](../examples/coverage)); the engine's assets are self-hosted (`assetsUrl`), not yet every decoder's.
+at that altitude ([A radar's coverage](../examples/coverage)). On a closed network (2.31, #262): `setAllowedOrigins`
+keeps every request on the allowed origins, `npx isard-assets` gathers the decoders, fonts and styles, a strict CSP is
+checked in CI and each release has its bill of materials ([On a closed network](./closed-network)).
 
 **Next:**
 
-- <Badge type="warning" text="P2" /> **On a closed network** ([#262](https://github.com/IGNF/isard/issues/262)): no request outside the allowed
-  origins, the Draco, Basis and web-ifc decoders, fonts and styles bundled with the package, a test with the network
-  cut; an SBOM in each release, a strict CSP, no telemetry.
 - <Badge type="warning" text="P2" /> **MGRS and UTM** ([#263](https://github.com/IGNF/isard/issues/263)): positions read under the pointer and typed,
   a grid of MGRS squares and graticules over the globe and the relief.
 - <Badge type="warning" text="P2" /> **A sensor's coverage volume in 3D** ([#264](https://github.com/IGNF/isard/issues/264)): the volume a
