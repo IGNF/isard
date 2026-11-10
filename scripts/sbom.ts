@@ -69,7 +69,15 @@ const add = (purl: string, name: string, at: string, license: string | undefined
   return component;
 };
 
-// The crates of each module: `name vX.Y.Z[ (proc-macro)| (path)| (*)]|license`
+/** A licence as an SPDX expression: cargo's older `A/B` is `A OR B` */
+const spdx = (license: string): string =>
+  license
+    .split('/')
+    .map((l) => l.trim())
+    .join(' OR ');
+
+// The crates of each module: `name vX.Y.Z[ (proc-macro)| (path)| (*)]|license`; a procedural macro runs at the build,
+// it is not in the module
 for (const [module, crate, features] of MODULES) {
   const tree =
     await $`cargo tree -p ${crate} --target wasm32-unknown-unknown -e normal --prefix none --format ${'{p}|{l}'} ${features ? ['--features', features] : []}`.text();
@@ -81,8 +89,8 @@ for (const [module, crate, features] of MODULES) {
       const [spec = '', license] = line.split('|');
       const match = /^(\S+) v(\S+)/.exec(spec);
 
-      if (!match?.[1] || !match[2]) return;
-      add(`pkg:cargo/${match[1]}@${match[2]}`, match[1], match[2], license?.trim() || undefined, [
+      if (!match?.[1] || !match[2] || spec.includes('(proc-macro)')) return;
+      add(`pkg:cargo/${match[1]}@${match[2]}`, match[1], match[2], license?.trim() ? spdx(license.trim()) : undefined, [
         'isard:module',
         module,
       ]);

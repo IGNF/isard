@@ -68,11 +68,10 @@ describe('<isard-map>', () => {
     expect(defineIsardMap()).toBe(IsardMapElement);
     expect(defined.get('isard-map')).toBe(IsardMapElement);
     defineIsardMap();
-    // A document without adopted style sheets (this test's): a <style>, in isard's cascade layer
+    // A document without adopted style sheets (this test's): a <style>
     const sheets = head.children.filter((c) => c.dataset.isard === 'element:isard-map');
 
     expect(sheets).toHaveLength(1);
-    expect(sheets[0]?.textContent).toContain('@layer isard');
     expect(sheets[0]?.textContent).toContain(':where(isard-map)');
   });
 

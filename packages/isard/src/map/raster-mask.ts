@@ -8,8 +8,8 @@
 
 import { decodeHeights, type PngEncoding } from '../basemap/terrain.ts';
 import type { RasterMask } from '../types.ts';
+import { request } from '../util/fetch.ts';
 import { tileUrl } from '../util/geo.ts';
-import { requestInit } from '../util/requests.ts';
 
 /** Draws a tile `z`/`x`/`y`: its image, null where there is none */
 export type TileDraw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
@@ -79,9 +79,9 @@ const inRange = async (
 };
 
 /** An image fetched and decoded as the engine decodes its tiles (straight alpha, its colors as they are), the page's
- * request headers on it; null where there is none (404, 204) */
+ * request rules on it; null where there is none (404, 204) */
 export const fetchImage = async (url: string, signal: AbortSignal): Promise<ImageBitmap | null> => {
-  const response = await fetch(url, requestInit(url, { signal }));
+  const response = await request(url, { signal });
 
   if (response.status === 404 || response.status === 204) return null;
   if (!response.ok) throw new Error(`isard: ${url}: ${response.status}`);

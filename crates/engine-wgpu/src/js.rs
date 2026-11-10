@@ -56,24 +56,29 @@ pub fn set_url_check(check: Option<js_sys::Function>) {
     URL_CHECK.with(|c| *c.borrow_mut() = check);
 }
 
-/// Whether a request may go to `url` (`setAllowedOrigins`), the page reporting it when not
+/// The error of a request refused (`setAllowedOrigins`): final, never asked again
+pub const REFUSED: &str = "isard: outside the allowed origins";
+
+/// Whether a failure is a refusal: the engine's (`REFUSED`), or a worker's (the page's `refusedError`, as its text)
+pub fn is_refused(error: &str) -> bool {
+    error.contains("outside the allowed origins")
+}
+
+/// Whether a request may go to `url` (`setAllowedOrigins`), the page reporting it when not. The check is called
+/// outside the borrow (the page's report may set the rules again), and a check that throws refuses
 pub fn allowed_url(url: &str) -> bool {
-    URL_CHECK.with(|c| {
-        c.borrow().as_ref().is_none_or(|check| {
-            check
-                .call1(&JsValue::NULL, &JsValue::from_str(url))
-                .map_or(true, |allowed| allowed.as_bool() != Some(false))
-        })
+    let check = URL_CHECK.with(|c| c.borrow().clone());
+
+    check.is_none_or(|check| {
+        check
+            .call1(&JsValue::NULL, &JsValue::from_str(url))
+            .is_ok_and(|allowed| allowed.as_bool() != Some(false))
     })
 }
 
-/// Sets on `init` the headers of the rules matching `url`, with `extra` (a range); nothing when none applies. An error
-/// when the request may not go to `url` (`setAllowedOrigins`), reported
+/// Sets on `init` the headers of the rules matching `url`, with `extra` (a range); nothing when none applies. The URL
+/// checked before (`allowed_url`)
 pub fn request_headers(init: &web_sys::RequestInit, url: &str, extra: &[(&str, &str)]) -> Result<(), JsValue> {
-    if !allowed_url(url) {
-        return Err(JsValue::from_str("isard: outside the allowed origins"));
-    }
-
     let matching: Vec<(String, String)> = REQUEST_HEADERS.with(|r| {
         r.borrow()
             .iter()

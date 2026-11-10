@@ -1,8 +1,8 @@
 /**
  * Styles of the DOM overlays (markers, popups, controls), added once per document so the package needs no CSS file
- * (`addStyle`: a constructable style sheet, in isard's cascade layer). Colors are custom properties, defaults on the
- * root with no specificity: an application restyles them on any element around the map (its container's class may be
- * replaced by a framework: nothing depends on it).
+ * (`addStyle`: a constructable style sheet). Colors are custom properties, defaults on the root with no specificity:
+ * an application restyles them on any element around the map (its container's class may be replaced by a framework:
+ * nothing depends on it).
  */
 
 const CSS = `
@@ -158,10 +158,11 @@ const CSS = `
 const styled = new WeakMap<Document, Set<string>>();
 
 /**
- * Adds `css` to a document, once per `key`, in a cascade layer of isard's (`@layer isard`): the application's rules,
- * unlayered, win over them whatever their order. A constructable style sheet, not a `<style>`: a Content Security
- * Policy's `style-src` without `'unsafe-inline'` lets it in. A `<style>` first in the head where the browser has no
- * adopted style sheets
+ * Adds `css` to a document, once per `key`: a constructable style sheet, not a `<style>` (a Content Security Policy's
+ * `style-src` without `'unsafe-inline'` lets it in), a `<style>` first in the head where the browser has no adopted
+ * style sheets. Not in a cascade layer: a page's resets (`button`, `*`: Tailwind's, Bootstrap's) would win over the
+ * controls' rules whatever their specificity. An application restyles the overlays by their custom properties, or by
+ * rules more specific than isard's (an adopted sheet comes after the page's at equal specificity)
  */
 export const addStyle = (doc: Document, key: string, css: string): void => {
   const keys = styled.get(doc) ?? new Set<string>();
@@ -170,14 +171,13 @@ export const addStyle = (doc: Document, key: string, css: string): void => {
   keys.add(key);
   styled.set(doc, keys);
 
-  const layered = `@layer isard {\n${css}\n}`;
   // The document's own realm: a sheet made in another (an iframe's) cannot be adopted
   const Sheet = doc.defaultView?.CSSStyleSheet;
 
   if (Sheet && 'adoptedStyleSheets' in doc && 'replaceSync' in Sheet.prototype) {
     const sheet = new Sheet();
 
-    sheet.replaceSync(layered);
+    sheet.replaceSync(css);
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
 
     return;
@@ -186,7 +186,7 @@ export const addStyle = (doc: Document, key: string, css: string): void => {
   const style = doc.createElement('style');
 
   style.dataset.isard = key;
-  style.textContent = layered;
+  style.textContent = css;
   doc.head.prepend(style);
 };
 

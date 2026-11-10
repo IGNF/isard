@@ -24,7 +24,7 @@ import { vectorKind } from '../basemap/vectorstyle.ts';
 import { decodeGrids } from '../grid-module.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
-import { requestInit, setRequestRules } from '../util/requests.ts';
+import { setRequestRules } from '../util/requests.ts';
 import { furniture } from './basemap/furniture.ts';
 import { polygons, tess, tessellate, tessellator, tileStyles, tileVectors } from './basemap/geometry.ts';
 import { labels } from './basemap/labels.ts';
@@ -225,9 +225,9 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
 };
 
-/** A file's bytes, with the page's request headers */
+/** A file's bytes, with the page's request rules */
 const fetchBytes = async (url: string, signal: AbortSignal): Promise<ArrayBuffer> => {
-  const response = await fetchOk(url, requestInit(url, { signal }));
+  const response = await fetchOk(url, { signal });
 
   return response.arrayBuffer();
 };

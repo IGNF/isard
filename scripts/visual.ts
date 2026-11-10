@@ -29,6 +29,7 @@ import { join, normalize } from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Protocol } from 'puppeteer-core';
+import { ALLOWED as CLOSED_NETWORK } from '../examples/shared/closed-network.ts';
 
 const root = join(import.meta.dir, '..');
 const dir = join(root, 'tests/visual');
@@ -92,8 +93,8 @@ const VIEWS: Record<string, [example: string, view: string]> = {
 const QUERIES: Record<string, string> = { pointcloud: '?budget=250000' };
 /** Examples on a closed network: the origins their requests may go to besides their page's, any other failing them
  * (refused by isard, a request never reaches the browser's network) */
-const CLOSED: Record<string, string[]> = {
-  'closed-network': ['https://cdn.jsdelivr.net', 'https://data.geopf.fr'],
+const CLOSED: Record<string, readonly string[]> = {
+  'closed-network': CLOSED_NETWORK,
 };
 
 /** Smaller viewports where the data is heavy (the fixtures stay small): terrain and hillshade under a pitched camera */

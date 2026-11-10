@@ -6,7 +6,6 @@ import { epsgCode, isGeographic } from '../data/crs.ts';
 import { child, children, childText, parseXml } from '../data/xml.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { METRES_PER_DEGREE } from '../util/geo.ts';
-import { requestInit } from '../util/requests.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';
 
 /** The size of a pixel by which WMTS turns scale denominators into resolutions, metres */
@@ -92,10 +91,7 @@ export const wmtsGrid = async (
   matrixSet?: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<TileGrid> => {
-  const response = await fetchOk(
-    capabilities,
-    requestInit(capabilities, options.signal ? { signal: options.signal } : {}),
-  );
+  const response = await fetchOk(capabilities, options.signal ? { signal: options.signal } : {});
 
   return parseWmtsGrid(await response.text(), layer, matrixSet);
 };

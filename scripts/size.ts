@@ -54,7 +54,8 @@ const BUDGETS = {
   // 703.5 effects over the frame: the page's passes in WGSL, the frame drawn into their textures (#182)        +5.4
   // 706.5 the effects read the features' ids: the picking pass over the canvas, the fills' ids pipelines (#182)  +3
   // 708.5 the fills over the relief: each pixel's feature found before the frame (#351)                       +1.7
-  'isard_webgpu_bg.wasm': 708.5,
+  // 709.5 refused 3D Tiles and point clouds never asked again, the page's check outside its borrow (#262)    +0.6
+  'isard_webgpu_bg.wasm': 709.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

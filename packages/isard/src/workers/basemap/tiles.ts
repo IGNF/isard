@@ -16,7 +16,7 @@ import { httpError } from '../../util/fetch.ts';
 import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
-import { allowedUrl, requestInit } from '../../util/requests.ts';
+import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -77,7 +77,8 @@ const timed = async <T>(url: string, priority: Priority, use: (response: Respons
 
   try {
     const init: PriorityInit = { priority, signal: controller.signal };
-    const response = await fetch(url, requestInit(url, init));
+    // Checked above: the rules' headers only
+    const response = await fetch(url, ruleHeaders(url, init));
 
     clearTimeout(answer);
 

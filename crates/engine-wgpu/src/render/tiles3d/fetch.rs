@@ -100,6 +100,10 @@ pub async fn fetch_bytes(
     reload: bool,
     priority: &str,
 ) -> Result<Vec<u8>, JsValue> {
+    if !crate::js::allowed_url(url) {
+        return Err(JsValue::from_str(crate::js::REFUSED));
+    }
+
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
 
@@ -127,6 +131,11 @@ pub async fn fetch_bytes(
 /// ignores the range (200 for more than asked) is an error, its body not read: a whole point cloud is gigabytes
 pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> Result<Vec<u8>, String> {
     let error = |e: JsValue| format!("{e:?}");
+
+    if !crate::js::allowed_url(url) {
+        return Err(crate::js::REFUSED.to_owned());
+    }
+
     let window = web_sys::window().ok_or("no window")?;
     let controller = web_sys::AbortController::new().map_err(error)?;
     let init = web_sys::RequestInit::new();

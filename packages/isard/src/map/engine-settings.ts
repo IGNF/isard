@@ -1,6 +1,6 @@
 /**
  * The settings of the map's engine: made from the options, given to each new engine (at creation, and again after a
- * context loss), with the page's request headers.
+ * context loss), with the page's request rules.
  */
 
 import { SEA } from '../basemap/basemaps.ts';

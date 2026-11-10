@@ -35,6 +35,10 @@ impl PointCloudLayer {
 
                     match result {
                         Ok(vertices) => self.queue.push_back(((slot, node), vertices)),
+                        // Refused (`setAllowedOrigins`): never asked again
+                        Err(e) if js::is_refused(&e) => {
+                            source.states.replace(node, State::Empty);
+                        }
                         Err(_) => {
                             source.states.replace(node, State::Failed(now + COOLDOWN_MS));
                         }

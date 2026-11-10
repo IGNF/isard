@@ -8,7 +8,7 @@
 
 import type { CogDecoding } from '../data/tiff.ts';
 import { rangeInit } from '../data/tiff.ts';
-import { httpError } from '../util/fetch.ts';
+import { httpError, request } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
 import type { Job, Placed } from './resample.ts';
 
@@ -237,7 +237,7 @@ const tileBytes = async (s: Placed, signal?: AbortSignal): Promise<Uint8Array<Ar
 
   if (length === 0) return null;
 
-  const response = await fetch(s.url, rangeInit(s.url, offset, length, signal));
+  const response = await request(s.url, rangeInit(offset, length, signal));
 
   if (!response.ok) throw httpError(s.url, response.status);
 

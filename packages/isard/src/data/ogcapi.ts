@@ -10,7 +10,6 @@ import { parseTileMatrixSet } from '../basemap/tms.ts';
 import type { FeatureCollection, Properties } from '../layers/features.ts';
 import type { RasterOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { requestInit } from '../util/requests.ts';
 
 /** What `ogcFeatures` asks for */
 export interface OgcFeaturesOptions {
@@ -54,11 +53,9 @@ type FeaturesPage<P> = FeatureCollection<P> & { links?: unknown[] };
 const isFeaturesPage = <P>(value: unknown): value is FeaturesPage<P> =>
   isRecord(value) && Array.isArray(value.features);
 
-/** The JSON of a URL, the page's request headers on it */
+/** The JSON of a URL, requested with the page's rules */
 const json = async (url: string | URL, signal: AbortSignal | undefined): Promise<unknown> =>
-  (
-    await fetchOk(url, requestInit(url, { ...(signal ? { signal } : {}), headers: { Accept: 'application/json' } }))
-  ).json();
+  (await fetchOk(url, { ...(signal ? { signal } : {}), headers: { Accept: 'application/json' } })).json();
 
 /** A link's URL, relative to the answer it came in */
 const resolve = (href: string, base: string | URL): URL => new URL(href, base);
