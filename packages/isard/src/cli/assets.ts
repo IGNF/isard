@@ -10,6 +10,7 @@ import { OPENFREEMAP_STYLES, PLAN_STYLES, styleFonts } from '../basemap/vectorti
 import { WEB_IFC } from '../data/ifc.ts';
 import { DEFAULT_DECODERS } from '../decoding/decoders.ts';
 import { DEFAULT_FONT, GLYPHS_URL } from '../layers/glyphs.ts';
+import { spriteFile } from '../layers/icons.ts';
 
 /** What can be gathered */
 export type AssetPart = 'decoders' | 'ifc' | 'fonts' | 'styles';
@@ -45,11 +46,26 @@ const DECODER_FILES = {
   basis: ['basis_transcoder.js', 'basis_transcoder.wasm'],
 } as const;
 
+/** The decoders, by their folder */
+const DECODER_KINDS: (keyof typeof DECODER_FILES)[] = ['draco', 'basis'];
+
 /** web-ifc's files, as its worker loads them */
 const IFC_FILES = ['web-ifc-api.js', 'web-ifc.wasm'];
 
 /** The fonts of the symbol layers that name none (OpenFreeMap's, the default `glyphs`) */
 const LABEL_FONTS = [DEFAULT_FONT, 'Noto Sans Bold', 'Noto Sans Italic'];
+
+/** The last character of the fonts' ranges fetched by default: every range */
+const LAST_CODE = 0xffff;
+
+/** A sprite's files: their extension and pixel ratio (`spriteFile`), and their suffix in the folder; its image and
+ * its index first */
+const SPRITE_FILES: [extension: 'json' | 'png', ratio: number, suffix: string][] = [
+  ['json', 1, '.json'],
+  ['png', 1, '.png'],
+  ['json', 2, '@2x.json'],
+  ['png', 2, '@2x.png'],
+];
 
 /** Files fetched at once */
 const PARALLEL = 8;
@@ -76,7 +92,9 @@ const ranges = (lastCode: number): string[] =>
  * server does not have (a font's empty range, a sprite without `@2x`) is left out; one the folder needs fails
  */
 export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> => {
-  const { base, parts = ASSET_PARTS, lastCode = 0xffff, get, write, log = () => undefined } = options;
+  const { base, parts = ASSET_PARTS, lastCode = LAST_CODE, get, write, log = () => undefined } = options;
+  /** The folder's fonts, as `glyphs` and the styles take them */
+  const glyphs = `${base}fonts/{fontstack}/{range}.pbf`;
   const out: SelfHosted = {};
   const required = async (url: string): Promise<Uint8Array> => {
     const bytes = await get(url);
@@ -89,7 +107,7 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
 
   if (parts.includes('decoders')) {
     await Promise.all(
-      (['draco', 'basis'] as const).flatMap((kind) =>
+      DECODER_KINDS.flatMap((kind) =>
         DECODER_FILES[kind].map((file) => copy(`${DEFAULT_DECODERS[kind]}${file}`, `${kind}/${file}`)),
       ),
     );
@@ -103,34 +121,30 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
   }
 
   /** The fonts to fetch, each from the glyphs of its style (or the default) */
-  const fonts = new Map<string, string>();
-  const styles = new Map<string, Style>();
+  const fonts = new Map<string, string>(parts.includes('fonts') ? LABEL_FONTS.map((font) => [font, GLYPHS_URL]) : []);
+  const styles = parts.includes('styles')
+    ? await Promise.all(
+        Object.entries({ ...OPENFREEMAP_STYLES, ...PLAN_STYLES }).map(async ([name, url]) => {
+          const style = json(await required(url));
 
-  if (parts.includes('fonts')) {
-    LABEL_FONTS.forEach((font) => {
-      fonts.set(font, GLYPHS_URL);
-    });
-    out.glyphs = `${base}fonts/{fontstack}/{range}.pbf`;
-  }
-  if (parts.includes('styles')) {
-    const named = Object.entries({ ...OPENFREEMAP_STYLES, ...PLAN_STYLES });
+          if (!isStyle(style)) throw new Error(`isard-assets: ${url}: not a MapLibre style`);
 
-    await Promise.all(
-      named.map(async ([name, url]) => {
-        const style = json(await required(url));
+          return [name, style] as const;
+        }),
+      )
+    : [];
 
-        if (!isStyle(style)) throw new Error(`isard-assets: ${url}: not a MapLibre style`);
-        styles.set(name, style);
-        if (style.glyphs) {
-          const glyphs = style.glyphs;
+  if (parts.includes('fonts')) out.glyphs = glyphs;
+  styles.forEach(([, style]) => {
+    const from = style.glyphs;
 
-          styleFonts(style).forEach((font) => {
-            if (!fonts.has(font)) fonts.set(font, glyphs);
-          });
-        }
-      }),
-    );
-  }
+    if (!from) return;
+    styleFonts(style)
+      .filter((font) => !fonts.has(font))
+      .forEach((font) => {
+        fonts.set(font, from);
+      });
+  });
   if (fonts.size > 0) {
     const files = [...fonts].flatMap(([font, url]) => ranges(lastCode).map((range) => ({ font, url, range })));
 
@@ -141,66 +155,79 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
     });
     log(`fonts: ${[...fonts.keys()].join(', ')}`);
   }
-  if (styles.size > 0) {
-    out.styles = {};
-    for (const [name, style] of styles) {
-      const sprites = typeof style.sprite === 'string' ? [{ id: 'default', url: style.sprite }] : (style.sprite ?? []);
-      const sprite = await Promise.all(
-        sprites.map(async ({ id, url }) => {
-          await Promise.all(
-            ['.json', '.png', '@2x.json', '@2x.png'].map(async (suffix) => {
-              const bytes = await get(`${url}${suffix}`);
+  if (styles.length > 0) {
+    const written = await Promise.all(
+      styles.map(async ([name, style]) => {
+        await write(`styles/${name}.json`, new TextEncoder().encode(JSON.stringify(await localStyle(name, style))));
 
-              if (bytes) await write(`sprites/${name}/${id}${suffix}`, bytes);
-            }),
-          );
+        return [name, `${base}styles/${name}.json`] as const;
+      }),
+    );
 
-          return { id, url: `${base}sprites/${name}/${id}` };
-        }),
-      );
-      /** The sprite as the style gives it: one URL, or several with their ids */
-      const localSprite = typeof style.sprite === 'string' ? sprite[0]?.url : sprite;
-      const local: Style = {
-        ...style,
-        ...(style.glyphs ? { glyphs: `${base}fonts/{fontstack}/{range}.pbf` } : {}),
-        ...(style.sprite && localSprite ? { sprite: localSprite } : {}),
-      };
-
-      await write(`styles/${name}.json`, new TextEncoder().encode(JSON.stringify(local)));
-      out.styles[name] = `${base}styles/${name}.json`;
-    }
+    out.styles = Object.fromEntries(written);
     log(`styles: ${Object.keys(out.styles).join(', ')} (their sources left as they are)`);
   }
 
   return out;
+
+  /** A style taking its fonts and sprites from the folder; a sprite its server does not have kept as it is */
+  async function localStyle(name: string, style: Style): Promise<Style> {
+    const sprites = typeof style.sprite === 'string' ? [{ id: 'default', url: style.sprite }] : (style.sprite ?? []);
+    const sprite = await Promise.all(
+      sprites.map(async ({ id, url }) => {
+        const found = await Promise.all(
+          SPRITE_FILES.map(async ([extension, ratio, suffix]) => {
+            const bytes = await get(spriteFile(url, extension, ratio));
+
+            if (bytes) await write(`sprites/${name}/${id}${suffix}`, bytes);
+
+            return bytes !== undefined;
+          }),
+        );
+
+        // Its image and its index at least: else the folder has none, the style keeps the server's
+        return { id, url: found[0] && found[1] ? `${base}sprites/${name}/${id}` : url };
+      }),
+    );
+
+    return {
+      ...style,
+      ...(style.glyphs ? { glyphs } : {}),
+      ...(typeof style.sprite === 'string' && sprite[0] ? { sprite: sprite[0].url } : {}),
+      ...(Array.isArray(style.sprite) ? { sprite } : {}),
+    };
+  }
 };
 
-/** The command's arguments: the folder, `--base <url>`, `--only <parts>`, `--last-code <n>` */
+/** The usage of the command */
+const USAGE =
+  'usage: isard-assets <folder> --base <the URL it is served at> [--only decoders,ifc,fonts,styles] [--last-code 0x24f]';
+
+/** The command's arguments: the folder, `--base <url>`, `--only <parts>`, `--last-code <n>` (each also `--flag=value`);
+ * the usage thrown for anything else */
 export const parseArguments = (
   args: readonly string[],
 ): { folder: string; base: string; parts: AssetPart[]; lastCode: number } => {
+  // `--flag=value` as `--flag value`
+  const words = args.flatMap((arg) =>
+    /^--[a-z-]+=/.test(arg) ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg],
+  );
   const value = (flag: string): string | undefined => {
-    const at = args.indexOf(flag);
+    const at = words.indexOf(flag);
 
-    return at < 0 ? undefined : args[at + 1];
+    return at < 0 ? undefined : words[at + 1];
   };
   const flags = new Set(['--base', '--only', '--last-code']);
-  const folder = args.find((arg, i) => !arg.startsWith('--') && !flags.has(args[i - 1] ?? ''));
+  const folder = words.find((arg, i) => !arg.startsWith('--') && !flags.has(words[i - 1] ?? ''));
   const base = value('--base');
-
-  if (!folder || !base) {
-    throw new Error(
-      'usage: isard-assets <folder> --base <the URL it is served at> [--only decoders,ifc,fonts,styles] [--last-code 0x24f]',
-    );
-  }
-
   const only = value('--only')?.split(',');
   const parts = only ? ASSET_PARTS.filter((part) => only.includes(part)) : [...ASSET_PARTS];
+  const lastCode = Number(value('--last-code') ?? LAST_CODE);
+  const unknown = words.filter((arg) => arg.startsWith('--') && !flags.has(arg));
 
-  return {
-    folder,
-    base: base.endsWith('/') ? base : `${base}/`,
-    parts,
-    lastCode: Number(value('--last-code') ?? 0xffff),
-  };
+  if (!folder || !base || parts.length === 0 || !Number.isInteger(lastCode) || lastCode < 0 || unknown.length > 0) {
+    throw new Error(USAGE);
+  }
+
+  return { folder, base: base.endsWith('/') ? base : `${base}/`, parts, lastCode };
 };

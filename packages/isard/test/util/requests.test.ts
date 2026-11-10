@@ -87,4 +87,39 @@ describe('setAllowedOrigins', () => {
     expect(allowedUrl('https://tiles.openfreemap.org/x')).toBe(true);
     expect(seen).toEqual([['https://tiles.example.mil'], undefined]);
   });
+
+  test('a report that throws refuses all the same; the report kept when the origins are set again', () => {
+    const refused: string[] = [];
+
+    setAllowedOrigins(['https://tiles.example.mil'], {
+      onRefused: (url) => {
+        refused.push(url);
+        throw new Error('the report failed');
+      },
+    });
+
+    const error = console.error;
+
+    console.error = () => undefined;
+    try {
+      expect(allowedUrl('https://tile.openstreetmap.org/0/0/0.png')).toBe(false);
+      setAllowedOrigins(['https://tiles.example.mil', 'https://cache.example.mil']);
+      expect(allowedUrl('https://s3.amazonaws.com/x.png')).toBe(false);
+    } finally {
+      console.error = error;
+    }
+    expect(refused).toEqual(['https://tile.openstreetmap.org/0/0/0.png', 'https://s3.amazonaws.com/x.png']);
+  });
+
+  test("the workers' channel is the page's own, named once, none without origins", () => {
+    setAllowedOrigins(['https://tiles.example.mil']);
+
+    const channel = requestRules().channel;
+
+    expect(channel).toStartWith('isard-refused:');
+    setAllowedOrigins(['https://cache.example.mil']);
+    expect(requestRules().channel).toBe(channel);
+    setAllowedOrigins();
+    expect(requestRules().channel).toBeUndefined();
+  });
 });

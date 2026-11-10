@@ -322,7 +322,12 @@ impl PointCloudLayer {
             _ => 0,
         };
         let read = bytes
-            .map_err(|e| (e, true))
+            // A refusal (`setAllowedOrigins`) is final, not the network's
+            .map_err(|e| {
+                let network = !js::is_refused(&e);
+
+                (e, network)
+            })
             .and_then(|b| read_head(&b, &source.url, &resolve).map_err(|e| (e, false)));
 
         match read {

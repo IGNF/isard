@@ -24,7 +24,7 @@ impl Tiles3dLayer {
             // After a failure, past the HTTP cache (it may hold the error); nothing shows before the root tileset: urgent
             let arrival = match fetch_bytes(&url, None, delay_ms > 0.0, "high").await {
                 Ok(bytes) => Arrival::Tileset(bytes, url),
-                Err(_) => Arrival::Failed,
+                Err(e) => refused_or_failed(&e),
             };
 
             inbox.borrow_mut().push((ROOT, 0, arrival));
@@ -80,6 +80,7 @@ impl Tiles3dLayer {
                     self.root_failed(&e, false);
                 }
             }
+            Arrival::Refused => self.root_failed(js::REFUSED, false),
             other => {
                 discard(other);
                 self.root_failed("the tileset could not be loaded", true);
@@ -106,6 +107,9 @@ impl Tiles3dLayer {
             }
             Arrival::Failed if current => {
                 self.states.replace(tile, State::Failed(now + COOLDOWN_MS));
+            }
+            Arrival::Refused if current => {
+                self.states.replace(tile, State::Empty);
             }
             stale => discard(stale),
         }
@@ -293,7 +297,7 @@ impl Tiles3dLayer {
                 // A JSON document where a mesh was expected: an external tileset
                 Err(e) if format!("{e:?}").contains("JSON document") => Arrival::NotMesh,
                 // Aborted downloads land here too: no warning (the tile is no longer waited for)
-                Err(_) => Arrival::Failed,
+                Err(e) => refused_or_failed(&e),
             };
 
             inbox.borrow_mut().push((tile, id, arrival));
@@ -344,7 +348,7 @@ impl Tiles3dLayer {
                         Arrival::Failed
                     }
                 },
-                Err(_) => Arrival::Failed,
+                Err(e) => refused_or_failed(&e),
             };
 
             if signal.aborted() {
@@ -355,5 +359,14 @@ impl Tiles3dLayer {
             inbox.borrow_mut().push((tile, id, arrival));
             redraw();
         });
+    }
+}
+
+/// A download's or a worker's failure: refused for good (`setAllowedOrigins`), or worth another attempt
+fn refused_or_failed(error: &wasm_bindgen::JsValue) -> Arrival {
+    if js::is_refused(&format!("{error:?}")) {
+        Arrival::Refused
+    } else {
+        Arrival::Failed
     }
 }

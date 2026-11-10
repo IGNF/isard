@@ -7,7 +7,6 @@
  */
 
 import { fetchOk } from '../util/fetch.ts';
-import { requestInit } from '../util/requests.ts';
 
 /** The bytes read first: a COG's directories come before its tiles */
 const HEAD = 64 * 1024;
@@ -99,7 +98,7 @@ const reader = (url: string, head: ArrayBuffer, signal: AbortSignal | undefined)
   return async (offset, length) => {
     if (offset + length <= head.byteLength) return new DataView(head, offset, length);
 
-    const response = await fetchOk(url, rangeInit(url, offset, length, signal));
+    const response = await fetchOk(url, rangeInit(offset, length, signal));
     const bytes = await response.arrayBuffer();
 
     // A server that sends the whole file
@@ -107,9 +106,11 @@ const reader = (url: string, head: ArrayBuffer, signal: AbortSignal | undefined)
   };
 };
 
-/** The request of `length` bytes from `offset` of `url`, with the page's headers for it */
-export const rangeInit = (url: string, offset: number, length: number, signal?: AbortSignal): RequestInit =>
-  requestInit(url, { headers: { Range: `bytes=${offset}-${offset + length - 1}` }, ...(signal ? { signal } : {}) });
+/** The options of a request for `length` bytes from `offset` (its range) */
+export const rangeInit = (offset: number, length: number, signal?: AbortSignal): RequestInit => ({
+  headers: { Range: `bytes=${offset}-${offset + length - 1}` },
+  ...(signal ? { signal } : {}),
+});
 
 /** A number of a field's type at `at` */
 const valueAt = (view: DataView, at: number, type: number, little: boolean): number => {
@@ -280,7 +281,7 @@ const decodingOf = (fields: Fields, little: boolean): CogDecoding => {
  * its tiles decode, its CRS and its pixels' place. Rejects for a file not tiled, of separate planes, or rotated
  */
 export const readCog = async (url: string, signal?: AbortSignal): Promise<Cog> => {
-  const response = await fetchOk(url, rangeInit(url, 0, HEAD, signal));
+  const response = await fetchOk(url, rangeInit(0, HEAD, signal));
   const head = await response.arrayBuffer();
   const start = new DataView(head);
   const order = start.getUint16(0, false);

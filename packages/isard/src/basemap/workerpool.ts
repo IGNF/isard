@@ -4,7 +4,7 @@
 import { assetUrl } from '../engine-loader.ts';
 import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
-import { onRequestRules, requestRules } from '../util/requests.ts';
+import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap/protocol.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
@@ -74,7 +74,7 @@ export class BasemapWorkers {
   private turn = 0;
   private namespaces = 0;
   private terminated = false;
-  /** Stops following the page's request headers */
+  /** Stops following the page's request rules */
   private readonly unfollow: () => void;
 
   constructor(
@@ -111,8 +111,7 @@ export class BasemapWorkers {
 
       const rules = requestRules();
 
-      if (rules.headers.length > 0 || rules.origins)
-        worker.postMessage({ type: 'requests', rules } satisfies BasemapRequest);
+      if (hasRules(rules)) worker.postMessage({ type: 'requests', rules } satisfies BasemapRequest);
 
       return worker;
     };

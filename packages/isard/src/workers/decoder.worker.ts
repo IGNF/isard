@@ -9,7 +9,7 @@ import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
-import { requestInit, setRequestRules } from '../util/requests.ts';
+import { setRequestRules } from '../util/requests.ts';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
@@ -91,7 +91,7 @@ const load = async (
       cache: reload ? 'reload' : 'default',
       ...(priority ? { priority } : {}),
     };
-    const response = await fetchOk(url, requestInit(url, init));
+    const response = await fetchOk(url, init);
 
     const bytes = new Uint8Array(await response.arrayBuffer());
     // A zip: a SOG file of splats (`addSplats`), by its own module
@@ -217,7 +217,7 @@ const fetchRange = async (
       headers: { Range: `bytes=${offset}-${offset + Math.max(size, 1) - 1}` },
       ...(priority ? { priority } : {}),
     };
-    const response = await fetch(url, requestInit(url, init));
+    const response = await request(url, init);
 
     if (response.status === 429 && attempt < BUSY_ATTEMPTS) {
       const after = Number(response.headers.get('Retry-After'));
@@ -252,7 +252,7 @@ const fetchFile = async (
   signal: AbortSignal,
   priority: 'high' | 'low' | undefined,
 ): Promise<Uint8Array> => {
-  const response = await fetch(url, requestInit(url, { signal, ...(priority ? { priority } : {}) }));
+  const response = await request(url, { signal, ...(priority ? { priority } : {}) });
 
   if (!response.ok) throw httpError(url, response.status);
 

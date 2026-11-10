@@ -120,7 +120,9 @@ describe('isard-assets', () => {
     const standard = JSON.parse(written.get('styles/standard.json') ?? '{}');
 
     expect(standard.glyphs).toBe(`${BASE}fonts/{fontstack}/{range}.pbf`);
-    expect(standard.sprite).toBe(`${BASE}sprites/standard/default`);
+    // Its sprite not on its server: kept as the style gives it, not pointed at files the folder has not
+    expect(standard.sprite).toBe('https://data.geopf.fr/sprite/PlanIgn');
+    expect(JSON.parse(written.get('styles/liberty.json') ?? '{}').sprite).toBe(`${BASE}sprites/liberty/default`);
     expect(standard.sources.tiles.tiles).toEqual(['https://tiles.example.org/{z}/{x}/{y}.pbf']);
   });
 
@@ -132,6 +134,12 @@ describe('isard-assets', () => {
       lastCode: 0xffff,
     });
     expect(parseArguments(['--last-code', '0x24f', '--base', '/isard/', 'out']).lastCode).toBe(0x24f);
+    expect(parseArguments(['out', '--base=https://maps.example.mil/isard/']).base).toBe(
+      'https://maps.example.mil/isard/',
+    );
     expect(() => parseArguments(['out'])).toThrow('usage: isard-assets');
+    expect(() => parseArguments(['out', '--base', '/i/', '--last-code', 'abc'])).toThrow('usage: isard-assets');
+    expect(() => parseArguments(['out', '--base', '/i/', '--only', 'nothing'])).toThrow('usage: isard-assets');
+    expect(() => parseArguments(['out', '--base', '/i/', '--fonts'])).toThrow('usage: isard-assets');
   });
 });

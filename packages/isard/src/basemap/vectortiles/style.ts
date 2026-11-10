@@ -7,7 +7,6 @@
 import { IGN_ATTRIBUTION } from '../../geoplateforme.ts';
 import { fetchOk } from '../../util/fetch.ts';
 import { isRecord } from '../../util/guards.ts';
-import { requestInit } from '../../util/requests.ts';
 import { OPENFREEMAP_ATTRIBUTION } from '../basemaps.ts';
 import { pmtiles, pmtilesUrl } from '../pmtiles.ts';
 import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../vectorstyle.ts';
@@ -65,7 +64,7 @@ export interface LoadedStyle {
 
 /** Fetches a JSON document (a style, a TileJSON) */
 const json = async (url: string): Promise<unknown> => {
-  const response = await fetchOk(url, requestInit(url));
+  const response = await fetchOk(url);
 
   return response.json();
 };

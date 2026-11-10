@@ -14,22 +14,22 @@ import { isRecord } from './guards.ts';
 /** Rules: a URL prefix and its headers, the shortest prefix first */
 export type HeaderRules = [prefix: string, headers: Record<string, string>][];
 
-/** The rules of the page's requests: headers by prefix, and the origins allowed (undefined: any) */
+/** The rules of the page's requests: headers by prefix, the origins allowed (undefined: any), and the channel the
+ * page's workers report their refusals on (the page's own: never another tab's, another iframe's) */
 export interface RequestRules {
   headers: HeaderRules;
   origins: string[] | undefined;
+  channel: string | undefined;
 }
 
 /** What `setAllowedOrigins` takes beyond the origins */
 export interface AllowedOriginsOptions {
-  /** Called with each request refused (in the page or a worker); by default a warning, once per origin */
+  /** Called with each request refused (in the page or a worker); by default a warning, once per origin. Kept from
+   * the call before when not given */
   onRefused?: (url: string) => void;
 }
 
-/** The channel the workers report their refused requests on */
-const CHANNEL = 'isard-refused';
-
-let rules: RequestRules = { headers: [], origins: undefined };
+let rules: RequestRules = { headers: [], origins: undefined, channel: undefined };
 const listeners = new Set<(rules: RequestRules) => void>();
 /** Origins already warned about (the default report) */
 const warned = new Set<string>();
@@ -43,8 +43,11 @@ const warnOnce = (url: string): void => {
 };
 
 let onRefused: (url: string) => void = warnOnce;
-/** In the page: the workers' reports, listened to while origins are allowed */
+/** The page: the channel it listens to its workers' reports on, while origins are allowed; a worker: the one it posts
+ * them on */
 let channel: BroadcastChannel | undefined;
+/** The page's channel, named once: its own workers post there */
+let channelName: string | undefined;
 
 const publish = (next: RequestRules): void => {
   rules = next;
@@ -53,18 +56,21 @@ const publish = (next: RequestRules): void => {
   });
 };
 
-/** The page's address, or a worker's (none in a test) */
-const here = (): { href: string; origin: string } | undefined => {
+/** The page's address and the base its relative URLs resolve against (its `<base>`, as `fetch` resolves them), or a
+ * worker's (none in a test) */
+const here = (): { base: string; origin: string } | undefined => {
   const at: unknown = Reflect.get(globalThis, 'location');
+  const doc: unknown = Reflect.get(globalThis, 'document');
+  const base = isRecord(doc) && typeof doc.baseURI === 'string' ? doc.baseURI : undefined;
 
-  return typeof at === 'object' && at !== null && 'href' in at && 'origin' in at
-    ? { href: String(at.href), origin: String(at.origin) }
+  return isRecord(at) && 'href' in at && 'origin' in at
+    ? { base: base ?? String(at.href), origin: String(at.origin) }
     : undefined;
 };
 
 /** The origin of a URL against the page (undefined for `data:` and `blob:` URLs, always allowed, or none) */
 const originOf = (url: string | URL): string | undefined => {
-  const base = here()?.href;
+  const base = here()?.base;
 
   if (!URL.canParse(String(url), base)) return undefined;
 
@@ -98,33 +104,43 @@ export const setAllowedOrigins = (origins?: readonly string[], options: AllowedO
   const page = origin === undefined || origin === 'null' ? [] : [origin];
   const allowed = origins && [...new Set([...page, ...origins.map((o) => new URL(o).origin)])];
 
-  onRefused = options.onRefused ?? warnOnce;
-  channel?.close();
-  channel = undefined;
-  if (allowed && typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel(CHANNEL);
+  onRefused = allowed ? (options.onRefused ?? onRefused) : warnOnce;
+  if (allowed && !channel && typeof BroadcastChannel !== 'undefined') {
+    channelName ??= `isard-refused:${crypto.randomUUID()}`;
+    channel = new BroadcastChannel(channelName);
     channel.onmessage = (event) => {
       const data: unknown = event.data;
 
       if (isRecord(data) && typeof data.refused === 'string') onRefused(data.refused);
     };
   }
-  publish({ ...rules, origins: allowed });
+  if (!allowed) {
+    channel?.close();
+    channel = undefined;
+  }
+  publish({ ...rules, origins: allowed, channel: allowed ? channelName : undefined });
 };
 
 /** @internal The rules now */
 export const requestRules = (): RequestRules => rules;
 
-/** @internal The rules, from the page (a worker's copy); the worker reports its refusals to the page */
+/** @internal The rules, from the page (a worker's copy); the worker reports its refusals on the page's channel */
 export const setRequestRules = (next: RequestRules): void => {
-  rules = next;
-  if (!channel && next.origins && typeof BroadcastChannel !== 'undefined') {
-    const posting = new BroadcastChannel(CHANNEL);
+  const reporting = next.origins ? next.channel : undefined;
+  const before = rules.origins ? rules.channel : undefined;
 
-    channel = posting;
-    onRefused = (url) => posting.postMessage({ refused: url });
-  }
+  rules = next;
+  if (reporting === before) return;
+  channel?.close();
+  channel = reporting && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(reporting) : undefined;
+
+  const posting = channel;
+
+  onRefused = posting ? (url) => posting.postMessage({ refused: url }) : warnOnce;
 };
+
+/** @internal Whether the rules ask anything (headers, allowed origins): sent to a new worker only then */
+export const hasRules = (next: RequestRules): boolean => next.headers.length > 0 || next.origins !== undefined;
 
 /** @internal Follows the rules (the workers and engines of a map); returns the function that stops */
 export const onRequestRules = (listener: (rules: RequestRules) => void): (() => void) => {
@@ -137,14 +153,18 @@ export const onRequestRules = (listener: (rules: RequestRules) => void): (() => 
 export const refusedError = (url: string | URL): Error =>
   new Error(`isard: ${String(url)}: outside the allowed origins (setAllowedOrigins)`);
 
-/** @internal Whether a request may go to `url`; reported when it may not */
+/** @internal Whether a request may go to `url`; reported when it may not (a report that throws refuses all the same) */
 export const allowedUrl = (url: string | URL): boolean => {
   if (!rules.origins) return true;
 
   const origin = originOf(url);
 
   if (origin === undefined || rules.origins.includes(origin)) return true;
-  onRefused(String(url));
+  try {
+    onRefused(String(url));
+  } catch (error) {
+    console.error(error);
+  }
 
   return false;
 };
@@ -154,11 +174,8 @@ export const checkUrl = (url: string | URL): void => {
   if (!allowedUrl(url)) throw refusedError(url);
 };
 
-/** @internal `init` for a request to `url`: with the headers of the rules matching it (unchanged when none does);
- * throws when it may not go there */
-export const requestInit = (url: string | URL, init: RequestInit = {}): RequestInit => {
-  checkUrl(url);
-
+/** @internal `init` with the headers of the rules matching `url` (unchanged when none does), the URL already checked */
+export const ruleHeaders = (url: string | URL, init: RequestInit = {}): RequestInit => {
   const href = String(url);
   const matching = rules.headers.filter(([prefix]) => href.startsWith(prefix));
 
@@ -173,4 +190,12 @@ export const requestInit = (url: string | URL, init: RequestInit = {}): RequestI
   });
 
   return { ...init, headers };
+};
+
+/** @internal `init` for a request to `url`: with the headers of the rules matching it; throws when it may not go
+ * there */
+export const requestInit = (url: string | URL, init: RequestInit = {}): RequestInit => {
+  checkUrl(url);
+
+  return ruleHeaders(url, init);
 };

@@ -4,9 +4,8 @@
  * decoded in a worker of the map's pool (OffscreenCanvas), or in the page when the map has no workers.
  */
 
-import { httpError } from '../util/fetch.ts';
+import { httpError, request } from '../util/fetch.ts';
 import { tileUrl } from '../util/geo.ts';
-import { requestInit } from '../util/requests.ts';
 
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = 'terrarium' | 'mapbox';
@@ -56,7 +55,7 @@ export const fetchHeights = async (
   signal: AbortSignal,
   surface: Surface,
 ): Promise<Float32Array | null> => {
-  const response = await fetch(url, requestInit(url, { signal }));
+  const response = await request(url, { signal });
 
   if (response.status === 404 || response.status === 204 || response.status === 410) return null;
   if (!response.ok) throw httpError(url, response.status);

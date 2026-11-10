@@ -5,10 +5,9 @@
  * workers (vector tiles of a style source `pmtiles://…`, as MapLibre's protocol names them).
  */
 
-import { httpError } from '../util/fetch.ts';
+import { httpError, request } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
-import { requestInit } from '../util/requests.ts';
 
 /** What a PMTiles archive's tiles are */
 export type PmtilesTileType = 'unknown' | 'mvt' | 'png' | 'jpeg' | 'webp' | 'avif';
@@ -236,13 +235,10 @@ export class PMTiles {
     }
     if (this.whole) return (await this.whole).subarray(offset, offset + length);
 
-    const response = await fetch(
-      this.source,
-      requestInit(this.source, {
-        headers: { Range: `bytes=${offset}-${offset + Math.max(length, 1) - 1}` },
-        ...(signal ? { signal } : {}),
-      }),
-    );
+    const response = await request(this.source, {
+      headers: { Range: `bytes=${offset}-${offset + Math.max(length, 1) - 1}` },
+      ...(signal ? { signal } : {}),
+    });
 
     if (!response.ok) throw httpError(this.source, response.status);
     if (response.status === 206) return new Uint8Array(await response.arrayBuffer());

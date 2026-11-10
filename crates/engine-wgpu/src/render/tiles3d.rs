@@ -60,6 +60,8 @@ enum Arrival {
     /// again as a tileset
     NotMesh,
     Failed,
+    /// Outside the allowed origins (`setAllowedOrigins`): never asked again
+    Refused,
 }
 
 /// What the download of a tile needs, worked out by `Tiles3dLayer::request`
@@ -585,7 +587,7 @@ fn discard(arrival: Arrival) {
     match arrival {
         Arrival::Mesh(_, images) => close(images),
         Arrival::Decoded(tile) => close_decoded(&tile),
-        Arrival::Tileset(..) | Arrival::NotMesh | Arrival::Failed => {}
+        Arrival::Tileset(..) | Arrival::NotMesh | Arrival::Failed | Arrival::Refused => {}
     }
 }
 

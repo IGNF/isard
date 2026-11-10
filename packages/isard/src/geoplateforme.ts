@@ -11,9 +11,8 @@ import type { ExtrusionOptions } from './layers/extrusions.ts';
 import type { FeatureCollection, Properties } from './layers/features.ts';
 import type { PointCloudFile, PointCloudFiles, PointCloudOptions } from './layers/pointclouds.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from './types.ts';
-import { fetchOk, httpError } from './util/fetch.ts';
+import { fetchOk, httpError, request } from './util/fetch.ts';
 import { isRecord } from './util/guards.ts';
-import { requestInit } from './util/requests.ts';
 
 /** Credits of the Géoplateforme's data: its basemaps, hillshade, terrain model, rasters and features */
 export const IGN_ATTRIBUTION =
@@ -141,7 +140,7 @@ export const geoplateformeWfs = async <P = Properties>(
       ...(start > 0 ? { STARTINDEX: String(start) } : {}),
     }).toString();
 
-    const response = await fetchOk(url, requestInit(url, options.signal ? { signal: options.signal } : {}));
+    const response = await fetchOk(url, options.signal ? { signal: options.signal } : {});
 
     const json: unknown = await response.json();
 
@@ -187,7 +186,7 @@ const lidarHdTiles = new Map<string, Promise<PointCloudFile[]>>();
  * where there is no tile (404) */
 const lidarHdTile = async (z: number, x: number, y: number): Promise<PointCloudFile[]> => {
   const url = `${LIDAR_HD_TILES}/${z}/${x}/${y}.pbf`;
-  const response = await fetch(url, requestInit(url));
+  const response = await request(url);
 
   if (response.status === 404) return [];
   if (!response.ok) throw httpError(url, response.status);
@@ -464,7 +463,7 @@ export const geoplateformeGeocode = async (
   if (text.trim().length < 3) return [];
 
   const url = `${GEOCODING_URL}?text=${encodeURIComponent(text)}&type=StreetAddress,PositionOfInterest&maximumResponses=${options.count ?? 10}`;
-  const response = await fetchOk(url, requestInit(url, options.signal ? { signal: options.signal } : {}));
+  const response = await fetchOk(url, options.signal ? { signal: options.signal } : {});
 
   const json: unknown = await response.json();
   const results = isRecord(json) && Array.isArray(json.results) ? json.results : [];

@@ -5,6 +5,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- On a closed network (#262), after a review of 2.31.0:
+  - the overlays' styles (controls, popups, markers) are no longer in a cascade layer: a page's CSS resets (Tailwind's,
+    Bootstrap's) won over them whatever their specificity. Still constructable style sheets, which a strict Content
+    Security Policy lets in;
+  - a refused glyph server leaves blank characters, as a missing range does, rather than the layer's labels and an
+    unhandled rejection;
+  - refused 3D Tiles and point clouds are not asked again every few seconds (their tile empty, their root tileset or
+    file given up), as the raster and vector tiles already were not;
+  - the engine refuses a request when the page's check throws (an `onRefused` that throws let it go), and a report
+    that sets the rules again no longer stops it;
+  - the workers report their refusals on a channel of the page's own: never in another tab's `onRefused`;
+  - a relative URL is checked against the page's `<base>`, as `fetch` resolves it;
+  - `setAllowedOrigins` keeps its `onRefused` when called again without one;
+  - `isard-assets` refuses a bad `--last-code`, an empty `--only` or an unknown flag (its usage, exit 1), takes
+    `--flag=value`, leaves a style's sprite its server's URL when the server has none, and keeps a sprite URL's query
+    after its suffix; the bill of materials gives its licences as SPDX expressions, without the procedural macros
+    (they run at the build, they are not in the modules).
+
 ## [2.31.0] - 2026-11-10
 
 With `isard-react-native` and `isard-map` (Python) 2.31.0.
