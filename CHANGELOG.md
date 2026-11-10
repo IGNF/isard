@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The example *A closed network* (#262): the map's requests kept on the network's servers (`setAllowedOrigins`),
+  PLAN IGN's style, sprite and fonts from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused and
+  counted. In the visual tests, a request of an example on a closed network to an origin it does not allow fails it.
+
 - `npx isard-assets <folder> --base <url>` (#262): the files isard takes from third-party hosts by default gathered
   into a folder for a closed network, where the internet is reachable: the Draco and Basis decoders, web-ifc, the
   labels' fonts, OpenFreeMap's and PLAN IGN's styles with their sprites and fonts, the styles rewritten to take them

@@ -4,6 +4,31 @@
     "status": 200,
     "type": "model/gltf-binary"
   },
+  "b3102a9708b87334f9ba": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v7/closed-network/fonts/Source%20Sans%20Pro%20Italic/0-255.pbf",
+    "status": 200,
+    "type": "application/octet-stream"
+  },
+  "3f6c27989ffacea4e9a4": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v7/closed-network/fonts/Source%20Sans%20Pro%20Regular/0-255.pbf",
+    "status": 200,
+    "type": "application/octet-stream"
+  },
+  "f5797eb6fe2312d2db26": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v7/closed-network/sprites/standard/default.json",
+    "status": 200,
+    "type": "application/json; charset=utf-8"
+  },
+  "d52a694ffd34ab936f12": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v7/closed-network/sprites/standard/default.png",
+    "status": 200,
+    "type": "image/png"
+  },
+  "ef7edac9aac7e5fdffd3": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v7/closed-network/styles/standard.json",
+    "status": 200,
+    "type": "application/json; charset=utf-8"
+  },
   "fadce9d805ce1fbeba75": {
     "url": "https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/Source%20Sans%20Pro%20Bold/0-255.pbf",
     "status": 200,
@@ -73,6 +98,11 @@
     "status": 200,
     "type": "application/x-protobuf"
   },
+  "9765cbdac7f2fedd8528": {
+    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4149/2818.pbf",
+    "status": 200,
+    "type": "application/x-protobuf"
+  },
   "8b47d483e051e00e063e": {
     "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4150/2818.pbf",
     "status": 200,
@@ -80,6 +110,16 @@
   },
   "e2de544b64ba6cd5dbd2": {
     "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/13/4151/2818.pbf",
+    "status": 200,
+    "type": "application/x-protobuf"
+  },
+  "89b67950a7878321de96": {
+    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8298/5636.pbf",
+    "status": 200,
+    "type": "application/x-protobuf"
+  },
+  "3f4d68fdf527fe4b4131": {
+    "url": "https://data.geopf.fr/tms/1.0.0/PLAN.IGN/14/8299/5636.pbf",
     "status": 200,
     "type": "application/x-protobuf"
   },

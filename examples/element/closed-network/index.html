@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A closed network (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="2.3488,48.8534" zoom="15.5" projection="mercator" basemap="none"></isard-map>
+    <div class="panel">
+      <h1>A closed network</h1>
+      <p>The map's requests kept on the network's servers: PLAN IGN from a folder gathered by <code>isard-assets</code>, its tiles from the Géoplateforme. OpenStreetMap's tiles, off the network, are refused.</p>
+      <p id="refused">Nothing refused yet</p>
+    </div>
+    <script type="module" src="../../dist/element/closed-network/main.js"></script>
+  </body>
+</html>

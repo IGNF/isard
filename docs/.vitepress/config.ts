@@ -114,6 +114,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['OGC API - Features', 'ogc-features'],
       ['OGC API - Tiles', 'ogc-tiles'],
       ['Private sources', 'private-sources'],
+      ['A closed network', 'closed-network'],
     ],
   ],
   [
