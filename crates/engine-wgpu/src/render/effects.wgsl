@@ -26,6 +26,7 @@ struct Effect {
 // The color of the frame so far at a device pixel (clamped to the canvas)
 fn color_at(p: vec2<i32>) -> vec4<f32> {
   let size = vec2<i32>(fx.size.xy);
+
   return textureLoad(effect_input, clamp(p, vec2<i32>(0), size - 1), 0);
 }
 
@@ -39,12 +40,16 @@ fn depth_at(p: vec2<i32>) -> f32 {
   if (fx.frame.y < 0.5) {
     return 1.0;
   }
+
   let size = vec2<i32>(fx.size.xy);
   let packed = textureLoad(effect_depth, clamp(p, vec2<i32>(0), size - 1), 0);
+
   if (packed.a < 0.5) {
     return 1.0;
   }
+
   let bytes = vec3<u32>(round(packed.rgb * 255.0));
+
   return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
 }
 
@@ -52,6 +57,7 @@ fn depth_at(p: vec2<i32>) -> f32 {
 fn position_at(p: vec2<i32>) -> vec3<f32> {
   let uv = (vec2<f32>(p) + 0.5) / fx.size.xy;
   let q = fx.inverse * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth_at(p) * 2.0 - 1.0, 1.0);
+
   return q.xyz / q.w * fx.frame.x;
 }
 
@@ -65,17 +71,22 @@ fn effect_id_bytes(p: vec2<i32>) -> vec4<u32> {
   if (fx.frame.z < 0.5) {
     return vec4<u32>(0u);
   }
+
   let size = vec2<i32>(fx.size.xy);
+
   return vec4<u32>(round(textureLoad(effect_ids, clamp(p, vec2<i32>(0), size - 1), 0) * 255.0));
 }
 
 // The id of the layer drawn at a device pixel (`layer.id`), 0 for none (the ground, the sky, or without `ids`)
 fn layer_at(p: vec2<i32>) -> u32 {
   let ordinal = effect_id_bytes(p).a;
+
   if (ordinal == 0u) {
     return 0u;
   }
+
   let k = ordinal - 1u;
+
   return effect_layers[k / 4u][k % 4u];
 }
 
@@ -83,6 +94,7 @@ fn layer_at(p: vec2<i32>) -> u32 {
 fn feature_at(p: vec2<i32>) -> u32 {
   let b = effect_id_bytes(p);
   let n = b.r | (b.g << 8u) | (b.b << 16u);
+
   return select(n - 1u, 0xffffffffu, n == 0u || b.a == 0u);
 }
 
@@ -95,6 +107,7 @@ struct EffectOut {
 fn effect_vertex(@builtin(vertex_index) i: u32) -> EffectOut {
   // One triangle covering the screen
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+
   return EffectOut(vec4<f32>(p, 0.0, 1.0), vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5));
 }
 

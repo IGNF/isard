@@ -40,12 +40,15 @@ struct Screen {
 fn vertex(@builtin(vertex_index) i: u32) -> Screen {
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   var out: Screen;
+
   out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+
   return out;
 }
 
 fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = panorama.inverse * vec4<f32>(ndc, z, 1.0);
+
   return p.xyz / p.w;
 }
 
@@ -63,57 +66,76 @@ fn fragment(in: Screen) -> @location(0) vec4<f32> {
   // is within it (from outside, only what stands within it)
   let o = near - panorama.center.xyz;
   let radius = panorama.center.w;
+
   if (length(p - panorama.center.xyz) > panorama.reach.x) {
     if (panorama.reach.y < 0.5 || dot(o, o) > radius * radius) {
       discard;
     }
+
     let b = dot(o, ray);
     let c = dot(o, o) - radius * radius;
+
     p = near + ray * (-b + sqrt(max(b * b - c, 0.0)));
   }
+
   var sum = vec4<f32>(0.0);
+
   for (var i = 0; i < CAMERAS; i += 1) {
     if (f32(i) >= panorama.reach.z) {
       break;
     }
+
     let c = panorama.cameras[i] * vec4<f32>(p - panorama.center.xyz, 1.0);
     let k = panorama.intrinsics[i];
     let s = panorama.sizes[i];
+
     if (s.w < 0.0) {
       continue;
     }
+
     var at: vec2<f32>;
     var w = 1.0;
+
     if (k.x == 0.0) {
       // A 360° camera (no focal): the image equirectangular, its middle straight ahead, its top straight up
       let d = normalize(c.xyz);
+
       at = vec2<f32>(0.5 + atan2(d.x, d.z) / 6.2831853, 0.5 - asin(clamp(-d.y, -1.0, 1.0)) / 3.1415927);
     } else {
       if (c.z <= 0.0) {
         continue;
       }
+
       var px = vec2<f32>(k.x * c.x / c.z + s.x * c.y / c.z + k.z, k.y * c.y / c.z + k.w);
       // MicMac's radial distortion (poly357), within its limit
       let d = panorama.distortions[i];
       let v = px - d.xy;
       let v2 = dot(v, v);
+
       if (v2 > panorama.limits[i].y) {
         continue;
       }
+
       px += (v2 * (d.z + v2 * (d.w + v2 * panorama.limits[i].x))) * v;
       at = px / s.yz;
       let edge = clamp(20.0 * min(at, 1.0 - at), vec2<f32>(0.0), vec2<f32>(1.0));
+
       w = min(edge.x, edge.y);
+
       if (w <= 0.0) {
         continue;
       }
     }
+
     // Its level given: sampled in a loop that branches on the pixel
     let image = textureSampleLevel(images, linear, at, i32(s.w), 0.0).rgb;
+
     sum += vec4<f32>(image * w, w);
   }
+
   if (sum.a <= 0.0) {
     discard;
   }
+
   return vec4<f32>(sum.rgb / sum.a, panorama.reach.w * min(sum.a, 1.0));
 }

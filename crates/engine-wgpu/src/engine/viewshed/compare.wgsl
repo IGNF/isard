@@ -36,6 +36,7 @@ fn cube_depth(texel: vec2<i32>, face: u32) -> f32 {
   let side = i32(compare.size.z) - 1;
   let packed = textureLoad(cube, clamp(texel, vec2<i32>(0), vec2<i32>(side)), face, 0);
   let bytes = vec3<u32>(round(packed.rgb * 255.0));
+
   return select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
 }
 
@@ -47,15 +48,18 @@ fn seen_from(uv: vec2<f32>, face: u32, reference: f32) -> f32 {
   let f = p - floor(p);
   let s = vec4<f32>(
     select(0.0, 1.0, reference <= cube_depth(i, face)),
+
     select(0.0, 1.0, reference <= cube_depth(i + vec2<i32>(1, 0), face)),
     select(0.0, 1.0, reference <= cube_depth(i + vec2<i32>(0, 1), face)),
     select(0.0, 1.0, reference <= cube_depth(i + vec2<i32>(1, 1), face))
   );
+
   return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
 }
 
 fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = compare.inverse * vec4<f32>(ndc, z, 1.0);
+
   return p.xyz / p.w;
 }
 
@@ -63,19 +67,24 @@ fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
 // side, its farther from inside); negative where it does not
 fn coverage_at(a: vec3<f32>, b: vec3<f32>) -> f32 {
   let d = b - a;
+
   if (compare.size.w < 1.5) {
     return select(-1.0, (compare.plane.w - a.z) / d.z, abs(d.z) > 1e-12);
   }
+
   let o = a - compare.plane.xyz;
   let qa = dot(d, d);
   let qb = 2.0 * dot(o, d);
   let qc = dot(o, o) - compare.plane.w * compare.plane.w;
   let disc = qb * qb - 4.0 * qa * qc;
+
   if (disc < 0.0) {
     return -1.0;
   }
+
   let root = sqrt(disc);
   let near = (-qb - root) / (2.0 * qa);
+
   return select((-qb + root) / (2.0 * qa), near, near >= 0.0);
 }
 
@@ -113,11 +122,13 @@ fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   let margin = 0.5 * compare.range.w + texel * (1.5 + slope) + 0.002 * distance;
   let q = compare.observer.xyz + v * (max(major - margin, compare.range.y) / max(major, 1e-6));
   var face = select(1u, 0u, v.x > 0.0);
+
   if (m.y >= m.x && m.y >= m.z) {
     face = select(3u, 2u, v.y > 0.0);
   } else if (m.z >= m.x && m.z >= m.y) {
     face = select(5u, 4u, v.z > 0.0);
   }
+
   let c = compare.faces[face] * vec4<f32>(q, 1.0);
   let s = c.xyz / c.w;
   let seen = seen_from(vec2<f32>(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5), face, s.z);
@@ -127,10 +138,13 @@ fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   let outside = compare.cone.z > 0.5
     && (along.z <= 0.0 || abs(along.x) > along.z * compare.cone.x || abs(along.y) > along.z * compare.cone.y);
   let shown = select(depth < 1.0 || on_plane, before, covering);
+
   if (!shown || distance > range || outside) {
     discard;
   }
+
   // Fading out at the edge of the range
   let edge = 1.0 - smoothstep(0.92 * range, range, distance);
+
   return vec4<f32>(seen * edge, edge, 0.0, 0.0);
 }

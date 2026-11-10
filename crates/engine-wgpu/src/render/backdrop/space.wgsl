@@ -16,7 +16,9 @@ struct Space {
 
 fn hash(q: vec3<f32>) -> f32 {
   var p = fract(q * 0.1031);
+
   p += dot(p, p.zyx + 31.32);
+
   return fract((p.x + p.y) * p.z);
 }
 

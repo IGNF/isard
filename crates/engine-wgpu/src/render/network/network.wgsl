@@ -60,11 +60,14 @@ fn value_at(f: f32, ends: vec4<f32>) -> f32 {
   let tb = ends.y;
   let ra = ta >= 0.0 && ta < 1e29;
   let rb = tb >= 0.0 && tb < 1e29;
+
   if (!with_costs()) {
     return select(-1.0, mix(ta, tb, f), ra && rb);
   }
+
   // The quickest way here: from A forwards or from B backwards
   var t = 1e30;
+
   if (ra && ends.z < 1e29) { t = ta + f * ends.z; }
   if (rb && ends.w < 1e29) { t = min(t, tb + (1.0 - f) * ends.w); }
   return select(t, -1.0, t >= 1e29);
@@ -73,6 +76,7 @@ fn value_at(f: f32, ends: vec4<f32>) -> f32 {
 // Faded out over the last share of the maximum (`style.z`), for a value reached
 fn fade(v: f32) -> f32 {
   let m = max_value();
+
   return select(1.0, 1.0 - smoothstep(m * (1.0 - network.style.z), m, v), network.style.z > 0.0);
 }
 
@@ -85,23 +89,29 @@ fn piece_clip(p: Piece, t: f32) -> vec4<f32> {
   let offset = mix(p.piece.xy, p.piece.zw, t);
   let merc = anchor.origin + offset;
   var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, altitude(merc)), 1.0);
+
   c.z -= depth_bias();
+
   return c;
 }
 
 @vertex
 fn vertex(p: Piece) -> NetworkOut {
   var out: NetworkOut;
+
   out.position = HIDDEN;
   let halo = network.draw.z > 0.5;
   let nodes = textureLoad(edge_nodes, table_texel(p.edge), 0).xy;
   let costs = select(vec2<f32>(0.0), textureLoad(edge_costs, table_texel(p.edge), 0).xy, with_costs());
+
   // An edge closed both ways is not drawn
   if (with_costs() && costs.x >= 1e29 && costs.y >= 1e29) {
     return out;
   }
+
   let ends = vec4<f32>(
     textureLoad(node_values, table_texel(nodes.x), 0).r,
+
     textureLoad(node_values, table_texel(nodes.y), 0).r,
     costs,
   );
@@ -109,6 +119,7 @@ fn vertex(p: Piece) -> NetworkOut {
   // pixel (a million wide quads zoomed out would saturate the graphics card)
   let near_a = ends.x >= 0.0 && ends.x <= max_value();
   let near_b = ends.y >= 0.0 && ends.y <= max_value();
+
   if (halo && !near_a && !near_b) {
     return out;
   }
@@ -124,9 +135,11 @@ fn vertex(p: Piece) -> NetworkOut {
   let c = piece_clip(p, t);
   let prev = select(c, piece_clip(p, t - step), k > 0u);
   let next = select(c, piece_clip(p, t + step), k < segments);
+
   if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) {
     return out;
   }
+
   out.position = strip_position(c, prev, next, vec3<f32>(side, cap, 0.5), half_width);
   out.fraction = mix(p.fractions.x, p.fractions.y, t);
   out.ends = ends;
@@ -134,6 +147,7 @@ fn vertex(p: Piece) -> NetworkOut {
   out.half_width = half_width;
   out.halo_value = select(0.0, value_at(out.fraction, ends), halo);
   out.edge = p.edge;
+
   return out;
 }
 
@@ -149,10 +163,13 @@ fn fragment(in: NetworkOut) -> @location(0) vec4<f32> {
   var rgb = select(network.unreached.rgb, ramp_rgb(v / max_value()), reached);
   let alpha = select(network.unreached.a, fade(v), reached);
   let contour = network.style.y;
+
   if (reached && contour > 0.0) {
     let d = abs(fract(v / contour + 0.5) - 0.5) * contour;
+
     rgb *= mix(0.45, 1.0, smoothstep(w * 0.5, w * 1.5, d));
   }
+
   return vec4<f32>(rgb, alpha * edge * network.draw.y);
 }
 
@@ -161,10 +178,13 @@ fn fragment(in: NetworkOut) -> @location(0) vec4<f32> {
 @fragment
 fn fragment_halo(in: NetworkOut) -> @location(0) vec4<f32> {
   let v = in.halo_value;
+
   if (!(v >= 0.0 && v <= max_value())) {
     discard;
   }
+
   let d = 1.0 - clamp(abs(in.across) / in.half_width, 0.0, 1.0);
+
   return vec4<f32>(ramp_rgb(v / max_value()), d * d * network.draw.y * fade(v));
 }
 
@@ -174,10 +194,13 @@ fn fragment_halo(in: NetworkOut) -> @location(0) vec4<f32> {
 @fragment
 fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
   let v = in.halo_value;
+
   if (!(v >= 0.0 && v <= max_value())) {
     discard;
   }
+
   let w = clamp((in.half_width - abs(in.across)) * HEAT_SCALE, 0.0, 1.0) * fade(v);
+
   return vec4<f32>(ramp_rgb(v / max_value()) * w, w);
 }
 
@@ -187,5 +210,6 @@ fn fragment_pick(in: NetworkOut) -> @location(0) vec4<f32> {
   if (abs(in.across) > in.half_width) {
     discard;
   }
+
   return pick_color(pick_base() + in.edge);
 }

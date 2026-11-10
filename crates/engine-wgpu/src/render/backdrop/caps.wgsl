@@ -46,5 +46,6 @@ fn vertex_cap(
 fn fragment_cap(in: CapOut) -> @location(0) vec4<f32> {
   let c = textureSample(images, images_sampler, in.uv, in.pole);
   let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
+
   return vec4<f32>(mix(vec3<f32>(grey), c.rgb, cap.style.y), c.a * cap.style.x * globe.color.a);
 }

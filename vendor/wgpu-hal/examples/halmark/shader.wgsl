@@ -34,6 +34,7 @@ fn vs_main(@builtin(vertex_index) vi: u32) -> VertexOutput {
     let offset = vec2<f32>(tc.x * globals.size.x, tc.y * globals.size.y);
     let pos = globals.mvp * vec4<f32>(locals.position + offset, 0.0, 1.0);
     let color = vec4<f32>((vec4<u32>(locals.color) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(255u)) / 255.0;
+
     return VertexOutput(pos, tc, color);
 }
 

@@ -29,13 +29,16 @@ fn clear(@builtin(global_invocation_id) id: vec3<u32>) {
 @compute @workgroup_size(256)
 fn count(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x + id.y * 65535u * 256u;
+
   if (i >= sort.count) {
     return;
   }
+
   let center = bitcast<vec3<f32>>(splat_texel(i * 2u).xyz);
   let depth = dot(center, sort.direction.xyz);
   let t = clamp((depth - sort.direction.w) / sort.span, 0.0, 1.0);
   let bin = min(u32(t * f32(BINS)), BINS - 1u);
+
   keys[i] = bin;
   atomicAdd(&bins[bin], 1u);
 }
@@ -47,24 +50,32 @@ var<workgroup> totals: array<u32, 256>;
 @compute @workgroup_size(256)
 fn scan(@builtin(local_invocation_index) t: u32) {
   var sum = 0u;
+
   for (var k = 0u; k < 256u; k++) {
     sum += atomicLoad(&bins[t * 256u + k]);
   }
+
   totals[t] = sum;
   workgroupBarrier();
+
   // Hillis-Steele over the 256 totals, inclusive
   for (var step = 1u; step < 256u; step *= 2u) {
     var add = 0u;
+
     if (t >= step) {
       add = totals[t - step];
     }
+
     workgroupBarrier();
     totals[t] += add;
     workgroupBarrier();
   }
+
   var place = totals[t] - sum;
+
   for (var k = 0u; k < 256u; k++) {
     let n = atomicLoad(&bins[t * 256u + k]);
+
     atomicStore(&bins[t * 256u + k], place);
     place += n;
   }
@@ -74,8 +85,10 @@ fn scan(@builtin(local_invocation_index) t: u32) {
 @compute @workgroup_size(256)
 fn place(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x + id.y * 65535u * 256u;
+
   if (i >= sort.count) {
     return;
   }
+
   sorted[atomicAdd(&bins[keys[i]], 1u)] = i;
 }

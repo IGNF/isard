@@ -28,8 +28,10 @@ struct ScreenOut {
 fn vertex(@builtin(vertex_index) i: u32) -> ScreenOut {
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
   var out: ScreenOut;
+
   out.position = vec4<f32>(p, 0.0, 1.0);
   out.uv = vec2<f32>(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+
   return out;
 }
 
@@ -40,11 +42,14 @@ fn fragment_blur(in: ScreenOut) -> @location(0) vec4<f32> {
   let at = vec2<i32>(in.position.xy);
   var sum = vec4<f32>(0.0);
   var total = 0.0;
+
   for (var d = -blur.radius; d <= blur.radius; d += 1) {
     let w = exp(-f32(d * d) / (2.0 * blur.sigma * blur.sigma));
+
     sum += textureLoad(source, clamp(at + blur.step * d, vec2<i32>(0), size - 1), 0) * w;
     total += w;
   }
+
   return sum / total;
 }
 
@@ -54,5 +59,6 @@ fn fragment_blur(in: ScreenOut) -> @location(0) vec4<f32> {
 fn fragment_lay(in: ScreenOut) -> @location(0) vec4<f32> {
   let acc = textureSampleLevel(source, heat_sampler, in.uv, 0.0);
   let a = 1.0 - exp(-blur.k * acc.a);
+
   return vec4<f32>(acc.rgb / max(acc.a, 1e-6) * a, a);
 }

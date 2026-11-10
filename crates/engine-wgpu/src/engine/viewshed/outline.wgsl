@@ -27,22 +27,29 @@ fn vertex_outline(band: Band) -> Screen {
   var b = outline.matrix * vec4<f32>(band.end, 1.0);
   // Clipped to just before the camera: an end behind it would turn the band around
   let near = 1e-4;
+
   if (a.w < near && b.w < near) {
     out.position = vec4<f32>(0.0, 0.0, 2.0, 1.0);
+
     return out;
   }
+
   if (a.w < near) {
     a = mix(a, b, (near - a.w) / (b.w - a.w));
   }
+
   if (b.w < near) {
     b = mix(b, a, (near - b.w) / (a.w - b.w));
   }
+
   let half_size = 0.5 * outline.size.xy;
   let along = b.xy / b.w * half_size - a.xy / a.w * half_size;
   let across = select(vec2<f32>(0.0, 1.0), normalize(vec2<f32>(-along.y, along.x)), length(along) > 1e-6);
   var p = mix(a, b, band.corner.x);
+
   p = vec4<f32>(p.xy + across * band.corner.y * 0.5 * outline.size.z / half_size * p.w, p.zw);
   out.position = p;
+
   return out;
 }
 

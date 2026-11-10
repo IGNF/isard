@@ -2,7 +2,7 @@
 //! The solid scene is drawn from each projector into a texture of depths (in colors, as a viewshed's face); a pass over
 //! the screen, in the frame once the layers are drawn, puts each pixel back in the local frame from the camera's depth
 //! of the solid scene (`scene::SceneDepth`), and where the projector sees it lays the image's color there
-//! (`projectors/project.wgsl`). The image is copied when the page has a new one (`setProjectorImage`: a video's new
+//! (`projectors.wgsl`). The image is copied when the page has a new one (`setProjectorImage`: a video's new
 //! frame; `images::copy_image`). The projector's view: `geo::projector`
 //!
 //! The scene drawn from a projector is the one the frame selected and, as for the viewshed, the relief round it within
@@ -21,7 +21,7 @@ use wasm_bindgen::prelude::*;
 /// Pixels of a side of a projector's depth
 const SIDE: u32 = 1024;
 
-/// A projector's uniforms (`project.wgsl`'s `Project`)
+/// A projector's uniforms (`projectors.wgsl`'s `Project`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct ProjectUniforms {
@@ -100,7 +100,7 @@ impl Projectors {
                 format!(
                     "{}\n{}",
                     include_str!("viewshed/screen.wgsl"),
-                    include_str!("projectors/project.wgsl")
+                    include_str!("projectors.wgsl")
                 )
                 .into(),
             ),

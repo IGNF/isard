@@ -53,33 +53,42 @@ struct PointOut {
 @vertex
 fn vertex(p: Point) -> PointOut {
   var out: PointOut;
+
   out.id = u32(node.spacing.y) + p.instance;
   let kind = u32(p.color.a * 255.0 + 0.5);
   let shade = textureLoad(palette, vec2<i32>(i32(kind), 0), 0);
   let mode = u32(look.size.z);
+
   // A hidden class, or a point the clipping volume cuts: out of the clip volume
   if ((look.size.w > 0.5 && shade.a < 0.5) || clipped((node.local * vec4<f32>(p.position, 1.0)).xyz)) {
     out.position = HIDDEN;
+
     return out;
   }
 
   let c = node.matrix * vec4<f32>(p.position, 1.0);
   var rgb = p.color.rgb;
   let span = max(look.range.y - look.range.x, 1e-6);
+
   if (mode == 1u) {
     rgb = shade.rgb;
   } else if (mode == 2u) {
     let h = node.up.w + dot(p.position, node.up.xyz);
     let t = clamp((h - look.range.x) / span, 0.0, 1.0);
+
     rgb = textureSampleLevel(ramp, linear, vec2<f32>((t * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
   } else if (mode == 3u) {
     let t = clamp((f32(p.intensity.x) - look.range.x) / span, 0.0, 1.0);
+
     rgb = vec3<f32>(pow(t, 0.7));
   }
+
   let size = select(look.size.x, clamp(node.spacing.x / c.w, look.size.x, look.size.y), node.spacing.x > 0.0);
+
   out.corner = vec2<f32>(f32(p.index & 1u), f32(p.index >> 1u)) * 2.0 - 1.0;
   out.position = c + vec4<f32>(out.corner * size * 0.5 / vec2<f32>(look.range.w, look.viewport.x) * c.w, 0.0, 0.0);
   out.color = rgb;
+
   return out;
 }
 
@@ -88,6 +97,7 @@ fn fragment(in: PointOut) -> @location(0) vec4<f32> {
   if (look.range.z > 0.5 && dot(in.corner, in.corner) > 1.0) {
     discard;
   }
+
   return vec4<f32>(in.color, 1.0);
 }
 
@@ -97,6 +107,7 @@ fn fragment_pick(in: PointOut) -> @location(0) vec4<f32> {
   if (look.range.z > 0.5 && dot(in.corner, in.corner) > 1.0) {
     discard;
   }
+
   return pick_color(in.id);
 }
 
@@ -112,9 +123,12 @@ fn fragment_into_edl(in: PointOut) -> IntoEdl {
   if (look.range.z > 0.5 && dot(in.corner, in.corner) > 1.0) {
     discard;
   }
+
   let d = u32(clamp(in.position.z, 0.0, 1.0) * 16777215.0);
   var out: IntoEdl;
+
   out.color = vec4<f32>(in.color, 1.0);
   out.depth = vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;
+
   return out;
 }

@@ -44,6 +44,7 @@ fn plane_of(offset: vec2<f32>) -> vec2<f32> {
 // layer as large as the world, the copy the placement put it on
 fn plane_of_nearest(offset: vec2<f32>) -> vec2<f32> {
   let d = (offset - anchor.camera_hi) - anchor.camera_lo;
+
   return vec2<f32>(d.x - round(d.x), d.y) * view.up.w;
 }
 
@@ -72,9 +73,11 @@ fn screen(c: vec4<f32>) -> vec2<f32> {
 // end, else 0) `at.z` half widths further along
 fn strip_position(c: vec4<f32>, prev: vec4<f32>, next: vec4<f32>, at: vec3<f32>, half_width: f32) -> vec4<f32> {
   var dir = screen(next) - screen(prev);
+
   dir = select(vec2<f32>(1.0, 0.0), normalize(dir), length(dir) > 1e-6);
   let normal = vec2<f32>(-dir.y, dir.x);
   let s = screen(c) + (normal * at.x + dir * at.y * at.z) * half_width;
+
   return vec4<f32>(s / anchor.viewport * c.w, c.z, c.w);
 }
 
@@ -87,18 +90,24 @@ fn depth_bias() -> f32 {
 // Altitude (metres, exaggeration included) of the relief at a Mercator point: 0 off the table or before any tile
 fn altitude(merc: vec2<f32>) -> f32 {
   let relief = anchor.page.w;
+
   if (relief <= 0.0) {
     return 0.0;
   }
+
   let cell = vec2<i32>(floor(merc * anchor.page.z - anchor.page.xy));
   let size = vec2<i32>(textureDimensions(drape_page));
+
   if (any(cell < vec2<i32>(0)) || any(cell >= size)) {
     return 0.0;
   }
+
   let entry = textureLoad(drape_page, cell, 0);
+
   if (entry.b == 0u) {
     return 0.0;
   }
+
   // Position in the elevation tile, samples at the texel centers
   let uv = fract(merc * exp2(f32(entry.g)));
   let p = clamp(uv * 256.0 - 0.5, vec2<f32>(0.0), vec2<f32>(255.0));
@@ -110,6 +119,7 @@ fn altitude(merc: vec2<f32>) -> f32 {
   let h10 = textureLoad(drape_heights, vec2<i32>(j.x, i.y), s, 0).r;
   let h01 = textureLoad(drape_heights, vec2<i32>(i.x, j.y), s, 0).r;
   let h11 = textureLoad(drape_heights, vec2<i32>(j.x, j.y), s, 0).r;
+
   return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y) * relief;
 }
 

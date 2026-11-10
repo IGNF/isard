@@ -35,25 +35,32 @@ struct FillOut {
 fn vertex(v: Vertex) -> FillOut {
   var out: FillOut;
   let f = v.feature;
+
   out.color = feature_color(f, 0u);
   out.feature = f;
   out.color.a *= layer_opacity();
+
   if (!feature_visible(f)) {
     out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+
     return out;
   }
+
   // The offset from the camera center, part by part: exact even for a polygon as large as the world
   let d = (v.hi - fill.center_hi) + (v.lo - fill.center_lo);
   let merc = v.hi + v.lo;
   let volume = fill.heights.z > 0.5;
   let h = select(0.0, mix(fill.heights.x, fill.heights.y, v.level), volume);
   var c = view.matrix * vec4<f32>(project_up(d * view.up.w, merc, h), 1.0);
+
   // The prisms reach past the far plane: kept on it rather than clipped, so that their far faces still count behind
   // the ground
   if (volume && c.w > 0.0) {
     c.z = min(c.z, c.w * 0.999999);
   }
+
   out.position = c;
+
   return out;
 }
 
@@ -71,10 +78,13 @@ fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {
 // The relief's depth at a pixel, 1 where it has none
 fn ground_at(p: vec2<i32>) -> f32 {
   let packed = textureLoad(ground_depth, p, 0);
+
   if (packed.a < 0.5) {
     return 1.0;
   }
+
   let bytes = vec3<u32>(round(packed.rgb * 255.0));
+
   return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
 }
 
@@ -87,12 +97,14 @@ fn fragment_feature(in: FillOut) -> @location(0) u32 {
   if (in.position.z <= ground_at(vec2<i32>(in.position.xy))) {
     discard;
   }
+
   return in.feature + 1u;
 }
 
 // The feature of the pixel (`fragment_feature`), none: the face's
 fn pixel_feature(in: FillOut) -> u32 {
   let n = textureLoad(pixel_features, vec2<i32>(in.position.xy), 0).r;
+
   return select(in.feature, n - 1u, n > 0u);
 }
 
@@ -100,7 +112,9 @@ fn pixel_feature(in: FillOut) -> u32 {
 @fragment
 fn fragment_varied(in: FillOut) -> @location(0) vec4<f32> {
   var c = feature_color(pixel_feature(in), 0u);
+
   c.a *= layer_opacity();
+
   return c;
 }
 

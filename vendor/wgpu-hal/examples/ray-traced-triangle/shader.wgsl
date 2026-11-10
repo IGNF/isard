@@ -26,11 +26,13 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let direction = (uniforms.view_inv * vec4<f32>(normalize(temp.xyz), 0.0)).xyz;
 
     var rq: ray_query;
+
     rayQueryInitialize(&rq, acc_struct, RayDesc(0u, 0xFFu, 0.1, 200.0, origin, direction));
     rayQueryProceed(&rq);
 
     var color = vec4<f32>(0.0, 0.0, 0.0, 1.0);
     let intersection = rayQueryGetCommittedIntersection(&rq);
+
     if intersection.kind != RAY_QUERY_INTERSECTION_NONE {
         color = vec4<f32>(intersection.barycentrics, 1.0 - intersection.barycentrics.x - intersection.barycentrics.y, 1.0);
     }
