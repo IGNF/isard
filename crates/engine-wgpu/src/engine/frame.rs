@@ -3,12 +3,13 @@
 //! Prepared first (the tiles loaded and uploaded, the draws recorded), then the buffers written, then encoded in one
 //! pass.
 
+use super::picking::surface;
 use super::timing::{self, Part};
-use super::{Engine, Slot, scene, surface};
+use super::{Engine, Slot, scene};
 use crate::layer::{Encode, Frame, Layer};
-use crate::render::backdrop::globe;
-use crate::render::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
-use crate::render::tiles3d::state::{Memory, over_budget};
+use crate::render::layers::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
+use crate::render::layers::tiles3d::state::{Memory, over_budget};
+use crate::render::passes::backdrop::globe;
 use geo::symbols::FADE_MS;
 use geo::view::camera::View;
 use wasm_bindgen::prelude::*;
@@ -103,7 +104,7 @@ impl Engine {
 
         self.view_binding.write(&self.gpu.queue, &view, &clip);
         for ((buffer, _), copy) in self.copy_views.iter().zip(view.copies()) {
-            crate::render::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
+            crate::render::shared::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
         }
 
         let (steps, loading) = self.prepare_slots(&ctx);

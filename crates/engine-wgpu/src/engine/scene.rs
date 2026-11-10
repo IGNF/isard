@@ -12,8 +12,8 @@
 //! darker than their roofs. The labels are drawn over all of it (`Layer::above_shadows`).
 
 use super::Engine;
-use super::viewshed::{texture_entry, uniform_entry};
-use crate::render::view;
+use super::analysis::viewshed::{texture_entry, uniform_entry};
+use crate::render::shared::view;
 use geo::view::camera::View;
 use geo::view::sun::{sun_light, sun_view, toward_sun};
 use glam::DVec3;
@@ -211,7 +211,7 @@ impl Scene {
             source: wgpu::ShaderSource::Wgsl(
                 format!(
                     "const MAP: f32 = {MAP}.0;\n{}\n{}",
-                    crate::render::view::COMMON,
+                    crate::render::shared::view::COMMON,
                     include_str!("scene.wgsl")
                 )
                 .into(),

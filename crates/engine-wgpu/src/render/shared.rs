@@ -1,0 +1,9 @@
+//! What the pipelines share: the view's uniforms and WGSL (`view`, `common.wgsl`), the features' table, the tile
+//! grid, the labels' overlay, the rasters draped on meshes, mipmaps
+
+pub mod draped;
+pub mod grid;
+pub mod mips;
+pub mod overlay;
+pub mod table;
+pub mod view;

@@ -1,21 +1,17 @@
 //! The engine exported to JavaScript: made asynchronously (the device), then the camera and its interactions, the
-//! settings and the frame loop. Grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop in `frame`; here the engine itself.
+//! settings and the frame loop. Grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop
+//! in `frame`, the sun's shadows and the night in `scene`, what is under the pointer in `picking`, the analyses in
+//! `analysis`, the images and videos in the scene in `media`; here the engine itself.
 
+mod analysis;
 mod camera;
-mod clip;
 mod frame;
-mod images;
-mod panorama;
-mod pick;
-mod projectors;
-mod quads;
+mod media;
+mod picking;
 mod scene;
 pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
-mod sights;
-mod surface;
 mod timing;
-mod viewshed;
 
 pub use frame::FramePass;
 pub use timing::PassTimes;
@@ -23,12 +19,12 @@ pub use timing::PassTimes;
 use crate::gpu::{Gpu, js};
 use crate::layer::{Layer, Loading};
 use crate::render::Shared;
-use crate::render::backdrop::globe::GlobeBase;
-use crate::render::backdrop::sky::Sky;
-use crate::render::grid::Grid;
-use crate::render::raster::{MaskPass, RasterOptions, RasterPass, RasterSource};
-use crate::render::symbols::{GlyphAtlas, IconAtlas};
-use crate::render::view::ViewBinding;
+use crate::render::layers::raster::{MaskPass, RasterOptions, RasterPass, RasterSource};
+use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
+use crate::render::passes::backdrop::globe::GlobeBase;
+use crate::render::passes::backdrop::sky::Sky;
+use crate::render::shared::grid::Grid;
+use crate::render::shared::view::ViewBinding;
 use geo::raster::mask::Mask;
 use geo::view::camera::{Camera, View};
 use glam::DVec2;
@@ -113,7 +109,7 @@ pub struct Engine {
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     pub(crate) loader: Option<JsValue>,
     /// The picking pass's target, its requests (`pick`)
-    picking: pick::Picking,
+    picking: picking::pick::Picking,
     /// The GPU time of the frame's parts, when profiling (`setGpuTiming`)
     timing: Option<timing::Timing>,
     /// The sun's shadows and the night (`setSun`), and the sun's view of the frame
@@ -127,23 +123,23 @@ pub struct Engine {
     /// Layers shown on one side of a vertical line only (`setSwipe`)
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
-    depth_copy: RefCell<Option<surface::DepthCopy>>,
+    depth_copy: RefCell<Option<picking::surface::DepthCopy>>,
     /// What can be seen from points (`setViewshed`)
-    viewshed: Option<viewshed::Viewshed>,
+    viewshed: Option<analysis::viewshed::Viewshed>,
     /// The volume cutting the 3D layers (`setClipVolume`)
-    clip_volume: Option<clip::ClipVolume>,
+    clip_volume: Option<analysis::clip::ClipVolume>,
     /// A panorama's images projected onto the scene (`setPanorama`)
-    panorama: Option<panorama::Panorama>,
+    panorama: Option<media::panorama::Panorama>,
     /// Cameras' images thrown onto the scene (`addProjector`)
-    projectors: Option<projectors::Projectors>,
+    projectors: Option<media::projectors::Projectors>,
     /// Images laid on quads in space (`addQuad`)
-    quads: Option<quads::Quads>,
+    quads: Option<media::quads::Quads>,
     /// Lines of sight drawn (`setSightLines`)
-    sights: Option<sights::Sights>,
+    sights: Option<analysis::sights::Sights>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<web_sys::ImageBitmap>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
-    probe: Option<surface::Probe>,
+    probe: Option<picking::surface::Probe>,
     pub(crate) frame: u64,
     /// The GPU memory the layers' tiles and the rasters' pools may hold all together (`setMemoryBudget`), and what
     /// the tiles held after the last frame (`keep_to_budget`), bytes
@@ -159,7 +155,7 @@ pub struct Engine {
     /// The frame's view as the ground and the layers read it
     view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`)
-    effects: crate::render::effects::Effects,
+    effects: crate::render::passes::effects::Effects,
     /// The pickable layers whose ids the effects read this frame (`pick_slots`)
     effect_slots: Vec<(u32, usize)>,
     /// The views of the copies of the world the frame draws besides (`View::copies`): their buffers and groups
@@ -227,7 +223,7 @@ impl Engine {
         Ok(Self {
             grid: Grid::new(&gpu.device),
             stencil_clear: crate::render::stencil_clear(&gpu.device, target),
-            effects: crate::render::effects::Effects::new(&gpu.device),
+            effects: crate::render::passes::effects::Effects::new(&gpu.device),
             effect_slots: Vec::new(),
             globe: GlobeBase::new(&gpu.device, target),
             sky: Sky::new(&gpu.device, target),
@@ -255,7 +251,7 @@ impl Engine {
             pixel_ratio: 1.0,
             redraw,
             loader: None,
-            picking: pick::Picking::default(),
+            picking: picking::pick::Picking::default(),
             scene: None,
             sun_view: None,
             scene_depth: None,
@@ -382,7 +378,7 @@ impl Engine {
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64) -> Vec<u32> {
         let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
         let mut tiles =
-            geo::view::tiles::select_within(&view, min_z, max_z, 2.0 * crate::render::raster::TILE_PX, reach);
+            geo::view::tiles::select_within(&view, min_z, max_z, 2.0 * crate::render::layers::raster::TILE_PX, reach);
 
         tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
         tiles
