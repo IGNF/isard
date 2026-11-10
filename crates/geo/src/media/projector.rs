@@ -3,8 +3,8 @@
 //! from it in the local frame of the camera's view: the engines draw the solid scene's depth from there and lay the
 //! image over the pixels that view sees
 
+use crate::analysis::viewshed::{Cone, Eye, Observer};
 use crate::view::camera::View;
-use crate::viewshed::{Cone, Eye, Observer};
 use glam::{DQuat, DVec2, DVec3};
 
 /// Numbers a projector takes from the page

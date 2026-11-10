@@ -167,7 +167,7 @@ pub struct Engine {
     pub(crate) icons: Option<IconAtlas>,
     /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
     /// full (ms)
-    label_grid: Option<geo::collision::Grid>,
+    label_grid: Option<geo::symbols::collision::Grid>,
     placed_at: f64,
     raster_pass: RasterPass,
     /// The raster layers' masks applied in their pools, made with the first mask

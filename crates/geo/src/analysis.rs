@@ -1,0 +1,5 @@
+//! What the scene shows from points: the viewshed of observers (`viewshed`), lines of sight between two points
+//! (`sight`). The engines draw the solid scene's depth from the points; here what the page sets and the views drawn.
+
+pub mod sight;
+pub mod viewshed;

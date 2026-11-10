@@ -1,7 +1,7 @@
 //! Quads (`addQuad`): an image (a video's frames, a photo) laid on four corners in space, drawn in the frame's pass once
 //! the layers are drawn, behind what stands before it (the frame's depth, not written). Its corners are put in the local
 //! frame at each frame, metres above the ground under their middle; its texture coordinates are projective
-//! (`geo::projector::projective`, `quads.wgsl`). The image is copied as a projector's (`images::copy_image`)
+//! (`geo::media::projector::projective`, `quads.wgsl`). The image is copied as a projector's (`images::copy_image`)
 
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
@@ -122,7 +122,7 @@ impl Engine {
                 .relief_at(geo::view::camera::mercator(middle.x, middle.y))
                 .unwrap_or(0.0);
             let local = slot.corners.map(|c| view.geodetic(DVec3::new(c.x, c.y, ground + c.z)));
-            let q = geo::projector::projective(local);
+            let q = geo::media::projector::projective(local);
 
             self.gpu.queue.write_buffer(
                 &slot.uniforms,

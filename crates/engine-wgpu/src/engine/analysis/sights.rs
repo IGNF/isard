@@ -5,8 +5,8 @@
 
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{OutlineUniforms, bands, module, outline_pipelines, uniform_entry};
+use geo::analysis::viewshed::Reach;
 use geo::view::camera::View;
-use geo::viewshed::Reach;
 use glam::{DVec2, DVec3};
 use wasm_bindgen::prelude::*;
 

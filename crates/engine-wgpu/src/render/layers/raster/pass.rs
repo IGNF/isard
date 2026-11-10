@@ -219,7 +219,7 @@ impl RasterPass {
         self.draw_relief(view, &tiles, terrain, clock, false)
     }
 
-    /// Records the relief round a viewshed's observers (`geo::viewshed::relief_tiles`) for their cubes alone
+    /// Records the relief round a viewshed's observers (`geo::analysis::viewshed::relief_tiles`) for their cubes alone
     /// (`encode_depth` with `around`): the frame's relief kept there where it is as fine, the rest drawn from these
     /// tiles (off the view, or finer near the observers: `tiles::uncovered`)
     pub fn draw_around(&mut self, view: &View, tiles: &[TileId], terrain: (&mut RasterSource, f32), clock: Clock) {

@@ -3,7 +3,7 @@
 //! the screen, in the frame once the layers are drawn, puts each pixel back in the local frame from the camera's depth
 //! of the solid scene (`scene::SceneDepth`), and where the projector sees it lays the image's color there
 //! (`projectors.wgsl`). The image is copied when the page has a new one (`setProjectorImage`: a video's new
-//! frame; `images::copy_image`). The projector's view: `geo::projector`
+//! frame; `images::copy_image`). The projector's view: `geo::media::projector`
 //!
 //! The scene drawn from a projector is the one the frame selected and, as for the viewshed, the relief round it within
 //! its range (`observed_relief`, `Solid::Observed`): a projector off screen is hidden by its hills as when in view.
@@ -13,9 +13,9 @@ use crate::engine::analysis::viewshed::{screen_pipeline, texture_entry, uniform_
 use crate::engine::media::images::copy_image;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
-use geo::projector::Projector;
+use geo::analysis::viewshed::Observer;
+use geo::media::projector::Projector;
 use geo::view::camera::View;
-use geo::viewshed::Observer;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a projector's depth
@@ -317,7 +317,7 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// A projector throwing an image onto the scene (`setProjectorImage`), from `projector` (`geo::projector::NUMBERS`
+    /// A projector throwing an image onto the scene (`setProjectorImage`), from `projector` (`geo::media::projector::NUMBERS`
     /// numbers: longitude, latitude, metres above the ground, range in metres, heading, tilt, roll, angles of view
     /// across and up in degrees, 1 for metres above sea level) at `opacity`; its id
     #[wasm_bindgen(js_name = addProjector)]

@@ -3,9 +3,9 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
-use isard_geo::collision::Grid;
 use isard_geo::mesh::pieces::{self, Lines};
 use isard_geo::mesh::shapes::{self, Polygons};
+use isard_geo::symbols::collision::Grid;
 use isard_geo::view::camera::Camera;
 use std::hint::black_box;
 
