@@ -15,13 +15,17 @@ fn layer(tiles: texture_2d_array<f32>, uv: vec4<f32>, slot: vec3<f32>, k: u32, x
   let clip = stack.clip[k / 2u];
   let columns = select(clip.xy, clip.zw, (k & 1u) == 1u);
   var c = select(vec4<f32>(0.0), front, slot.x >= 0.0);
+
   if (x < columns.x || x > columns.y) {
     return vec4<f32>(0.0);
   }
+
   if (slot.z < 1.0) {
     c = select(vec4<f32>(c.rgb, c.a * slot.z), mix(back, c, slot.z), slot.y >= 0.0);
   }
+
   let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
+
   return vec4<f32>(mix(vec3<f32>(grey), c.rgb, stack.saturation[k]), c.a * stack.opacity[k]);
 }
 
@@ -34,22 +38,29 @@ fn over(acc: vec4<f32>, c: vec4<f32>) -> vec4<f32> {
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   let x = in.position.x;
   let count = u32(stack.range.z);
+
   // The ground alone (no raster layer): its depth, no color
   if (count == 0u) {
     return vec4<f32>(0.0);
   }
+
   var acc = over(vec4<f32>(0.0), layer(tiles0, in.uv0, in.slot0, 0u, x));
+
   if (count > 1u) {
     acc = over(acc, layer(tiles1, in.uv1, in.slot1, 1u, x));
   }
+
   if (count > 2u) {
     acc = over(acc, layer(tiles2, in.uv2, in.slot2, 2u, x));
   }
+
   if (count > 3u) {
     acc = over(acc, layer(tiles3, in.uv3, in.slot3, 3u, x));
   }
+
   if (stack.range.y > 0.0) {
     acc = vec4<f32>(mix(acc.rgb, stack.fog.rgb * acc.a, smoothstep(stack.range.x, stack.range.y, in.distance)), acc.a);
   }
+
   return acc;
 }

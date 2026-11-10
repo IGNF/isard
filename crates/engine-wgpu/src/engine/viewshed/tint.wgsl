@@ -18,9 +18,12 @@ fn bright(c: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fragment_tint(in: Screen) -> @location(0) vec4<f32> {
   let a = textureLoad(accumulation, vec2<i32>(in.position.xy), 0).rg;
+
   if (a.g <= 0.0) {
     discard;
   }
+
   let color = mix(bright(tint.hidden.rgb), bright(tint.visible.rgb), clamp(a.r / a.g, 0.0, 1.0));
+
   return vec4<f32>(mix(vec3<f32>(1.0), color, tint.hidden.w * a.g), 1.0);
 }

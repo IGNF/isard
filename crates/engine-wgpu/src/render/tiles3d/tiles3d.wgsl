@@ -64,23 +64,28 @@ struct MeshOut {
 fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
   var out: MeshOut;
   var matrix = tile.matrix;
+
   if (off_camera()) {
     matrix = view.matrix * tile.local;
   }
+
   out.position = matrix * vec4<f32>(m.position, 1.0);
   out.uv = m.uv;
   out.local = m.position;
   out.world = (tile.local * vec4<f32>(m.position, 1.0)).xyz;
   out.drape = vec2<f32>(dot(tile.frame[2].xyz, m.position) + tile.frame[2].w, dot(tile.frame[3].xyz, m.position) + tile.frame[3].w);
   out.feature = feature;
+
   // A feature the page hides (its color's alpha 1/255: not at the map's time): its triangles out of view, in every
   // pass (the frame, the shadows, the picking)
   if (tile.own.x > 0.5) {
     let own = textureLoad(feature_colors, table_texel(u32(max(feature, 0.0) + 0.5)), 0);
+
     if (own.a > 0.0 && own.a < 1.5 / 255.0) {
       out.position = HIDDEN;
     }
   }
+
   return out;
 }
 
@@ -100,12 +105,15 @@ fn anchor_axes() -> mat3x3<f32> {
   let up = tile.frame[0].xyz;
   let level = vec3<f32>(-up.y, up.x, 0.0);
   let east = select(vec3<f32>(1.0, 0.0, 0.0), normalize(level), length(level) > 1e-6);
+
   return mat3x3<f32>(east, cross(up, east), up);
 }
 
 fn hash(q: vec3<f32>) -> f32 {
   var p = fract(q * vec3<f32>(0.1031, 0.1030, 0.0973));
+
   p += dot(p, p.yxz + 33.33);
+
   return fract((p.x + p.y) * p.z);
 }
 
@@ -113,9 +121,11 @@ fn hash(q: vec3<f32>) -> f32 {
 fn face_shade(n: vec3<f32>) -> f32 {
   let light = vec2<f32>(-0.7071, 0.7071);
   let h = n.xy / max(length(n.xy), 1e-6);
+
   if (is_wall(n)) {
     return 0.72 + 0.2 * max(dot(h, light), 0.0);
   }
+
   return clamp(0.8 + 0.2 * abs(n.z) + 0.15 * dot(n.xy, light), 0.6, 1.0);
 }
 
@@ -134,6 +144,7 @@ struct Window {
 fn window_cell(n: vec3<f32>, local: vec3<f32>) -> vec2<f32> {
   let p = local * anchor_axes();
   let h = n.xy / max(length(n.xy), 1e-6);
+
   return vec2<f32>(dot(p.xy, vec2<f32>(-h.y, h.x)) / 3.0, (p.z + tile.frame[0].w) / 3.2);
 }
 
@@ -141,12 +152,15 @@ fn window_at(n: vec3<f32>, local: vec3<f32>, cell: vec2<f32>, edge: f32, fade: v
   let p = local * anchor_axes();
   let h = n.xy / max(length(n.xy), 1e-6);
   var w: Window;
+
   w.id = floor(cell);
   w.wall = floor(dot(p.xy, h) + 0.5) + tile.frame[1].x;
   let f = fract(cell);
+
   w.near = 1.0 - smoothstep(fade.x, fade.y, edge);
   w.cover = smoothstep(0.25 - edge, 0.25 + edge, f.x) * smoothstep(0.75 + edge, 0.75 - edge, f.x)
     * smoothstep(0.3 - edge, 0.3 + edge, f.y) * smoothstep(0.8 + edge, 0.8 - edge, f.y);
+
   return w;
 }
 
@@ -164,42 +178,55 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   let fw = fwidth(cell);
   let edge = 0.5 * max(fw.x, fw.y);
   let textured = TEXTURED;
+
   if (clipped(in.world)) {
     discard;
   }
 
   var tint = select(vec3<f32>(1.0), layer.color.rgb, layer.color.a > 0.5);
   var plain = select(vec4<f32>(0.8, 0.8, 0.8, 1.0), vec4<f32>(layer.color.rgb, 1.0), layer.color.a > 0.5);
+
   if (tile.own.x > 0.5) {
     let own = textureLoad(feature_colors, table_texel(u32(max(in.feature, 0.0) + 0.5)), 0);
+
     if (own.a > 1.5 / 255.0) {
       tint = own.rgb;
       plain = vec4<f32>(own.rgb, 1.0);
     }
   }
+
   var c = select(plain, sampled * vec4<f32>(tint, 1.0), textured);
+
   // Untextured (buildings without their photos): each face lit as the blocks are; a textured mesh has its light in
   // its photos
   if (!textured) {
     let shade = face_shade(n);
+
     c = vec4<f32>(c.rgb * shade, c.a);
+
     if (layer.style.y > 0.5 && is_wall(n)) {
       let w = window_at(n, in.local, cell, edge, vec2<f32>(0.25, 0.5));
       // Glass, some panes lighter (the sky in them) or darker (blinds); far away, the quarter of the wall the windows
       // cover as an even tone
       let glass = mix(vec3<f32>(0.2, 0.25, 0.32), vec3<f32>(0.45, 0.52, 0.62), hash(vec3<f32>(w.id.yx + 3.0, w.wall)));
+
       c = vec4<f32>(mix(c.rgb, glass * (0.55 + 0.45 * shade), 0.8 * mix(0.25, w.cover, w.near)), c.a);
     }
   }
+
   // The raster layer draped on the tile, over its faces looking up (the roofs) or all of them: its light in its pixels
   let level = tile.frame[1].y;
+
   if (level > 0.5 && (layer.style.z > 0.5 || !is_wall(n))) {
     let d = draped_color(in.drape, vec2<u32>(tile.frame[1].zw), u32(level - 1.0), layer.drape.xy);
+
     c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
   }
+
   if (section(front)) {
     return section_color(seen, in.world);
   }
+
   return vec4<f32>(c.rgb, c.a * layer.style.x);
 }
 
@@ -213,18 +240,23 @@ fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
   let cell = window_cell(n, in.local);
   let fw = fwidth(cell);
   let night = layer.night.x;
+
   if (night <= 0.0 || !is_wall(n) || clipped(in.world)) {
     discard;
   }
+
   let w = window_at(n, in.local, cell, 0.5 * max(fw.x, fw.y), vec2<f32>(0.08, 0.25));
   let lit = step(0.66, hash(vec3<f32>(w.id.x + 0.37 * w.wall, w.id.y, w.wall + 11.0)));
   let a = w.cover * lit * w.near * night;
   let glow = 0.035 * (1.0 - w.near) * night;
+
   if (a + glow <= 0.01) {
     discard;
   }
+
   let warm = vec3<f32>(1.0, 0.78, 0.45);
   let tint = mix(warm, vec3<f32>(0.75, 0.85, 1.0), step(0.85, hash(vec3<f32>(w.id.yx, w.wall + 7.0))));
+
   return vec4<f32>((tint * a + warm * glow) * 0.85, 0.0);
 }
 
@@ -247,23 +279,32 @@ struct PointOut {
 @vertex
 fn vertex_point(p: Point) -> PointOut {
   var out: PointOut;
+
   if (clipped((tile.local * vec4<f32>(p.position, 1.0)).xyz)) {
     out.position = HIDDEN;
+
     return out;
   }
+
   let c = tile.matrix * vec4<f32>(p.position, 1.0);
+
   out.corner = vec2<f32>(f32(p.index & 1u), f32(p.index >> 1u)) * 2.0 - 1.0;
   out.position = c + vec4<f32>(out.corner * layer.style.w * 0.5 / layer.drape.zw * c.w, 0.0, 0.0);
   var rgb = p.color.rgb;
+
   if ((p.normal.y & 0xffu) > 0u) {
     let o = vec2<f32>(f32(p.normal.x & 0xffu), f32(p.normal.x >> 8u)) / 255.0 * 2.0 - 1.0;
     var n = vec3<f32>(o, 1.0 - abs(o.x) - abs(o.y));
+
     if (n.z < 0.0) {
       n = vec3<f32>((1.0 - abs(n.yx)) * sign(n.xy), n.z);
     }
+
     rgb *= 0.55 + 0.45 * max(dot(normalize(n), tile.frame[0].xyz), 0.0);
   }
+
   out.color = rgb;
+
   return out;
 }
 
@@ -272,6 +313,7 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
   if (dot(in.corner, in.corner) > 1.0) {
     discard;
   }
+
   return vec4<f32>(in.color, layer.style.x);
 }
 
@@ -305,6 +347,7 @@ struct Projected {
 
 fn splat_texel(t: u32) -> vec4<u32> {
   let row = textureDimensions(splat_data).x;
+
   return textureLoad(splat_data, vec2<u32>(t % row, t / row), 0);
 }
 
@@ -316,14 +359,18 @@ fn project_splat(index: u32) -> Projected {
   let b = splat_texel(index * 2u + 1u);
   let center = bitcast<vec3<f32>>(a.xyz);
   let clip = tile.matrix * vec4<f32>(center, 1.0);
+
   if (clip.w <= 0.0 || clipped((tile.local * vec4<f32>(center, 1.0)).xyz)) {
     return out;
   }
+
   let color = unpack4x8unorm(a.w);
   let opacity = color.a * layer.style.x;
+
   if (opacity < 1.0 / 255.0) {
     return out;
   }
+
   let c0 = unpack2x16float(b.x);
   let c1 = unpack2x16float(b.y);
   let c2 = unpack2x16float(b.z);
@@ -344,31 +391,39 @@ fn project_splat(index: u32) -> Projected {
   let major = mid + radius;
   let minor = max(mid - radius, 0.1);
   var axis = vec2<f32>(1.0, 0.0);
+
   if (abs(xy) > 1e-12) {
     axis = normalize(vec2<f32>(xy, major - xx));
   } else if (yy > xx) {
     axis = vec2<f32>(0.0, 1.0);
   }
+
   out.clip = clip;
   out.u = axis * min(sqrt(major), SPLAT_LONGEST);
   out.v = vec2<f32>(-axis.y, axis.x) * min(sqrt(minor), SPLAT_LONGEST);
   out.color = vec4<f32>(color.rgb, opacity);
   out.extent = min(SPLAT_EXTENT, sqrt(2.0 * log(255.0 * opacity)));
+
   return out;
 }
 
 // A corner of a projected splat's quad (`vertex`: 0 to 3, a strip)
 fn splat_corner(vertex: u32, clip: vec4<f32>, u: vec2<f32>, v: vec2<f32>, color: vec4<f32>, extent: f32) -> SplatOut {
   var out: SplatOut;
+
   if (extent <= 0.0) {
     out.position = HIDDEN;
+
     return out;
   }
+
   let corner = vec2<f32>(f32(vertex & 1u), f32(vertex >> 1u)) * 2.0 - 1.0;
   let pixels = (corner.x * u + corner.y * v) * extent;
+
   out.position = vec4<f32>(clip.xy + pixels / layer.drape.zw * clip.w, clip.z, clip.w);
   out.offset = corner * extent;
   out.color = color;
+
   return out;
 }
 
@@ -377,6 +432,7 @@ fn splat_corner(vertex: u32, clip: vec4<f32>, u: vec2<f32>, v: vec2<f32>, color:
 @vertex
 fn vertex_splat(@builtin(vertex_index) vertex: u32, @location(0) index: u32) -> SplatOut {
   let p = project_splat(index);
+
   return splat_corner(vertex, p.clip, p.u, p.v, p.color, p.extent);
 }
 
@@ -397,9 +453,11 @@ fn vertex_projected(
 fn splat_gaussian(in: SplatOut) -> vec4<f32> {
   let d = dot(in.offset, in.offset);
   let alpha = in.color.a * exp(-0.5 * d);
+
   if (alpha < 1.0 / 255.0) {
     discard;
   }
+
   return vec4<f32>(in.color.rgb * alpha, alpha);
 }
 
@@ -414,7 +472,9 @@ fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {
   if (clipped(in.world)) {
     discard;
   }
+
   let feature = u32(clamp(floor(in.feature + 0.5), 0.0, max(tile.own.z - 1.0, 0.0)));
+
   return pick_color(u32(tile.own.y) + feature);
 }
 
@@ -424,5 +484,6 @@ fn fragment_clip_depth(in: MeshOut) -> @location(0) vec4<f32> {
   if (clipped(in.world)) {
     discard;
   }
+
   return depth_color(in.position);
 }

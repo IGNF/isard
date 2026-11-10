@@ -20,7 +20,9 @@ struct ScreenOut {
 fn vertex_screen(@builtin(vertex_index) i: u32) -> ScreenOut {
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   var out: ScreenOut;
+
   out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+
   return out;
 }
 
@@ -28,6 +30,7 @@ fn vertex_screen(@builtin(vertex_index) i: u32) -> ScreenOut {
 fn depth_at(p: vec2<i32>) -> f32 {
   let c = textureLoad(edl_depth, p, 0);
   let b = vec3<u32>(round(c.rgb * 255.0));
+
   return select(1.0, f32(b.x | (b.y << 8u) | (b.z << 16u)) / 16777215.0, c.a > 0.5);
 }
 
@@ -35,6 +38,7 @@ fn log_depth(d: f32) -> f32 {
   let z = d * 2.0 - 1.0;
   let n = edl.params.x;
   let f = edl.params.y;
+
   return log2(2.0 * n * f / (f + n - z * (f - n)));
 }
 
@@ -47,24 +51,31 @@ struct LaidOut {
 fn fragment_edl(in: ScreenOut) -> LaidOut {
   let p = vec2<i32>(in.position.xy);
   let d = depth_at(p);
+
   if (d >= 1.0) {
     discard;
   }
+
   let depth = log_depth(d);
   var sum = 0.0;
   let size = vec2<i32>(textureDimensions(edl_depth)) - 1;
+
   for (var i = 0; i < 8; i += 1) {
     let a = f32(i) * 0.7853982;
     let q = clamp(p + vec2<i32>(round(vec2<f32>(cos(a), sin(a)) * edl.params.w)), vec2<i32>(0), size);
     let n = depth_at(q);
+
     // A neighbour without a point counts for nothing
     if (n < 1.0) {
       sum += max(0.0, depth - log_depth(n));
     }
   }
+
   let shade = exp(-sum / 8.0 * 300.0 * edl.params.z);
   var out: LaidOut;
+
   out.color = vec4<f32>(textureLoad(edl_color, p, 0).rgb * shade, 1.0);
   out.depth = d;
+
   return out;
 }

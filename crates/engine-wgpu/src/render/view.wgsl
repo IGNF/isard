@@ -41,27 +41,34 @@ fn in_polygon(q: vec2<f32>) -> bool {
   let n = u32(view.clip[5].y);
   var inside = false;
   var j = n - 1u;
+
   for (var i = 0u; i < n; i += 1u) {
     let a = select(view.clip[6u + i / 2u].xy, view.clip[6u + i / 2u].zw, i % 2u == 1u);
     let b = select(view.clip[6u + j / 2u].xy, view.clip[6u + j / 2u].zw, j % 2u == 1u);
+
     if ((a.y > q.y) != (b.y > q.y) && q.x < (b.x - a.x) * (q.y - a.y) / (b.y - a.y) + a.x) {
       inside = !inside;
     }
+
     j = i;
   }
+
   return inside;
 }
 
 // A point of the local frame cut by the clipping volume: outside it, or inside it
 fn clipped(p: vec3<f32>) -> bool {
   let mode = view.clip[0].w;
+
   if (!CLIPPED || mode < 0.5) {
     return false;
   }
+
   let d = p - view.clip[0].xyz;
   let q = vec2<f32>(dot(d, view.clip[1].xyz), dot(d, view.clip[2].xyz));
   let shape = view.clip[5].x;
   var inside = abs(dot(d, view.clip[3].xyz)) <= view.clip[3].w;
+
   if (shape < 0.5) {
     inside = inside && abs(q.x) <= view.clip[1].w && abs(q.y) <= view.clip[2].w;
   } else if (shape < 1.5) {
@@ -69,6 +76,7 @@ fn clipped(p: vec3<f32>) -> bool {
   } else {
     inside = inside && in_polygon(q);
   }
+
   return inside == (mode > 1.5);
 }
 
@@ -81,6 +89,7 @@ fn section(front: bool) -> bool {
 // `n`: the face's normal (either way), worked out before any branch
 fn section_color(n: vec3<f32>, local: vec3<f32>) -> vec4<f32> {
   let facing = abs(dot(n, normalize(view.eye.xyz - local)));
+
   return vec4<f32>(view.clip[4].rgb * (0.75 + 0.25 * facing), 1.0);
 }
 
@@ -98,6 +107,7 @@ fn picking() -> bool {
 // The picking pass's color of a feature: its number + 1 (24 bits, little end in red), the layer's ordinal in alpha
 fn pick_color(feature: u32) -> vec4<f32> {
   let n = feature + 1u;
+
   return vec4<f32>(f32(n & 255u), f32((n >> 8u) & 255u), f32((n >> 16u) & 255u), view.body.z) / 255.0;
 }
 
@@ -110,6 +120,7 @@ fn expm1(x: f32) -> f32 {
   if (abs(x) < 1e-2) {
     return x * (1.0 + x * (0.5 + x * (1.0 / 6.0 + x / 24.0)));
   }
+
   return exp(x) - 1.0;
 }
 
@@ -151,6 +162,7 @@ fn series_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
   let delta = isometric_offset(d, lat);
 
   var w = view.plane[3].xy;
+
   w = cmul(w, delta) + view.plane[2].zw;
   w = cmul(w, delta) + view.plane[2].xy;
   w = cmul(w, delta) + view.plane[0].zw;
@@ -165,6 +177,7 @@ fn series_slope(d: vec2<f32>, lat: f32) -> vec2<f32> {
   let delta = isometric_offset(d, lat);
 
   var a = 5.0 * view.plane[3].xy;
+
   a = cmul(a, delta) + 4.0 * view.plane[2].zw;
   a = cmul(a, delta) + 3.0 * view.plane[2].xy;
   a = cmul(a, delta) + 2.0 * view.plane[0].zw;
@@ -178,6 +191,7 @@ fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   if (view.plane[1].z > 1.5) {
     return vec3<f32>(series_offset(plane / view.up.w, lat), h * view.plane[1].y);
   }
+
   if (view.plane[1].z > 0.5) {
     return vec3<f32>(conic_offset(plane / view.up.w, lat), h * view.plane[1].y);
   }
@@ -185,23 +199,28 @@ fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   // Pixels per metre on the plane at this latitude (Web Mercator scale), as View::pixels_per_metre
   let flat_ = vec3<f32>(plane, h * view.up.w / (view.body.x * cos(lat)));
   let factor = view.east.w;
+
   if (factor <= 0.0) {
     return flat_;
   }
+
   let radius = view.north.w;
   let lon = merc.x * 6.2831853 - 3.1415927;
   let n = vec3<f32>(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat));
   let local = vec3<f32>(dot(n, view.east.xyz), -dot(n, view.north.xyz), dot(n, view.up.xyz));
   let sphere = radius * (local + vec3<f32>(0.0, 0.0, -1.0)) + local * (h * radius / view.body.y);
+
   return mix(flat_, sphere, factor);
 }
 
 // The vertical at a point of the local frame: up on the plane, from the sphere's center (0, 0, -radius) on the globe
 fn vertical_at(p: vec3<f32>) -> vec3<f32> {
   let factor = view.east.w;
+
   if (factor <= 0.0) {
     return vec3<f32>(0.0, 0.0, 1.0);
   }
+
   return normalize(mix(vec3<f32>(0.0, 0.0, 1.0), normalize(p + vec3<f32>(0.0, 0.0, view.north.w)), factor));
 }
 
@@ -209,6 +228,7 @@ fn vertical_at(p: vec3<f32>) -> vec3<f32> {
 // texture back
 fn depth_color(position: vec4<f32>) -> vec4<f32> {
   let d = u32(clamp(position.z, 0.0, 1.0) * 16777215.0);
+
   return vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;
 }
 

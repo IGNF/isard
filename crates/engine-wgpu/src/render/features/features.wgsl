@@ -28,6 +28,7 @@ fn style_texel(f: u32, k: u32) -> vec4<f32> {
 // Linear between up to four (zoom, value) stops, constant outside
 fn stops(z: vec4<f32>, v: vec4<f32>) -> f32 {
   let at = zoom();
+
   if (at <= z.x) { return v.x; }
   if (at <= z.y) { return mix(v.x, v.y, (at - z.x) / max(z.y - z.x, 1e-6)); }
   if (at <= z.z) { return mix(v.y, v.z, (at - z.y) / max(z.z - z.y, 1e-6)); }
@@ -40,20 +41,25 @@ fn feature_visible(f: u32) -> bool {
   // A vector tile's feature: its zoom range (its filter at each zoom), none if empty
   if (STYLE_TEXELS == 7u) {
     let range = style_texel(f, 5u);
+
     if (range.y > range.x && (zoom() < range.x || zoom() >= range.y)) { return false; }
   }
+
   return true;
 }
 
 // The color of value `v` through the layer's ramp, with the alpha of `c`; `c` without a ramp or a value
 fn ramp_color(c: vec4<f32>, v: f32) -> vec4<f32> {
   let r = feature_layer.ramp;
+
   if (r.z > 0.5 && v < 1e29 && v == v) {
     let t = clamp((v - r.x) / max(r.y - r.x, 1e-30), 0.0, 1.0);
     let uv = vec2<f32>((t * 255.0 + 0.5) / 256.0, 0.5);
     let ramped = textureSampleLevel(feature_ramp, feature_ramp_sampler, uv, 0.0);
+
     return vec4<f32>(ramped.rgb, ramped.a * c.a);
   }
+
   return c;
 }
 
@@ -61,16 +67,20 @@ fn ramp_color(c: vec4<f32>, v: f32) -> vec4<f32> {
 fn feature_color(f: u32, k: u32) -> vec4<f32> {
   if (k > 0u) { return style_texel(f, STYLE_TEXELS - 1u); }
   var c = style_texel(f, 0u);
+
   if (feature_layer.misc.y > 0.5) {
     // The color follows the zoom: from the first color at the first zoom of the first size to the second color at its
     // last; at its second when its zooms span more than a level and a half
     let z = style_texel(f, 1u);
     let end = select(z.w, z.y, z.w - z.x > 1.5);
+
     c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((zoom() - z.x) / max(end - z.x, 1e-6), 0.0, 1.0));
   }
+
   if (feature_layer.ramp.z > 0.5) {
     return ramp_color(c, textureLoad(feature_values, table_texel(f), 0).r);
   }
+
   return c;
 }
 

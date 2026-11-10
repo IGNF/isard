@@ -59,9 +59,11 @@ fn uv(g: vec2<f32>, front: vec4<f32>, back: vec4<f32>) -> vec4<f32> {
 // Altitude (metres) at a point of the tile, bilinear between the samples (R32Float cannot be filtered everywhere)
 fn height(g: vec2<f32>, h: vec4<f32>) -> f32 {
   let relief = stack.fog.w;
+
   if (relief <= 0.0 || h.w < 0.0) {
     return 0.0;
   }
+
   let p = clamp((h.xy + g * h.z) * 256.0 - 0.5, vec2<f32>(0.0), vec2<f32>(255.0));
   let i = vec2<i32>(floor(p));
   let j = min(i + 1, vec2<i32>(255));
@@ -71,6 +73,7 @@ fn height(g: vec2<f32>, h: vec4<f32>) -> f32 {
   let h10 = textureLoad(heights, vec2<i32>(j.x, i.y), s, 0).r;
   let h01 = textureLoad(heights, vec2<i32>(i.x, j.y), s, 0).r;
   let h11 = textureLoad(heights, vec2<i32>(j.x, j.y), s, 0).r;
+
   return mix(mix(h00, h10, f.x), mix(h01, h11, f.x), f.y) * relief;
 }
 
@@ -86,6 +89,7 @@ fn vertex(tile: Tile) -> Out {
   let p = project_up(plane, merc, height(g, tile.height) - skirt * max(0.05 * width, 60.0 * stack.fog.w));
 
   var out: Out;
+
   out.position = view.matrix * vec4<f32>(p, 1.0);
   out.uv0 = uv(g, tile.uv0, tile.back0);
   out.uv1 = uv(g, tile.uv1, tile.back1);
@@ -97,5 +101,6 @@ fn vertex(tile: Tile) -> Out {
   out.slot3 = tile.slot3;
   out.distance = distance(p, view.eye.xyz);
   out.plane = plane;
+
   return out;
 }

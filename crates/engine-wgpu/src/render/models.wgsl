@@ -113,24 +113,32 @@ fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
 
 fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
   var out: ModelOut;
+
   out.id = select(instance, u32(max(feature, 0.0) + 0.5), primitive.pick.x > 0.5);
   let merc = anchor.origin + i.at.xy;
   let plane = plane_of_parts(i.at.xy, i.lo);
   let ground = project_up(plane, merc, 0.0);
+
   out.uv = v.uv;
   out.feature = feature;
+
   // Past the horizon of the globe: left out
   if (view.east.w > 0.0 && behind_globe(ground)) {
     out.position = HIDDEN;
+
     return out;
   }
+
   let model = mat3x3<f32>(i.model_x, i.model_y, i.model_z) * v.position + i.model_t;
+
   out.up = model.z;
   // Metres east and north to Mercator (y down) at the instance's latitude
   out.drape = raster_cells(i.at.xy + vec2<f32>(model.x, -model.y) / (view.body.x * i.trig.x));
   let p = ground + enu_at(i.trig, plane / view.up.w) * (model + vec3<f32>(0.0, 0.0, i.at.z));
+
   out.local = p;
   out.position = view.matrix * vec4<f32>(p, 1.0);
+
   return out;
 }
 
@@ -158,14 +166,18 @@ fn vertex_skinned(v: Vertex, i: Instance, s: Skin, @builtin(instance_index) inst
   var x = vec4<f32>(0.0);
   var y = vec4<f32>(0.0);
   var z = vec4<f32>(0.0);
+
   for (var k = 0u; k < 4u; k++) {
     let j = s.joints[k] * 3u;
     let w = s.weights[k];
+
     x += palette[j] * w;
     y += palette[j + 1u] * w;
     z += palette[j + 2u] * w;
   }
+
   let p = vec4<f32>(v.position, 1.0);
+
   return model_out(Vertex(vec3<f32>(dot(x, p), dot(y, p), dot(z, p)), v.uv), i, s.feature, instance);
 }
 
@@ -175,25 +187,33 @@ fn fragment(in: ModelOut, @builtin(front_facing) front: bool) -> @location(0) ve
   let sampled = textureSample(image, linear, in.uv);
   // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
   var n = normalize(cross(dpdx(in.local), dpdy(in.local)));
+
   n = select(n, -n, dot(n, view.eye.xyz - in.local) < 0.0);
+
   if (clipped(in.local)) {
     discard;
   }
+
   let light = 0.55 + 0.45 * max(dot(n, normalize(vec3<f32>(0.4, 0.5, 1.0))), 0.0);
   var c = select(vec4<f32>(primitive.color.rgb * light, primitive.color.a), sampled * primitive.color, TEXTURED);
+
   // The raster draped on the faces looking up (their normal along the vertical), or every face: its light in its
   // pixels
   if (raster_draped() && (raster_on_all_faces() || !is_wall(vec3<f32>(0.0, 0.0, dot(n, vertical_at(in.local)))))) {
     let d = raster_drape(in.drape);
+
     c = vec4<f32>(mix(c.rgb, d.rgb, d.a), c.a);
   }
+
   // The feature highlighted: tinted, opaque
   if (abs(in.feature - primitive.highlight.x) < 0.5) {
     c = vec4<f32>(mix(c.rgb, primitive.highlight.yzw, 0.6), 1.0);
   }
+
   if (section(front)) {
     return section_color(n, in.local);
   }
+
   return c;
 }
 
@@ -203,6 +223,7 @@ fn fragment_pick(in: ModelOut) -> @location(0) vec4<f32> {
   if (clipped(in.local)) {
     discard;
   }
+
   return pick_color(in.id);
 }
 
@@ -212,6 +233,7 @@ fn fragment_clip_depth(in: ModelOut) -> @location(0) vec4<f32> {
   if (clipped(in.local)) {
     discard;
   }
+
   return depth_color(in.position);
 }
 
@@ -221,5 +243,6 @@ fn fragment_lights(in: ModelOut) -> @location(0) vec4<f32> {
   if (primitive.pick.y <= 0.0 || in.up < primitive.glow.w || clipped(in.local)) {
     discard;
   }
+
   return vec4<f32>(primitive.glow.rgb * primitive.pick.y, 0.0);
 }

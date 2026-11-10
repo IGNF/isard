@@ -155,23 +155,9 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
     });
     log(`fonts: ${[...fonts.keys()].join(', ')}`);
   }
-  if (styles.length > 0) {
-    const written = await Promise.all(
-      styles.map(async ([name, style]) => {
-        await write(`styles/${name}.json`, new TextEncoder().encode(JSON.stringify(await localStyle(name, style))));
-
-        return [name, `${base}styles/${name}.json`] as const;
-      }),
-    );
-
-    out.styles = Object.fromEntries(written);
-    log(`styles: ${Object.keys(out.styles).join(', ')} (their sources left as they are)`);
-  }
-
-  return out;
 
   /** A style taking its fonts and sprites from the folder; a sprite its server does not have kept as it is */
-  async function localStyle(name: string, style: Style): Promise<Style> {
+  const localStyle = async (name: string, style: Style): Promise<Style> => {
     const sprites = typeof style.sprite === 'string' ? [{ id: 'default', url: style.sprite }] : (style.sprite ?? []);
     const sprite = await Promise.all(
       sprites.map(async ({ id, url }) => {
@@ -196,7 +182,22 @@ export const selfHost = async (options: SelfHostOptions): Promise<SelfHosted> =>
       ...(typeof style.sprite === 'string' && sprite[0] ? { sprite: sprite[0].url } : {}),
       ...(Array.isArray(style.sprite) ? { sprite } : {}),
     };
+  };
+
+  if (styles.length > 0) {
+    const written = await Promise.all(
+      styles.map(async ([name, style]) => {
+        await write(`styles/${name}.json`, new TextEncoder().encode(JSON.stringify(await localStyle(name, style))));
+
+        return [name, `${base}styles/${name}.json`] as const;
+      }),
+    );
+
+    out.styles = Object.fromEntries(written);
+    log(`styles: ${Object.keys(out.styles).join(', ')} (their sources left as they are)`);
   }
+
+  return out;
 };
 
 /** The usage of the command */

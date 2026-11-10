@@ -42,13 +42,16 @@ struct Out {
 fn vertex(@builtin(vertex_index) i: u32) -> Out {
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   var out: Out;
+
   out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+
   return out;
 }
 
 // The local frame's point of a screen point (`ndc`) at WebGL's clip depth `z`
 fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = shade.inverse * vec4<f32>(ndc, z, 1.0);
+
   return p.xyz / p.w;
 }
 
@@ -63,6 +66,7 @@ fn lit(p: vec3<f32>, offset: vec2<f32>, margin: f32) -> f32 {
   let l = shade.light * vec4<f32>(p, 1.0);
   let s = l.xyz / l.w;
   let uv = vec2<f32>(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) + offset / MAP;
+
   return textureSampleCompare(sun_map, compare, uv, s.z - margin);
 }
 
@@ -71,11 +75,14 @@ fn lit(p: vec3<f32>, offset: vec2<f32>, margin: f32) -> f32 {
 fn sky_hidden(p: vec3<f32>, normal: vec3<f32>) -> f32 {
   let start = p + normal * 1.5 * shade.area.z;
   var hidden = 0.0;
+
   for (var k = 0; k < 12; k += 1) {
     let a = f32(k) * 0.5236 + select(0.0, 0.2618, k >= 6);
     let d = shade.params.w * select(0.5, 1.0, k >= 6);
+
     hidden += 1.0 - lit(start + vec3<f32>(cos(a) * d, sin(a) * d, d * 0.577), vec2<f32>(0.0), shade.params.x);
   }
+
   return hidden / 12.0 * inside(p);
 }
 
@@ -93,11 +100,13 @@ fn shadow(p: vec3<f32>, normal: vec3<f32>) -> f32 {
   let margin = shade.params.x * (1.0 + slope) * spread;
   // Nine samples: soft edges
   var light = 0.0;
+
   for (var x = -1; x <= 1; x += 1) {
     for (var y = -1; y <= 1; y += 1) {
       light += lit(q, vec2<f32>(f32(x), f32(y)) * spread, margin);
     }
   }
+
   return shade.params.y * (1.0 - light / 9.0) * inside(p);
 }
 
@@ -115,6 +124,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   let on_plane = shade.params.z > 0.5 && a.z > b.z && a.z * b.z <= 0.0;
   let p = select(mix(a, b, a.z / (a.z - b.z)), unproject(ndc, depth * 2.0 - 1.0), depth < 1.0);
   var normal = normalize(cross(dpdx(p), dpdy(p)));
+
   normal = select(normal, -normal, dot(normal, shade.eye.xyz - p) < 0.0);
   let drawn = depth < 1.0 || on_plane;
   let shadows = shade.sun.w > 0.5;
@@ -124,16 +134,21 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   // the less sky, the darker
   var shaded = 0.0;
   var hidden = 0.0;
+
   if (shadows) {
     shaded = select(0.0, shadow(p, normal), drawn);
   } else if (night > 0.0) {
     hidden = select(0.0, sky_hidden(p, normal), drawn);
   }
+
   // In the sun its light's color, in the shadows the sky's, as dark as the shadows' opacity
   var light = vec3<f32>(1.0);
+
   if (shadows && drawn) {
     let opacity = max(shade.params.y, 1e-3);
+
     light = mix(shade.sun_light.rgb, shade.sky_light.rgb * (1.0 - opacity), shaded / opacity);
   }
+
   return vec4<f32>(mix(vec3<f32>(1.0), NIGHT * (1.0 - SKY_DARK * hidden), night) * light, 1.0);
 }

@@ -10,7 +10,9 @@ struct Screen {
 fn vertex(@builtin(vertex_index) i: u32) -> Screen {
   let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
   var out: Screen;
+
   out.position = vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
+
   return out;
 }
 
@@ -20,6 +22,7 @@ fn vertex(@builtin(vertex_index) i: u32) -> Screen {
 // A depth in a color (24 bits, the low byte in red), 1 where nothing was drawn (alpha 0)
 fn unpack(packed: vec4<f32>) -> f32 {
   let bytes = vec3<u32>(round(packed.rgb * 255.0));
+
   return select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
 }
 

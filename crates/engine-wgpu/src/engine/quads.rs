@@ -1,7 +1,7 @@
 //! Quads (`addQuad`): an image (a video's frames, a photo) laid on four corners in space, drawn in the frame's pass once
 //! the layers are drawn, behind what stands before it (the frame's depth, not written). Its corners are put in the local
 //! frame at each frame, metres above the ground under their middle; its texture coordinates are projective
-//! (`geo::projector::projective`, `quads/quad.wgsl`). The image is copied as a projector's (`images::copy_image`)
+//! (`geo::projector::projective`, `quads.wgsl`). The image is copied as a projector's (`images::copy_image`)
 
 use super::Engine;
 use super::images::copy_image;
@@ -10,7 +10,7 @@ use geo::view::camera::View;
 use glam::{DVec2, DVec3};
 use wasm_bindgen::prelude::*;
 
-/// A quad's uniforms (`quad.wgsl`'s `Quad`)
+/// A quad's uniforms (`quads.wgsl`'s `Quad`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct QuadUniforms {
@@ -73,7 +73,7 @@ impl Quads {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("quad"),
             source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}", crate::render::view::WGSL, include_str!("quads/quad.wgsl")).into(),
+                format!("{}\n{}", crate::render::view::WGSL, include_str!("quads.wgsl")).into(),
             ),
         });
         let pipeline = crate::render::pipeline(

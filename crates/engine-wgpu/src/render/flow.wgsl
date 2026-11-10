@@ -35,7 +35,9 @@ fn slot(particle: u32, s: u32) -> vec4<f32> {
 fn clip_of(offset: vec2<f32>) -> vec4<f32> {
   let merc = anchor.origin + offset;
   var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, altitude(merc) + flow.look.y), 1.0);
+
   c.z -= depth_bias();
+
   return c;
 }
 
@@ -45,62 +47,77 @@ fn speed_stop(i: u32) -> f32 {
 
 fn speed_color(speed: f32) -> vec4<f32> {
   var c = flow.colors[0];
+
   for (var i = 1u; i < min(flow.counts.y, 8u); i += 1u) {
     let lo = speed_stop(i - 1u);
     let hi = speed_stop(i);
     let t = clamp((speed - lo) / max(hi - lo, 1e-6), 0.0, 1.0);
+
     if (speed >= lo) {
       c = mix(flow.colors[i - 1u], flow.colors[i], t);
     }
   }
+
   return c;
 }
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32, @builtin(instance_index) instance: u32) -> TrailOut {
   var out: TrailOut;
+
   out.position = HIDDEN;
   let slots = flow.ring.x;
   let drawn = flow.counts.x;
   let particle = instance % drawn;
   // The segment's age: 0 the oldest
   let j = instance / drawn;
+
   if (j < slots - flow.ring.z) {
     return out;
   }
+
   let a = (flow.ring.y + 1u + j) % slots;
   let b = (a + 1u) % slots;
   let older = slot(particle, a);
   let newer = slot(particle, b);
+
   // Born again at the newer end: no segment
   if (newer.w < 0.5) {
     return out;
   }
+
   if (behind_globe(project_up(plane_of(newer.xy), anchor.origin + newer.xy, 0.0))) {
     return out;
   }
+
   let ca = clip_of(older.xy);
   let cb = clip_of(newer.xy);
+
   if (ca.w <= 0.0 || cb.w <= 0.0) {
     return out;
   }
+
   let half_width = flow.look.x * 0.5 + 1.0;
   let side = select(1.0, -1.0, (index & 1u) == 0u);
   let c = select(cb, ca, (index >> 1u) == 0u);
+
   out.position = strip_position(c, ca, cb, vec3<f32>(side, 0.0, 0.0), half_width);
   out.across = side * half_width;
   out.half_width = flow.look.x * 0.5;
   out.color = speed_color(newer.z);
   // Fading towards the oldest end
   out.color.a *= flow.look.z * f32(j + 1u) / f32(slots - 1u);
+
   return out;
 }
 
 @fragment
 fn fragment(in: TrailOut) -> @location(0) vec4<f32> {
   let a = in.color.a * clamp(in.half_width - abs(in.across) + 0.5, 0.0, 1.0);
+
   if (a <= 0.0) {
     discard;
   }
+
   return vec4<f32>(in.color.rgb, a);
 }

@@ -28,11 +28,13 @@ struct Project {
 // A depth (0 to 1) packed in a color, 1 where nothing was drawn
 fn unpack(packed: vec4<f32>) -> f32 {
   let bytes = vec3<u32>(round(packed.rgb * 255.0));
+
   return select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
 }
 
 fn depth_at(texel: vec2<i32>) -> f32 {
   let side = i32(project.size.z) - 1;
+
   return unpack(textureLoad(projector_depth, clamp(texel, vec2<i32>(0), vec2<i32>(side)), 0));
 }
 
@@ -44,21 +46,25 @@ fn seen_from(uv: vec2<f32>, reference: f32) -> f32 {
   let f = p - floor(p);
   let s = vec4<f32>(
     select(0.0, 1.0, reference <= depth_at(i)),
+
     select(0.0, 1.0, reference <= depth_at(i + vec2<i32>(1, 0))),
     select(0.0, 1.0, reference <= depth_at(i + vec2<i32>(0, 1))),
     select(0.0, 1.0, reference <= depth_at(i + vec2<i32>(1, 1)))
   );
+
   return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y);
 }
 
 fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = project.inverse * vec4<f32>(ndc, z, 1.0);
+
   return p.xyz / p.w;
 }
 
 // A point of the local frame in the projector's clip space, and whether it is in front of it
 fn projected(p: vec3<f32>) -> vec4<f32> {
   let c = project.matrix * vec4<f32>(p, 1.0);
+
   return vec4<f32>(c.xyz / max(c.w, 1e-9), c.w);
 }
 
@@ -89,11 +95,14 @@ fn fragment_project(in: Screen) -> @location(0) vec4<f32> {
   let color = textureSample(image, linear, vec2<f32>(0.5 - s.x * 0.5, 0.5 - s.y * 0.5));
 
   let inside = s.w > 0.0 && abs(s.x) <= 1.0 && abs(s.y) <= 1.0 && s.z >= 0.0 && s.z <= 1.0;
+
   if (!(depth < 1.0 || on_plane) || distance > project.range.x || !inside) {
     discard;
   }
+
   // Fading out at the edge of the range and over the image's last hundredth
   let range = 1.0 - smoothstep(0.92 * project.range.x, project.range.x, distance);
   let border = smoothstep(0.0, 0.02, min(1.0 - abs(s.x), 1.0 - abs(s.y)));
+
   return vec4<f32>(color.rgb, color.a * seen * range * border * project.size.w);
 }

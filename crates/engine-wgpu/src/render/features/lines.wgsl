@@ -36,18 +36,24 @@ fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
   let offset = mix(p.piece.xy, p.piece.zw, t);
   let merc = anchor.origin + offset;
   var h = altitude(merc);
+
   if (lifted) {
     let l = mix(lift.x, lift.y, t);
     let relief = anchor.page.w;
+
     h = select(h + l, l * select(1.0, relief, relief > 0.0), line.params.w > 0.5);
   }
+
   var c = view.matrix * vec4<f32>(project_up(plane_of(offset), merc, h), 1.0);
+
   c.z -= depth_bias();
+
   return c;
 }
 
 fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   var out: LineOut;
+
   out.position = HIDDEN;
   let entry = textureLoad(line_table, table_texel(p.line), 0).xy;
   let f = u32(entry.x);
@@ -55,7 +61,9 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   let c1 = piece_clip(p, lift, lifted, 1.0);
   let width = feature_size(f, 0u) * pixel_ratio() + line.params.z + select(0.0, PICK_SLOP, picking());
   var color = feature_color(f, 0u);
+
   color.a *= layer_opacity();
+
   if (!feature_visible(f) || width <= 0.0 || color.a <= 0.0 || c0.w <= 0.0 || c1.w <= 0.0) {
     return out;
   }
@@ -72,18 +80,22 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   let c = piece_clip(p, lift, lifted, t);
   let prev = select(c, piece_clip(p, lift, lifted, t - step), k > 0);
   let next = select(c, piece_clip(p, lift, lifted, t + step), k < segments);
+
   if (c.w <= 0.0 || prev.w <= 0.0 || next.w <= 0.0) {
     return out;
   }
+
   out.position = strip_position(c, prev, next, vec3<f32>(side, cap, 1.0), half_width);
 
   let len = length(screen(c1) - screen(c0));
   let along = select(select(t * len, len + half_width, cap > 0.0), -half_width, cap < 0.0);
   let dash = mix(p.fractions.x, p.fractions.y, t) * entry.y * view.up.w * pixel_ratio() / max(width, 1e-3);
+
   out.color = color;
   out.shape = vec4<f32>(width, len, select(0.0, 1.0, p.fractions.x <= 0.0), select(0.0, 1.0, p.fractions.y >= 1.0));
   out.at = vec3<f32>(side * half_width, along, dash);
   out.feature = f;
+
   return out;
 }
 
@@ -106,28 +118,36 @@ fn line_distance(at: f32, across: f32, len: f32, half: f32, ends: vec2<f32>) -> 
   let cap = along > 0.0 && select(ends.y, ends.x, at < 0.0) > 0.5;
   let kind = i32(line.params.y);
   var d = length(vec2<f32>(along, across));
+
   if (cap && kind == 0) {
     d = max(along + half, abs(across));
   }
+
   if (cap && kind == 2) {
     d = max(along, abs(across));
   }
+
   return vec3<f32>(d, along, select(0.0, 1.0, cap));
 }
 
 // How much of a dash covers a point `at` line widths along its line, `w` the derivative of `at` (1 without dashes)
 fn dashed(at: f32, w: f32) -> f32 {
   let dash = line.dash;
+
   if (dash.x <= 0.0) {
     return 1.0;
   }
+
   let period = dash.x + dash.y + dash.z + dash.w;
   let p = at - period * floor(at / period);
   var on = smoothstep(-w, w, dash.x - p) * smoothstep(-w, w, p);
+
   if (dash.z > 0.0) {
     let q = p - dash.x - dash.y;
+
     on = max(on, smoothstep(-w, w, dash.z - q) * smoothstep(-w, w, q));
   }
+
   return on;
 }
 
@@ -138,9 +158,11 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;
   let d = line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x;
   let alpha = clamp(half - d + 0.5, 0.0, 1.0) * dashed(in.at.z, w);
+
   if (alpha <= 0.0) {
     discard;
   }
+
   return vec4<f32>(in.color.rgb, in.color.a * alpha);
 }
 
@@ -148,8 +170,10 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
 @fragment
 fn fragment_pick(in: LineOut) -> @location(0) vec4<f32> {
   let half = in.shape.x * 0.5;
+
   if (line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x > half) {
     discard;
   }
+
   return pick_color(pick_base() + in.feature);
 }
