@@ -64,7 +64,7 @@ three.js's, MapLibre's). Not all of them belong in the engine: where the map's A
 application's, shown by an example; the engine adds what an application cannot do from outside.
 
 **Today.** A drag that turns and tilts goes around what it grabbed, a roof or a mesh as the relief
-(`map.setRotateAroundPointer`); `map.pickSurface` gives the point under the pointer on any layer, which the
+(`gestures.rotateAroundPointer`); `map.pickSurface` gives the point under the pointer on any layer, which the
 [Measure](../examples/measure) example uses for lengths, areas (on the ground and in space: a sloping roof's
 own) and heights between roofs and the ground. Trees and models are
 placed from points, scaled and turned by their attributes (`addTrees`, `addModels`); a model's instances move without

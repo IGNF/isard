@@ -18,7 +18,7 @@ export const labelCanvas = (canvas: HTMLCanvasElement, keyboard: boolean, label:
   canvas.setAttribute('role', keyboard ? 'application' : 'region');
   canvas.setAttribute('aria-roledescription', 'map');
   canvas.setAttribute('aria-label', label);
-  if (keyboard) canvas.tabIndex = 0;
+  canvas.tabIndex = keyboard ? 0 : -1;
 };
 
 /**

@@ -112,6 +112,7 @@ import type {
   FlyToOptions,
   FollowOptions,
   GeoMapOptions,
+  Gestures,
   LoadingMode,
   LonLat,
   MapEvents,
@@ -133,7 +134,7 @@ import type {
   ViewshedOptions,
 } from './types.ts';
 import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
-import { Interaction } from './ui/interaction.ts';
+import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
 import { RAD } from './util/geo.ts';
@@ -231,6 +232,8 @@ export class GeoMap {
   private readonly unwatchRatio: () => void;
   /** Stops following the page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   private unwatchRules: () => void = () => undefined;
+  /** The canvas's accessible name (`GeoMapOptions.ariaLabel`) */
+  private ariaLabel = 'Map';
   /** Stops the camera following an instance (`follow`) */
   private unfollow: () => void = () => undefined;
   /** Stops listening to the canvas's context loss and restoration */
@@ -344,11 +347,9 @@ export class GeoMap {
     this.unwatchRatio = watchPixelRatio(() => this.resize());
     this.resize();
 
-    const interactive = options.interactive ?? true;
-    const keyboard = interactive && (options.keyboard ?? true);
-
-    this.interaction = interactive ? new Interaction(this, { keyboard }) : undefined;
-    labelCanvas(this.canvas, keyboard, options.ariaLabel ?? 'Map');
+    this.interaction = (options.interactive ?? true) ? new Interaction(this, options.gestures) : undefined;
+    this.ariaLabel = options.ariaLabel ?? 'Map';
+    labelCanvas(this.canvas, this.getGestures().keyboard, this.ariaLabel);
 
     const attribution = options.attributionControl ?? true;
 
@@ -1307,15 +1308,17 @@ export class GeoMap {
     return 2 * this.settings.body.radius * Math.asin(Math.min(1, Math.sqrt(h)));
   }
 
-  /** Whether a double click zooms in (Shift: out), on by default: off while a drawing takes double clicks */
-  setDoubleClickZoom(enabled: boolean): void {
-    if (this.interaction) this.interaction.doubleClickZoom = enabled;
+  /** The camera's gestures now (`Gestures`): each one on or off, their speeds */
+  getGestures(): Required<Gestures> {
+    return this.interaction?.gestures ?? { ...DEFAULT_GESTURES, ...NO_GESTURES };
   }
 
-  /** Whether a drag that turns and tilts the map (right button, Ctrl or Shift) goes around what is under the pointer
-   * where it starts, a roof or a mesh as the relief (on by default), or around the screen center */
-  setRotateAroundPointer(enabled: boolean): void {
-    if (this.interaction) this.interaction.rotateAroundPointer = enabled;
+  /** Turns gestures on or off, changes their speeds (`Gestures`): the ones given, the others kept
+   * (`setGestures({ doubleClickZoom: false })` while a drawing takes double clicks) */
+  setGestures(gestures: Gestures): void {
+    this.interaction?.setGestures(gestures);
+    // Reached with Tab while the keys move it
+    labelCanvas(this.canvas, this.getGestures().keyboard, this.ariaLabel);
   }
 
   /** What is drawn under a screen point (CSS pixels), on the relief or standing on it (a roof, a wall, a mesh): its

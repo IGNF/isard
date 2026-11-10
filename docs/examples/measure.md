@@ -15,7 +15,7 @@ relief), hidden by the buildings in front of it, and labelled over the map in SV
 (`map.project` at each point's height, on `render`).
 
 Click the foot of the tower, then its top: its height. A right drag turns around the point it grabs, the roof as the
-ground, which stays under the pointer (`map.setRotateAroundPointer`).
+ground, which stays under the pointer (`gestures.rotateAroundPointer`).
 
 The tool is the application's, built on the map's API: picking, lines in space, projection and the relief's altitudes are
 all it needs.

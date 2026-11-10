@@ -23,6 +23,7 @@ a browser gives isard.
 | [The globe](./globe) | turning in its atmosphere, a flight to a click |
 | [Globe IGN](./globe-ign) | orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
 | [Stops on a line](./stops) | React only: stops added by clicks, markers with their popups of JSX |
+| [Camera controls](./camera-controls) | each gesture on or off, its speed; a free flight on the keyboard at street level |
 
 ## Basemaps
 

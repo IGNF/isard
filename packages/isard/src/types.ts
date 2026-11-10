@@ -207,12 +207,11 @@ export interface GeoMapOptions extends Partial<Camera> {
   /** Sky over the plane, seen when the camera is tilted towards the horizon, and the fog the ground fades into
    * (MapLibre's `setSky`); default none: the background color */
   atmosphere?: AtmosphereOptions;
-  /** Mouse, touch and keyboard controls (default true) */
+  /** Mouse, touch and keyboard controls (default true): false for none, whatever `gestures` says */
   interactive?: boolean;
-  /** Keyboard controls once the map has the focus (it is reached with Tab): arrows pan, Shift + arrows rotate and
-   * tilt, + and - zoom (Shift: two levels), 0 faces north and levels the view (default true; none when not
-   * `interactive`) */
-  keyboard?: boolean;
+  /** Which gestures move the camera and how fast (`Gestures`; default all, at their speeds); `setGestures` changes
+   * them */
+  gestures?: Gestures;
   /** Accessible name of the map, read by screen readers (default 'Map') */
   ariaLabel?: string;
   /** A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it */
@@ -431,6 +430,39 @@ export interface FirstPersonView {
   pitch?: number;
   /** Vertical field of view, degrees (default 75) */
   fov?: number;
+}
+
+/**
+ * The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and MapLibre's controls are set:
+ * each one on or off (all on by default), their speeds (1 by default)
+ */
+export interface Gestures {
+  /** A drag moves the map */
+  dragPan?: boolean;
+  /** A drag with the right button, Ctrl or Shift turns and tilts it */
+  dragRotate?: boolean;
+  /** That turn goes around what is under the pointer where it starts, a roof or a mesh as the relief; false: around
+   * the screen center */
+  rotateAroundPointer?: boolean;
+  /** The wheel and the touchpad zoom (off: the page scrolls over the map) */
+  scrollZoom?: boolean;
+  /** A double click zooms in (Shift: out); off while a drawing takes double clicks */
+  doubleClickZoom?: boolean;
+  /** Two fingers pinch, turn and tilt */
+  touch?: boolean;
+  /** The keys, once the map has the focus (it is reached with Tab): arrows pan, Shift + arrows rotate and tilt, + and
+   * - zoom (Shift: two levels), 0 faces north and levels the view; at street level (`setFirstPerson`), the arrows turn
+   * the eye and W, A, S, D (Z, Q, S, D on an AZERTY keyboard: the keys' places) fly it forward, left, back and right, E
+   * and Q (A on AZERTY) up and down, Shift four times as fast */
+  keyboard?: boolean;
+  /** A pan keeps going on release, slowing down */
+  inertia?: boolean;
+  /** How fast the wheel zooms, and a drag turns and tilts (multipliers) */
+  zoomSpeed?: number;
+  rotateSpeed?: number;
+  /** How fast the eye flies at street level: metres a second at 10 m above the ground, more as it rises (multiplier;
+   * default 1: 10 m/s there) */
+  flySpeed?: number;
 }
 
 /** Layers shown on one side of a vertical line only (`GeoMap.setSwipe`) */
