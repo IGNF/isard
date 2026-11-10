@@ -38,7 +38,7 @@ pub use sog::{core as splats_core, decode as read_sog};
 /// opacities (0-1)
 pub use splats::Stored as StoredSplats;
 
-pub use animation::{MAX_JOINTS, Rig, Skin};
+pub use animation::{MAX_JOINTS, Rig, Skin, blend};
 pub use metadata::{Properties, Property};
 
 use container::{parse_glb, split};
@@ -64,6 +64,18 @@ pub struct Primitive {
     pub features: Option<Rc<[f32]>>,
     /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations
     pub skin: Option<Vec<Skin>>,
+    /// Its morph targets, in a model whose clips move their weights; None without (a model without animations has its
+    /// targets' weights at rest applied to its positions)
+    pub morph: Option<MorphTargets>,
+}
+
+/// The morph targets of a primitive: its set of weights in the rig (`Rig::weights`) and each target's offsets, x, y, z
+/// a vertex in the axes of `Primitive::positions`
+pub struct MorphTargets {
+    /// Its set of weights in `Mesh::rig`
+    pub set: u32,
+    /// Each target's offsets, x, y, z a vertex (empty for a target without positions)
+    pub offsets: Vec<Vec<f32>>,
 }
 
 /// Points (a `.pnts`, or a glTF primitive of mode 0)
@@ -377,6 +389,7 @@ fn decode_i3dm(
                 color: p.color,
                 features: Some(features.into()),
                 skin: None,
+                morph: None,
             }
         })
         .collect();

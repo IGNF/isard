@@ -62,10 +62,11 @@ const WORKER_JOB_MS = 10_000;
 
 /**
  * Examples whose clock is frozen: the globe turns a few degrees a second from performance.now and the rAF timestamps
- * (examples/globe/main.ts). Both are pinned, so it does not move; it still asks for a frame every frame, so it is done
- * when the network is quiet (no frame check). The engine's own clock (fades, upload budgets) is Date.now, untouched.
+ * (examples/globe/main.ts), the models' clips on the page's time step by those timestamps (the morphing cube of
+ * examples/models). Both are pinned, so nothing moves; they still ask for a frame every frame, so they are done when
+ * the network is quiet (no frame check). The engine's own clock (fades, upload budgets) is Date.now, untouched.
  */
-const FROZEN = new Set(['globe']);
+const FROZEN = new Set(['globe', 'models']);
 
 /**
  * Examples opened with `?still`: their animation drawn at a fixed time and no frame asked for it (the three.js scene,

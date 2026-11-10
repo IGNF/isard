@@ -75,10 +75,8 @@ const trucks = map.addModels({
 });
 
 map.play({ range: [0, 60_000] });
-map.on('time', () => {
-  const at = trucks.position(0); // where it stands now: a camera following it
-  if (at) map.setCamera({ center: at.lonLat, bearing: at.heading });
-});
+map.follow(trucks, 0, { zoom: 18, pitch: 60 }); // the camera behind it as it drives; `map.follow()` stops
+trucks.position(0); // where it stands now: its lonLat, altitude and heading
 ```
 
 ```python [Python]
@@ -88,12 +86,16 @@ m.play(range=[0, 60_000])
 
 :::
 
-A moving instance is picked as a standing one (`hit.index`). [Example](../examples/model-paths).
+A moving instance is picked as a standing one (`hit.index`). `map.follow(layer, index, { zoom, pitch, turn })` keeps
+it in the center at each change of the map's time, the camera turned with it from behind (`turn: false`: its bearing
+kept). [Example](../examples/model-paths).
 
 ## Animations
 
-`animation` plays a clip of the model's animations (glTF `animations`): its nodes moved (a truck's wheels) and its
-skins bending its meshes (a walker's steps), every instance at the same point of the clip.
+`animation` plays a clip of the model's animations (glTF `animations`): its nodes moved (a truck's wheels), its
+skins bending its meshes (a walker's steps) and its morph targets' weights (a face's expressions, a shape that
+swells: the vertices blended again as the weights change), every instance at the same point of the clip. A model
+without animations is drawn at its targets' weights at rest (the mesh's `weights`).
 
 | | |
 |---|---|

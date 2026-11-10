@@ -3,8 +3,8 @@
 Kenney's vans driving loops of a few blocks in the 8th arrondissement at about 30 km/h, and Cesium's walkers
 going round the Arc de Triomphe: each moves along its path at the map's time (`ModelInstance.path`), turned along it,
 its animation played with the clock (`animation`: the vans' wheels turning as fast as they go, the walkers' steps),
-the clock running its loop again and again (`play`). Click a van: the camera follows it (`position`, at each `'time'`
-event). Over a 3D vector map: OpenFreeMap's Liberty style drawn as geometry (`vectorTiles`, `vectors`), its buildings
+the clock running its loop again and again (`play`). Click a van: the camera follows it (`map.follow`).
+Over a 3D vector map: OpenFreeMap's Liberty style drawn as geometry (`vectorTiles`, `vectors`), its buildings
 raised with roofs from their outlines (the arch among them), its trees, lamps and street names. See [Along
 paths](../layers/models#along-paths), [Animations](../layers/models#animations) and [Time](../guide/time).
 

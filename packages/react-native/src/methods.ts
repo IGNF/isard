@@ -185,6 +185,7 @@ export const METHODS = [
   'flowFieldsFromImage',
   'flush',
   'flyTo',
+  'follow',
   'followView',
   'followWfs',
   'forget',

@@ -598,7 +598,8 @@ impl ModelLayer {
         moved
     }
 
-    /// The palette posed at the clip and time played (at rest without), only when they changed
+    /// The palette posed at the clip and time played (at rest without), and the vertices of the primitives with
+    /// morph targets blended at their weights then, only when they changed
     fn pose(&mut self, queue: &wgpu::Queue) {
         let (Some(rig), Some(palette)) = (&self.rig, &self.palette) else {
             return;
@@ -618,6 +619,25 @@ impl ModelLayer {
         rig.pose(clip, seconds, &mut rows);
         queue.write_buffer(palette, 0, bytemuck::cast_slice(&rows));
         self.posed = Some(key);
+        if rig.morphs() > 0
+            && let Model::Ready(mesh) = &mut self.model
+        {
+            let (mut weights, mut vertices) = (Vec::new(), Vec::new());
+
+            rig.weights(clip, seconds, &mut weights);
+            for primitive in &mut mesh.primitives {
+                let Some(morph) = primitive.morph.as_mut() else {
+                    continue;
+                };
+                let Some(at) = weights.get(morph.set).filter(|w| **w != morph.blended) else {
+                    continue;
+                };
+
+                decode::blend(&morph.rest, &morph.offsets, at, &mut vertices);
+                queue.write_buffer(&primitive.vertices, 0, bytemuck::cast_slice(&vertices));
+                morph.blended.clone_from(at);
+            }
+        }
     }
 
     /// The relief's altitude under each instance, looked up again when the relief loaded more: of the positions seen at

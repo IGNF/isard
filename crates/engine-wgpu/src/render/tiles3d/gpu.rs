@@ -28,6 +28,32 @@ pub struct GpuPrimitive {
     pub texture: Option<usize>,
     /// Base color factor of its material (the models multiply their color by it; the 3D Tiles leave it)
     pub color: [f32; 4],
+    /// Its morph targets, in a model whose clips move their weights: its vertices written again as they change
+    pub morph: Option<GpuMorph>,
+}
+
+/// The morph targets of a primitive on the GPU: its vertices at rest (x, y, z, u, v, as `vertices` holds them), its
+/// targets' offsets (x, y, z a vertex), its set of weights in the rig, and the weights its vertices were blended at
+pub struct GpuMorph {
+    pub rest: Vec<f32>,
+    pub offsets: Vec<Vec<f32>>,
+    pub set: usize,
+    pub blended: Vec<f32>,
+}
+
+impl GpuMorph {
+    /// From the offsets of all the targets, one after the other (`tiles3d::vertices::morph_offsets`), of a primitive of
+    /// vertices `rest`; None when they are not whole targets
+    fn new(rest: Vec<f32>, offsets: &[f32], set: usize) -> Option<Self> {
+        let target = rest.len() / 5 * 3;
+
+        (target > 0 && offsets.len().is_multiple_of(target)).then(|| Self {
+            offsets: offsets.chunks(target).map(<[f32]>::to_vec).collect(),
+            rest,
+            set,
+            blended: Vec::new(),
+        })
+    }
 }
 
 /// Texels a row of a splats' texture (two a splat), at least: wider for a tile of more splats than this many rows
@@ -216,13 +242,18 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
         }
 
         let skin = tiles3d::vertices::skin(primitive);
+        let morph = primitive.morph.as_ref().and_then(|m| {
+            let offsets = tiles3d::vertices::morph_offsets(primitive.positions.len(), m);
+
+            GpuMorph::new(vertices.clone(), &offsets, m.set as usize)
+        });
 
         gpu.bytes += vertices.len() * 4 + primitive.indices.len() * 4 + skin.as_ref().map_or(0, Vec::len);
         gpu.primitives.push(GpuPrimitive {
             vertices: buffer(
                 up.device,
                 "3d tiles",
-                wgpu::BufferUsages::VERTEX,
+                vertex_usage(morph.is_some()),
                 bytemuck::cast_slice(&vertices),
             ),
             indices: buffer(
@@ -243,6 +274,7 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
             count: primitive.indices.len() as u32,
             texture: primitive.image.and_then(|i| textures.get(i).copied().flatten()),
             color: primitive.color,
+            morph,
         });
     }
     if let Some(properties) = &mesh.properties {
@@ -488,7 +520,25 @@ impl GpuMesh {
 
             buffer(up.device, "3d tiles", usage, up.scratch)
         };
-        let vertex_buffer = made(wgpu::BufferUsages::VERTEX, &vertices);
+        // Morph targets: the vertices at rest kept to blend them again as the weights change
+        let morph = match (
+            js_get(p, "morph").dyn_into::<js_sys::Float32Array>(),
+            js_get(p, "morphSet").as_f64(),
+        ) {
+            (Ok(offsets), Some(set)) => {
+                let rest = js_sys::Float32Array::new_with_byte_offset_and_length(
+                    &vertices.buffer(),
+                    vertices.byte_offset(),
+                    vertices.byte_length() / 4,
+                )
+                .to_vec();
+
+                self.bytes += offsets.byte_length() as usize + rest.len() * 4;
+                GpuMorph::new(rest, &offsets.to_vec(), set as usize)
+            }
+            _ => None,
+        };
+        let vertex_buffer = made(vertex_usage(morph.is_some()), &vertices);
         let index_buffer = made(wgpu::BufferUsages::INDEX, &indices);
         let feature_buffer = match &features {
             Some(features) => {
@@ -515,7 +565,17 @@ impl GpuMesh {
             count: indices.byte_length() / 4,
             texture: None,
             color: color_of(p),
+            morph,
         })
+    }
+}
+
+/// The usage of a primitive's vertex buffer: written again as its morph targets' weights change, when it has some
+fn vertex_usage(morphed: bool) -> wgpu::BufferUsages {
+    if morphed {
+        wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST
+    } else {
+        wgpu::BufferUsages::VERTEX
     }
 }
 

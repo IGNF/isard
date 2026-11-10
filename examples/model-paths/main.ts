@@ -2,7 +2,7 @@
  * Models along paths: Kenney's vans driving loops of a few blocks in the 8th arrondissement (OpenStreetMap's
  * streets) and people walking round the Arc de Triomphe, each along its path at the map's time (`ModelInstance.path`),
  * turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its
- * loop again and again (`play`). A van picked is followed by the camera (`position`, at each `'time'` event). Over a
+ * loop again and again (`play`). A van picked is followed by the camera (`follow`). Over a
  * 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch among them), the trees, lamps
  * and street names.
  */
@@ -21,17 +21,11 @@ tiles.labels();
 const vans = map.addModels({ url: VAN, instances: INSTANCES, animation: WHEELS });
 
 map.addModels({ url: WALKER, instances: WALKING, animation: STRIDE });
-let followed: number | undefined;
-
 map.play({ range: [0, LOOP], speed: 1 });
 map.on('click', async ({ point }) => {
   const hit = await map.pickFeature(point, { layers: [vans], radius: 6 });
 
-  followed = hit?.index;
-  element('info').textContent = followed === undefined ? 'Click a van to follow it' : `Following van ${followed + 1}`;
-});
-map.on('time', () => {
-  const at = followed === undefined ? undefined : vans.position(followed);
-
-  if (at) map.setCamera({ center: at.lonLat, bearing: at.heading });
+  // The camera behind the van picked, as it drives; elsewhere, free again
+  map.follow(hit && vans, hit?.index);
+  element('info').textContent = hit ? `Following van ${hit.index + 1}` : 'Click a van to follow it';
 });
