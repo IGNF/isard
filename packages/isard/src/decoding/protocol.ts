@@ -1,12 +1,12 @@
 /** Messages between the main thread and the decoding workers */
 
-import type { HeaderRules } from '../util/requests.ts';
+import type { RequestRules } from '../util/requests.ts';
 import type { DecodedTile, TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { DecoderUrls } from './decoders.ts';
 
 export type WorkerRequest =
-  /** The page's request headers (`setRequestHeaders`) */
-  | { type: 'headers'; rules: HeaderRules }
+  /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
+  | { type: 'requests'; rules: RequestRules }
   | {
       type: 'init';
       /** URL of the 3D Tiles module (`isard_tiles3d_bg.wasm`), loaded with the first tile */

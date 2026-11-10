@@ -8,7 +8,7 @@ import type { Position } from '../layers/features.ts';
 import type { TerrainMode, TerrainSource } from '../types.ts';
 import { httpError } from '../util/fetch.ts';
 import { mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** The altitudes of a tile: 256 × 256, rows from the north, null where there is no tile */
 type Loader = (z: number, x: number, y: number, signal: AbortSignal) => Promise<Float32Array | null>;
@@ -44,7 +44,7 @@ export const float32Loader =
     const size = (2 * half) / 2 ** z;
     const bbox = [-half + x * size, half - (y + 1) * size, -half + (x + 1) * size, half - y * size].join(',');
     const tile = tileUrl(url, z, x, y).replace('{bbox}', bbox);
-    const response = await fetch(tile, withHeaders(tile, { signal }));
+    const response = await fetch(tile, requestInit(tile, { signal }));
 
     if (response.status === 404 || response.status === 204 || response.status === 410) return null;
     if (!response.ok) throw httpError(tile, response.status);

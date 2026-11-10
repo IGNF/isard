@@ -282,7 +282,7 @@ export {
 export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
 export { SearchControl, type SearchOptions, typedCoordinates } from './ui/search.ts';
 export { TimeControl, type TimeControlOptions } from './ui/time.ts';
-export { setRequestHeaders } from './util/requests.ts';
+export { type AllowedOriginsOptions, setAllowedOrigins, setRequestHeaders } from './util/requests.ts';
 export type { RoofMode } from './util/roofs.ts';
 export { sunPosition } from './util/sun.ts';
 export type {

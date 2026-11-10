@@ -63,7 +63,7 @@ import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
-import { conicCode, mapSettings, sendHeaders } from './map/engine-settings.ts';
+import { conicCode, mapSettings, sendRules } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import {
@@ -137,7 +137,7 @@ import type { Positioned } from './ui/overlay.ts';
 import { easeTo, flyTo, type Step } from './util/animation.ts';
 import { RAD } from './util/geo.ts';
 import { clamp } from './util/math.ts';
-import { onHeaderRules } from './util/requests.ts';
+import { onRequestRules } from './util/requests.ts';
 import { sunPosition } from './util/sun.ts';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 
@@ -228,8 +228,8 @@ export class GeoMap {
   private readonly vectorSets = new Set<VectorTiles>();
   /** Stops watching the device pixel ratio */
   private readonly unwatchRatio: () => void;
-  /** Stops following the page's request headers (`setRequestHeaders`) */
-  private unwatchHeaders: () => void = () => undefined;
+  /** Stops following the page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
+  private unwatchRules: () => void = () => undefined;
   /** Stops listening to the canvas's context loss and restoration */
   private readonly unwatchContext: () => void;
 
@@ -308,7 +308,7 @@ export class GeoMap {
     // The engine is made asynchronously (`GeoMap.create` adopts it): a placeholder meanwhile
     this.#engine = destroyedEngine(EARTH_START);
     // Once it has an engine: a map whose creation failed before is not left following them
-    this.unwatchHeaders = onHeaderRules((rules) => sendHeaders(this.#engine, rules));
+    this.unwatchRules = onRequestRules((rules) => sendRules(this.#engine, rules));
     // The browser may take the GPU away (driver reset, background tab on mobile): the map waits, then rebuilds. A
     // WebGPU device lost is watched with each engine (`adopt`)
     this.unwatchContext = watchContext(
@@ -1780,7 +1780,7 @@ export class GeoMap {
     this.vectorSets.clear();
     this.workers.terminate();
     this.unwatchRatio();
-    this.unwatchHeaders();
+    this.unwatchRules();
     this.resizeObserver.disconnect();
     this.interaction?.destroy();
     this.engines.destroy();

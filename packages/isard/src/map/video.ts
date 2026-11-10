@@ -3,6 +3,8 @@
 
 import { type KlvFrame, klvCameraAt, parseKlv } from '../data/klv.ts';
 import type { LonLat } from '../types.ts';
+import { request } from '../util/fetch.ts';
+import { checkUrl } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from './in-scene.ts';
 
@@ -112,7 +114,7 @@ export class Video implements InScene {
     };
 
     if (typeof klv === 'string') {
-      void fetch(klv)
+      void request(klv)
         .then((response) => response.arrayBuffer())
         .then(frames)
         .catch(() => {});
@@ -240,6 +242,7 @@ const playing = (url: string): HTMLVideoElement => {
   video.loop = true;
   video.playsInline = true;
   video.autoplay = true;
+  checkUrl(url);
   video.src = url;
   void video.play().catch(() => {});
 

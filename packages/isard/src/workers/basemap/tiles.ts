@@ -16,7 +16,7 @@ import { httpError } from '../../util/fetch.ts';
 import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
-import { withHeaders } from '../../util/requests.ts';
+import { allowedUrl, requestInit } from '../../util/requests.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -67,6 +67,9 @@ const BODY_TIMEOUT_MS = 120_000;
 /** A tile's request, its response used by `use`: given up when its server has not answered after `ANSWER_TIMEOUT_MS`
  * or its body is not in after `BODY_TIMEOUT_MS` */
 const timed = async <T>(url: string, priority: Priority, use: (response: Response) => Promise<T>): Promise<T> => {
+  // Refused (`setAllowedOrigins`, reported): no tile there, never asked again
+  if (!allowedUrl(url)) return use(new Response(null, { status: 204 }));
+
   const controller = new AbortController();
   const giveUp = (reason: string) => () => controller.abort(new DOMException(reason, 'TimeoutError'));
   const answer = setTimeout(giveUp(`${url}: no answer`), ANSWER_TIMEOUT_MS);
@@ -74,7 +77,7 @@ const timed = async <T>(url: string, priority: Priority, use: (response: Respons
 
   try {
     const init: PriorityInit = { priority, signal: controller.signal };
-    const response = await fetch(url, withHeaders(url, init));
+    const response = await fetch(url, requestInit(url, init));
 
     clearTimeout(answer);
 

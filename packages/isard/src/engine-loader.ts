@@ -8,6 +8,7 @@ import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
 import { QUALITY, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
+import { request } from './util/fetch.ts';
 import type { Camera, Engine, Engine as WebGl2Engine } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
@@ -171,7 +172,7 @@ export const loadEngine = (kind: EngineKind, url: string | URL): Promise<Binding
 };
 
 const compile = async (url: string | URL): Promise<WebAssembly.Module> => {
-  const response = await fetch(url);
+  const response = await request(url);
 
   // The engine named: a page fails here first
   if (!response.ok) throw new Error(`isard: failed to load the engine from ${url}: ${response.status}`);

@@ -66,7 +66,8 @@ describe('decoding worker', () => {
     expect(tiles3dWasm.init).not.toHaveBeenCalled();
     load(1);
     await answered(1);
-    expect(tiles3dWasm.init).toHaveBeenLastCalledWith({ module_or_path: 'https://example.org/isard_tiles3d_bg.wasm' });
+    expect(tiles3dWasm.init).toHaveBeenLastCalledWith({ module_or_path: expect.any(Promise) });
+    expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_tiles3d_bg.wasm');
     // The point cloud module waits for the first point cloud
     expect(pointsWasm.init).not.toHaveBeenCalled();
   });
@@ -205,7 +206,8 @@ describe('COPC chunks', () => {
     expect(fetches[0]?.url).toBe('cloud.copc.laz');
     expect(fetches[0]?.init.headers).toEqual({ Range: 'bytes=1000-1049' });
     expect(fetches[0]?.init.priority).toBe('high');
-    expect(pointsWasm.init).toHaveBeenCalledWith({ module_or_path: 'https://example.org/isard_points_bg.wasm' });
+    expect(pointsWasm.init).toHaveBeenCalledWith({ module_or_path: expect.any(Promise) });
+    expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_points_bg.wasm');
 
     const [chunk, givenLaz, givenLayout, givenGrid, count] = pointsWasm.decodeCopc.mock.calls[0] ?? [];
 
@@ -311,7 +313,8 @@ describe('Potree nodes', () => {
 
     send({ type: 'potree', id: 51, url: 'lion/octree.bin', offset: 100, size: 40, layout: brotli, grid, count: 3 });
     await answered(2);
-    expect(potreeWasm.init).toHaveBeenCalledWith({ module_or_path: 'https://example.org/isard_potree_bg.wasm' });
+    expect(potreeWasm.init).toHaveBeenCalledWith({ module_or_path: expect.any(Promise) });
+    expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_potree_bg.wasm');
     expect(potreeWasm.decodePotree.mock.calls.at(-1)?.[3]).toBe(3);
   });
 });

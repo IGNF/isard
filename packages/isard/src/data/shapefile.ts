@@ -7,6 +7,7 @@
  * ```
  */
 import type { Feature, FeatureCollection, Geometry, Position, Properties } from '../layers/features.ts';
+import { request } from '../util/fetch.ts';
 import { type CrsLike, reproject } from './crs.ts';
 import { crsOfWkt } from './prj.ts';
 import { unzip } from './zip.ts';
@@ -308,7 +309,7 @@ export const loadShapefile = async <P = Properties>(
 
   if (typeof source === 'string' && /\.shp(?:[?#].*)?$/i.test(source)) {
     const sibling = async (extension: string) => {
-      const response = await fetch(source.replace(/\.shp(?=[?#]|$)/i, `.${extension}`)).catch(() => undefined);
+      const response = await request(source.replace(/\.shp(?=[?#]|$)/i, `.${extension}`)).catch(() => undefined);
 
       return response?.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
     };
@@ -325,7 +326,7 @@ export const loadShapefile = async <P = Properties>(
   }
 
   const bytes = async (): Promise<ArrayBuffer> => {
-    if (typeof source === 'string') return (await fetch(source)).arrayBuffer();
+    if (typeof source === 'string') return (await request(source)).arrayBuffer();
 
     return source instanceof Blob ? source.arrayBuffer() : source;
   };

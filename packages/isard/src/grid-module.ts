@@ -3,6 +3,7 @@
  * bytes to its grids' descriptions and values. Nothing of the page: the basemap workers import it.
  */
 
+import { request } from './util/fetch.ts';
 import initGrid, { readGrids, streetFlow } from './wasm/isard_grid.js';
 
 /** A grid's description as the grid module gives it (JSON): a grid without its values */
@@ -22,7 +23,7 @@ const grid: { ready?: Promise<unknown> | undefined } = {};
 
 /** The grid module loaded from `module`, once (again after a failure) */
 const gridModule = async (module: string | URL): Promise<void> => {
-  const ready = grid.ready ?? initGrid({ module_or_path: module });
+  const ready = grid.ready ?? initGrid({ module_or_path: request(module) });
 
   grid.ready = ready;
   await ready.catch((error: unknown) => {

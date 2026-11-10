@@ -83,7 +83,8 @@ const BUDGETS = {
   // 1640.5 effects over the frame (#182)                                                              +6.4
   // 1643.5 the effects read the features' ids (#182)                                                    +3
   // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                  +2.2
-  'isard_webgl2_bg.wasm': 1646,
+  // 1646.5 the page's check of the engine's requests, on a closed network (`setAllowedOrigins`, #262)     +0.2
+  'isard_webgl2_bg.wasm': 1646.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -149,7 +150,8 @@ const BUDGETS = {
   // 38.7 the rasters' polar caps (`addRaster` and `setRasterSource` take their loader)                +0.1
   // 38.8 a flat view in a conic projection (`setConic`)                                            +0.1
   // 39.1 effects over the frame (`addEffect`, `setEffectValues`, `setEffectEnabled`, `removeEffect`)      +0.2
-  bindings: 39.1,
+  // 39.3 the page's check of the engine's requests (`setUrlCheck`, #262)                              +0.1
+  bindings: 39.3,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -158,7 +160,8 @@ const BUDGETS = {
   // 6   the SOG module's bindings beside the 3D Tiles module's (`addSplats`)                         +0.5
   // 6.5 its requests timed while a report records (`map.report()`)                                   +0.2
   // 7   EPT's and Potree's nodes asked, the Potree module's bindings beside the point cloud module's       +0.4
-  'decoder.worker.js': 7,
+  // 7.5 its requests checked against the allowed origins, the refused reported to the page (#262)     +0.2
+  'decoder.worker.js': 7.5,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -182,7 +185,8 @@ const BUDGETS = {
   // 25.5  their features' properties as indices into a layer's keys and values                   +0.2
   // 27    Cloud-Optimized GeoTIFFs' tiles decoded (LZW, predictors), their values for the relief    +1.5
   // 27.5  its requests timed while a report records (`map.report()`)                               +0.2
-  'basemap.worker.js': 27.5,
+  // 28    its requests checked against the allowed origins, the refused reported to the page (#262)    +0.2
+  'basemap.worker.js': 28,
 } as const;
 
 const root = join(import.meta.dir, '..');

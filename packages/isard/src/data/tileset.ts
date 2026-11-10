@@ -5,7 +5,7 @@
 
 import { fetchOk } from '../util/fetch.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** WGS 84: its major axis (metres) and its flattening */
 const [A, F] = [6_378_137, 1 / 298.257223563];
@@ -77,7 +77,7 @@ const overlap = ([w, s, e, n]: Box, [w2, s2, e2, n2]: Box): boolean => w <= e2 &
 /** The boxes of a tileset's root's children (its root's alone without children), and the URLs of the tilesets they
  * hold, resolved against the tileset's */
 const childrenOf = async (url: string): Promise<{ box: Box; tileset?: string }[]> => {
-  const body: unknown = await (await fetchOk(url, withHeaders(url))).json();
+  const body: unknown = await (await fetchOk(url, requestInit(url))).json();
   const root = isRecord(body) && isRecord(body.root) ? body.root : undefined;
   const children = root && Array.isArray(root.children) && root.children.length > 0 ? root.children : [root];
 

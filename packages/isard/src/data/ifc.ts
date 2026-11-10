@@ -9,6 +9,7 @@
 import { fetchOk } from '../util/fetch.ts';
 import { METRES_PER_DEGREE, RAD } from '../util/geo.ts';
 import { bounds, bufferBuilder, glbOf } from '../util/gltf.ts';
+import { checkUrl } from '../util/requests.ts';
 import { getCrs } from './crs.ts';
 
 /** web-ifc's build used by default: its module (`web-ifc-api.js`) and its WebAssembly (`web-ifc.wasm`) */
@@ -392,6 +393,11 @@ type Answer =
  * when asked, the elements' properties on demand, where it stands
  */
 export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions = {}): Promise<IfcModel> => {
+  const base = options.webIfc ?? WEB_IFC;
+
+  // web-ifc imported by the worker from there
+  checkUrl(base);
+
   const bytes = typeof source === 'string' ? await fetchOk(source, options.init).then((r) => r.arrayBuffer()) : source;
   const script = URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }));
   const worker = new Worker(script, { type: 'module' });
@@ -431,7 +437,7 @@ export const loadIfc = async (source: string | ArrayBuffer, options: IfcOptions 
     worker.onerror = (e) => {
       fail(new Error(`isard: IFC worker: ${e.message}`));
     };
-    worker.postMessage({ type: 'open', base: options.webIfc ?? WEB_IFC, bytes }, [bytes]);
+    worker.postMessage({ type: 'open', base, bytes }, [bytes]);
   }).catch((error: unknown) => {
     worker.terminate();
     throw error;

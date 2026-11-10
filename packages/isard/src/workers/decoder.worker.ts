@@ -6,10 +6,10 @@
  */
 import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../decoding/decoders.ts';
 import type { WorkerReply, WorkerRequest } from '../decoding/protocol.ts';
-import { fetchOk, httpError } from '../util/fetch.ts';
+import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
-import { setHeaderRules, withHeaders } from '../util/requests.ts';
+import { requestInit, setRequestRules } from '../util/requests.ts';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
@@ -40,8 +40,8 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
   const message = event.data;
 
   switch (message.type) {
-    case 'headers':
-      setHeaderRules(message.rules);
+    case 'requests':
+      setRequestRules(message.rules);
       break;
     case 'init':
       tiles3dUrl = message.tiles3d;
@@ -81,7 +81,7 @@ const load = async (
 
   controllers.set(id, controller);
   try {
-    ready ??= initTiles3d({ module_or_path: tiles3dUrl });
+    ready ??= initTiles3d({ module_or_path: request(tiles3dUrl) });
     await ready;
 
     // A retried tile bypasses the HTTP cache: it may hold the error
@@ -91,13 +91,13 @@ const load = async (
       cache: reload ? 'reload' : 'default',
       ...(priority ? { priority } : {}),
     };
-    const response = await fetchOk(url, withHeaders(url, init));
+    const response = await fetchOk(url, requestInit(url, init));
 
     const bytes = new Uint8Array(await response.arrayBuffer());
     // A zip: a SOG file of splats (`addSplats`), by its own module
     const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
 
-    sog ??= zip ? initSog({ module_or_path: sogUrl }) : undefined;
+    sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
     // Draco geometry first (its module loads on first use), the SPZ streams of splats inflated, then the tile itself
     const requests = zip ? [] : dracoRequests(bytes);
     const draco = requests.length > 0 ? await decodeDraco(decoders, requests) : undefined;
@@ -217,7 +217,7 @@ const fetchRange = async (
       headers: { Range: `bytes=${offset}-${offset + Math.max(size, 1) - 1}` },
       ...(priority ? { priority } : {}),
     };
-    const response = await fetch(url, withHeaders(url, init));
+    const response = await fetch(url, requestInit(url, init));
 
     if (response.status === 429 && attempt < BUSY_ATTEMPTS) {
       const after = Number(response.headers.get('Retry-After'));
@@ -252,7 +252,7 @@ const fetchFile = async (
   signal: AbortSignal,
   priority: 'high' | 'low' | undefined,
 ): Promise<Uint8Array> => {
-  const response = await fetch(url, withHeaders(url, { signal, ...(priority ? { priority } : {}) }));
+  const response = await fetch(url, requestInit(url, { signal, ...(priority ? { priority } : {}) }));
 
   if (!response.ok) throw httpError(url, response.status);
 
@@ -261,7 +261,7 @@ const fetchFile = async (
 
 /** The point cloud module, loaded once (a failure tried again by the next node) */
 const pointsModule = (): Promise<unknown> => {
-  points ??= initPoints({ module_or_path: pointsUrl }).catch((error: unknown) => {
+  points ??= initPoints({ module_or_path: request(pointsUrl) }).catch((error: unknown) => {
     points = undefined;
     throw error;
   });
@@ -300,7 +300,7 @@ const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): 
     const brotli = layout[0] !== 0;
 
     potree ??= brotli
-      ? initPotree({ module_or_path: potreeUrl }).catch((error: unknown) => {
+      ? initPotree({ module_or_path: request(potreeUrl) }).catch((error: unknown) => {
           potree = undefined;
           throw error;
         })

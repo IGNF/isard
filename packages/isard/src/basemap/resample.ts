@@ -11,7 +11,7 @@
 import type { CogDecoding } from '../data/tiff.ts';
 import { httpError } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 import { cogImage } from './cog.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
@@ -174,7 +174,7 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       const loading = (async () => {
         if (cog) return cogImage(s, cog);
 
-        const response = await fetch(url, withHeaders(url));
+        const response = await fetch(url, requestInit(url));
 
         if (response.status === 404 || response.status === 204 || response.status === 410) return null;
         if (!response.ok) throw httpError(url, response.status);

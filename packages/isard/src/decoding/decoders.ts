@@ -3,6 +3,8 @@
  * Cesium use): Draco geometry (`KHR_draco_mesh_compression`) and KTX2 / Basis Universal textures (`KHR_texture_basisu`),
  * transcoded to the best compressed format the GPU supports.
  */
+
+import { request } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
 import type { CompressedTexture, DracoGeometry, DracoRequest, TextureFormats } from '../wasm/isard_tiles3d.js';
 
@@ -101,7 +103,7 @@ type Factory<T> = (options: { wasmBinary: ArrayBuffer }) => Promise<T>;
  * module from a `blob:` URL (a Content Security Policy allowing `blob:` scripts is enough), else evaluated (where
  * `blob:` is refused: `'unsafe-eval'`, see `DecoderUrls`) */
 const factory = async <T>(url: string, name: string): Promise<Factory<T>> => {
-  const source = await (await fetch(url)).text();
+  const source = await (await request(url)).text();
   const blob = URL.createObjectURL(new Blob([`${source}\nexport default ${name};`], { type: 'text/javascript' }));
 
   try {
@@ -120,7 +122,7 @@ const factory = async <T>(url: string, name: string): Promise<Factory<T>> => {
 const instantiate = async <T>(base: string, script: string, wasm: string, name: string): Promise<T> => {
   const [create, binary] = await Promise.all([
     factory<T>(`${base}${script}`, name),
-    fetch(`${base}${wasm}`).then((r) => r.arrayBuffer()),
+    request(`${base}${wasm}`).then((r) => r.arrayBuffer()),
   ]);
 
   return create({ wasmBinary: binary });

@@ -4,7 +4,7 @@
 import { assetUrl } from '../engine-loader.ts';
 import type { GridDescription } from '../grid-module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
-import { headerRules, onHeaderRules } from '../util/requests.ts';
+import { onRequestRules, requestRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../workers/basemap/protocol.ts';
 import { type Job, SOURCE_CACHE } from './resample.ts';
@@ -109,17 +109,18 @@ export class BasemapWorkers {
       };
       worker.onmessageerror = () => this.fail(worker, `the vector basemap worker ${url} sent an unreadable message`);
 
-      const rules = headerRules();
+      const rules = requestRules();
 
-      if (rules.length > 0) worker.postMessage({ type: 'headers', rules } satisfies BasemapRequest);
+      if (rules.headers.length > 0 || rules.origins)
+        worker.postMessage({ type: 'requests', rules } satisfies BasemapRequest);
 
       return worker;
     };
 
     this.workers = [start(), ...Array.from({ length: Math.max(1, count) - 1 }, start)];
-    this.unfollow = onHeaderRules((rules) => {
+    this.unfollow = onRequestRules((rules) => {
       this.workers.forEach((w) => {
-        w.postMessage({ type: 'headers', rules } satisfies BasemapRequest);
+        w.postMessage({ type: 'requests', rules } satisfies BasemapRequest);
       });
     });
   }

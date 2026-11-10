@@ -6,7 +6,7 @@
 import type { Feature, FeatureCollection, FeatureData, Properties } from '../layers/features.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { latitude, longitude } from '../util/geo.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** A WFS followed (`GeoMap.followWfs`) */
 export interface FollowWfsOptions {
@@ -115,7 +115,7 @@ export const followWfs = <P = Properties>(
     }).toString();
     requests.set(key, controller);
     try {
-      const response = await fetchOk(query, withHeaders(query, { signal: controller.signal }));
+      const response = await fetchOk(query, requestInit(query, { signal: controller.signal }));
       const json: unknown = await response.json();
 
       if (isCollection<P>(json)) {

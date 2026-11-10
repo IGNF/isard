@@ -17,7 +17,7 @@ import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
 import { clamp } from '../util/math.ts';
-import { withHeaders } from '../util/requests.ts';
+import { requestInit } from '../util/requests.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {
@@ -276,7 +276,7 @@ export class Panoramas {
     );
     const images = Promise.all(
       this.source.images(index).map(async (src, k) => {
-        const response = await fetchOk(src, withHeaders(src, { signal: controller.signal }));
+        const response = await fetchOk(src, requestInit(src, { signal: controller.signal }));
 
         const blob = await response.blob();
 
@@ -442,7 +442,7 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
   }
 
   const json = async <T>(src: string, is: (value: unknown) => value is T): Promise<T> => {
-    const response = await fetchOk(src, withHeaders(src));
+    const response = await fetchOk(src, requestInit(src));
 
     const value: unknown = await response.json();
 
