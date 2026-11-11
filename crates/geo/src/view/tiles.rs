@@ -2,7 +2,7 @@
 //! globe) and refines each one until it covers about `tile_px` CSS pixels on screen. Under a tilted camera, nearby
 //! tiles get fine and the horizon stays coarse; past the screen center's distance, a tile may grow larger on screen
 //! the farther it is (up to `FAR_COARSENING` times): what lies toward the horizon, seen at a grazing angle and in the
-//! fog, takes fewer tiles (about half as many at 70°), and the pool of a layer holds the view.
+//! fog, takes fewer tiles (some 40 % fewer at 70°), and the pool of a layer holds the view.
 //!
 //! Tiles are tested through a grid of sample points projected like the GPU does (plane, sphere or a blend), so the
 //! same code serves both projections.
@@ -70,7 +70,7 @@ impl TileId {
 /// Upper bound on the tiles of one selection
 const MAX_TILES: usize = 400;
 /// How much larger on screen than `tile_px` a far tile may stay: its distance over the screen center's, up to this
-const FAR_COARSENING: f64 = 4.0;
+const FAR_COARSENING: f64 = 2.0;
 /// Finest level a selection reaches
 const MAX_Z: u8 = 30;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
@@ -521,7 +521,7 @@ mod tests {
 
     #[test]
     fn far_tiles_coarsen_with_their_distance() {
-        // Pitched 70° over Paris, a 1575 × 855 map: about 90 tiles (156 if every one covered `tile_px`), within the 96
+        // Pitched 70° over Paris, a 1575 × 855 map: 95 tiles (156 if every one covered `tile_px`), within the 96
         // slots of a pool of 512 px tiles with their stand-ins; the nearest as fine as before
         let mut c = camera(15.6, 70.0);
 

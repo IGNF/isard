@@ -44,6 +44,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   for the next level while it loads, looks as its neighbours do (the buildings, colors and widths of the same zoom;
   before, each at its own level's, a patchwork while zooming slowly). Past 0.6 of a level from it, the tiles are drawn
   again, those shown kept until replaced.
+- In a tilted view, a tile far away grows on screen up to twice its size (four times before): the images toward the
+  horizon (their labels, the lines drawn in them) half as enlarged, for a few more tiles (95 instead of about 90 at 70°
+  over Paris on a 1575 × 855 map).
 
 - A relief of several sources (`terrain: { sources }`) fetches a tile's sources from the top down, until one
   replaces every altitude under it: the IGN's relief over the worldwide Terrain Tiles fetches the IGN's alone inland,
