@@ -1,6 +1,7 @@
 /** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
+import { mbtilesTile } from '../../basemap/mbtiles.ts';
 import { decode, decodedBytes, type TileLayer } from '../../basemap/mvt.ts';
 import { pmtilesTile } from '../../basemap/pmtiles.ts';
 import {
@@ -109,8 +110,8 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
   if (hit) return hit;
 
   const pending = (async () => {
-    // A tile of a PMTiles archive (`pmtiles://…/{z}/{x}/{y}`)
-    const archived = pmtilesTile(url);
+    // A tile of a PMTiles archive (`pmtiles://…/{z}/{x}/{y}`) or of an MBTiles file (`mbtiles://…`)
+    const archived = pmtilesTile(url) || mbtilesTile(url);
 
     if (archived) {
       const bytes = await archived;
@@ -149,8 +150,8 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
   if (hit) return hit;
 
   const pending = (async () => {
-    // A tile of a PMTiles archive, ungzipped by the reader
-    const archived = pmtilesTile(url);
+    // A tile of a PMTiles archive or an MBTiles file, ungzipped by its reader
+    const archived = pmtilesTile(url) || mbtilesTile(url);
 
     if (archived) {
       const bytes = await archived;

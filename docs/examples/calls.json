@@ -243,6 +243,13 @@
     "services": ["NASA Trek", "OpenFreeMap"],
     "libraries": []
   },
+  "mbtiles": {
+    "api": ["GeoMap.create", "addMbtiles"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["jsDelivr (isard-data)"],
+    "libraries": []
+  },
   "measure": {
     "api": ["GeoMap.create", "vectorTiles", "addLines", "vectors"],
     "page": ["isard_webgpu"],

@@ -7,7 +7,7 @@
  */
 
 import { SEA } from './basemap/basemaps.ts';
-import { type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
+import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { tileTriples } from './basemap/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
@@ -1445,6 +1445,13 @@ export class GeoMap {
    */
   addPmtiles(options: PmtilesOptions): Promise<RasterLayer | VectorTiles> {
     return pmtilesLayer(this, options);
+  }
+
+  /** An MBTiles file (#267: tiles carried offline in a SQLite file), read in place by range requests of its URL, its
+   * pages as the tiles need them: its images as a raster layer, or its vector tiles drawn with `style` (default a plain
+   * style of its layers), as `addPmtiles` */
+  addMbtiles(options: MbtilesOptions): Promise<RasterLayer | VectorTiles> {
+    return mbtilesLayer(this, options);
   }
 
   /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */

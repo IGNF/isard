@@ -110,6 +110,35 @@ AVIF) give a raster layer, vector tiles a [vector source](../guide/basemaps#vect
 lines and points in a color, the `name` of points as labels. The archive's `attribution` is credited, as text.
 `PMTiles` (the reader: `header()`, `metadata()`, `tile(z, x, y)`) is exported for other uses.
 
+## MBTiles
+
+::: code-group
+
+```ts [TypeScript]
+await map.addMbtiles({ url: 'https://…/area.mbtiles' });      // raster or vector, as its metadata says
+map.addRaster({ url: 'mbtiles://https://…/area.mbtiles' });   // its images, as a raster layer
+await map.addMbtiles({ url: URL.createObjectURL(file) });     // a file dropped on the page
+```
+
+```python [Python]
+m.js.add_mbtiles(url="https://…/area.mbtiles")
+```
+
+:::
+
+An [MBTiles](https://github.com/mapbox/mbtiles-spec) file is a SQLite database of tiles, carried as a file on networks
+without a tile server. isard reads it in place, with no SQLite library: only the database pages a tile needs, by range
+requests of its URL (a `blob:` URL of a dropped file is read whole, it is local). A tile is found through the file's
+index on its level and position, in the `tiles` table or in the `map` and `images` tables of a deduplicated file. Its
+overflow pages are read in one request. Rows are counted from the south, as the format says, and gzipped vector tiles
+are ungzipped. A server ignoring ranges has the whole file read once.
+
+`map.addMbtiles({ url, kind, style, opacity, size, attribution })` reads the `metadata` table first. `format: pbf` gives
+vector tiles, read in the map's workers (`mbtiles://` style sources) and drawn with `style`, or by default `basicStyle`
+of the layers in its `json` metadata; other formats give a raster layer. Its `attribution` is credited, as text.
+`SqliteFile` (`schema()`, `records(table)`, `first(table, columns, values)`) and `mbtiles(url)` are exported for other
+uses.
+
 ## Cloud-Optimized GeoTIFF
 
 ::: code-group

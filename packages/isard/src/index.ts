@@ -14,6 +14,7 @@
  */
 export { OPENFREEMAP_ATTRIBUTION, TERRAIN_TILES_ATTRIBUTION } from './basemap/basemaps.ts';
 export type { TileGrid, TileMatrix } from './basemap/grid.ts';
+export { type Mbtiles, mbtiles, mbtilesOf } from './basemap/mbtiles.ts';
 export { coniferModel, type TreeColors, treeModel } from './basemap/models/trees.ts';
 export {
   PMTiles,
@@ -23,7 +24,7 @@ export {
   tileIdToZxy,
   zxyToTileId,
 } from './basemap/pmtiles.ts';
-export { basicStyle, type PmtilesOptions } from './basemap/pmtileslayer.ts';
+export { basicStyle, type MbtilesOptions, type PmtilesOptions } from './basemap/pmtileslayer.ts';
 export type { PngEncoding } from './basemap/terrain.ts';
 export { parseTileMatrixSet } from './basemap/tms.ts';
 export type {
@@ -93,6 +94,7 @@ export {
 } from './data/ogcapi.ts';
 export { crsOfWkt } from './data/prj.ts';
 export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
+export { type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export type { DecoderUrls } from './decoding/decoders.ts';
 export {

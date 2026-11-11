@@ -34,6 +34,120 @@
     "status": 200,
     "type": "application/octet-stream"
   },
+  "7a76f6b7efeacce8c068": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=0-99",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "506e7c220225b139577a": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=0-4095",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "1c99d935f15c8030705c": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4096-8191",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "ce4b052b5e00d0fa8d87": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=12288-16383",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "8a7ec4356303e71c2562": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=8192-12287",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "61ca337197d651197137": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=647168-651263",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "f3a9c02370b1a842bd8e": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=651264-741375",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e011d1ed513b248f85f6": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4018176-4022271",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "959d1a0e4ab54450cc9a": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4468736-4472831",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "15ad2c4fc1cbbdb9cc19": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=5025792-5029887",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e3a5de638c290f7f6ab4": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=3903488-3907583",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "ed8397ed0067d4177dab": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4571136-4575231",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e5cf1666a0d8dddad1c6": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=552960-647167",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "30d3db8bc6c692cd4938": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=3907584-4018175",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "baa5e771b837188c2522": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4939776-5025791",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "f99c6278093a3826b1c1": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4378624-4468735",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "a694fdd23db8d356a7f5": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=4472832-4571135",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "772ac5438ab7be0741c8": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=5029888-5103615",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "fc4c73c057d0e8fa0f17": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "range": "bytes=3796992-3903487",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
   "1c493f5f1b09da542779": {
     "url": "https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/index.js",
     "status": 200,
@@ -3163,6 +3277,11 @@
     "status": 200,
     "type": "image/png"
   },
+  "9f5d66470ad66468f590": {
+    "url": "https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae",
+    "status": 200,
+    "type": "text/plain; charset=utf-8"
+  },
   "53abb24111b61568ffe2": {
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb",
     "status": 200,
@@ -3172,11 +3291,6 @@
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb",
     "status": 200,
     "type": "application/octet-stream"
-  },
-  "9f5d66470ad66468f590": {
-    "url": "https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae",
-    "status": 200,
-    "type": "text/plain; charset=utf-8"
   },
   "b2d69049ff5a267de5bc": {
     "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/517/356.png",
