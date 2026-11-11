@@ -62,6 +62,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Labels no longer blink as the camera turns or zooms: the same label of a tile of another level (its anchor a little
+  apart, as that tile's coordinates place it) is matched with the one shown, its text's and icon's boxes the same,
+  its anchor within some 40 m (800 m along a line), and keeps its opacity, as MapLibre's cross-tile index does; it
+  faded out as its double faded in.
+
 - The lines of vector tiles drawn as geometry (`vectors()`) lie on the ground in a tilted view, as MapLibre's and the
   image basemap's: as wide as the style says at the view's center, wider nearer the eye, narrower farther. A street
   close to the camera (a van followed at street level) was as thin as one at the horizon, under the models on it.

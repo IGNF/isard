@@ -193,33 +193,55 @@ pub struct Labels {
     placed: Option<(PlaceKey, Vec<collision::Rect>)>,
 }
 
-/// What tells a label from one set of labels to the next: its anchor and its text's box
-fn fade_key(label: &Label) -> [u64; 6] {
-    [
-        label.merc.x.to_bits(),
-        label.merc.y.to_bits(),
-        u64::from(label.rect[0].to_bits()),
-        u64::from(label.rect[1].to_bits()),
-        u64::from(label.rect[2].to_bits()),
-        u64::from(label.rect[3].to_bits()),
-    ]
+/// What tells a label from one set of labels to the next: its text's and its icon's boxes (the same text shaped
+/// again gives the same), then its anchor near enough (`MATCH_POINT`, `MATCH_LINE`)
+fn fade_key(label: &Label) -> [u32; 8] {
+    let [a, b, c, d] = label.rect.map(f32::to_bits);
+    let [e, f, g, h] = label.icon.map(f32::to_bits);
+
+    [a, b, c, d, e, f, g, h]
 }
+
+/// Mercator distance within which a label at a point is the one of the set before (some 40 m: its tile's coordinates,
+/// coarser a level up, place it a little apart)
+const MATCH_POINT: f64 = 1e-6;
+/// The same for a label along a line (some 800 m): its anchor stands at the middle of the line as its tile cuts it,
+/// a tile of another level cutting it elsewhere
+const MATCH_LINE: f64 = 2e-5;
 
 impl Labels {
     /// Takes new labels (`build`'s: their labels, quad count and curved glyphs). Those that were there already keep
-    /// their opacity (labels come again as tiles load: no blinking), the others fade in
+    /// their opacity, the others fade in: the same label of a tile of another level (as the camera turns or zooms, a
+    /// tile's level changes), its anchor a little apart, is matched with the nearest of the set before with the same
+    /// boxes (`MapLibre`'s cross-tile index), each once; without it, it faded out as its double faded in (blinking)
     pub fn set(&mut self, labels: Vec<Label>, quads: usize, curved: usize) {
         let n = labels.len();
-        let before: std::collections::HashMap<_, [f32; 4]> = self
-            .list
-            .iter()
-            .zip(&self.fade)
-            .map(|(l, &f)| (fade_key(l), f))
-            .collect();
+        let mut before: std::collections::HashMap<[u32; 8], Vec<(DVec2, [f32; 4])>> = std::collections::HashMap::new();
+
+        for (l, &f) in self.list.iter().zip(&self.fade) {
+            before.entry(fade_key(l)).or_default().push((l.merc, f));
+        }
 
         self.fade = labels
             .iter()
-            .map(|l| before.get(&fade_key(l)).copied().unwrap_or_default())
+            .map(|l| {
+                let reach = if l.direction == DVec2::ZERO {
+                    MATCH_POINT
+                } else {
+                    MATCH_LINE
+                };
+                let Some(candidates) = before.get_mut(&fade_key(l)) else {
+                    return [0.0; 4];
+                };
+                let nearest = candidates
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (m, _))| (i, m.distance_squared(l.merc)))
+                    .filter(|&(_, d)| d <= reach * reach)
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
+
+                nearest.map_or([0.0; 4], |(i, _)| candidates.swap_remove(i).1)
+            })
             .collect();
         self.targets = vec![[false; 2]; n];
         self.fade_changed = true;
@@ -356,5 +378,54 @@ impl Labels {
         self.placed = Some((key, boxes));
 
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A label at a Mercator point, its text box `wide` pixels across, along a line or not
+    fn label(x: f64, wide: f32, along: bool) -> Label {
+        Label {
+            merc: DVec2::new(x, 0.5),
+            rect: [-wide / 2.0, -5.0, wide / 2.0, 5.0],
+            icon: [0.0; 4],
+            flags: flag::TEXT,
+            direction: if along { DVec2::X } else { DVec2::ZERO },
+            size: [[0.0; 4], [1.0; 4]],
+            icon_size: [[0.0; 4], [1.0; 4]],
+            height: 0.0,
+            path: Vec::new(),
+            path_anchor: 0,
+            glyphs: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_label_of_a_tile_of_another_level_keeps_its_opacity() {
+        let mut labels = Labels::default();
+
+        labels.set(vec![label(0.5, 40.0, false), label(0.6, 30.0, true)], 2, 0);
+        labels.fade = vec![[1.0; 4], [0.8; 4]];
+
+        // A level up: the point a few metres apart, the line's middle some hundreds of metres along; another text
+        // (another box) at the first's place fades in
+        labels.set(
+            vec![
+                label(0.5 + 3e-7, 40.0, false),
+                label(0.6 + 1e-5, 30.0, true),
+                label(0.5, 50.0, false),
+            ],
+            3,
+            0,
+        );
+
+        assert_eq!(labels.fade, vec![[1.0; 4], [0.8; 4], [0.0; 4]]);
+
+        // Too far to be the same: faded in
+        labels.set(vec![label(0.5 + 1e-5, 40.0, false)], 1, 0);
+
+        assert_eq!(labels.fade, vec![[0.0; 4]]);
     }
 }
