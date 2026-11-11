@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A GeoJSON fill over the relief (#251): its shadow volume's prisms held to the ground under each square of its grid,
+  its lowest and highest as the relief has loaded them (read again as it loads more), as the vector tiles' are, in
+  place of the body's whole relief: 20 % less GPU time for a layer of 2400 polygons over the Alps in a tilted view
+  (3.7 to 3.8 ms in place of 4.4 to 5.1, 1864 × 943). Each vertex carries its square (copied where two squares share
+  it), the squares' heights a table the vertex shader reads.
 - On a touch screen (a phone, a tablet), the workers and the decoded vector tiles they keep are capped at
   `'medium'`'s whatever the quality (two, 64 MB), its pixels and shadows kept: `'auto'` starts high and a fast phone
   never steps down, its four workers holding some 830 MB over Paris tilted 65° (#248), 625 MB now.

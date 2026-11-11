@@ -519,3 +519,42 @@ pub fn chunk(mesh: &mut Mesh, square: f64) -> Chunks {
         rest,
     }
 }
+
+/// The square of each vertex written into its level after `chunk`: `level + 2 × square`, each vertex its square's own
+/// (one shared by triangles of two squares copied for each), so that a prism takes the heights of the ground under
+/// its square (`2 × square` its bottom, `2 × square + 1` its top). Exact in an f32 up to 2^23 squares
+pub fn levels_by_square(mesh: &mut Mesh, chunks: &Chunks) {
+    let mut copies: Vec<Vertex> = Vec::with_capacity(mesh.vertices.len());
+    // Each vertex's copy in the square last seen using it: (square, copy)
+    let mut copy_of = vec![(u32::MAX, 0u32); mesh.vertices.len()];
+    let ranges =
+        |starts: &[u32]| -> Vec<(usize, usize)> { starts.windows(2).map(|w| (w[0] as usize, w[1] as usize)).collect() };
+    let (top, rest) = (ranges(&chunks.top), ranges(&chunks.rest));
+
+    for (square, (a, b)) in top.iter().zip(&rest).enumerate() {
+        let square = square as u32;
+
+        for at in (a.0..a.1).chain(b.0..b.1) {
+            let index = mesh.indices[at] as usize;
+            let Some(&(seen, copy)) = copy_of.get(index) else {
+                continue;
+            };
+
+            mesh.indices[at] = if seen == square {
+                copy
+            } else {
+                let mut vertex = mesh.vertices[index];
+
+                vertex.level += 2.0 * square as f32;
+                copies.push(vertex);
+
+                let copy = (copies.len() - 1) as u32;
+
+                copy_of[index] = (square, copy);
+
+                copy
+            };
+        }
+    }
+    mesh.vertices = copies;
+}
