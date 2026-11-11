@@ -40,6 +40,27 @@ export class RasterLayer extends Layer {
     return time && formatTime(time, this.map.clock.time);
   }
 
+  /** What its tiles are drawn for besides their URL (a vector basemap's style zoom): another loads them again */
+  #drawnFor = '';
+
+  /** @internal Its tiles loaded again for `key` (a vector basemap's style zoom), those shown kept until replaced */
+  redraw(key: string): void {
+    if (key === this.#drawnFor) return;
+    this.#drawnFor = key;
+    if (this.id < 0) return;
+
+    const url = this.url();
+    const { loader, caps } = this.source(url);
+
+    this.map.engine.setRasterSource(this.id, this.engineUrl(url), loader, caps);
+    this.map.requestRender();
+  }
+
+  /** The URL the engine knows its tiles by: their URL, and what they are drawn for */
+  private engineUrl(url: string): string {
+    return this.#drawnFor ? `${url}#${this.#drawnFor}` : url;
+  }
+
   /** The URL of the tiles at the time shown */
   private url(): string {
     const key = this.#shown;
@@ -59,7 +80,7 @@ export class RasterLayer extends Layer {
 
     const { loader, caps } = this.source(url);
 
-    this.map.engine.setRasterSource(this.id, url, loader, caps);
+    this.map.engine.setRasterSource(this.id, this.engineUrl(url), loader, caps);
     this.map.requestRender();
   }
 
@@ -103,7 +124,7 @@ export class RasterLayer extends Layer {
         const url = this.url();
         const { loader, caps } = this.source(url);
 
-        this.map.engine.setRasterSource(this.id, url, loader, caps);
+        this.map.engine.setRasterSource(this.id, this.engineUrl(url), loader, caps);
       }
     }
     this.map.requestRender();
@@ -117,7 +138,7 @@ export class RasterLayer extends Layer {
 
     const url = this.url();
     const { loader, caps } = this.source(url);
-    const id = engine.addRaster(url, minZoom, maxZoom, opacity, saturation, size, loader, ground, caps);
+    const id = engine.addRaster(this.engineUrl(url), minZoom, maxZoom, opacity, saturation, size, loader, ground, caps);
 
     if (mask) sendMask(engine, id, mask);
 

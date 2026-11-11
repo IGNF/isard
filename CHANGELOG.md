@@ -39,6 +39,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A vector basemap's tiles are drawn with the style at the view's zoom (the level of the tiles at its center, which
+  stay as they were), as MapLibre styles every tile, whatever their level, their widths scaled to their size: a tile coarser far away in a tilted view, or standing in
+  for the next level while it loads, looks as its neighbours do (the buildings, colors and widths of the same zoom;
+  before, each at its own level's, a patchwork while zooming slowly). Past 0.6 of a level from it, the tiles are drawn
+  again, those shown kept until replaced.
+
 - A relief of several sources (`terrain: { sources }`) fetches a tile's sources from the top down, until one
   replaces every altitude under it: the IGN's relief over the worldwide Terrain Tiles fetches the IGN's alone inland,
   both at a border or the coast (each source fetched for every tile before).
