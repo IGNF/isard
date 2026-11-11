@@ -94,7 +94,7 @@ export {
 } from './data/ogcapi.ts';
 export { crsOfWkt } from './data/prj.ts';
 export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
-export { type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
+export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export type { DecoderUrls } from './decoding/decoders.ts';
 export {
