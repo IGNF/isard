@@ -15,6 +15,7 @@ import { RasterLayer } from '../layers/raster.ts';
 import { SymbolLayer } from '../layers/symbols.ts';
 import { Tiles3dLayer } from '../layers/tiles3d.ts';
 import { VectorLayer } from '../layers/vectors.ts';
+import { VolumeLayer } from '../layers/volumes.ts';
 import type {
   MapGpuTimings,
   MapMemory,
@@ -96,6 +97,7 @@ const kindOf = (layer: Layer): string => {
     [VectorLayer, 'vector tiles'],
     [ExtrusionLayer, 'extrusions'],
     [FillLayer, 'fills'],
+    [VolumeLayer, 'volumes'],
     [LineLayer, 'lines'],
     [CircleLayer, 'circles'],
     [SymbolLayer, 'symbols'],

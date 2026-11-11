@@ -102,6 +102,7 @@ const CLOSED: Record<string, readonly string[]> = {
 /** Smaller viewports where the data is heavy (the fixtures stay small): terrain and hillshade under a pitched camera */
 const VIEWPORTS: Record<string, [number, number]> = {
   relief: [320, 200],
+  airspace: [480, 300],
   tiles3d: [320, 200],
   models: [480, 300],
   pointcloud: [480, 300],

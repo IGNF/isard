@@ -178,6 +178,17 @@ export { SymbolLayer } from './layers/symbols.ts';
 export { Tiles3dLayer } from './layers/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './layers/trees.ts';
 export { type VectorFeature, VectorLayer, type VectorSublayer } from './layers/vectors.ts';
+export {
+  type AltitudeReference,
+  circleRing,
+  flightLevel,
+  rangeRings,
+  VolumeLayer,
+  type VolumeOptions,
+  type VolumeStretch,
+  type VolumeStyle,
+  volumeShapes,
+} from './layers/volumes.ts';
 export type { CrsGrid, CrsGridLabel, CrsGridOptions } from './map/crs-grid.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './map/follow-wfs.ts';

@@ -9,3 +9,4 @@ pub mod points;
 pub mod shapes;
 pub mod vector_layer;
 pub mod vector_tiles;
+pub mod volumes;

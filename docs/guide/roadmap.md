@@ -9,7 +9,6 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
 | <Badge type="danger" text="P1" /> | next | Firefox under Linux, an IGN workstation: WebGPU and the WebGL2 fallback tested ([#340](https://github.com/IGNF/isard/issues/340)) | engine |
-| <Badge type="warning" text="P2" /> | then | [Volumes between a floor and a ceiling](#defence-and-civil-security) ([#265](https://github.com/IGNF/isard/issues/265)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Military symbols and tactical graphics](#defence-and-civil-security) ([#266](https://github.com/IGNF/isard/issues/266)) | engine |
 | <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
 | <Badge type="warning" text="P2" /> | then | [The fills of GeoJSON layers held to the ground](#smaller-items) ([#251](https://github.com/IGNF/isard/issues/251)) | engine |
@@ -107,13 +106,12 @@ ground, `setClipVolume` cuts the scene; `lineOfSight` and `addLineOfSight` tell 
 first obstacle ([Lines of sight](../examples/line-of-sight)), and `setViewshed` with an `altitude` a radar's coverage
 at that altitude, with `volume` the space it covers drawn in 3D, masked by the relief
 ([A radar's coverage](../examples/coverage)); positions in MGRS and UTM, read under the pointer and typed, and the MGRS
-grid ([MGRS and UTM](./mgrs)). On a closed network (2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard-assets` gathers the decoders, fonts and styles, a strict CSP is
+grid ([MGRS and UTM](./mgrs)); volumes between a floor and a ceiling over the ground or the sea, tested against
+points and tracks ([Volumes](../layers/volumes)). On a closed network (2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard-assets` gathers the decoders, fonts and styles, a strict CSP is
 checked in CI and each release has its bill of materials ([On a closed network](./closed-network)).
 
 **Next:**
 
-- <Badge type="warning" text="P2" /> **Volumes between a floor and a ceiling** ([#265](https://github.com/IGNF/isard/issues/265)): airspace,
-  corridors and range rings, translucent, hidden by the relief, picked, tracks tested against them.
 - <Badge type="warning" text="P2" /> **Military symbols** ([#266](https://github.com/IGNF/isard/issues/266)): APP-6 and MIL-STD-2525 symbols from
   their codes, decluttered as labels are, and tactical graphics of lines and areas.
 - <Badge type="warning" text="P2" /> **Formats** ([#267](https://github.com/IGNF/isard/issues/267)): DTED elevations, GeoPackage (DGIWG profile) and

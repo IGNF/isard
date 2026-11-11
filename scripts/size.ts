@@ -64,7 +64,8 @@ const BUDGETS = {
   // 727.5 labels matched across tiles of other levels (their boxes, their anchors near): no blinking         +0.5
   // 728.4 a view drawn into another target than the canvas (`render_view`: an immersive session's eyes)          +0.7
   // 730   a coverage volume (#264): the camera's rays marched through the observers' reach, a haze over the frame +1.6
-  'isard_webgpu_bg.wasm': 730,
+  // 734.8 volumes between a floor and a ceiling (#265): prisms over the ground or the sea, their table, shaders  +4.8
+  'isard_webgpu_bg.wasm': 734.8,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -103,7 +104,8 @@ const BUDGETS = {
   // 1667.5 labels matched across tiles of other levels (their boxes, their anchors near): no blinking        +0.3
   // 1677  immersive sessions (`renderXr`, #185): each eye drawn, laid into the session layer's framebuffer      +8.5
   // 1678  a coverage volume (#264): the camera's rays marched through the observers' reach, a haze over the frame  +1
-  'isard_webgl2_bg.wasm': 1678,
+  // 1682.2 volumes between a floor and a ceiling (#265): prisms over the ground or the sea, their table, shaders +4.2
+  'isard_webgl2_bg.wasm': 1682.2,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

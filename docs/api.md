@@ -85,6 +85,7 @@ styles the basemaps use, for `vectorTiles({ style })`.
 | `addCircles(options)` | `CircleLayer` | the same |
 | `addFills(options)` | `FillLayer` | the same |
 | `addSymbols(options)` | `SymbolLayer` | `setData`, `setStyle`, `setFilter` |
+| `addVolumes(options)` | `VolumeLayer` | `at([lon, lat, altitude])`, `along(track)`: the volumes holding a point, the stretches of a track in each ([Volumes](./layers/volumes)); `flightLevel(fl)`, `rangeRings(center, radii)` |
 | `addExtrusions(options)` | `ExtrusionLayer` | `setData`, `setTile`, `removeTile`, `setValues`, `linkNetwork`, `setAnchors`, `setDrape` (a raster on the roofs, [Buildings](./layers/buildings#rasters-draped-on-the-roofs)) |
 | `addNetwork(options)` | `NetworkLayer` | `setValues`, `setCosts`, `setEdgeWidths`, `setStyle`, `stats` |
 | `addGround(options)` | `GroundLayer` | `setTexture`, `updateTexture`, `setUniform`, `setBounds` |

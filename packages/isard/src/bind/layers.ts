@@ -16,6 +16,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   lines: 'all',
   circles: 'all',
   fills: 'all',
+  volumes: 'all',
   symbols: 'all',
   extrusions: 'all',
   raster: new Set(['opacity', 'saturation']),
