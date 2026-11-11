@@ -60,6 +60,11 @@
       "types": "./dist/three.d.ts",
       "default": "./dist/three.js"
     },
+    "./military": {
+      "isard-source": "./src/military.ts",
+      "types": "./dist/military.d.ts",
+      "default": "./dist/military.js"
+    },
     "./react": {
       "isard-source": "./src/react/index.ts",
       "types": "./dist/react/index.d.ts",
@@ -114,6 +119,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/three": "0.187.0",
+    "milsymbol": "3.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0"

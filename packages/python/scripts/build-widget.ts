@@ -5,6 +5,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MILSYMBOL_URL } from '../../react-native/src/html.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'src/isard_map/static/widget.js');
@@ -26,6 +27,11 @@ const built = await Bun.build({
       name: 'isard-from-jsdelivr',
       setup: (build) => {
         // isard and its entry points (isard/geoplateforme…), from the same folder
+        // milsymbol, which isard/military's symbols are drawn with, at the version isard is tested with
+        build.onResolve({ filter: /^milsymbol$/ }, () => ({
+          path: MILSYMBOL_URL,
+          external: true,
+        }));
         build.onResolve({ filter: /^isard(\/[a-z]+)?$/ }, ({ path }) => ({
           path: `https://cdn.jsdelivr.net/npm/isard@${version}/dist/${path === 'isard' ? 'index' : path.slice('isard/'.length)}.js`,
           external: true,

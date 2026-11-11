@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { DEFAULT_ISARD_URL, mapHtml } from '../src/html.ts';
+import { DEFAULT_ISARD_URL, MILSYMBOL_URL, mapHtml } from '../src/html.ts';
 import { ISARD_VERSION } from '../src/page-script.ts';
 
 test("the page loads isard from its import map, by default the package's version on jsDelivr", () => {
@@ -12,6 +12,9 @@ test("the page loads isard from its import map, by default the package's version
         'isard/geoplateforme': 'https://example.org/isard/geoplateforme.js',
         'isard/formats': 'https://example.org/isard/formats.js',
         'isard/projections': 'https://example.org/isard/projections.js',
+        'isard/military': 'https://example.org/isard/military.js',
+        // milsymbol, which `isard/military` draws its symbols with
+        milsymbol: MILSYMBOL_URL,
       },
     }),
   );
