@@ -13,6 +13,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- DTED elevations (#267): a `.dt0`, `.dt1` or `.dt2` URL (levels 0 to 2) as the relief or one of its `sources`,
+  read whole on first use and sampled into the engine's tiles, its voids and the land beyond its degree left to the
+  sources before it. `format: 'cog' | 'dted'` for a `blob:` URL of a file dropped on the page; `attribution` credits
+  a relief or a source given by its URL. The example Elevations from DTED (a cell of the Mont Blanc's degree made
+  from the Copernicus DEM, on isard-data).
 - Volumes between a floor and a ceiling (#265): `map.addVolumes`, polygons as they are, points as circles of a
   `radius`, lines as corridors of a `width`, each floor and ceiling above the ground (following the relief) or the sea;
   translucent, shaded, their floors' and ceilings' edges drawn along the walls, hidden by the relief before them,
