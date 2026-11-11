@@ -79,6 +79,7 @@ import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type LayerSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
+import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './map/mgrs-grid.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
 import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './map/projected-image.ts';
@@ -1737,6 +1738,12 @@ export class GeoMap {
    */
   addCrsGrid(options: CrsGridOptions = {}): CrsGrid {
     return addCrsGrid(this, options);
+  }
+
+  /** The MGRS grid (#263): the UTM zones and latitude bands far out, then the 100 km squares named, then their 10 km
+   * and 1 km lines labelled with their kilometres; made again as the camera stops */
+  addMgrsGrid(options: MgrsGridOptions = {}): MgrsGrid {
+    return addMgrsGrid(this, options);
   }
 
   /** The bearing (degrees) at which a projected CRS's grid north points up at a position (default the view's

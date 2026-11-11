@@ -1,0 +1,35 @@
+/**
+ * Positions in MGRS, as defence and civil security teams give them: the MGRS grid over the map (`map.addMgrsGrid`),
+ * its 100 km squares named far out, its 10 km and 1 km lines labelled with their kilometres closer in; the pointer's
+ * position in MGRS (a click copies it); the search box reading one (`31U DQ 48252 11954`) as well as a place's name; a
+ * position read with `fromMgrs` and written with `toMgrs`.
+ */
+import { CoordinatesControl, fromMgrs, GeoMap, SearchControl, toMgrs } from 'isard';
+import { CAMERA, POSITION } from '../shared/mgrs.ts';
+import { element } from '../shared/page.ts';
+
+const map = await GeoMap.create(element('map'), { ...CAMERA, projection: 'mercator', basemap: 'ign-plan' });
+
+map.addMgrsGrid();
+map.addControl(new SearchControl(), 'top-right');
+map.addControl(new CoordinatesControl({ crs: 'MGRS' }), 'bottom-left');
+
+// A position given in MGRS: the middle of the metre it names, written back to 100 m
+const { lonLat } = fromMgrs(POSITION);
+const position = {
+  type: 'Feature' as const,
+  geometry: { type: 'Point' as const, coordinates: lonLat },
+  properties: {},
+};
+
+map.addCircles({ data: [position], color: '#c0392b', radius: 6, strokeColor: '#fff', strokeWidth: 2 });
+map.addSymbols({
+  data: [position],
+  text: () => toMgrs(lonLat, 3),
+  size: 13,
+  color: '#c0392b',
+  haloColor: '#fff',
+  haloWidth: 2,
+  anchor: 'left',
+  offset: [0.8, 0],
+});

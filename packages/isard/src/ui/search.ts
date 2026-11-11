@@ -4,6 +4,7 @@
  */
 
 import { type CrsLike, getCrs } from '../data/crs.ts';
+import { fromMgrs } from '../data/mgrs.ts';
 import { type GeocodedPlace, geoplateformeGeocode } from '../geoplateforme.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
@@ -23,8 +24,16 @@ export interface SearchOptions {
 }
 
 /** Two numbers typed (separated by spaces, a comma or a semicolon; decimal commas read): a place there, in degrees or
- * in `crs` */
+ * in `crs`; or an MGRS position (`31U DQ 48252 11954`): the middle of its square */
 export const typedCoordinates = (text: string, crs: CrsLike = 'EPSG:2154'): GeocodedPlace | undefined => {
+  if (/^\s*\d{1,2}\s*[C-HJ-NP-X]\s*[A-HJ-NP-Z][A-HJ-NP-V]/i.test(text)) {
+    try {
+      return { label: `${text.trim().toUpperCase()} (MGRS)`, lonLat: fromMgrs(text).lonLat, kind: 'coordinates' };
+    } catch {
+      return undefined;
+    }
+  }
+
   const parts = text
     .trim()
     .split(/\s*[;\s]\s*|,\s+/)
