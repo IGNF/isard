@@ -90,10 +90,13 @@ fn vertex_bent(b: Bent) -> BentOut {
   let f = u32(entry.x);
   let c0 = piece_clip(p, lift, false, 0.0);
   let c1 = piece_clip(p, lift, false, 1.0);
+  // The piece's scale in the ground's perspective against the view's center: a street lies on the ground, as wide as
+  // its style says at the center, wider nearer the eye and narrower farther (MapLibre's lines, the raster basemap's)
+  let perspective = clamp((view.matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 8.0);
   // How near the camera the piece is (the glow narrower far away)
-  let near = clamp((view.matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).w / max(0.5 * (c0.w + c1.w), 1e-6), 0.0, 1.0);
+  let near = min(perspective, 1.0);
   // Widened by the glow (`params.z`, narrower far away) or the picking's slop
-  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z * near + select(0.0, PICK_SLOP, picking());
+  let width = feature_size(f, 0u) * pixel_ratio() * perspective + line.params.z * near + select(0.0, PICK_SLOP, picking());
   var color = feature_color(f, 0u);
 
   color.a *= layer_opacity();
@@ -108,8 +111,8 @@ fn vertex_bent(b: Bent) -> BentOut {
     return out;
   }
 
-  // Its offset, device pixels to the right of its line
-  let offset = feature_size(f, 1u) * pixel_ratio();
+  // Its offset, device pixels to the right of its line, in the same perspective
+  let offset = feature_size(f, 1u) * pixel_ratio() * perspective;
   // Its ends moved along the miters with the pieces before and after (so that offset lines still meet), pushed out
   // far enough for a miter
   let u = toward(c0, c1, vec2<f32>(1.0, 0.0));

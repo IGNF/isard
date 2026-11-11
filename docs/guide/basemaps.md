@@ -88,7 +88,9 @@ See [Globe IGN](../examples/globe-ign).
 
 The fills, lines and buildings of the style can also be drawn as geometry rather than images: `vectors()` has the
 workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the
-relief, in the style's order, each style layer over its zoom range; the style's `fill-extrusion` layers rise into
+relief, in the style's order, each style layer over its zoom range. Their lines lie on the ground as MapLibre draws them:
+as wide as the style says at the view's center, wider nearer the eye and narrower farther in a tilted view, as the
+image basemap's. The style's `fill-extrusion` layers rise into
 buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. Their roofs
 (`roofs`) are flat by default, or as their data says (`roof:shape`: hipped, gabled, pyramidal, mansard; `roof:height`)
 when the tiles have it; with `roofs: 'generated'`, a building with no roof data takes one from its outline (hipped, or

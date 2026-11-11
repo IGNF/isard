@@ -60,7 +60,8 @@ const BUDGETS = {
   // 724   shader layers: the page's geometry and WGSL through the engine's pipelines, solid and picked (#254) +7.3
   // 724.6 the WebGL2 fallback's splats sorted in the decoding workers (the order kept in their tile)                       +0.5
   // 726.8 tiles lifted to the relief's top under them (`select_lifted`): summits rising from under the screen   +2.2
-  'isard_webgpu_bg.wasm': 726.8,
+  // 726.9 the vector tiles' lines in the ground's perspective (wider near the eye, narrower far)         +0.1
+  'isard_webgpu_bg.wasm': 726.9,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

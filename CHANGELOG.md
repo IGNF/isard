@@ -53,6 +53,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The lines of vector tiles drawn as geometry (`vectors()`) lie on the ground in a tilted view, as MapLibre's and the
+  image basemap's: as wide as the style says at the view's center, wider nearer the eye, narrower farther. A street
+  close to the camera (a van followed at street level) was as thin as one at the horizon, under the models on it.
 - Lines of sight from a sharp summit measured: an end whose relief drawn stands far under the relief's copy (a coarse
   tile under the Aiguille du Midi, 90 m) was taken for the plane drawn before the relief arrived, and never measured;
   the example *Lines of sight* waited in vain (its measures timed out, no line drawn). Only what stands near 0 is that
