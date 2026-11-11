@@ -687,6 +687,30 @@ impl Cache {
         }
     }
 
+    /// The highest altitude (metres, times `scale`) of each elevation tile loaded, and of each of their ancestors the
+    /// highest of those inside it (`ReliefTops`)
+    #[must_use]
+    pub fn tops(&self, scale: f32) -> HashMap<TileId, f32> {
+        let mut tops: HashMap<TileId, f32> = HashMap::new();
+
+        for (&tile, loaded) in &self.slots {
+            let Some(coarse) = loaded.heights.as_ref() else {
+                continue;
+            };
+            let high = coarse.ranges.iter().map(|&[_, h]| h).fold(f32::NEG_INFINITY, f32::max) * scale;
+
+            if high.is_finite() {
+                for t in std::iter::successors(Some(tile), |t| t.parent()) {
+                    let top = tops.entry(t).or_insert(high);
+
+                    *top = top.max(high);
+                }
+            }
+        }
+
+        tops
+    }
+
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
     #[must_use]
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {

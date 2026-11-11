@@ -43,7 +43,7 @@ mod transverse;
 pub use conic::{Conic, ConicFrame};
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
-pub use frames::{View, lon_lat, mercator, unit};
+pub use frames::{ReliefTops, View, lon_lat, mercator, unit};
 pub use globe::Globe;
 pub use plane::{Plane, PlaneFrame};
 pub use transverse::{Transverse, TransverseFrame};

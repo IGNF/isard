@@ -1,9 +1,11 @@
 # Lines of sight
 
 From the Aiguille du Midi's terrace (3842 m), whether the valley of Chamonix, Le Brévent, the summit of the Mont Blanc
-and Courmayeur past the massif are seen, over the IGN relief (RGE ALTI): each line drawn green up to the first
-surface in the way and red past it (`map.addLineOfSight`), what it measured listed (`measure()`: seen or not, the
-obstacle's distance). A click adds a line to where it falls.
+and Courmayeur past the massif are seen, over the IGN relief (RGE ALTI) composed over the worldwide Terrain Tiles
+(Italy beyond the massif) and the IGN's orthophotos over Sentinel-2: each point named, each line drawn green up to the
+first surface in the way and red past it (`map.addLineOfSight`), what it measured listed (`measure()`: seen or not,
+the obstacle's distance) and the relief under the line picked drawn (the result's `profile`: the ground, the line,
+the obstacle). A click adds a line to where it falls.
 
 The engine draws the solid scene's depth from the first point looking at the second through a narrow view (0.2°
 across, its middle pixel some ten centimetres wide at 5 km): the relief, the 3D Tiles, the extrusions and the models;
