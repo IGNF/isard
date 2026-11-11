@@ -139,6 +139,39 @@ of the layers in its `json` metadata; other formats give a raster layer. Its `at
 `SqliteFile` (`schema()`, `records(table)`, `first(table, columns, values)`) and `mbtiles(url)` are exported for other
 uses.
 
+## GeoPackage
+
+::: code-group
+
+```ts [TypeScript]
+await map.addGeoPackage({ url: 'https://…/area.gpkg' });          // its tile tables, reprojected from their grids
+const roads = await openGeoPackage('https://…/area.gpkg').features('roads'); // GeoJSON, longitudes and latitudes
+map.addLines({ data: roads, color: '#c0392b' });
+```
+
+```python [Python]
+m.js.add_geo_package(url="https://…/area.gpkg")
+roads = m.module("isard").open_geo_package("https://…/area.gpkg").features("roads")
+m.js.add_lines(data=roads, color="#c0392b")
+```
+
+:::
+
+A [GeoPackage](https://www.geopackage.org) (OGC 12-128, the files of the DGIWG profile) holds rasters and features in
+one SQLite file. isard reads it in place, as an [MBTiles](#mbtiles) file: only the pages it needs, by range requests.
+
+- **Tiles**: `map.addGeoPackage({ url, tables, opacity, attribution })` adds each tile table (all of them by default,
+  in the order of `gpkg_contents`) as a raster layer. A table keeps its own grid and CRS (`gpkg_tile_matrix_set`,
+  `gpkg_tile_matrix`), which the map reprojects into Web Mercator as it does a WMTS in another tile matrix set. Its
+  tiles are read in the map's workers (`gpkg://` URLs).
+- **Features**: `openGeoPackage(url).features(table)` gives a feature table as GeoJSON in longitudes and latitudes:
+  its geometry column's blobs (a `GP` header, then WKB with Z and M) and its other columns as properties, reprojected
+  from the table's CRS.
+- **CRS**: an EPSG code of `gpkg_spatial_ref_sys` that isard has built in, else its WKT definition.
+- **Reading more**: `openGeoPackage(url)` also gives `contents()`, `crs(srsId)`, `grid(table)` and
+  `tile(table, z, x, y)`. `parseWkb` and `parseGeoPackageGeometry` read geometry blobs.
+- **Not read yet**: elevation tiles (the 2D gridded coverage extension).
+
 ## Cloud-Optimized GeoTIFF
 
 ::: code-group
