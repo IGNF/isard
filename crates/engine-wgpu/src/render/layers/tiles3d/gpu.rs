@@ -89,7 +89,8 @@ pub struct GpuSplats {
     pub group: wgpu::BindGroup,
     pub order: wgpu::Buffer,
     pub count: u32,
-    /// Their centers, for the sort on the CPU (the WebGL2 fallback's; empty on WebGPU, which sorts on the GPU)
+    /// Their centers, for the sort on the CPU (the WebGL2 fallback's, in a worker or here; empty on WebGPU, which
+    /// sorts on the GPU)
     pub centers: Vec<[f32; 3]>,
     /// The box of their centers (tile frame): the depths the sort on the GPU spreads its bins between
     pub bounds: [[f32; 3]; 2],
@@ -101,6 +102,8 @@ pub struct GpuSplats {
     pub sorted_for: Option<[f32; 3]>,
     /// Projected for the frame by a compute pass (WebGPU), once they are drawn
     pub projection: Option<super::splats::Projection>,
+    /// Sorted in a decoding worker (the WebGL2 fallback with a worker pool), once first sorted
+    pub worker: Option<super::splats::WorkerSort>,
     _texture: wgpu::Texture,
 }
 
@@ -498,6 +501,7 @@ impl GpuMesh {
             ),
             count: count as u32,
             centers,
+            worker: None,
             sorted_for: None,
             bounds,
             depth: 0.0,

@@ -272,3 +272,33 @@ describe('destroy', () => {
     worker(0).reply({ type: 'tile', id: 1, tile });
   });
 });
+
+describe("the splats' order (the WebGL2 fallback)", () => {
+  test("a tile's splats sorted on the worker keeping their centers, sent once; forgotten there", async () => {
+    const pool = loader(2);
+    const direction = Float32Array.of(0, 0, 1);
+    const centers = Float32Array.of(0, 0, 0, 0, 0, 1);
+    const first = pool.sortSplats(5, centers, direction);
+    const keeper = FakeWorker.all.find((w) => w.messages.some((m) => m.type === 'sortSplats'));
+    const sort = keeper?.messages.find((m) => m.type === 'sortSplats');
+
+    expect(sort).toEqual({ type: 'sortSplats', id: -1, key: 5, direction, centers });
+    keeper?.reply({ type: 'order', id: -1, order: Uint32Array.of(1, 0) });
+    expect(await first).toEqual(Uint32Array.of(1, 0));
+
+    // Again: the same worker, without the centers
+    quiet(pool.sortSplats(5, undefined, direction));
+    expect(keeper?.messages.at(-1)).toEqual({ type: 'sortSplats', id: -2, key: 5, direction });
+    pool.forgetSplats(5);
+    expect(keeper?.messages.at(-1)).toEqual({ type: 'forgetSplats', key: 5 });
+  });
+
+  test('a worker without the centers rejects: the engine sends them again', async () => {
+    const pool = loader(1);
+    const sorting = pool.sortSplats(9, undefined, Float32Array.of(1, 0, 0));
+    const [worker] = FakeWorker.all.slice(-1);
+
+    worker?.reply({ type: 'error', id: -1, error: 'no splats 9 in this worker', aborted: false });
+    await expect(sorting).rejects.toThrow('no splats 9');
+  });
+});

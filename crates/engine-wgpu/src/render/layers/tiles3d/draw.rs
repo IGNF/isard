@@ -691,8 +691,8 @@ impl Tiles3dLayer {
         self.draws = draws;
     }
 
-    /// The tiles with splats, the farthest first; those the view turned from sorted again, the nearest first, up to
-    /// `splats::BUDGET` splats a frame (the others wait for the next)
+    /// The tiles with splats, the farthest first; those the view turned from sorted again: on the GPU, in a worker, or
+    /// here the nearest first, up to `splats::BUDGET` splats a frame (the others wait for the next)
     fn sort_splats(&mut self, frame: &Frame, draws: &mut Draws) {
         let view = frame.view;
         // Each tile's draw, depth (the clip w of its anchor) and view direction in its frame
@@ -731,8 +731,24 @@ impl Tiles3dLayer {
                 continue;
             }
             for piece in &mut mesh.splats {
+                // The WebGL2 fallback's (WebGPU sorts on the GPU above: none of this in its module)
+                if !splats::PROJECTED {
+                    splats::receive(piece, frame.queue);
+                }
                 if !splats::turned(piece, direction) {
                     continue;
+                }
+                // In a worker when there is a pool: as many as there are, off this thread
+                if !splats::PROJECTED
+                    && let Some(loader) = &self.loader
+                {
+                    if piece.worker.is_none() {
+                        piece.worker = splats::WorkerSort::new(loader, &self.splat_inbox);
+                    }
+                    if piece.worker.is_some() {
+                        splats::sort_in_worker(piece, direction, &self.redraw);
+                        continue;
+                    }
                 }
                 if budget == 0 {
                     draws.unsorted = true;

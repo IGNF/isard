@@ -58,7 +58,8 @@ const BUDGETS = {
   // 712.5 the models' morph targets: their weights in the rig, the vertices blended again (#277)         +2.8
   // 716.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)       +3.7
   // 724   shader layers: the page's geometry and WGSL through the engine's pipelines, solid and picked (#254) +7.3
-  'isard_webgpu_bg.wasm': 724,
+  // 724.6 the WebGL2 fallback's splats sorted in the decoding workers (the order kept in their tile)                       +0.5
+  'isard_webgpu_bg.wasm': 724.6,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -92,7 +93,8 @@ const BUDGETS = {
   // 1653.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)      +3.5
   // 1654  the shaders aired out: their blank lines in the module's text                              +0.1
   // 1663  shader layers: the page's geometry and WGSL through the engine's pipelines, solid and picked (#254) +8.7
-  'isard_webgl2_bg.wasm': 1663,
+  // 1665.5 the WebGL2 fallback's splats sorted in the decoding workers: their centers sent once, the order back       +2.5
+  'isard_webgl2_bg.wasm': 1665.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -109,7 +111,8 @@ const BUDGETS = {
   //      decodes its tiles through it)                                                                    +9.7
   // 90.5 the point formats 0 to 3 of the shared point code                                              +0.2
   // 92.5  the morph targets read, their weights' channels and sets in the rig (#277)                    +1.7
-  'isard_tiles3d_bg.wasm': 92.5,
+  // 93.7 the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)                                    +1.2
+  'isard_tiles3d_bg.wasm': 93.7,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -117,7 +120,8 @@ const BUDGETS = {
   // 154.5 the 3D Tiles module's i3dm and cmpt                                                              +10.1
   // 155  the point formats 0 to 3 of the shared point code                                              +0.3
   // 157   the morph targets read, their weights' channels and sets in the rig (#277)                    +1.8
-  'isard_sog_bg.wasm': 157,
+  // 158.3 the 3D Tiles module's: the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)           +1.3
+  'isard_sog_bg.wasm': 158.3,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -172,7 +176,8 @@ const BUDGETS = {
   // 6.5 its requests timed while a report records (`map.report()`)                                   +0.2
   // 7   EPT's and Potree's nodes asked, the Potree module's bindings beside the point cloud module's       +0.4
   // 7.5 its requests checked against the allowed origins, the refused reported to the page (#262)     +0.2
-  'decoder.worker.js': 7.5,
+  // 7.9 the WebGL2 fallback's splats sorted in the decoding workers (`sortSplats`, `forgetSplats`)                       +0.4
+  'decoder.worker.js': 7.9,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3

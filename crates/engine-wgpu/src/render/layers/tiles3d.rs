@@ -158,6 +158,8 @@ pub struct Tiles3dLayer {
     json: HashSet<usize>,
     /// Pool of decoding workers (`load(id, url, transform, yUp) → Promise`, `abort(id)`); None: decoding here
     loader: Option<JsValue>,
+    /// The orders of its splats the workers sent back (`splats::sort_in_worker`)
+    splat_inbox: splats::SortInbox,
     pipelines: Rc<Pipelines>,
     /// The frame's draws, their uniforms and groups
     pub(crate) draws: Draws,
@@ -250,6 +252,7 @@ impl Tiles3dLayer {
             queue: VecDeque::new(),
             json: HashSet::new(),
             loader,
+            splat_inbox: Rc::default(),
             pipelines: Pipelines::of(device, queue, shared),
             draws: Draws::default(),
             facades: false,
