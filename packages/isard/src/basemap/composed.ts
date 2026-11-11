@@ -223,18 +223,45 @@ export const composedTerrainLoader = (sources: ComposedSource[], below: number):
     load: source.load && levelled(source.load, source.maxZoom),
   }));
 
+  /** Whether a source's altitudes of a tile replace all those under it: every pixel covered and with an altitude */
+  const whole = (
+    source: Pick<ComposedSource, 'mode' | 'height'>,
+    cover: boolean | Uint8Array,
+    grid: Float32Array | null,
+  ) =>
+    source.mode === 'replace' &&
+    cover === true &&
+    (grid ? grid.every((h) => h > below) : source.height !== undefined && source.height > below);
+
   return async (z, x, y, signal) => {
     const covers = levelledSources.map((source) => coverage(source, z, x, y));
-    const grids = await Promise.all(
-      levelledSources.map((source, k) => (covers[k] === false ? null : (source.load?.(z, x, y, signal) ?? null))),
+    const grids: (Float32Array | null)[] = levelledSources.map(() => null);
+    // From the top down, until a source replaces every altitude under it: those below it are not fetched (inland, the
+    // IGN's relief alone over the worldwide one; at a border or the coast, both)
+    let first = 0;
+
+    for (let k = levelledSources.length - 1; k >= 0; k -= 1) {
+      const [source, cover] = [levelledSources[k], covers[k]];
+
+      if (!source || cover === undefined || cover === false) continue;
+      grids[k] = (await source.load?.(z, x, y, signal)) ?? null;
+      if (whole(source, cover, grids[k] ?? null)) {
+        first = k;
+        break;
+      }
+    }
+
+    const found = levelledSources.some(
+      (source, k) => k >= first && covers[k] !== false && (grids[k] || source.height !== undefined),
     );
-    const found = levelledSources.some((source, k) => covers[k] !== false && (grids[k] || source.height !== undefined));
 
     if (!found) return null;
 
     const out = new Float32Array(PIXELS).fill(Number.NaN);
 
     levelledSources.forEach((source, k) => {
+      if (k < first) return;
+
       const cover = covers[k];
       const grid = grids[k];
 

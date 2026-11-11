@@ -103,6 +103,36 @@ describe('composedTerrainLoader', () => {
     expect(out[200 * 256]).toBe(805);
   });
 
+  test('a source above with every altitude of a tile: those under it not fetched; with a hole, they are', async () => {
+    const calls: string[] = [];
+    const holed = new Float32Array(PIXELS).fill(500);
+
+    holed[1000] = -99_999;
+
+    const inland = composedTerrainLoader(
+      [
+        { load: flat(10, calls), maxZoom: 15, mode: 'replace' },
+        { load: flat(500), maxZoom: 15, mode: 'replace' },
+      ],
+      -1250,
+    );
+
+    expect(((await inland(8, 128, 90, signal)) as Float32Array)[0]).toBe(500);
+    expect(calls).toEqual([]);
+
+    const coast = composedTerrainLoader(
+      [
+        { load: flat(10, calls), maxZoom: 15, mode: 'replace' },
+        { load: async () => holed, maxZoom: 15, mode: 'replace' },
+      ],
+      -1250,
+    );
+    const out = (await coast(8, 128, 90, signal)) as Float32Array;
+
+    expect([out[0], out[1000]]).toEqual([500, 10]);
+    expect(calls).toHaveLength(1);
+  });
+
   test('a source out of its bounds is not asked for its tiles; no tile from any source: null', async () => {
     const calls: string[] = [];
     const load = composedTerrainLoader(
