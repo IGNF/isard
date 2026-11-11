@@ -24,9 +24,10 @@ use crate::engine::Engine;
 use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::features::{self, Features};
-use crate::render::{Shared, shared::view};
+use crate::render::{Shared, shared::table, shared::view};
 use geo::mesh::pieces::{self, Grid, Visible};
 use geo::mesh::shapes::{self, Mesh, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
+use geo::mesh::vector_layer::prism_heights;
 use geo::style::Layout;
 use glam::DVec2;
 use std::rc::Rc;
@@ -216,6 +217,7 @@ impl Pipelines {
         device: &wgpu::Device,
         uniforms: &wgpu::Buffer,
         textures: Option<(&wgpu::TextureView, &wgpu::TextureView)>,
+        heights: &wgpu::TextureView,
     ) -> wgpu::BindGroup {
         let (ground, features) = textures.unwrap_or((&self.no_ground, &self.no_features));
 
@@ -235,12 +237,16 @@ impl Pipelines {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(features),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(heights),
+                },
             ],
         })
     }
 }
 
-/// The layout of a fill layer's group (1): its uniforms, the relief's depth, the pixels' features
+/// The layout of a fill layer's group (1): its uniforms, the relief's depth, the pixels' features, its squares' heights
 fn group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
         binding,
@@ -268,6 +274,7 @@ fn group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             },
             texture(1, wgpu::TextureSampleType::Float { filterable: false }),
             texture(2, wgpu::TextureSampleType::Uint),
+            table::layout_entry(3),
         ],
     })
 }
@@ -363,6 +370,11 @@ pub struct FillLayer {
     rest_start: Vec<u32>,
     /// The squares in view, kept from frame to frame
     visible: Visible,
+    /// Bottom and top of each square's prisms (metres), held to the ground under it (`Rg32Float`, a texel a square),
+    /// as written; the ground's range under each square, by the relief's generation it was read at
+    heights: (wgpu::Texture, wgpu::TextureView),
+    square_heights: Vec<[f32; 2]>,
+    ground: Vec<Option<(u64, (f32, f32))>>,
     /// What this frame draws: the ranges of the top cap and of the rest, as a volume or not
     top: Vec<(u32, u32)>,
     rest: Vec<(u32, u32)>,
@@ -391,7 +403,8 @@ impl FillLayer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = pipelines.group(device, &uniforms, None);
+        let heights = heights_table(device, 1)?;
+        let group = pipelines.group(device, &uniforms, None, &heights.1);
         let mut layer = Self {
             features,
             pipelines,
@@ -408,6 +421,9 @@ impl FillLayer {
             top_start: vec![0, 0],
             rest_start: vec![0, 0],
             visible: Visible::default(),
+            heights,
+            square_heights: Vec::new(),
+            ground: Vec::new(),
             top: Vec::new(),
             rest: Vec::new(),
             volume: false,
@@ -440,6 +456,17 @@ impl FillLayer {
         for vertex in &mut mesh.vertices {
             vertex.feature = self.picks.get(vertex.feature as usize).map_or(u32::MAX, |p| p.feature);
         }
+        // The prisms held to the ground under their square: each vertex its square's
+        if self.prism {
+            shapes::levels_by_square(&mut mesh, &chunks);
+        }
+        // A table of the squares' heights, read again
+        if let Ok(heights) = heights_table(device, chunks.grid.len()) {
+            self.heights = heights;
+            self.group = self.pipelines.group(device, &self.uniforms, None, &self.heights.1);
+        }
+        self.square_heights = vec![[0.0; 2]; chunks.grid.len()];
+        self.ground = vec![None; chunks.grid.len()];
 
         self.grid = chunks.grid;
         self.top_start = chunks.top;
@@ -466,6 +493,50 @@ impl FillLayer {
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
     }
 
+    /// Holds the prisms of the squares in view to the ground under each (its lowest and highest, read again as the
+    /// relief loads), as the vector tiles' are: their walls and caps cover far less of the screen than the body's
+    /// whole range. Whether the table is in use
+    fn hold_to_ground(&mut self, frame: &Frame, whole: (f64, f64), exaggeration: f32) -> bool {
+        let Some((source, _)) = frame.relief else {
+            return false;
+        };
+        let generation = source.generation();
+        let whole = (whole.0 * f64::from(exaggeration), whole.1 * f64::from(exaggeration));
+        let size = self.grid.size;
+        let mut changed = false;
+
+        for &square in self.visible.squares() {
+            let s = square as usize;
+            let ground = match self.ground.get(s).copied().flatten() {
+                Some((read_at, ground)) if read_at == generation => ground,
+                _ => {
+                    let min = self.grid.min + self.grid.corner(square);
+                    let ground = source.height_range(min, min + DVec2::splat(size));
+
+                    if let Some(slot) = self.ground.get_mut(s) {
+                        *slot = Some((generation, ground));
+                    }
+
+                    ground
+                }
+            };
+            let (bottom, top) = prism_heights(ground, exaggeration, size, frame.view.body.radius, whole);
+            let heights = [bottom as f32, top as f32];
+
+            if let Some(slot) = self.square_heights.get_mut(s)
+                && slot.map(f32::to_bits) != heights.map(f32::to_bits)
+            {
+                *slot = heights;
+                changed = true;
+            }
+        }
+        if changed {
+            table::write(frame.queue, &self.heights.0, bytemuck::cast_slice(&self.square_heights));
+        }
+
+        true
+    }
+
     /// Whether each pixel's feature is drawn this frame, over the relief, with the relief's depth there; its target at
     /// the canvas's size and its group bound to both. True while it waits for the relief's depth (a frame asked)
     fn prepare_varied(&mut self, frame: &Frame) -> bool {
@@ -473,7 +544,9 @@ impl FillLayer {
 
         let Some(ground) = frame.ground_depth.filter(|_| self.wants_varied) else {
             if self.pixel_features.take().is_some() {
-                self.group = self.pipelines.group(frame.device, &self.uniforms, None);
+                self.group = self
+                    .pipelines
+                    .group(frame.device, &self.uniforms, None, &self.heights.1);
             }
 
             return self.wants_varied;
@@ -488,8 +561,18 @@ impl FillLayer {
         };
         let pipelines = &self.pipelines;
 
-        target.group = Some(pipelines.group(frame.device, &self.uniforms, Some((ground, &pipelines.no_features))));
-        self.group = pipelines.group(frame.device, &self.uniforms, Some((ground, &target.color)));
+        target.group = Some(pipelines.group(
+            frame.device,
+            &self.uniforms,
+            Some((ground, &pipelines.no_features)),
+            &self.heights.1,
+        ));
+        self.group = pipelines.group(
+            frame.device,
+            &self.uniforms,
+            Some((ground, &target.color)),
+            &self.heights.1,
+        );
 
         false
     }
@@ -537,6 +620,7 @@ impl Layer for FillLayer {
             pieces::ranges_into(self.visible.squares(), &self.rest_start, &mut self.rest);
         }
 
+        let held = self.volume && self.prism && self.hold_to_ground(frame, (bottom, top), exaggeration);
         let ((xh, xl), (yh, yl)) = (
             geo::view::anchor::split(frame.camera.center.x),
             geo::view::anchor::split(frame.camera.center.y),
@@ -553,7 +637,7 @@ impl Layer for FillLayer {
                     bottom as f32 * exaggeration,
                     top as f32 * exaggeration,
                     if self.volume { 1.0 } else { 0.0 },
-                    0.0,
+                    if held { 1.0 } else { 0.0 },
                 ],
             }),
         );
@@ -713,4 +797,12 @@ impl Engine {
             layer.set_geometry(&device, &polygons, feature);
         }
     }
+}
+
+/// A table of `squares` prisms' bottom and top (metres, `Rg32Float`) and its view
+fn heights_table(device: &wgpu::Device, squares: usize) -> Result<(wgpu::Texture, wgpu::TextureView), String> {
+    let texture = table::texture(device, "fill heights", wgpu::TextureFormat::Rg32Float, squares)?;
+    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+    Ok((texture, view))
 }

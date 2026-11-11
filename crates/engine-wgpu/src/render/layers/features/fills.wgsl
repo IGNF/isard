@@ -7,7 +7,8 @@ struct Fill {
   // The camera center (Mercator) in two parts, as the positions
   center_hi: vec2<f32>,
   center_lo: vec2<f32>,
-  // Bottom and top of the prisms (metres), 1 when drawn as a volume
+  // Bottom and top of the prisms over the body's whole relief (metres), 1 when drawn as a volume, 1 when held to the
+  // ground under each square (`fill_heights`)
   heights: vec4<f32>,
 }
 
@@ -16,9 +17,11 @@ struct Fill {
 // each pixel's feature over the relief (its number + 1, 0 for none: `fragment_feature`)
 @group(1) @binding(1) var ground_depth: texture_2d<f32>;
 @group(1) @binding(2) var pixel_features: texture_2d<u32>;
+// Bottom and top of each square's prisms (metres), held to the ground under it
+@group(1) @binding(3) var fill_heights: texture_2d<f32>;
 
 struct Vertex {
-  // Position (Mercator) in two parts, feature, level (0 bottom of the prism, 1 top)
+  // Position (Mercator) in two parts, feature, level (0 bottom of the prism, 1 top; in relief, 2 × its square + that)
   @location(0) hi: vec2<f32>,
   @location(1) lo: vec2<f32>,
   @location(2) feature: u32,
@@ -50,7 +53,14 @@ fn vertex(v: Vertex) -> FillOut {
   let d = (v.hi - fill.center_hi) + (v.lo - fill.center_lo);
   let merc = v.hi + v.lo;
   let volume = fill.heights.z > 0.5;
-  let h = select(0.0, mix(fill.heights.x, fill.heights.y, v.level), volume);
+  // Its square's prism, held to the ground under it, or the body's whole relief
+  let level = u32(round(v.level));
+  let range = select(
+    fill.heights.xy,
+    textureLoad(fill_heights, table_texel(level / 2u), 0).xy,
+    fill.heights.w > 0.5,
+  );
+  let h = select(0.0, mix(range.x, range.y, f32(level % 2u)), volume);
   var c = view.matrix * vec4<f32>(project_up(d * view.up.w, merc, h), 1.0);
 
   // The prisms reach past the far plane: kept on it rather than clipped, so that their far faces still count behind

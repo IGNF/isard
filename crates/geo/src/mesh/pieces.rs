@@ -66,6 +66,12 @@ impl Grid {
         self.len() == 0
     }
 
+    /// A square's north-west corner from the grid's (Mercator)
+    #[must_use]
+    pub fn corner(&self, square: u32) -> DVec2 {
+        DVec2::new(f64::from(square % self.cols), f64::from(square / self.cols)) * self.size
+    }
+
     /// The square holding a point (the nearest one for a point outside)
     #[must_use]
     pub fn square(&self, m: DVec2) -> u32 {

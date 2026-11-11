@@ -584,3 +584,45 @@ fn blocks_take_their_roofs_flat_where_a_tile_cuts_them() {
     );
     assert!(east.vertices.iter().any(|v| is_level(v, 2.0) && v.roof[0].abs() < 1e-3));
 }
+
+#[test]
+fn each_vertex_carries_its_square_in_its_level_shared_ones_copied() {
+    // A square of 0.02 over a grid of 0.01: four squares, triangles on either side of each grid line
+    let points = [
+        DVec2::new(0.5, 0.5),
+        DVec2::new(0.52, 0.5),
+        DVec2::new(0.52, 0.52),
+        DVec2::new(0.5, 0.52),
+    ];
+    let polygons = Polygons {
+        points: &points,
+        ring_start: &[0, 4],
+        polygon_start: &[0, 1],
+    };
+    let mut mesh = triangulate_in(&polygons, 0.01);
+    let chunks = chunk(&mut mesh, 0.01);
+    let before = mesh.vertices.len();
+
+    levels_by_square(&mut mesh, &chunks);
+    assert!(mesh.vertices.len() > before);
+
+    // Each triangle's vertices in its own square, the bottom and top of the prism 2s and 2s + 1
+    let square_of = |s: usize, range: &[u32]| range.windows(2).nth(s).map(|w| w[0] as usize..w[1] as usize);
+
+    for s in 0..chunks.grid.len() {
+        for range in [square_of(s, &chunks.top), square_of(s, &chunks.rest)]
+            .into_iter()
+            .flatten()
+        {
+            for &i in &mesh.indices[range] {
+                let level = mesh.vertices[i as usize].level;
+                let encoded = (level / 2.0).floor() as usize;
+
+                assert_eq!(encoded, s);
+                let part = level - 2.0 * s as f32;
+
+                assert!(part.abs() < 1e-6 || (part - 1.0).abs() < 1e-6);
+            }
+        }
+    }
+}
