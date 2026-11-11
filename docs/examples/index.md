@@ -40,6 +40,7 @@ a browser gives isard.
 |---|---|
 | [Relief and a ground shader](./relief) | your WGSL over the mountains |
 | [A shader layer](./shader-layer) | columns instanced by your WGSL, solid and picked, on WebGPU and the WebGL2 fallback |
+| [A GeoPackage](./geopackage) | Briançon in one file read in place: PLAN IGN in its Lambert-93 tile grid, reprojected, and the forts as features |
 | [Tiles in MBTiles](./mbtiles) | Briançon carried in two MBTiles files read in place by range requests: PLAN IGN's images, OpenFreeMap's vector tiles |
 | [Elevations from DTED](./dted) | the Mont Blanc's relief read from a DTED level 1 cell, over the Terrain Tiles beyond its degree |
 | [A relief of several sources](./relief-sources) | the IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon |

@@ -127,6 +127,9 @@ const comparePrefix = (key: SqlValue[], prefix: readonly SqlValue[]): number => 
   return 0;
 };
 
+/** A column holding the row's id: of type `INTEGER` and its `PRIMARY KEY` (`NOT NULL` or not between) */
+const isRowidAlias = (part: string) => /^\S+\s+integer\b/i.test(part) && /\bprimary\s+key\b/i.test(part);
+
 /** The parts of a `CREATE` statement's parentheses, split at their top-level commas */
 const partsOf = (sql: string): string[] => {
   const body = sql.slice(sql.indexOf('(') + 1, sql.lastIndexOf(')'));
@@ -154,7 +157,7 @@ const nameOf = (part: string) => (/^["`[]?([^"`\]\s]+)/.exec(part)?.[1] ?? part)
 export const columnsOf = (sql: string): { names: string[]; rowidAlias: number } => {
   const columns = partsOf(sql).filter((p) => p && !/^(constraint|primary|unique|check|foreign)\b/i.test(p));
   const names = columns.map(nameOf);
-  const rowidAlias = columns.findIndex((c) => /^\S+\s+integer\s+primary\s+key/i.test(c));
+  const rowidAlias = columns.findIndex(isRowidAlias);
 
   return { names, rowidAlias };
 };
@@ -166,7 +169,7 @@ export const uniquesOf = (sql: string): string[][] =>
     const constraint = /^(?:constraint\s+\S+\s+)?(?:unique|primary\s+key)\s*\(([^)]*)\)/i.exec(part);
 
     if (constraint) return [(constraint[1] ?? '').split(',').map((c) => nameOf(c.trim()))];
-    if (/^(constraint|check|foreign)\b/i.test(part) || /^\S+\s+integer\s+primary\s+key/i.test(part)) return [];
+    if (/^(constraint|check|foreign)\b/i.test(part) || isRowidAlias(part)) return [];
 
     return /\b(unique|primary\s+key)\b/i.test(part) ? [[nameOf(part)]] : [];
   });
@@ -459,6 +462,19 @@ export class SqliteFile {
     const table = await this.table(name);
 
     if (!table) return undefined;
+
+    // The row's id itself: its row straight away
+    const [only] = values;
+
+    if (
+      columns.length === 1 &&
+      table.names[table.rowidAlias] === columns[0]?.toLowerCase() &&
+      typeof only === 'number'
+    ) {
+      const row = await this.row(table.root, only);
+
+      return row && named(table, row);
+    }
 
     const index = await this.index(name, columns);
 

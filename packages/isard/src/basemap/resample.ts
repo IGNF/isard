@@ -11,6 +11,7 @@
 import type { CogDecoding } from '../data/tiff.ts';
 import { httpError, request } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
+import { archivedTile } from './archives.ts';
 import { cogImage } from './cog.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
@@ -172,6 +173,15 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
     const load = (): Image => {
       const loading = (async () => {
         if (cog) return cogImage(s, cog);
+
+        // A tile of a file that holds them (a GeoPackage's tile table in its own grid)
+        const archived = archivedTile(url);
+
+        if (archived) {
+          const bytes = await archived;
+
+          return bytes ? createImageBitmap(new Blob([bytes])) : null;
+        }
 
         const response = await request(url);
 

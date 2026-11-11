@@ -58,6 +58,13 @@ export {
   transverseMercator,
 } from './data/crs.ts';
 export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
+export {
+  type GeoPackage,
+  type GeoPackageContent,
+  type GeoPackageOptions,
+  geoPackageOf,
+  openGeoPackage,
+} from './data/geopackage.ts';
 export { parseGpx } from './data/gpx.ts';
 export {
   type IfcElement,
@@ -96,6 +103,7 @@ export { crsOfWkt } from './data/prj.ts';
 export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
+export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export type { DecoderUrls } from './decoding/decoders.ts';
 export {
   BATIMENTS_3D_URL,

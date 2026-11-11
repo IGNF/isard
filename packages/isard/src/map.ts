@@ -12,6 +12,7 @@ import { tileTriples } from './basemap/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './basemap/workerpool.ts';
 import { type CrsLike, getCrs } from './data/crs.ts';
+import { type GeoPackageOptions, geoPackageLayers } from './data/geopackage.ts';
 import {
   destroyedEngine,
   type EngineClass,
@@ -1452,6 +1453,13 @@ export class GeoMap {
    * style of its layers), as `addPmtiles` */
   addMbtiles(options: MbtilesOptions): Promise<RasterLayer | VectorTiles> {
     return mbtilesLayer(this, options);
+  }
+
+  /** A GeoPackage (#267: rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests
+   * of its URL: its tile tables as raster layers, each in its own grid and CRS, reprojected; its features through
+   * `openGeoPackage(url).features(table)` */
+  addGeoPackage(options: GeoPackageOptions): Promise<RasterLayer[]> {
+    return geoPackageLayers(this, options);
   }
 
   /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */

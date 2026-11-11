@@ -18,6 +18,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- GeoPackage (#267, the DGIWG profile's files): `map.addGeoPackage({ url })`, its tile tables as raster layers, each in
+  its own grid and CRS reprojected into Web Mercator (its tiles read in the workers, `gpkg://` URLs);
+  `openGeoPackage(url)`: `contents()`, `crs(srsId)`, `grid(table)`, `tile(…)`, and `features(table)` as GeoJSON in
+  longitudes and latitudes (its geometry blobs read: `parseGeoPackageGeometry`, `parseWkb` with Z and M). The file
+  read in place, as an MBTiles file. The example A GeoPackage (Briançon: PLAN IGN in its Lambert-93 grid and the forts,
+  on isard-data).
 - MBTiles (#267): `map.addMbtiles({ url })`, an MBTiles file read in place, no SQLite library: its database pages by
   range requests as the tiles need them (a `blob:` URL read whole), a tile found through the file's index in the
   `tiles` table or the `map` and `images` of a deduplicated file, its overflow pages in one request; images as a

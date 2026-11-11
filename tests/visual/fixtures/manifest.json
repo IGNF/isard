@@ -1,4 +1,238 @@
 {
+  "5964f79f025638239628": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=0-99",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "7068cc5cf1660b7c0351": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=0-4095",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "6042e58bf8e28cbbc64e": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=8192-12287",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "125419fafe9c20294cef": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=24576-28671",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "bbee5386a5cd976fef21": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=20480-24575",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "cd1355bdd827b2cef8bf": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=28672-32767",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "92816be11781ec23f677": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=4096-8191",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "385e3ca66fad7b16bd90": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=1646592-1650687",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "81b99ad9e807ac5d4911": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=12288-16383",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "8430472addf197443ca1": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=1642496-1646591",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "3fed4b2254e6e47e3711": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=40960-45055",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "9b9ed9ffd7b9b4c7c32b": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=36864-40959",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "87173879a05b102a1cff": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=487424-491519",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "5c0056683676210706de": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=466944-471039",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "be3b2af56672bebe6ba1": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=471040-487423",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "36d0f42c46d4c88e98e6": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=544768-548863",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "93487dcad09e6c806fd8": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=561152-565247",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "9da80d1a5b99e639d12a": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=450560-466943",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "6b0100229695d2b7443e": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=1650688-1654783",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "402b16db7ce0946b9732": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=622592-626687",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "6b9114bc2368bcc8bd0b": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=528384-532479",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e26a6601673ffe839128": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=589824-593919",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "3301e97a50252c7ff764": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=446464-450559",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "de3b84ef270a2bcab6c4": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=606208-610303",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "a6c1068a1b03b5d277f8": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=532480-544767",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e26a010d74c604034ac6": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=548864-561151",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "fe04f403f09710bb16ef": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=503808-516095",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e2e01cc6577c3dc8960c": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=610304-622591",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "d774e05550eb3e1cadb4": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=577536-589823",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "2c1f2a708cdecea25146": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=516096-528383",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e1cdb280009c03734cc4": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=90112-94207",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "d294e823edc946d82473": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=434176-446463",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "e19013641fbb9b473fc3": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=94208-98303",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "71cf0d99286951957c19": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=593920-606207",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "cc846cde6ddb75c3dd8e": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=626688-638975",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "ed10a2cf5470542b2409": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=98304-110591",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "b1ab5664026d549ad92f": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=77824-90111",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "a652727157c08d8a721f": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=61440-77823",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
+  "02183f94ba2d5f01b4d2": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v10/gpkg/briancon.gpkg",
+    "range": "bytes=49152-61439",
+    "status": 206,
+    "type": "application/octet-stream"
+  },
   "0becb6e08175f4445680": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb",
     "status": 200,
@@ -3652,6 +3886,16 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "e6f9d25cca85d76cdef3": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2123/1474.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "604606a4d49e03dc2aa5": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2123/1475.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "ce885708dbeb869ce229": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4138/2850.pbf",
     "status": 200,
@@ -3939,6 +4183,26 @@
   },
   "061d47c20ed88a75358c": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8320/5945.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "60389e792e90ca1d378c": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8494/5899.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "ff43dc386703ed73682e": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8494/5900.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "755792c8e9d0a0ff394b": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8495/5899.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "7f7cc90efc205587dd50": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8495/5900.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },

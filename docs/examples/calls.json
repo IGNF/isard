@@ -151,6 +151,15 @@
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
   },
+  "geopackage": {
+    "api": ["GeoMap.create", "addGeoPackage", "addFills", "addLines", "addCircles", "addSymbols"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap", "jsDelivr (isard-data)"],
+    "libraries": []
+  },
   "globe": {
     "api": ["GeoMap.create"],
     "page": ["isard_webgpu"],

@@ -107,6 +107,8 @@ describe('SQLite files', () => {
       rowidAlias: 0,
     });
     expect(columnsOf('CREATE INDEX i ON t (zoom_level, tile_column)').names).toEqual(['zoom_level', 'tile_column']);
+    // NOT NULL between the type and the key
+    expect(columnsOf('CREATE TABLE s (srs_name TEXT, srs_id INTEGER NOT NULL PRIMARY KEY)').rowidAlias).toBe(1);
     await expect(new SqliteFile(async () => new Uint8Array(100)).schema()).rejects.toThrow();
   });
 
