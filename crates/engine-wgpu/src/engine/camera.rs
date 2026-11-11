@@ -294,7 +294,18 @@ impl Engine {
     /// The camera onto the relief under its center; without relief, onto the meshes' floor there
     /// (`surface_under_center`), at sea level over nothing (and before the relief's tiles)
     pub(super) fn follow_relief(&mut self) {
-        self.relief_followed = self.terrain.as_ref().map_or(0, |(source, _)| source.generation());
+        let generation = self.terrain.as_ref().map_or(0, |(source, _)| source.generation());
+
+        // The relief's tops per tile, what the selection lifts the tiles to, made again as the relief changes
+        if generation != self.relief_followed || self.terrain.is_none() != self.relief_tops.is_empty() {
+            self.relief_tops = geo::view::camera::ReliefTops::new(
+                self.terrain
+                    .as_ref()
+                    .map(|(source, exaggeration)| source.tops(*exaggeration))
+                    .unwrap_or_default(),
+            );
+        }
+        self.relief_followed = generation;
 
         let ground = if self.terrain.is_some() {
             self.relief_at(self.camera.center)

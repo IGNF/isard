@@ -7,11 +7,13 @@
     <link rel="stylesheet" href="../../shared/page.css" />
   </head>
   <body>
-    <isard-map id="map" center="6.885,45.885" zoom="12.2" pitch="62" bearing="200" basemap="ign-ortho" projection="mercator"></isard-map>
+    <isard-map id="map" center="6.885,45.885" zoom="12.2" pitch="62" bearing="200" basemap="none" projection="mercator"></isard-map>
     <div class="panel">
       <h1>Lines of sight</h1>
       <p>From the Aiguille du Midi: green up to what stands in the way, red past it.</p>
       <ul id="lines"></ul>
+      <p id="name"></p>
+      <div id="profile"></div>
     </div>
     <script type="module" src="../../dist/element/line-of-sight/main.js"></script>
   </body>

@@ -52,6 +52,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The lines of vector tiles drawn as geometry (`vectors()`) lie on the ground in a tilted view, as MapLibre's and the
   image basemap's: as wide as the style says at the view's center, wider nearer the eye, narrower farther. A street
   close to the camera (a van followed at street level) was as thin as one at the horizon, under the models on it.
+- Lines of sight from a sharp summit measured: an end whose relief drawn stands far under the relief's copy (a coarse
+  tile under the Aiguille du Midi, 90 m) was taken for the plane drawn before the relief arrived, and never measured;
+  the example *Lines of sight* waited in vain (its measures timed out, no line drawn). Only what stands near 0 is that
+  plane now.
+- Over relief, the tiles whose summits rise into view from under the screen's edge are drawn: the selection lifts
+  each tile to the highest ground loaded under it (or under its nearest ancestor), no longer to twice the altitude of
+  the screen's center alone (a valley at the center, summits round it).
+- The example *Lines of sight*: each point named, the relief under the line picked drawn as a profile, the IGN relief
+  composed over the worldwide Terrain Tiles and its orthophotos over Sentinel-2 (Italy beyond the massif neither
+  flat, streaked, nor blank).
 
 - On the WebGL2 fallback, a ground shader whose uniforms do not fill a multiple of 16 bytes (the *Relief* example's: a
   `vec2f` and an `f32`) compiles: its struct padded to its buffer's size.

@@ -210,8 +210,13 @@ impl RasterPass {
 
     /// Records the relief's ground alone over the tiles a raster layer would draw (the mesh the ground layers draw
     /// again), its depth written and its color left as it is; the draw's index for `encode`
-    pub fn draw_ground(&mut self, view: &View, terrain: Option<(&mut RasterSource, f32)>, clock: Clock) -> usize {
-        let tiles: Vec<TileId> = tiles::select(view, 0, GROUND_MAX_Z, TILE_PX)
+    pub fn draw_ground(
+        &mut self,
+        (view, tops): (&View, &geo::view::camera::ReliefTops),
+        terrain: Option<(&mut RasterSource, f32)>,
+        clock: Clock,
+    ) -> usize {
+        let tiles: Vec<TileId> = tiles::select_lifted(view, (0, GROUND_MAX_Z), TILE_PX, f64::INFINITY, tops)
             .into_iter()
             .map(|s| s.tile)
             .collect();
