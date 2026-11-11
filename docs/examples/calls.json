@@ -325,6 +325,15 @@
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
+  "nitf": {
+    "api": ["GeoMap.create", "addNitf"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap", "jsDelivr (isard-data)"],
+    "libraries": []
+  },
   "ogc-features": {
     "api": ["GeoMap.create", "addFills", "addLines"],
     "page": ["isard_webgpu"],

@@ -16,6 +16,7 @@ export { OPENFREEMAP_ATTRIBUTION, TERRAIN_TILES_ATTRIBUTION } from './basemap/ba
 export type { TileGrid, TileMatrix } from './basemap/grid.ts';
 export { type Mbtiles, mbtiles, mbtilesOf } from './basemap/mbtiles.ts';
 export { coniferModel, type TreeColors, treeModel } from './basemap/models/trees.ts';
+export { type NitfOptions, nitfGrid } from './basemap/nitflayer.ts';
 export {
   PMTiles,
   type PmtilesEntry,
@@ -89,6 +90,15 @@ export {
   type Utm,
   utmZone,
 } from './data/mgrs.ts';
+export {
+  blockPixels,
+  jpegBlock,
+  type NitfCorner,
+  type NitfFile,
+  type NitfImage,
+  parseNitf,
+  type RpfFrame,
+} from './data/nitf.ts';
 export {
   type OgcFeaturesOptions,
   type OgcSource,

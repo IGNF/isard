@@ -172,6 +172,37 @@ one SQLite file. isard reads it in place, as an [MBTiles](#mbtiles) file: only t
   `tile(table, z, x, y)`. `parseWkb` and `parseGeoPackageGeometry` read geometry blobs.
 - **Not read yet**: elevation tiles (the 2D gridded coverage extension).
 
+## NITF, CADRG and CIB
+
+::: code-group
+
+```ts [TypeScript]
+await map.addNitf({ url: 'https://…/frame.ntf' });          // each image placed by its corners
+await map.addNitf({ url: URL.createObjectURL(file) });       // a file dropped on the page
+```
+
+```python [Python]
+m.js.add_nitf(url="https://…/frame.ntf")
+```
+
+:::
+
+`map.addNitf({ url, images, opacity, attribution })` reads a NITF 2.1 file (MIL-STD-2500C, STANAG 4545) whole and
+adds each of its images with corners as a raster layer. An image is placed by its four corners (IGEOLO, geographic
+or decimal), or a frame's coverage section; its pixels are mapped to them bilinearly, and the map reprojects that
+grid as it does a WMTS's. Coarser levels are drawn from the image's blocks, so a frame shows at any zoom.
+
+| Compression | What is read |
+|---|---|
+| `NC`, `NM` | 8-bit samples: one band (grey, or colors through its look-up tables) or three (RGB), by pixel, block or row |
+| `C3`, `M3` | JPEG blocks, each decoded by the browser |
+| `C4`, `M4` | CADRG and CIB frames (vector quantization, MIL-PRF-89038 and 89041): their RPF sections found through the `RPFHDR` extension, 6 × 6 subframes of 12-bit codes into 4 × 4 kernels, into the band's colors |
+
+Masked images (`NM`, `M3`, `M4`) leave out their blocks marked missing. The blocks are decoded in the map's workers
+and kept. A CADRG or CIB product is many frames, one file each: add each frame (its `A.TOC` is not read yet). Other
+compressions (JPEG 2000 `C8`, bi-level `C1`) are not read. `parseNitf`, `blockPixels` and `jpegBlock` are exported for
+other uses.
+
 ## Cloud-Optimized GeoTIFF
 
 ::: code-group

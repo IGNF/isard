@@ -214,7 +214,8 @@ const BUDGETS = {
   // 27.5  its requests timed while a report records (`map.report()`)                               +0.2
   // 28    its requests checked against the allowed origins, the refused reported to the page (#262)    +0.2
   // 31    MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker  +3
-  'basemap.worker.js': 31,
+  // 33    NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
+  'basemap.worker.js': 33,
 } as const;
 
 const root = join(import.meta.dir, '..');

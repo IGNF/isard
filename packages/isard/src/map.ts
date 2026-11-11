@@ -7,6 +7,7 @@
  */
 
 import { SEA } from './basemap/basemaps.ts';
+import { type NitfOptions, nitfLayers } from './basemap/nitflayer.ts';
 import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './basemap/pmtileslayer.ts';
 import { tileTriples } from './basemap/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './basemap/vectortiles.ts';
@@ -1460,6 +1461,12 @@ export class GeoMap {
    * `openGeoPackage(url).features(table)` */
   addGeoPackage(options: GeoPackageOptions): Promise<RasterLayer[]> {
     return geoPackageLayers(this, options);
+  }
+
+  /** A NITF file's images (#267: NITF 2.1, uncompressed, JPEG blocks, CADRG and CIB frames), each placed by its corners
+   * (IGEOLO, or a frame's coverage section) as a raster layer; the file read whole, its blocks decoded in the workers */
+  addNitf(options: NitfOptions): Promise<RasterLayer[]> {
+    return nitfLayers(this, options);
   }
 
   /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */

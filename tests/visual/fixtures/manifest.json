@@ -233,6 +233,11 @@
     "status": 206,
     "type": "application/octet-stream"
   },
+  "afeb71bec22b7999e662": {
+    "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v11/nitf/briancon-plan.ntf",
+    "status": 200,
+    "type": "application/vnd.nitf"
+  },
   "0becb6e08175f4445680": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v6/van/van.glb",
     "status": 200,
@@ -3841,6 +3846,11 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "027b2688424c8d8cfd3c": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1061/737.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "6631be27e17c72a09f3d": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/582/783.pbf",
     "status": 200,
@@ -3973,6 +3983,26 @@
   },
   "5a18032a0c12456df357": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4160/2972.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "6a405b7282bf16c8d3c0": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4246/2949.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "d9defdae5fd9a2c22d88": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4246/2950.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "5922f1d4ebc43fa4a192": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4247/2949.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "908b5412866d786bd322": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4247/2950.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
