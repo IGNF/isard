@@ -39,6 +39,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- On the WebGL2 fallback, the Gaussian splats are sorted in the decoding workers (the 3D Tiles module's
+  `SplatCenters`: each tile's centers sent once and kept there), their order written as it comes back a frame or two
+  later: no longer on the main thread, nor half a million splats a frame at most (a turn of *A square of Paris in
+  splats*: 0.5 ms of CPU a frame, 2.5 ms before). Without a worker pool, on the main thread as before.
+
 - `map.setDoubleClickZoom(enabled)` and `map.setRotateAroundPointer(enabled)` are `map.setGestures({ doubleClickZoom })`
   and `map.setGestures({ rotateAroundPointer })`, the `keyboard` option `gestures: { keyboard }`.
 

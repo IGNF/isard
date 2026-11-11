@@ -151,8 +151,49 @@ export interface TileLoaderLike {
     count: number,
     priority?: 'high' | 'low',
   ): Promise<Uint8Array<ArrayBuffer>>;
+  /**
+   * The order of a tile's Gaussian splats along `direction` (its frame, unit), farthest first (`SplatCenters`), sorted
+   * off the main thread: `key` names them, their `centers` (x, y, z each) given the first time and kept there until
+   * `forgetSplats(key)`; without them, a worker that has none rejects (the engine sends them again). The WebGL2
+   * fallback's, which has no compute
+   */
+  sortSplats?(key: number, centers: Float32Array | undefined, direction: Float32Array): Promise<Uint32Array>;
+  forgetSplats?(key: number): void;
 }
 "#;
+
+/// A tile's splat centers kept in a worker, to sort them again as the view turns (`TileLoaderLike.sortSplats`)
+#[wasm_bindgen]
+pub struct SplatCenters {
+    centers: Vec<[f32; 3]>,
+    /// What the sort works in, kept from one sort to the next
+    order: Vec<u32>,
+    sorting: crate::vertices::SplatSorting,
+}
+
+#[wasm_bindgen]
+impl SplatCenters {
+    /// `centers`: x, y, z each
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(centers: &[f32]) -> Self {
+        Self {
+            centers: centers.as_chunks::<3>().0.to_vec(),
+            order: Vec::new(),
+            sorting: crate::vertices::SplatSorting::default(),
+        }
+    }
+
+    /// Their order along `direction` (x, y, z), farthest first (`vertices::sort_splats`)
+    #[wasm_bindgen(unchecked_return_type = "Uint32Array<ArrayBuffer>")]
+    pub fn sort(&mut self, direction: &[f32]) -> Uint32Array {
+        let direction = [0, 1, 2].map(|i| direction.get(i).copied().unwrap_or(0.0));
+
+        crate::vertices::sort_splats(&self.centers, direction, &mut self.order, &mut self.sorting);
+
+        Uint32Array::from(&self.order[..])
+    }
+}
 
 /// The Draco-compressed primitives of a tile, to decode before `decodeTile`
 #[wasm_bindgen(js_name = dracoRequests, unchecked_return_type = "DracoRequest[]")]
