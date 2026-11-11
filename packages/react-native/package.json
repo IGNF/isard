@@ -1,6 +1,6 @@
 {
   "name": "isard-react-native",
-  "version": "2.31.0",
+  "version": "2.32.0",
   "description": "isard maps in React Native apps: the map in a WebView, driven from the app's components",
   "license": "MIT",
   "type": "module",
