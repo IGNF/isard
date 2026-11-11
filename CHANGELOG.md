@@ -13,6 +13,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Volumes between a floor and a ceiling (#265): `map.addVolumes`, polygons as they are, points as circles of a
+  `radius`, lines as corridors of a `width`, each floor and ceiling above the ground (following the relief) or the sea;
+  translucent, shaded, their floors' and ceilings' edges drawn along the walls, hidden by the relief before them,
+  picked; on WebGPU, the WebGL2 fallback and the globe. `VolumeLayer.at` and `along` test a point or a track against
+  them; `flightLevel`, `rangeRings`, `volumeShapes`, `circleRing`. The page Volumes, the example Airspace volumes.
 - A sensor's coverage volume in 3D (#264): `setViewshed({ volume: true })`, the space within the observers' reach
   drawn as a haze up to the scene, what they see of it in the visible color, what the relief, the buildings or the 3D
   Tiles hide in the hidden one, fainter, the sphere's shell lit where the camera's ray enters it; within the cone's

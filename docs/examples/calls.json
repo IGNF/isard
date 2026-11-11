@@ -1,4 +1,11 @@
 {
+  "airspace": {
+    "api": ["GeoMap.create", "addVolumes", "addSymbols", "addLines"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
   "basic": {
     "api": ["GeoMap.create"],
     "page": ["isard_webgpu"],

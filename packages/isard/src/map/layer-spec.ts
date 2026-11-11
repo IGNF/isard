@@ -10,6 +10,7 @@ import type { PointCloudOptions } from '../layers/pointclouds.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
 import type { SymbolOptions } from '../layers/symbols.ts';
 import type { TreeOptions } from '../layers/trees.ts';
+import type { VolumeOptions } from '../layers/volumes.ts';
 import type { GeoMap } from '../map.ts';
 import type { NetworkOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
 
@@ -18,6 +19,7 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'lines' } & LineOptions<P>)
   | ({ type: 'circles' } & CircleOptions<P>)
   | ({ type: 'fills' } & FillOptions<P>)
+  | ({ type: 'volumes' } & VolumeOptions<P>)
   | ({ type: 'symbols' } & SymbolOptions<P>)
   | ({ type: 'extrusions' } & ExtrusionOptions<P>)
   | ({ type: 'raster' } & RasterOptions)
@@ -39,6 +41,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addCircles<P>(spec);
     case 'fills':
       return map.addFills<P>(spec);
+    case 'volumes':
+      return map.addVolumes<P>(spec);
     case 'symbols':
       return map.addSymbols<P>(spec);
     case 'extrusions':

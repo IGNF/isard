@@ -111,7 +111,8 @@ export interface FillOptions<P = Properties> extends Partial<FillStyle<P>>, Plac
   data: FeatureData<P>;
 }
 
-const BASE = {
+/** What every feature layer's style starts from */
+export const FEATURE_DEFAULTS = {
   opacity: 1,
   minZoom: 0,
   maxZoom: 24,
@@ -192,7 +193,7 @@ export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
 };
 
 /** Every geometry of a feature, collections flattened */
-function* geometries(geometry: Geometry | null): Generator<Geometry> {
+export function* geometries(geometry: Geometry | null): Generator<Geometry> {
   if (!geometry) return;
   if (geometry.type === 'GeometryCollection') for (const g of geometry.geometries) yield* geometries(g);
   else yield geometry;
@@ -572,14 +573,14 @@ export class FillLayer<P = Properties> extends FeatureLayer<P, FillStyle<P>> {
 export const lineStyle = <P>(options: LineOptions<P>): LineStyle<P> => {
   const { data: _, before: __, ...rest } = options;
 
-  return { ...BASE, color: '#000', width: 1, dash: undefined, ...rest };
+  return { ...FEATURE_DEFAULTS, color: '#000', width: 1, dash: undefined, ...rest };
 };
 
 export const circleStyle = <P>(options: CircleOptions<P>): CircleStyle<P> => {
   const { data: _, before: __, ...rest } = options;
 
   return {
-    ...BASE,
+    ...FEATURE_DEFAULTS,
     color: '#000',
     radius: 5,
     strokeColor: '#fff',
@@ -592,5 +593,5 @@ export const circleStyle = <P>(options: CircleOptions<P>): CircleStyle<P> => {
 export const fillStyle = <P>(options: FillOptions<P>): FillStyle<P> => {
   const { data: _, before: __, ...rest } = options;
 
-  return { ...BASE, color: '#000', ...rest };
+  return { ...FEATURE_DEFAULTS, color: '#000', ...rest };
 };

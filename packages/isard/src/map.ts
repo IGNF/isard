@@ -56,6 +56,7 @@ import { SymbolLayer, type SymbolOptions, symbolStyle } from './layers/symbols.t
 import { Tiles3dLayer } from './layers/tiles3d.ts';
 import { addTrees, type TreeOptions } from './layers/trees.ts';
 import { VectorLayer } from './layers/vectors.ts';
+import { VolumeLayer, type VolumeOptions, volumeStyle } from './layers/volumes.ts';
 import { BasemapLayers } from './map/basemap-layers.ts';
 import { createCanvas, labelCanvas, watchContext, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
@@ -1533,6 +1534,17 @@ export class GeoMap {
   /** Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground */
   addFills<P = Record<string, unknown>>(options: FillOptions<P>): FillLayer<P> {
     return this.place(new FillLayer<P>(this, options.data, fillStyle(options)), options.before);
+  }
+
+  /** Volumes between a floor and a ceiling from GeoJSON (#265): polygons as they are, points as circles of a `radius`,
+   * lines as corridors of a `width`, each between its floor and ceiling above the ground or the sea (airspace, safety
+   * areas, range rings), translucent, hidden by the relief before them, picked; `at` and `along` test a point or a
+   * track against them */
+  addVolumes<P = Record<string, unknown>>(options: VolumeOptions<P>): VolumeLayer<P> {
+    return this.place(
+      new VolumeLayer<P>(this, options.data, volumeStyle(options), (lonLat) => this.elevationAt(lonLat)),
+      options.before,
+    );
   }
 
   /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */

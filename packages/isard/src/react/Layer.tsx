@@ -30,6 +30,7 @@ import type { RasterLayer } from '../layers/raster.ts';
 import type { ShaderLayer } from '../layers/shader.ts';
 import type { SymbolLayer } from '../layers/symbols.ts';
 import type { Tiles3dLayer } from '../layers/tiles3d.ts';
+import type { VolumeLayer } from '../layers/volumes.ts';
 import type { LayerSpec } from '../map.ts';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 
@@ -38,6 +39,7 @@ export interface LayerHandles<P = Record<string, unknown>> {
   lines: LineLayer<P>;
   circles: CircleLayer<P>;
   fills: FillLayer<P>;
+  volumes: VolumeLayer<P>;
   symbols: SymbolLayer<P>;
   extrusions: ExtrusionLayer<P>;
   raster: RasterLayer;

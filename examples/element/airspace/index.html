@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Airspace volumes (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="5.58,45.24" zoom="9.1" pitch="62" bearing="-55" projection="mercator" basemap="ign-ortho"></isard-map>
+    <div class="panel">
+      <h1>Airspace volumes</h1>
+      <p>Areas between a floor and a ceiling over Grenoble, above the relief or the sea (made up for the example). A radar's range rings; a flight in white.</p>
+      <p id="hovered">Point at a volume</p>
+      <p>The flight crosses:</p>
+      <ul id="crossings"></ul>
+    </div>
+    <script type="module" src="../../dist/element/airspace/main.js"></script>
+  </body>
+</html>

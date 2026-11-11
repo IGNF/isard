@@ -18,6 +18,7 @@ mod bindings;
 pub mod circles;
 pub mod fills;
 pub mod lines;
+pub mod volumes;
 
 use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
@@ -359,6 +360,8 @@ impl Engine {
         } else if let Some(layer) = self.layer_mut::<circles::CircleLayer>(id) {
             f(&mut layer.features, &queue);
         } else if let Some(layer) = self.layer_mut::<fills::FillLayer>(id) {
+            f(&mut layer.features, &queue);
+        } else if let Some(layer) = self.layer_mut::<volumes::VolumeLayer>(id) {
             f(&mut layer.features, &queue);
         } else if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             for features in layer.features(key) {

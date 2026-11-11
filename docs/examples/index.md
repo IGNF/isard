@@ -51,6 +51,7 @@ a browser gives isard.
 |---|---|
 | [GeoJSON layers](./geojson) | fills by value, outlines, labels, picking |
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
+| [Airspace volumes](./airspace) | a control zone, a terminal area to FL 115, a restricted area and a corridor over Grenoble's relief; range rings; a flight tested against them |
 | [Positions in MGRS](./mgrs) | the MGRS grid, the pointer's position in MGRS, one typed in the search box |
 | [Overseas in UTM](./overseas) | Guadeloupe, Martinique, French Guiana, Réunion, Mayotte each drawn flat in its own UTM zone, as the IGN maps them |
 | [A Shapefile](./shapefile) | the communes around Lyon from a zipped Shapefile in Lambert-93; drop your own |

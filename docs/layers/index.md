@@ -6,6 +6,7 @@
 | [Labels](./labels) | `addSymbols` | text at points, along lines, in polygons |
 | [Networks](./networks) | `addNetwork` | millions of edges colored by a value per node: travel times, flows |
 | [Buildings](./buildings) | `addExtrusions` | polygons raised into blocks, colored by values or by a network |
+| [Volumes](./volumes) | `addVolumes` | airspace, corridors, range rings: between a floor and a ceiling over the ground or the sea |
 | [Ground shaders](./ground) | `addGround` | your WGSL over the ground: water depth, heat maps |
 | [Shader layers](./shader) | `addShaderLayer` | your geometry and WGSL, on WebGPU and the WebGL2 fallback alike: solid, picked |
 | [Rasters](./rasters) | `addRaster` | XYZ / WMTS tiles, or tiles drawn by your code |
