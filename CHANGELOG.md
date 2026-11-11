@@ -18,6 +18,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- MBTiles (#267): `map.addMbtiles({ url })`, an MBTiles file read in place, no SQLite library: its database pages by
+  range requests as the tiles need them (a `blob:` URL read whole), a tile found through the file's index in the
+  `tiles` table or the `map` and `images` of a deduplicated file, its overflow pages in one request; images as a
+  raster layer, `pbf` vector tiles in the map's workers drawn with a style (`basicStyle` of their layers by default).
+  `mbtiles://` URLs for `addRaster` and style sources. `SqliteFile` and `mbtiles` exported. The example Tiles in
+  MBTiles (Briançon, PLAN IGN's images and OpenFreeMap's vector tiles, on isard-data).
 - DTED elevations (#267): a `.dt0`, `.dt1` or `.dt2` URL (levels 0 to 2) as the relief or one of its `sources`,
   read whole on first use and sampled into the engine's tiles, its voids and the land beyond its degree left to the
   sources before it. `format: 'cog' | 'dted'` for a `blob:` URL of a file dropped on the page; `attribution` credits

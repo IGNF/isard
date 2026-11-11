@@ -8,6 +8,7 @@ import { IGN_ATTRIBUTION } from '../../geoplateforme.ts';
 import { fetchOk } from '../../util/fetch.ts';
 import { isRecord } from '../../util/guards.ts';
 import { OPENFREEMAP_ATTRIBUTION } from '../basemaps.ts';
+import { mbtiles, mbtilesUrl } from '../mbtiles.ts';
 import { pmtiles, pmtilesUrl } from '../pmtiles.ts';
 import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../vectorstyle.ts';
 
@@ -101,10 +102,22 @@ const fetchTileJson = async (url: string): Promise<TileJson> => {
 
 /**
  * A style source's tiles and deepest level: a `pmtiles://` archive (its `url`, or a `tiles` template) read for its
- * header, its tiles then named `pmtiles://<absolute archive URL>/{z}/{x}/{y}` for the workers; other sources as they are
+ * header, its tiles then named `pmtiles://<absolute archive URL>/{z}/{x}/{y}` for the workers; an `mbtiles://` file
+ * likewise, its deepest level from its metadata; other sources as they are
  */
 const resolveSource = async (source: Style['sources'][string]): Promise<{ tiles?: string[]; maxzoom?: number }> => {
   const given = source.url ?? source.tiles?.[0] ?? '';
+  const file = mbtilesUrl(given.replace(/\/\{z\}\/\{x\}\/\{y\}$/, ''));
+
+  if (file) {
+    const deepest = Number((await mbtiles(file).metadata()).maxzoom);
+
+    return {
+      tiles: [`mbtiles://${file}/{z}/{x}/{y}`],
+      maxzoom: source.maxzoom ?? (Number.isFinite(deepest) ? deepest : 14),
+    };
+  }
+
   const archive = pmtilesUrl(given.replace(/\/\{z\}\/\{x\}\/\{y\}$/, ''));
 
   if (!archive)

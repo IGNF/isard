@@ -395,7 +395,8 @@ const answer = async (requestId: string, request: Protocol.Network.Request): Pro
     try {
       const headers: Record<string, string> = {
         'User-Agent': 'isard-visual-tests',
-        ...(range ? { Range: range } : {}),
+        // A range uncompressed, as a browser asks for it (a CDN's brotli of a range does not decode)
+        ...(range ? { Range: range, 'Accept-Encoding': 'identity' } : {}),
       };
       let response = await fetch(request.url, { headers });
 

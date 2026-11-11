@@ -5,6 +5,7 @@ import type { RasterLayer } from '../layers/raster.ts';
 import type { GeoMap } from '../map.ts';
 import type { Placement, RasterOptions } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
+import { mbtiles, mbtilesUrl } from './mbtiles.ts';
 import { pmtiles, pmtilesUrl } from './pmtiles.ts';
 import type { Style, StyleLayer } from './vectorstyle.ts';
 import type { VectorTiles } from './vectortiles.ts';
@@ -70,7 +71,7 @@ export interface PmtilesOptions extends Placement {
 }
 
 /** HTML of a file reduced to its text, escaped: credits from an archive's metadata cannot run in the page */
-const plainText = (html: string): string => {
+export const plainText = (html: string): string => {
   return html
     .replace(/<[^>]*>/g, '')
     .replace(/&(?!(amp|lt|gt|quot|copy|#\d+);)/g, '&amp;')
@@ -121,14 +122,14 @@ export const pmtilesLayer = async (map: GeoMap, options: PmtilesOptions): Promis
   return tiles;
 };
 
-/** A raster loader reading the tiles of a `pmtiles://` archive URL (images of any size, drawn at `size`); undefined
- * for another URL */
+/** A raster loader reading the tiles of a `pmtiles://` archive URL or an `mbtiles://` file URL (images of any size,
+ * drawn at `size`); undefined for another URL */
 export const pmtilesRasterLoader = (url: string, size: number): RasterOptions['loader'] => {
   const archiveUrl = pmtilesUrl(url);
+  const fileUrl = mbtilesUrl(url);
+  const archive = (archiveUrl && pmtiles(archiveUrl)) || (fileUrl && mbtiles(fileUrl));
 
-  if (!archiveUrl) return undefined;
-
-  const archive = pmtiles(archiveUrl);
+  if (!archive) return undefined;
 
   return async (z, x, y, signal) => {
     const bytes = await archive.tile(z, x, y, signal);
@@ -137,4 +138,73 @@ export const pmtilesRasterLoader = (url: string, size: number): RasterOptions['l
 
     return createImageBitmap(new Blob([bytes]), { resizeWidth: size, resizeHeight: size });
   };
+};
+
+/** Options of `GeoMap.addMbtiles` */
+export interface MbtilesOptions extends Placement {
+  /** The file's URL (`mbtiles://` or not; a `blob:` URL of a file dropped on the page) */
+  url: string;
+  /** What the file holds (default from its `format` metadata: `pbf` vector tiles, else images) */
+  kind?: 'raster' | 'vector';
+  /** A MapLibre style for vector tiles (its vector source `mbtiles://…`); default `basicStyle` of the file's layers */
+  style?: Style;
+  opacity?: number;
+  /** Texture size of raster tiles (default 256; 512 for the sharper tiles of a 512 px file) */
+  size?: number;
+  /** Credits, HTML (default the file's `attribution` metadata, as text) */
+  attribution?: string;
+}
+
+/** The names of the vector layers of an MBTiles file's `json` metadata (`vector_layers`) */
+const vectorLayersOf = (json: string | undefined): string[] => {
+  try {
+    const parsed: unknown = json ? JSON.parse(json) : undefined;
+    const layers = isRecord(parsed) ? parsed.vector_layers : undefined;
+
+    return Array.isArray(layers)
+      ? layers.map((l) => (isRecord(l) ? l.id : undefined)).filter((id) => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+/** @internal `GeoMap.addMbtiles`: a raster layer of the file's images, or vector tiles with their raster layer and
+ * labels */
+export const mbtilesLayer = async (map: GeoMap, options: MbtilesOptions): Promise<RasterLayer | VectorTiles> => {
+  const { url } = options;
+  const fileUrl = mbtilesUrl(url.startsWith('mbtiles://') ? url : `mbtiles://${url}`) ?? url;
+  const metadata = await mbtiles(fileUrl).metadata();
+  const credit = metadata.attribution;
+  const attribution = options.attribution ?? (credit ? plainText(credit) : undefined);
+  const kind = options.kind ?? (metadata.format === 'pbf' ? 'vector' : 'raster');
+  const credits = attribution ? { attribution } : {};
+  const zoom = (value: string | undefined, fallback: number) => {
+    const n = Number(value);
+
+    return value !== undefined && Number.isFinite(n) ? n : fallback;
+  };
+
+  if (kind === 'raster') {
+    return map.addRaster({
+      url: `mbtiles://${fileUrl}`,
+      minZoom: zoom(metadata.minzoom, 0),
+      maxZoom: Math.max(zoom(metadata.maxzoom, 19), 19),
+      ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
+      ...(options.size === undefined ? {} : { size: options.size }),
+      ...(options.before ? { before: options.before } : {}),
+      ...credits,
+    });
+  }
+
+  const style = options.style ?? basicStyle({ url: `mbtiles://${fileUrl}` }, vectorLayersOf(metadata.json));
+  const tiles = map.vectorTiles({ style, ...credits });
+
+  tiles.raster({
+    ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
+    ...(options.before ? { before: options.before } : {}),
+  });
+  tiles.labels();
+
+  return tiles;
 };

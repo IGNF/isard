@@ -111,8 +111,8 @@ checked in CI and each release has its bill of materials ([On a closed network](
 
 **Next:**
 
-- <Badge type="warning" text="P2" /> **Formats** ([#267](https://github.com/IGNF/isard/issues/267)): GeoPackage (DGIWG profile) and MBTiles
-  carried as files, NITF with CADRG and CIB (DTED elevations done).
+- <Badge type="warning" text="P2" /> **Formats** ([#267](https://github.com/IGNF/isard/issues/267)): GeoPackage (DGIWG profile) carried as
+  files, NITF with CADRG and CIB (DTED elevations and MBTiles done).
 
 **Standards.** NATO APP-6, MIL-STD-2525, MGRS, DTED, the DGIWG GeoPackage profile, NITF (STANAG 4545), MISB ST 0601
 (STANAG 4609).

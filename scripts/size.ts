@@ -215,7 +215,8 @@ const BUDGETS = {
   // 27    Cloud-Optimized GeoTIFFs' tiles decoded (LZW, predictors), their values for the relief    +1.5
   // 27.5  its requests timed while a report records (`map.report()`)                               +0.2
   // 28    its requests checked against the allowed origins, the refused reported to the page (#262)    +0.2
-  'basemap.worker.js': 28,
+  // 31.2  MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker +3.2
+  'basemap.worker.js': 31.2,
 } as const;
 
 const root = join(import.meta.dir, '..');
