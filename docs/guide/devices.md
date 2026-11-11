@@ -160,7 +160,8 @@ lower qualities, stepped down by `quality: 'auto'` while the map runs.
 The main thread only moves the camera, runs your code and draws: what takes time (decoding, cutting tiles) runs in
 workers, and their results arrive as data ready to upload. Each worker has its own memory, its decoded tiles and its
 modules: more workers load faster, and cost memory a phone may not have. `quality` caps them: up to four at `'high'`
-(keeping 192 MB of decoded vector tiles in all), two at `'medium'` (64 MB), one at `'low'` (32 MB). A decoded tile
+(keeping 192 MB of decoded vector tiles in all), two at `'medium'` (64 MB), one at `'low'` (32 MB); on a touch screen
+(a phone, a tablet), two and 64 MB at most whatever the level, its pixels and shadows kept. A decoded tile
 keeps its coordinates and its features' properties in a few buffers for each of its layers: a tile of Paris's
 middle takes some 4 MB of a worker's heap, a village's under 1. On a phone, Paris tilted over twelve moves held 640 MB at `'medium'` against over a
 gigabyte at `'high'`.
@@ -229,6 +230,10 @@ map.on('quality', ({ quality }) => console.log('drawing less:', quality));
 
 To measure on your own device: `bun run perf moves` (the camera moves of the benchmark, isard against MapLibre),
 `bun run perf` (the 3D vector map), and the frames and memory of your page in the browser's performance panel.
+`bun run perf phone` emulates an iPhone over Paris tilted 65°, twelve long moves, and adds up after each what isard
+holds: its JavaScript heaps (the page's and its workers'), their WebAssembly memories and its GPU memory, checked
+against 768 MB (iOS's gigabyte, less Safari's own): some 625 MB at most, 830 MB before the workers were capped on
+touch screens. A real phone's measure stays Xcode's Memory instrument.
 
 <style>
 .isard-fig { margin: 16px 0; }

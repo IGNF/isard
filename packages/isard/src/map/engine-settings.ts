@@ -16,6 +16,7 @@ import {
 import type { GeoMapOptions, Projection } from '../types.ts';
 import { allowedUrl, type RequestRules, requestRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import { touchScreen } from './quality.ts';
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
 export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: TerrainLoaders): Settings => {
@@ -47,9 +48,7 @@ export const planeCode = (projection: Projection | undefined): number | undefine
 export const memoryBudget = (memory: number | 'auto' | undefined): number => {
   if (typeof memory === 'number' && memory > 0) return memory * 2 ** 20;
 
-  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-
-  return (touch ? 256 : 1024) * 2 ** 20;
+  return (touchScreen() ? 256 : 1024) * 2 ** 20;
 };
 
 /** Gives a new engine the settings and the page's request rules */

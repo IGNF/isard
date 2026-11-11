@@ -16,6 +16,7 @@
  *   bun run perf --report               a report (`map.report()`) recorded during the drag: what it costs, the drag's
  *                                       last third (GPU timed) apart
  *   bun run perf --renderer=webgl2      on the engine's WebGL2 fallback (WebGPU hidden from the page, as `bun run port`)
+ *   bun run perf phone                  a phone's memory over Paris, checked against iOS's limit (`perf-phone.ts`)
  *
  * Chrome: CHROME_PATH, else the macOS default.
  */
@@ -25,6 +26,13 @@ import puppeteer, { type Page } from 'puppeteer-core';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
+
+// A phone's memory: its own scenario
+if (args.includes('phone')) {
+  await import('./perf-phone.ts');
+  process.exit(0);
+}
+
 const headed = args.includes('--headed');
 const named = args.filter((a) => !a.startsWith('--'));
 /** The benchmark's camera moves, run in place of the examples */

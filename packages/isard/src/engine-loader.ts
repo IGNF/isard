@@ -6,7 +6,7 @@
 import { defaultWorkerCount } from './basemap/workerpool.ts';
 import { DEFAULT_DECODERS } from './decoding/decoders.ts';
 import { TileLoader } from './decoding/loader.ts';
-import { QUALITY, startLevel } from './map/quality.ts';
+import { qualitySettings, startLevel } from './map/quality.ts';
 import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
 import type { Camera, Engine, Engine as WebGl2Engine } from './wasm/isard_webgpu.js';
@@ -258,7 +258,7 @@ export const startTileLoader = (
   engine: Engine,
 ): TileLoader | undefined => {
   const { workers: count, workerUrl, decoders } = options;
-  const workers = count ?? defaultWorkerCount(QUALITY[startLevel(options.quality)].workers);
+  const workers = count ?? defaultWorkerCount(qualitySettings(startLevel(options.quality)).workers);
 
   if (workers === false || workers <= 0 || typeof Worker === 'undefined') return undefined;
 
