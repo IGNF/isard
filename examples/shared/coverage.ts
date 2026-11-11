@@ -5,18 +5,28 @@ import type { ModelAnimation, ModelInstance, ViewshedOptions } from 'isard';
 /** Over the radar on its summit from the south, Grenoble on the left, Belledonne on the right */
 export const CAMERA = { center: [5.889, 45.188] as [number, number], zoom: 11, pitch: 60, bearing: -10 };
 
-/** Altitudes of the coverage the panel offers (metres) */
-export const ALTITUDES = [1500, 2500, 4000];
+/** What the panel offers: the coverage at an altitude (metres), or the volume the radar covers in space */
+export type Coverage = number | 'volume';
+export const COVERAGES: readonly Coverage[] = [1500, 2500, 4000, 'volume'];
+/** A coverage's button */
+export const coverageName = (coverage: Coverage) => (coverage === 'volume' ? 'In space' : `${coverage} m`);
+/** The aircraft's altitude for a coverage (the volume: 2500 m) */
+export const flightAltitude = (coverage: Coverage) => (coverage === 'volume' ? 2500 : coverage);
+/** Farther out for the volume, low over the plain to the south: the dome of its 40 km in view */
+export const VOLUME_CAMERA = { center: [5.86, 44.95] as [number, number], zoom: 8.35, pitch: 72, bearing: -10 };
+/** The camera of a coverage */
+export const cameraOf = (coverage: Coverage) => (coverage === 'volume' ? VOLUME_CAMERA : CAMERA);
 
 /** Where the radar stands: the Croix de Chamrousse (2253 m) */
 const POSITION: [number, number] = [5.904, 45.1261];
 
-/** The radar 15 m up on the summit, all round, 40 km; its coverage at `altitude` */
-export const radar = (altitude: number): ViewshedOptions => ({
+/** The radar 15 m up on the summit, all round, 40 km; its coverage at an altitude, or its volume (what the relief
+ * hides of it in red) */
+export const radar = (coverage: Coverage): ViewshedOptions => ({
   position: POSITION,
   height: 15,
   range: 40_000,
-  altitude,
+  ...(coverage === 'volume' ? { volume: true } : { altitude: coverage }),
   visibleColor: '#2f9e44',
   hiddenColor: '#e03131',
   opacity: 0.6,

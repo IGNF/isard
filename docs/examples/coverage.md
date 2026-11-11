@@ -13,6 +13,13 @@ lies in front of the scene, and that point is compared with the radar's depths: 
 The tint is laid on what is under that point, so the coverage reads on the map. Where the relief rises over the
 altitude, nothing is tinted: an aircraft there would be in the rock.
 
+**In space**, the panel's last button: the volume the radar covers (`volume: true`), seen from farther out. The
+camera's ray through each pixel is marched through the radar's sphere of reach up to the scene, each step within the
+radar's angles compared with its depths as the altitude's point is: the space it sees is a green haze, what the relief
+hides of it a fainter red one, and the sphere's shell is lit where the ray enters it, so that the dome reads in 3D.
+The relief is tinted under it as for any observer. It costs a pass over the screen of 40 steps a pixel, beside the
+six faces of the depth cube that any viewshed draws.
+
 The radar's settings bound it as they bound an observer: `range`, the azimuths (`direction`, `fov`) and the elevations
 (`tilt`, `verticalFov`). Its height is over the relief as drawn there, measured by the engine, not the relief's
 averaged copy: on a summit, the copy is lower than the rock drawn. The relief within its range is loaded for it, finer

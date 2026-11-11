@@ -144,7 +144,7 @@ a browser gives isard.
 | [Elevation profile](./profile) | the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map |
 | [Viewshed](./viewshed) | what can be seen from a point over the relief and the buildings (prototype) |
 | [Lines of sight](./line-of-sight) | from the Aiguille du Midi, whether the valley, the summits and Courmayeur past the massif are seen: lines green up to what stands in the way, red past it |
-| [A radar's coverage](./coverage) | from the Croix de Chamrousse, where an aircraft at an altitude over the valley of Grenoble is seen by a radar (green) or hidden by the relief (red) |
+| [A radar's coverage](./coverage) | from the Croix de Chamrousse, where an aircraft at an altitude over the valley of Grenoble is seen by a radar (green) or hidden by the relief (red); the volume it covers in space |
 | [Viewshed on a mesh](./viewshed-mesh) | the same over the textured mesh of Strasbourg (3D Tiles) |
 
 ## Comparing two states

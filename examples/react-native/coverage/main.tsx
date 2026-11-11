@@ -2,16 +2,21 @@
  * A radar's coverage in a React Native app: from the Croix de Chamrousse (2253 m), where an aircraft flying at an
  * altitude over the valley of Grenoble is seen (green) and where the relief hides it (red), within 40 km
  * (`setViewshed` with `altitude`, through isard's API from the app), on the IGN relief; the altitude chosen in React
- * Native views, an aircraft flying up the valley and back at it (a models layer on a path, `layers`).
+ * Native views, an aircraft flying up the valley and back at it (a models layer on a path, `layers`). Or the volume
+ * the radar covers in space (`volume`), seen from farther out.
  */
 import { IsardMapView, type IsardMapViewHandle, prop } from 'isard-react-native';
 import { useRef, useState } from 'react';
 import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
 import {
   AIRCRAFT,
-  ALTITUDES,
   CAMERA,
+  COVERAGES,
+  type Coverage,
+  cameraOf,
+  coverageName,
   flight,
+  flightAltitude,
   LABEL,
   MARK,
   PLAY,
@@ -24,11 +29,12 @@ const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', terrain: { model: 'ign' }, pr
 
 const App = () => {
   const map = useRef<IsardMapViewHandle>(null);
-  const [altitude, setAltitude] = useState(ALTITUDES[1] ?? 2500);
+  const [coverage, setCoverage] = useState<Coverage>(2500);
 
-  /** The coverage at `chosen`, its button pressed */
-  const cover = (chosen: number) => {
-    setAltitude(chosen);
+  /** The coverage `chosen`, its button pressed; the camera farther out for the volume, back for an altitude */
+  const cover = (chosen: Coverage) => {
+    if ((chosen === 'volume') !== (coverage === 'volume')) map.current?.api.easeTo(cameraOf(chosen), 1500);
+    setCoverage(chosen);
     map.current?.api.setViewshed(radar(chosen));
   };
 
@@ -47,20 +53,20 @@ const App = () => {
             id: 'aircraft',
             type: 'models',
             url: AIRCRAFT,
-            instances: flight(altitude),
+            instances: flight(flightAltitude(coverage)),
             altitudeReference: 'sea',
             animation: PROPELLER,
           },
         ]}
         onReady={(view) => {
-          view.api.setViewshed(radar(altitude));
+          view.api.setViewshed(radar(coverage));
           view.api.play(PLAY);
         }}
       />
       <View style={styles.sheet}>
-        {ALTITUDES.map((a) => (
-          <Pressable key={a} style={[styles.button, a === altitude && styles.on]} onPress={() => cover(a)}>
-            <Text style={a === altitude && styles.onText}>{a} m</Text>
+        {COVERAGES.map((c) => (
+          <Pressable key={c} style={[styles.button, c === coverage && styles.on]} onPress={() => cover(c)}>
+            <Text style={c === coverage && styles.onText}>{coverageName(c)}</Text>
           </Pressable>
         ))}
       </View>

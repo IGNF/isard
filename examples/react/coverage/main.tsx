@@ -2,16 +2,22 @@
  * A radar's coverage in React: from the Croix de Chamrousse (2253 m), where an aircraft flying at an altitude over the
  * valley of Grenoble is seen (green) and where the relief hides it (red), within 40 km (a `<Viewshed>` with
  * `altitude`), on the IGN relief; the altitude a state, chosen in the panel, an aircraft flying up the valley and
- * back at it (a models `<Layer>` on a path, played from `onLoad`).
+ * back at it (a models `<Layer>` on a path, played from `onLoad`). Or the volume the radar covers in space
+ * (`volume`), the camera eased farther out.
  */
+import type { GeoMap } from 'isard';
 import { IsardMap, Layer, Viewshed } from 'isard/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AIRCRAFT,
-  ALTITUDES,
   CAMERA,
+  COVERAGES,
+  type Coverage,
+  cameraOf,
+  coverageName,
   flight,
+  flightAltitude,
   LABEL,
   MARK,
   PLAY,
@@ -25,7 +31,13 @@ import { element } from '../../shared/page.ts';
 const name = (p: { name: string }) => p.name;
 
 const App = () => {
-  const [altitude, setAltitude] = useState(ALTITUDES[1] ?? 2500);
+  const [coverage, setCoverage] = useState<Coverage>(2500);
+  const map = useRef<GeoMap>(undefined);
+  /** Another coverage: the camera farther out for the volume, back for an altitude */
+  const choose = (next: Coverage) => {
+    if ((next === 'volume') !== (coverage === 'volume')) map.current?.easeTo(cameraOf(next), 1500);
+    setCoverage(next);
+  };
 
   return (
     <>
@@ -36,9 +48,12 @@ const App = () => {
         terrain={{ model: 'ign' }}
         projection="mercator"
         time={0}
-        onLoad={(map) => map.play(PLAY)}
+        onLoad={(loaded) => {
+          map.current = loaded;
+          loaded.play(PLAY);
+        }}
       >
-        <Viewshed {...radar(altitude)} />
+        <Viewshed {...radar(coverage)} />
         {/* The radar, marked and named on its summit */}
         <Layer type="circles" data={SITE} {...MARK} />
         <Layer type="symbols" data={SITE} text={name} {...LABEL} />
@@ -46,7 +61,7 @@ const App = () => {
         <Layer
           type="models"
           url={AIRCRAFT}
-          instances={flight(altitude)}
+          instances={flight(flightAltitude(coverage))}
           altitudeReference="sea"
           animation={PROPELLER}
         />
@@ -55,12 +70,12 @@ const App = () => {
         <h1>A radar's coverage</h1>
         <p>
           From the radar on the Croix de Chamrousse (its white mark): an aircraft at this altitude is seen in green,
-          hidden by the relief in red.
+          hidden by the relief in red; or the space it covers, its volume.
         </p>
         <p className="buttons">
-          {ALTITUDES.map((a) => (
-            <button key={a} type="button" className={a === altitude ? 'on' : undefined} onClick={() => setAltitude(a)}>
-              {a} m
+          {COVERAGES.map((c) => (
+            <button key={c} type="button" className={c === coverage ? 'on' : undefined} onClick={() => choose(c)}>
+              {coverageName(c)}
             </button>
           ))}
         </p>

@@ -72,6 +72,8 @@ pub(in crate::engine) struct Viewshed {
     settings: Settings,
     compare: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
     tint: (wgpu::RenderPipeline, wgpu::BindGroupLayout),
+    /// The coverage volume's haze over the frame (the tint's group)
+    volume: wgpu::RenderPipeline,
     /// [faint behind the scene, solid], their group
     outline: ([wgpu::RenderPipeline; 2], wgpu::BindGroup),
     cube: Cube,
@@ -352,6 +354,17 @@ impl Viewshed {
             frame_target,
             (Some(crate::render::no_depth()), frame_samples),
         );
+        let volume = screen_pipeline(
+            device,
+            (&tint_module, "fragment_volume"),
+            &tint_layout,
+            wgpu::ColorTargetState {
+                format: engine.gpu.config.format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            },
+            (Some(crate::render::no_depth()), frame_samples),
+        );
         let buffer = |label, size| {
             device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -378,6 +391,7 @@ impl Viewshed {
             settings,
             compare: (compare, compare_layout),
             tint: (tint, tint_layout),
+            volume,
             outline: (
                 outline_pipelines(engine, &outline_layout, &outline_module),
                 outline_group,
@@ -474,6 +488,7 @@ impl Viewshed {
 
                 (cone.axes(), [x as f32, y as f32, 1.0, 0.0])
             });
+            let cone = [cone[0], cone[1], cone[2], if self.settings.volume { 1.0 } else { 0.0 }];
             let at = eye.eye;
 
             for (face, (buffer, _)) in faces.iter().zip(&self.views[6 * index..6 * index + 6]) {
@@ -556,6 +571,10 @@ impl Viewshed {
         pass.set_pipeline(&self.tint.0);
         pass.set_bind_group(0, group, &[]);
         pass.draw(0..3, 0..1);
+        if self.settings.volume {
+            pass.set_pipeline(&self.volume);
+            pass.draw(0..3, 0..1);
+        }
         if let Some((buffer, count)) = &self.bands {
             for pipeline in &self.outline.0 {
                 pass.set_pipeline(pipeline);
@@ -786,8 +805,10 @@ impl Engine {
     // most): longitude, latitude (degrees), metres above the ground, range (metres), then to look one way only heading,
     // tilt, angles of view across and up (degrees), the heading NaN to look all around. What some observer sees is
     // tinted with `visible`, what is hidden from all those that reach it with `hidden` (RGB 0-1), at `opacity`;
-    // `outline` (RGB 0-1, or empty) the color of the cones' edges drawn in 3D; `altitude` (metres, as the relief's
-    // altitudes) the coverage at that altitude in place of the surfaces' tint. (A `//` comment: the `///` ones are
+    // `outline` (RGB 0-1, or empty) the color of the cones' edges drawn in 3D; `coverage` two numbers: an altitude
+    // (metres, as the relief's altitudes; NaN for none), the coverage at that altitude in place of the surfaces' tint,
+    // then 1 to draw the space the observers reach as a haze, seen and hidden, up to the scene. (A `//` comment: the
+    // `///` ones are
     // copied into the JavaScript bindings)
     /// What can be seen from points, or their coverage at an altitude
     #[wasm_bindgen(js_name = setViewshed)]
@@ -798,11 +819,12 @@ impl Engine {
         hidden: &[f32],
         opacity: f32,
         outline: &[f32],
-        altitude: Option<f64>,
+        coverage: &[f64],
     ) {
         let mut settings = Settings::new(observers, visible, hidden, opacity, outline);
 
-        settings.altitude = altitude.filter(|a| a.is_finite());
+        settings.altitude = coverage.first().copied().filter(|a| a.is_finite());
+        settings.volume = coverage.get(1).is_some_and(|v| *v > 0.5);
 
         match &mut self.viewshed {
             Some(viewshed) => viewshed.settings = settings,

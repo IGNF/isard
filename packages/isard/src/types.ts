@@ -360,6 +360,11 @@ export interface ViewshedOptions {
    * buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and
    * `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief */
   altitude?: number;
+  /** The space within reach drawn in 3D as a haze, up to the scene (default false): what an observer sees of it in
+   * `visibleColor`, what the relief, the buildings or the 3D Tiles hide in `hiddenColor`, fainter, the surfaces
+   * tinted as without it (a radar's coverage volume; the limits in elevation by `tilt` and `verticalFov`, in azimuth
+   * by `direction` and `fov`) */
+  volume?: boolean;
 }
 
 /** What every clipping volume has (`ClipVolume`) */
