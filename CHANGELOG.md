@@ -39,6 +39,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A relief of several sources (`terrain: { sources }`) fetches a tile's sources from the top down, until one
+  replaces every altitude under it: the IGN's relief over the worldwide Terrain Tiles fetches the IGN's alone inland,
+  both at a border or the coast (each source fetched for every tile before).
+
 - On the WebGL2 fallback, the Gaussian splats are sorted in the decoding workers (the 3D Tiles module's
   `SplatCenters`: each tile's centers sent once and kept there), their order written as it comes back a frame or two
   later: no longer on the main thread, nor half a million splats a frame at most (a turn of *A square of Paris in
