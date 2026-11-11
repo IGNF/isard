@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { columnsOf, SqliteFile } from '../../src/data/sqlite.ts';
+import { columnsOf, SqliteFile, uniquesOf } from '../../src/data/sqlite.ts';
 
 /** A database made by `fill` in a file, its bytes, and how many reads asked for them */
 const made = (fill: (db: Database) => void, pageSize = 1024) => {
@@ -108,5 +108,28 @@ describe('SQLite files', () => {
     });
     expect(columnsOf('CREATE INDEX i ON t (zoom_level, tile_column)').names).toEqual(['zoom_level', 'tile_column']);
     await expect(new SqliteFile(async () => new Uint8Array(100)).schema()).rejects.toThrow();
+  });
+
+  test("a table's UNIQUE constraint: the index SQLite made for it found and used", async () => {
+    const { file } = made((db) => {
+      db.run(
+        'CREATE TABLE ortho (id INTEGER PRIMARY KEY AUTOINCREMENT, zoom_level INTEGER NOT NULL, tile_column INTEGER NOT NULL, tile_row INTEGER NOT NULL, tile_data BLOB NOT NULL, UNIQUE (zoom_level, tile_column, tile_row))',
+      );
+
+      const insert = db.prepare('INSERT INTO ortho (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?)');
+
+      for (let x = 0; x < 300; x += 1) insert.run(8, x, x % 7, new Uint8Array([x & 255]));
+    });
+    const schema = await file.schema();
+    const auto = schema.find((e) => e.name === 'sqlite_autoindex_ortho_1');
+
+    expect(auto).toMatchObject({ type: 'index', sql: '' });
+    expect(await file.index('ortho', ['zoom_level', 'tile_column', 'tile_row'])).toBe(auto?.rootPage);
+    expect(await file.first('ortho', ['zoom_level', 'tile_column', 'tile_row'], [8, 250, 250 % 7])).toMatchObject({
+      tile_data: new Uint8Array([250]),
+    });
+    expect(
+      uniquesOf('CREATE TABLE t (a TEXT UNIQUE, b INTEGER PRIMARY KEY, c, CONSTRAINT k PRIMARY KEY (c, a))'),
+    ).toEqual([['a'], ['c', 'a']]);
   });
 });

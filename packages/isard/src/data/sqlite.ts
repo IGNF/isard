@@ -127,8 +127,8 @@ const comparePrefix = (key: SqlValue[], prefix: readonly SqlValue[]): number => 
   return 0;
 };
 
-/** The columns of a `CREATE TABLE` (their names, an `INTEGER PRIMARY KEY` the row's id), or of a `CREATE INDEX` */
-export const columnsOf = (sql: string): { names: string[]; rowidAlias: number } => {
+/** The parts of a `CREATE` statement's parentheses, split at their top-level commas */
+const partsOf = (sql: string): string[] => {
   const body = sql.slice(sql.indexOf('(') + 1, sql.lastIndexOf(')'));
   const parts: string[] = [];
   let depth = 0;
@@ -144,14 +144,32 @@ export const columnsOf = (sql: string): { names: string[]; rowidAlias: number } 
   }
   parts.push(current);
 
-  const columns = parts
-    .map((p) => p.trim())
-    .filter((p) => p && !/^(constraint|primary|unique|check|foreign)\b/i.test(p));
-  const names = columns.map((c) => (/^["`[]?([^"`\]\s]+)/.exec(c)?.[1] ?? c).toLowerCase());
+  return parts.map((p) => p.trim());
+};
+
+/** A column's name, its quotes taken off, lower case */
+const nameOf = (part: string) => (/^["`[]?([^"`\]\s]+)/.exec(part)?.[1] ?? part).toLowerCase();
+
+/** The columns of a `CREATE TABLE` (their names, an `INTEGER PRIMARY KEY` the row's id), or of a `CREATE INDEX` */
+export const columnsOf = (sql: string): { names: string[]; rowidAlias: number } => {
+  const columns = partsOf(sql).filter((p) => p && !/^(constraint|primary|unique|check|foreign)\b/i.test(p));
+  const names = columns.map(nameOf);
   const rowidAlias = columns.findIndex((c) => /^\S+\s+integer\s+primary\s+key/i.test(c));
 
   return { names, rowidAlias };
 };
+
+/** The columns of a table's `UNIQUE` and `PRIMARY KEY` constraints (an `INTEGER PRIMARY KEY` aside), in their order:
+ * those of its indexes SQLite made itself (`sqlite_autoindex_<table>_<n>`, no SQL of their own) */
+export const uniquesOf = (sql: string): string[][] =>
+  partsOf(sql).flatMap((part): string[][] => {
+    const constraint = /^(?:constraint\s+\S+\s+)?(?:unique|primary\s+key)\s*\(([^)]*)\)/i.exec(part);
+
+    if (constraint) return [(constraint[1] ?? '').split(',').map((c) => nameOf(c.trim()))];
+    if (/^(constraint|check|foreign)\b/i.test(part) || /^\S+\s+integer\s+primary\s+key/i.test(part)) return [];
+
+    return /\b(unique|primary\s+key)\b/i.test(part) ? [[nameOf(part)]] : [];
+  });
 
 /** A SQLite file read in place (see the module) */
 export class SqliteFile {
@@ -408,12 +426,17 @@ export class SqliteFile {
   /** An index of a table whose first columns are `columns`, in that order (case aside) */
   async index(table: string, columns: readonly string[]): Promise<number | undefined> {
     const wanted = columns.map((c) => c.toLowerCase());
-    const found = (await this.schema()).find((e) => {
-      if (e.type !== 'index' || e.table.toLowerCase() !== table.toLowerCase() || !e.sql) return false;
+    const schema = await this.schema();
+    const sql = schema.find((e) => e.type === 'table' && e.name.toLowerCase() === table.toLowerCase())?.sql ?? '';
+    const uniques = uniquesOf(sql);
+    const found = schema.find((e) => {
+      if (e.type !== 'index' || e.table.toLowerCase() !== table.toLowerCase()) return false;
 
-      const { names } = columnsOf(e.sql);
+      // One SQLite made for a constraint: its columns are the constraint's, by its number
+      const auto = /^sqlite_autoindex_.+_(\d+)$/.exec(e.name);
+      const names = auto ? (uniques[Number(auto[1]) - 1] ?? []) : e.sql && columnsOf(e.sql).names;
 
-      return wanted.every((c, i) => names[i] === c);
+      return Boolean(names) && wanted.every((c, i) => (names || [])[i] === c);
     });
 
     return found?.rootPage;
