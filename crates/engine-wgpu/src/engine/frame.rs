@@ -190,7 +190,11 @@ impl Engine {
             let clock = self.clock(ctx);
             let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
-            steps.push(Step::Rasters(self.raster_pass.draw_ground((ctx.view, &ctx.relief_tops), terrain, clock)));
+            steps.push(Step::Rasters(self.raster_pass.draw_ground(
+                (ctx.view, &ctx.relief_tops),
+                terrain,
+                clock,
+            )));
         }
 
         let mut i = 0;
