@@ -9,7 +9,7 @@ What isard may do next. Nothing here is started, unless its **Today** says so.
 | <Badge type="danger" text="P1" /> | next | [The memory budget measured on a phone](#on-phones-a-memory-budget) ([#248](https://github.com/IGNF/isard/issues/248)) | engine |
 | <Badge type="danger" text="P1" /> | next | [WebXR](#immersive-views-and-new-captures) ([#185](https://github.com/IGNF/isard/issues/185)) | engine |
 | <Badge type="danger" text="P1" /> | next | Firefox under Linux, an IGN workstation: WebGPU and the WebGL2 fallback tested ([#340](https://github.com/IGNF/isard/issues/340)) | engine |
-| <Badge type="warning" text="P2" /> | then | [The fills of GeoJSON layers held to the ground](#smaller-items) ([#251](https://github.com/IGNF/isard/issues/251)) | engine |
+| <Badge type="warning" text="P2" /> | then | [DTED, GeoPackage, MBTiles and NITF: what is left](#defence-and-civil-security) ([#267](https://github.com/IGNF/isard/issues/267)) | engine |
 | <Badge type="warning" text="P2" /> | then | [Several projections on the globe](#several-projections-on-the-globe) ([#252](https://github.com/IGNF/isard/issues/252)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Gaussian splats, further](#immersive-views-and-new-captures) ([#253](https://github.com/IGNF/isard/issues/253)) | engine |
 | <Badge type="tip" text="P3" /> | later | [Flood maps by river section](#smaller-items) ([#256](https://github.com/IGNF/isard/issues/256)), [BIM, further](#smaller-items) ([#257](https://github.com/IGNF/isard/issues/257)) | engine, an example |
@@ -242,8 +242,6 @@ reprojected the same way.
 
 ## Smaller items
 
-- <Badge type="warning" text="P2" /> The fills of GeoJSON layers over the relief held to the ground under each part, as the vector tiles' are (their
-  shadow volumes still span the body's whole relief; [#251](https://github.com/IGNF/isard/issues/251)).
 - <Badge type="tip" text="P3" /> Flood maps from a flood model's levels by river section (the example
   [Rising water](../examples/flood) has one flat level; [#256](https://github.com/IGNF/isard/issues/256)).
 - <Badge type="tip" text="P3" /> BIM models (today IFC by web-ifc: each element picked, highlighted and its properties shown, the storeys meshed one
@@ -261,3 +259,4 @@ reprojected the same way.
   table or in place), the scene drawn per eye, the controllers' rays picking, teleporting and scaling.
 
 **Standards.** [WebXR](https://www.w3.org/TR/webxr/), glTF's `KHR_gaussian_splatting`.
+

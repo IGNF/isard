@@ -65,7 +65,8 @@ const BUDGETS = {
   // 728.4 a view drawn into another target than the canvas (`render_view`: an immersive session's eyes)          +0.7
   // 730   a coverage volume (#264): the camera's rays marched through the observers' reach, a haze over the frame +1.6
   // 734.8 volumes between a floor and a ceiling (#265): prisms over the ground or the sea, their table, shaders  +4.8
-  'isard_webgpu_bg.wasm': 734.8,
+  // 736.7 a GeoJSON fill's prisms held to the ground under each square of its grid (#251): its walls 20 % cheaper +1.9
+  'isard_webgpu_bg.wasm': 736.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -105,7 +106,8 @@ const BUDGETS = {
   // 1677  immersive sessions (`renderXr`, #185): each eye drawn, laid into the session layer's framebuffer      +8.5
   // 1678  a coverage volume (#264): the camera's rays marched through the observers' reach, a haze over the frame  +1
   // 1682.2 volumes between a floor and a ceiling (#265): prisms over the ground or the sea, their table, shaders +4.2
-  'isard_webgl2_bg.wasm': 1682.2,
+  // 1685.2 a GeoJSON fill's prisms held to the ground under each square of its grid (#251)                   +3
+  'isard_webgl2_bg.wasm': 1685.2,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -213,9 +215,9 @@ const BUDGETS = {
   // 27    Cloud-Optimized GeoTIFFs' tiles decoded (LZW, predictors), their values for the relief    +1.5
   // 27.5  its requests timed while a report records (`map.report()`)                               +0.2
   // 28    its requests checked against the allowed origins, the refused reported to the page (#262)    +0.2
-  // 31    MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker  +3
-  // 33    NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
-  'basemap.worker.js': 33,
+  // 31.2  MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker +3.2
+  // 33.2  NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
+  'basemap.worker.js': 33.2,
 } as const;
 
 const root = join(import.meta.dir, '..');
