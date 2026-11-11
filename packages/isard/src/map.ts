@@ -98,6 +98,7 @@ import { SymbolAtlases } from './map/symbol-atlases.ts';
 import { Video, type VideoOptions } from './map/video.ts';
 import { applyViewshed } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
+import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
 import type {
   AnimationOptions,
@@ -298,7 +299,8 @@ export class GeoMap {
       {
         engine: () => this.engine,
         camera: () => this.getCamera(),
-        lost: () => this.lost,
+        // Nothing drawn in its page without a context, nor during an immersive session (its own frames draw)
+        lost: () => this.lost || this.#immersive,
         interacting: () => this.interaction?.active === true,
         customLayers: () => this.layers.some((layer) => layer instanceof CustomLayer),
         working: () => this.#working > 0,
@@ -388,6 +390,38 @@ export class GeoMap {
 
   /** What the map draws through: `'webgpu'`, or `'webgl2'` (the fallback of a browser without WebGPU, or of a device
    * WebGPU kept losing) */
+  /** An immersive session runs (`enterXR`): the map's own frames paused */
+  #immersive = false;
+
+  /**
+   * Shows the map in an immersive session: in a headset (`'immersive-vr'`), or laid in the room (`'immersive-ar'`), as
+   * `options` places it (a point of the map at the room's origin, its scale, its heading). Drawn through the WebGL2
+   * fallback: the map created with `renderer: 'webgl2'`. The map's own frames pause meanwhile; `end()` gives them back.
+   * Rejects without WebXR or the session refused (it must start from a user's gesture: a click)
+   */
+  enterXR(mode: 'immersive-vr' | 'immersive-ar', options: XROptions = {}): Promise<MapXRSession> {
+    return startXR(
+      {
+        engine: () => this.engine,
+        renderer: () => this.renderer,
+        canvas: () => this.canvas,
+        center: () => this.getCamera().center,
+        elevationAt: (lonLat) => this.elevationAt(lonLat),
+        pause: (paused) => {
+          this.#immersive = paused;
+          if (!paused) this.requestRender();
+        },
+      },
+      mode,
+      options,
+    );
+  }
+
+  /** Whether this browser offers immersive sessions of `mode` (`enterXR`) */
+  static xrSupported(mode: 'immersive-vr' | 'immersive-ar'): Promise<boolean> {
+    return xrSupported(mode);
+  }
+
   get renderer(): 'webgpu' | 'webgl2' {
     return this.engines.renderer;
   }

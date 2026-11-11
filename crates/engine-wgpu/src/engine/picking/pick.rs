@@ -310,7 +310,7 @@ impl Engine {
             return None;
         }
 
-        let size = (self.gpu.config.width, self.gpu.config.height);
+        let size = self.gpu.size();
         let cursor = ((x * self.pixel_ratio) as i32, (y * self.pixel_ratio) as i32);
 
         if cursor.0 < 0 || cursor.1 < 0 || cursor.0 >= size.0 as i32 || cursor.1 >= size.1 as i32 {

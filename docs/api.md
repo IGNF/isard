@@ -57,6 +57,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `getBounds()` | `[west, south, east, north]` of the ground in view |
 | `setMinZoom(z)`, `setMaxZoom(z)`, `setMaxPitch(p)` | |
 | `project(lonLat, height)`, `unproject(point)` | CSS pixels ↔ degrees, on the relief (or `height` metres above it) |
+| `enterXR(mode, { center, altitude, scale, heading, lift })`, `GeoMap.xrSupported(mode)` | an immersive session (WebXR, `'immersive-vr'`, `'immersive-ar'`), through the WebGL2 fallback (`renderer: 'webgl2'`): `setPlacement`, `end`, `ended` ([immersive views](./guide/xr)) |
 | `addEffect({ wgsl, depth, ids, order, values })` | an effect over the frame in WGSL, drawn over the whole frame in its order: `setValues`, `setEnabled`, `remove` ([effects](./layers/custom#effects-over-the-frame)) |
 | `projected(point, crs)` | easting and northing under a screen point: in the map's conic projection (`'EPSG:2154'`), else Web Mercator's, or in `crs` |
 | `setFirstPerson({ lonLat, height, bearing, pitch, fov })`, `firstPerson` | an eye at street level, the drag turning it; undefined to turn around a point again ([street level](./guide/streetview#the-street-level-view)) |

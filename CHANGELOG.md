@@ -13,6 +13,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Immersive views (WebXR, #185): `map.enterXR('immersive-vr' | 'immersive-ar', { center, altitude, scale, heading,
+  lift })` and `GeoMap.xrSupported(mode)`, the map in a headset (the city round you at 1:1) or laid in the room (a
+  table at 1:2000). Through the WebGL2 fallback (`renderer: 'webgl2'`): the session's `XRWebGLLayer` on the map's own
+  context, each eye drawn as the map's frame is (`Engine.renderXr`, `render_view`) into a texture of its own, then
+  laid into the layer's framebuffer (wgpu-hal's external framebuffer, isard's fork: `texture_from_external_framebuffer`)
+  or the canvas. The example *Immersive views*; tried in Meta's Immersive Web Emulator. Not yet: the labels,
+  controllers, AR's hit-tests, WebGPU's binding.
+
 - `bun run perf phone`: an iPhone emulated over Paris tilted 65°, twelve long moves, what isard holds after each (its
   JavaScript heaps, the page's and its workers', their WebAssembly memories, its GPU memory) checked against 768 MB,
   the browser process's footprint told besides (#248).

@@ -1,0 +1,412 @@
+//! Immersive sessions (`WebXR`, #185), on the WebGL2 fallback: the session's layer (`XRWebGLLayer`) draws into a
+//! framebuffer of the map's own WebGL2 context, which wgpu draws into as an external framebuffer (the only color of a
+//! pass). Each eye's view is the frame's drawn as the camera's is (`Engine::render_view`), into a texture of the eye's
+//! size, then laid at the eye's place in the layer's framebuffer.
+//!
+//! The map stands in the session's reference space (metres, y up, the viewer looking down -z) as `placement` sets it:
+//! a point of the map (longitude, latitude, altitude) at the space's origin, `lift` metres above the floor, its north
+//! turned by `heading`, `scale` map metres a metre of the room (1: the city round you; 1000: a kilometre on a table).
+
+use crate::engine::Engine;
+use geo::view::camera::View;
+use glam::{DMat4, DVec3, DVec4};
+use wasm_bindgen::prelude::*;
+
+/// Numbers an eye takes in `renderXr`: its viewport (x, y, width, height, device pixels of the layer), its projection
+/// and its view (the inverse of its transform), column major
+const EYE_NUMBERS: usize = 4 + 16 + 16;
+
+/// What an immersive session draws with: the pipeline laying an eye's texture into the layer's framebuffer, the eye's
+/// texture (made again at another size), the layer's framebuffer as a texture (made again for another one)
+pub struct Xr {
+    layout: wgpu::BindGroupLayout,
+    module: wgpu::ShaderModule,
+    /// Laying an eye into a target of each format (the layer's framebuffer's, the canvas's)
+    pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
+    sampler: wgpu::Sampler,
+    eye: Option<((u32, u32), wgpu::TextureView)>,
+    layer: Option<(web_sys::WebGlFramebuffer, (u32, u32), wgpu::TextureView)>,
+}
+
+/// The layer's framebuffer's format, as WebGL's default framebuffers are
+const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+const LAY: &str = r"
+@group(0) @binding(0) var eye: texture_2d<f32>;
+@group(0) @binding(1) var eye_sampler: sampler;
+
+struct Out {
+  @builtin(position) position: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+}
+
+@vertex
+fn vertex(@builtin(vertex_index) i: u32) -> Out {
+  let p = fullscreen(i);
+
+  return Out(vec4<f32>(p, 0.0, 1.0), vec2<f32>(0.5 + 0.5 * p.x, 0.5 - 0.5 * p.y));
+}
+
+@fragment
+fn fragment(in: Out) -> @location(0) vec4<f32> {
+  return textureSampleLevel(eye, eye_sampler, in.uv, 0.0);
+}
+";
+
+impl Xr {
+    fn new(device: &wgpu::Device) -> Self {
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("xr eye"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("xr eye"),
+            source: wgpu::ShaderSource::Wgsl(format!("{}\n{LAY}", crate::render::shared::view::COMMON).into()),
+        });
+        Self {
+            layout,
+            module,
+            pipelines: Vec::new(),
+            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("xr eye"),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                ..Default::default()
+            }),
+            eye: None,
+            layer: None,
+        }
+    }
+
+    /// The pipeline laying an eye into a target of `format`
+    fn pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        if let Some((_, pipeline)) = self.pipelines.iter().find(|(f, _)| *f == format) {
+            return pipeline.clone();
+        }
+
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("xr eye"),
+            bind_group_layouts: &[Some(&self.layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("xr eye"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &self.module,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.module,
+                entry_point: Some("fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(format.into())],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        self.pipelines.push((format, pipeline.clone()));
+
+        pipeline
+    }
+
+    /// The eye's texture at `size`, in the canvas's format (the frame's pipelines draw into it)
+    fn eye(&mut self, device: &wgpu::Device, size: (u32, u32), format: wgpu::TextureFormat) -> wgpu::TextureView {
+        if let Some((at, view)) = &self.eye
+            && *at == size
+        {
+            return view.clone();
+        }
+
+        let view = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("xr eye"),
+                size: wgpu::Extent3d {
+                    width: size.0,
+                    height: size.1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        self.eye = Some((size, view.clone()));
+
+        view
+    }
+
+    /// The layer's framebuffer as a texture wgpu draws into
+    fn layer(
+        &mut self,
+        device: &wgpu::Device,
+        framebuffer: &web_sys::WebGlFramebuffer,
+        size: (u32, u32),
+    ) -> wgpu::TextureView {
+        if let Some((at, at_size, view)) = &self.layer
+            && at == framebuffer
+            && *at_size == size
+        {
+            return view.clone();
+        }
+
+        let desc = wgpu::TextureDescriptor {
+            label: Some("xr layer"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LAYER_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        };
+        let hal_desc = wgpu::hal::TextureDescriptor {
+            label: Some("xr layer"),
+            size: desc.size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: desc.dimension,
+            format: desc.format,
+            usage: wgpu::TextureUses::COLOR_TARGET,
+            memory_flags: wgpu::hal::MemoryFlags::empty(),
+            view_formats: Vec::new(),
+        };
+        // SAFETY: the framebuffer is the session layer's, of this device's WebGL2 context, of `size` and a color format
+        let texture = unsafe {
+            let hal = device
+                .as_hal::<wgpu::hal::api::Gles>()
+                .map(|device| device.texture_from_external_framebuffer(framebuffer.clone(), &hal_desc));
+
+            hal.map(|t| {
+                device.create_texture_from_hal::<wgpu::hal::api::Gles>(t, &desc, wgpu::TextureUses::UNINITIALIZED)
+            })
+        };
+        let Some(texture) = texture else {
+            return self
+                .eye
+                .as_ref()
+                .map_or_else(|| unreachable_view(device), |(_, v)| v.clone());
+        };
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+
+        self.layer = Some((framebuffer.clone(), size, view.clone()));
+
+        view
+    }
+
+    /// Lays the eye's texture at `viewport` (x, y from the layer's bottom left, width, height) of the layer
+    fn lay(
+        &mut self,
+        (device, encoder): (&wgpu::Device, &mut wgpu::CommandEncoder),
+        (eye, (layer, format)): (&wgpu::TextureView, (&wgpu::TextureView, wgpu::TextureFormat)),
+        [x, y, w, h]: [f32; 4],
+        (first, height): (bool, f32),
+    ) {
+        let pipeline = self.pipeline(device, format);
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("xr eye"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(eye),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+            ],
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("xr layer"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: layer,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: if first {
+                        wgpu::LoadOp::Clear(wgpu::Color::BLACK)
+                    } else {
+                        wgpu::LoadOp::Load
+                    },
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+
+        // WebXR's viewports from the bottom, wgpu's from the top
+        pass.set_viewport(x, height - y - h, w, h, 0.0, 1.0);
+        pass.set_pipeline(&pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
+
+/// A view no pass draws into, should the layer's framebuffer not be wrapped (never on the fallback)
+fn unreachable_view(device: &wgpu::Device) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("xr none"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: LAYER_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// The map's frame for an eye: `base` (the camera's) seen from the eye's `view` (its pose's inverse) through its
+/// `projection`, the session's space placed by `placement` (longitude, latitude, altitude, scale, heading, lift), the eye
+/// `height` CSS pixels high (the tiles' sizes on screen)
+fn eye_view(base: &View, (projection, view): (DMat4, DMat4), placement: [f64; 6], height: f64) -> View {
+    let [lon, lat, altitude, scale, heading, lift] = placement;
+    // The room's axes to east, north, up: x east, -z north, y up, the north turned by the heading, metres scaled
+    let axes = DMat4::from_cols(DVec4::X, DVec4::Z, DVec4::NEG_Y, DVec4::W);
+    let room = base.enu_matrix(DVec3::new(lon, lat, altitude))
+        * DMat4::from_rotation_z(-heading.to_radians())
+        * DMat4::from_scale(DVec3::splat(scale))
+        * axes
+        * DMat4::from_translation(DVec3::new(0.0, -lift, 0.0));
+    let to_room = room.inverse();
+    let view_proj = projection * view * to_room;
+    let eye = room.transform_point3(view.inverse().transform_point3(DVec3::ZERO));
+    // The projection's near and far planes (metres of the room), in the local frame
+    let units = room.transform_vector3(DVec3::X).length();
+    let (near, far) = (
+        projection.w_axis.z / (projection.z_axis.z - 1.0),
+        projection.w_axis.z / (projection.z_axis.z + 1.0),
+    );
+
+    View {
+        view_proj,
+        inverse: view_proj.inverse(),
+        eye,
+        // The focal length, CSS pixels: a tile's size on screen is its size over its distance times it
+        center_distance: 0.5 * height * projection.y_axis.y,
+        near: near.abs() * units,
+        far: far.abs() * units,
+        orthographic: false,
+        ..base.clone()
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// Draws an immersive session's frame into its layer's `framebuffer` (`width` × `height` device pixels): each eye
+    /// of `eyes` (`EYE_NUMBERS` each: its viewport, its projection, its view), the map placed by `placement`
+    /// (longitude, latitude, altitude, scale, heading, lift; see `engine::xr`); no framebuffer: the canvas's own (`WebXR`'s
+    /// default framebuffer, a polyfill's). Whether tiles are still loading. On the WebGL2 fallback only (its context
+    /// the layer's)
+    #[wasm_bindgen(js_name = renderXr)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: JavaScript hands its framebuffer over"
+    )]
+    pub fn render_xr(
+        &mut self,
+        framebuffer: Option<web_sys::WebGlFramebuffer>,
+        width: u32,
+        height: u32,
+        eyes: &[f64],
+        placement: &[f64],
+    ) -> bool {
+        let Ok(placement) = <[f64; 6]>::try_from(placement) else {
+            return false;
+        };
+        let device = self.gpu.device.clone();
+        let mut xr = self.xr.take().unwrap_or_else(|| Xr::new(&device));
+        // The layer's framebuffer, or the canvas at the layer's size, presented once both eyes are in it
+        let canvas = framebuffer.is_none().then(|| {
+            self.gpu.resize_surface((width, height));
+            match self.gpu.surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                    Some(frame)
+                }
+                _ => None,
+            }
+        });
+        let (layer, format) = match (&framebuffer, &canvas) {
+            (Some(framebuffer), _) => (xr.layer(&device, framebuffer, (width, height)), LAYER_FORMAT),
+            (None, Some(Some(frame))) => (
+                frame.texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                self.gpu.config.format,
+            ),
+            _ => {
+                self.xr = Some(xr);
+
+                return false;
+            }
+        };
+        let base = self.camera.view();
+        let (css_width, css_height) = (self.camera.width, self.camera.height);
+        let mut loading = false;
+
+        for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
+            let [x, y, w, h] = [eye[0], eye[1], eye[2], eye[3]];
+            let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
+            let size = (w.max(1.0) as u32, h.max(1.0) as u32);
+            let eye_texture = xr.eye(&device, size, self.gpu.config.format);
+            let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.pixel_ratio);
+
+            // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
+            (self.camera.width, self.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
+            loading |= self.render_view(&view, size, Some(&eye_texture));
+
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+            xr.lay(
+                (&device, &mut encoder),
+                (&eye_texture, (&layer, format)),
+                [x as f32, y as f32, w as f32, h as f32],
+                (k == 0, height as f32),
+            );
+            self.gpu.queue.submit([encoder.finish()]);
+        }
+        (self.camera.width, self.camera.height) = (css_width, css_height);
+        self.xr = Some(xr);
+        if let Some(Some(frame)) = canvas {
+            self.gpu.queue.present(frame);
+        }
+
+        loading
+    }
+}

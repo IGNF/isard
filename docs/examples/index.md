@@ -24,6 +24,7 @@ a browser gives isard.
 | [Globe IGN](./globe-ign) | orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
 | [Stops on a line](./stops) | React only: stops added by clicks, markers with their popups of JSX |
 | [Camera controls](./camera-controls) | each gesture on or off, its speed; a free flight on the keyboard at street level |
+| [Immersive views](./xr) | Paris in a headset at 1:1, or on a table at 1:2000 (WebXR) |
 
 ## Basemaps
 
