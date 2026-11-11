@@ -21,7 +21,8 @@ export type Priority = 'high' | 'low' | 'auto';
 /** A tile's image or labels, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
  * tile, a Mercator tile reprojected from the source images of its plan (keeping `cached` of them) */
 export type BasemapWork =
-  | { type: 'render'; key: string; z: number; x: number; y: number; size: number; priority?: Priority }
+  /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
+  | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
   /** `zoom`: the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
   | {
       type: 'labels';

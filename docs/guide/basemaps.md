@@ -37,7 +37,10 @@ the worldwide relief; your own data's credits go in `attributionControl: { custo
 
 A vector basemap is two layers: the areas, roads and circles of the style (and its raster layers, extrusions drawn
 flat), drawn tile by tile in workers into the raster pool (so they lie on the relief and composite with the hillshade),
-and its labels in a symbol layer, from the glyphs of the style. Any MapLibre style works: its legacy filters and
+and its labels in a symbol layer, from the glyphs of the style. As MapLibre styles every tile at the view's zoom, the
+tiles are drawn with the style at the zoom of the tiles at the center, whatever their level: a tile coarser far away in a tilted
+view, or standing in for the next level while it loads, looks as its neighbours do, its widths scaled to its own size;
+past 0.6 of a level from it, the tiles are drawn again, those shown kept until replaced. Any MapLibre style works: its legacy filters and
 functions and the common expressions are evaluated, a TileJSON `url` source is resolved. The icons of its symbol layers
 come from the style's `sprite` (one sprite or several with their ids, `@2x` on high-density screens): points of
 interest, road shields with their numbers, one-way arrows along the roads, an icon stretched around its text

@@ -200,12 +200,14 @@ export class VectorTiles {
   /**
    * @internal Images of the map's tiles drawn by the workers from these vector tiles: the style's layers `drawn` and
    * `extraLayers` (of its source) after them, `size` pixels a side; a tile past the source's deepest level drawn from
-   * its tile of that level
+   * its tile of that level. With `styleZoom`, the style evaluated at that zoom whatever the tile's level (its widths
+   * scaled to the tile), as MapLibre styles every tile at the view's zoom; else at the tile's own
    */
   tileLoader(
     drawn: (layer: StyleLayer) => boolean,
     extraLayers: StyleLayer[],
     size: number,
+    styleZoom?: () => number,
   ): (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null> {
     const renderer = this.renderer(drawn, extraLayers, { draws: true });
 
@@ -222,7 +224,7 @@ export class VectorTiles {
         vz,
         x >> shift,
         y >> shift,
-        { type: 'render', key, z, x, y, size, priority },
+        { type: 'render', key, z, x, y, size, priority, ...(styleZoom ? { zoom: styleZoom() } : {}) },
         signal,
       );
 
@@ -265,7 +267,14 @@ export class VectorTiles {
   raster(options: VectorRasterOptions = {}): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
-    const loader = this.tileLoader(drawn, extraLayers, texture);
+    // Every tile styled at the view's zoom, as MapLibre styles them: at the level of the tiles at the center (the
+    // engine's: a tile of level z covers 256 CSS pixels at zoom z - 1, refined past √2 times that, so z - 1 is the
+    // zoom rounded), which stay as they were, a tile coarser far away or standing in for the next level while it loads
+    // looking as they do. Changed past 0.6 of a level (not back and forth round a half), the tiles drawn again, those
+    // shown kept until replaced
+    const level = (z: number) => Math.ceil(z - 0.5);
+    const zoom = { styled: level(this.map.getCamera().zoom) };
+    const loader = this.tileLoader(drawn, extraLayers, texture, () => zoom.styled);
     const layer = this.map.addRaster({
       url: '',
       size: texture,
@@ -279,6 +288,16 @@ export class VectorTiles {
 
     this.layers.push(layer);
     this.ground ??= layer;
+    this.stopWith(
+      layer,
+      this.map.on('move', () => {
+        const now = this.map.getCamera().zoom;
+
+        if (Math.abs(now - zoom.styled) <= 0.6) return;
+        zoom.styled = level(now);
+        layer.redraw(`z${zoom.styled}`);
+      }),
+    );
 
     return layer;
   }
