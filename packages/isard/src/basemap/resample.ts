@@ -13,6 +13,7 @@ import { httpError, request } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
 import { archivedTile } from './archives.ts';
 import { cogImage } from './cog.ts';
+import { nitfTile } from './nitf.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
 export const SOURCE_CACHE = 96;
@@ -173,6 +174,11 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
     const load = (): Image => {
       const loading = (async () => {
         if (cog) return cogImage(s, cog);
+
+        // A tile of a NITF image's grid, drawn from its blocks
+        const drawn = nitfTile(url);
+
+        if (drawn) return (await drawn) ?? null;
 
         // A tile of a file that holds them (a GeoPackage's tile table in its own grid)
         const archived = archivedTile(url);

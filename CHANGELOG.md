@@ -18,6 +18,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- NITF (#267, NITF 2.1, STANAG 4545): `map.addNitf({ url })`, a file's images placed by their corners (IGEOLO, or a
+  frame's coverage section) as raster layers, reprojected as a WMTS's grid, coarser levels drawn from their blocks:
+  uncompressed (`NC`, `NM`: grey, colors through look-up tables, RGB), JPEG blocks (`C3`, `M3`), and CADRG and CIB
+  frames (`C4`, `M4`: their RPF sections, 12-bit codes into 4 × 4 kernels into the band's colors), masked blocks left
+  out, decoded in the workers. `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid`. The example NITF images (a
+  CADRG-like frame of PLAN IGN and the ortho in JPEG blocks, on isard-data).
 - GeoPackage (#267, the DGIWG profile's files): `map.addGeoPackage({ url })`, its tile tables as raster layers, each in
   its own grid and CRS reprojected into Web Mercator (its tiles read in the workers, `gpkg://` URLs);
   `openGeoPackage(url)`: `contents()`, `crs(srsId)`, `grid(table)`, `tile(…)`, and `features(table)` as GeoJSON in

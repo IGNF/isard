@@ -101,6 +101,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Elevations from DTED', 'dted'],
       ['Tiles in MBTiles', 'mbtiles'],
       ['A GeoPackage', 'geopackage'],
+      ['NITF images', 'nitf'],
       ['Cloud-Optimized GeoTIFF', 'cog'],
       ['A raster within an area', 'raster-mask'],
       ['A map in time', 'time-series'],
