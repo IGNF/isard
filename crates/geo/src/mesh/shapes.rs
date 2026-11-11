@@ -32,7 +32,9 @@ pub use extrusion::{
 };
 pub use pick::{Pick, contains, picks_of, prism_range};
 pub use roofs::RoofShape;
-pub use triangulation::{Chunks, Mesh, Vertex, chunk, square_for, triangulate, triangulate_in, triangulate_with};
+pub use triangulation::{
+    Chunks, Mesh, Vertex, chunk, levels_by_square, square_for, triangulate, triangulate_in, triangulate_with,
+};
 
 use glam::DVec2;
 
