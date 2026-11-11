@@ -39,6 +39,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- In a tilted view, a tile far away grows on screen up to twice its size (four times before): the images toward the
+  horizon (their labels, the lines drawn in them) half as enlarged, for a few more tiles (95 instead of about 90 at 70°
+  over Paris on a 1575 × 855 map).
+
 - A relief of several sources (`terrain: { sources }`) fetches a tile's sources from the top down, until one
   replaces every altitude under it: the IGN's relief over the worldwide Terrain Tiles fetches the IGN's alone inland,
   both at a border or the coast (each source fetched for every tile before).
