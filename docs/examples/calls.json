@@ -259,6 +259,18 @@
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
   },
+  "military": {
+    "api": ["GeoMap.create", "addMilitarySymbols", "addTacticalGraphics"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
+    "libraries": [
+      {
+        "name": "milsymbol",
+        "how": "bundled"
+      }
+    ]
+  },
   "model-paths": {
     "api": ["GeoMap.create", "vectorTiles", "addModels", "play", "vectors"],
     "page": ["isard_webgpu"],

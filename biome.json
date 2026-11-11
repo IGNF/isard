@@ -74,6 +74,7 @@
         "packages/isard/src/index.ts",
         "packages/isard/src/formats.ts",
         "packages/isard/src/projections.ts",
+        "packages/isard/src/military.ts",
         "packages/isard/src/react/index.ts",
         "packages/react-native/src/index.ts",
         "packages/react-native/src/index.web.ts"

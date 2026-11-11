@@ -18,6 +18,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   sources before it. `format: 'cog' | 'dted'` for a `blob:` URL of a file dropped on the page; `attribution` credits
   a relief or a source given by its URL. The example Elevations from DTED (a cell of the Mont Blanc's degree made
   from the Copernicus DEM, on isard-data).
+- Military symbols and tactical graphics (#266), `isard/military`: `addMilitarySymbols`, points drawn as their APP-6 /
+  MIL-STD-2525 symbols from their codes, in letters (2525B and C) or digits (2525D and E, APP-6D and E), built by
+  milsymbol (MIT; the application's, handed over: isard imports none) into the map's icons, their anchor on their
+  point, decluttered as labels, at their height. `tacticalGraphic`, `mergeTactical`, `addTacticalGraphics`: boundaries
+  with their echelon, phase lines, axes of the main and supporting attacks, assembly areas, objectives and areas from
+  their codes in either form and their control points, colored by identity, dashed when planned. React Native's page
+  and the Python widget load `isard/military` and milsymbol (`ref('milsymbol:default')`). The page Military symbols,
+  the example A tactical situation.
 - Volumes between a floor and a ceiling (#265): `map.addVolumes`, polygons as they are, points as circles of a
   `radius`, lines as corridors of a `width`, each floor and ceiling above the ground (following the relief) or the sea;
   translucent, shaded, their floors' and ceilings' edges drawn along the walls, hidden by the relief before them,
