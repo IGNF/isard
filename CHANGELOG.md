@@ -49,6 +49,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The lines of vector tiles drawn as geometry (`vectors()`) lie on the ground in a tilted view, as MapLibre's and the
+  image basemap's: as wide as the style says at the view's center, wider nearer the eye, narrower farther. A street
+  close to the camera (a van followed at street level) was as thin as one at the horizon, under the models on it.
+
 - On the WebGL2 fallback, a ground shader whose uniforms do not fill a multiple of 16 bytes (the *Relief* example's: a
   `vec2f` and an `f32`) compiles: its struct padded to its buffer's size.
 

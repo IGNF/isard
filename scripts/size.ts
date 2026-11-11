@@ -59,7 +59,8 @@ const BUDGETS = {
   // 716.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)       +3.7
   // 724   shader layers: the page's geometry and WGSL through the engine's pipelines, solid and picked (#254) +7.3
   // 724.6 the WebGL2 fallback's splats sorted in the decoding workers (the order kept in their tile)                       +0.5
-  'isard_webgpu_bg.wasm': 724.6,
+  // 724.7 the vector tiles' lines in the ground's perspective (wider near the eye, narrower far)         +0.1
+  'isard_webgpu_bg.wasm': 724.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
