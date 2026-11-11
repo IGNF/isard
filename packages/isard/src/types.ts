@@ -58,6 +58,9 @@ export type TerrainModel = 'terrain-tiles' | 'ign';
  * `(R × 65536 + G × 256 + B) / 10 - 10000` */
 export type TerrainEncoding = 'float32' | 'terrarium' | 'mapbox';
 
+/** A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell */
+export type TerrainFormat = 'cog' | 'dted';
+
 /** How a source of a composed relief (`TerrainOptions.sources`) lays its altitudes over those before it: `'replace'`
  * them, or `'add'` or `'subtract'` its values (a height, a depth) */
 export type TerrainMode = 'replace' | 'add' | 'subtract';
@@ -73,6 +76,10 @@ export interface TerrainSource {
   crs?: CrsLike;
   /** How the tiles of `url` encode their altitudes (default `'float32'`) */
   encoding?: TerrainEncoding;
+  /** What `url` is when its extension does not say (a `blob:` URL of a file dropped on the page) */
+  format?: TerrainFormat;
+  /** Credits of its altitudes (HTML), shown while the relief is on the map (default its model's) */
+  attribution?: string;
   /** A constant in metres instead of a model: an altitude (a platform, a pit's floor), or with `'add'` and
    * `'subtract'` a height or a depth */
   height?: number;
@@ -270,9 +277,14 @@ export interface TerrainOptions {
   /** Altitudes of 256 × 256 tiles in `encoding`: a WMS GetMap URL with {bbox} (EPSG:3857 on the Earth, the body's
    * Mercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an ArcGIS image service
    * (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized GeoTIFF
-   * (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS) (default: the `model`'s; on the
-   * Moon and Mars, NASA's Trek LOLA and MOLA models) */
+   * (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS), or a DTED cell (`.dt0`, `.dt1`,
+   * `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several) (default: the `model`'s; on the Moon and
+   * Mars, NASA's Trek LOLA and MOLA models) */
   url?: string;
+  /** What `url` is when its extension does not say (a `blob:` URL of a file dropped on the page) */
+  format?: TerrainFormat;
+  /** Credits of its altitudes (HTML), shown while the relief is on the map (default its model's) */
+  attribution?: string;
   /** The CRS of a COG `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered) */
   crs?: CrsLike;
   /** How the tiles of `url` encode their altitudes (default `'float32'`); `'terrarium'` and `'mapbox'` take a URL with

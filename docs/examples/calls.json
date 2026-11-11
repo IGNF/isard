@@ -106,6 +106,15 @@
     "services": ["Amazon S3", "OpenFreeMap", "imagery.nationalmap.gov", "jsDelivr (isard-data)"],
     "libraries": []
   },
+  "dted": {
+    "api": ["GeoMap.create"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Amazon S3", "Géoplateforme (IGN)", "jsDelivr (isard-data)"],
+    "libraries": []
+  },
   "effects": {
     "api": ["GeoMap.create", "vectorTiles", "addEffect", "vectors"],
     "page": ["isard_webgpu"],

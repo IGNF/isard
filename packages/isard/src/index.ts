@@ -277,6 +277,7 @@ export type {
   SunOptions,
   SwipeOptions,
   TerrainEncoding,
+  TerrainFormat,
   TerrainMode,
   TerrainModel,
   TerrainOptions,

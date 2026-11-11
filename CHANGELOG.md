@@ -13,6 +13,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- DTED elevations (#267): a `.dt0`, `.dt1` or `.dt2` URL (levels 0 to 2) as the relief or one of its `sources`,
+  read whole on first use and sampled into the engine's tiles, its voids and the land beyond its degree left to the
+  sources before it. `format: 'cog' | 'dted'` for a `blob:` URL of a file dropped on the page; `attribution` credits
+  a relief or a source given by its URL. The example Elevations from DTED (a cell of the Mont Blanc's degree made
+  from the Copernicus DEM, on isard-data).
 - Military symbols and tactical graphics (#266), `isard/military`: `addMilitarySymbols`, points drawn as their APP-6 /
   MIL-STD-2525 symbols from their codes, in letters (2525B and C) or digits (2525D and E, APP-6D and E), built by
   milsymbol (MIT; the application's, handed over: isard imports none) into the map's icons, their anchor on their

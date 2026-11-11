@@ -13,6 +13,7 @@ import {
 } from './basemap/basemaps.ts';
 import { isCog } from './basemap/cogloader.ts';
 import { composedTerrainLoader, float32Loader } from './basemap/composed.ts';
+import { dtedMaxZoom, dtedTerrainLoader, isDted } from './basemap/dted.ts';
 import type { PngEncoding } from './basemap/terrain.ts';
 import type { CrsLike } from './data/crs.ts';
 import type {
@@ -20,6 +21,7 @@ import type {
   BodyOptions,
   CelestialBody,
   LoadingMode,
+  TerrainFormat,
   TerrainModel,
   TerrainOptions,
   TerrainSource,
@@ -123,8 +125,28 @@ interface SourceSettings {
 
 /** A source of relief from its options. On the Earth the Terrain Tiles by default (worldwide, Terrarium PNGs decoded
  * by `terrainLoader`) or the IGN terrain model (France, raised by the geoid); NASA's on the Moon and Mars; an ArcGIS
- * image service asked for in the body's Mercator; a Cloud-Optimized GeoTIFF (`cogTerrainLoader`) */
+ * image service asked for in the body's Mercator; a Cloud-Optimized GeoTIFF (`cogTerrainLoader`); a DTED cell. Its
+ * credits its `attribution`, else its model's */
 const sourceSettings = (
+  options: Omit<TerrainSource, 'height' | 'bounds' | 'mask' | 'mode'>,
+  body: CelestialBody | undefined,
+  radius: number,
+  loaders: TerrainLoaders,
+): SourceSettings => {
+  const settings = modelSettings(options, body, radius, loaders);
+
+  return options.attribution === undefined ? settings : { ...settings, attribution: options.attribution };
+};
+
+/** What a URL of altitudes is by its extension: a COG, a DTED cell, else tiles */
+const formatOf = (url: string): TerrainFormat | undefined => {
+  if (isCog(url)) return 'cog';
+
+  return isDted(url) ? 'dted' : undefined;
+};
+
+/** A source of relief from its options, credited as its model is (`sourceSettings`) */
+const modelSettings = (
   options: Omit<TerrainSource, 'height' | 'bounds' | 'mask' | 'mode'>,
   body: CelestialBody | undefined,
   radius: number,
@@ -152,9 +174,15 @@ const sourceSettings = (
 
   if (url === undefined) throw new Error('isard: the relief of this body needs a url');
 
+  const format = options.format ?? formatOf(url);
+
   // A Cloud-Optimized GeoTIFF: its tiles read by range requests, reprojected
-  if (isCog(url)) {
+  if (format === 'cog') {
     return { url, maxZoom: options.maxZoom ?? 15, geoid: false, loader: cogTerrainLoader(url, options.crs) };
+  }
+  // A DTED cell: read whole, its tiles sampled from it; within its degree, the sources before it beyond
+  if (format === 'dted') {
+    return { url, maxZoom: options.maxZoom ?? dtedMaxZoom(url), geoid: false, loader: dtedTerrainLoader(url) };
   }
 
   const encoding = options.encoding ?? 'float32';

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Elevations from DTED (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map" center="6.87,45.86" zoom="11.4" pitch="66" bearing="150" projection="mercator" basemap="ign-ortho"></isard-map>
+    <div class="panel">
+      <h1>Elevations from DTED</h1>
+      <p>The Mont Blanc's relief read from a DTED level 1 cell, over the worldwide Terrain Tiles beyond it.</p>
+    </div>
+    <script type="module" src="../../dist/element/dted/main.js"></script>
+  </body>
+</html>
