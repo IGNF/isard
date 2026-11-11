@@ -1,7 +1,8 @@
 /** 'auto' quality: a level lower once the frames of a move stay slow, never higher by itself */
 import { expect, test } from 'bun:test';
-import { QUALITY, QualityWatch } from '../src/map/quality.ts';
+import { QUALITY, QualityWatch, qualitySettings } from '../src/map/quality.ts';
 import type { Quality } from '../src/types.ts';
+import { setGlobals } from './fakes.ts';
 
 /** `count` frames `every` ms apart from `start`, the map moving or not; the time after them */
 const frames = (watch: QualityWatch, start: number, count: number, every: number, moving = true): number => {
@@ -53,4 +54,17 @@ test('each level draws less: fewer pixels, no shadows at low, coarser 3D Tiles',
   expect(QUALITY.medium.pixelRatio).toBeGreaterThan(QUALITY.low.pixelRatio);
   expect([QUALITY.high.shadows, QUALITY.low.shadows]).toEqual([true, false]);
   expect(QUALITY.low.errorScale).toBeGreaterThan(QUALITY.medium.errorScale);
+});
+
+test("on a touch screen, the workers and their decoded tiles capped at medium's, the pixels and shadows kept", () => {
+  const touch = (coarse: boolean) =>
+    setGlobals({ matchMedia: (query: string) => ({ matches: coarse && query.includes('coarse') }) });
+  let restore = touch(true);
+
+  expect(qualitySettings('high')).toEqual({ ...QUALITY.high, workers: 2, cachedMegabytes: 64 });
+  expect(qualitySettings('low')).toEqual(QUALITY.low);
+  restore();
+  restore = touch(false);
+  expect(qualitySettings('high')).toEqual(QUALITY.high);
+  restore();
 });

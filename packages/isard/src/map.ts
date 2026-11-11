@@ -82,7 +82,7 @@ import { LayerStack } from './map/layer-stack.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { panoramaHost } from './map/panorama-host.ts';
 import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './map/projected-image.ts';
-import { QUALITY, type QualitySettings, QualityWatch, startLevel } from './map/quality.ts';
+import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
 import { rasterSource } from './map/raster-source.ts';
 import { record } from './map/report.ts';
 import {
@@ -665,7 +665,7 @@ export class GeoMap {
 
   /** @internal What its quality draws */
   get quality(): QualitySettings {
-    return QUALITY[this.#quality];
+    return qualitySettings(this.#quality);
   }
 
   /** Sets the map's quality (`GeoMapOptions.quality`); `'auto'` starts again from `'high'` */

@@ -5,6 +5,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- On a touch screen (a phone, a tablet), the workers and the decoded vector tiles they keep are capped at
+  `'medium'`'s whatever the quality (two, 64 MB), its pixels and shadows kept: `'auto'` starts high and a fast phone
+  never steps down, its four workers holding some 830 MB over Paris tilted 65° (#248), 625 MB now.
+
+### Added
+
+- `bun run perf phone`: an iPhone emulated over Paris tilted 65°, twelve long moves, what isard holds after each (its
+  JavaScript heaps, the page's and its workers', their WebAssembly memories, its GPU memory) checked against 768 MB,
+  the browser process's footprint told besides (#248).
+
 ## [2.32.0] - 2026-11-11
 
 With `isard-react-native` and `isard-map` (Python) 2.32.0.

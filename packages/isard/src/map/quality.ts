@@ -41,6 +41,24 @@ export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
   low: { pixelRatio: 1, shadows: false, errorScale: 2.5, reach: 3, workers: 1, cachedMegabytes: 32 },
 };
 
+/** Whether the page is on a touch screen (a phone, a tablet: its pointer coarse) */
+export const touchScreen = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+/** What a level draws on this device: on a touch screen, the workers and their decoded tiles capped at `'medium'`'s,
+ * whatever the level (iOS closes a page past about a gigabyte, its workers' heaps and WebAssembly memories included:
+ * Paris tilted 65° over twelve moves, 4 workers held some 830 MB, `bun run perf phone`), its pixels and shadows kept */
+export const qualitySettings = (level: Quality): QualitySettings => {
+  const settings = QUALITY[level];
+
+  if (!touchScreen()) return settings;
+
+  return {
+    ...settings,
+    workers: Math.min(settings.workers, QUALITY.medium.workers),
+    cachedMegabytes: Math.min(settings.cachedMegabytes, QUALITY.medium.cachedMegabytes),
+  };
+};
+
 /** The level a map starts at: its option's ('auto' starts high) */
 export const startLevel = (quality: Quality | 'auto' | undefined): Quality =>
   quality === 'auto' || quality === undefined ? 'high' : quality;
