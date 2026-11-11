@@ -13,6 +13,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A sensor's coverage volume in 3D (#264): `setViewshed({ volume: true })`, the space within the observers' reach
+  drawn as a haze up to the scene, what they see of it in the visible color, what the relief, the buildings or the 3D
+  Tiles hide in the hidden one, fainter, the sphere's shell lit where the camera's ray enters it; within the cone's
+  angles when it looks one way. On WebGPU and the WebGL2 fallback, a march of 40 steps a pixel in the viewshed's pass.
+  The example A radar's coverage shows it (*In space*).
 - Immersive views (WebXR, #185): `map.enterXR('immersive-vr' | 'immersive-ar', { center, altitude, scale, heading,
   lift })` and `GeoMap.xrSupported(mode)`, the map in a headset (the city round you at 1:1) or laid in the room (a
   table at 1:2000). Through the WebGL2 fallback (`renderer: 'webgl2'`): the session's `XRWebGLLayer` on the map's own
@@ -20,7 +25,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   laid into the layer's framebuffer (wgpu-hal's external framebuffer, isard's fork: `texture_from_external_framebuffer`)
   or the canvas. The example *Immersive views*; tried in Meta's Immersive Web Emulator. Not yet: the labels,
   controllers, AR's hit-tests, WebGPU's binding.
-
 - Positions in MGRS and UTM (#263): `toMgrs`, `fromMgrs` (the middle of the square the text names), `toUtm`, `fromUtm`,
   `utmZone`; `map.addMgrsGrid()`, the zones and bands far out, the 100 km squares named, then 10 km and 1 km lines
   labelled with their kilometres; `CoordinatesControl({ crs: 'MGRS' })` and `'UTM'`; the search box reads an MGRS

@@ -28,6 +28,9 @@ pub struct Settings {
     /// altitude (the shell round the globe) tinted where the observers see it and where they reach it hidden (a
     /// radar's coverage of an aircraft flying there), left out under the relief
     pub altitude: Option<f64>,
+    /// The space the observers reach drawn as a haze, up to the scene: what they see of it in the visible color, what
+    /// the relief, the buildings or the 3D Tiles hide in the hidden one (a radar's coverage volume)
+    pub volume: bool,
 }
 
 impl Settings {
@@ -68,6 +71,7 @@ impl Settings {
             },
             outline: (outline.len() >= 3).then(|| rgb(outline)),
             altitude: None,
+            volume: false,
         }
     }
 }

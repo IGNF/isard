@@ -93,19 +93,21 @@ aircraft = m.add_models(
 
 
 def cover(altitude):
-    """The radar's coverage at an altitude (metres): 15 m up on the summit, all round, 40 km"""
+    """The radar's coverage at an altitude (metres), or "volume": the space it covers, green where it sees, red where the
+    relief hides it (seen from farther out: m.ease_to(center=(5.86, 44.95), zoom=8.35, pitch=72, bearing=-10)); 15 m up
+    on the summit, all round, 40 km"""
     m.set_viewshed(
         {
             "position": list(RADAR),
             "height": 15,
             "range": 40_000,
-            "altitude": altitude,
+            **({"volume": True} if altitude == "volume" else {"altitude": altitude}),
             "visible_color": "#2f9e44",
             "hidden_color": "#e03131",
             "opacity": 0.6,
         }
     )
-    aircraft.set_instances(flight(altitude))
+    aircraft.set_instances(flight(2500 if altitude == "volume" else altitude))
 
 
 cover(2500)

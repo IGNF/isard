@@ -27,3 +27,21 @@ fn fragment_tint(in: Screen) -> @location(0) vec4<f32> {
 
   return vec4<f32>(mix(vec3<f32>(1.0), color, tint.hidden.w * a.g), 1.0);
 }
+
+// The coverage volume over the frame, after the tint (alpha blended, a haze in space): what some observer sees in the
+// visible color, what one reaches hidden in the hidden color, fainter
+@fragment
+fn fragment_volume(in: Screen) -> @location(0) vec4<f32> {
+  let a = textureLoad(accumulation, vec2<i32>(in.position.xy), 0).ba;
+  let seen = a.x;
+  let hidden = 0.4 * a.y * (1.0 - seen);
+  let alpha = tint.hidden.w * (seen + hidden);
+
+  if (alpha <= 0.0) {
+    discard;
+  }
+
+  let color = (tint.visible.rgb * seen + tint.hidden.rgb * hidden) / max(seen + hidden, 1e-6);
+
+  return vec4<f32>(color, alpha);
+}
