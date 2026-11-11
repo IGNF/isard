@@ -248,8 +248,9 @@ export default defineConfigWithTheme<ThemeConfig>({
     repo,
     logo: '/logo.svg',
     nav: [
-      { text: 'Guide', link: '/guide/getting-started', activeMatch: '/(guide/|architecture)' },
+      { text: 'Guide', link: '/guide/getting-started', activeMatch: '/(guide/(?!web-component)|architecture)' },
       { text: 'React', link: '/react/', activeMatch: '/react/' },
+      { text: 'Web component', link: '/guide/web-component', activeMatch: '/guide/web-component' },
       { text: 'Python', link: '/python/', activeMatch: '/python/' },
       { text: 'Mobile', link: '/mobile/', activeMatch: '/mobile/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },

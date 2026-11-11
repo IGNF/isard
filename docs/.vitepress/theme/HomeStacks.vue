@@ -26,6 +26,20 @@ map.addCircles({ data: stops, color: '#e8590c', radius: 6 });`,
 </IsardMap>`,
   },
   {
+    name: 'Web component',
+    install: 'npm install isard',
+    guide: '/guide/web-component',
+    code: `<isard-map center="2.35,48.85" zoom="15" pitch="60" style="height: 480px"></isard-map>
+
+<script type="module">
+  import { defineIsardMap } from 'isard/element';
+
+  defineIsardMap();
+  const map = await document.querySelector('isard-map').ready;
+  map.addCircles({ data: stops, color: '#e8590c', radius: 6 });
+<\/script>`,
+  },
+  {
     name: 'Python',
     install: 'pip install isard-map',
     guide: '/python/',
@@ -69,7 +83,8 @@ const move = (step: number) => {
     <div class="text">
       <h2 id="stacks-title">One engine, where you work</h2>
       <p>
-        A page, a React app, a notebook, a phone, QGIS: the same map, the same layers, the IGN's data at hand.
+        A page, any framework through a web component, a React app, a notebook, a phone, QGIS: the same map, the same
+        layers, the IGN's data at hand.
       </p>
     </div>
     <div class="panel">

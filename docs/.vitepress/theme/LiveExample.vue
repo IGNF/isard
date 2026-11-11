@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress';
 
-/** A live example, its page in a frame: the map runs in its own document, as an application would; `react`: its React
- * twin (`react/<slug>`) linked too */
+/** A live example, its page in a frame: the map runs in its own document, as an application would; `react`: its other
+ * versions linked too, React's (`react/<slug>`) and the web component's (`element/<slug>`) */
 defineProps<{ slug: string; height?: string; react?: boolean }>();
 </script>
 
@@ -12,6 +12,7 @@ defineProps<{ slug: string; height?: string; react?: boolean }>();
     <div class="open">
       <a :href="withBase(`/live/${slug}/`)" target="_blank" rel="noopener">Open full page ↗</a>
       <a v-if="react" :href="withBase(`/live/react/${slug}/`)" target="_blank" rel="noopener">React version ↗</a>
+      <a v-if="react" :href="withBase(`/live/element/${slug}/`)" target="_blank" rel="noopener">Web component ↗</a>
     </div>
   </div>
 </template>
