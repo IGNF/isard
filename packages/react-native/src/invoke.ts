@@ -20,6 +20,9 @@ const MODULES: Record<string, () => Promise<object>> = {
   'isard/geoplateforme': () => import('isard/geoplateforme'),
   'isard/formats': () => import('isard/formats'),
   'isard/projections': () => import('isard/projections'),
+  'isard/military': () => import('isard/military'),
+  // milsymbol (MIT), which `isard/military`'s symbols are drawn with: `{ $isard: 'milsymbol:default' }`
+  milsymbol: () => import('milsymbol'),
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

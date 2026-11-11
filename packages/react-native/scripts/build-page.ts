@@ -10,7 +10,7 @@ const root = join(import.meta.dir, '..');
 const out = join(root, 'src/page-script.ts');
 const built = await Bun.build({
   entrypoints: [join(root, 'src/page-main.ts')],
-  external: ['isard', 'isard/*'],
+  external: ['isard', 'isard/*', 'milsymbol'],
   format: 'esm',
   minify: true,
   target: 'browser',

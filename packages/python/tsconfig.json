@@ -5,5 +5,5 @@
     "types": ["bun"],
     "customConditions": ["isard-source"]
   },
-  "include": ["js", "scripts"]
+  "include": ["js", "scripts", "../react-native/src/milsymbol.d.ts"]
 }

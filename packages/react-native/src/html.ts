@@ -29,13 +29,17 @@ export const WORKER_SHIM = `(() => {
 /** A script's text kept inside its element: no `</script` closes it early */
 export const inScript = (code: string) => code.replace(/<\/script/gi, '<\\/script');
 
-/** isard and its entry points next to it (`isard/geoplateforme`…), for the page's import map */
+/** milsymbol (MIT), which `isard/military` draws its symbols with, its version the one isard is tested with */
+export const MILSYMBOL_URL = 'https://cdn.jsdelivr.net/npm/milsymbol@3.0.5/index.js';
+
+/** isard and its entry points next to it (`isard/geoplateforme`…), and milsymbol, for the page's import map */
 const importsOf = (isardUrl: string): Record<string, string> => {
   const dist = isardUrl.slice(0, isardUrl.lastIndexOf('/') + 1);
 
   return Object.fromEntries([
     ['isard', isardUrl],
-    ...['geoplateforme', 'formats', 'projections'].map((entry) => [`isard/${entry}`, `${dist}${entry}.js`]),
+    ...['geoplateforme', 'formats', 'projections', 'military'].map((entry) => [`isard/${entry}`, `${dist}${entry}.js`]),
+    ['milsymbol', MILSYMBOL_URL],
   ]);
 };
 

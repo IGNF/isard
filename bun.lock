@@ -79,6 +79,7 @@
       "dependencies": {
         "isard": "workspace:*",
         "isard-react-native": "workspace:*",
+        "milsymbol": "3.0.5",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "react-native-web": "^0.21.4",
@@ -94,10 +95,14 @@
     "packages/isard": {
       "name": "isard",
       "version": "2.32.0",
+      "bin": {
+        "isard-assets": "bin/isard-assets.js",
+      },
       "devDependencies": {
         "@types/react": "^19.1.0",
         "@types/react-dom": "^19.1.0",
         "@types/three": "0.187.0",
+        "milsymbol": "3.0.5",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
         "three": "^0.187.0",
@@ -1249,6 +1254,8 @@
     "micromark-util-types": ["micromark-util-types@2.0.3", "", {}, "sha512-oxB2Ik03hI0gv+VNn9tnh1t1YEe9MDPptViAEgfdf3YQHsn0pzGTgCdlSCJXcwhqm8phaEuM7zeEu3QQzVBrPg=="],
 
     "micromatch": ["micromatch@4.0.8", "", { "dependencies": { "braces": "^3.0.3", "picomatch": "^2.3.1" } }, "sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA=="],
+
+    "milsymbol": ["milsymbol@3.0.5", "", {}, "sha512-LKEj0wnHIWwpdazKxwFie+h5NIEz9ezD0BoHaZXceMh3sbhGL8oMUQU7gjoVorYdKtdWaQTYpUEMxaorX/2SjQ=="],
 
     "mime": ["mime@1.6.0", "", { "bin": { "mime": "cli.js" } }, "sha512-x0Vn8spI+wuJ1O6S7gnbaQg8Pxh4NNHb7KSINmEWKiPE4RKOplvijn+NkmYmmRgP68mc70j2EbeTFRsrswaQeg=="],
 
