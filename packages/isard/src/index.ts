@@ -71,6 +71,17 @@ export {
 export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './data/klv.ts';
 export { parseKml } from './data/kml.ts';
 export {
+  fromMgrs,
+  fromUtm,
+  latitudeBand,
+  type MgrsPosition,
+  squareId,
+  toMgrs,
+  toUtm,
+  type Utm,
+  utmZone,
+} from './data/mgrs.ts';
+export {
   type OgcFeaturesOptions,
   type OgcSource,
   type OgcTileset,
@@ -172,6 +183,7 @@ export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './map/follow-wfs.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
+export type { MgrsGrid, MgrsGridLabel, MgrsGridOptions } from './map/mgrs-grid.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './map/projected-image.ts';
 export type {
   LineOfSight,

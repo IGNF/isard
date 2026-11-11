@@ -201,10 +201,12 @@
     "libraries": []
   },
   "line-of-sight": {
-    "api": ["GeoMap.create", "addLineOfSight"],
+    "api": ["GeoMap.create", "addRaster", "addSymbols", "addLineOfSight"],
     "page": ["isard_webgpu"],
-    "workers": {},
-    "services": ["Géoplateforme (IGN)"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["Amazon S3", "Géoplateforme (IGN)", "OpenFreeMap", "Sentinel-2 on AWS"],
     "libraries": []
   },
   "mall": {
@@ -232,6 +234,13 @@
       "basemap": ["isard_tess"]
     },
     "services": ["Géoplateforme (IGN)", "Géoplateforme storage (IGN)", "OpenFreeMap"],
+    "libraries": []
+  },
+  "mgrs": {
+    "api": ["GeoMap.create", "addMgrsGrid", "addCircles", "addSymbols"],
+    "page": ["isard_webgpu"],
+    "workers": {},
+    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
   },
   "model-paths": {
@@ -660,6 +669,16 @@
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": ["isard_grid", "isard_tess"]
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
+  "xr": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgl2"],
+    "workers": {
+      "basemap": ["isard_tess"],
+      "decoding": ["isard_tiles3d"]
     },
     "services": ["OpenFreeMap"],
     "libraries": []

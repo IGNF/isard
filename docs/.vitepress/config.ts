@@ -38,6 +38,7 @@ const guide = [
       { text: 'OGC APIs', link: '/guide/ogcapi' },
       { text: 'Projections', link: '/guide/projections' },
       { text: 'Working in Lambert-93', link: '/guide/lambert93' },
+      { text: 'MGRS and UTM', link: '/guide/mgrs' },
       { text: 'Time', link: '/guide/time' },
     ],
   },
@@ -107,6 +108,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['GeoJSON layers', 'geojson'],
       ['Lambert-93 data', 'lambert93'],
+      ['Positions in MGRS', 'mgrs'],
       ['Overseas in UTM', 'overseas'],
       ['A Shapefile', 'shapefile'],
       ['Travel times on hover', 'network'],

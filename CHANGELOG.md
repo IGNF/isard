@@ -21,6 +21,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   or the canvas. The example *Immersive views*; tried in Meta's Immersive Web Emulator. Not yet: the labels,
   controllers, AR's hit-tests, WebGPU's binding.
 
+- Positions in MGRS and UTM (#263): `toMgrs`, `fromMgrs` (the middle of the square the text names), `toUtm`, `fromUtm`,
+  `utmZone`; `map.addMgrsGrid()`, the zones and bands far out, the 100 km squares named, then 10 km and 1 km lines
+  labelled with their kilometres; `CoordinatesControl({ crs: 'MGRS' })` and `'UTM'`; the search box reads an MGRS
+  position. The guide MGRS and UTM, the example Positions in MGRS.
 - `bun run perf phone`: an iPhone emulated over Paris tilted 65°, twelve long moves, what isard holds after each (its
   JavaScript heaps, the page's and its workers', their WebAssembly memories, its GPU memory) checked against 768 MB,
   the browser process's footprint told besides (#248).
