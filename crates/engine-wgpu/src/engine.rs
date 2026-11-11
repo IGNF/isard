@@ -178,6 +178,8 @@ pub struct Engine {
     terrain: Option<(RasterSource, f32)>,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
     relief_followed: u64,
+    /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
+    relief_tops: geo::view::camera::ReliefTops,
     /// How tiles load and show
     loading: Loading,
     /// View of the last frame: what is on screen
@@ -244,6 +246,7 @@ impl Engine {
             next_id: 1,
             terrain: None,
             relief_followed: 0,
+            relief_tops: geo::view::camera::ReliefTops::default(),
             loading: Loading::IMMEDIATE,
             drawn: None,
             gpu,
@@ -377,8 +380,13 @@ impl Engine {
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64) -> Vec<u32> {
         let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
-        let mut tiles =
-            geo::view::tiles::select_within(&view, min_z, max_z, 2.0 * crate::render::layers::raster::TILE_PX, reach);
+        let mut tiles = geo::view::tiles::select_lifted(
+            &view,
+            (min_z, max_z),
+            2.0 * crate::render::layers::raster::TILE_PX,
+            reach,
+            &self.relief_tops,
+        );
 
         tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
         tiles

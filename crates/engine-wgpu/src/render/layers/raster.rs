@@ -167,6 +167,8 @@ pub struct DrawContext<'a> {
     pub loading: Loading,
     /// The time (ms)
     pub now: f64,
+    /// The highest ground of the relief per tile (`tiles::select_lifted`)
+    pub relief_tops: geo::view::camera::ReliefTops,
 }
 
 type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
@@ -551,11 +553,18 @@ impl RasterSource {
         self.wanted.iter().map(|s| s.tile)
     }
 
+    /// Its tiles in `view`, lifted to the relief under them
+    fn select(&self, view: &View, tops: &geo::view::camera::ReliefTops) -> Vec<tiles::Selected> {
+        let zooms = (self.options.min_z, self.options.max_z);
+
+        tiles::select_lifted(view, zooms, self.tile_px(), f64::INFINITY, tops)
+    }
+
     /// Tiles of the flight destination, computed once per destination
     fn update_preload(&mut self, ctx: &DrawContext) {
         match ctx.preload {
             Some((generation, view)) if generation != self.preload.0 => {
-                let tiles = tiles::select(view, self.options.min_z, self.options.max_z, self.tile_px());
+                let tiles = self.select(view, &ctx.relief_tops);
 
                 self.preload = (
                     generation,
@@ -734,7 +743,7 @@ impl RasterSource {
             );
         }
 
-        self.wanted = tiles::select(view, self.options.min_z, self.options.max_z, self.tile_px());
+        self.wanted = self.select(view, &ctx.relief_tops);
         self.update_preload(ctx);
         self.wanted_set.clear();
         self.wanted_set.extend(self.wanted.iter().map(|s| s.tile));
@@ -900,6 +909,11 @@ impl RasterSource {
     /// The lowest and highest altitudes (metres) the loaded elevation tiles give over a Mercator extent
     pub fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
         self.cache.height_range(min, max)
+    }
+
+    /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
+    pub fn tops(&self, scale: f32) -> std::collections::HashMap<geo::view::tiles::TileId, f32> {
+        self.cache.tops(scale)
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is

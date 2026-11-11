@@ -475,9 +475,11 @@ fn drawn_top(tops: Option<&Tops>, [lon, lat]: [f64; 2], relief: Option<f64>) -> 
         .filter(|top| above_relief(*top, relief))
 }
 
-/// Whether an altitude measured is the surface drawn, not the plane drawn before the relief arrived (`UNDER_RELIEF`)
+/// Whether an altitude measured is the surface drawn, not the plane drawn before the relief arrived: that plane at 0,
+/// far under the relief's copy (`UNDER_RELIEF`). A coarse tile of the relief drawn under a sharp summit stands far
+/// under its copy too (the Aiguille du Midi's, 90 m in a view of the massif), but well above 0
 fn above_relief(measured: f64, relief: Option<f64>) -> bool {
-    relief.is_none_or(|r| measured >= r - UNDER_RELIEF)
+    relief.is_none_or(|r| measured >= r - UNDER_RELIEF || measured.abs() > UNDER_RELIEF)
 }
 
 /// What a line of sight measured: the fraction of it before its first surface (Infinity for none), its length

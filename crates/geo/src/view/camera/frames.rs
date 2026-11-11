@@ -34,6 +34,32 @@ pub fn unit(m: DVec2) -> DVec3 {
     DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())
 }
 
+/// The highest ground of the relief loaded under each tile (metres, as drawn: exaggerated), its ancestors holding
+/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`;
+/// `tiles::select_lifted`). Made again when the relief changes
+#[derive(Clone, Debug, Default)]
+pub struct ReliefTops(std::sync::Arc<std::collections::HashMap<crate::view::tiles::TileId, f32>>);
+
+impl ReliefTops {
+    /// Of each tile's top (`raster::Cache::tops`)
+    #[must_use]
+    pub fn new(tops: std::collections::HashMap<crate::view::tiles::TileId, f32>) -> Self {
+        Self(tops.into())
+    }
+
+    /// Whether no tile has a top (no relief loaded)
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The highest ground under `tile` known: its own, else its nearest ancestor's; None without relief there
+    #[must_use]
+    pub fn top(&self, tile: crate::view::tiles::TileId) -> Option<f64> {
+        std::iter::successors(Some(tile), |t| t.parent()).find_map(|t| self.0.get(&t).map(|&h| f64::from(h)))
+    }
+}
+
 /// Matrices of one frame, derived from the camera
 #[derive(Clone, Debug)]
 pub struct View {

@@ -50,8 +50,7 @@ impl Engine {
         self.gpu.resize(w, h);
 
         let (now, moving) = self.camera_motion();
-        let preload = self.preload_view();
-        let redraw = self.redraw.clone();
+        let (preload, redraw) = (self.preload_view(), self.redraw.clone());
         let ctx = DrawContext {
             view: &view,
             frame: self.frame,
@@ -59,6 +58,7 @@ impl Engine {
             moving,
             preload: preload.as_ref().map(|(generation, v)| (*generation, v)),
             loading: self.loading,
+            relief_tops: self.relief_tops.clone(),
             now,
         };
 
@@ -190,7 +190,7 @@ impl Engine {
             let clock = self.clock(ctx);
             let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
-            steps.push(Step::Rasters(self.raster_pass.draw_ground(ctx.view, terrain, clock)));
+            steps.push(Step::Rasters(self.raster_pass.draw_ground((ctx.view, &ctx.relief_tops), terrain, clock)));
         }
 
         let mut i = 0;

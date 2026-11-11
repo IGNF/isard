@@ -7,7 +7,7 @@
 //! Tiles are tested through a grid of sample points projected like the GPU does (plane, sphere or a blend), so the
 //! same code serves both projections.
 
-use crate::view::camera::View;
+use crate::view::camera::{ReliefTops, View};
 use glam::{DVec2, DVec3, DVec4};
 use std::collections::HashSet;
 use std::hash::BuildHasher;
@@ -103,6 +103,19 @@ pub fn select(view: &View, min_z: u8, max_z: u8, tile_px: f64) -> Vec<Selected> 
 /// above the screen's top edge or in the fog)
 #[must_use]
 pub fn select_within(view: &View, min_z: u8, max_z: u8, tile_px: f64, reach: f64) -> Vec<Selected> {
+    select_lifted(view, (min_z, max_z), tile_px, reach, &ReliefTops::default())
+}
+
+/// `select_within` over relief: each tile lifted to the highest ground under it (`tops`), the summits rising into view
+/// from under the screen's edge selected too
+#[must_use]
+pub fn select_lifted(
+    view: &View,
+    (min_z, max_z): (u8, u8),
+    tile_px: f64,
+    reach: f64,
+    tops: &ReliefTops,
+) -> Vec<Selected> {
     // Tile coordinates are u32: levels past 30 do not exist
     let (min_z, max_z) = (min_z.min(MAX_Z), max_z.min(MAX_Z));
     let globe = view.globe.factor > 0.0;
@@ -111,7 +124,7 @@ pub fn select_within(view: &View, min_z: u8, max_z: u8, tile_px: f64, reach: f64
     let copies = view.copies();
 
     while let Some(tile) = stack.pop() {
-        let Some((apparent, distance, angle)) = measure(view, tile, &copies) else {
+        let Some((apparent, distance, angle)) = measure(view, tile, &copies, tops) else {
             continue;
         };
         let far = distance / view.center_distance;
@@ -160,7 +173,7 @@ fn contains(tile: TileId, m: DVec2) -> bool {
 /// Size on screen (CSS pixels), distance to the camera and angle from the view axis (radians, of its point nearest
 /// to the axis) of a visible tile, on its copy of the world nearest to the center or on another the view draws
 /// (`copies`); None if out of view
-fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)> {
+fn measure(view: &View, tile: TileId, copies: &[f64], tops: &ReliefTops) -> Option<(f64, f64, f64)> {
     // Coarse tiles are large and curved: more samples
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
@@ -196,7 +209,7 @@ fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)>
     let (shift, points) = std::iter::once(0.0)
         .chain(copies.iter().copied())
         .map(|copy| (nearest + copy, samples(nearest + copy)))
-        .find(|(shift, points)| coarse || visible(view, tile, *shift, &points[..n * n], up))?;
+        .find(|(shift, points)| coarse || visible(view, tile, *shift, &points[..n * n], (up, tops)))?;
     let points = &points[..n * n];
 
     // Longest side between neighbouring samples, scaled to the whole tile
@@ -245,9 +258,11 @@ fn measure(view: &View, tile: TileId, copies: &[f64]) -> Option<(f64, f64, f64)>
 }
 
 /// Whether the samples of a tile, and on the globe its point nearest to the one under the camera, are in the frustum
-/// and in front of the horizon. Lifted, the tile counts as visible if any of 0 to twice the altitude of the camera's
-/// center is (valleys and peaks around the center); a center at sea level tests sea level only
-fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], up: DVec3) -> bool {
+/// and in front of the horizon. Lifted, the tile counts as visible if any of 0, the altitude of the camera's center
+/// or the highest of twice that and the relief's top under the tile (`tops`) is: a valley at the center
+/// with summits round it (the relief's top unknown, twice the center's); a center at sea level over flat ground tests
+/// sea level only
+fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): (DVec3, &ReliefTops)) -> bool {
     let mut samples = [DVec3::ZERO; 26];
 
     samples[..points.len()].copy_from_slice(points);
@@ -260,14 +275,21 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], up: DVec3) -
     }
 
     let samples = &samples[..count];
-    let in_view = if view.lift == 0.0 {
+    // The tile's highest ground, in the local frame (pixels): the summits that rise into view from under its edge
+    let top = tops.top(tile).map_or(0.0, |h| h * view.vertical);
+    let in_view = if view.lift == 0.0 && top <= 0.0 {
         in_frustum(view, samples)
     } else {
         let mut column = [DVec3::ZERO; 78];
+        // From 0, at the center's altitude (where the samples stand), up to the highest
+        let highest = (2.0 * view.lift).max(top) - view.lift;
 
-        for (k, layer) in [-1.0, 0.0, 1.0].into_iter().zip(column.chunks_exact_mut(count)) {
+        for (k, layer) in [-view.lift, 0.0, highest]
+            .into_iter()
+            .zip(column.chunks_exact_mut(count))
+        {
             for (q, p) in layer.iter_mut().zip(samples) {
-                *q = *p + up * k;
+                *q = *p + DVec3::new(0.0, 0.0, k);
             }
         }
 
@@ -419,8 +441,8 @@ mod tests {
             let at = |dy: f64| TileId::new(14, center.x as u32, (center.y + dy) as u32);
 
             (
-                measure(&view, at(1.0), &[]).map(|m| m.0),
-                measure(&view, at(-1.0), &[]).map(|m| m.0),
+                measure(&view, at(1.0), &[], &ReliefTops::default()).map(|m| m.0),
+                measure(&view, at(-1.0), &[], &ReliefTops::default()).map(|m| m.0),
             )
         };
         let (near, far) = sizes(false);
@@ -515,6 +537,39 @@ mod tests {
         let flat = camera(14.0, 0.0);
 
         assert!(select(&flat.view(), 0, 19, 362.0).iter().all(|t| t.z == 15));
+    }
+
+    #[test]
+    fn summits_rising_from_under_the_screen_have_their_tiles() {
+        // A valley at the center (500 m), pitched: the tiles just under the screen's bottom edge are out at 0 to
+        // 1000 m, but a summit of 4000 m there rises into view
+        let mut c = camera(12.0, 60.0);
+
+        c.elevation = 500.0;
+
+        let plain = select(&c.view(), 0, 14, 362.0);
+        let below: Vec<TileId> = plain
+            .iter()
+            .flat_map(|t| t.parent().into_iter())
+            .flat_map(TileId::children)
+            .filter(|t| !plain.contains(t) && t.bounds().0.y > c.center.y)
+            .collect();
+        let tops: std::collections::HashMap<TileId, f32> = below
+            .iter()
+            .flat_map(|&t| std::iter::successors(Some(t), |t| t.parent()))
+            .map(|t| (t, 4000.0))
+            .collect();
+
+        let tops = crate::view::camera::ReliefTops::new(tops);
+        let lifted = super::select_lifted(&c.view(), (0, 14), 362.0, f64::INFINITY, &tops);
+
+        assert_ne!(below.len(), 0);
+        assert!(
+            lifted.len() > plain.len(),
+            "{} tiles, {} before",
+            lifted.len(),
+            plain.len()
+        );
     }
 
     #[test]
