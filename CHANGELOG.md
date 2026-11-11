@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.32.0] - 2026-11-11
+
+With `isard-react-native` and `isard-map` (Python) 2.32.0.
+
 ### Added
 
 - Shader layers (#254): the page's geometry drawn with its own WGSL among the layers (`map.addShaderLayer`,
