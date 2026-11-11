@@ -123,6 +123,29 @@ impl CompilationContext<'_> {
 }
 
 impl super::Device {
+    /// A texture drawing into a page's `WebGLFramebuffer`: a WebXR layer's (`XRWebGLLayer.framebuffer`), the only
+    /// color attachment of the passes drawing into it. isard's addition, for its immersive sessions
+    ///
+    /// # Safety
+    ///
+    /// - `framebuffer` must be of this device's context and respect `desc` (its size, a color format)
+    #[cfg(webgl)]
+    pub unsafe fn texture_from_external_framebuffer(
+        &self,
+        framebuffer: web_sys::WebGlFramebuffer,
+        desc: &crate::TextureDescriptor,
+    ) -> super::Texture {
+        super::Texture {
+            inner: super::TextureInner::ExternalFramebuffer { inner: framebuffer },
+            drop_guard: None,
+            mip_level_count: desc.mip_level_count,
+            array_layer_count: desc.array_layer_count(),
+            format: desc.format,
+            format_desc: self.shared.describe_texture_format(desc.format),
+            copy_size: desc.copy_extent(),
+        }
+    }
+
     /// # Safety
     ///
     /// - `name` must be created respecting `desc`

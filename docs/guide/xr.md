@@ -1,0 +1,35 @@
+# Immersive views
+
+The map in a headset, the city round you, or laid on a table in the room through a phone's or a headset's cameras:
+`map.enterXR` starts a WebXR session and draws each eye of it.
+
+```ts
+const map = await GeoMap.create(element, { center: [2.3488, 48.8534], zoom: 16, pitch: 60, renderer: 'webgl2' });
+
+button.addEventListener('click', async () => {
+  // Standing on the parvis of Notre-Dame, facing the cathedral, at 1:1
+  const session = await map.enterXR('immersive-vr', { center: [2.3478, 48.8533], heading: 95 });
+
+  await session.ended; // the user left it (or session.end())
+});
+
+// Paris on a table, a kilometre for every half metre, 80 cm above the floor
+const table = await map.enterXR('immersive-ar', { scale: 2000, lift: 0.8 });
+```
+
+- A session draws through the engine's **WebGL2 fallback**, the WebXR layer (`XRWebGLLayer`) on the map's own WebGL2
+  context: the map is made with `renderer: 'webgl2'` (WebGPU's binding to WebXR is still behind a flag in the
+  browsers). `enterXR` on a WebGPU map rejects and says so.
+- It must start from a user's gesture (a click). `GeoMap.xrSupported(mode)` tells whether the browser offers the mode,
+  to show the button where it does.
+- **Placement**: `center` (the point of the map at the room's origin, on the floor; the map's center by default),
+  `altitude` (metres above the ellipsoid; the ground there by default), `scale` (map metres a metre of the room: 1 in
+  VR, 1000 in AR by default), `heading` (degrees from the room's forward to the map's north), `lift` (metres of the room
+  above the floor: 0 in VR, 0.8 in AR). `session.setPlacement` moves it.
+- Each eye is drawn as the map's own frame is: its layers, relief, buildings and shadows, the tiles chosen for what the
+  eye sees. The map's own frames pause meanwhile; `session.end()` gives them back.
+- Not yet: the labels, controllers' rays (picking, teleport), hit-tests placing a table in AR, WebGPU's binding.
+
+Without a headset, Meta's *Immersive Web Emulator* gives Chrome a Quest to try a session with.
+
+See [Immersive views](../examples/xr).

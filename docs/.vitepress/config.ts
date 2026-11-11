@@ -26,6 +26,7 @@ const guide = [
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Concepts', link: '/guide/concepts' },
       { text: 'A web component', link: '/guide/web-component' },
+      { text: 'Immersive views', link: '/guide/xr' },
       { text: 'Coming from iTowns', link: '/guide/from-itowns' },
     ],
   },
@@ -79,6 +80,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Globe IGN', 'globe-ign'],
       ['Stops on a line (React)', 'stops'],
       ['Camera controls', 'camera-controls'],
+      ['Immersive views', 'xr'],
     ],
   ],
   [

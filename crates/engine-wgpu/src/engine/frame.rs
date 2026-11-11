@@ -42,17 +42,33 @@ impl Engine {
         self.poll_probe();
 
         let view = self.camera.view();
-        let (w, h) = (
+        let size = (
             (self.camera.width * self.pixel_ratio).round() as u32,
             (self.camera.height * self.pixel_ratio).round() as u32,
         );
 
-        self.gpu.resize(w, h);
+        self.render_view(&view, size, None)
+    }
+
+    /// Draws `view` at `size` (device pixels) into `into`, or into the canvas and presents it: the camera's view, or
+    /// another's of the same frame (an eye of an immersive session, `xr`). Whether tiles are still loading
+    pub(in crate::engine) fn render_view(
+        &mut self,
+        view: &View,
+        (w, h): (u32, u32),
+        into: Option<&wgpu::TextureView>,
+    ) -> bool {
+        // Into the canvas, at its size; into a texture, the canvas left as it is
+        if into.is_some() {
+            self.gpu.resize_frame((w, h));
+        } else {
+            self.gpu.resize(w, h);
+        }
 
         let (now, moving) = self.camera_motion();
         let (preload, redraw) = (self.preload_view(), self.redraw.clone());
         let ctx = DrawContext {
-            view: &view,
+            view,
             frame: self.frame,
             redraw: &redraw,
             moving,
@@ -63,7 +79,7 @@ impl Engine {
         };
 
         self.drawn = Some(view.clone());
-        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(&view));
+        self.sun_view = self.scene.as_ref().map(|scene| scene.sun_view(view));
 
         // With the shadows, for the labels hidden behind the buildings, and for what is under a screen point
         // (`surface`) once something solid stands on the ground
@@ -95,14 +111,14 @@ impl Engine {
 
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
         // at the horizon shows the halo beyond, not the base)
-        let depth = globe::depth(&view, self.terrain.as_ref().map(|(_, e)| *e));
+        let depth = globe::depth(view, self.terrain.as_ref().map(|(_, e)| *e));
 
-        self.sky.prepare(&self.gpu.queue, &view, depth);
-        self.globe.prepare(&self.gpu.queue, &view, depth);
+        self.sky.prepare(&self.gpu.queue, view, depth);
+        self.globe.prepare(&self.gpu.queue, view, depth);
 
-        let clip = self.clip_in(&view);
+        let clip = self.clip_in(view);
 
-        self.view_binding.write(&self.gpu.queue, &view, &clip);
+        self.view_binding.write(&self.gpu.queue, view, &clip);
         for ((buffer, _), copy) in self.copy_views.iter().zip(view.copies()) {
             crate::render::shared::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
         }
@@ -119,7 +135,7 @@ impl Engine {
 
             scene.prepare(
                 (&self.gpu.device, &self.gpu.queue),
-                (&view, sun, &clip),
+                (view, sun, &clip),
                 (&depth.color, (w, h)),
                 flat,
             );
@@ -127,19 +143,19 @@ impl Engine {
         // What reads the camera's depth of the solid scene
         if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone()) {
             if self.wants_viewshed() {
-                self.prepare_viewshed(&view, (w, h), &depth);
+                self.prepare_viewshed(view, (w, h), &depth);
             }
             if self.wants_panorama() {
-                self.prepare_panorama(&view, (w, h), &depth);
+                self.prepare_panorama(view, (w, h), &depth);
             }
             if self.wants_projectors() {
-                self.prepare_projectors(&view, (w, h), &depth);
+                self.prepare_projectors(view, (w, h), &depth);
             }
         }
-        self.prepare_quads(&view);
-        self.prepare_sights(&view, (w, h));
-        self.prepare_effects(&view);
-        self.encode(&view, &steps, (now, moving));
+        self.prepare_quads(view);
+        self.prepare_sights(view, (w, h));
+        self.prepare_effects(view);
+        self.encode(view, &steps, (now, moving), into);
         for image in self.copied_images.drain(..) {
             image.close();
         }
@@ -351,7 +367,7 @@ impl Engine {
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
             ground_depth: self.ground_depth.as_ref().map(|d| &d.color),
-            canvas: (self.gpu.config.width, self.gpu.config.height),
+            canvas: self.gpu.size(),
             effect_ids: self.effects.wants_ids(),
         }
     }
@@ -441,15 +457,25 @@ impl Engine {
     /// cost more than the frame). Timed (`setGpuTiming`), a pass a part, the samples and depth kept between them.
     /// `motion`: the time (ms) and whether the camera moves, for the copy of the scene's depth (`DepthCopy`)
     #[expect(clippy::too_many_lines, reason = "the frame's passes in their order, timed or not")]
-    fn encode(&self, view: &View, steps: &[Step], (now, moving): (f64, bool)) {
-        let (wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame)) =
-            self.gpu.surface.get_current_texture()
-        else {
+    fn encode(&self, view: &View, steps: &[Step], (now, moving): (f64, bool), into: Option<&wgpu::TextureView>) {
+        // The canvas's texture, unless drawn into another
+        let frame = match into {
+            Some(_) => None,
+            None => match self.gpu.surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
+                    Some(frame)
+                }
+                _ => return,
+            },
+        };
+        let own = frame
+            .as_ref()
+            .map(|f| f.texture.create_view(&wgpu::TextureViewDescriptor::default()));
+        let Some(canvas) = into.or(own.as_ref()) else {
             return;
         };
-        let canvas = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         // With effects, the frame is drawn into their texture, the last drawing into the canvas
-        let target = self.effects.frame_view().unwrap_or(&canvas);
+        let target = self.effects.frame_view().unwrap_or(canvas);
         let mut encoder = self
             .gpu
             .device
@@ -559,7 +585,7 @@ impl Engine {
                 .encode(
                     (&self.gpu.device, &self.gpu.queue),
                     &mut encoder,
-                    (&depth.color, (self.gpu.config.width, self.gpu.config.height)),
+                    (&depth.color, self.gpu.size()),
                     (view, self.pixel_ratio),
                     (now, moving, &self.redraw),
                 )
@@ -688,7 +714,7 @@ impl Engine {
             self.effects.encode(
                 (&self.gpu.device, &self.gpu.queue),
                 encoder,
-                &canvas,
+                canvas,
                 (view, &self.view_binding.group),
                 self.scene_depth.as_ref().map(|d| &d.color),
                 (now / 1000.0, self.pixel_ratio),
@@ -711,7 +737,9 @@ impl Engine {
         if let (Some(slot), Some(copy)) = (copied, self.depth_copy.borrow().as_ref()) {
             copy.map(slot);
         }
-        self.gpu.queue.present(frame);
+        if let Some(frame) = frame {
+            self.gpu.queue.present(frame);
+        }
     }
 }
 
@@ -719,7 +747,7 @@ impl Engine {
     /// The page's effects over the frame: the frame drawn into a texture of their own while one draws; the pickable
     /// layers' views and ids for those reading the features' ids
     fn prepare_effects(&mut self, view: &View) {
-        let size = (self.gpu.config.width, self.gpu.config.height);
+        let size = self.gpu.size();
 
         self.effects.prepare(&self.gpu.device, size, self.gpu.config.format);
         self.effect_slots = if self.effects.wants_ids() {
@@ -747,7 +775,7 @@ impl Engine {
             encode(pass);
             return;
         };
-        let (width, height) = (self.gpu.config.width, self.gpu.config.height);
+        let (width, height) = self.gpu.size();
         let from = (from.max(0.0) as u32).min(width);
         let to = (to.max(0.0) as u32).clamp(from, width);
 

@@ -9,7 +9,9 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     pub surface: wgpu::Surface<'static>,
     pub config: wgpu::SurfaceConfiguration,
-    /// The frame's depth and stencil, the canvas's size
+    /// The frame's size (device pixels): the canvas's, or an immersive session's eye's (`resize_frame`)
+    size: (u32, u32),
+    /// The frame's depth and stencil, at its size
     pub depth: wgpu::TextureView,
     /// "browserwebgpu" or "gl"
     pub backend: String,
@@ -124,8 +126,9 @@ impl Gpu {
         let samples = if antialias && four(format) && four(DEPTH) { 4 } else { 1 };
 
         Ok(Self {
+            size: (width, height),
             depth: depth_target(&device, (width, height), samples),
-            msaa: msaa_target(&device, &config, samples),
+            msaa: msaa_target(&device, (config.format, (width, height)), samples),
             samples,
             device,
             queue,
@@ -138,13 +141,32 @@ impl Gpu {
 
     /// The canvas's size in device pixels, the surface configured again when it changed
     pub fn resize(&mut self, width: u32, height: u32) {
+        self.resize_surface((width, height));
+        self.resize_frame((width, height));
+    }
+
+    /// The canvas at `size`, the frame's targets left as they are: an immersive session's layer drawn into it
+    pub fn resize_surface(&mut self, (width, height): (u32, u32)) {
         if (width, height) != (self.config.width, self.config.height) && width > 0 && height > 0 {
             self.config.width = width;
             self.config.height = height;
             self.surface.configure(&self.device, &self.config);
-            self.depth = depth_target(&self.device, (width, height), self.samples);
-            self.msaa = msaa_target(&self.device, &self.config, self.samples);
         }
+    }
+
+    /// The frame's targets (its depth, its samples) at `size`, the canvas left as it is: an immersive session's eye
+    /// drawn into a texture of its own
+    pub fn resize_frame(&mut self, size: (u32, u32)) {
+        if size != self.size && size.0 > 0 && size.1 > 0 {
+            self.size = size;
+            self.depth = depth_target(&self.device, size, self.samples);
+            self.msaa = msaa_target(&self.device, (self.config.format, size), self.samples);
+        }
+    }
+
+    /// The frame's size (device pixels)
+    pub fn size(&self) -> (u32, u32) {
+        self.size
     }
 }
 
@@ -152,20 +174,24 @@ impl Gpu {
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
 /// The frame's multisampled color at the canvas's size, None without multisampling
-fn msaa_target(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration, samples: u32) -> Option<wgpu::TextureView> {
+fn msaa_target(
+    device: &wgpu::Device,
+    (format, (width, height)): (wgpu::TextureFormat, (u32, u32)),
+    samples: u32,
+) -> Option<wgpu::TextureView> {
     (samples > 1).then(|| {
         device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("msaa"),
                 size: wgpu::Extent3d {
-                    width: config.width,
-                    height: config.height,
+                    width,
+                    height,
                     depth_or_array_layers: 1,
                 },
                 mip_level_count: 1,
                 sample_count: samples,
                 dimension: wgpu::TextureDimension::D2,
-                format: config.format,
+                format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             })
