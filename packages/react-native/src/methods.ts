@@ -756,6 +756,7 @@ export const METHODS = [
   'trees',
   'turned',
   'typedCoordinates',
+  'uniquesOf',
   'unproject',
   'unset',
   'unzip',
