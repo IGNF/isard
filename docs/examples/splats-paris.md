@@ -9,7 +9,7 @@ not georeferenced: no basemap under it. The panel counts the splats drawn (`stat
 Splats: © their authors, CC BY 4.0, served from [isard-data](https://github.com/graffkevin/isard-data). See
 [A file of splats](../layers/tiles3d#a-file-of-splats).
 
-<LiveExample slug="splats-paris" react height="560px" />
+<LiveExample slug="splats-paris" height="560px" />
 
 <ExampleCalls slug="splats-paris" />
 

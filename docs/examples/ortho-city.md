@@ -11,7 +11,7 @@ and on 3D Tiles ([An ortho on the roofs](./ortho-roofs)). The BD ORTHO is not a 
 its photos, the tall buildings lean, and the edges of their roofs catch some of their walls and the street. See
 [Buildings](../layers/buildings#rasters-draped-on-the-roofs).
 
-<LiveExample slug="ortho-city" react height="560px" />
+<LiveExample slug="ortho-city" height="560px" />
 
 <ExampleCalls slug="ortho-city" />
 

@@ -7,7 +7,7 @@ map, or open it: its zip, or its `.shp` with the parts beside it, added the same
 the page, never sent anywhere. In React, `useSource(shapefile(url))`; in Python, `geopandas.read_file`. See [Other CRSs
 and formats](../layers/features#other-crss-and-formats).
 
-<LiveExample slug="shapefile" react height="520px" />
+<LiveExample slug="shapefile" height="520px" />
 
 <ExampleCalls slug="shapefile" />
 

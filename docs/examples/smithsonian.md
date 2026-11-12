@@ -6,7 +6,7 @@ Steven F. Udvar-Hazy Center, in Virginia, whose hangar keeps it. The museum and 
 Liberty style as geometry, in the light of a spring afternoon. The scan stands on its belly along its z axis: the
 instance is pitched up a quarter turn. The shuttle under the cursor is picked. See [glTF models](../layers/models).
 
-<LiveExample slug="smithsonian" react height="560px" />
+<LiveExample slug="smithsonian" height="560px" />
 
 <ExampleCalls slug="smithsonian" />
 

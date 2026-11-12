@@ -8,7 +8,7 @@ their sections filled; or what lies outside it, as a BIM viewer's section box. T
 cylinder's rim, a polygon's vertices, its top and its bottom size it, the one at its middle moves it; the map tells each
 change by the `'clipvolume'` event. Standing inside (`setFirstPerson`), the eye looks all around, up to the sky. See [a section box](../layers/models#a-section-box).
 
-<LiveExample slug="section-box" react height="560px" />
+<LiveExample slug="section-box" height="560px" />
 
 <ExampleCalls slug="section-box" />
 

@@ -6,7 +6,7 @@ chosen asks the service for its vineyards only: the server filters them by a CQL
 and outlines; a vineyard clicked gives its properties. In Python, `ogc_features` gives the same as a GeoDataFrame. See
 [OGC APIs](../guide/ogcapi).
 
-<LiveExample slug="ogc-features" react height="520px" />
+<LiveExample slug="ogc-features" height="520px" />
 
 <ExampleCalls slug="ogc-features" />
 
