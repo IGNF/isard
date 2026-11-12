@@ -107,12 +107,12 @@
     "libraries": []
   },
   "dted": {
-    "api": ["GeoMap.create"],
+    "api": ["GeoMap.create", "addSymbols"],
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": []
     },
-    "services": ["Amazon S3", "Géoplateforme (IGN)", "jsDelivr (isard-data)"],
+    "services": ["Amazon S3", "Géoplateforme (IGN)", "OpenFreeMap", "jsDelivr (isard-data)"],
     "libraries": []
   },
   "effects": {
@@ -339,6 +339,15 @@
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": []
+    },
+    "services": ["OpenFreeMap", "ldproxy (OGC API demo)"],
+    "libraries": []
+  },
+  "ogc-grid": {
+    "api": ["GeoMap.create", "vectorTiles", "vectors"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": ["isard_tess"]
     },
     "services": ["OpenFreeMap", "ldproxy (OGC API demo)"],
     "libraries": []

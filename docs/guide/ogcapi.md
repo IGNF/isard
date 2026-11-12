@@ -78,11 +78,24 @@ Lambert-93 grid…) is read too: its tile matrix set comes from its `tiling-sche
 [OGC 2D Tile Matrix Set](https://docs.ogc.org/is/17-083r4/17-083r4.html) in JSON: its CRS, its matrices, the tileset's
 limits in it), and `ogcMapTiles` gives it to the raster layer as its `grid`, reprojected by the map as a WMTS in
 another CRS is (see [Projections](./projections#rasters-in-another-grid)). Its CRS has to be known (built in, or named by
-`registerCrs`). Vector tilesets and the sources of a style stay in Web Mercator; a tile matrix set whose origin is not
-its top-left corner, or whose rows coalesce tiles (`variableMatrixWidths`), throws.
+`registerCrs`). A tile matrix set whose origin is not its top-left corner, or whose rows coalesce tiles
+(`variableMatrixWidths`), throws.
 
 ```ts
 map.addRaster(await ogcMapTiles(`${service}/collections/relief/map/tiles`, { tileMatrixSet: 'WorldCRS84Quad' }));
 ```
 
-See the examples [OGC API - Features](../examples/ogc-features) and [OGC API - Tiles](../examples/ogc-tiles).
+A vector tileset in another tile matrix set is a style's source too, `ogcSource(url, { tileMatrixSet })`: the map's
+workers make each Web Mercator tile from the tiles of the level of about its size, every point taken through the
+tileset's CRS to longitudes and latitudes, cut to the tile. Its CRS has to be built into isard (Lambert-93 and the CC
+zones, the UTM zones, the polar grids, `WorldCRS84Quad`'s longitudes and latitudes…): the workers do not see those named
+by `registerCrs`.
+
+```ts
+const vineyards = await ogcSource('https://demo.ldproxy.net/vineyards/collections/vineyards/tiles', {
+  tileMatrixSet: 'AdV_25832', // ETRS89 / UTM zone 32N
+});
+```
+
+See the examples [OGC API - Features](../examples/ogc-features), [OGC API - Tiles](../examples/ogc-tiles) and
+[Vector tiles in another grid](../examples/ogc-grid).

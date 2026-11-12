@@ -127,6 +127,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
       ['Find a building', 'find-building'],
       ['OGC API - Features', 'ogc-features'],
       ['OGC API - Tiles', 'ogc-tiles'],
+      ['Vector tiles in another grid', 'ogc-grid'],
       ['Private sources', 'private-sources'],
       ['A closed network', 'closed-network'],
     ],

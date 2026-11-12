@@ -3,6 +3,7 @@
 
 import { archivedTile } from '../../basemap/archives.ts';
 import { decode, decodedBytes, type TileLayer } from '../../basemap/mvt.ts';
+import { regriddedTile } from '../../basemap/regrid.ts';
 import {
   type Context,
   color,
@@ -149,6 +150,15 @@ export const tile = (url: string, priority: Priority = 'auto'): Promise<Map<stri
   if (hit) return hit;
 
   const pending = (async () => {
+    // A tile of a source in another grid, made from its tiles
+    const regridded = regriddedTile(url, (u) => tile(u, priority));
+
+    if (regridded) {
+      const layers = await regridded;
+
+      return layers && weighed(url, layers);
+    }
+
     // A tile of a file that holds them, ungzipped by its reader
     const archived = archivedTile(url);
 

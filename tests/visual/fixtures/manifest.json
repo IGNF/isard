@@ -3516,6 +3516,86 @@
     "status": 200,
     "type": "image/png"
   },
+  "033e329e5abc5137e0ca": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles",
+    "status": 200,
+    "type": "application/json"
+  },
+  "d4cdef711e27641d5e57": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832",
+    "status": 200,
+    "type": "application/json"
+  },
+  "8d4dd6adcf8f69c7f089": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/165?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "6e69ff2a39f41c24975e": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/166?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "4730b3dd565ee029ef9e": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/167?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "2f1d2d3cecea47fb0193": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/313/168?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "fdf76e157929f5d34e76": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/165?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "e314304c79d1c6576c35": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/166?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "e35ac9b822970552b125": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/167?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "2f040034c6b63d9f0b6c": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/314/168?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "7c486ebcf9d325cdf3d2": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/165?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "5ad968514c8f06c2e8bc": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/166?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "3d33cca38961a33bafb1": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/167?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "c9cfcc83f8bddddfead8": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/AdV_25832/9/315/168?f=mvt",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "8b0b62ef4ea304de2e7d": {
+    "url": "https://demo.ldproxy.net/vineyards/collections/vineyards/tiles/WebMercatorQuad",
+    "status": 200,
+    "type": "application/json"
+  },
+  "0191e6ff5c873a7ab9c0": {
+    "url": "https://demo.ldproxy.net/vineyards/tileMatrixSets/AdV_25832",
+    "status": 200,
+    "type": "application/json"
+  },
   "9f5d66470ad66468f590": {
     "url": "https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae",
     "status": 200,
@@ -3856,6 +3936,11 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "497b392058b8f08326fe": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1064/695.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "6631be27e17c72a09f3d": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/582/783.pbf",
     "status": 200,
@@ -4008,6 +4093,26 @@
   },
   "908b5412866d786bd322": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4247/2950.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "de7e3a71bef2e0be8077": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4256/2780.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "118344fdb1a3346f220d": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4256/2781.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "fed59fdec3d276c0e0b0": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4257/2780.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "36eb6a98b8fe6573b23e": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4257/2781.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },

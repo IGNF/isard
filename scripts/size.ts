@@ -219,7 +219,8 @@ const BUDGETS = {
   // 28    its requests checked against the allowed origins, the refused reported to the page (#262)    +0.2
   // 31.2  MBTiles files' vector tiles read in place: the SQLite reader (pages, B-trees, records) in the worker +3.2
   // 33.2  NITF images drawn in the worker: blocks uncompressed, JPEG and CADRG's VQ, tiles of their grids made there  +2
-  'basemap.worker.js': 33.2,
+  // 37.2  vector tiles in another grid redrawn as Web Mercator ones: the built-in CRSs (LCC, TM, polar) and the cut   +4
+  'basemap.worker.js': 37.2,
 } as const;
 
 const root = join(import.meta.dir, '..');
