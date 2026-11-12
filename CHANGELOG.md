@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The camera kept out of the relief (#414): tilted towards a hill between it and the point it looks at, or zoomed in
+  close on a slope, the eye went under the ground and showed it from inside. It now tilts up, that point, its zoom and
+  bearing kept, until the eye stands `clearance` metres above the relief under it (2 by default, never closer than the
+  near plane), and zooms out straight down if that is not enough. On by default: `collisions: { ground, clearance }`,
+  `map.setCollisions`; `{ ground: false }` lets it through.
 - `addPointCloud({ verticalOffset })`: metres added to a point cloud's altitudes where it stands (after `verticalScale`
   and the geoid), a scan not georeferenced set on the ground. The example A Potree point cloud: iTowns' lion, its
   floor at 2.55 m, set on the ground and framed whole (it floated over the map, the camera on the ground under it at

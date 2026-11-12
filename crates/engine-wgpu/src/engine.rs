@@ -27,6 +27,7 @@ use crate::render::passes::backdrop::globe::GlobeBase;
 use crate::render::passes::backdrop::sky::Sky;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
+use camera::GROUND_CLEARANCE;
 use geo::raster::mask::Mask;
 use geo::view::camera::{Camera, View};
 use glam::DVec2;
@@ -200,6 +201,8 @@ pub struct Engine {
     pivot: Option<(DVec2, f64)>,
     /// Who last placed the camera, which says how it follows finer relief (`follow_relief`)
     control: Control,
+    /// The eye's least height above the relief (metres), None to let it go through (`setGroundCollision`)
+    ground_clearance: Option<f64>,
     /// Camera of the last frame and when it last changed (ms)
     last_camera: [u64; 5],
     moved_at: f64,
@@ -286,6 +289,7 @@ impl Engine {
             grab: None,
             pivot: None,
             control: Control::App,
+            ground_clearance: Some(GROUND_CLEARANCE),
             last_camera: [0; 5],
             moved_at: 0.0,
         })

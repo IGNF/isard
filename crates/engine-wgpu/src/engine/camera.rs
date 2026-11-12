@@ -15,6 +15,8 @@ const MOVING_MS: f64 = 100.0;
 const AXIS_STEPS: usize = 8;
 const AXIS_TOLERANCE: f64 = 0.01;
 const AXIS_BISECTIONS: usize = 24;
+/// The eye's least height above the relief by default (metres, `setGroundCollision`)
+pub(super) const GROUND_CLEARANCE: f64 = 2.0;
 
 #[wasm_bindgen]
 impl Engine {
@@ -59,6 +61,19 @@ impl Engine {
     #[wasm_bindgen(js_name = setZoomRange)]
     pub fn set_zoom_range(&mut self, min: f64, max: f64) {
         self.camera.set_zoom_range(min, max);
+    }
+
+    /// Keeps the eye `clearance` metres above the relief (on by default, 2 m): tilted towards a hill or zoomed in close
+    /// on a slope, the camera tilts up rather than go under it. `on` false lets it through
+    #[wasm_bindgen(js_name = setGroundCollision)]
+    pub fn set_ground_collision(&mut self, on: bool, clearance: f64) {
+        let clearance = if clearance.is_finite() {
+            clearance.max(0.0)
+        } else {
+            GROUND_CLEARANCE
+        };
+
+        self.ground_clearance = on.then_some(clearance);
     }
 
     /// Highest pitch the camera accepts, degrees (up to 85)
@@ -346,6 +361,17 @@ impl Engine {
             // Set by the application: its center holds, the camera rises and sinks with the ground
             self.camera.elevation = h;
         }
+    }
+
+    /// The eye kept above the relief under it (`setGroundCollision`), once the center has followed it
+    pub(super) fn keep_above_ground(&mut self) {
+        let (Some(clearance), Some((source, exaggeration))) = (self.ground_clearance, &self.terrain) else {
+            return;
+        };
+        let exaggeration = f64::from(*exaggeration);
+
+        self.camera
+            .keep_eye_above(clearance, |m| source.altitude(m).map(|h| h * exaggeration));
     }
 
     /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled on

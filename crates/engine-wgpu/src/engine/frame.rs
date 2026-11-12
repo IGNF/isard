@@ -33,6 +33,7 @@ impl Engine {
     pub fn render(&mut self) -> bool {
         self.frame += 1;
         self.follow_relief();
+        self.keep_above_ground();
         if let Some(timing) = &mut self.timing {
             timing.poll(self.gpu.queue.get_timestamp_period());
         }

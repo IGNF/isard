@@ -151,7 +151,7 @@ impl Camera {
 
     /// The ground point (Mercator) a point of the local frame stands over, and its altitude above it (metres,
     /// exaggeration included): up the sphere's normal, the plane's vertical, or while blending their blend
-    fn stand(view: &View, p: DVec3) -> (DVec2, f64) {
+    pub(super) fn stand(view: &View, p: DVec3) -> (DVec2, f64) {
         let f = view.globe.factor;
         let sphere = || {
             (

@@ -168,6 +168,17 @@ export interface BodyOptions {
  */
 export type CelestialBody = 'earth' | 'moon' | 'mars' | BodyOptions;
 
+/** What the camera does not go through (`GeoMapOptions.collisions`) */
+export interface Collisions {
+  /** The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
+   * tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief, the
+   * plane at sea level is never crossed anyway */
+  ground?: boolean;
+  /** The eye's least height above the relief, metres (default 2); never less than its near plane's distance, which
+   * would cut the ground */
+  clearance?: number;
+}
+
 /** A level of the map's quality (`GeoMapOptions.quality`) */
 export type Quality = 'high' | 'medium' | 'low';
 
@@ -215,6 +226,9 @@ export interface GeoMapOptions extends Partial<Camera> {
   maxZoom?: number;
   /** Highest pitch, degrees, up to 85 (default 70) */
   maxPitch?: number;
+  /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
+   * it */
+  collisions?: Collisions;
   /** Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
    * scale the perspective has at the center (default false); on the plane only, the globe in perspective */
   orthographic?: boolean;

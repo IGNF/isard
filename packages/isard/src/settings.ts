@@ -47,6 +47,8 @@ export interface Settings {
   /** The EPSG code of a flat view's projection (`ConicProjection`, `TransverseProjection`), undefined on Web Mercator
    * or the globe */
   plane: number | undefined;
+  /** The eye's least height above the relief (metres), undefined to let it through (`GeoMapOptions.collisions`) */
+  groundClearance: number | undefined;
   /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
   orthographic: boolean;
   sky: boolean;
