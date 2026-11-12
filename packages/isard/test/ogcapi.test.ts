@@ -195,10 +195,28 @@ describe('ogcTiles', () => {
     expect((await ogcTiles('https://example.org/c/map/tiles', { tileMatrixSet: 'EuropeanETRS89_LAEAQuad' })).url).toBe(
       'https://example.org/c/map/tiles/EuropeanETRS89_LAEAQuad/{z}/{y}/{x}.png',
     );
-    // Not a style's source; vector tiles in Web Mercator only; a grid without its definition
-    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow('Web Mercator only');
-    serve(() => ({ ...tileset('WorldCRS84Quad'), dataType: 'vector' }));
-    await expect(ogcTiles('https://example.org/t')).rejects.toThrow('vector tiles in Web Mercator');
+    // A map tileset is not a style's source there; a vector one is, redrawn by the workers, in a CRS built in only
+    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow("ogcMapTiles'");
+    serve((url) =>
+      url.pathname.startsWith('/tileMatrixSets/') ? tms : { ...tileset('WorldCRS84Quad'), dataType: 'vector' },
+    );
+
+    const source = await ogcSource('https://example.org/t/WorldCRS84Quad');
+    const [tiles = ''] = source.tiles;
+
+    expect(source).toMatchObject({ type: 'vector', minzoom: 0 });
+    expect(tiles).toMatch(/^regrid:[^/]+\/\{z\}\/\{x\}\/\{y\}$/);
+    expect(JSON.parse(decodeURIComponent(tiles.slice('regrid:'.length, -'/{z}/{x}/{y}'.length)))).toMatchObject({
+      tiles: 'https://example.org/t/WorldCRS84Quad/{z}/{y}/{x}.png',
+      grid: { crs: tms.crs, matrices: [{ id: '1' }] },
+    });
+    serve((url) =>
+      url.pathname.startsWith('/tileMatrixSets/')
+        ? { ...tms, crs: 'http://www.opengis.net/def/crs/EPSG/0/3035' }
+        : { ...tileset('EuropeanETRS89_LAEAQuad'), dataType: 'vector' },
+    );
+    await expect(ogcSource('https://example.org/t/EuropeanETRS89_LAEAQuad')).rejects.toThrow('built into isard');
+    // A grid without its definition
     serve(() => ({
       tileMatrixSetId: 'WorldCRS84Quad',
       links: [{ rel: 'item', href: '{tileMatrix}/{tileRow}/{tileCol}' }],

@@ -70,6 +70,7 @@ a browser gives isard.
 | [Find a building](./find-building) | the building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there |
 | [OGC API - Features](./ogc-features) | the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter) |
 | [OGC API - Tiles](./ogc-tiles) | a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
+| [Vector tiles in another grid](./ogc-grid) | the Moselle's vineyards from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles |
 | [Private sources](./private-sources) | a private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
 | [A closed network](./closed-network) | the map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused |
 

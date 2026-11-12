@@ -102,7 +102,8 @@ have.
 `ogcMapTiles(url, { tileMatrixSet })` reads a map tileset in any tile matrix set: its definition (the OGC 2D Tile Matrix
 Set in JSON, 17-083r4) from the tileset's `tiling-scheme` link, the tileset's limits in it, as the raster layer's
 `grid` (see [OGC APIs](./ogcapi#tiles)). `parseTileMatrixSet(json, limits)` reads a tile matrix set you have into a
-`grid`, for tiles of any URL template.
+`grid`, for tiles of any URL template. `ogcSource(url, { tileMatrixSet })` reads a vector tileset in another tile
+matrix set as a style's source, its tiles redrawn as Web Mercator ones by the map's workers (a CRS built into isard).
 
 ### A WMS in another CRS
 

@@ -12,9 +12,10 @@
  * they differ by less than a metre. Any other CRS is plugged in as an object with `forward` and `inverse`, such as
  * `proj4('EPSG:27572')`, directly or by name through `registerCrs`.
  */
-import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../layers/features.ts';
+
 import { RAD } from '../util/geo.ts';
 import { isRecord } from '../util/guards.ts';
+import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from './geojson.ts';
 
 /** A CRS: longitudes and latitudes (degrees) to its coordinates (x east, y north), and back. A converter of proj4
  * (`proj4('EPSG:2154')`) is one */
@@ -300,6 +301,13 @@ export const isGeographic = (name: string): boolean => {
   const code = epsgCode(name);
 
   return !registered.has(normalize(name)) && code !== undefined && builtin(code) === GEOGRAPHIC;
+};
+
+/** Whether a CRS name is built in and not registered: the workers know it (they do not see those registered) */
+export const isBuiltInCrs = (name: string): boolean => {
+  const code = epsgCode(name);
+
+  return !registered.has(normalize(name)) && code !== undefined && builtin(code) !== undefined;
 };
 
 const normalize = (name: string) => {

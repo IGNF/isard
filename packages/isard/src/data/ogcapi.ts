@@ -2,14 +2,17 @@
  * The OGC APIs: features from OGC API - Features (by box and by a CQL2 filter, in another CRS, paged by their links)
  * for the feature layers; tiles from OGC API - Tiles (a tileset's metadata: its URL template, its levels) for a raster
  * layer or a vector style's source. A map tileset in another tile matrix set (`WorldCRS84Quad`, a Lambert-93 grid…) is
- * reprojected by the map, its grid read from its `tiling-scheme` link; vector tilesets in Web Mercator (`WebMercatorQuad`).
+ * reprojected by the map, its grid read from its `tiling-scheme` link; a vector tileset in another one redrawn as Web
+ * Mercator tiles by the workers (`basemap/regrid.ts`).
  */
 
-import type { TileGrid } from '../basemap/grid.ts';
+import { gridZooms, resolveGrid, type TileGrid } from '../basemap/grid.ts';
+import { regridTiles } from '../basemap/regrid.ts';
 import { parseTileMatrixSet } from '../basemap/tms.ts';
 import type { FeatureCollection, Properties } from '../layers/features.ts';
 import type { RasterOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { isBuiltInCrs } from './crs.ts';
 
 /** What `ogcFeatures` asks for */
 export interface OgcFeaturesOptions {
@@ -150,7 +153,7 @@ const isTilingScheme = (l: Link) => l.rel?.endsWith('tiling-scheme') === true;
  * A tileset of OGC API - Tiles read from its metadata (`…/tiles/WebMercatorQuad`, or the list of a collection's
  * tilesets `…/tiles`, the one in `tileMatrixSet` taken, else its Web Mercator one, else the first): its tiles' URL
  * template, its levels, its kind. In another grid than Web Mercator, its tile matrix set read from its `tiling-scheme`
- * link: the grid the map reprojects its tiles from (map tilesets only)
+ * link: the grid its tiles are reprojected from
  */
 export const ogcTiles = async (url: string | URL, options: OgcTilesOptions = {}): Promise<OgcTileset> => {
   const { signal, tileMatrixSet } = options;
@@ -184,10 +187,6 @@ export const ogcTiles = async (url: string | URL, options: OgcTilesOptions = {})
     .replace('_tileRow_', '{y}')
     .replace('_tileCol_', '{x}');
   const levels = levelsOf(answer);
-  if (!isWebMercator(answer) && dataType === 'vector') {
-    throw new Error(`isard: ${String(url)}: vector tiles in Web Mercator (WebMercatorQuad) only`);
-  }
-
   const grid = isWebMercator(answer) ? undefined : await gridOf(answer, url, signal);
 
   return {
@@ -243,11 +242,13 @@ export type OgcSource =
  * A MapLibre style's source from an OGC API - Tiles tileset (`ogcTiles`), of the kind its metadata says: a vector
  * tileset a `{ type: 'vector', … }` source, a map tileset a `{ type: 'raster', tileSize, … }` one, drawn under the
  * vector layers into the same images (`tiles.raster()`). In a style's `sources`, given to `map.vectorTiles({ style })`.
- * `tileSize`: a map tileset's tiles' side in pixels (default 256, OGC API - Tiles' WebMercatorQuad)
+ * `tileSize`: a map tileset's tiles' side in pixels (default 256, OGC API - Tiles' WebMercatorQuad). A vector tileset
+ * in another tile matrix set (`tileMatrixSet`, a CRS built into isard: Lambert-93, UTM, the polar grids…) is redrawn as
+ * Web Mercator tiles by the map's workers; a map tileset in another one is `ogcMapTiles`'
  */
 export const ogcSource = async (
   url: string | URL,
-  { signal, tileSize = 256 }: { signal?: AbortSignal; tileSize?: number } = {},
+  { signal, tileSize = 256, tileMatrixSet }: { tileSize?: number } & OgcTilesOptions = {},
 ): Promise<OgcSource> => {
   const {
     url: template,
@@ -256,10 +257,27 @@ export const ogcSource = async (
     dataType,
     attribution,
     grid,
-  } = await ogcTiles(url, signal ? { signal } : {});
+  } = await ogcTiles(url, { ...(signal ? { signal } : {}), ...(tileMatrixSet ? { tileMatrixSet } : {}) });
   const credit = attribution ? { attribution } : {};
 
-  if (grid) throw new Error(`isard: ${String(url)}: a style's source in Web Mercator only (ogcMapTiles reprojects it)`);
+  if (grid && dataType !== 'vector') {
+    throw new Error(`isard: ${String(url)}: a map tileset in another grid than Web Mercator is ogcMapTiles'`);
+  }
+  if (grid) {
+    if (typeof grid.crs !== 'string' || !isBuiltInCrs(grid.crs)) {
+      throw new Error(`isard: ${String(url)}: vector tiles in another grid need a CRS built into isard`);
+    }
+
+    const zooms = gridZooms(resolveGrid(grid));
+
+    return {
+      type: 'vector',
+      tiles: [regridTiles(template, grid)],
+      minzoom: zooms.minZoom,
+      maxzoom: zooms.maxZoom,
+      ...credit,
+    };
+  }
 
   return dataType === 'vector'
     ? { type: 'vector', tiles: [template], minzoom, maxzoom, ...credit }

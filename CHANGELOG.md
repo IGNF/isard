@@ -20,6 +20,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- OGC API - Tiles vector tilesets in another tile matrix set (#252): `ogcSource(url, { tileMatrixSet })` takes one
+  (Lambert-93, a UTM zone, a polar grid, `WorldCRS84Quad`… a CRS built into isard) as a style's source, its tiles
+  redrawn as Web Mercator ones by the map's workers (`regrid:` URLs): each made from the source tiles of about its
+  size, their features cut to their tile, every point taken through the CRS, cut to the Mercator tile and its buffer.
+  The example Vector tiles in another grid. `ogcSource` takes `tileMatrixSet` as `ogcMapTiles` does.
 - Polar views (#252): `projection: 'EPSG:3413'` (NSIDC's north), `'EPSG:3995'` (the Arctic's), `'EPSG:3031'` (the
   Antarctic's), `'EPSG:32661'` and `'EPSG:32761'` (UPS), the map drawn flat in a polar stereographic projection (the
   conformal conic's limit at the pole, placed on the GPU as Lambert-93 is), up to Web Mercator's 85.05°. The five
