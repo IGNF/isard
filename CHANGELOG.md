@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `addPointCloud({ verticalOffset })`: metres added to a point cloud's altitudes where it stands (after `verticalScale`
+  and the geoid), a scan not georeferenced set on the ground. The example A Potree point cloud: iTowns' lion, its
+  floor at 2.55 m, set on the ground and framed whole (it floated over the map, the camera on the ground under it at
+  zoom 22, the lion cut at the top of the screen).
+
 ### Changed
 
 - The documentation's header has a QGIS tab, to the plugin's guide.

@@ -118,7 +118,10 @@ to well under a millimetre, any projection, in the workers.
 
 Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). Altitudes in
 NGF-IGN69, the default for Lambert-93 and the CC zones (`geoid`), are raised by the RAF20 geoid height; `verticalScale`
-gives the metres of a unit of z when the WKT does not (its vertical unit, a US survey foot…).
+gives the metres of a unit of z when the WKT does not (its vertical unit, a US survey foot…). `verticalOffset` adds
+metres to the altitudes where the cloud stands: a scan not georeferenced, its floor above zero, set on the ground
+(`verticalOffset: -2.55` for a floor at 2.55 m); the camera then turns about it, not about the ground under it. Its
+colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the file's.
 
 ## Style
 

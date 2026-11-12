@@ -9,10 +9,16 @@
 import { transverseMercator } from 'isard';
 import { defineIsardMap } from 'isard/element';
 import { mapElement } from '../../shared/page.ts';
-import { LION_FRAME, POTREE_URL } from '../../shared/potree.ts';
+import { LION_FRAME, LION_OFFSET, POTREE_URL } from '../../shared/potree.ts';
 
 defineIsardMap();
 
 const map = await mapElement().ready;
 
-map.addPointCloud({ url: POTREE_URL, crs: transverseMercator(LION_FRAME), geoid: false, colorBy: 'rgb' });
+map.addPointCloud({
+  url: POTREE_URL,
+  crs: transverseMercator(LION_FRAME),
+  geoid: false,
+  verticalOffset: LION_OFFSET,
+  colorBy: 'rgb',
+});

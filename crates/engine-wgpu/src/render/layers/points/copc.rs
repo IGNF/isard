@@ -105,7 +105,7 @@ pub struct PointCloudStats {
 /// A COPC point cloud of one file or many, streamed by node: the files' heads and hierarchy pages, their nodes'
 /// states, the requests throttled by a token bucket, and the program that draws them
 pub struct PointCloudLayer {
-    /// The page's CRS for a WKT: `(wkt: string | undefined) => { inverse, geoid, verticalScale }`
+    /// The page's CRS for a WKT: `(wkt: string | undefined) => { inverse, geoid, verticalScale, verticalOffset }`
     resolve: js_sys::Function,
     /// The files by slot (None: a slot free)
     sources: Vec<Option<Source>>,
@@ -421,5 +421,7 @@ export interface PointCloudCrs {
   geoid: boolean;
   /** Metres of a unit of z */
   verticalScale: number;
+  /** Metres added to every altitude once in metres, the geoid's height too (`verticalOffset`) */
+  verticalOffset?: number;
 }
 ";

@@ -110,6 +110,10 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   geoid?: boolean;
   /** Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of x and y */
   verticalScale?: number;
+  /** Metres added to its altitudes where it stands (after `verticalScale` and the geoid; default 0): a scan not
+   * georeferenced set on the ground, its floor's altitude taken away (`-2.5` for a floor at 2.5 m). Its colors by
+   * altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the file's */
+  verticalOffset?: number;
   /** Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10), no limit elsewhere */
   requestsPerSecond?: number;
 }
@@ -239,7 +243,7 @@ const FRENCH = (code: number | undefined) => code === 2154 || (code !== undefine
 /** The CRS of a COPC file for the engine, from its WKT and the options */
 export const pointCloudCrs = (
   wkt: string | undefined,
-  options: Pick<PointCloudOptions, 'crs' | 'geoid' | 'verticalScale'>,
+  options: Pick<PointCloudOptions, 'crs' | 'geoid' | 'verticalScale' | 'verticalOffset'>,
 ): PointCloudCrs => {
   const parsed = wkt ? wktCrs(wkt) : { code: undefined, verticalScale: undefined };
   const crs = ((): Crs => {
@@ -274,6 +278,7 @@ export const pointCloudCrs = (
     inverse,
     geoid: options.geoid ?? (FRENCH(code) || /IGN69|NGF/.test(wkt ?? '')),
     verticalScale: options.verticalScale ?? parsed.verticalScale ?? 1,
+    verticalOffset: options.verticalOffset ?? 0,
   };
 };
 
