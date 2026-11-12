@@ -114,7 +114,11 @@ const open = async (changed?: Record<string, string>) => {
     model.dispose();
   });
   models = Object.entries(opened.files).map(([path, text]) =>
-    m.editor.createModel(changed?.[path] ?? text, path.endsWith('.py') ? 'python' : 'typescript', m.Uri.parse(uriOf(path))),
+    m.editor.createModel(
+      changed?.[path] ?? text,
+      path.endsWith('.py') ? 'python' : 'typescript',
+      m.Uri.parse(uriOf(path)),
+    ),
   );
   project.value = opened;
   show(opened.entry);
