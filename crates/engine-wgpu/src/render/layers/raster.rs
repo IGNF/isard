@@ -216,8 +216,10 @@ pub struct RasterSource {
     uploaded: Vec<Pixels>,
     /// This frame's plan: tiles to draw when this source is the base of a pass (stand-ins included), tiles to load
     plan: Plan,
-    /// Buffers of `prepare`, kept from frame to frame: the tiles wanted, those kept loading (and their ancestors)
+    /// Buffers of `prepare`, kept from frame to frame: the tiles wanted (and as the next selection holds to them),
+    /// those kept loading (and their ancestors)
     wanted: Vec<Selected>,
+    previous: tiles::Previous,
     wanted_set: HashSet<TileId>,
     keep: HashSet<TileId>,
     fading: bool,
@@ -319,6 +321,7 @@ impl RasterSource {
             uploaded: Vec::new(),
             plan: Plan::default(),
             wanted: Vec::new(),
+            previous: tiles::Previous::default(),
             wanted_set: HashSet::new(),
             keep: HashSet::new(),
             fading: false,
@@ -553,18 +556,18 @@ impl RasterSource {
         self.wanted.iter().map(|s| s.tile)
     }
 
-    /// Its tiles in `view`, lifted to the relief under them
-    fn select(&self, view: &View, tops: &geo::view::camera::ReliefTops) -> Vec<tiles::Selected> {
+    /// Its tiles in `view`, lifted to the relief under them, held to `previous`
+    fn select(&self, view: &View, tops: &geo::view::camera::ReliefTops, previous: &tiles::Previous) -> Vec<Selected> {
         let zooms = (self.options.min_z, self.options.max_z);
 
-        tiles::select_lifted(view, zooms, self.tile_px(), f64::INFINITY, tops)
+        tiles::select_lifted(view, zooms, self.tile_px(), f64::INFINITY, (tops, previous))
     }
 
     /// Tiles of the flight destination, computed once per destination
     fn update_preload(&mut self, ctx: &DrawContext) {
         match ctx.preload {
             Some((generation, view)) if generation != self.preload.0 => {
-                let tiles = self.select(view, &ctx.relief_tops);
+                let tiles = self.select(view, &ctx.relief_tops, &tiles::Previous::default());
 
                 self.preload = (
                     generation,
@@ -743,7 +746,8 @@ impl RasterSource {
             );
         }
 
-        self.wanted = self.select(view, &ctx.relief_tops);
+        self.wanted = self.select(view, &ctx.relief_tops, &self.previous);
+        self.previous.hold(self.wanted.iter().map(|s| s.tile));
         self.update_preload(ctx);
         self.wanted_set.clear();
         self.wanted_set.extend(self.wanted.iter().map(|s| s.tile));

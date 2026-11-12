@@ -71,6 +71,9 @@ impl TileId {
 const MAX_TILES: usize = 400;
 /// How much larger on screen than `tile_px` a far tile may stay: its distance over the screen center's, up to this
 const FAR_COARSENING: f64 = 2.0;
+/// How far under its size a tile the previous selection split stays split (`Previous`): its children go back to it
+/// under `tile_px` over this
+const HYSTERESIS: f64 = 1.15;
 /// Finest level a selection reaches
 const MAX_Z: u8 = 30;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
@@ -79,6 +82,40 @@ const GLOBE_MIN_Z: u8 = 2;
 /// Half-angle of the foveated cone around the view axis (radians): tiles inside it load even while the camera moves
 /// (Cesium's foveated loading)
 pub const FOVEA: f64 = crate::view::camera::FOV * 0.3;
+
+/// The tiles a view's previous selection split (`select_lifted`), which the next one holds to: as the camera rests or
+/// slowly moves near the size where a tile splits, its level does not go back and forth from frame to frame. A tile
+/// splits where a fresh selection would split it, never later: nothing is coarser than without
+#[derive(Clone, Debug, Default)]
+pub struct Previous {
+    /// The ancestors of the tiles selected
+    split: HashSet<TileId>,
+}
+
+impl Previous {
+    /// Holds the tiles of a selection, in place of those held
+    pub fn hold(&mut self, tiles: impl IntoIterator<Item = TileId>) {
+        self.split.clear();
+
+        for tile in tiles {
+            // Up to an ancestor already there: its own are there too
+            for parent in std::iter::successors(tile.parent(), |p| p.parent()) {
+                if !self.split.insert(parent) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// How much of its size a tile may measure and stay whole: less for one split before
+    fn margin(&self, tile: TileId) -> f64 {
+        if self.split.contains(&tile) {
+            1.0 / HYSTERESIS
+        } else {
+            1.0
+        }
+    }
+}
 
 /// A tile to draw, with its loading priority
 #[derive(Clone, Copy, Debug)]
@@ -103,18 +140,25 @@ pub fn select(view: &View, min_z: u8, max_z: u8, tile_px: f64) -> Vec<Selected> 
 /// above the screen's top edge or in the fog)
 #[must_use]
 pub fn select_within(view: &View, min_z: u8, max_z: u8, tile_px: f64, reach: f64) -> Vec<Selected> {
-    select_lifted(view, (min_z, max_z), tile_px, reach, &ReliefTops::default())
+    select_lifted(
+        view,
+        (min_z, max_z),
+        tile_px,
+        reach,
+        (&ReliefTops::default(), &Previous::default()),
+    )
 }
 
-/// `select_within` over relief: each tile lifted to the highest ground under it (`tops`), the summits rising into view
-/// from under the screen's edge selected too
+/// `select_within` over relief, held to the previous selection: each tile lifted to the highest ground under it
+/// (`tops`), the summits rising into view from under the screen's edge selected too; a tile the previous selection
+/// split (`previous`) kept split until it measures `HYSTERESIS` times less than its size
 #[must_use]
 pub fn select_lifted(
     view: &View,
     (min_z, max_z): (u8, u8),
     tile_px: f64,
     reach: f64,
-    tops: &ReliefTops,
+    (tops, previous): (&ReliefTops, &Previous),
 ) -> Vec<Selected> {
     // Tile coordinates are u32: levels past 30 do not exist
     let (min_z, max_z) = (min_z.min(MAX_Z), max_z.min(MAX_Z));
@@ -122,9 +166,10 @@ pub fn select_lifted(
     let mut out = Vec::new();
     let mut stack = vec![TileId::new(0, 0, 0)];
     let copies = view.copies();
+    let axis = Axis::new(view);
 
     while let Some(tile) = stack.pop() {
-        let Some((apparent, distance, angle)) = measure(view, tile, &copies, tops) else {
+        let Some((apparent, distance, angle)) = measure(view, tile, (&copies, &axis), tops) else {
             continue;
         };
         let far = distance / view.center_distance;
@@ -133,7 +178,7 @@ pub fn select_lifted(
             continue;
         }
 
-        let fine_enough = apparent <= tile_px * far.clamp(1.0, FAR_COARSENING);
+        let fine_enough = apparent <= tile_px * far.clamp(1.0, FAR_COARSENING) * previous.margin(tile);
         let refine = if tile.z < min_z {
             // Below the layer's first level: go down only if that level would be about the right size, as this tile
             // measures it, or at the view center, where a tile of that level has its size on the plane (large tiles of
@@ -163,6 +208,35 @@ pub fn select_lifted(
     out
 }
 
+/// The view's axis, through the middle of the screen: its direction and the Mercator point where it meets the ground.
+/// Toward the center for a camera turning round it; the way the eye looks for a first-person view, which stands above
+/// its center
+struct Axis {
+    /// Unit vector from the eye (local frame)
+    direction: DVec3,
+    /// Where it meets the ground (the plane at the center's altitude; the center itself on the globe), None for an eye
+    /// looking above the horizon
+    ground: Option<DVec2>,
+}
+
+impl Axis {
+    /// The axis of `view`
+    fn new(view: &View) -> Self {
+        let near = view.inverse.project_point3(DVec3::new(0.0, 0.0, -1.0));
+        let direction = (view.inverse.project_point3(DVec3::new(0.0, 0.0, 1.0)) - near).normalize();
+        // A camera turning round its center looks at it, on the plane as on the globe
+        let ground = if view.globe.factor > 0.0 {
+            Some(view.center)
+        } else {
+            let t = (view.lift - near.z) / direction.z;
+
+            (direction.z < 0.0).then(|| view.plane_mercator((near + direction * t).truncate()))
+        };
+
+        Self { direction, ground }
+    }
+}
+
 /// Whether a tile holds a Mercator point (on any copy of the world)
 fn contains(tile: TileId, m: DVec2) -> bool {
     let (min, max) = tile.bounds();
@@ -173,7 +247,7 @@ fn contains(tile: TileId, m: DVec2) -> bool {
 /// Size on screen (CSS pixels), distance to the camera and angle from the view axis (radians, of its point nearest
 /// to the axis) of a visible tile, on its copy of the world nearest to the center or on another the view draws
 /// (`copies`); None if out of view
-fn measure(view: &View, tile: TileId, copies: &[f64], tops: &ReliefTops) -> Option<(f64, f64, f64)> {
+fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &ReliefTops) -> Option<(f64, f64, f64)> {
     // Coarse tiles are large and curved: more samples
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
@@ -236,14 +310,15 @@ fn measure(view: &View, tile: TileId, copies: &[f64], tops: &ReliefTops) -> Opti
         .max(1e-9);
     // The tile's nearest point may be well inside it: the camera can stand right above a large tile
     let distance = distance.min(nearest_on_plane(view, min, max, shift));
-    let angle = if (min.x..max.x).contains(&view.center.x) && (min.y..max.y).contains(&view.center.y) {
+    let angle = if axis
+        .ground
+        .is_some_and(|g| (min.x..max.x).contains(&g.x) && (min.y..max.y).contains(&g.y))
+    {
         0.0
     } else {
-        let axis = -view.eye.normalize();
-
         points
             .iter()
-            .map(|p| (*p - view.eye).normalize().dot(axis).clamp(-1.0, 1.0).acos())
+            .map(|p| (*p - view.eye).normalize().dot(axis.direction).clamp(-1.0, 1.0).acos())
             .fold(f64::INFINITY, f64::min)
     };
 
@@ -465,8 +540,8 @@ mod tests {
             let at = |dy: f64| TileId::new(14, center.x as u32, (center.y + dy) as u32);
 
             (
-                measure(&view, at(1.0), &[], &ReliefTops::default()).map(|m| m.0),
-                measure(&view, at(-1.0), &[], &ReliefTops::default()).map(|m| m.0),
+                measure(&view, at(1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|m| m.0),
+                measure(&view, at(-1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|m| m.0),
             )
         };
         let (near, far) = sizes(false);
@@ -564,6 +639,24 @@ mod tests {
     }
 
     #[test]
+    fn a_first_person_eye_loads_what_it_looks_at_first() {
+        // Standing in the street looking north, near the horizon: the tiles ahead are in the fovea, not those under
+        // the feet
+        let mut c = camera(17.0, 80.0);
+
+        c.first_person = Some(crate::view::camera::FirstPerson { height: 1.7, fov: 1.2 });
+
+        let selected = super::select(&c.view(), 0, 19, 362.0);
+        let central: Vec<TileId> = selected.iter().filter(|s| s.central).map(|s| s.tile).collect();
+
+        assert!(central.iter().all(|t| t.bounds().0.y < c.center.y), "{central:?}");
+        assert!(
+            central.iter().filter(|t| t.bounds().1.y < c.center.y).count() > 2,
+            "{central:?}"
+        );
+    }
+
+    #[test]
     fn summits_rising_from_under_the_screen_have_their_tiles() {
         // A valley at the center (500 m), pitched: the tiles just under the screen's bottom edge are out at 0 to
         // 1000 m, but a summit of 4000 m there rises into view
@@ -585,7 +678,7 @@ mod tests {
             .collect();
 
         let tops = crate::view::camera::ReliefTops::new(tops);
-        let lifted = super::select_lifted(&c.view(), (0, 14), 362.0, f64::INFINITY, &tops);
+        let lifted = super::select_lifted(&c.view(), (0, 14), 362.0, f64::INFINITY, (&tops, &Previous::default()));
 
         assert_ne!(below.len(), 0);
         assert!(
@@ -659,6 +752,37 @@ mod tests {
         let central = selected.iter().filter(|s| s.central).count();
 
         assert!(central < selected.len() / 2, "{central} of {}", selected.len());
+    }
+
+    #[test]
+    fn a_tile_split_stays_split_near_its_size() {
+        // Seen from above, a tile of level 15 measures 362 px at zoom 14.5: past it, split whatever came before (never
+        // coarser than a fresh selection); back under it, its children stay until it measures 362 px over 1.15 (zoom
+        // 14.3)
+        let level = |zoom: f64, previous: &Previous| {
+            let c = camera(zoom, 0.0);
+            let tiles = super::select_lifted(
+                &c.view(),
+                (0, 19),
+                362.0,
+                f64::INFINITY,
+                (&ReliefTops::default(), previous),
+            );
+            let center = tiles.iter().find(|s| contains(s.tile, c.center)).unwrap().tile.z;
+            let mut held = Previous::default();
+
+            held.hold(tiles.iter().map(|s| s.tile));
+
+            (center, held)
+        };
+        let (fresh_under, under) = level(14.45, &Previous::default());
+        let (fresh_past, past) = level(14.55, &Previous::default());
+
+        assert_eq!((fresh_under, fresh_past), (15, 16));
+        assert_eq!(level(14.55, &under).0, 16);
+        assert_eq!(level(14.45, &past).0, 16);
+        assert_eq!(level(14.35, &past).0, 16);
+        assert_eq!(level(14.25, &past).0, 15);
     }
 
     #[test]

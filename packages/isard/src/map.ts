@@ -1796,7 +1796,7 @@ export class GeoMap {
   followWfs<P = Properties>(layer: FeatureDataLayer<P>, options: FollowWfsOptions): FollowedWfs<P> {
     const followed = followWfs<P>(
       {
-        tilesInView: (zoom) => tileTriples(this.engine.vectorTilesInView(zoom, zoom, FOLLOW_REACH)),
+        tilesInView: (zoom) => tileTriples(this.engine.vectorTilesInView(zoom, zoom, FOLLOW_REACH, new Uint32Array())),
         onViewChange: (listener) => {
           const offs = [this.on('moveend', listener), this.on('resize', listener), this.on('idle', listener)];
 
