@@ -117,7 +117,8 @@ const BUDGETS = {
   /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
    * decoding workers with the first BROTLI node only */
   // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
-  'isard_potree_bg.wasm': 141,
+  // 146.1 brotli-decompressor 6: Potree 2.0's BROTLI nodes decoded twice as fast (the iTowns lion, wasm: 277 ms, not 575) +5.1
+  'isard_potree_bg.wasm': 146.1,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, i3dm, cmpt, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9

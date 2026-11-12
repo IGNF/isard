@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- Potree 2.0's BROTLI nodes decoded twice as fast (brotli-decompressor 6): the iTowns lion's 1624 nodes, 44 MB
+  compressed, in 277 ms in place of 575 in WebAssembly, the same bytes out. The Potree module is 5 KB larger (gzip).
+
 ## [2.33.0] - 2026-11-12
 
 With `isard-react-native` and `isard-map` (Python) 2.33.0.
