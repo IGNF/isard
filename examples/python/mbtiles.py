@@ -1,12 +1,15 @@
-"""Tiles carried in an MBTiles file (#267): Briançon's area as PLAN IGN's images, the file (a SQLite database) read in
-place by range requests in the page (`add_mbtiles`), the pages its tiles need only; OpenFreeMap's vector tiles of the
-same area in another file: m.js.add_mbtiles(url=VECTOR)."""
+"""Tiles carried in MBTiles files (#267): Briançon's area as PLAN IGN's images or as OpenFreeMap's vector tiles, each
+file (a SQLite database) read in place by range requests (`add_mbtiles`), the pages its tiles need only: the images in
+the page, the vector tiles in the map's workers. KIND picks the file."""
 
 from isard_map import Map
 
-IMAGES = "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles"
-VECTOR = "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-openfreemap.mbtiles"
+FILES = {
+    "images": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-plan-ign.mbtiles",
+    "vector": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v9/mbtiles/briancon-openfreemap.mbtiles",
+}
+KIND = "images"  # or "vector"
 
 m = Map(center=(6.643, 44.899), zoom=13.4, basemap="none", projection="mercator")
-m.js.add_mbtiles(url=IMAGES)
+m.js.add_mbtiles(url=FILES[KIND])
 m

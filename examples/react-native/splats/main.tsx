@@ -3,8 +3,9 @@
  * SPZ), a layer of the view (`<IsardMapView>`'s `layers`: plain data, as the WebView takes them).
  */
 import { IsardMapView, type MapLayer } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, TILESET } from '../../shared/splats.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'osm-positron', projection: 'mercator' };
 
@@ -21,10 +22,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Splats', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Splats', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Splats', App);

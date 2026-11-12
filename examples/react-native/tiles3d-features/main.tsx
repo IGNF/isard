@@ -8,7 +8,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = {
   center: [-75.6123, 40.0425],
@@ -101,10 +102,4 @@ const styles = StyleSheet.create({
   line: { color: '#1d2433', fontVariant: ['tabular-nums'] },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Tiles3dFeatures', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Tiles3dFeatures', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Tiles3dFeatures', App);

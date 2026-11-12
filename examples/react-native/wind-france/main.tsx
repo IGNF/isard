@@ -7,7 +7,8 @@
  * it (the bitmap's missing points), no particle is born.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [2.4, 46.4], zoom: 5.4, basemap: 'osm-dark' };
 
@@ -46,10 +47,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('WindFrance', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('WindFrance', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('WindFrance', App);

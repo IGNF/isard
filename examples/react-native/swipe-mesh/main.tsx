@@ -6,7 +6,8 @@
  * turns and tilts under the line.
  */
 import { IsardMapView, type IsardMapViewHandle, js } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const PHOTOMESHES = 'https://s3.eu-west-2.wasabisys.com/ems-sgct-photomaillage/ODACIT';
 
@@ -51,10 +52,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('SwipeMesh', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('SwipeMesh', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('SwipeMesh', App);

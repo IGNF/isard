@@ -4,8 +4,9 @@
  * map's workers; through isard's API from the app (the view's `api`).
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { MOSEL, VINEYARD_CREDIT, VINEYARD_GRID, VINEYARD_TILESETS } from '../../shared/ogcapi.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...MOSEL, basemap: 'osm-positron', projection: 'mercator' };
 
@@ -66,10 +67,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '600', color: '#1d2433' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('OgcGrid', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('OgcGrid', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('OgcGrid', App);

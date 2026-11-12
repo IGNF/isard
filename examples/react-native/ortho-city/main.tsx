@@ -7,7 +7,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, ref } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [2.3376, 48.8606], zoom: 16.8, pitch: 55, bearing: 30, basemap: 'none' };
 
@@ -84,10 +85,4 @@ const styles = StyleSheet.create({
   label: { color: '#ffffff', fontSize: 13 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('OrthoCity', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('OrthoCity', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('OrthoCity', App);

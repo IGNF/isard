@@ -68,7 +68,8 @@ map.on('hoverfeature', ({ hit }) => {
   hovered.setValues(hit ? [hit.layer.id, hit.index, 0, 0, 1, 0.45, 0.1, 1] : [0, 0, 0, 0, 1, 0.45, 0.1, 1]);
 });
 
-element('outline', HTMLInputElement).onchange = (e) =>
-  outline.setEnabled((e.currentTarget as HTMLInputElement).checked);
-element('grading', HTMLInputElement).onchange = (e) =>
-  grading.setEnabled((e.currentTarget as HTMLInputElement).checked);
+const outlineBox = element('outline', HTMLInputElement);
+const gradingBox = element('grading', HTMLInputElement);
+
+outlineBox.onchange = () => outline.setEnabled(outlineBox.checked);
+gradingBox.onchange = () => grading.setEnabled(gradingBox.checked);

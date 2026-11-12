@@ -5,7 +5,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, prop } from 'isard-react-native';
 import { useRef } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 /** The sites: name, longitude, latitude, whether the label goes west (away from its neighbour) */
 const LANDINGS: [name: string, lon: number, lat: number, west: boolean][] = [
@@ -72,10 +73,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Moon', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Moon', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Moon', App);

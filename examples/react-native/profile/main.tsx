@@ -9,8 +9,9 @@
 import type { LonLat } from 'isard';
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
 import { useMemo, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { END, lengthText, metres, type ProfilePoint, pointAt, START, summary } from '../../shared/profile.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { preset: 'ign-ortho-3d', center: [6.88, 45.899], zoom: 12.9, pitch: 58, bearing: -160 };
 
@@ -177,10 +178,4 @@ const styles = StyleSheet.create({
   bar: { marginHorizontal: 0.5, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: '#c9a227' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Profile', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Profile', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Profile', App);

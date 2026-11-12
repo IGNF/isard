@@ -8,7 +8,7 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, js, prop, ref } from 'isard-react-native';
 import { useRef } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   CAMERA,
   describe,
@@ -20,6 +20,7 @@ import {
   nameHeight,
   nameText,
 } from '../../mall/indoor.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'none' };
 
@@ -153,10 +154,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Mall', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Mall', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Mall', App);

@@ -31,6 +31,23 @@ body {
   font-size: 15px;
 }
 
+/* A failure of the example (shared/page.ts): over the map, at its top */
+.failure {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 5;
+  max-width: min(520px, calc(100% - 24px));
+  padding: 10px 14px;
+  transform: translateX(-50%);
+  background: #fff1f0;
+  color: #8a1f17;
+  border: 1px solid #f2b8b2;
+  border-radius: 10px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.15);
+  font-size: 13px;
+}
+
 /* A phone: the panel along the bottom, scrolled within a part of the screen; its title folds it (shared/page.ts) */
 @media (max-width: 600px) {
   .panel {

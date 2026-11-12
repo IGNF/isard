@@ -6,7 +6,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = {
   center: [2.3376, 48.8606],
@@ -79,10 +80,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600', color: '#1d2433' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Vector3d', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Vector3d', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Vector3d', App);

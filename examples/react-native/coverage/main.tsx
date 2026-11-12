@@ -7,7 +7,7 @@
  */
 import { IsardMapView, type IsardMapViewHandle, prop } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   AIRCRAFT,
   CAMERA,
@@ -24,6 +24,7 @@ import {
   radar,
   SITE,
 } from '../../shared/coverage.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', terrain: { model: 'ign' }, projection: 'mercator', time: 0 };
 
@@ -83,10 +84,4 @@ const styles = StyleSheet.create({
   onText: { color: '#fff' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Coverage', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Coverage', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Coverage', App);

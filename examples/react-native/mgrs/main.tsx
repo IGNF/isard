@@ -3,8 +3,9 @@
  * app: the view's `api`), the finger's position in MGRS, the search box reading one, a position given in MGRS marked.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, POSITION_LABEL, POSITION_LONLAT } from '../../shared/mgrs.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, projection: 'mercator', basemap: 'ign-plan' };
 
@@ -44,10 +45,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Mgrs', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Mgrs', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Mgrs', App);

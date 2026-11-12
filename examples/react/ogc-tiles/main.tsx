@@ -7,10 +7,8 @@
 import { ogcMapTiles, ogcSource, type Style } from 'isard';
 import { Geometry, IsardMap, Layer, useLoaded, VectorTiles } from 'isard/react';
 import { createRoot } from 'react-dom/client';
-import { MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
+import { DARAA_CREDIT, MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
 import { element } from '../../shared/page.ts';
-
-const CREDIT = 'Daraa: OGC testbed data, CubeWerx';
 
 /** The roads' style, its source read from the vector tileset */
 const roadsStyle = async (signal: AbortSignal): Promise<Style> => ({
@@ -28,7 +26,7 @@ const roadsStyle = async (signal: AbortSignal): Promise<Style> => ({
 });
 
 const App = () => {
-  const mosaic = useLoaded('mosaic', (signal) => ogcMapTiles(MOSAIC_TILES, { attribution: CREDIT, signal }));
+  const mosaic = useLoaded('mosaic', (signal) => ogcMapTiles(MOSAIC_TILES, { attribution: DARAA_CREDIT, signal }));
   const style = useLoaded('roads', roadsStyle);
 
   return (
@@ -36,7 +34,7 @@ const App = () => {
       <IsardMap id="map" center={[36.105, 32.615]} zoom={14} basemap="none" projection="mercator">
         {mosaic && <Layer type="raster" {...mosaic} />}
         {style && (
-          <VectorTiles style={style} attribution={CREDIT}>
+          <VectorTiles style={style} attribution={DARAA_CREDIT}>
             <Geometry />
           </VectorTiles>
         )}

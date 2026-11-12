@@ -5,8 +5,9 @@
  * page: the view's `module`); a flight in space. The areas are made up, not the published airspace.
  */
 import { IsardMapView, type IsardMapViewHandle, prop } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { AIRSPACE, CAMERA, FLIGHT_LINE, LABEL, OPACITY, RADAR, RADII, RADIUS, WIDTH } from '../../shared/airspace.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', terrain: { model: 'ign' }, projection: 'mercator' };
 
@@ -52,10 +53,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Airspace', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Airspace', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Airspace', App);

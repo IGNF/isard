@@ -7,7 +7,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, ref } from 'isard-react-native';
 import { useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 /** A survey car's 360° photos of 8 May 2025, and the one the walk starts at: rue de Rivoli, by the Louvre */
 const SEQUENCE = '9fe7f3ab-14e3-4174-8731-b06e31d9577b';
@@ -104,10 +105,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600', color: '#1d2433' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Panoramax360', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Panoramax360', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Panoramax360', App);

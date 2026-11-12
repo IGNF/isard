@@ -184,8 +184,9 @@ const OPT_IN = new Set([
 const VIEWER = 'viewer';
 const VIEWER_URL = '/viewer/?basemap=none&data=../data/viewer.geojson';
 
+// The examples built, but the local scratch pages (`zz-*`, ignored by Git, never recorded)
 const built = readdirSync(join(root, 'examples'), { withFileTypes: true })
-  .filter((e) => e.isDirectory() && existsSync(join(root, 'examples/dist', e.name, 'main.js')))
+  .filter((e) => e.isDirectory() && !e.name.startsWith('zz-') && existsSync(join(root, 'examples/dist', e.name, 'main.js')))
   .map((e) => e.name);
 if (existsSync(join(root, 'apps/viewer/dist/main.js'))) built.push(VIEWER);
 const views = Object.entries(VIEWS)
