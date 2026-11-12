@@ -234,8 +234,9 @@ reprojected the same way.
 
 - Tile grids other than Web Mercator taken as they are on the globe: EPSG:4326, Lambert-93, the polar grids, each tile
   placed by its own grid rather than reprojected into Web Mercator first; the relief over the polar caps.
-- Flat views in other projections: Lambert-93 and the CC zones are done ([#316](https://github.com/IGNF/isard/issues/316)),
-  and the UTM zones, the overseas territories' grids among them; a polar stereographic view.
+- Flat views in other projections: Lambert-93 and the CC zones ([#316](https://github.com/IGNF/isard/issues/316)), the
+  UTM zones (the overseas territories' grids among them) and the polar stereographic grids are done; the pole itself,
+  past Web Mercator's 85.05°, waits for the grids above.
 
 **Standards.** [OGC Two Dimensional Tile Matrix Set](https://docs.ogc.org/is/17-083r4/17-083r4.html) (17-083r4),
 [OGC API - Tiles](https://ogcapi.ogc.org/tiles/), WMTS 1.0.

@@ -17,6 +17,7 @@ export {
   type CrsLike,
   getCrs,
   lambertConformalConic,
+  polarStereographic,
   registerCrs,
   reproject,
   transverseMercator,

@@ -69,11 +69,63 @@ impl Conic {
         }
     }
 
-    /// The projection of an EPSG code: Lambert-93 (2154) and the conic conformal zones (3942 to 3950); None for
-    /// another
+    /// A polar stereographic projection, the conic's limit at a pole (n = ±1, the cone flattened onto the pole's
+    /// tangent plane), of standard parallel `lat_ts` (degrees: its scale true there, its sign the pole's), central
+    /// meridian `lon0`, false easting and northing `x0`, `y0` (metres): EPSG's polar stereographic variant B
+    #[must_use]
+    pub fn polar(lat_ts: f64, lon0: f64, (x0, y0): (f64, f64)) -> Self {
+        let n = lat_ts.signum();
+        let p = lat_ts.to_radians();
+        let m = p.cos() / (1.0 - (GRS80_E * p.sin()).powi(2)).sqrt();
+
+        Self {
+            n,
+            c: GRS80_A * m / n * (n * isometric(p)).exp(),
+            // The origin at the pole
+            rho0: 0.0,
+            x0,
+            y0,
+            lon0: lon0.to_radians(),
+            lat0: p,
+        }
+    }
+
+    /// A polar stereographic projection of scale `k0` at the pole (`north`, else the south's), central meridian `lon0`
+    /// and false easting and northing (metres): EPSG's variant A, the Universal Polar Stereographic's (k0 0.994). Its
+    /// scale true near 81° 7′, which sets the view's
+    #[must_use]
+    pub fn polar_at_pole(north: bool, k0: f64, lon0: f64, (x0, y0): (f64, f64)) -> Self {
+        let n = if north { 1.0 } else { -1.0 };
+        let e = GRS80_E;
+
+        Self {
+            n,
+            c: n * 2.0 * GRS80_A * k0 / ((1.0 + e).powf(1.0 + e) * (1.0 - e).powf(1.0 - e)).sqrt(),
+            rho0: 0.0,
+            x0,
+            y0,
+            lon0: lon0.to_radians(),
+            lat0: (n * 81.114_528).to_radians(),
+        }
+    }
+
+    /// Whether it is polar (the cone flattened: every longitude round its pole)
+    #[must_use]
+    pub fn is_polar(&self) -> bool {
+        (self.n.abs() - 1.0).abs() < 1e-12
+    }
+
+    /// The projection of an EPSG code: Lambert-93 (2154), the conic conformal zones (3942 to 3950), the polar
+    /// stereographic grids (3413 NSIDC's north, 3995 the Arctic's, 3031 the Antarctic's; 32661 and 32761 the
+    /// Universal Polar Stereographic's); None for another
     #[must_use]
     pub fn from_epsg(code: u32) -> Option<Self> {
         match code {
+            3413 => Some(Self::polar(70.0, -45.0, (0.0, 0.0))),
+            3995 => Some(Self::polar(71.0, 0.0, (0.0, 0.0))),
+            3031 => Some(Self::polar(-71.0, 0.0, (0.0, 0.0))),
+            32661 => Some(Self::polar_at_pole(true, 0.994, 0.0, (2_000_000.0, 2_000_000.0))),
+            32761 => Some(Self::polar_at_pole(false, 0.994, 0.0, (2_000_000.0, 2_000_000.0))),
             2154 => Some(Self::new((46.5, 3.0), (49.0, 44.0), (700_000.0, 6_600_000.0))),
             3942..=3950 => {
                 let lat0 = f64::from(code - 3900);
@@ -92,6 +144,10 @@ impl Conic {
     /// its central meridian, past which the cone wraps round onto itself
     #[must_use]
     pub fn reaches(&self, west: f64, east: f64) -> bool {
+        if self.is_polar() {
+            return true;
+        }
+
         let lon = |x: f64| x * 2.0 * PI - PI;
         let (a, b) = (lon(west) - self.lon0, lon(east) - self.lon0);
 
@@ -248,6 +304,30 @@ mod tests {
         assert!((d.length() / k - 1000.0).abs() < 20.0, "{}", d.length() / k);
         // Back to Mercator
         assert!((frame.mercator(d) - east).length() < 1e-12);
+    }
+
+    #[test]
+    fn the_polar_stereographic_grids() {
+        // As PROJ 9.8 places them (cs2cs EPSG:4326 EPSG:…; the UPS grids' northing first, their axes' order)
+        for (code, lon, lat, x, y) in [
+            (3413, -45.0, 75.0, 0.0, -1_633_879.497_5),
+            (3413, 15.6, 78.2, 1_117_433.721_9, -629_641.543_2),
+            (3031, 166.67, -77.85, 305_467.162_7, -1_289_201.537_7),
+            (3031, -60.0, -65.0, -2_388_932.766_9, 1_379_250.976),
+            (32661, 0.0, 85.0, 2_000_000.0, 1_444_542.608_6),
+            (32661, -45.0, 75.0, 815_914.202_6, 815_914.202_6),
+            (32761, 30.0, -80.0, 2_556_475.568_5, 2_963_843.957_8),
+        ] {
+            let grid = Conic::from_epsg(code).unwrap();
+            let p = grid.forward(lon, lat);
+
+            assert!(grid.is_polar() && grid.reaches(0.0, 1.0));
+            assert!((p - DVec2::new(x, y)).length() < 1e-2, "{code} {p}");
+
+            let back = grid.inverse(p);
+
+            assert!((back - DVec2::new(lon, lat)).length() < 1e-9, "{code} {back}");
+        }
     }
 
     #[test]

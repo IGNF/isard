@@ -112,6 +112,7 @@ const examples: [category: string, items: [text: string, slug: string][]][] = [
     [
       ['GeoJSON layers', 'geojson'],
       ['Lambert-93 data', 'lambert93'],
+      ['A polar view', 'polar'],
       ['Positions in MGRS', 'mgrs'],
       ['Airspace volumes', 'airspace'],
       ['A tactical situation', 'military'],

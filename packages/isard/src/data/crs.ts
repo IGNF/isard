@@ -7,7 +7,8 @@
  * (EPSG:2154), the nine conic zones CC42 to CC50 (EPSG:3942 to 3950), the UTM zones of WGS 84 (EPSG:32601 to 32660
  * north, 32701 to 32760 south) and of ETRS89 (EPSG:25828 to 25838), the French overseas territories' grids (the
  * Antilles' RGAF09 UTM 20 N, EPSG:5490; French Guiana's RGFG95 UTM 22 N, 2972; Réunion's RGR92 UTM 40 S, 2975;
- * Mayotte's RGM04 UTM 38 S, 4471; Saint Pierre and Miquelon's RGSPM06 UTM 21 N, 4467). WGS 84, ETRS89 and RGF93 are taken as one datum:
+ * Mayotte's RGM04 UTM 38 S, 4471; Saint Pierre and Miquelon's RGSPM06 UTM 21 N, 4467), the polar stereographic grids
+ * (NSIDC's north, EPSG:3413; the Arctic's, 3995; the Antarctic's, 3031; the UPS, 32661 and 32761). WGS 84, ETRS89 and RGF93 are taken as one datum:
  * they differ by less than a metre. Any other CRS is plugged in as an object with `forward` and `inverse`, such as
  * `proj4('EPSG:27572')`, directly or by name through `registerCrs`.
  */
@@ -90,6 +91,52 @@ export const lambertConformalConic = (p: {
       const theta = Math.atan2(s * dx, s * dy);
 
       return [(theta / n + lon0) / RAD, fromIsometric(-Math.log(r / aF) / n, e) / RAD];
+    },
+  };
+};
+
+/**
+ * Polar stereographic, angles in degrees: of a standard parallel `latTs` (its scale true there; EPSG method 9829,
+ * variant B: NSIDC's north, the Arctic's, the Antarctic's grids), or of a scale `k0` at the pole (9810, variant A: the
+ * Universal Polar Stereographic's). North of the pole of `north`, x east along the meridian 90° east of `lon0`, y north
+ * along the one 180° from it (south: along `lon0`)
+ */
+export const polarStereographic = (p: {
+  /** Semi-major axis (metres) and flattening (default WGS 84) */
+  ellipsoid?: [a: number, f: number];
+  north: boolean;
+  /** The standard parallel (variant B), else `k0` */
+  latTs?: number;
+  /** The scale at the pole (variant A) */
+  k0?: number;
+  lon0: number;
+  x0: number;
+  y0: number;
+}): Crs => {
+  const [a, f] = p.ellipsoid ?? WGS84;
+  const e = Math.sqrt(f * (2 - f));
+  const phi = (p.latTs ?? 90) * RAD;
+  const m = Math.cos(phi) / Math.sqrt(1 - (e * Math.sin(phi)) ** 2);
+  // ρ = c e^(∓ψ): from the standard parallel's scale, or the pole's
+  const c =
+    p.latTs === undefined
+      ? (2 * a * (p.k0 ?? 1)) / Math.sqrt((1 + e) ** (1 + e) * (1 - e) ** (1 - e))
+      : a * m * Math.exp(Math.abs(isometric(phi, e)));
+  const sign = p.north ? 1 : -1;
+  const lon0 = p.lon0 * RAD;
+
+  return {
+    forward: ([lon, lat]) => {
+      const r = c * Math.exp(-sign * isometric(lat * RAD, e));
+      const t = lon * RAD - lon0;
+
+      return [p.x0 + r * Math.sin(t), p.y0 - sign * r * Math.cos(t)];
+    },
+    inverse: ([x, y]) => {
+      const [dx, dy] = [x - p.x0, y - p.y0];
+      const r = Math.hypot(dx, dy);
+
+      return [wrap(Math.atan2(dx, -sign * dy) + lon0) / RAD, fromIsometric(-sign * Math.log(r / c), e) / RAD];
     },
   };
 };
@@ -221,6 +268,13 @@ const builtin = (code: number): Crs | undefined => {
   const utm = (zone: number, south: boolean, ellipsoid: Ellipsoid) =>
     transverseMercator({ ellipsoid, lon0: zone * 6 - 183, k0: 0.9996, x0: 500000, y0: south ? 10000000 : 0 });
 
+  // The polar stereographic grids: NSIDC's north, the Arctic's, the Antarctic's; the Universal Polar Stereographic's
+  if (code === 3413) return polarStereographic({ north: true, latTs: 70, lon0: -45, x0: 0, y0: 0 });
+  if (code === 3995) return polarStereographic({ north: true, latTs: 71, lon0: 0, x0: 0, y0: 0 });
+  if (code === 3031) return polarStereographic({ north: false, latTs: -71, lon0: 0, x0: 0, y0: 0 });
+  if (code === 32661 || code === 32761) {
+    return polarStereographic({ north: code === 32661, k0: 0.994, lon0: 0, x0: 2_000_000, y0: 2_000_000 });
+  }
   if (code >= 32601 && code <= 32660) return utm(code - 32600, false, WGS84);
   if (code >= 32701 && code <= 32760) return utm(code - 32700, true, WGS84);
   if (code >= 25828 && code <= 25838) return utm(code - 25800, false, GRS80);
