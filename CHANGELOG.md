@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- A polar view (and any projected plane) moved at some 7 fps over a kilometre grid: the squares in view of a line,
+  fill or network layer were found by going down a quadtree to each square, each block projected at nine points, a
+  projected plane's projection costing a few logarithms and arctangents a point. A block inside the frustum whole now
+  gives all its squares at once: 16.7 ms a frame in place of 150 to 200 while moving (Intel UHD, Linux), the pointer's
+  position over the map 0.8 ms in place of 4 to 6.6.
+
 ## [2.33.0] - 2026-11-12
 
 With `isard-react-native` and `isard-map` (Python) 2.33.0.
