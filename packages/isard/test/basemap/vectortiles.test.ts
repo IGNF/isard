@@ -495,14 +495,19 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('a quality changed: the tiles in view asked for again, as far toward the horizon as it reaches', async () => {
+  test('a quality changed: the tiles in view asked for again, as far toward the horizon as it reaches, held to those before', async () => {
     const { tiles, vector, flush, calls, map } = harness();
 
     await flush();
     map.quality.reach = 3;
     vector.qualityChanged();
     await flush();
-    expect(calls.filter(([n]) => n === 'vectorTilesInView').at(-1)?.[1]).toEqual([0, 18, 3]);
+    expect(calls.filter(([n]) => n === 'vectorTilesInView').at(-1)?.[1]).toEqual([
+      0,
+      18,
+      3,
+      Uint32Array.of(2, 1, 1, 2, 2, 1),
+    ]);
     tiles.remove();
   });
 
@@ -517,6 +522,7 @@ describe('vectors', () => {
       0,
       18,
       Number.POSITIVE_INFINITY,
+      expect.any(Uint32Array),
     ]);
     expect(asked().at(-1)).toMatchObject({ z: 16, x: 32768, y: 21000, deepest: 18 });
     tiles.remove();
