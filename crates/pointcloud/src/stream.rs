@@ -146,7 +146,7 @@ pub fn grid_side(side: f64) -> usize {
 }
 
 /// What a CRS gives of its units: the ground of its altitudes, the metres of a unit of z, and of x and y (measured on
-/// the projection at the cloud's center)
+/// the projection at the cloud's center); and the metres the page raises the cloud by
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Units {
     /// Altitudes above the geoid (IGN69): raised by the RAF20 geoid height to ellipsoidal heights
@@ -155,13 +155,17 @@ pub struct Units {
     pub vertical: f64,
     /// Metres of a unit of x and y
     pub metres: f64,
+    /// Metres added to every altitude once in metres (`verticalOffset`): a scan not georeferenced set on the ground
+    pub offset: f64,
 }
 
 impl Units {
-    /// The ground (the geoid, or the ellipsoid) under a longitude and latitude
+    /// The ground of the altitudes (the geoid, or the ellipsoid) under a longitude and latitude, raised by `offset`
     #[must_use]
     pub fn ground(&self, lon: f64, lat: f64) -> f64 {
-        if self.geoid { geoid::height(lon, lat) } else { 0.0 }
+        let geoid = if self.geoid { geoid::height(lon, lat) } else { 0.0 };
+
+        geoid + self.offset
     }
 }
 
@@ -333,6 +337,25 @@ mod tests {
         assert!(!b.take(8.0, 1130.0));
         // No limit
         assert!((0..100).all(|_| b.take(0.0, 0.0)));
+    }
+
+    #[test]
+    fn an_offset_raises_the_ground_of_the_altitudes() {
+        let units = |geoid, offset| Units {
+            geoid,
+            vertical: 1.0,
+            metres: 1.0,
+            offset,
+        };
+        let (lon, lat) = (2.329, 48.8634);
+
+        assert_eq!(units(false, 0.0).ground(lon, lat), 0.0);
+        assert_eq!(units(false, -2.5).ground(lon, lat), -2.5);
+        // Over the geoid: its height, then the offset
+        let geoid = units(true, 0.0).ground(lon, lat);
+
+        assert!(geoid > 40.0 && geoid < 50.0, "{geoid}");
+        assert!((units(true, -2.5).ground(lon, lat) - (geoid - 2.5)).abs() < 1e-9);
     }
 
     #[test]

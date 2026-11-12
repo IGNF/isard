@@ -66,12 +66,14 @@ fn resolve_crs(wkt: Option<&str>, info: &Info, resolve: &js_sys::Function) -> Re
     let vertical = js_get(&resolved, "verticalScale")
         .as_f64()
         .filter(|v| v.is_finite() && *v > 0.0);
+    let offset = js_get(&resolved, "verticalOffset").as_f64().filter(|v| v.is_finite());
     let mut crs = Crs {
         inverse,
         units: Units {
             geoid: js_get(&resolved, "geoid").is_truthy(),
             vertical: vertical.unwrap_or(1.0),
             metres: 1.0,
+            offset: offset.unwrap_or(0.0),
         },
     };
     // Metres of a unit of the CRS: the distance between the center and a point a half-side east of it

@@ -6,14 +6,14 @@ import { transverseMercator } from 'isard';
 import { IsardMap, Layer } from 'isard/react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
-import { LION_FRAME, POTREE_CAMERA, POTREE_URL } from '../../shared/potree.ts';
+import { LION_FRAME, LION_OFFSET, POTREE_CAMERA, POTREE_URL } from '../../shared/potree.ts';
 
 const LION = transverseMercator(LION_FRAME);
 
 const App = () => (
   <>
     <IsardMap id="map" {...POTREE_CAMERA} projection="mercator">
-      <Layer type="pointcloud" url={POTREE_URL} crs={LION} geoid={false} colorBy="rgb" />
+      <Layer type="pointcloud" url={POTREE_URL} crs={LION} geoid={false} verticalOffset={LION_OFFSET} colorBy="rgb" />
     </IsardMap>
     <div className="panel">
       <h1>A Potree point cloud</h1>

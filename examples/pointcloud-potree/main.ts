@@ -5,8 +5,14 @@
  */
 import { GeoMap, transverseMercator } from 'isard';
 import { element } from '../shared/page.ts';
-import { LION_FRAME, POTREE_CAMERA, POTREE_URL } from '../shared/potree.ts';
+import { LION_FRAME, LION_OFFSET, POTREE_CAMERA, POTREE_URL } from '../shared/potree.ts';
 
 const map = await GeoMap.create(element('map'), { ...POTREE_CAMERA, projection: 'mercator' });
 
-map.addPointCloud({ url: POTREE_URL, crs: transverseMercator(LION_FRAME), geoid: false, colorBy: 'rgb' });
+map.addPointCloud({
+  url: POTREE_URL,
+  crs: transverseMercator(LION_FRAME),
+  geoid: false,
+  verticalOffset: LION_OFFSET,
+  colorBy: 'rgb',
+});

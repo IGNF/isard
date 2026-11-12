@@ -6,7 +6,7 @@ import { IsardMapView, js, type MapLayer } from 'isard-react-native';
 import { StyleSheet, View } from 'react-native';
 import { mount } from '../shared/mount.ts';
 
-const OPTIONS = { center: [2.32902, 48.86345], zoom: 20.8, pitch: 65, bearing: 0, projection: 'mercator' };
+const OPTIONS = { center: [2.32902, 48.8634], zoom: 21.2, pitch: 65, bearing: 0, projection: 'mercator' };
 
 const LAYERS: MapLayer[] = [
   {
@@ -15,6 +15,7 @@ const LAYERS: MapLayer[] = [
     url: 'https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/pointclouds/potree2.0/lion/metadata.json',
     crs: js('isard.transverseMercator({ lon0: 2.329, k0: 1, x0: 0, y0: -5414437 })'),
     geoid: false,
+    verticalOffset: -2.55,
     colorBy: 'rgb',
   },
 ];
