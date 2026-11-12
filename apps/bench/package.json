@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "3d-tiles-renderer": "0.5.3",
+    "3d-tiles-renderer": "0.5.4",
     "isard": "workspace:*",
     "itowns": "2.46.1-next.74",
-    "maplibre-gl": "6.16.0",
+    "maplibre-gl": "6.17.0",
     "postprocessing": "6.39.6",
     "proj4": "^2.20.4",
     "three": "^0.187.0"
