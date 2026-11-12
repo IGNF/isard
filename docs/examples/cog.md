@@ -10,7 +10,7 @@ The Mont Blanc from two Cloud-Optimized GeoTIFFs read as they are, from their bu
 
 See [Cloud-Optimized GeoTIFF](../layers/rasters#cloud-optimized-geotiff).
 
-<LiveExample slug="cog" react height="560px" />
+<LiveExample slug="cog" height="560px" />
 
 <ExampleCalls slug="cog" />
 

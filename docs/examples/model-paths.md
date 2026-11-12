@@ -14,7 +14,7 @@ from a junction anywhere in the arrondissement, drive a few stretches at random 
 drive back to where it started, on the right of the street; each one's speed is set a little up or down so that a whole
 number of laps fills the clock's loop. The loops are drawn from a seeded generator: the same at each load.
 
-<LiveExample slug="model-paths" react height="520px" />
+<LiveExample slug="model-paths" height="520px" />
 
 <ExampleCalls slug="model-paths" />
 

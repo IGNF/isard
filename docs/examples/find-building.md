@@ -24,7 +24,7 @@ others is framed the same way: its box is in space, not on the ground. See
 The data is a beta of the IGN, shown here to test implementations: its server answers isard's documentation and the
 IGN's sites only.
 
-<LiveExample slug="find-building" react height="560px" />
+<LiveExample slug="find-building" height="560px" />
 
 <ExampleCalls slug="find-building" />
 

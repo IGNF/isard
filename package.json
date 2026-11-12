@@ -35,6 +35,8 @@
     "docs:build": "bun run build && bun run docs:site",
     "docs:site": "bun scripts/docs.ts && bun --filter @isard/docs build",
     "docs:calls": "bun scripts/example-calls.ts",
+    "docs:examples": "bun scripts/examples-index.ts",
+    "docs:thumbs": "bun scripts/thumbs.ts",
     "docs:check": "bun --filter @isard/docs check"
   },
   "devDependencies": {

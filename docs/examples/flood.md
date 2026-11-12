@@ -13,7 +13,7 @@ The water is one flat level, a "bathtub" model: the Seine's slope through Paris 
 banks floods as soon as the level passes it, even where the river would not reach. A flood model's levels by river
 section, a texture of a few KB updated at each step, would draw the same way (see [ground shaders](../layers/ground)).
 
-<LiveExample slug="flood" react height="600px" />
+<LiveExample slug="flood" height="600px" />
 
 <ExampleCalls slug="flood" />
 

@@ -26,7 +26,7 @@ averaged copy: on a summit, the copy is lower than the rock drawn. The relief wi
 near it, wherever the camera looks: the radar off screen, its summit is drawn round it as finely as when it is in view.
 Here it is in view, marked on its summit (a disc and its name: `addCircles` and `addSymbols` on its point).
 
-<LiveExample slug="coverage" react height="560px" />
+<LiveExample slug="coverage" height="560px" />
 
 <ExampleCalls slug="coverage" />
 

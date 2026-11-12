@@ -11,7 +11,7 @@ and reprojected as a WMTS in another grid is.
 Each file is read whole, and its blocks are decoded in the map's workers; coarser levels are drawn from them. See
 [NITF, CADRG and CIB](../layers/rasters#nitf-cadrg-and-cib).
 
-<LiveExample slug="nitf" react height="520px" />
+<LiveExample slug="nitf" height="520px" />
 
 <ExampleCalls slug="nitf" />
 

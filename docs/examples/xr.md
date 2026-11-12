@@ -5,7 +5,7 @@ Paris in 3D in a headset (`map.enterXR('immersive-vr')`), standing on the parvis
 the WebGL2 fallback: the map is made with `renderer: 'webgl2'`. The buttons show where the browser offers WebXR
 (`GeoMap.xrSupported`). See [Immersive views](../guide/xr).
 
-<LiveExample slug="xr" react height="520px" />
+<LiveExample slug="xr" height="520px" />
 
 <ExampleCalls slug="xr" />
 
