@@ -136,3 +136,8 @@
 .VPHome {
   overflow-x: clip;
 }
+
+/* The sandbox: the page's whole width under the navigation, no footer */
+.sandbox-page .VPFooter {
+  display: none;
+}

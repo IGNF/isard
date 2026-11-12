@@ -2,7 +2,7 @@
 
 OpenFreeMap's styles (Positron, OSM Liberty, OSM Bright) drawn from its vector tiles of OpenStreetMap data in workers, and a subset of the data on its own layer, restyled: rivers and water areas in a strong blue. Or the style's own water layers drawn as geometry (`vectors()`): sharp at any zoom, recolored at run time, a river picked by a click.
 
-<LiveExample slug="vector" react height="520px" />
+<LiveExample slug="vector" height="520px" />
 
 <ExampleCalls slug="vector" />
 

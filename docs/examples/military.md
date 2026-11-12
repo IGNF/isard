@@ -12,7 +12,7 @@ A situation in Champagne, made up for the example:
 The codes come in both forms: MIL-STD-2525C's 15 letters and the 20 digits of 2525D and APP-6D. See
 [Military symbols](../layers/military).
 
-<LiveExample slug="military" react height="560px" />
+<LiveExample slug="military" height="560px" />
 
 <ExampleCalls slug="military" />
 

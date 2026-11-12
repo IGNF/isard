@@ -8,7 +8,7 @@ at the map's center (`windAt` over its GRIB2 file, read by `map.readGrids`), at 
 wind turns, the streets' flow turns with it at once (`setWind`, nothing computed again). See
 [flows](../layers/flows#in-a-city-s-streets).
 
-<LiveExample slug="wind-streets" react height="600px" />
+<LiveExample slug="wind-streets" height="600px" />
 
 <ExampleCalls slug="wind-streets" />
 

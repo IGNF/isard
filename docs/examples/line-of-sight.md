@@ -21,7 +21,7 @@ loading: the answer the line keeps.
 `map.lineOfSight({ from, to })` measures without drawing; its result has the ends' altitudes and the relief's profile
 under the line (64 points: distance, ground, line), for a chart.
 
-<LiveExample slug="line-of-sight" react height="560px" />
+<LiveExample slug="line-of-sight" height="560px" />
 
 <ExampleCalls slug="line-of-sight" />
 

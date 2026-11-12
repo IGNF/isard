@@ -4,7 +4,7 @@ The BD TOPO's buildings of Paris asked for tile by tile around the view as it mo
 `WFSSource` does: the tiles the camera comes to requested, those it leaves cancelled, never the whole city at once.
 See [a WFS followed](../layers/features#a-wfs-followed).
 
-<LiveExample slug="wfs-tiles" react height="520px" />
+<LiveExample slug="wfs-tiles" height="520px" />
 
 <ExampleCalls slug="wfs-tiles" />
 

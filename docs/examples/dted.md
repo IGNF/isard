@@ -7,7 +7,7 @@ use, and the engine's tiles are sampled from it. A file dropped on the page take
 URL. The cell was made from the Copernicus DEM GLO-30 and is credited through the source's `attribution`. See
 [Relief](../guide/basemaps#relief).
 
-<LiveExample slug="dted" react height="520px" />
+<LiveExample slug="dted" height="520px" />
 
 <ExampleCalls slug="dted" />
 

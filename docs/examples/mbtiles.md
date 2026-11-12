@@ -6,7 +6,7 @@ range requests, never the whole file. The images are read in the page; the vecto
 with a plain style of their layers. No other basemap: the files are the map. A file dropped on the page reads the same
 from its `blob:` URL. See [MBTiles](../layers/rasters#mbtiles).
 
-<LiveExample slug="mbtiles" react height="520px" />
+<LiveExample slug="mbtiles" height="520px" />
 
 <ExampleCalls slug="mbtiles" />
 

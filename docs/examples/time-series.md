@@ -8,7 +8,7 @@ falls in, and its tiles of the period before stay drawn until those of the new o
 irregular (no photos of the place between 1965 and 2000): at a speed, 25 years of nothing would come before six
 periods in twelve years; stepped, each has its turn. Drag the slider, a notch a period, to go back or forth. See [Time](../guide/time).
 
-<LiveExample slug="time-series" react height="520px" />
+<LiveExample slug="time-series" height="520px" />
 
 <ExampleCalls slug="time-series" />
 

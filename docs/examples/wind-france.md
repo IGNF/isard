@@ -12,7 +12,7 @@ Licence Ouverte), packed by ecCodes with CCSDS as Météo-France packs them (tem
 blocks of 32). The grid module decodes CCSDS itself (CCSDS 121.0-B, as libaec codes it), so the model's own files read
 as they come.
 
-<LiveExample slug="wind-france" react height="600px" />
+<LiveExample slug="wind-france" height="600px" />
 
 <ExampleCalls slug="wind-france" />
 

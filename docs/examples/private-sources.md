@@ -21,7 +21,7 @@ called again with the renewed token. See [Private sources](../guide/geoplateform
 The communes are a beta of the IGN: only the accounts given access to them see them. The account goes to the
 Géoplateforme only.
 
-<LiveExample slug="private-sources" react height="520px" />
+<LiveExample slug="private-sources" height="520px" />
 
 <ExampleCalls slug="private-sources" />
 

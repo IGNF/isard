@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation's header has a QGIS tab, to the plugin's guide.
+- The QGIS plugin describes isard as a WebGPU map engine with a WebGL2 fallback, no longer as WebGL2.
+
 ### Fixed
 
 - A polar view (and any projected plane) moved at some 7 fps over a kilometre grid: the squares in view of a line,

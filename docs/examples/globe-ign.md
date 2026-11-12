@@ -6,7 +6,7 @@ vectors, sharp at any zoom and pitch on the relief; its land fills left out), it
 scale, a minimap, the navigation buttons and a search of the Géoplateforme's places (type a place, pick it, the map
 flies there).
 
-<LiveExample slug="globe-ign" react height="560px" />
+<LiveExample slug="globe-ign" height="560px" />
 
 <ExampleCalls slug="globe-ign" />
 
