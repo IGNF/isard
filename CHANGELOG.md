@@ -9,6 +9,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The documentation's header has a QGIS tab, to the plugin's guide.
 - The QGIS plugin describes isard as a WebGPU map engine with a WebGL2 fallback, no longer as WebGL2.
+- Potree 2.0's BROTLI nodes decoded twice as fast (brotli-decompressor 6): the iTowns lion's 1624 nodes, 44 MB
+  compressed, in 277 ms in place of 575 in WebAssembly, the same bytes out. The Potree module is 5 KB larger (gzip).
+
+### Fixed
+
+- The labels' matching across tiles of other levels (2.32.0) looked through every label of the same boxes for each
+  new one (a city's house numbers, its icons alone): a vector map's labels took seconds to set as its tiles came in.
+  They are matched in a grid of their anchors now: over Paris by night, 0.8 s in place of 3.7 s a 6 s drag, 24 in
+  place of 17 to 20 fps (Intel UHD, Linux); the streets' wind holds 40 to 47 fps zooming in and out a minute, where
+  it fell to 30.
 
 ### Fixed
 
