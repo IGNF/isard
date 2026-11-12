@@ -47,6 +47,8 @@ const PROBE_MS: f64 = 250.0;
 const KEPT: usize = 256;
 /// Metres under the relief's copy a top measured is taken for the plane drawn before the relief arrived there
 const UNDER_RELIEF: f64 = 50.0;
+/// The camera's arm measured again after this long at most (ms, `arm_hit`)
+const ARM_MS: f64 = 100.0;
 
 /// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
 const WGSL: &str = r"
@@ -455,6 +457,9 @@ enum Ask {
     /// The relief as drawn at a position (its longitude's and latitude's bits), the layers left out: where an
     /// observer stands (`relief_drawn`)
     Relief([u64; 2]),
+    /// The first layer's surface on the camera's arm, from the point it orbits to its eye (its ends' longitudes',
+    /// latitudes' and altitudes' bits, metres): what the eye must stay before (`arm_hit`)
+    Arm([u64; 6]),
 }
 
 /// A probe on its way back: what it measures, the view it looked with and the camera's, a line of sight's ends (the
@@ -520,6 +525,19 @@ pub(in crate::engine) struct Probe {
     /// Per line of `lineOfSight`: when it was measured, the fraction of it before its first surface (None: none); a
     /// few lines, searched in turn
     sights: Vec<([u64; 6], f64, Option<f64>)>,
+    /// When the camera's arm was last asked for (ms)
+    arm_asked: Option<f64>,
+    /// The camera's arm last measured
+    arm: Option<Arm>,
+}
+
+/// The camera's arm measured (`Ask::Arm`): its ends (longitudes, latitudes, altitudes in metres), its length (metres)
+/// and the fraction of it before the first layer's surface (None: none)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::engine) struct Arm {
+    pub(in crate::engine) ends: [f64; 6],
+    pub(in crate::engine) metres: f64,
+    pub(in crate::engine) before: Option<f64>,
 }
 
 /// Row length (bytes) of a probe's block in its buffer
@@ -538,6 +556,8 @@ impl Probe {
             tops: HashMap::new(),
             grounds: HashMap::new(),
             sights: Vec::new(),
+            arm_asked: None,
+            arm: None,
         }
     }
 
@@ -554,6 +574,10 @@ impl Probe {
     fn ask(&mut self, ask: Ask) -> bool {
         if self.pending.as_ref().is_some_and(|p| p.ask == ask) {
             return false;
+        }
+        // The camera's latest arm only: one asked for before it moved is of no use any more
+        if matches!(ask, Ask::Arm(_)) {
+            self.asked.retain(|asked| !matches!(asked, Ask::Arm(_)));
         }
         if !self.asked.contains(&ask) {
             self.asked.push(ask);
@@ -639,6 +663,25 @@ impl Probe {
 
                 changed
             }
+            Ask::Arm(key) => {
+                let before = pending
+                    .line
+                    .zip(depths.get(middle).copied().flatten())
+                    .map(|(line, depth)| geo::analysis::sight::fraction(look, line, depth))
+                    .filter(|&f| f < 1.0);
+                let metres = pending.line.map_or(0.0, |(a, b)| {
+                    (b - a).length() / view.pixels_per_metre(f64::from_bits(key[1]))
+                });
+                let changed = self.arm.is_none_or(|was| was.before != before);
+
+                self.arm = Some(Arm {
+                    ends: key.map(f64::from_bits),
+                    metres,
+                    before,
+                });
+
+                changed
+            }
             Ask::Sight(key) => {
                 let before = pending
                     .line
@@ -690,6 +733,21 @@ impl Engine {
                     let at = DVec2::new(f64::from_bits(lon), f64::from_bits(lat));
 
                     Some((self.looking_down(at, &view), None))
+                }
+                Ask::Arm(bits) => {
+                    let [lon, lat, altitude, to_lon, to_lat, to_altitude] = bits.map(f64::from_bits);
+                    let line = (
+                        view.geodetic(DVec3::new(lon, lat, altitude)),
+                        view.geodetic(DVec3::new(to_lon, to_lat, to_altitude)),
+                    );
+                    let sight = geo::analysis::sight::view(&view, line, view.pixels_per_metre(lat));
+
+                    // Too short to look along: nothing on it
+                    if sight.is_none() {
+                        probe.arm = None;
+                    }
+
+                    sight.map(|s| (s, Some(line)))
                 }
                 Ask::Sight(bits) => {
                     let (line, _) = self.sight_line(bits.map(f64::from_bits), &view, Some(&probe.tops));
@@ -762,6 +820,7 @@ impl Engine {
             Ask::Floor => crate::engine::frame::Solid::Floor,
             Ask::Relief(_) => crate::engine::frame::Solid::Relief,
             Ask::At(_) | Ask::Sight(_) => crate::engine::frame::Solid::All,
+            Ask::Arm(_) => crate::engine::frame::Solid::Layers,
         };
         let buffer = probe.spare.take().unwrap_or_else(|| {
             device.create_buffer(&wgpu::BufferDescriptor {
@@ -871,6 +930,23 @@ impl Engine {
         }
 
         probe.floor_altitude
+    }
+
+    /// The first layer's surface on the camera's arm from `ends` (longitudes, latitudes, altitudes in metres: the
+    /// point it orbits, its eye), as last measured, maybe for the arm of a frame or two before: asked again once the
+    /// last answer is back, or after `ARM_MS` (the probe drawn after this frame); None before a first answer
+    pub(in crate::engine) fn arm_hit(&mut self, ends: [f64; 6]) -> Option<Arm> {
+        let now = crate::js::now();
+        let probe = self
+            .probe
+            .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
+        let due = probe.pending.is_none() || probe.arm_asked.is_none_or(|when| now - when >= ARM_MS);
+
+        if due && probe.ask(Ask::Arm(ends.map(f64::to_bits))) {
+            probe.arm_asked = Some(now);
+        }
+
+        probe.arm
     }
 }
 

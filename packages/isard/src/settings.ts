@@ -20,6 +20,7 @@ import type {
   AtmosphereOptions,
   BodyOptions,
   CelestialBody,
+  Collisions,
   LoadingMode,
   TerrainFormat,
   TerrainModel,
@@ -47,8 +48,8 @@ export interface Settings {
   /** The EPSG code of a flat view's projection (`ConicProjection`, `TransverseProjection`), undefined on Web Mercator
    * or the globe */
   plane: number | undefined;
-  /** The eye's least height above the relief (metres), undefined to let it through (`GeoMapOptions.collisions`) */
-  groundClearance: number | undefined;
+  /** What the camera does not go through (`GeoMapOptions.collisions`), its defaults filled in */
+  collisions: Required<Collisions>;
   /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
   orthographic: boolean;
   sky: boolean;

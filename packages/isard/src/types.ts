@@ -174,8 +174,14 @@ export interface Collisions {
    * tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief, the
    * plane at sea level is never crossed anyway */
   ground?: boolean;
-  /** The eye's least height above the relief, metres (default 2); never less than its near plane's distance, which
-   * would cut the ground */
+  /** The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it and
+   * the point it looks at, measured along that line after each frame (a frame or two late). The camera comes in along
+   * its line to stand before the wall or the roof, its pitch and bearing kept, as a game's camera following a
+   * character: following a vehicle down a street (`follow`), it stays in the street. A camera the application sets
+   * keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level view is left alone */
+  buildings?: boolean;
+  /** The eye's least height above the relief and the buildings, metres (default 2); never less than its near plane's
+   * distance, which would cut them */
   clearance?: number;
 }
 

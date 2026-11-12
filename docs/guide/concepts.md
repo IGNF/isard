@@ -32,9 +32,16 @@ close on a slope, it tilts up, that point kept, so that its eye stays `clearance
 never less than its near plane's distance), as Cesium and Google Earth do. `collisions: { ground: false }` lets it
 through (a view from under the relief, a cave).
 
+With `buildings: true`, it does not go into what stands either (3D Tiles, extrusions, models): whatever stands between
+the point it looks at and its eye, measured along that line after each frame, brings the eye in to stand before it, its
+pitch and bearing kept, as a game's camera following a character. Following a vehicle down a street (`follow`), the
+camera stays in the street, before the facades, rather than inside them or over the roofs. The application's camera
+keeps its zoom (`getCamera`): once nothing stands in the way, it is drawn as set again.
+
 ```ts
 const map = await GeoMap.create(element, { terrain: true, collisions: { clearance: 10 } });
 map.setCollisions({ ground: false }); // through the relief
+map.setCollisions({ buildings: true }); // before the walls too
 ```
 
 ## Frames on demand

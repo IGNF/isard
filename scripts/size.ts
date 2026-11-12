@@ -73,7 +73,8 @@ const BUDGETS = {
   // 740.1 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis             +1.1
   // 740.2 a point cloud's vertical offset (`verticalOffset`): a scan not georeferenced set on the ground         +0.1
   // 740.4 the eye kept above the relief (`collisions`, #414)                                                     +0.2
-  'isard_webgpu_bg.wasm': 740.4,
+  // 740.7 the eye held before the buildings (`collisions: { buildings }`, its arm measured)                     +0.3
+  'isard_webgpu_bg.wasm': 740.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -121,7 +122,8 @@ const BUDGETS = {
   // 1690.2 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis            +1.7
   // 1690.4 a point cloud's vertical offset (`verticalOffset`)                                                    +0.2
   // 1691  the eye kept above the relief (`collisions`, #414)                                                     +0.6
-  'isard_webgl2_bg.wasm': 1691,
+  // 1692.8 the eye held before the buildings (`collisions: { buildings }`, its arm measured)                    +1.8
+  'isard_webgl2_bg.wasm': 1692.8,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -195,7 +197,8 @@ const BUDGETS = {
   // 39.3 the page's check of the engine's requests (`setUrlCheck`, #262)                              +0.1
   // 40.1 shader layers (`addShaderLayer`, `setShaderAttribute`, `setShaderIndices`, `setShaderUniform`…, #254)   +0.8
   // 40.3 the vector tiles in view held to those before (`vectorTilesInView`'s `previous`)              +0.1
-  bindings: 40.3,
+  // 40.4 `setCollisions` in place of `setGroundCollision`                                              +0.1
+  bindings: 40.4,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

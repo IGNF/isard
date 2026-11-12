@@ -32,8 +32,8 @@ impl Engine {
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
         self.frame += 1;
+        self.release_held();
         self.follow_relief();
-        self.keep_above_ground();
         if let Some(timing) = &mut self.timing {
             timing.poll(self.gpu.queue.get_timestamp_period());
         }
@@ -41,6 +41,8 @@ impl Engine {
             copy.poll();
         }
         self.poll_probe();
+        // After the probes' answers: the top round the eye as fresh as it is
+        self.keep_eye_clear();
 
         let view = self.camera.view();
         let size = (
@@ -836,7 +838,7 @@ impl Engine {
     /// probe's, a viewshed's cube): of the relief and the layers' solid surfaces (`Layer::encode_depth`), what `solid`
     /// says
     pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, solid: Solid) {
-        if solid != Solid::Floor && self.terrain.is_some() {
+        if !matches!(solid, Solid::Floor | Solid::Layers) && self.terrain.is_some() {
             let around = matches!(solid, Solid::Relief | Solid::Observed);
 
             self.raster_pass
@@ -845,7 +847,7 @@ impl Engine {
         for (_, slot) in &self.layers {
             if let Slot::Layer(layer) = slot
                 && match solid {
-                    Solid::All | Solid::Observed => true,
+                    Solid::All | Solid::Observed | Solid::Layers => true,
                     Solid::Floor => layer.carries_ground(),
                     Solid::Relief => false,
                 }
@@ -869,6 +871,8 @@ pub(super) enum Solid {
     /// The relief round a viewshed's observers and the projectors (`draw_around`, else the frame's) and every layer's
     /// solid surfaces: their cubes and depths
     Observed,
+    /// Every layer's solid surfaces, the relief left out: what stands on the camera's arm (`arm_hit`)
+    Layers,
 }
 
 /// The frame's render pass. A layer drawing each pixel once through the stencil (a translucent line) takes a reference

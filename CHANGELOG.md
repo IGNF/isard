@@ -12,6 +12,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   bearing kept, until the eye stands `clearance` metres above the relief under it (2 by default, never closer than the
   near plane), and zooms out straight down if that is not enough. On by default: `collisions: { ground, clearance }`,
   `map.setCollisions`; `{ ground: false }` lets it through.
+- The camera kept out of the buildings, an option (#414): `collisions: { buildings: true }`. What stands between the
+  point it looks at and its eye (3D Tiles, extrusions, models) is measured along that line after each frame (a probe
+  drawn after it, the layers alone, read back a frame or two later), and the eye comes in to stand `clearance` metres
+  before it, its pitch and bearing kept, as a game's camera following a character: following a van down a street
+  (`follow`), the camera stays in the street. A camera the application sets is drawn so, its own zoom and pitch kept
+  (`getCamera`, the next frames from them again); one the user moves stays where the collisions put it.
 - `addPointCloud({ verticalOffset })`: metres added to a point cloud's altitudes where it stands (after `verticalScale`
   and the geoid), a scan not georeferenced set on the ground. The example A Potree point cloud: iTowns' lion, its
   floor at 2.55 m, set on the ground and framed whole (it floated over the map, the camera on the ground under it at

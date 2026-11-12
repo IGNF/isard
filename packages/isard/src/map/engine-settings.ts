@@ -28,7 +28,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     maxPitch: options.maxPitch ?? 70,
     globe: (options.projection ?? 'globe') === 'globe',
     plane: planeCode(options.projection),
-    groundClearance: groundClearance(options.collisions),
+    collisions: collisionSettings(options.collisions),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
@@ -44,12 +44,13 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
 export const planeCode = (projection: Projection | undefined): number | undefined =>
   projection?.startsWith('EPSG:') ? Number(projection.slice(5)) : undefined;
 
-/** The eye's least height above the relief (metres) from `GeoMapOptions.collisions`, undefined when off */
-export const groundClearance = (collisions: Collisions | undefined): number | undefined =>
-  (collisions?.ground ?? true) ? (collisions?.clearance ?? GROUND_CLEARANCE) : undefined;
-
-/** The eye's least height above the relief by default (metres) */
-const GROUND_CLEARANCE = 2;
+/** What the camera does not go through (`GeoMapOptions.collisions`), its defaults filled in: the relief, 2 m under the
+ * eye */
+export const collisionSettings = ({
+  ground = true,
+  buildings = false,
+  clearance = 2,
+}: Collisions = {}): Required<Collisions> => ({ ground, buildings, clearance });
 
 /** A map's GPU memory budget in bytes (`GeoMapOptions.memory`): `'auto'` lower on a touch screen, a phone's or a
  * tablet's */
@@ -72,7 +73,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
     maxPitch,
     globe,
     plane,
-    groundClearance,
+    collisions,
     orthographic,
     sky,
     atmosphere,
@@ -89,7 +90,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);
   engine.setPlane(plane);
-  engine.setGroundCollision(groundClearance !== undefined, groundClearance ?? Number.NaN);
+  engine.setCollisions(collisions.ground, collisions.buildings, collisions.clearance);
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);

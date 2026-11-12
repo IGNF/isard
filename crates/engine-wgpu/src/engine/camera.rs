@@ -15,8 +15,31 @@ const MOVING_MS: f64 = 100.0;
 const AXIS_STEPS: usize = 8;
 const AXIS_TOLERANCE: f64 = 0.01;
 const AXIS_BISECTIONS: usize = 24;
-/// The eye's least height above the relief by default (metres, `setGroundCollision`)
-pub(super) const GROUND_CLEARANCE: f64 = 2.0;
+/// The eye's least height above the relief and the buildings by default (metres, `setCollisions`)
+const CLEARANCE: f64 = 2.0;
+/// Metres off the point orbited the camera's arm is measured from (`hold_arm`)
+const ARM_START: f64 = 1.0;
+/// How far the eye may have moved since its arm was measured, in the arm's length, for the answer to hold
+const ARM_DRIFT: f64 = 0.25;
+
+/// What the camera's eye does not go through (`setCollisions`): the relief, the buildings (whatever is drawn: 3D
+/// Tiles, extrusions, models), and its least height above them (metres)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Collisions {
+    ground: bool,
+    buildings: bool,
+    clearance: f64,
+}
+
+impl Default for Collisions {
+    fn default() -> Self {
+        Self {
+            ground: true,
+            buildings: false,
+            clearance: CLEARANCE,
+        }
+    }
+}
 
 #[wasm_bindgen]
 impl Engine {
@@ -24,6 +47,7 @@ impl Engine {
     /// center as the relief comes in
     #[wasm_bindgen(js_name = setCamera)]
     pub fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
+        self.held = None;
         self.camera.first_person = None;
         self.camera.set_view(lon, lat, zoom, pitch, bearing);
         self.control = Control::App;
@@ -47,6 +71,7 @@ impl Engine {
             fov: finite(fov, 75.0).clamp(10.0, 140.0).to_radians(),
         });
         self.control = Control::App;
+        self.held = None;
         (self.redraw)();
     }
 
@@ -54,7 +79,13 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "Camera")]
     pub fn camera(&self) -> JsValue {
-        camera_object(&self.camera)
+        let mut camera = self.camera.clone();
+
+        if let Some((pitch, zoom)) = self.held {
+            (camera.pitch, camera.zoom) = (pitch, zoom);
+        }
+
+        camera_object(&camera)
     }
 
     /// Lowest and highest zoom levels the camera accepts
@@ -63,17 +94,20 @@ impl Engine {
         self.camera.set_zoom_range(min, max);
     }
 
-    /// Keeps the eye `clearance` metres above the relief (on by default, 2 m): tilted towards a hill or zoomed in close
-    /// on a slope, the camera tilts up rather than go under it. `on` false lets it through
-    #[wasm_bindgen(js_name = setGroundCollision)]
-    pub fn set_ground_collision(&mut self, on: bool, clearance: f64) {
-        let clearance = if clearance.is_finite() {
-            clearance.max(0.0)
-        } else {
-            GROUND_CLEARANCE
+    /// Keeps the eye `clearance` metres above the relief (`ground`, on by default) and above what stands round it
+    /// (`buildings`: 3D Tiles, extrusions, models, off by default), 2 m by default: tilted towards a hill or a tower,
+    /// or zoomed in close, the camera tilts up rather than go into it
+    #[wasm_bindgen(js_name = setCollisions)]
+    pub fn set_collisions(&mut self, ground: bool, buildings: bool, clearance: f64) {
+        self.collisions = Collisions {
+            ground,
+            buildings,
+            clearance: if clearance.is_finite() {
+                clearance.max(0.0)
+            } else {
+                CLEARANCE
+            },
         };
-
-        self.ground_clearance = on.then_some(clearance);
     }
 
     /// Highest pitch the camera accepts, degrees (up to 85)
@@ -110,6 +144,8 @@ impl Engine {
         self.camera.pan_at(from, to, altitude);
         self.grab = Some((to, altitude));
         self.control = Control::User { base: None };
+        // Moved from the camera as drawn: what the collisions made of it is the user's now
+        self.held = None;
     }
 
     /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
@@ -129,6 +165,8 @@ impl Engine {
         self.camera.zoom_at_altitude(delta, at, altitude);
         self.grab = Some((at, altitude));
         self.control = Control::User { base: None };
+        // Moved from the camera as drawn: what the collisions made of it is the user's now
+        self.held = None;
     }
 
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
@@ -144,6 +182,8 @@ impl Engine {
             self.camera.clamp();
         }
         self.control = Control::User { base: None };
+        // Moved from the camera as drawn: what the collisions made of it is the user's now
+        self.held = None;
     }
 
     /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
@@ -363,15 +403,82 @@ impl Engine {
         }
     }
 
-    /// The eye kept above the relief under it (`setGroundCollision`), once the center has followed it
-    pub(super) fn keep_above_ground(&mut self) {
-        let (Some(clearance), Some((source, exaggeration))) = (self.ground_clearance, &self.terrain) else {
+    /// The eye kept out of the relief and of the buildings (`setCollisions`), once the center has followed the
+    /// relief: above the relief under it (`Camera::keep_eye_above`, the camera tilted up), then before the first layer's
+    /// surface on its arm from the point it orbits (`hold_arm`)
+    pub(super) fn keep_eye_clear(&mut self) {
+        let Collisions {
+            ground,
+            buildings,
+            clearance,
+        } = self.collisions;
+
+        if self.camera.first_person.is_some() {
+            return;
+        }
+
+        let set = (self.camera.pitch, self.camera.zoom);
+
+        if ground && let Some((source, exaggeration)) = &self.terrain {
+            let exaggeration = f64::from(*exaggeration);
+
+            self.camera
+                .keep_eye_above(clearance, |m| source.altitude(m).map(|h| h * exaggeration));
+        }
+        if buildings {
+            self.hold_arm(clearance);
+        }
+        if matches!(self.control, Control::App) && (self.camera.pitch, self.camera.zoom) != set {
+            self.held = Some(set);
+        }
+    }
+
+    /// The pitch and zoom the application set given back before a frame (`held`), the collisions applied again
+    pub(super) fn release_held(&mut self) {
+        if let Some((pitch, zoom)) = self.held.take() {
+            (self.camera.pitch, self.camera.zoom) = (pitch, zoom);
+        }
+    }
+
+    /// The eye brought in along its arm to `clearance` metres before the first layer's surface on it, from the point
+    /// it orbits (a wall, a roof between them: following a vehicle down a street, the camera stays in the street), its
+    /// pitch and bearing kept. Measured by a probe a frame or two late (`arm_hit`): an answer is taken while the eye
+    /// is still near where it was measured from
+    fn hold_arm(&mut self, clearance: f64) {
+        let view = self.camera.view();
+        let center = glam::DVec3::new(0.0, 0.0, view.lift);
+        let metres = (view.eye - center).length() / view.vertical;
+        // From a little off the point orbited, on a facade or a roof itself when zoomed in on one
+        let start = ARM_START.min(metres / 2.0);
+        let from = center + (view.eye - center) * (start / metres);
+        let end = |p: glam::DVec3| {
+            let (m, altitude) = Camera::stand(&view, p);
+            let at = camera::lon_lat(m);
+
+            [at.x, at.y, altitude]
+        };
+        let ([a, b, c], [d, e, f]) = (end(from), end(view.eye));
+        let Some(arm) = self.arm_hit([a, b, c, d, e, f]) else {
             return;
         };
-        let exaggeration = f64::from(*exaggeration);
+        let Some(before) = arm.before else {
+            return;
+        };
+        // The answer measured from an eye near this one only (a few frames of a move at most)
+        let [.., lon, lat, altitude] = arm.ends;
+        let measured = view.geodetic(glam::DVec3::new(lon, lat, altitude));
 
-        self.camera
-            .keep_eye_above(clearance, |m| source.altitude(m).map(|h| h * exaggeration));
+        if (measured - view.eye).length() / view.vertical > metres * ARM_DRIFT {
+            return;
+        }
+
+        let hit = start + before * arm.metres;
+        let held = (hit - clearance.max(view.near / view.vertical)).max(start);
+
+        if held < metres {
+            self.camera.zoom += (metres / held).log2();
+            self.camera.clamp();
+        }
     }
 
     /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled on

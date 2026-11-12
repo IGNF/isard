@@ -67,7 +67,7 @@ import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
-import { groundClearance, mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
+import { collisionSettings, mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import {
@@ -867,14 +867,13 @@ export class GeoMap {
     this.requestRender();
   }
 
-  /** What the camera does not go through (see `GeoMapOptions.collisions`): `{}` for the defaults, the relief 2 m
-   * under the eye */
+  /** What the camera does not go through (see `GeoMapOptions.collisions`), the defaults for what is left out: `{}`
+   * for the relief alone, 2 m under the eye */
   setCollisions(collisions: Collisions): void {
-    this.settings.groundClearance = groundClearance(collisions);
-    this.engine.setGroundCollision(
-      this.settings.groundClearance !== undefined,
-      this.settings.groundClearance ?? Number.NaN,
-    );
+    const { ground, buildings, clearance } = collisionSettings(collisions);
+
+    this.settings.collisions = { ground, buildings, clearance };
+    this.engine.setCollisions(ground, buildings, clearance);
     this.requestRender();
   }
 
