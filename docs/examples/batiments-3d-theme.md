@@ -11,7 +11,7 @@ a theme changed recolors the tiles over a few frames, each keeping its old color
 moves, the theme changes and it stays still, none may show the layer's color (WebGPU and the WebGL2 fallback; on Linux
 `--angle=vulkan` for the GPU).
 
-<LiveExample slug="batiments-3d-theme" react height="520px" />
+<LiveExample slug="batiments-3d-theme" height="520px" />
 
 <ExampleCalls slug="batiments-3d-theme" />
 

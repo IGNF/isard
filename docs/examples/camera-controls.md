@@ -6,7 +6,7 @@ controls are set. At street level (`setFirstPerson`), a free flight on the keybo
 AZERTY keyboard, the keys told by their place), E and Q up and down, Shift four times as fast, the mouse looking
 around. See [Gestures](../guide/events#gestures).
 
-<LiveExample slug="camera-controls" react height="520px" />
+<LiveExample slug="camera-controls" height="520px" />
 
 <ExampleCalls slug="camera-controls" />
 

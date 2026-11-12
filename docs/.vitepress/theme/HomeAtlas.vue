@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress';
+import { data } from '../../examples/gallery.data.ts';
 
 /** The home page's atlas: what the examples draw, as their pictures (the mobile app's, copied by scripts/docs.ts),
  * each one opening its example */
@@ -41,7 +42,7 @@ const PIECES: { slug: string; title: string; line: string; wide?: boolean; tall?
         </a>
       </li>
     </ul>
-    <p class="all"><a :href="withBase('/examples/')">All 39 examples</a></p>
+    <p class="all"><a :href="withBase('/examples/')">All {{ data.examples.length }} examples</a></p>
   </section>
 </template>
 

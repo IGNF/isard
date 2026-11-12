@@ -10,7 +10,7 @@ going on. See [flows](../layers/flows).
 The file, `gfs-wind-10m.grib2` next to the example (790 KB), is the model's own (NOAA's NOMADS, public domain): its
 10 m wind components at 0, 6, 12, 18 and 24 hours, packed as the model packs them.
 
-<LiveExample slug="wind" react height="600px" />
+<LiveExample slug="wind" height="600px" />
 
 <ExampleCalls slug="wind" />
 

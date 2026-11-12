@@ -20,7 +20,7 @@ ground, which stays under the pointer (`gestures.rotateAroundPointer`).
 The tool is the application's, built on the map's API: picking, lines in space, projection and the relief's altitudes are
 all it needs.
 
-<LiveExample slug="measure" react height="560px" />
+<LiveExample slug="measure" height="560px" />
 
 <ExampleCalls slug="measure" />
 

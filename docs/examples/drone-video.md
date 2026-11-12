@@ -17,7 +17,7 @@ stretch of highway, the video going down it. See [A drone's video](../guide/vide
 The video (1280 × 720, 18 MB in H.264, without its sound) and its packets are served from isard-data; Esri publishes
 the sample for trying out ArcGIS's Full Motion Video (ArcGIS Online), without stating a licence.
 
-<LiveExample slug="drone-video" react height="560px" />
+<LiveExample slug="drone-video" height="560px" />
 
 <ExampleCalls slug="drone-video" />
 

@@ -12,7 +12,7 @@ the shopping floors (levels -2 to 2), each floor's plate drawn around its shops 
 band along its outline, each escalator and staircase cut into steps between its two floors. The features' style is in
 `indoor.ts`, shared by the two versions.
 
-<LiveExample slug="mall" react height="600px" />
+<LiveExample slug="mall" height="600px" />
 
 <ExampleCalls slug="mall" />
 

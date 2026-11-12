@@ -7,6 +7,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The documentation's header has a QGIS tab, to the plugin's guide.
+- The QGIS plugin describes isard as a WebGPU map engine with a WebGL2 fallback, no longer as WebGL2.
 - A tile split by the previous frame's selection stays split until it measures its size over 1.15: no flicker
   between two levels as the camera rests or slowly moves at their boundary (raster layers, the relief's ground, the
   vector tiles, which `vectorTilesInView` now asks with those it gave last). A tile splits where it did, never later:

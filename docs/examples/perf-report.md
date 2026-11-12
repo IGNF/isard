@@ -9,7 +9,7 @@ to do about it: a WMS to serve as WMTS, 3D Tiles without coarse levels of detail
 server… The panel shows a report after another over the Lille photomesh; `JSON.stringify(report)` gives it whole,
 for an issue. See [Performance](../guide/performance#a-report-of-a-running-map).
 
-<LiveExample slug="perf-report" react height="560px" />
+<LiveExample slug="perf-report" height="560px" />
 
 <ExampleCalls slug="perf-report" />
 

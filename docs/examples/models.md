@@ -5,7 +5,7 @@ instance standing on the ground and facing the south-west wind; Kenney's van (th
 from isard-data, three times its size; Khronos' morphing cube (CC0), its morph targets' weights played with its
 clip. The instance under the cursor is picked. See [glTF models](../layers/models).
 
-<LiveExample slug="models" react height="520px" />
+<LiveExample slug="models" height="520px" />
 
 <ExampleCalls slug="models" />
 

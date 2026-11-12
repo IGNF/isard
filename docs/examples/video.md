@@ -6,7 +6,7 @@ square, the BD TOPO's buildings (from the Géoplateforme's WFS) raised so that t
 them; and on a screen standing in the square (`addVideo` and its corners), hidden behind what stands before it. See
 [Videos and photos in the scene](../guide/video).
 
-<LiveExample slug="video" react height="520px" />
+<LiveExample slug="video" height="520px" />
 
 <ExampleCalls slug="video" />
 

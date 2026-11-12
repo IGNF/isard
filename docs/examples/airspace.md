@@ -13,7 +13,7 @@ The volumes are translucent, and hidden by the mountains where they stand before
 the volumes (`along`), and the panel lists the stretches it spends in each. The volume under the pointer is picked and
 described. See [Volumes](../layers/volumes).
 
-<LiveExample slug="airspace" react height="560px" />
+<LiveExample slug="airspace" height="560px" />
 
 <ExampleCalls slug="airspace" />
 
