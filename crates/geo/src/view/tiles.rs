@@ -454,6 +454,30 @@ pub(crate) const ALL_PLANES: u8 = 0b11_1111;
 /// The frustum's planes but the far one
 pub(crate) const NO_FAR_PLANE: u8 = 0b01_1111;
 
+/// `in_planes`, and whether every point is inside all of `planes`: a block of a quadtree whose points are all inside
+/// is in view whole, nothing in it to test again
+pub(crate) fn planes_cover(view: &View, points: &[DVec3], planes: u8) -> (bool, bool) {
+    // One bit per plane, kept while every point is beyond it; and the planes some point is beyond
+    let mut outside = planes;
+    let mut crossed = 0;
+
+    for p in points {
+        let c = view.view_proj * p.extend(1.0);
+        let bits = (u8::from(c.x < -c.w)
+            | u8::from(c.x > c.w) << 1
+            | u8::from(c.y < -c.w) << 2
+            | u8::from(c.y > c.w) << 3
+            | u8::from(c.z < -c.w) << 4
+            | u8::from(c.z > c.w) << 5)
+            & planes;
+
+        outside &= bits;
+        crossed |= bits;
+    }
+
+    (outside == 0, crossed == 0)
+}
+
 /// `in_frustum` against some of the frustum's planes (one bit each, `ALL_PLANES`)
 pub(crate) fn in_planes(view: &View, points: &[DVec3], planes: u8) -> bool {
     // One bit per plane, kept while every point is beyond it
