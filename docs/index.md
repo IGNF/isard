@@ -18,6 +18,4 @@ hero:
 
 ---
 
-<HomeAtlas />
-
 <HomeStacks />
