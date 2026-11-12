@@ -7,6 +7,7 @@
  */
 import { GeoMap, type PointColor } from 'isard';
 import { element } from '../shared/page.ts';
+import { NOTRE_DAME } from '../shared/pointcloud.ts';
 
 const budget = Number(new URLSearchParams(location.search).get('budget')) || 2_000_000;
 
@@ -22,7 +23,7 @@ const map = await GeoMap.create(element('map'), {
 
 // A tile of LiDAR HD: its URL from the Géoplateforme's WFS (IGNF_LIDAR-HD_METADONNEE:metadata, url_npl)
 const cloud = map.addPointCloud({
-  url: 'https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz',
+  url: NOTRE_DAME,
   colorBy: 'classification',
   edl: true,
   pointBudget: budget,

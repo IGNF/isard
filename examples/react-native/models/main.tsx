@@ -6,7 +6,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
 import { useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 /** The turbine next to the TypeScript example, by its URL from this page (the map's page reads it against it) */
 const TURBINE = '../../models/wind-turbine.glb';
@@ -88,10 +89,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600', color: '#1d2433' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Models', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Models', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Models', App);

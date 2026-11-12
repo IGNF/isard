@@ -3,7 +3,8 @@
  * Transverse Mercator of its own (`crs`, made in the page), a layer of the view (`<IsardMapView>`'s `layers`).
  */
 import { IsardMapView, js, type MapLayer } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [2.32902, 48.86338], zoom: 22, pitch: 65, bearing: 0, projection: 'mercator' };
 
@@ -29,10 +30,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('PointcloudPotree', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('PointcloudPotree', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('PointcloudPotree', App);

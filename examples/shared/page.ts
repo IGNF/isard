@@ -40,3 +40,17 @@ document.addEventListener('click', (event) => {
 
   title?.parentElement?.classList.toggle('folded');
 });
+
+/** The page's message of a failure (a service down, data refused), shown over the map rather than a blank page */
+const failed = (reason: unknown) => {
+  const banner = document.querySelector('.failure') ?? document.body.appendChild(document.createElement('div'));
+  const message = reason instanceof Error ? reason.message : String(reason);
+
+  banner.className = 'failure';
+  banner.setAttribute('role', 'alert');
+  banner.textContent = `This example could not load: ${message}`;
+};
+
+// What an example awaits at its top level and what it starts without awaiting, failed: told on the page
+window.addEventListener('unhandledrejection', (event) => failed(event.reason));
+window.addEventListener('error', (event) => failed(event.error ?? event.message));

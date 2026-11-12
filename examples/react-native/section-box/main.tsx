@@ -8,7 +8,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const HOUSE = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/AC20-FZK-Haus.ifc';
 /** Its site: where its origin stands, its true north (degrees clockwise from north) */
@@ -156,10 +157,4 @@ const styles = StyleSheet.create({
   label: { color: '#ffffff', fontSize: 13 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('SectionBox', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('SectionBox', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('SectionBox', App);

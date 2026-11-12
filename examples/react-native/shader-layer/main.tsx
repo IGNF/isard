@@ -5,8 +5,9 @@
  * under the finger picked and lit.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, SUN, shaderLayer } from '../../shared/shader-layer.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, projection: 'mercator', basemap: 'ign-plan', sun: SUN };
 
@@ -42,10 +43,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('ShaderLayer', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('ShaderLayer', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('ShaderLayer', App);

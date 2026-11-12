@@ -5,8 +5,9 @@
  * OpenStreetMap's tiles, off the network: its requests refused before they go out (a warning in the page's console).
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { ALLOWED, CAMERA, GLYPHS, OUTSIDE, STYLE } from '../../shared/closed-network.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, projection: 'mercator', basemap: 'none', glyphs: GLYPHS };
 
@@ -37,10 +38,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('ClosedNetwork', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('ClosedNetwork', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('ClosedNetwork', App);

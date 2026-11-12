@@ -6,8 +6,9 @@
  */
 import { IsardMapView, type MapLayer } from 'isard-react-native';
 import { useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CAMERA, DEM, LAYERS } from '../../shared/cog.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'osm-positron', terrain: { url: DEM }, projection: 'mercator' };
 
@@ -54,10 +55,4 @@ const styles = StyleSheet.create({
   onLabel: { color: '#ffffff' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Cog', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Cog', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Cog', App);

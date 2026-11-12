@@ -10,14 +10,14 @@
 
 import { ogcMapTiles, ogcSource } from 'isard';
 import { defineIsardMap } from 'isard/element';
-import { MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
+import { DARAA_CREDIT, MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
 import { mapElement } from '../../shared/page.ts';
 
 defineIsardMap();
 
 const map = await mapElement().ready;
 
-map.addRaster(await ogcMapTiles(MOSAIC_TILES, { attribution: 'Daraa: OGC testbed data, CubeWerx' }));
+map.addRaster(await ogcMapTiles(MOSAIC_TILES, { attribution: DARAA_CREDIT }));
 map
   .vectorTiles({
     style: {
@@ -33,6 +33,6 @@ map
         },
       ],
     },
-    attribution: 'Daraa: OGC testbed data, CubeWerx',
+    attribution: DARAA_CREDIT,
   })
   .vectors();

@@ -7,7 +7,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, ref } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Image, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 /** A flat photo taken from a survey car by the Place de l'Opéra, facing east */
 const FIRST = 'c65dc14c-bb7f-40e2-9c2e-6a7dacbf40c6';
@@ -166,10 +167,4 @@ const styles = StyleSheet.create({
   credit: { marginTop: 8, color: '#5b6475' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Panoramax', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Panoramax', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Panoramax', App);

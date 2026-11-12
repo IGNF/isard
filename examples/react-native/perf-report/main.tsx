@@ -5,8 +5,9 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
 import { useEffect, useState } from 'react';
-import { AppRegistry, type RootTag, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CAMERA, PHOTOMESH, type ReportLike, reportLines, SECONDS, TURN_MS } from '../../shared/perf-report.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'ign-ortho', projection: 'mercator' };
 
@@ -73,10 +74,4 @@ const styles = StyleSheet.create({
   strong: { fontWeight: '600' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('PerfReport', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('PerfReport', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('PerfReport', App);

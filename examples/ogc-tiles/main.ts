@@ -5,7 +5,7 @@
  * (`ogcSource`), drawn as geometry (`vectors()`). CubeWerx's demonstration, the OGC's testbed data.
  */
 import { GeoMap, ogcMapTiles, ogcSource } from 'isard';
-import { MOSAIC_TILES, ROAD_TILES } from '../shared/ogcapi.ts';
+import { DARAA_CREDIT, MOSAIC_TILES, ROAD_TILES } from '../shared/ogcapi.ts';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {
@@ -15,7 +15,7 @@ const map = await GeoMap.create(element('map'), {
   projection: 'mercator',
 });
 
-map.addRaster(await ogcMapTiles(MOSAIC_TILES, { attribution: 'Daraa: OGC testbed data, CubeWerx' }));
+map.addRaster(await ogcMapTiles(MOSAIC_TILES, { attribution: DARAA_CREDIT }));
 map
   .vectorTiles({
     style: {
@@ -31,6 +31,6 @@ map
         },
       ],
     },
-    attribution: 'Daraa: OGC testbed data, CubeWerx',
+    attribution: DARAA_CREDIT,
   })
   .vectors();

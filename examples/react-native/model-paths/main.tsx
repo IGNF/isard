@@ -7,8 +7,9 @@
  * lamps and street names.
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, ref } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, CROWN, INSTANCES, LOOP, STRIDE, VAN, WALKER, WALKING, WHEELS } from '../../shared/model-paths.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, time: 0, basemap: 'none' };
 const LAYERS: MapLayer[] = [
@@ -41,10 +42,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('ModelPaths', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('ModelPaths', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('ModelPaths', App);

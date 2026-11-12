@@ -4,8 +4,9 @@
  * No basemap: the scene is not georeferenced.
  */
 import { IsardMapView, type MapLayer } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, TILESET } from '../../shared/splats-paris.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'none', projection: 'mercator' };
 
@@ -22,10 +23,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('SplatsParis', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('SplatsParis', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('SplatsParis', App);

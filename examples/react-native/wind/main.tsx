@@ -7,7 +7,8 @@
  * born in the view and move at the same speed on screen at any zoom.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [-30, 45], zoom: 2.4, basemap: 'osm-dark' };
 
@@ -39,10 +40,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Wind', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Wind', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Wind', App);

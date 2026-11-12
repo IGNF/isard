@@ -9,7 +9,8 @@
 import type { LonLat } from 'isard';
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, type MapLayer, prop } from 'isard-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = {
   center: [2.3435, 48.8848],
@@ -168,10 +169,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Viewshed', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Viewshed', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Viewshed', App);

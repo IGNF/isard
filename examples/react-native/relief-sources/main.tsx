@@ -6,8 +6,9 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ATTRIBUTION, CAMERA, RELIEFS, SENTINEL } from '../../shared/relief-sources.ts';
+import { mount } from '../shared/mount.ts';
 
 /** The map's options, then with each relief */
 const BASE = { ...CAMERA, basemap: 'osm-positron', terrain: true, projection: 'mercator' };
@@ -64,10 +65,4 @@ const styles = StyleSheet.create({
   onLabel: { color: '#ffffff' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('ReliefSources', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('ReliefSources', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('ReliefSources', App);

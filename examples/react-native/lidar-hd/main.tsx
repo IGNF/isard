@@ -8,8 +8,9 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, ref } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { MODEL_SET, MODELS, PLACES, POINTS_ZOOM } from '../../shared/lidar-hd.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [2.6, 46.6], zoom: 5.4, basemap: 'ign-plan-grey', terrain: 'ign', projection: 'mercator' };
 
@@ -96,10 +97,4 @@ const styles = StyleSheet.create({
   onLabel: { color: '#ffffff' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('LidarHd', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('LidarHd', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('LidarHd', App);

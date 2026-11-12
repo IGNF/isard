@@ -7,7 +7,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, prop } from 'isard-react-native';
 import { useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const SAMPLE = 'https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/immersive/exampleParis1';
 
@@ -74,10 +75,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Panoramas', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Panoramas', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Panoramas', App);

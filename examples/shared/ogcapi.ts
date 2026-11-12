@@ -53,6 +53,8 @@ export const VINEYARD_CREDIT = 'Vineyards: Landwirtschaftskammer Rheinland-Pfalz
 export const DARAA = 'https://test.cubewerx.com/cubewerx/cubeserv/demo/ogcapi/Daraa';
 export const MOSAIC_TILES = `${DARAA}/collections/Daraa_mosaic_2019/map/tiles`;
 export const ROAD_TILES = `${DARAA}/collections/TransportationGroundCrv/tiles`;
+/** Their credit */
+export const DARAA_CREDIT = 'Daraa: OGC testbed data, CubeWerx';
 
 /** The vineyards' color */
 export const WINE = '#7b2d5b';

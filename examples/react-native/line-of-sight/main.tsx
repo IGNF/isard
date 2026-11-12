@@ -8,8 +8,9 @@
  */
 import { IsardMapView, type IsardMapViewHandle, js } from 'isard-react-native';
 import { useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { CAMERA, FROM, NAMES, SENTINEL, TARGETS, TERRAIN } from '../../shared/line-of-sight.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, basemap: 'none', terrain: TERRAIN, projection: 'mercator' };
 
@@ -56,10 +57,4 @@ const styles = StyleSheet.create({
   sheet: { padding: 8, backgroundColor: '#fff' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('LineOfSight', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('LineOfSight', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('LineOfSight', App);

@@ -8,8 +8,9 @@
 import * as Location from 'expo-location';
 import { IsardMapView, type IsardMapViewHandle, type MapLayer } from 'isard-react-native';
 import { useMemo, useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocation } from '../shared/location.ts';
+import { mount } from '../shared/mount.ts';
 
 /** A position: where, how precisely (metres), how high (metres, if known) */
 interface Fix {
@@ -133,10 +134,4 @@ const styles = StyleSheet.create({
   label: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Location', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Location', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Location', App);

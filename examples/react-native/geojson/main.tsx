@@ -6,7 +6,8 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type MapFeature, type MapLayer, prop } from 'isard-react-native';
 import { useMemo, useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [2.39, 48.84], zoom: 10.6, projection: 'mercator' };
 
@@ -120,10 +121,4 @@ const styles = StyleSheet.create({
   detail: { marginTop: 2, color: '#5b6475', fontVariant: ['tabular-nums'] },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Geojson', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Geojson', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Geojson', App);

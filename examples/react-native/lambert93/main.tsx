@@ -5,7 +5,8 @@
  * from the app (the view's `api`, `module`).
  */
 import { IsardMapView, type IsardMapViewHandle, js, ref } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = {
   center: [2.317, 48.8595],
@@ -86,10 +87,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Lambert93', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Lambert93', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Lambert93', App);

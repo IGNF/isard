@@ -7,8 +7,9 @@
  */
 import { IsardMapView, type IsardMapViewHandle, js, prop, ref } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { BOUNDS, depthText, LEVELS, SCALE_ZERO, WATER_SHADER } from '../../shared/flood.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = {
   center: [2.3467, 48.8545],
@@ -104,10 +105,4 @@ const styles = StyleSheet.create({
   detail: { marginTop: 2, color: '#5b6475' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Flood', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Flood', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Flood', App);

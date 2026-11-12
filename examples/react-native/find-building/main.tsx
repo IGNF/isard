@@ -8,8 +8,9 @@
  */
 import { IsardMapView, type IsardMapViewHandle, type IsardObject, js } from 'isard-react-native';
 import { useRef, useState } from 'react';
-import { AppRegistry, Pressable, type RootTag, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { around, type Building, buildingsOf, HIGHLIGHT, nearest } from '../../shared/buildings.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = {
   center: [2.3317, 48.8708],
@@ -157,10 +158,4 @@ const styles = StyleSheet.create({
   note: { color: '#5b6372', fontSize: 12, marginTop: 8 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('FindBuilding', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('FindBuilding', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('FindBuilding', App);

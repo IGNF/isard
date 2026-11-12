@@ -4,8 +4,9 @@
  * `openGeoPackage`, called in the page: the view's `module`) and drawn by geometry type (`js`: a filter run there).
  */
 import { IsardMapView, type IsardMapViewHandle, js, prop } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, DISC, FILL, FORTS, GPKG, IGN, LABEL, OUTLINE } from '../../shared/geopackage.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, projection: 'mercator' };
 
@@ -35,10 +36,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('GeoPackage', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('GeoPackage', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('GeoPackage', App);

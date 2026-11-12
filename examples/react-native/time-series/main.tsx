@@ -5,8 +5,9 @@
  * the time control steps the clock through the periods, each shown in turn (`TimeControl`'s `steps`, `play`).
  */
 import { IsardMapView, type IsardMapViewHandle, js, ref } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { CAMERA, FORMAT_JS, HOLD, ORTHOS, START, STEPS } from '../../shared/time-series.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { ...CAMERA, time: START, projection: 'mercator' };
 
@@ -39,10 +40,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('TimeSeries', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('TimeSeries', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('TimeSeries', App);

@@ -6,18 +6,18 @@
  * demonstration, the OGC's testbed data.
  */
 import { IsardMapView, type IsardMapViewHandle } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, Text, View } from 'react-native';
-import { MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
+import { StyleSheet, Text, View } from 'react-native';
+import { DARAA_CREDIT, MOSAIC_TILES, ROAD_TILES } from '../../shared/ogcapi.ts';
+import { mount } from '../shared/mount.ts';
 
 const OPTIONS = { center: [36.105, 32.615], zoom: 14, basemap: 'none', projection: 'mercator' };
-const CREDIT = 'Daraa: OGC testbed data, CubeWerx';
 
 const App = () => {
   // The mosaic and the roads added once the map is there
   const ready = (view: IsardMapViewHandle) => {
     const isard = view.module('isard');
 
-    view.api.addRaster(isard.ogcMapTiles(MOSAIC_TILES, { attribution: CREDIT }));
+    view.api.addRaster(isard.ogcMapTiles(MOSAIC_TILES, { attribution: DARAA_CREDIT }));
     view.api
       .vectorTiles({
         style: {
@@ -33,7 +33,7 @@ const App = () => {
             },
           ],
         },
-        attribution: CREDIT,
+        attribution: DARAA_CREDIT,
       })
       .vectors();
   };
@@ -63,10 +63,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 15, fontWeight: '600', color: '#1d2433' },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('OgcTiles', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('OgcTiles', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('OgcTiles', App);

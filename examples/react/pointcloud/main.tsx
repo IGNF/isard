@@ -10,6 +10,7 @@ import { IsardMap, Layer } from 'isard/react';
 import { Fragment, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
+import { NOTRE_DAME } from '../../shared/pointcloud.ts';
 
 const budget = Number(new URLSearchParams(location.search).get('budget')) || 2_000_000;
 
@@ -70,14 +71,7 @@ const App = () => {
         }}
       >
         {/* A tile of LiDAR HD: its URL from the Géoplateforme's WFS (IGNF_LIDAR-HD_METADONNEE:metadata, url_npl) */}
-        <Layer
-          type="pointcloud"
-          url="https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz"
-          colorBy={colorBy}
-          edl={edl}
-          pointBudget={budget}
-          onLayer={setCloud}
-        />
+        <Layer type="pointcloud" url={NOTRE_DAME} colorBy={colorBy} edl={edl} pointBudget={budget} onLayer={setCloud} />
       </IsardMap>
       <div className="panel">
         <h1>Point clouds</h1>

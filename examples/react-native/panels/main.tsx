@@ -5,7 +5,8 @@
  * through isard's API from the app (the view's `make`). Placed after each frame by a CSS 3D transform from the camera.
  */
 import { IsardMapView, type IsardMapViewHandle, js } from 'isard-react-native';
-import { AppRegistry, type RootTag, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { mount } from '../shared/mount.ts';
 
 const PHOTO =
   'https://www.itowns-project.org/itowns-sample-data-small/images/140616/Paris-140616_0740-300-00001_0000482.jpg';
@@ -71,10 +72,4 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
 });
 
-// The app's entry: in a React Native app, `index.js` registers it; on the web, React Native for Web runs it in the
-// page's #root (an element, where React Native's types know only a native view's tag)
-AppRegistry.registerComponent('Panels', () => App);
-
-const root = document.getElementById('root');
-
-if (root) AppRegistry.runApplication('Panels', { rootTag: root as unknown as RootTag, initialProps: {} });
+mount('Panels', App);
