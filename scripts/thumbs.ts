@@ -72,7 +72,9 @@ for (const slug of wanted) {
       await Bun.sleep(250);
     }
     // The panel and the controls stay out of the thumbnail: the map alone
-    await page.addStyleTag({ content: '.panel, .failure, .arrow, [class*="isard-ctrl"], [class*="isard-popup"] { display: none !important; }' });
+    await page.addStyleTag({
+      content: '.panel, .failure, .arrow, [class*="isard-ctrl"], [class*="isard-popup"] { display: none !important; }',
+    });
     await page.evaluate('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
     await page.screenshot({
       path: `${join(out, slug)}.webp`,
