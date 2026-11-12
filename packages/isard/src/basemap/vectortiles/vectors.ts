@@ -152,7 +152,14 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     update: number;
     /** Bumped by each restyle: a tile cut under an older style is restyled once it is there */
     style: number;
-  } = { renderer: context.renderer((l) => vectorKind(l) !== undefined && layers(l), []), update: 0, style: 0 };
+    /** The tiles of the last update's view (z, x, y each), which the next one's holds to */
+    inView: Uint32Array;
+  } = {
+    renderer: context.renderer((l) => vectorKind(l) !== undefined && layers(l), []),
+    update: 0,
+    style: 0,
+    inView: new Uint32Array(),
+  };
 
   state.renderer.catch(() => undefined);
 
@@ -252,7 +259,9 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
 
     vector.setSublayers(sublayers(state.own ?? list));
 
-    const wanted = tileTriples(map.engine.vectorTilesInView(0, deepestLevel(maxzoom), map.quality.reach));
+    state.inView = map.engine.vectorTilesInView(0, deepestLevel(maxzoom), map.quality.reach, state.inView);
+
+    const wanted = tileTriples(state.inView);
     const keys = new Set(wanted.map((t) => tileKey(...t)));
     const loads = wanted.flatMap((t, index) => {
       const k = tileKey(...t);

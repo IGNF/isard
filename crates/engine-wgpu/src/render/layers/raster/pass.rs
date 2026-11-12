@@ -122,6 +122,8 @@ pub struct RasterPass {
     draws: Vec<Draw>,
     /// The tiles of the frame's relief (its lifted draws'): the relief round a viewshed's observers fills the rest
     drawn: HashSet<TileId>,
+    /// The tiles of the last ground drawn alone, which the next one's selection holds to
+    ground: tiles::Previous,
 }
 
 /// The frame and the time of a draw, for the tiles' least recently used order and their fade-in
@@ -193,6 +195,7 @@ impl RasterPass {
             data: Vec::new(),
             draws: Vec::new(),
             drawn: HashSet::new(),
+            ground: tiles::Previous::default(),
         }
     }
 
@@ -216,11 +219,13 @@ impl RasterPass {
         terrain: Option<(&mut RasterSource, f32)>,
         clock: Clock,
     ) -> usize {
-        let tiles: Vec<TileId> = tiles::select_lifted(view, (0, GROUND_MAX_Z), TILE_PX, f64::INFINITY, tops)
-            .into_iter()
-            .map(|s| s.tile)
-            .collect();
+        let tiles: Vec<TileId> =
+            tiles::select_lifted(view, (0, GROUND_MAX_Z), TILE_PX, f64::INFINITY, (tops, &self.ground))
+                .into_iter()
+                .map(|s| s.tile)
+                .collect();
 
+        self.ground.hold(tiles.iter().copied());
         self.draw_relief(view, &tiles, terrain, clock, false)
     }
 
