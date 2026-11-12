@@ -5,7 +5,7 @@ Arctic's maps draw it, the meridians running to the pole. Its grid in kilometres
 pointer's coordinates are given in it, and the compass faces its north. The data stays Web Mercator's: past 85° of
 latitude, the pole is left blank. See [A polar view](../guide/projections#a-polar-view).
 
-<LiveExample slug="polar" react height="520px" />
+<LiveExample slug="polar" height="520px" />
 
 <ExampleCalls slug="polar" />
 

@@ -5,7 +5,7 @@ the BD TOPO's buildings (from the Géoplateforme's WFS) from where it was taken 
 the front it shows, hidden where the camera does not see. Its place and heading are the picture's; its tilt and angle
 of view were fitted to the front. See [Photos in the scene](../guide/video#photos).
 
-<LiveExample slug="projected-image" react height="520px" />
+<LiveExample slug="projected-image" height="520px" />
 
 <ExampleCalls slug="projected-image" />
 

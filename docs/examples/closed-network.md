@@ -7,7 +7,7 @@ go out and reported (`onRefused`), the map drawn without them. Here the folder i
 standing for the network's file server, and the Géoplateforme stands for its tile server. In the visual tests, a
 request of this example to any other origin fails it. See [On a closed network](../guide/closed-network).
 
-<LiveExample slug="closed-network" react height="520px" />
+<LiveExample slug="closed-network" height="520px" />
 
 <ExampleCalls slug="closed-network" />
 

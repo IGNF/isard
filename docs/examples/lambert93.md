@@ -7,7 +7,7 @@ EPSG:2154, reprojected by the layer since the collection names its CRS; a GPX fi
 its bridges, parsed by `parseGpx`. The map itself can be drawn flat in Lambert-93 (`map.setProjection('EPSG:2154')`),
 its kilometric grid then square. See [Projections](../guide/projections).
 
-<LiveExample slug="lambert93" react height="520px" />
+<LiveExample slug="lambert93" height="520px" />
 
 <ExampleCalls slug="lambert93" />
 

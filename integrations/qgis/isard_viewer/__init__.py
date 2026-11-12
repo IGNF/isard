@@ -1,4 +1,4 @@
-"""isard 3D view: the map canvas and its layers in isard's WebGL2 viewer (globe, relief, buildings, point clouds)."""
+"""isard 3D view: the map canvas and its layers in isard's viewer, WebGPU or WebGL2 (globe, relief, buildings...)."""
 
 
 def classFactory(iface):  # noqa: N802 (QGIS's name)

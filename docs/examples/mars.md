@@ -7,7 +7,7 @@ landing sites are circles and labels, hidden past the horizon. MOLA's terrain mo
 on Mars): the buttons fly to Olympus Mons, 21 km high, and down the canyons of Valles Marineris (`#olympus-mons`,
 `#valles-marineris` in the URL open them). A click flies to the point.
 
-<LiveExample slug="mars" react height="520px" />
+<LiveExample slug="mars" height="520px" />
 
 <ExampleCalls slug="mars" />
 

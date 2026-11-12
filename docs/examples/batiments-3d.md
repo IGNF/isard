@@ -12,7 +12,7 @@ horizon (`maxPitch: 85`).
 The data is a beta of the IGN, shown here to test implementations: its server answers isard's documentation and the
 IGN's sites only.
 
-<LiveExample slug="batiments-3d" react height="560px" />
+<LiveExample slug="batiments-3d" height="560px" />
 
 <ExampleCalls slug="batiments-3d" />
 

@@ -12,106 +12,134 @@
     </style>
   </head>
   <body>
+    <!-- Written by `bun run docs:examples` from docs/examples/catalog.ts -->
     <h1>Isard examples</h1>
     <h2>Getting started</h2>
     <ul>
-      <li><a href="basic/">A map</a>: the vector basemap, controls, a draggable marker and its popup</li>
-      <li><a href="globe/">The globe</a>: turning in its atmosphere, a flight to a click</li>
-      <li><a href="globe-ign/">Globe IGN</a>: orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search</li>
+      <li><a href="basic/">A map</a>: The vector basemap, controls, a draggable marker and its popup</li>
+      <li><a href="globe/">The globe</a>: Turning in its atmosphere, a flight to a click</li>
+      <li><a href="globe-ign/">Globe IGN</a>: Orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search</li>
       <li><a href="react/stops/">Stops on a line</a>: React only: stops added by clicks, markers with their popups of JSX</li>
+      <li><a href="camera-controls/">Camera controls</a>: Each gesture on or off, its speed; a free flight on the keyboard at street level</li>
+      <li><a href="xr/">Immersive views</a>: Paris in a headset at 1:1, or on a table at 1:2000 (WebXR)</li>
+    </ul>
+    <h2>Basemaps</h2>
+    <ul>
+      <li><a href="vector/">Vector basemaps</a>: OpenFreeMap's styles, a restyled subset, the water drawn as geometry</li>
+      <li><a href="moon/">The Moon</a>: Another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D</li>
+      <li><a href="mars/">Mars</a>: A body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D</li>
+    </ul>
+    <h2>Relief and rasters</h2>
+    <ul>
+      <li><a href="relief/">Relief and a ground shader</a>: Your WGSL over the mountains</li>
+      <li><a href="shader-layer/">A shader layer</a>: Columns instanced by your WGSL, solid and picked, on WebGPU and the WebGL2 fallback</li>
+      <li><a href="relief-sources/">A relief of several sources</a>: The IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon</li>
+      <li><a href="dted/">Elevations from DTED</a>: The Mont Blanc's relief read from a DTED level 1 cell, over the Terrain Tiles beyond its degree</li>
+      <li><a href="mbtiles/">Tiles in MBTiles</a>: Briançon carried in two MBTiles files read in place by range requests: PLAN IGN's images, OpenFreeMap's vector tiles</li>
+      <li><a href="geopackage/">A GeoPackage</a>: Briançon in one file read in place: PLAN IGN in its Lambert-93 tile grid, reprojected, and the forts as features</li>
+      <li><a href="nitf/">NITF images</a>: Briançon in NITF files: a CADRG-like frame of PLAN IGN (vector quantization), or the ortho in JPEG blocks</li>
+      <li><a href="cog/">Cloud-Optimized GeoTIFF</a>: The Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored</li>
+      <li><a href="raster-mask/">A raster within an area</a>: The coastal chart of the SHOM and the IGN at sea, the orthophotos on land around Saint-Malo, the chart masked by the communes of the coast</li>
+      <li><a href="time-series/">A map in time</a>: The IGN's orthophotos through the decades over Marne-la-Vallée, from the fields of the 1950s to Disneyland Paris and Val d'Europe, a time control running the clock</li>
     </ul>
     <h2>Data layers</h2>
     <ul>
-      <li><a href="geojson/">GeoJSON layers</a>: fills by value, outlines, labels, picking</li>
+      <li><a href="geojson/">GeoJSON layers</a>: Fills by value, outlines, labels, picking</li>
       <li><a href="lambert93/">Lambert-93 data</a>: PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file</li>
-      <li><a href="network/">Travel times on hover</a>: a network recolored at every move</li>
-      <li><a href="buildings/">Buildings</a>: raised to their height, colored by it</li>
-      <li><a href="wfs-tiles/">A WFS followed</a>: the BD TOPO's buildings asked for tile by tile as the view moves</li>
+      <li><a href="polar/">A polar view</a>: Greenland flat in NSIDC's polar stereographic projection (EPSG:3413), its grid in kilometres</li>
+      <li><a href="mgrs/">Positions in MGRS</a>: The MGRS grid, the pointer's position in MGRS, one typed in the search box</li>
+      <li><a href="airspace/">Airspace volumes</a>: A control zone, a terminal area to FL 115, a restricted area and a corridor over Grenoble's relief; range rings; a flight tested against them</li>
+      <li><a href="military/">A tactical situation</a>: Units as their military symbols, a boundary, a phase line, axes of advance, an objective: codes in letters and in digits</li>
+      <li><a href="overseas/">Overseas in UTM</a>: Guadeloupe, Martinique, French Guiana, Réunion, Mayotte each drawn flat in its own UTM zone, as the IGN maps them</li>
+      <li><a href="shapefile/">A Shapefile</a>: The communes around Lyon from a zipped Shapefile in Lambert-93; drop your own</li>
+      <li><a href="network/">Travel times on hover</a>: A network recolored at every move</li>
     </ul>
     <h2>Services and access</h2>
     <ul>
-      <li><a href="find-building/">Find a building</a>: the building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there</li>
-      <li><a href="ogc-features/">OGC API - Features</a>: the vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter)</li>
-      <li><a href="ogc-tiles/">OGC API - Tiles</a>: a mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata</li>
-      <li><a href="private-sources/">Private sources</a>: a private stream of the Géoplateforme read with an account: its header on every request to the private streams (<code>setRequestHeaders</code>), the communes of the Métropole Nice Côte d’Azur colored by their forest</li>
-    </ul>
-    <h2>Basemaps and terrain</h2>
-    <ul>
-      <li><a href="vector/">Vector basemaps</a>: OpenFreeMap's styles, a restyled subset, the water drawn as geometry</li>
-      <li><a href="relief/">Relief and a ground shader</a>: your WGSL over the mountains</li>
-      <li><a href="relief-sources/">A relief of several sources</a>: the IGN's terrain model, France only, composed over the worldwide Terrain Tiles beyond the border at the Mont Blanc; a pit dug within a polygon</li>
-      <li><a href="cog/">Cloud-Optimized GeoTIFF</a>: the Mont Blanc from two Cloud-Optimized GeoTIFFs read by range requests: a Sentinel-2 image in UTM over the Copernicus DEM as relief, or its altitudes colored</li>
-      <li><a href="time-series/">A map in time</a>: the IGN's orthophotos through the decades over Marne-la-Vallée, from the fields of the 1950s to Disneyland Paris and Val d'Europe, a time control running the clock</li>
-      <li><a href="raster-mask/">A raster within an area</a>: the coastal chart of the SHOM and the IGN at sea, the orthophotos on land around Saint-Malo, the chart masked by the communes of the coast</li>
-      <li><a href="moon/">The Moon</a>: another body: the LRO mosaic reprojected over LOLA's relief, the Apollo sites, its craters in 3D</li>
-      <li><a href="mars/">Mars</a>: a body with an atmosphere: its dusty halo, the Viking mosaic over MOLA's relief, Olympus Mons in 3D</li>
+      <li><a href="find-building/">Find a building</a>: The building at an address found in the BD TOPO, framed, its tiles of Bâtiments 3D loaded to their finest level and the building found and colored there</li>
+      <li><a href="ogc-features/">OGC API - Features</a>: The vineyards of Rhineland-Palatinate from an OGC API - Features service, a wine region's only (a CQL2 filter)</li>
+      <li><a href="ogc-tiles/">OGC API - Tiles</a>: A mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata</li>
+      <li><a href="ogc-grid/">Vector tiles in another grid</a>: The Moselle's vineyards from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles</li>
+      <li><a href="private-sources/">Private sources</a>: A private stream of the Géoplateforme read with an account: its header on every request to the private streams (<code>setRequestHeaders</code>), the communes of the Métropole Nice Côte d’Azur colored by their forest</li>
+      <li><a href="closed-network/">A closed network</a>: The map's requests kept on the network's servers (<code>setAllowedOrigins</code>), PLAN IGN from a folder gathered by <code>isard-assets</code>, OpenStreetMap's tiles refused</li>
     </ul>
     <h2>3D city</h2>
     <ul>
       <li><a href="vector-3d/">A 3D vector map</a>: Paris from a MapLibre style all as geometry: streets, water, raised buildings, trees, labels</li>
-      <li><a href="vector-night/">Paris by night</a>: the 3D vector map once the sun has set: lit windows, glowing streets</li>
-      <li><a href="trees/">Trees</a>: the woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles</li>
+      <li><a href="vector-night/">Paris by night</a>: The 3D vector map once the sun has set: lit windows, glowing streets</li>
+      <li><a href="trees/">Trees</a>: The woods of the forest of Fontainebleau as 3D trees over the relief, scattered from the vector tiles</li>
+      <li><a href="ortho-city/">An ortho on the city's roofs</a>: The IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre</li>
+      <li><a href="buildings/">Buildings</a>: Raised to their height, colored by it</li>
+      <li><a href="wfs-tiles/">A WFS followed</a>: The BD TOPO's buildings asked for tile by tile as the view moves</li>
     </ul>
-    <h2>3D Tiles and point clouds</h2>
+    <h2>3D Tiles</h2>
     <ul>
-      <li><a href="tiles3d/">3D Tiles</a>: the Lille photomesh, or a tileset of any URL (<code>?url=</code>), framed once read</li>
-      <li><a href="tiles3d-features/">3D Tiles features</a>: buildings picked with their properties, the layer tinted</li>
-      <li><a href="batiments-3d/">Bâtiments 3D</a>: the IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes</li>
-      <li><a href="batiments-3d-theme/">Bâtiments 3D by an attribute</a>: the IGN's buildings in 3D colored by their use, height or age (a thematic map, <code>featureColor</code>), recolored at run time, steady as the tiles refine</li>
-      <li><a href="ortho-roofs/">An ortho on the roofs</a>: the IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground</li>
-      <li><a href="splats/">Gaussian splats</a>: a grain elevator captured as 2.8 million Gaussian splats in 3D Tiles (glTF KHR_gaussian_splatting, SPZ), each tile's splats blended back to front</li>
-      <li><a href="ortho-city/">An ortho on the city's roofs</a>: the IGN's orthophotos draped on the roofs of a vector basemap's buildings around the Louvre</li>
+      <li><a href="tiles3d/">3D Tiles</a>: The Lille photomesh, or a tileset of any URL (<code>?url=</code>), framed once read</li>
+      <li><a href="tiles3d-features/">3D Tiles features</a>: Buildings picked with their properties, the layer tinted</li>
+      <li><a href="batiments-3d/">Bâtiments 3D</a>: The IGN's buildings of France in 3D (a beta) over the 3D vector map, picked with their BD TOPO attributes</li>
+      <li><a href="batiments-3d-theme/">Bâtiments 3D by an attribute</a>: The IGN's buildings in 3D colored by their use, height or age (a thematic map, <code>featureColor</code>), recolored at run time, steady as the tiles refine</li>
+      <li><a href="ortho-roofs/">An ortho on the roofs</a>: The IGN's orthophotos draped on the roofs of Bâtiments 3D around the Opéra, the Plan IGN on the ground</li>
+      <li><a href="splats/">Gaussian splats</a>: A grain elevator captured as 2.8 million Gaussian splats in 3D Tiles (glTF KHR_gaussian_splatting, SPZ), each tile's splats blended back to front</li>
+      <li><a href="splats-paris/">A square of Paris in splats</a>: 10 million Gaussian splats cut into 3D Tiles with levels of detail by <code>splats:tiles</code>, the detail the view needs drawn only</li>
+    </ul>
+    <h2>Point clouds</h2>
+    <ul>
       <li><a href="pointcloud/">Point clouds</a>: Notre-Dame de Paris in the IGN's LiDAR HD, a COPC file read by range requests</li>
-      <li><a href="pointcloud-ept/">An EPT point cloud</a>: the USGS's LiDAR of Los Angeles, an Entwine Point Tile read by its ept.json</li>
-      <li><a href="pointcloud-potree/">A Potree point cloud</a>: iTowns' sample lion, a Potree 2.0 octree compressed by Brotli</li>
-      <li><a href="lidar-hd/">LiDAR HD over France</a>: the IGN's LiDAR HD over the whole of France, finer as you come down: one of its models shaded (the surface, the ground or the heights), then the points of the tiles around the center, opened as the camera moves</li>
-      <li><a href="vpc/">A virtual point cloud</a>: four tiles of LiDAR HD in the heart of Paris, four COPC files listed in a VPC and read as one</li>
+      <li><a href="pointcloud-ept/">An EPT point cloud</a>: The USGS's LiDAR of Los Angeles, an Entwine Point Tile read by its ept.json</li>
+      <li><a href="pointcloud-potree/">A Potree point cloud</a>: ITowns' sample lion, a Potree 2.0 octree compressed by Brotli</li>
+      <li><a href="lidar-hd/">LiDAR HD over France</a>: The IGN's LiDAR HD over the whole of France, finer as you come down: one of its models shaded (the surface, the ground or the heights), then the points of the tiles around the center, opened as the camera moves</li>
+      <li><a href="vpc/">A virtual point cloud</a>: Four tiles of LiDAR HD in the heart of Paris, four COPC files listed in a VPC and read as one</li>
     </ul>
     <h2>Models in the scene</h2>
     <ul>
-      <li><a href="models/">glTF models</a>: wind turbines on the relief, textured trucks, picked</li>
-      <li><a href="projected-image/">A photo thrown onto the scene</a>: a photo of the Hôtel de Ville thrown onto the buildings from where it was taken, hidden where its camera does not see</li>
-      <li><a href="video/">A video in the scene</a>: a video thrown onto the Hôtel de Ville from the middle of its square, hidden where the projector does not see, and on a screen standing in it</li>
-      <li><a href="drone-video/">A drone's video</a>: a drone following a truck on a highway, its video thrown onto the ground from the camera of each frame as its KLV metadata (MISB ST 0601) says, the map following the frame</li>
+      <li><a href="models/">glTF models</a>: Wind turbines on the relief, textured trucks, picked</li>
       <li><a href="model-paths/">Models along paths</a>: Cesium's milk trucks driving loops of a few blocks in the 8th arrondissement at about 30 km/h, along OpenStreetMap's streets (one-way streets kept), at the map's time; one followed by the camera</li>
-      <li><a href="smithsonian/">Space Shuttle Discovery</a>: the Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun</li>
-      <li><a href="panels/">3D panels</a>: elements of the page standing in 3D, raised markers</li>
-      <li><a href="threejs/">three.js in the map</a>: a custom layer sharing the depth of the buildings</li>
+      <li><a href="projected-image/">A photo thrown onto the scene</a>: A photo of the Hôtel de Ville thrown onto the buildings from where it was taken, hidden where its camera does not see</li>
+      <li><a href="video/">A video in the scene</a>: A video thrown onto the Hôtel de Ville from the middle of its square, hidden where the projector does not see, and on a screen standing in it</li>
+      <li><a href="drone-video/">A drone's video</a>: A drone following a truck on a highway, its video thrown onto the ground from the camera of each frame as its KLV metadata (MISB ST 0601) says, the map following the frame</li>
+      <li><a href="smithsonian/">Space Shuttle Discovery</a>: The Smithsonian's scan (CC0, 150,000 triangles, 2048 px textures) at full size beside the hangar that keeps it, in the sun</li>
+      <li><a href="panels/">3D panels</a>: Elements of the page standing in 3D, raised markers</li>
+      <li><a href="threejs/">three.js in the map</a>: A custom layer sharing the depth of the buildings</li>
     </ul>
     <h2>Street level</h2>
     <ul>
-      <li><a href="panoramas/">Panoramas</a>: street-level images of Paris projected onto the buildings, a walk from one to the next</li>
-      <li><a href="panoramax/">Panoramax</a>: the open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken</li>
-      <li><a href="panoramax-360/">Panoramax 360°</a>: a walk in Panoramax's 360° photos along the Louvre, each projected onto the city around</li>
+      <li><a href="panoramas/">Panoramas</a>: Street-level images of Paris projected onto the buildings, a walk from one to the next</li>
+      <li><a href="panoramax/">Panoramax</a>: The open street-level photos of the IGN and OpenStreetMap France over Paris in 3D, each standing where it was taken</li>
+      <li><a href="panoramax-360/">Panoramax 360°</a>: A walk in Panoramax's 360° photos along the Louvre, each projected onto the city around</li>
     </ul>
     <h2>BIM and indoor</h2>
     <ul>
-      <li><a href="ifc/">IFC models</a>: two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click</li>
-      <li><a href="ifc-scene/">A georeferenced BIM scene</a>: buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together</li>
-      <li><a href="section-box/">A section box</a>: the KIT's FZK-Haus cut by a box, a cylinder or a prism on a polygon, inside it or outside it as in a BIM viewer, the walls' sections filled; its handles size and move it</li>
-      <li><a href="bim/">A BIM building</a>: a COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief</li>
+      <li><a href="ifc/">IFC models</a>: Two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click</li>
+      <li><a href="ifc-scene/">A georeferenced BIM scene</a>: BuildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together</li>
+      <li><a href="section-box/">A section box</a>: The KIT's FZK-Haus cut by a box, a cylinder or a prism on a polygon, inside it or outside it as in a BIM viewer, the walls' sections filled; its handles size and move it</li>
+      <li><a href="bim/">A BIM building</a>: A COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief</li>
       <li><a href="mall/">Inside a shopping mall</a>: Les 4 Temps at La Défense, its five floors stacked: shops, escalators, lifts, toilets, from OpenStreetMap's indoor data</li>
     </ul>
-    <h2>Flows</h2>
+    <h2>Simulations</h2>
     <ul>
-      <li><a href="wind/">Wind</a>: the wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour</li>
+      <li><a href="flood/">Rising water</a>: The Seine rising through Paris over the IGN's terrain model, the floods of 2016 and 1910, the area under water</li>
+      <li><a href="wind/">Wind</a>: The wind over the whole world through a day (NOAA's GFS, read from its GRIB2 file) as particles it carries, a clock for the hour</li>
       <li><a href="wind-france/">Wind over France</a>: Météo-France's AROME every 2.5 km (its GRIB2 file, CCSDS-packed), a clock through its hours</li>
-      <li><a href="wind-streets/">Wind in the streets</a>: the model's wind through the streets around the Louvre, round the buildings, at the hour of a clock</li>
+      <li><a href="wind-streets/">Wind in the streets</a>: The model's wind through the streets around the Louvre, round the buildings, at the hour of a clock</li>
     </ul>
-    <h2>Analysis and comparison</h2>
+    <h2>Measures and analyses</h2>
     <ul>
-      <li><a href="flood/">Rising water</a>: the Seine rising through Paris over the IGN's terrain model, the floods of 2016 and 1910, the area under water</li>
-      <li><a href="profile/">Elevation profile</a>: the relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map</li>
-      <li><a href="viewshed/">Viewshed</a>: what can be seen from a point over the relief and the buildings (prototype)</li>
-      <li><a href="line-of-sight/">Lines of sight</a>: from the Aiguille du Midi, whether the valley, the summits and Courmayeur past the massif are seen: lines green up to what stands in the way, red past it</li>
-      <li><a href="coverage/">A radar's coverage</a>: from the Croix de Chamrousse, where an aircraft at an altitude over the valley of Grenoble is seen by a radar (green) or hidden by the relief (red)</li>
-      <li><a href="viewshed-mesh/">Viewshed on a mesh</a>: the same over the textured mesh of Strasbourg (3D Tiles)</li>
-      <li><a href="swipe/">Swipe</a>: the orthophotos of 1950-1965 against today's, either side of a line</li>
-      <li><a href="swipe-mesh/">Swipe on a mesh</a>: the photomeshes of Strasbourg of 2018 and 2022, each on its side of the line</li>
+      <li><a href="measure/">Measure</a>: Lengths in space between points clicked on the roofs of Bâtiments 3D and the relief, around the Tour Montparnasse</li>
+      <li><a href="profile/">Elevation profile</a>: The relief along a line from Chamonix to the Aiguille du Midi, its chart linked to the map</li>
+      <li><a href="viewshed/">Viewshed</a>: What can be seen from a point over the relief and the buildings (prototype)</li>
+      <li><a href="viewshed-mesh/">Viewshed on a mesh</a>: The same over the textured mesh of Strasbourg (3D Tiles)</li>
+      <li><a href="line-of-sight/">Lines of sight</a>: From the Aiguille du Midi, whether the valley, the summits and Courmayeur past the massif are seen: lines green up to what stands in the way, red past it</li>
+      <li><a href="coverage/">A radar's coverage</a>: From the Croix de Chamrousse, where an aircraft at an altitude over the valley of Grenoble is seen by a radar (green) or hidden by the relief (red); the volume it covers in space</li>
     </ul>
-    <h2>Tools</h2>
+    <h2>Comparing two states</h2>
     <ul>
-      <li><a href="diagnostics/">Diagnostics</a>: what this browser gives isard (its GPU adapter, limits, features) and how the map draws there, WebGPU or WebGL2, workers or not; a report to copy</li>
+      <li><a href="swipe/">Swipe</a>: The orthophotos of 1950-1965 against today's, either side of a line</li>
+      <li><a href="swipe-mesh/">Swipe on a mesh</a>: The photomeshes of Strasbourg of 2018 and 2022, each on its side of the line</li>
+      <li><a href="effects/">Effects over the frame</a>: The application's passes in WGSL: the buildings outlined from the depth, a grading</li>
+    </ul>
+    <h2>Performance</h2>
+    <ul>
+      <li><a href="perf-report/">Performance report</a>: What holds a map back (the GPU, the main thread, the network or something else), measured as it turns (<code>map.report()</code>): its frames, the GPU by layer, the servers, the causes of slowness with what to do</li>
     </ul>
   </body>
 </html>

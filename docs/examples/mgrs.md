@@ -5,7 +5,7 @@ squares named far out, its 10 km and 1 km lines labelled with their kilometres c
 at the bottom (a click copies it); the search box reading one, `31U DQ 48252 11954`, as well as a place's name; a
 position read with `fromMgrs` and written with `toMgrs`. See [MGRS and UTM](../guide/mgrs).
 
-<LiveExample slug="mgrs" react height="520px" />
+<LiveExample slug="mgrs" height="520px" />
 
 <ExampleCalls slug="mgrs" />
 

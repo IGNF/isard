@@ -5,6 +5,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation's header has a QGIS tab, to the plugin's guide.
+- The QGIS plugin describes isard as a WebGPU map engine with a WebGL2 fallback, no longer as WebGL2.
+
 ### Fixed
 
 - The labels' matching across tiles of other levels (2.32.0) looked through every label of the same boxes for each
