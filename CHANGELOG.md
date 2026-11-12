@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.33.0] - 2026-11-12
+
+With `isard-react-native` and `isard-map` (Python) 2.33.0.
+
 ### Changed
 
 - On a projected plane (Lambert-93, a UTM zone, a polar grid), a raster tile is drawn as a grid of 16 × 16 cells, as on
