@@ -7,7 +7,7 @@
 //! out of its own: the squares, widened by that much, bound everything drawn in them.
 
 use crate::view::camera::View;
-use crate::view::tiles::{ALL_PLANES, NO_FAR_PLANE, in_planes};
+use crate::view::tiles::{ALL_PLANES, NO_FAR_PLANE, planes_cover};
 use glam::{DVec2, DVec3};
 
 /// Squares along the longer side of the network
@@ -506,11 +506,16 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 
         *corner = view.position(m, shift) + DVec3::Z * height;
     }
-    if !in_planes(view, &corners, planes) {
+    let (seen, whole) = planes_cover(view, &corners, planes);
+
+    if !seen {
         return;
     }
-    if x1 - x0 == 1 && y1 - y0 == 1 {
-        out.push(y0 * grid.cols + x0);
+    // Inside the frustum whole (or a single square): its squares in view, without a projection more (a projected
+    // plane's, a polar view's, costs a few logarithms and arctangents a point: a grid in view all over took 150 ms a
+    // frame to walk down to each square)
+    if whole || (x1 - x0 == 1 && y1 - y0 == 1) {
+        out.extend((y0..y1).flat_map(|y| (x0..x1).map(move |x| y * grid.cols + x)));
 
         return;
     }
@@ -702,6 +707,52 @@ mod tests {
         let wide = squares_in_view(&grid, &view, (0.0, 0.0), 0.0, size * 2.0, true);
 
         assert!(!wide.is_empty() && wide.is_sorted());
+    }
+
+    #[test]
+    fn a_grid_in_view_whole_gives_all_its_squares() {
+        // 64 × 64 squares of 100 m, seen from above from far enough to hold them all: every one, without going down
+        // to each
+        let o = mercator(2.35, 48.85);
+        let size = 100.0 / 40_075_016.686;
+        let grid = Grid::over(o, o + DVec2::splat(size * 63.5), size);
+        let mut c = Camera::new(2.35, 48.85, 12.0);
+
+        c.width = 800.0;
+        c.height = 800.0;
+        c.center = o + DVec2::splat(size * 32.0);
+
+        let all = squares_in_view(&grid, &c.view(), (0.0, 0.0), 0.0, 0.0, true);
+
+        assert_eq!(grid.len(), 64 * 64);
+        assert_eq!(all, (0..64 * 64).collect::<Vec<u32>>());
+
+        // Closer and tilted, part of them, at least those a square by square test finds
+        c.zoom = 16.0;
+        c.pitch = 60.0;
+
+        let view = c.view();
+        let some = squares_in_view(&grid, &view, (0.0, 0.0), 0.0, 0.0, true);
+        let one_by_one: Vec<u32> = (0..grid.rows)
+            .flat_map(|y| (0..grid.cols).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                let mut found = Vec::new();
+
+                visit(
+                    &grid,
+                    &view,
+                    ((0.0, 0.0), 0.0, 0.5, ALL_PLANES),
+                    (x, y, x + 1, y + 1),
+                    &mut found,
+                );
+
+                !found.is_empty()
+            })
+            .map(|(x, y)| y * grid.cols + x)
+            .collect();
+
+        assert!(!some.is_empty() && some.len() < all.len());
+        assert!(one_by_one.iter().all(|s| some.contains(s)), "a square in view left out");
     }
 
     #[test]
