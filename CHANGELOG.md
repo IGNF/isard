@@ -19,6 +19,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   They are matched in a grid of their anchors now: over Paris by night, 0.8 s in place of 3.7 s a 6 s drag, 24 in
   place of 17 to 20 fps (Intel UHD, Linux); the streets' wind holds 40 to 47 fps zooming in and out a minute, where
   it fell to 30.
+- A vector basemap's labels blinked as the camera moved, the streets' names most of all: a label that only just fit
+  against another lost its place a pixel later and took it back at the next placement, fading out and in. While the
+  camera moves, a label shown is now tested 5 pixels smaller on each side than one that is not, and keeps what the
+  placement showed of it when its tile changes level; a still view is placed as before. Over Paris (OpenFreeMap
+  Liberty, 8 s of each move), the labels hidden and shown again within a second fall from 47 to 12 panning, 74 to 21
+  turning, 26 to 12 tilting and 43 to 26 zooming, and from 120 to 21 turning by night; a few more labels show while
+  it moves.
 
 ## [2.33.0] - 2026-11-12
 
