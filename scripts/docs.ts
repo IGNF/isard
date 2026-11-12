@@ -19,8 +19,6 @@ cpSync(join(root, 'examples'), target, {
     !/node_modules|\.tsx?$|package\.json|tsconfig|README|\/zz-/.test(source.slice(root.length)) ||
     source.endsWith('.d.ts'),
 });
-// The examples' pictures (the mobile app's), for the home page's atlas
-cpSync(join(root, 'apps/mobile/assets/thumbs'), join(target, 'gallery'), { recursive: true });
 // The Python examples' live pages replay their snapshot through the notebook widget's own script
 copyFileSync(join(root, 'packages/python/src/isard_map/static/widget.js'), join(target, 'python/live/widget.js'));
 console.log(`examples copied to ${target}`);
