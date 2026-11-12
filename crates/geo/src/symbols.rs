@@ -191,6 +191,9 @@ pub struct Labels {
     /// What the last placement depended on (`PlaceKey`), and the boxes it took in the collision grid: an unchanged
     /// placement takes them again without working anything out
     placed: Option<(PlaceKey, Vec<collision::Rect>)>,
+    /// What the last placement worked out anew depended on, kept from one set of labels to the next: whether the
+    /// camera moved since (the labels shown then held, see `placement::HELD`)
+    anew: Option<PlaceKey>,
 }
 
 /// What tells a label from one set of labels to the next: its text's and its icon's boxes (the same text shaped
@@ -218,11 +221,15 @@ fn match_reach(label: &Label) -> f64 {
     }
 }
 
-/// The labels of the set before, by boxes, along a line or not, and square of a grid twice as wide as their reach: a
-/// label looks for its match in the four squares nearest to it only (many labels share their boxes, a city's house
-/// numbers or icons alone: looking through all of them for each label took seconds a drag)
-type Before =
-    std::collections::HashMap<([u32; 8], bool, [i64; 2]), Vec<(DVec2, [f32; 4])>, std::hash::BuildHasherDefault<Fx>>;
+/// The labels of the set before (their anchor, their opacity and whether the placement showed them), by boxes, along a
+/// line or not, and square of a grid twice as wide as their reach: a label looks for its match in the four squares
+/// nearest to it only (many labels share their boxes, a city's house numbers or icons alone: looking through all of
+/// them for each label took seconds a drag)
+type Before = std::collections::HashMap<
+    ([u32; 8], bool, [i64; 2]),
+    Vec<(DVec2, ([f32; 4], [bool; 2]))>,
+    std::hash::BuildHasherDefault<Fx>,
+>;
 
 /// A hasher for small keys of integers (rustc's `FxHasher`): the default one's `SipHash`, some hundreds of thousands of
 /// times a set, took most of it
@@ -266,24 +273,25 @@ fn match_cells(merc: DVec2, reach: f64) -> ([i64; 2], [i64; 2]) {
 
 impl Labels {
     /// Takes new labels (`build`'s: their labels, quad count and curved glyphs). Those that were there already keep
-    /// their opacity, the others fade in: the same label of a tile of another level (as the camera turns or zooms, a
-    /// tile's level changes), its anchor a little apart, is matched with the nearest of the set before with the same
-    /// boxes (`MapLibre`'s cross-tile index), each once; without it, it faded out as its double faded in (blinking)
+    /// their opacity and what the placement showed of them (held there, see `placement::HELD`), the others fade in:
+    /// the same label of a tile of another level (as the camera turns or zooms, a tile's level changes), its anchor a
+    /// little apart, is matched with the nearest of the set before with the same boxes (`MapLibre`'s cross-tile
+    /// index), each once; without it, it faded out as its double faded in (blinking)
     pub fn set(&mut self, labels: Vec<Label>, quads: usize, curved: usize) {
         let n = labels.len();
         let mut before = Before::default();
 
-        for (l, &f) in self.list.iter().zip(&self.fade) {
+        for ((l, &f), &shown) in self.list.iter().zip(&self.fade).zip(&self.targets) {
             let key = (
                 fade_key(l),
                 l.direction != DVec2::ZERO,
                 match_cells(l.merc, match_reach(l)).0,
             );
 
-            before.entry(key).or_default().push((l.merc, f));
+            before.entry(key).or_default().push((l.merc, (f, shown)));
         }
 
-        self.fade = labels
+        (self.fade, self.targets) = labels
             .iter()
             .map(|l| {
                 let reach = match_reach(l);
@@ -306,8 +314,7 @@ impl Labels {
                     .and_then(|(cell, i, _)| before.get_mut(&(boxes, along, cell)).map(|c| c.swap_remove(i).1))
                     .unwrap_or_default()
             })
-            .collect();
-        self.targets = vec![[false; 2]; n];
+            .unzip();
         self.fade_changed = true;
         self.list = labels;
         self.quads = quads;
@@ -395,7 +402,7 @@ impl Labels {
             grid.insert(r);
         }
         if !same {
-            self.place_labels(scene, None);
+            self.place_labels(scene, None, false);
         }
 
         !same
@@ -410,6 +417,7 @@ impl Labels {
         self.visible.resize(self.previous.len(), 0.0);
 
         let mut boxes = self.placed.take().map(|(_, b)| b).unwrap_or_default();
+        let moved = self.anew.replace(key).is_some_and(|last| !last.same_camera(&key));
 
         boxes.clear();
         self.place_labels(
@@ -418,6 +426,7 @@ impl Labels {
                 grid,
                 boxes: &mut boxes,
             }),
+            moved,
         );
 
         // What shows now is what the labels fade towards; a label no longer placed keeps its last state while it
@@ -511,5 +520,67 @@ mod tests {
         );
 
         assert_eq!(labels.fade, vec![[1.0; 4], [0.6; 4]]);
+    }
+
+    #[test]
+    fn a_label_matched_keeps_what_the_placement_showed_of_it() {
+        let mut labels = Labels::default();
+
+        labels.set(vec![label(0.5, 40.0, false), label(0.6, 30.0, false)], 2, 0);
+        labels.fade = vec![[1.0; 4], [0.0; 4]];
+        labels.targets = vec![[true, false], [false; 2]];
+
+        // The first again a tile of another level, a new one: held until placed, the new one not shown yet
+        labels.set(vec![label(0.5 + 3e-7, 40.0, false), label(0.7, 30.0, false)], 2, 0);
+
+        assert_eq!(labels.targets, vec![[true, false], [false; 2]]);
+    }
+
+    #[test]
+    fn a_label_shown_is_held_while_the_camera_moves_only() {
+        let mut camera = Camera::new(2.35, 48.85, 16.0);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+
+        // A label at the center of the screen: its box [380, 295, 420, 305]
+        let mut labels = Labels::default();
+
+        labels.set(
+            vec![Label {
+                merc: camera.center,
+                ..label(0.0, 40.0, false)
+            }],
+            1,
+            0,
+        );
+
+        let mut place = |camera: &Camera, taken: Option<collision::Rect>| {
+            let view = camera.view();
+            let scene = Scene {
+                camera,
+                view: &view,
+                relief: None,
+                copies: &[],
+            };
+            let mut grid = collision::Grid::new(camera.width, camera.height);
+
+            if let Some(r) = taken {
+                grid.insert(r);
+            }
+            labels.place(&scene, &mut grid, true);
+
+            labels.targets[0][0]
+        };
+
+        assert!(place(&camera, None));
+
+        // The camera a little further, a box 3 pixels over it taken by a layer above: shown, held
+        camera.center.x += 1e-12;
+
+        assert!(place(&camera, Some([300.0, 280.0, 500.0, 298.0])));
+
+        // The camera still, another box as far over it: placed at its size, hidden
+        assert!(!place(&camera, Some([310.0, 280.0, 500.0, 298.0])));
     }
 }
