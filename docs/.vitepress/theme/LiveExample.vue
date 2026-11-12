@@ -6,7 +6,8 @@ import { openInStackBlitz, type StackBlitzVersion } from './stackblitz.ts';
 
 /**
  * A live example, its page in a frame: the map runs in its own document, as an application would; its thumbnail shown
- * until the frame has drawn. Below it, its other versions opened live, and the ones StackBlitz runs
+ * until the frame has drawn. Below it, its other versions opened live (Python in the sandbox), and the ones StackBlitz
+ * runs
  */
 const props = defineProps<{ slug: string; height?: string }>();
 
@@ -23,6 +24,10 @@ const live = computed(() =>
   ]
     .filter(([, version]) => example.value?.versions.some((v) => v === version) ?? version === 'TypeScript')
     .map(([label, , prefix]) => ({ label, href: withBase(`/live/${prefix}${props.slug}/`) })),
+);
+/** Its Python version, run in the browser by the sandbox (Pyodide) */
+const python = computed(() =>
+  example.value?.versions.includes('Python') ? withBase(`/sandbox#example=${props.slug}&version=python`) : undefined,
 );
 
 const STACKBLITZ: [StackBlitzVersion, string][] = [
@@ -53,6 +58,7 @@ const open = (version: StackBlitzVersion) => {
     <div class="bar">
       <span class="links">
         <a v-for="link in live" :key="link.href" :href="link.href" target="_blank" rel="noopener">{{ link.label }} ↗</a>
+        <a v-if="python" :href="python" target="_blank" rel="noopener" title="Run in the browser (Pyodide)">Python ↗</a>
       </span>
       <a v-if="example?.versions.includes('TypeScript')" class="sandbox" :href="withBase(`/sandbox#example=${slug}`)">
         Edit here

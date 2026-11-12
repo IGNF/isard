@@ -209,6 +209,61 @@ const MATCH_POINT: f64 = 1e-6;
 /// a tile of another level cutting it elsewhere
 const MATCH_LINE: f64 = 2e-5;
 
+/// How far a label's anchor may move from one set to the next and still be the same label
+fn match_reach(label: &Label) -> f64 {
+    if label.direction == DVec2::ZERO {
+        MATCH_POINT
+    } else {
+        MATCH_LINE
+    }
+}
+
+/// The labels of the set before, by boxes, along a line or not, and square of a grid twice as wide as their reach: a
+/// label looks for its match in the four squares nearest to it only (many labels share their boxes, a city's house
+/// numbers or icons alone: looking through all of them for each label took seconds a drag)
+type Before =
+    std::collections::HashMap<([u32; 8], bool, [i64; 2]), Vec<(DVec2, [f32; 4])>, std::hash::BuildHasherDefault<Fx>>;
+
+/// A hasher for small keys of integers (rustc's `FxHasher`): the default one's `SipHash`, some hundreds of thousands of
+/// times a set, took most of it
+#[derive(Default)]
+struct Fx(u64);
+
+impl std::hash::Hasher for Fx {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.chunks(8).for_each(|chunk| {
+            let mut word = [0u8; 8];
+
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.write_u64(u64::from_le_bytes(word));
+        });
+    }
+
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// The square of the grid of twice `reach` holding a Mercator point, and the one beside it on each axis toward which
+/// the point lies (what lies within reach is in these four)
+fn match_cells(merc: DVec2, reach: f64) -> ([i64; 2], [i64; 2]) {
+    let at = merc / (2.0 * reach);
+    let cell = at.floor();
+    let side = |f: f64| if f < 0.5 { -1 } else { 1 };
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Mercator over at least 2e-6: some 5e5 squares across"
+    )]
+    let cell = [cell.x as i64, cell.y as i64];
+
+    (cell, [side(at.x - at.x.floor()), side(at.y - at.y.floor())])
+}
+
 impl Labels {
     /// Takes new labels (`build`'s: their labels, quad count and curved glyphs). Those that were there already keep
     /// their opacity, the others fade in: the same label of a tile of another level (as the camera turns or zooms, a
@@ -216,31 +271,40 @@ impl Labels {
     /// boxes (`MapLibre`'s cross-tile index), each once; without it, it faded out as its double faded in (blinking)
     pub fn set(&mut self, labels: Vec<Label>, quads: usize, curved: usize) {
         let n = labels.len();
-        let mut before: std::collections::HashMap<[u32; 8], Vec<(DVec2, [f32; 4])>> = std::collections::HashMap::new();
+        let mut before = Before::default();
 
         for (l, &f) in self.list.iter().zip(&self.fade) {
-            before.entry(fade_key(l)).or_default().push((l.merc, f));
+            let key = (
+                fade_key(l),
+                l.direction != DVec2::ZERO,
+                match_cells(l.merc, match_reach(l)).0,
+            );
+
+            before.entry(key).or_default().push((l.merc, f));
         }
 
         self.fade = labels
             .iter()
             .map(|l| {
-                let reach = if l.direction == DVec2::ZERO {
-                    MATCH_POINT
-                } else {
-                    MATCH_LINE
-                };
-                let Some(candidates) = before.get_mut(&fade_key(l)) else {
-                    return [0.0; 4];
-                };
-                let nearest = candidates
-                    .iter()
-                    .enumerate()
-                    .map(|(i, (m, _))| (i, m.distance_squared(l.merc)))
-                    .filter(|&(_, d)| d <= reach * reach)
-                    .min_by(|a, b| a.1.total_cmp(&b.1));
+                let reach = match_reach(l);
+                let (boxes, along) = (fade_key(l), l.direction != DVec2::ZERO);
+                let ([cx, cy], [sx, sy]) = match_cells(l.merc, reach);
+                // The nearest within reach in the four squares nearest: its square and its place there
+                let nearest = [[cx, cy], [cx + sx, cy], [cx, cy + sy], [cx + sx, cy + sy]]
+                    .into_iter()
+                    .filter_map(|cell| Some((cell, before.get(&(boxes, along, cell))?)))
+                    .flat_map(|(cell, candidates)| {
+                        candidates
+                            .iter()
+                            .enumerate()
+                            .map(move |(i, (m, _))| (cell, i, m.distance_squared(l.merc)))
+                    })
+                    .filter(|&(_, _, d)| d <= reach * reach)
+                    .min_by(|a, b| a.2.total_cmp(&b.2));
 
-                nearest.map_or([0.0; 4], |(i, _)| candidates.swap_remove(i).1)
+                nearest
+                    .and_then(|(cell, i, _)| before.get_mut(&(boxes, along, cell)).map(|c| c.swap_remove(i).1))
+                    .unwrap_or_default()
             })
             .collect();
         self.targets = vec![[false; 2]; n];
@@ -427,5 +491,25 @@ mod tests {
         labels.set(vec![label(0.5 + 1e-5, 40.0, false)], 1, 0);
 
         assert_eq!(labels.fade, vec![[0.0; 4]]);
+    }
+
+    #[test]
+    fn a_label_is_matched_across_the_squares_it_is_looked_for_in() {
+        let mut labels = Labels::default();
+
+        // Just before a square's edge (2e-6 wide for a point), then just past it, on either side
+        labels.set(
+            vec![label(0.5 - 2e-7, 40.0, false), label(0.7 + 2e-7, 40.0, false)],
+            2,
+            0,
+        );
+        labels.fade = vec![[1.0; 4], [0.6; 4]];
+        labels.set(
+            vec![label(0.5 + 3e-7, 40.0, false), label(0.7 - 3e-7, 40.0, false)],
+            2,
+            0,
+        );
+
+        assert_eq!(labels.fade, vec![[1.0; 4], [0.6; 4]]);
     }
 }

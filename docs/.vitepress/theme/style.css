@@ -132,11 +132,6 @@
   color: var(--feature-accent-text, var(--feature-accent));
 }
 
-/* The home page's atlas runs wall to wall (100vw): no sideways scroll for the width of a scrollbar */
-.VPHome {
-  overflow-x: clip;
-}
-
 /* The sandbox: the page's whole width under the navigation, no footer */
 .sandbox-page .VPFooter {
   display: none;

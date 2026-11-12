@@ -308,7 +308,8 @@ const onHashChange = () => {
 };
 
 const dark = () => document.documentElement.classList.contains('dark');
-const themes = new MutationObserver(() => monaco?.editor.setTheme(dark() ? 'vs-dark' : 'vs'));
+/** The editor following the site's theme; made once mounted (the page is rendered on the server first, without it) */
+let themes: MutationObserver | undefined;
 
 onMounted(async () => {
   const asked = fromAddress();
@@ -317,6 +318,7 @@ onMounted(async () => {
   version.value = asked.version;
   window.addEventListener('message', listen);
   window.addEventListener('hashchange', onHashChange);
+  themes = new MutationObserver(() => monaco?.editor.setTheme(dark() ? 'vs-dark' : 'vs'));
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   try {
@@ -371,7 +373,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('message', listen);
   window.removeEventListener('hashchange', onHashChange);
-  themes.disconnect();
+  themes?.disconnect();
   blobs.forEach((b) => {
     URL.revokeObjectURL(b);
   });
