@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The documentation's header has a QGIS tab, to the plugin's guide.
+
 ## [2.33.0] - 2026-11-12
 
 With `isard-react-native` and `isard-map` (Python) 2.33.0.
