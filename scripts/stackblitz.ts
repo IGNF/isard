@@ -5,9 +5,10 @@
  * StackBlitz" posts one to stackblitz.com (`docs/.vitepress/theme/stackblitz.ts`). An example reaching a file that is
  * not text (a GRIB2, a zipped Shapefile, a model) has none: StackBlitz's posted projects take text only.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, normalize, relative } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { EXAMPLES } from '../docs/examples/catalog.ts';
+import { collect } from './example-files.ts';
 
 const root = join(import.meta.dir, '..');
 const examples = join(root, 'examples');
@@ -27,46 +28,6 @@ const PACKAGES: Record<string, string> = {
   'react-dom': '^19.0.0',
   three: '^0.187.0',
   milsymbol: '3.0.5',
-};
-
-/** Relative paths a file names (its imports, its styles, the data it fetches: `'../shared/page.ts'`,
- * `'seine.gpx'`), those of files found from its folder kept by `collect` */
-const named = (text: string): string[] =>
-  [...text.matchAll(/['"`]((?:\.{1,2}\/)?[\w.-]+(?:\/[\w.-]+)*\.[a-z0-9]+)['"`?#]/gi)].map((m) => m[1] ?? '');
-
-/** Whether bytes are text StackBlitz takes (UTF-8 without NUL) */
-const isText = (bytes: Buffer): boolean => !bytes.includes(0) && Buffer.from(bytes.toString('utf8')).equals(bytes);
-
-/** The files of a version (paths relative to `examples/`) and their text; undefined when one is not text */
-const collect = (entry: string): Map<string, string> | undefined => {
-  const files = new Map<string, string>();
-  const queue = [entry];
-
-  while (queue.length > 0) {
-    const path = queue.pop() ?? '';
-
-    if (files.has(path)) continue;
-
-    const full = join(examples, path);
-
-    if (!full.startsWith(examples) || !existsSync(full) || !statSync(full).isFile()) continue;
-
-    const bytes = readFileSync(full);
-
-    if (!isText(bytes)) return undefined;
-
-    const text = bytes.toString('utf8');
-
-    files.set(path, text);
-    // Its own built script (the page's `dist/` one) stands for its source, found below
-    named(text)
-      .filter((p) => !p.includes('/dist/'))
-      .forEach((p) => {
-        queue.push(normalize(join(dirname(path), p)));
-      });
-  }
-
-  return files;
 };
 
 rmSync(target, { recursive: true, force: true });

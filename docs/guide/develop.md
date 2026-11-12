@@ -139,7 +139,10 @@ there (`bun run docs:examples` writes the last two, the tests check they are wri
 `docs/public/thumbs/<slug>.webp`, taken from its page over the network by `bun run docs:thumbs <slug>` (half its 640 ×
 400 page, its panel and controls left out). The site's build writes each example's StackBlitz projects
 (`scripts/stackblitz.ts`): its TypeScript, React and web component versions with the files they reach, run by Vite with
-isard from npm, so an example that calls what the last release has not got waits for the next one.
+isard from npm, so an example that calls what the last release has not got waits for the next one. The sandbox
+(`/sandbox`) runs the TypeScript and web component versions in the site itself, against the package as it is built
+(`scripts/sandbox.ts` copies it into the site with its declarations, for the editor, Monaco, loaded from jsDelivr): an
+example runs there as soon as it is merged.
 
 `bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`, and
 `isard_webgl2_bg.wasm` its WebGL2 fallback), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a
