@@ -54,6 +54,9 @@ const open = (version: StackBlitzVersion) => {
       <span class="links">
         <a v-for="link in live" :key="link.href" :href="link.href" target="_blank" rel="noopener">{{ link.label }} ↗</a>
       </span>
+      <a v-if="example?.versions.includes('TypeScript')" class="sandbox" :href="withBase(`/sandbox#example=${slug}`)">
+        Edit here
+      </a>
       <span v-if="runnable.length > 0" class="stackblitz">
         <span class="label">Edit in StackBlitz:</span>
         <button v-for="[version, label] in runnable" :key="version" type="button" @click="open(version)">
@@ -97,6 +100,15 @@ iframe {
   align-items: center;
 }
 .links a {
+  text-decoration: none;
+}
+.sandbox {
+  margin-left: auto;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--vp-c-brand-1);
+  color: var(--vp-c-white);
+  font-weight: 600;
   text-decoration: none;
 }
 .label {

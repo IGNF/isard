@@ -112,6 +112,7 @@ export default defineConfigWithTheme<ThemeConfig>({
       { text: 'Python', link: '/python/', activeMatch: '/python/' },
       { text: 'Mobile', link: '/mobile/', activeMatch: '/mobile/' },
       { text: 'Examples', link: '/examples/', activeMatch: '/examples/' },
+      { text: 'Sandbox', link: '/sandbox', activeMatch: '/sandbox' },
       {
         text: 'API',
         activeMatch: '/(api|layers/|reference/)',

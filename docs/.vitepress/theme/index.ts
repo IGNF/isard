@@ -10,6 +10,7 @@ import HomeStacks from './HomeStacks.vue';
 import LiveExample from './LiveExample.vue';
 import { keepLanguage } from './languages.ts';
 import PhoneExample from './PhoneExample.vue';
+import SandboxPage from './SandboxPage.vue';
 import './style.css';
 
 export default {
@@ -28,6 +29,7 @@ export default {
     app.component('HomeStacks', HomeStacks);
     app.component('LiveExample', LiveExample);
     app.component('PhoneExample', PhoneExample);
+    app.component('SandboxPage', SandboxPage);
     if (typeof window !== 'undefined') keepLanguage(router);
   },
 };

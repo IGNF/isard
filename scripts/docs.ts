@@ -1,11 +1,13 @@
 /**
  * Copies the built examples into the documentation (docs/public/live): the site shows them live, each in its
  * frame, served next to the pages; the Python examples' snapshots with the notebook widget's script. Then writes the
- * examples' StackBlitz projects (docs/public/stackblitz, scripts/stackblitz.ts).
+ * examples' StackBlitz projects (docs/public/stackblitz, scripts/stackblitz.ts) and what the sandbox runs them with
+ * (docs/public/sandbox, scripts/sandbox.ts).
  */
 import { copyFileSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import './stackblitz.ts';
+import './sandbox.ts';
 
 const root = join(import.meta.dir, '..');
 const target = join(root, 'docs/public/live');
