@@ -54,6 +54,7 @@ a browser gives isard.
 | | |
 |---|---|
 | [GeoJSON layers](./geojson) | fills by value, outlines, labels, picking |
+| [A polar view](./polar) | Greenland flat in NSIDC's polar stereographic projection (EPSG:3413), its grid in kilometres |
 | [Lambert-93 data](./lambert93) | PLAN IGN reprojected from Lambert-93, a WFS in EPSG:2154, a GPX file |
 | [A tactical situation](./military) | units as their military symbols, a boundary, a phase line, axes of advance, an objective: codes in letters and in digits |
 | [Airspace volumes](./airspace) | a control zone, a terminal area to FL 115, a restricted area and a corridor over Grenoble's relief; range rings; a flight tested against them |

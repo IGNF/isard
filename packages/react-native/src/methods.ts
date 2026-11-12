@@ -456,6 +456,7 @@ export const METHODS = [
   'pointCloudPoint',
   'pointCloudStats',
   'pointsUrl',
+  'polarStereographic',
   'pollPick',
   'polygonGeometry',
   'polygons',

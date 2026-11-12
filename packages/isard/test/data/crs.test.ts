@@ -36,6 +36,15 @@ const REFERENCES: [number, number, number, number, number][] = [
   [25830, -3.7038, 40.4168, 440290.4581, 4474257.3819],
   [25828, -15.4363, 28.1235, 457150.659, 3110960.1251],
   [25838, 45, 55.75, 500000, 6178255.8326],
+  // The polar stereographic grids (EPSG:3413 NSIDC's north, 3031 the Antarctic's; the UPS's northing and easting
+  // swapped from PROJ's output, its axes' order)
+  [3413, -45, 75, 0, -1633879.4975],
+  [3413, 15.6, 78.2, 1117433.7219, -629641.5432],
+  [3031, 166.67, -77.85, 305467.1627, -1289201.5377],
+  [3031, -60, -65, -2388932.7669, 1379250.976],
+  [32661, 0, 85, 2000000, 1444542.6086],
+  [32661, -45, 75, 815914.2026, 815914.2026],
+  [32761, 30, -80, 2556475.5685, 2963843.9578],
 ];
 
 describe('built-in CRSs', () => {
@@ -48,8 +57,9 @@ describe('built-in CRSs', () => {
 
     const [ilon = 0, ilat = 0] = crs.inverse([x, y]);
 
-    // 1e-9 degree: 0.1 mm
-    expect(Math.abs(ilon - lon)).toBeLessThan(1e-9);
+    // 1e-9 degree: 0.1 mm; near a pole, where the meridians meet, the 0.1 mm of the references' rounding turns into
+    // more of a longitude
+    expect(Math.abs(ilon - lon)).toBeLessThan(Math.abs(lat) > 70 ? 1e-8 : 1e-9);
     expect(Math.abs(ilat - lat)).toBeLessThan(1e-9);
   });
 
@@ -103,7 +113,7 @@ describe('built-in CRSs', () => {
 
   test('an unknown CRS throws, naming the way to register it', () => {
     expect(() => getCrs('EPSG:27572')).toThrow("registerCrs('EPSG:27572', proj4('EPSG:27572'))");
-    expect(() => getCrs('EPSG:32661')).toThrow();
+    expect(() => getCrs('EPSG:3035')).toThrow();
   });
 });
 

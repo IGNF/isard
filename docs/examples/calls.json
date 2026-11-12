@@ -453,6 +453,15 @@
     "services": ["GitHub (sample files)", "OpenFreeMap"],
     "libraries": []
   },
+  "polar": {
+    "api": ["GeoMap.create", "addCrsGrid"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "basemap": []
+    },
+    "services": ["OpenFreeMap"],
+    "libraries": []
+  },
   "private-sources": {
     "api": ["GeoMap.create", "vectorTiles"],
     "page": ["isard_webgpu"],

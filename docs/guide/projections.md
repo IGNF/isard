@@ -21,6 +21,8 @@ are drawn on that copy only.
 | `EPSG:3942` to `EPSG:3950` | the nine conic zones CC42 to CC50 of France |
 | `EPSG:32601` to `EPSG:32660`, `EPSG:32701` to `EPSG:32760` | the UTM zones of WGS 84, north and south |
 | `EPSG:25828` to `EPSG:25838` | the UTM zones of ETRS89 (Europe) |
+| `EPSG:3413`, `EPSG:3995`, `EPSG:3031` | polar stereographic: NSIDC's north, the Arctic's, the Antarctic's |
+| `EPSG:32661`, `EPSG:32761` | the Universal Polar Stereographic, north and south |
 
 A name may be written `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154` or `http://www.opengis.net/def/crs/EPSG/0/2154` (as
 WFS and GeoJSON files write it). The projections are computed in the package, without a dependency, exactly: within
@@ -211,10 +213,28 @@ level has the metres per pixel of Web Mercator's at the equator, the zones' lati
 latitude, a map some 7 % smaller than Web Mercator's at the same zoom, a tenth of a level). The view goes no farther out than zoom 5, nor than some 28° of longitude
 from the zone's central meridian. [Example](../examples/overseas).
 
+## A polar view
+
+```ts
+const map = await GeoMap.create(element, { center: [-40, 74], zoom: 2.6, projection: 'EPSG:3413' });
+map.addCrsGrid({ crs: 'EPSG:3413' }); // its kilometres
+```
+
+The same in a polar stereographic projection: NSIDC's north (`'EPSG:3413'`), the Arctic's (`'EPSG:3995'`), the
+Antarctic's (`'EPSG:3031'`), the Universal Polar Stereographic's (`'EPSG:32661'`, `'EPSG:32761'`). The polar
+stereographic is the conformal conic's limit at a pole (its cone flattened onto the pole's tangent plane), so the GPU
+places each point as it does in Lambert-93. A zoom level has the metres per pixel of Web Mercator's at the grid's
+standard parallel (70° N for EPSG:3413). The data stays Web Mercator's: it reaches 85.05° of latitude, and the pole
+beyond is left blank. [Example](../examples/polar).
+
+On a projected plane, a tile's edges are curved (a polar grid's parallels are circles): its tiles are drawn as a grid of
+16 × 16 cells, as on the globe, where Web Mercator's plane draws two triangles.
+
 ## Limits
 
-- Views in Web Mercator, on the globe, or flat in Lambert-93, the CC zones and the UTM zones (the overseas
-  territories' grids among them); no other projection (a polar stereographic view among them).
+- Views in Web Mercator, on the globe, or flat in Lambert-93, the CC zones, the UTM zones (the overseas territories'
+  grids among them) and the polar stereographic grids; no other projection. A polar view stops at 85.05°: the pole is
+  blank.
 - The polar caps have no relief, and 1024 pixels a pole: the globe's view of them, not a map of the poles to zoom
   into (the flat view stops at 85.05°).
 - Datum shifts are not applied: the built-in CRSs share WGS 84's datum (within a metre); a CRS on another datum

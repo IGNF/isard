@@ -676,12 +676,13 @@ fn pipeline(
     })
 }
 
-/// The indices of the grid a tile draws: in relief the full grid and its skirt, else the full grid on the globe and two
-/// triangles on the plane
+/// The indices of the grid a tile draws: in relief the full grid and its skirt, else the full grid on the globe and on
+/// a projected plane (a tile's edges curved there: a polar grid's parallels are circles), two triangles on Web
+/// Mercator's plane
 fn indices(lifted: bool, view: &View) -> Range<u32> {
     if lifted {
         0..Grid::FULL + Grid::SKIRT
-    } else if view.globe.factor > 0.0 {
+    } else if view.globe.factor > 0.0 || view.plane.is_some() {
         0..Grid::FULL
     } else {
         Grid::CORNERS

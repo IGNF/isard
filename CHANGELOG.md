@@ -7,6 +7,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- On a projected plane (Lambert-93, a UTM zone, a polar grid), a raster tile is drawn as a grid of 16 × 16 cells, as on
+  the globe, where it was two triangles: its edges follow the projection's curves (cracks at the poles before).
 - A GeoJSON fill over the relief (#251): its shadow volume's prisms held to the ground under each square of its grid,
   its lowest and highest as the relief has loaded them (read again as it loads more), as the vector tiles' are, in
   place of the body's whole relief: 20 % less GPU time for a layer of 2400 polygons over the Alps in a tilted view
@@ -18,6 +20,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Polar views (#252): `projection: 'EPSG:3413'` (NSIDC's north), `'EPSG:3995'` (the Arctic's), `'EPSG:3031'` (the
+  Antarctic's), `'EPSG:32661'` and `'EPSG:32761'` (UPS), the map drawn flat in a polar stereographic projection (the
+  conformal conic's limit at the pole, placed on the GPU as Lambert-93 is), up to Web Mercator's 85.05°. The five
+  grids built in as CRSs too (`polarStereographic`): `addCrsGrid`, `CoordinatesControl`, `reproject`. The example A
+  polar view.
 - NITF (#267, NITF 2.1, STANAG 4545): `map.addNitf({ url })`, a file's images placed by their corners (IGEOLO, or a
   frame's coverage section) as raster layers, reprojected as a WMTS's grid, coarser levels drawn from their blocks:
   uncompressed (`NC`, `NM`: grey, colors through look-up tables, RGB), JPEG blocks (`C3`, `M3`), and CADRG and CIB

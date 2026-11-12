@@ -3516,6 +3516,11 @@
     "status": 200,
     "type": "image/png"
   },
+  "9f5d66470ad66468f590": {
+    "url": "https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae",
+    "status": 200,
+    "type": "text/plain; charset=utf-8"
+  },
   "53abb24111b61568ffe2": {
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb",
     "status": 200,
@@ -3525,11 +3530,6 @@
     "url": "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMilkTruck/glTF-Binary/CesiumMilkTruck.glb",
     "status": 200,
     "type": "application/octet-stream"
-  },
-  "9f5d66470ad66468f590": {
-    "url": "https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae",
-    "status": 200,
-    "type": "text/plain; charset=utf-8"
   },
   "b2d69049ff5a267de5bc": {
     "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/517/356.png",
@@ -3730,6 +3730,11 @@
     "url": "https://tiles.openfreemap.org/planet",
     "status": 200,
     "type": "application/json"
+  },
+  "1bd82b99cb537302d8b6": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/1/0/0.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
   },
   "c528fc5ae2d7b54cec59": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/1/0/1.pbf",
@@ -4238,6 +4243,16 @@
   },
   "492309f48a773c75475a": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/2/1/0.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "030768cd25e2aa048b65": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/3/2/1.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "c72200ea2b52bf5d2c5a": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/3/3/1.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
