@@ -2,7 +2,7 @@
 
 BD TOPO buildings raised to their height and colored by it through a ramp, with depth, picked under the cursor.
 
-<LiveExample slug="buildings" react height="520px" />
+<LiveExample slug="buildings" height="520px" />
 
 <ExampleCalls slug="buildings" />
 

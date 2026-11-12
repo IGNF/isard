@@ -5,7 +5,7 @@ WebGPU and on the WebGL2 fallback alike: one hexagonal prism instanced at 576 co
 corners a vertex, the columns' centres and heights an instance), lit and colored by its height in the shader. Solid, so
 it casts its shadows in the sun; picked as its column, which the pointer lights. See [Shader layers](../layers/shader).
 
-<LiveExample slug="shader-layer" react height="520px" />
+<LiveExample slug="shader-layer" height="520px" />
 
 <ExampleCalls slug="shader-layer" />
 

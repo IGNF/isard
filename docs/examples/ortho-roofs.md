@@ -13,7 +13,7 @@ lean. See [3D Tiles](../layers/tiles3d#rasters-draped-on-them).
 The data is a beta of the IGN, shown here to test implementations: its server answers isard's documentation and the
 IGN's sites only.
 
-<LiveExample slug="ortho-roofs" react height="560px" />
+<LiveExample slug="ortho-roofs" height="560px" />
 
 <ExampleCalls slug="ortho-roofs" />
 

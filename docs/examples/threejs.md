@@ -5,7 +5,7 @@ between them, and the objects hide the buildings. The scene is laid out in metre
 map's, exact at any zoom; a click names the object under it (three's raycaster). Through three's WebGPU renderer on the
 map's device, its WebGL renderer on the WebGL2 fallback. See [custom layers](../layers/custom#three-js).
 
-<LiveExample slug="threejs" react height="520px" />
+<LiveExample slug="threejs" height="520px" />
 
 <ExampleCalls slug="threejs" />
 

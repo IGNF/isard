@@ -6,7 +6,7 @@ side they face (`vectors()`), the trees of its parks and woods (`trees()`), thei
 its labels over them (`labels()`). A click
 picks a building, a road or a park and names its style layer. See [vector tiles as geometry](../guide/basemaps#vector-tiles-of-your-own-style).
 
-<LiveExample slug="vector-3d" react height="560px" />
+<LiveExample slug="vector-3d" height="560px" />
 
 <ExampleCalls slug="vector-3d" />
 

@@ -6,7 +6,7 @@ their order: Paris from OpenFreeMap's Liberty style as geometry, its buildings o
 building or park under the pointer is outlined in its own color, from the features' ids (`ids: true`, `layer_at`,
 `feature_at`). Through WebGPU and the WebGL2 fallback. See [Effects over the frame](../layers/custom#effects-over-the-frame).
 
-<LiveExample slug="effects" react height="520px" />
+<LiveExample slug="effects" height="520px" />
 
 <ExampleCalls slug="effects" />
 

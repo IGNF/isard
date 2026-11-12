@@ -10,6 +10,8 @@ packages/isard/CHANGELOG.md
 packages/isard/LICENSE
 # Built by the documentation
 docs/public/live/
+docs/public/stackblitz/
+docs/public/sandbox/
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/reference/

@@ -6,7 +6,7 @@ the communes of the coast (ADMIN EXPRESS, from the Géoplateforme's WFS), whose 
 outside them, its edge sharp at any zoom, and its tiles wholly on land are not fetched. The button turns the mask over
 (`setMask`): the chart on the land.
 
-<LiveExample slug="raster-mask" react height="520px" />
+<LiveExample slug="raster-mask" height="520px" />
 
 <ExampleCalls slug="raster-mask" />
 

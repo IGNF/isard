@@ -10,7 +10,7 @@ by range requests.
 
 Beyond the file's area, OpenStreetMap's basemap. See [GeoPackage](../layers/rasters#geopackage).
 
-<LiveExample slug="geopackage" react height="520px" />
+<LiveExample slug="geopackage" height="520px" />
 
 <ExampleCalls slug="geopackage" />
 

@@ -10,7 +10,7 @@ a dot on the map at that point of the line (`addCircles`).
 A summit is as sharp as the relief tiles loaded around it: from afar, the Aiguille du Midi's spire reads a hundred
 metres lower than it stands. Zoom in on it and the profile follows.
 
-<LiveExample slug="profile" react height="600px" />
+<LiveExample slug="profile" height="600px" />
 
 <ExampleCalls slug="profile" />
 

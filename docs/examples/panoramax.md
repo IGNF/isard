@@ -6,7 +6,7 @@ clicked reads its photo from Panoramax's API and stands it where it was taken, f
 **After** walk along its sequence. **From there** puts the eye in its place, looking through it: the photo left of a line you drag, the 3D map right of
 it. See [Panoramax](../guide/streetview#panoramax).
 
-<LiveExample slug="panoramax" react height="560px" />
+<LiveExample slug="panoramax" height="560px" />
 
 <ExampleCalls slug="panoramax" />
 
