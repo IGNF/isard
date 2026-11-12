@@ -68,8 +68,9 @@ const BUDGETS = {
   // 736.7 a GeoJSON fill's prisms held to the ground under each square of its grid (#251): its walls 20 % cheaper +1.9
   // 736.9 polar stereographic views (#252): the polar conic, a projected plane's tiles drawn as a grid       +0.2
   // 738.2 labels matched in a grid of their anchors, a hasher of small keys: setSymbols 3.7 s to 0.8 s a drag   +1.3
-  // 739.3 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis             +1.1
-  'isard_webgpu_bg.wasm': 739.3,
+  // 738.6 a label shown held against one it only just overlaps (the streets' names no longer blink)       +0.4
+  // 739.7 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis             +1.1
+  'isard_webgpu_bg.wasm': 739.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -112,8 +113,9 @@ const BUDGETS = {
   // 1685.2 a GeoJSON fill's prisms held to the ground under each square of its grid (#251)                   +3
   // 1685.8 polar stereographic views (#252): the polar conic, a projected plane's tiles drawn as a grid      +0.6
   // 1687.7 labels matched in a grid of their anchors, a hasher of small keys                                +1.9
-  // 1689.4 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis            +1.7
-  'isard_webgl2_bg.wasm': 1689.4,
+  // 1688.1 a label shown held against one it only just overlaps                                            +0.4
+  // 1689.8 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis            +1.7
+  'isard_webgl2_bg.wasm': 1689.8,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

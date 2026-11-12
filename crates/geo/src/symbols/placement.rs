@@ -29,6 +29,11 @@ pub mod shown {
 const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
 /// Labels whose anchor is further than this out of the screen are not placed (CSS pixels)
 const MARGIN: f64 = 100.0;
+/// How much smaller a part the placement before showed is tested against the boxes taken, on each side (CSS pixels),
+/// while the camera moves: a label that only just fits against another lost its place a pixel later and took it back
+/// the next, fading out and in (blinking); a part not shown is tested at its size, the labels as dense as before. A
+/// still camera places them all at their size: a view is placed the same whatever came before it
+const HELD: f64 = 5.0;
 
 /// What placing a curved text works with, kept by the layer from one label to the next (nothing allocated once
 /// warm): its line on screen, the distance along it to each of its points, its glyphs placed so far
@@ -111,6 +116,11 @@ impl PlaceKey {
     pub(super) fn same_style(&self, other: &Self) -> bool {
         self.style == other.style
     }
+
+    /// Whether two placements had the same camera (and screen)
+    pub(super) fn same_camera(&self, other: &Self) -> bool {
+        self.camera == other.camera
+    }
 }
 
 /// The box of a label on screen around its anchor `at`: its rect (CSS pixels at the shaped size) scaled and turned by
@@ -128,6 +138,24 @@ fn label_box(at: DVec2, rect: [f32; 4], scale: f64, angle: f64) -> collision::Re
     }
 
     [at.x + lo.x, at.y + lo.y, at.x + hi.x, at.y + hi.y]
+}
+
+/// The box a part tests against the boxes taken: `HELD` smaller on each side if the placement before showed it (`held`),
+/// down to its middle
+fn tested(r: collision::Rect, held: bool) -> collision::Rect {
+    if !held {
+        return r;
+    }
+
+    let [x0, y0, x1, y1] = r;
+    let middle = [f64::midpoint(x0, x1), f64::midpoint(y0, y1)];
+
+    [
+        (x0 + HELD).min(middle[0]),
+        (y0 + HELD).min(middle[1]),
+        (x1 - HELD).max(middle[0]),
+        (y1 - HELD).max(middle[1]),
+    ]
 }
 
 /// Angle on screen of a line from `at` to `ahead` (radians, clockwise)
@@ -149,14 +177,15 @@ fn keep_upright(mut angle: f64) -> f64 {
 }
 
 /// Places a label whose anchor is at `at` on screen, its text and icon at their `scales`, `line` the angle of its line
-/// on screen (radians, clockwise) if it follows one: its boxes taken in the `room` (each part fitting without one), and
-/// its state if it shows (see `Labels::visible`)
+/// on screen (radians, clockwise) if it follows one: its boxes taken in the `room` (each part fitting without one, a
+/// part the placement before showed held there, see `HELD`), and its state if it shows (see `Labels::visible`)
 fn place_label(
     label: &Label,
     at: DVec2,
     (scale, icon_scale): (f64, f64),
     line: Option<f64>,
     mut room: Option<&mut Room>,
+    [text_held, icon_held]: [bool; 2],
 ) -> Option<[f32; 4]> {
     let flags = label.flags;
     // The text kept upright along its line, the icon turned with it
@@ -196,11 +225,11 @@ fn place_label(
         parts &= !flag::ICON;
     }
 
-    let fits = |r: &collision::Rect| room.as_ref().is_none_or(|room| !room.collides(r));
+    let fits = |r: &collision::Rect, held| room.as_ref().is_none_or(|room| !room.collides(&tested(*r, held)));
     let (text, icon) = decide(
         parts,
-        flags & flag::TEXT_ALLOW_OVERLAP != 0 || fits(&text_box),
-        flags & flag::ICON_ALLOW_OVERLAP != 0 || fits(&icon_box),
+        flags & flag::TEXT_ALLOW_OVERLAP != 0 || fits(&text_box, text_held),
+        flags & flag::ICON_ALLOW_OVERLAP != 0 || fits(&icon_box, icon_held),
     );
 
     if let Some(room) = &mut room {
@@ -247,13 +276,14 @@ fn wrapped(angle: f64) -> f64 {
 /// Places a curved text whose anchor is at `at` on screen, its line's points at `points` there, at its `scale`: each
 /// glyph at its distance from the anchor along the line, turned with it, read left to right (the other way along a
 /// line running right to left); it does not show if a glyph falls off the line's ends, the line turns more than
-/// `MAX_TURN` between two glyphs, or a glyph's box collides in the `room` (taken there if it shows). The glyphs'
-/// offsets from the anchor (CSS pixels) and angles go to `glyphs` (4 floats a slot), whether they changed to `changed`
+/// `MAX_TURN` between two glyphs, or a glyph's box collides in the `room` (taken there if it shows; `held` if the
+/// placement before showed it, see `HELD`). The glyphs' offsets from the anchor (CSS pixels) and angles go to `glyphs`
+/// (4 floats a slot), whether they changed to `changed`
 fn place_curved(
     label: &Label,
     (at, anchor): (DVec2, usize),
     scale: f64,
-    room: Option<&mut Room>,
+    (room, held): (Option<&mut Room>, bool),
     curve: &mut Curve,
     (glyphs, changed): (&mut [f32], &mut bool),
 ) -> Option<[f32; 4]> {
@@ -306,7 +336,11 @@ fn place_curved(
             angle,
         );
 
-        if !overlap && room.as_ref().is_some_and(|room| room.collides(&glyph_box)) {
+        if !overlap
+            && room
+                .as_ref()
+                .is_some_and(|room| room.collides(&tested(glyph_box, held)))
+        {
             return None;
         }
         placed.push((index, p, angle, glyph_box));
@@ -407,20 +441,28 @@ impl Labels {
         }
     }
 
-    /// Places each label near enough the screen in its order, into `visible` (cleared before) and the `room`; without
-    /// one, only the labels shown (or fading out) follow the camera, their parts shown as they were, a curved text
-    /// that no longer fits its line kept as it was
-    pub(super) fn place_labels(&mut self, scene: &Scene, mut room: Option<&mut Room>) {
+    /// Places each label near enough the screen in its order, into `visible` (cleared before) and the `room` (the
+    /// parts the placement before showed held there if the camera `moved`, see `HELD`); without one, only the labels
+    /// shown (or fading out) follow the camera, their parts shown as they were, a curved text that no longer fits its
+    /// line kept as it was
+    pub(super) fn place_labels(&mut self, scene: &Scene, mut room: Option<&mut Room>, moved: bool) {
         let (camera, view) = (scene.camera, scene.view);
         let layer_scale = stops(&self.style.size, camera.zoom);
         let mut changed = false;
         let mut curve = std::mem::take(&mut self.curve);
         let follow = room.is_none();
 
-        for (label, state) in self.list.iter().zip(self.visible.as_chunks_mut::<4>().0) {
+        for ((label, state), &shown) in self
+            .list
+            .iter()
+            .zip(self.visible.as_chunks_mut::<4>().0)
+            .zip(&self.targets)
+        {
             if follow && state[0] == 0.0 {
                 continue;
             }
+
+            let held = shown.map(|part| part && moved);
 
             let altitude = ground_altitude(scene, label.merc) + label.height;
             let on_screen = |at: DVec2| {
@@ -470,7 +512,7 @@ impl Labels {
                         label,
                         (at, anchor),
                         scale,
-                        room.as_deref_mut(),
+                        (room.as_deref_mut(), held[0]),
                         &mut curve,
                         (&mut self.glyph_state, &mut changed),
                     )
@@ -478,7 +520,7 @@ impl Labels {
             } else {
                 let line = line_angle(scene, label, at, (altitude, shift));
 
-                place_label(label, at, (scale, icon_scale), line, room.as_deref_mut())
+                place_label(label, at, (scale, icon_scale), line, room.as_deref_mut(), held)
             };
             let Some(mut placed) = placed else {
                 continue;
@@ -587,10 +629,13 @@ mod tests {
             &curved(1),
             (at, 1),
             1.0,
-            Some(&mut Room {
-                grid: &mut grid,
-                boxes: &mut boxes,
-            }),
+            (
+                Some(&mut Room {
+                    grid: &mut grid,
+                    boxes: &mut boxes,
+                }),
+                false,
+            ),
             &mut Curve {
                 points: line.to_vec(),
                 ..Curve::default()
@@ -615,10 +660,13 @@ mod tests {
                 &curved(1),
                 (at, 1),
                 1.0,
-                Some(&mut Room {
-                    grid: &mut grid,
-                    boxes: &mut boxes
-                }),
+                (
+                    Some(&mut Room {
+                        grid: &mut grid,
+                        boxes: &mut boxes
+                    }),
+                    false
+                ),
                 &mut Curve {
                     points: back.to_vec(),
                     ..Curve::default()
@@ -642,7 +690,7 @@ mod tests {
                 &curved(1),
                 (at, 1),
                 scale,
-                Some(&mut Room { grid: &mut grid, boxes }),
+                (Some(&mut Room { grid: &mut grid, boxes }), false),
                 &mut Curve {
                     points: line.to_vec(),
                     ..Curve::default()
@@ -808,6 +856,7 @@ mod tests {
                 grid: &mut grid,
                 boxes: &mut boxes,
             }),
+            [false; 2],
         )
         .unwrap();
         let bits = state[0] as u32;
@@ -827,6 +876,7 @@ mod tests {
                 grid: &mut grid,
                 boxes: &mut boxes,
             }),
+            [false; 2],
         )
         .unwrap();
 
@@ -850,6 +900,7 @@ mod tests {
                 grid: &mut grid,
                 boxes: &mut boxes,
             }),
+            [false; 2],
         )
         .unwrap();
 
@@ -865,12 +916,13 @@ mod tests {
                 Some(&mut Room {
                     grid: &mut grid,
                     boxes: &mut boxes
-                })
+                }),
+                [false; 2]
             )
             .is_none()
         );
         // Following the camera, without a room: it shows, taking nothing
-        assert!(place_label(&poi, at, (1.0, 2.0), None, None).is_some());
+        assert!(place_label(&poi, at, (1.0, 2.0), None, None, [false; 2]).is_some());
         assert_eq!(boxes.len(), 1);
 
         // Shrunk to nothing, the text is none: the icon shows alone
@@ -884,9 +936,87 @@ mod tests {
                 grid: &mut grid,
                 boxes: &mut boxes,
             }),
+            [false; 2],
         )
         .unwrap();
 
         assert_eq!(state[0] as u32, shown::ICON);
+    }
+
+    #[test]
+    fn a_part_shown_before_keeps_its_place_against_one_it_only_just_overlaps() {
+        let text = Label {
+            merc: DVec2::ZERO,
+            rect: [-20.0, -5.0, 20.0, 5.0],
+            icon: [0.0; 4],
+            flags: flag::TEXT,
+            direction: DVec2::ZERO,
+            size: [[0.0; 4], [1.0; 4]],
+            icon_size: [[0.0; 4], [1.0; 4]],
+            height: 0.0,
+            path: Vec::new(),
+            path_anchor: 0,
+            glyphs: Vec::new(),
+        };
+        let at = DVec2::new(100.0, 100.0);
+        // Its box [80, 95, 120, 105] under another taken before, by `overlap` pixels
+        let place = |overlap: f64, held| {
+            let mut grid = collision::Grid::new(800.0, 600.0);
+            let mut boxes = Vec::new();
+
+            grid.insert([50.0, 80.0, 150.0, 95.0 + overlap]);
+
+            let state = place_label(
+                &text,
+                at,
+                (1.0, 1.0),
+                None,
+                Some(&mut Room {
+                    grid: &mut grid,
+                    boxes: &mut boxes,
+                }),
+                [held, false],
+            );
+
+            (state.is_some(), boxes)
+        };
+
+        // Not shown before: a pixel over is too many; shown: kept up to `HELD`, taking its whole box
+        assert!(!place(1.0, false).0);
+        assert_eq!(place(3.0, true), (true, vec![[80.0, 95.0, 120.0, 105.0]]));
+        assert!(!place(HELD + 1.0, true).0);
+
+        // The glyphs of a curved text the same: its line at y = 100, its glyphs 10 pixels high
+        let line = [DVec2::new(50.0, 100.0), at, DVec2::new(150.0, 100.0)];
+        let curved_under = |held| {
+            let mut grid = collision::Grid::new(800.0, 600.0);
+            let mut boxes = Vec::new();
+
+            grid.insert([0.0, 80.0, 800.0, 98.0]);
+
+            place_curved(
+                &curved(1),
+                (at, 1),
+                1.0,
+                (
+                    Some(&mut Room {
+                        grid: &mut grid,
+                        boxes: &mut boxes,
+                    }),
+                    held,
+                ),
+                &mut Curve {
+                    points: line.to_vec(),
+                    ..Curve::default()
+                },
+                (&mut [0f32; 12], &mut false),
+            )
+            .is_some()
+        };
+
+        assert!(!curved_under(false) && curved_under(true));
+        // A box narrower than twice `HELD` is held down to its middle
+        assert_eq!(tested([0.0, 0.0, 4.0, 20.0], true), [2.0, 5.0, 2.0, 15.0]);
+        assert_eq!(tested([0.0, 0.0, 4.0, 20.0], false), [0.0, 0.0, 4.0, 20.0]);
     }
 }
