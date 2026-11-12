@@ -19,7 +19,7 @@ so points a square metre. The map shows it from the whole country down to a roof
 The places fly there: Notre-Dame de Paris and the Pont du Gard close up, the Viaduc de Millau and the Mer de Glace from afar (some twenty tiles
 at once). See [a survey cut in tiles](../layers/pointclouds#a-survey-cut-in-tiles).
 
-<LiveExample slug="lidar-hd" react height="560px" />
+<LiveExample slug="lidar-hd" height="560px" />
 
 <ExampleCalls slug="lidar-hd" />
 

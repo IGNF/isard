@@ -7,7 +7,7 @@ above the sea and a heading (the conversion's rotation and the grid's convergenc
 they fit together. Each file shown or hidden; an element clicked highlighted, its IFC properties shown. See
 [IFC models](../layers/models#ifc-models).
 
-<LiveExample slug="ifc-scene" react height="560px" />
+<LiveExample slug="ifc-scene" height="560px" />
 
 <ExampleCalls slug="ifc-scene" />
 

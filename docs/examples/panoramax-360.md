@@ -6,7 +6,7 @@ projected onto OpenFreeMap's city around (`addPanoramas({ photos })`). Drag to l
 buttons go to the next photos; **Leave** goes up, the photo still projected onto its street. See
 [Panoramax](../guide/streetview#panoramax).
 
-<LiveExample slug="panoramax-360" react height="560px" />
+<LiveExample slug="panoramax-360" height="560px" />
 
 <ExampleCalls slug="panoramax-360" />
 

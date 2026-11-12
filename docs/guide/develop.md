@@ -102,7 +102,8 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/layers/features/circles.rs`), drawn each frame
    among the others (`engine/frame.rs`), its WGSL beside it (`circles.wgsl`). What does not need the GPU (geometry,
    projections, tile selection, label placement) lives in `crates/geo`, tested natively (`cargo test`).
-4. **The example and the docs**: the example in its five versions, its page in `docs/`, the method in `docs/api.md`.
+4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
+   `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
 The engine is built twice, through WebGPU and through WebGL2 (`--features webgl`): the same Rust and the same WGSL,
 which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
@@ -131,6 +132,14 @@ Native for Web) and its web component version are drawn too and compared with th
 change of an example made in one version only fails, naming the version that drifted (`<slug>.python`,
 `<slug>.react-native`, `<slug>.element`). The animated ones (the wind's, drawn at a fixed time in TypeScript and its
 web component only) are left out of the Python and React Native comparisons.
+
+An example is listed once, in `docs/examples/catalog.ts` (its title, category, description, the version it came
+with): the gallery of the site, its sidebar, `examples/index.html` and the tables of `examples/README.md` come from
+there (`bun run docs:examples` writes the last two, the tests check they are written). Its thumbnail is
+`docs/public/thumbs/<slug>.webp`, taken from its page over the network by `bun run docs:thumbs <slug>` (half its 640 ×
+400 page, its panel and controls left out). The site's build writes each example's StackBlitz projects
+(`scripts/stackblitz.ts`): its TypeScript, React and web component versions with the files they reach, run by Vite with
+isard from npm, so an example that calls what the last release has not got waits for the next one.
 
 `bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`, and
 `isard_webgl2_bg.wasm` its WebGL2 fallback), the point cloud module (`isard_points_bg.wasm`), the tessellation module (`isard_tess_bg.wasm`), the grid module (`isard_grid_bg.wasm`), the package's modules, the engines' bindings and the workers. Each has a

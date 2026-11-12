@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { defineConfigWithTheme } from 'vitepress';
+import { CATEGORIES, EXAMPLES } from '../examples/catalog.ts';
 import type { ThemeConfig } from './theme/theme-config.ts';
 
 /** The API reference, generated from the package's declarations by TypeDoc (`typedoc`, before `vitepress`) */
@@ -71,162 +72,6 @@ const guide = [
   },
 ];
 
-/** The examples by category: the sidebar's groups, in the order of the examples' page */
-const examples: [category: string, items: [text: string, slug: string][]][] = [
-  [
-    'Getting started',
-    [
-      ['A map', 'basic'],
-      ['The globe', 'globe'],
-      ['Globe IGN', 'globe-ign'],
-      ['Stops on a line (React)', 'stops'],
-      ['Camera controls', 'camera-controls'],
-      ['Immersive views', 'xr'],
-    ],
-  ],
-  [
-    'Basemaps',
-    [
-      ['Vector basemaps', 'vector'],
-      ['The Moon', 'moon'],
-      ['Mars', 'mars'],
-    ],
-  ],
-  [
-    'Relief and rasters',
-    [
-      ['Relief and a ground shader', 'relief'],
-      ['A shader layer', 'shader-layer'],
-      ['A relief of several sources', 'relief-sources'],
-      ['Elevations from DTED', 'dted'],
-      ['Tiles in MBTiles', 'mbtiles'],
-      ['A GeoPackage', 'geopackage'],
-      ['NITF images', 'nitf'],
-      ['Cloud-Optimized GeoTIFF', 'cog'],
-      ['A raster within an area', 'raster-mask'],
-      ['A map in time', 'time-series'],
-    ],
-  ],
-  [
-    'Data layers',
-    [
-      ['GeoJSON layers', 'geojson'],
-      ['Lambert-93 data', 'lambert93'],
-      ['A polar view', 'polar'],
-      ['Positions in MGRS', 'mgrs'],
-      ['Airspace volumes', 'airspace'],
-      ['A tactical situation', 'military'],
-      ['Overseas in UTM', 'overseas'],
-      ['A Shapefile', 'shapefile'],
-      ['Travel times on hover', 'network'],
-    ],
-  ],
-  [
-    'Services and access',
-    [
-      ['Find a building', 'find-building'],
-      ['OGC API - Features', 'ogc-features'],
-      ['OGC API - Tiles', 'ogc-tiles'],
-      ['Vector tiles in another grid', 'ogc-grid'],
-      ['Private sources', 'private-sources'],
-      ['A closed network', 'closed-network'],
-    ],
-  ],
-  [
-    '3D city',
-    [
-      ['A 3D vector map', 'vector-3d'],
-      ['Paris by night', 'vector-night'],
-      ['Trees', 'trees'],
-      ["An ortho on the city's roofs", 'ortho-city'],
-      ['Buildings', 'buildings'],
-      ['A WFS followed', 'wfs-tiles'],
-    ],
-  ],
-  [
-    '3D Tiles',
-    [
-      ['3D Tiles', 'tiles3d'],
-      ['3D Tiles features', 'tiles3d-features'],
-      ['Bâtiments 3D', 'batiments-3d'],
-      ['Bâtiments 3D by an attribute', 'batiments-3d-theme'],
-      ['An ortho on the roofs', 'ortho-roofs'],
-      ['Gaussian splats', 'splats'],
-      ['A square of Paris in splats', 'splats-paris'],
-    ],
-  ],
-  [
-    'Point clouds',
-    [
-      ['Point clouds', 'pointcloud'],
-      ['An EPT point cloud', 'pointcloud-ept'],
-      ['A Potree point cloud', 'pointcloud-potree'],
-      ['LiDAR HD over France', 'lidar-hd'],
-      ['A virtual point cloud', 'vpc'],
-    ],
-  ],
-  [
-    'Models in the scene',
-    [
-      ['glTF models', 'models'],
-      ['Models along paths', 'model-paths'],
-      ['A photo thrown onto the scene', 'projected-image'],
-      ['A video in the scene', 'video'],
-      ["A drone's video", 'drone-video'],
-      ['Space Shuttle Discovery', 'smithsonian'],
-      ['3D panels', 'panels'],
-      ['three.js in the map', 'threejs'],
-    ],
-  ],
-  [
-    'Street level',
-    [
-      ['Panoramas', 'panoramas'],
-      ['Panoramax', 'panoramax'],
-      ['Panoramax 360°', 'panoramax-360'],
-    ],
-  ],
-  [
-    'BIM and indoor',
-    [
-      ['IFC models', 'ifc'],
-      ['A georeferenced BIM scene', 'ifc-scene'],
-      ['A section box', 'section-box'],
-      ['A BIM building', 'bim'],
-      ['Inside a shopping mall', 'mall'],
-    ],
-  ],
-  [
-    'Simulations',
-    [
-      ['Rising water', 'flood'],
-      ['Wind', 'wind'],
-      ['Wind over France', 'wind-france'],
-      ['Wind in the streets', 'wind-streets'],
-    ],
-  ],
-  [
-    'Measures and analyses',
-    [
-      ['Measure', 'measure'],
-      ['Elevation profile', 'profile'],
-      ['Viewshed', 'viewshed'],
-      ['Viewshed on a mesh', 'viewshed-mesh'],
-      ['Lines of sight', 'line-of-sight'],
-      ["A radar's coverage", 'coverage'],
-    ],
-  ],
-  [
-    'Comparing two states',
-    [
-      ['Swipe', 'swipe'],
-      ['Swipe on a mesh', 'swipe-mesh'],
-      ['Effects over the frame', 'effects'],
-    ],
-  ],
-  ['Performance', [['Performance report', 'perf-report']]],
-];
-
 export default defineConfigWithTheme<ThemeConfig>({
   title: 'Isard',
   description:
@@ -234,9 +79,10 @@ export default defineConfigWithTheme<ThemeConfig>({
   base,
   cleanUrls: true,
   lastUpdated: true,
-  // The examples' pages wide (their live map as wide as the page, a small margin round it), without the outline aside
+  // The examples' pages wide (their live map as wide as the page, a small margin round it; the gallery's cards across
+  // it), without the outline aside
   transformPageData(page) {
-    if (/^examples\/(?!index)/.test(page.relativePath)) {
+    if (page.relativePath.startsWith('examples/')) {
       page.frontmatter.pageClass ??= 'example-page';
       page.frontmatter.aside ??= false;
     }
@@ -368,10 +214,13 @@ export default defineConfigWithTheme<ThemeConfig>({
       '/reference/': [{ text: 'Reference', link: '/reference/', items: reference }],
       '/examples/': [
         { text: 'All examples', link: '/examples/' },
-        ...examples.map(([text, items]) => ({
-          text,
+        ...CATEGORIES.map((category) => ({
+          text: category,
           collapsed: false,
-          items: items.map(([item, slug]) => ({ text: item, link: `/examples/${slug}` })),
+          items: EXAMPLES.filter((e) => e.category === category).map(({ title, slug }) => ({
+            text: slug === 'stops' ? `${title} (React)` : title,
+            link: `/examples/${slug}`,
+          })),
         })),
       ],
     },

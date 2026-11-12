@@ -6,7 +6,7 @@ PLAN IGN over the IGN's relief, the grid's kilometres square (`addCrsGrid`), the
 (`CoordinatesControl`), the compass facing its north. Another territory, another page (`?territory=reunion`): the map
 made in its projection. See [A flat view in a UTM zone](../guide/projections#a-flat-view-in-a-utm-zone).
 
-<LiveExample slug="overseas" react height="520px" />
+<LiveExample slug="overseas" height="520px" />
 
 <ExampleCalls slug="overseas" />
 

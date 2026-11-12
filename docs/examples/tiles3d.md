@@ -6,7 +6,7 @@ The form shows a tileset of any URL in its place (its server must allow this pag
 (`bounds`, `fitBounds`); `?url=` in the example's address opens it there, a link to share
 (`live/tiles3d/?url=https://…/tileset.json` on this site).
 
-<LiveExample slug="tiles3d" react height="520px" />
+<LiveExample slug="tiles3d" height="520px" />
 
 <ExampleCalls slug="tiles3d" />
 

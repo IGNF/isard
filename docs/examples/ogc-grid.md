@@ -5,7 +5,7 @@ the German surveys' tiling) as the source of a style: `ogcSource(url, { tileMatr
 matrix set, and the map's workers redraw its tiles as Web Mercator ones: each from the tiles of the level of about its
 size, every point taken through UTM to longitudes and latitudes, cut to the tile. See [OGC API](../guide/ogcapi#tiles).
 
-<LiveExample slug="ogc-grid" react height="520px" />
+<LiveExample slug="ogc-grid" height="520px" />
 
 <ExampleCalls slug="ogc-grid" />
 

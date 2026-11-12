@@ -7,7 +7,7 @@ example sets it: on the plateau of the Mézenc, turned 36°, a fifth larger. The
 ground (`ground: false`), drawn on the model only. See [COLLADA and BIM models](../layers/models#collada-and-bim-models)
 and [Rasters draped on them](../layers/models#rasters-draped-on-them).
 
-<LiveExample slug="bim" react height="520px" />
+<LiveExample slug="bim" height="520px" />
 
 <ExampleCalls slug="bim" />
 

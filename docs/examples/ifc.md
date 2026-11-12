@@ -5,7 +5,7 @@ the Karlsruhe Institute of Technology's FZK-Haus at the site its file gives, and
 Each storey is a model layer, shown up to the one chosen; an element clicked gives its IFC attributes and property
 sets. See [IFC models](../layers/models#ifc-models).
 
-<LiveExample slug="ifc" react height="560px" />
+<LiveExample slug="ifc" height="560px" />
 
 <ExampleCalls slug="ifc" />
 

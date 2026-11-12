@@ -11,7 +11,7 @@ The Mont Blanc on the border of France, Italy and Switzerland, its relief compos
 The Sentinel-2 image draped over the ground, and `elevationAt`, follow the composed surface. See
 [A relief of several sources](../guide/basemaps#a-relief-of-several-sources).
 
-<LiveExample slug="relief-sources" react height="560px" />
+<LiveExample slug="relief-sources" height="560px" />
 
 <ExampleCalls slug="relief-sources" />
 

@@ -6,7 +6,7 @@ Standard style shows it: the basemap workers scatter the trees over the style's 
 draw, dense around the view's center and fewer and fewer away from it. Turn and tilt the map, zoom in to walk among
 them. See [trees](../guide/basemaps#trees).
 
-<LiveExample slug="trees" react height="520px" />
+<LiveExample slug="trees" height="520px" />
 
 <ExampleCalls slug="trees" />
 

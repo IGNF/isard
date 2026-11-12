@@ -9,7 +9,7 @@ write it: a GeoJSON feature for each file, with its box and the link to its file
 for all of them. Colored by class, with Eye-Dome Lighting. In Python, the VPC is read from the disk and given to the
 page with `vpc_files`.
 
-<LiveExample slug="vpc" react height="520px" />
+<LiveExample slug="vpc" height="520px" />
 
 <ExampleCalls slug="vpc" />
 
