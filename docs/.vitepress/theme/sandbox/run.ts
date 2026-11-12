@@ -108,3 +108,60 @@ export const decodeFiles = async (code: string): Promise<Record<string, string> 
     return undefined;
   }
 };
+
+/** What the page of a Python run and the sandbox tell each other: the widget's messages and traits */
+export interface PythonMessage {
+  sandboxPython: 'send' | 'set' | 'msg' | 'trait';
+  message?: unknown;
+  name?: string;
+  value?: unknown;
+}
+
+export const isPythonMessage = (value: unknown): value is PythonMessage =>
+  typeof value === 'object' && value !== null && typeof Reflect.get(value, 'sandboxPython') === 'string';
+
+/**
+ * The page of a Python run: the notebook widget's own script (`widget`) given a model whose traits are the map's
+ * (`state`), its messages and the traits it sets sent to the sandbox, and the Python's messages and traits received
+ * from it, as a notebook's kernel would
+ */
+export const pythonPage = (widget: string, state: Record<string, unknown>): string => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>html, body { margin: 0; height: 100%; background: #f2f0eb; } #map { height: 100%; }</style>
+    ${REPORTER}
+  </head>
+  <body>
+    <div id="map"></div>
+    <script type="module">
+      import widget from ${JSON.stringify(widget)};
+
+      const state = ${JSON.stringify(state).replaceAll('</', '<\\/')};
+      const listeners = new Map();
+      const emit = (event, ...args) => (listeners.get(event) ?? []).forEach((callback) => callback(...args));
+      const model = {
+        get: (name) => state[name],
+        set: (name, value) => {
+          state[name] = value;
+          parent.postMessage({ sandboxPython: 'set', name, value }, '*');
+        },
+        save_changes: () => undefined,
+        on: (event, callback) => listeners.set(event, [...(listeners.get(event) ?? []), callback]),
+        off: (event, callback) => listeners.set(event, (listeners.get(event) ?? []).filter((c) => c !== callback)),
+        send: (message) => parent.postMessage({ sandboxPython: 'send', message }, '*'),
+      };
+
+      addEventListener('message', ({ source, data }) => {
+        if (source !== parent || !data || typeof data.sandboxPython !== 'string') return;
+        if (data.sandboxPython === 'msg') emit('msg:custom', data.message);
+        if (data.sandboxPython === 'trait') {
+          state[data.name] = data.value;
+          emit('change:' + data.name);
+        }
+      });
+      widget.render({ model, el: document.getElementById('map') });
+    </script>
+  </body>
+</html>
+`;

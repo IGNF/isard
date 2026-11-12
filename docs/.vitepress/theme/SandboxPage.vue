@@ -4,12 +4,15 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { CATEGORIES } from '../../examples/catalog.ts';
 import { data } from '../../examples/gallery.data.ts';
 import { type Editor, loadMonaco, type Model, type Monaco } from './sandbox/monaco.ts';
+import { type PythonRun, runPython } from './sandbox/python.ts';
 import {
   absoluteImports,
   decodeFiles,
   encodeFiles,
+  isPythonMessage,
   isSandboxMessage,
   isSandboxProject,
+  pythonPage,
   runPage,
   type SandboxProject,
 } from './sandbox/run.ts';
@@ -20,7 +23,17 @@ import {
  * a link (`#example=…&code=…`); the code of a link is shown, and runs once Run is pressed
  */
 
-type Version = 'typescript' | 'element';
+/** The versions the sandbox runs, as the address and the projects name them, and as the catalog does */
+const VERSIONS = [
+  ['typescript', 'TypeScript'],
+  ['react', 'React'],
+  ['element', 'Web component'],
+  ['python', 'Python'],
+] as const;
+
+type Version = (typeof VERSIONS)[number][0];
+
+const isVersion = (value: string | null): value is Version => VERSIONS.some(([v]) => v === value);
 
 const slug = ref('basic');
 const version = ref<Version>('typescript');
@@ -41,9 +54,15 @@ let models: Model[] = [];
 let blobs: string[] = [];
 let frame: HTMLIFrameElement | undefined;
 let isardImports: Record<string, string> = {};
+/** The Python of the last Python run, and isard-map's modules for Pyodide (loaded with the first) */
+let python: PythonRun | undefined;
+let pythonModules: Record<string, string> | undefined;
 
 const example = computed(() => data.examples.find((e) => e.slug === slug.value));
-const hasElement = computed(() => example.value?.versions.includes('Web component') ?? false);
+/** The example's versions the sandbox runs */
+const versions = computed(() =>
+  VERSIONS.filter(([, name]) => example.value?.versions.some((v) => v === name) ?? name === 'TypeScript'),
+);
 const groups = computed(() =>
   CATEGORIES.map((category) => ({
     category,
@@ -61,7 +80,7 @@ const fromAddress = () => {
 
   return {
     slug: params.get('example') ?? 'basic',
-    version: params.get('version') === 'element' ? 'element' : ('typescript' as Version),
+    version: ((v) => (isVersion(v) ? v : 'typescript'))(params.get('version')),
     code: params.get('code') ?? undefined,
   };
 };
@@ -95,7 +114,11 @@ const open = async (changed?: Record<string, string>) => {
     model.dispose();
   });
   models = Object.entries(opened.files).map(([path, text]) =>
-    m.editor.createModel(changed?.[path] ?? text, 'typescript', m.Uri.parse(uriOf(path))),
+    m.editor.createModel(
+      changed?.[path] ?? text,
+      path.endsWith('.py') ? 'python' : 'typescript',
+      m.Uri.parse(uriOf(path)),
+    ),
   );
   project.value = opened;
   show(opened.entry);
@@ -132,6 +155,52 @@ const compiled = async (): Promise<Record<string, string>> => {
   return Object.fromEntries(outputs);
 };
 
+/** A new page for the run, in place of the last; its blobs revoked when it goes */
+const replaceFrame = (title: string, page: string, made: string[]) => {
+  const next = document.createElement('iframe');
+
+  next.title = title;
+  next.allow = 'fullscreen; xr-spatial-tracking';
+  next.srcdoc = page;
+  frame?.remove();
+  blobs.forEach((b) => {
+    URL.revokeObjectURL(b);
+  });
+  blobs = made;
+  frame = next;
+  viewElement.value?.append(next);
+};
+
+const log = (level: string, text: string) => {
+  logs.value = [...logs.value.slice(-49), { level, text }];
+};
+
+/** The script in Pyodide, its map drawn by the notebook widget's own script in the run's page */
+const runPythonScript = async (opened: SandboxProject) => {
+  status.value = python ? 'Running…' : 'Loading Python (once, some 10 MB)…';
+  python?.dispose();
+  python = undefined;
+
+  pythonModules ??= await fetch(withBase('/sandbox/python.json')).then((r) => r.json());
+
+  const files = pythonModules ?? {};
+  const code = models.find((m) => m.uri.toString() === uriOf(opened.entry))?.getValue() ?? '';
+  const post = (data: unknown) => frame?.contentWindow?.postMessage(data, '*');
+
+  try {
+    python = await runPython(code, files, {
+      send: (message) => post({ sandboxPython: 'msg', message }),
+      trait: (name, value) => post({ sandboxPython: 'trait', name, value }),
+      print: (text, level) => log(level, text),
+    });
+  } catch (error) {
+    log('error', error instanceof Error ? error.message : String(error));
+  }
+  if (python) replaceFrame(opened.title, pythonPage(at('/live/python/live/widget.js'), python.state), []);
+  else log('warn', 'The script made no map (an isard_map.Map)');
+  status.value = '';
+};
+
 /** Runs the files in a new page: its modules given by the import map, its styles and data read from the site */
 const run = async () => {
   const opened = project.value;
@@ -140,6 +209,11 @@ const run = async () => {
 
   fromLink.value = false;
   logs.value = [];
+  if (version.value === 'python') {
+    await runPythonScript(opened);
+
+    return;
+  }
   status.value = 'Running…';
 
   const live = at('/live/');
@@ -156,18 +230,12 @@ const run = async () => {
     { ...isardImports, ...Object.fromEntries(modules) },
     entry,
   );
-  const next = document.createElement('iframe');
 
-  next.title = opened.title;
-  next.allow = 'fullscreen; xr-spatial-tracking';
-  next.srcdoc = page;
-  frame?.remove();
-  blobs.forEach((b) => {
-    URL.revokeObjectURL(b);
-  });
-  blobs = modules.map(([, blob]) => blob);
-  frame = next;
-  viewElement.value.append(next);
+  replaceFrame(
+    opened.title,
+    page,
+    modules.map(([, blob]) => blob),
+  );
   status.value = '';
 };
 
@@ -202,15 +270,26 @@ const share = async () => {
 };
 
 const pick = async () => {
-  if (!hasElement.value) version.value = 'typescript';
+  if (!versions.value.some(([v]) => v === version.value)) version.value = 'typescript';
   toAddress();
   await open();
 };
 
 /** The page's errors and its console's warnings and errors, under the editor */
 const listen = (event: MessageEvent) => {
-  if (event.source !== frame?.contentWindow || !isSandboxMessage(event.data)) return;
-  logs.value = [...logs.value.slice(-49), { level: event.data.level, text: event.data.text }];
+  if (event.source !== frame?.contentWindow) return;
+  if (isSandboxMessage(event.data)) log(event.data.level, event.data.text);
+  // A Python run's page: the widget's messages and the traits it sets, to the map's Python
+  if (isPythonMessage(event.data) && python) {
+    const { sandboxPython, message, name, value } = event.data;
+
+    try {
+      if (sandboxPython === 'send') python.deliver(message);
+      if (sandboxPython === 'set' && name) python.set(name, value);
+    } catch (error) {
+      log('error', error instanceof Error ? error.message : String(error));
+    }
+  }
 };
 
 /** Another example or link in the address (followed from a page, typed): opened */
@@ -265,7 +344,7 @@ onMounted(async () => {
     ts.typescriptDefaults.setDiagnosticsOptions({ diagnosticCodesToIgnore: [2691, 5097] });
     ts.typescriptDefaults.setEagerModelSync(true);
     Object.entries(types).forEach(([path, text]) => {
-      ts.typescriptDefaults.addExtraLib(String(text), `file:///node_modules/isard/${path}`);
+      ts.typescriptDefaults.addExtraLib(String(text), `file:///node_modules/${path}`);
     });
     if (!editorElement.value) return;
     editor = loaded.editor.create(editorElement.value, {
@@ -299,6 +378,7 @@ onBeforeUnmount(() => {
   models.forEach((m) => {
     m.dispose();
   });
+  python?.dispose();
   editor?.dispose();
 });
 </script>
@@ -312,16 +392,14 @@ onBeforeUnmount(() => {
         </optgroup>
       </select>
       <div class="versions" role="group" aria-label="Version">
-        <button type="button" :class="{ on: version === 'typescript' }" @click="version = 'typescript'; pick()">
-          TypeScript
-        </button>
         <button
-          v-if="hasElement"
+          v-for="[v, label] in versions"
+          :key="v"
           type="button"
-          :class="{ on: version === 'element' }"
-          @click="version = 'element'; pick()"
+          :class="{ on: version === v }"
+          @click="version = v; pick()"
         >
-          Web component
+          {{ label }}
         </button>
       </div>
       <button type="button" class="run" title="Run (Ctrl or ⌘ + Enter)" @click="run">▶ Run</button>
@@ -470,6 +548,9 @@ onBeforeUnmount(() => {
 }
 .logs .error {
   color: var(--vp-c-danger-1);
+}
+.logs .log {
+  color: var(--vp-c-text-2);
 }
 .logs .warn {
   color: var(--vp-c-warning-1);

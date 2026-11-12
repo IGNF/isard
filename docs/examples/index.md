@@ -1,7 +1,8 @@
 # Examples
 
 Live maps, each with its code: in TypeScript, and most in React, Python, React Native and as a web component. Change
-one in the [sandbox](../sandbox): its code in an editor that knows isard's types, run beside it, shared by a link.
+one in the [sandbox](../sandbox): its TypeScript, React, web component or Python in an editor that knows isard's types,
+run beside it (Python in the browser, through Pyodide), shared by a link.
 
 <ExampleGallery />
 
