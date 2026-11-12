@@ -6,7 +6,7 @@ import { IsardMapView, js, type MapLayer } from 'isard-react-native';
 import { StyleSheet, View } from 'react-native';
 import { mount } from '../shared/mount.ts';
 
-const OPTIONS = { center: [2.32902, 48.86338], zoom: 22, pitch: 65, bearing: 0, projection: 'mercator' };
+const OPTIONS = { center: [2.32902, 48.86345], zoom: 20.8, pitch: 65, bearing: 0, projection: 'mercator' };
 
 const LAYERS: MapLayer[] = [
   {

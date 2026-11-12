@@ -3,7 +3,7 @@ workers, stood in the Tuileries by a Transverse Mercator of its own (its crs).""
 
 from isard_map import Map, js
 
-m = Map(center=(2.32902, 48.86338), zoom=22, pitch=65, bearing=0, projection="mercator")
+m = Map(center=(2.32902, 48.86345), zoom=20.8, pitch=65, bearing=0, projection="mercator")
 lion = m.add(
     "pointcloud",
     url="https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/pointclouds/potree2.0/lion/metadata.json",
