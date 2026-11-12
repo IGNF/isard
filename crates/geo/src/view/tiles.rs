@@ -122,9 +122,10 @@ pub fn select_lifted(
     let mut out = Vec::new();
     let mut stack = vec![TileId::new(0, 0, 0)];
     let copies = view.copies();
+    let axis = Axis::new(view);
 
     while let Some(tile) = stack.pop() {
-        let Some((apparent, distance, angle)) = measure(view, tile, &copies, tops) else {
+        let Some((apparent, distance, angle)) = measure(view, tile, (&copies, &axis), tops) else {
             continue;
         };
         let far = distance / view.center_distance;
@@ -163,6 +164,35 @@ pub fn select_lifted(
     out
 }
 
+/// The view's axis, through the middle of the screen: its direction and the Mercator point where it meets the ground.
+/// Toward the center for a camera turning round it; the way the eye looks for a first-person view, which stands above
+/// its center
+struct Axis {
+    /// Unit vector from the eye (local frame)
+    direction: DVec3,
+    /// Where it meets the ground (the plane at the center's altitude; the center itself on the globe), None for an eye
+    /// looking above the horizon
+    ground: Option<DVec2>,
+}
+
+impl Axis {
+    /// The axis of `view`
+    fn new(view: &View) -> Self {
+        let near = view.inverse.project_point3(DVec3::new(0.0, 0.0, -1.0));
+        let direction = (view.inverse.project_point3(DVec3::new(0.0, 0.0, 1.0)) - near).normalize();
+        // A camera turning round its center looks at it, on the plane as on the globe
+        let ground = if view.globe.factor > 0.0 {
+            Some(view.center)
+        } else {
+            let t = (view.lift - near.z) / direction.z;
+
+            (direction.z < 0.0).then(|| view.plane_mercator((near + direction * t).truncate()))
+        };
+
+        Self { direction, ground }
+    }
+}
+
 /// Whether a tile holds a Mercator point (on any copy of the world)
 fn contains(tile: TileId, m: DVec2) -> bool {
     let (min, max) = tile.bounds();
@@ -173,7 +203,7 @@ fn contains(tile: TileId, m: DVec2) -> bool {
 /// Size on screen (CSS pixels), distance to the camera and angle from the view axis (radians, of its point nearest
 /// to the axis) of a visible tile, on its copy of the world nearest to the center or on another the view draws
 /// (`copies`); None if out of view
-fn measure(view: &View, tile: TileId, copies: &[f64], tops: &ReliefTops) -> Option<(f64, f64, f64)> {
+fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &ReliefTops) -> Option<(f64, f64, f64)> {
     // Coarse tiles are large and curved: more samples
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
@@ -236,14 +266,15 @@ fn measure(view: &View, tile: TileId, copies: &[f64], tops: &ReliefTops) -> Opti
         .max(1e-9);
     // The tile's nearest point may be well inside it: the camera can stand right above a large tile
     let distance = distance.min(nearest_on_plane(view, min, max, shift));
-    let angle = if (min.x..max.x).contains(&view.center.x) && (min.y..max.y).contains(&view.center.y) {
+    let angle = if axis
+        .ground
+        .is_some_and(|g| (min.x..max.x).contains(&g.x) && (min.y..max.y).contains(&g.y))
+    {
         0.0
     } else {
-        let axis = -view.eye.normalize();
-
         points
             .iter()
-            .map(|p| (*p - view.eye).normalize().dot(axis).clamp(-1.0, 1.0).acos())
+            .map(|p| (*p - view.eye).normalize().dot(axis.direction).clamp(-1.0, 1.0).acos())
             .fold(f64::INFINITY, f64::min)
     };
 
@@ -441,8 +472,8 @@ mod tests {
             let at = |dy: f64| TileId::new(14, center.x as u32, (center.y + dy) as u32);
 
             (
-                measure(&view, at(1.0), &[], &ReliefTops::default()).map(|m| m.0),
-                measure(&view, at(-1.0), &[], &ReliefTops::default()).map(|m| m.0),
+                measure(&view, at(1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|m| m.0),
+                measure(&view, at(-1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|m| m.0),
             )
         };
         let (near, far) = sizes(false);
@@ -537,6 +568,24 @@ mod tests {
         let flat = camera(14.0, 0.0);
 
         assert!(select(&flat.view(), 0, 19, 362.0).iter().all(|t| t.z == 15));
+    }
+
+    #[test]
+    fn a_first_person_eye_loads_what_it_looks_at_first() {
+        // Standing in the street looking north, near the horizon: the tiles ahead are in the fovea, not those under
+        // the feet
+        let mut c = camera(17.0, 80.0);
+
+        c.first_person = Some(crate::view::camera::FirstPerson { height: 1.7, fov: 1.2 });
+
+        let selected = super::select(&c.view(), 0, 19, 362.0);
+        let central: Vec<TileId> = selected.iter().filter(|s| s.central).map(|s| s.tile).collect();
+
+        assert!(central.iter().all(|t| t.bounds().0.y < c.center.y), "{central:?}");
+        assert!(
+            central.iter().filter(|t| t.bounds().1.y < c.center.y).count() > 2,
+            "{central:?}"
+        );
     }
 
     #[test]
