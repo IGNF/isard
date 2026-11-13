@@ -441,17 +441,15 @@ impl Implicit {
         (branching.pow(local) - 1) / (branching - 1) + morton(x, y, z, self.octree)
     }
 
-    /// Bounding sphere, error and the rest of an implicit tile
+    /// Bounding sphere and box, error and the rest of an implicit tile
     fn base(&self, tile: Coord, depth: u32) -> Base {
-        let (center, radius) = self
-            .volume
-            .subdivide(tile, self.octree)
-            .sphere(&self.transform)
-            .unwrap_or((DVec3::ZERO, 0.0));
+        let volume = self.volume.subdivide(tile, self.octree);
+        let (center, radius) = volume.sphere(&self.transform).unwrap_or((DVec3::ZERO, 0.0));
 
         Base {
             center,
             radius,
+            bounds: volume.oriented(&self.transform),
             error: self.error / f64::from(tile.level).exp2(),
             replace: self.replace,
             transform: self.transform,

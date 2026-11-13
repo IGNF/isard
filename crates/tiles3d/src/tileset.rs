@@ -28,6 +28,7 @@ use json::{ContentJson, ImplicitJson, TileJson, TilesetJson};
 use std::collections::HashMap;
 use std::rc::Rc;
 pub use traversal::{Focus, Readiness, Refinement, Scratch, Selection, select, select_into};
+pub use volume::Bounds;
 use volume::Volume;
 
 /// What the content of a tile is
@@ -67,12 +68,14 @@ pub fn sniff(bytes: &[u8]) -> Kind {
     }
 }
 
-/// A tile of the tree: its bounding sphere and error, its content, its children by index in `Tree::nodes`
+/// A tile of the tree: its bounding sphere and box and its error, its content, its children by index in `Tree::nodes`
 pub struct Node {
     /// Bounding sphere center, ECEF
     pub center: DVec3,
     /// Bounding sphere radius, metres
     pub radius: f64,
+    /// Oriented bounding box, for a box or a region small enough (`volume::Bounds`)
+    pub bounds: Option<Bounds>,
     /// Longitude, latitude (degrees) and height (m) of `center`, computed once
     pub geodetic: DVec3,
     /// Geometric error, metres
@@ -142,6 +145,7 @@ fn classify(url: &str, uri: &str) -> Content {
 struct Base {
     center: DVec3,
     radius: f64,
+    bounds: Option<Bounds>,
     error: f64,
     replace: bool,
     transform: DMat4,
@@ -235,6 +239,7 @@ impl Tree {
         let node = |content: Content| Node {
             center: base.center,
             radius: base.radius,
+            bounds: base.bounds,
             geodetic: geodesy::from_ecef(base.center),
             error: base.error,
             replace: base.replace,
@@ -278,6 +283,7 @@ impl Tree {
         let transform = tile.transform.map_or(*parent, |t| *parent * DMat4::from_cols_array(&t));
         let volume = Volume::parse(&tile.bounding_volume)?;
         let (center, radius) = volume.sphere(&transform)?;
+        let bounds = volume.oriented(&transform);
         let replace = tile
             .refine
             .as_deref()
@@ -297,6 +303,7 @@ impl Tree {
         let base = Base {
             center,
             radius,
+            bounds,
             error: tile.geometric_error,
             replace,
             transform,

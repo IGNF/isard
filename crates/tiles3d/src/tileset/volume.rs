@@ -1,11 +1,38 @@
-//! The bounding volumes of tiles (sphere, oriented box, region) and the bounding sphere the traversal uses; the
-//! subdivision of a box or region for implicit tiling.
+//! The bounding volumes of tiles (sphere, oriented box, region), the bounding sphere and the oriented box the traversal
+//! uses; the subdivision of a box or region for implicit tiling.
 
 use super::implicit::Coord;
 use super::json::VolumeJson;
 use geo::body::geodesy;
 use glam::{DMat4, DVec3};
 use std::f64::consts::TAU;
+
+/// Longest half-axis (metres) of a box the traversal measures a tile by: the view's map at the box's center, linear,
+/// strays from the projection past some kilometres (`View::enu_matrix`); a larger tile is measured by its sphere alone
+const BOX_REACH: f64 = 10_000.0;
+
+/// An oriented box bounding a tile, in the east-north-up frame at its center: what the traversal culls and measures it
+/// by, far tighter than its sphere for a flat tile (a city's, a kilometre wide and tens of metres high: its sphere
+/// reaches 500 m over the ground, and the camera above it meets it hundreds of metres too soon)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    /// Longitude, latitude (degrees) and height (metres) of its center
+    pub geodetic: DVec3,
+    /// Its half-axes, in metres east, north and up at its center
+    pub axes: [DVec3; 3],
+}
+
+impl Bounds {
+    /// The box of `center` and half-axes `axes` (ECEF); None past `BOX_REACH`, or not finite
+    fn around(center: DVec3, axes: [DVec3; 3]) -> Option<Self> {
+        let geodetic = geodesy::from_ecef(center);
+        let [east, north, up] = geodesy::enu(geodetic.x, geodetic.y);
+        let axes = axes.map(|a| DVec3::new(a.dot(east), a.dot(north), a.dot(up)));
+
+        (geodetic.is_finite() && axes.iter().all(|a| a.is_finite() && a.length() <= BOX_REACH))
+            .then_some(Self { geodetic, axes })
+    }
+}
 
 /// A bounding volume as the tileset gives it
 #[derive(Clone, Copy, Debug)]
@@ -50,28 +77,17 @@ impl Volume {
                     half_diagonal_squared.sqrt() * scale,
                 )
             }
-            Self::Region([west, south, east, north, low, high]) => {
-                // Regions are in ECEF already (no transform); sample the curved box
-                let east = if east < west { east + TAU } else { east };
-                let (mid_lon, mid_lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
-                let center = geodesy::to_ecef(mid_lon.to_degrees(), mid_lat.to_degrees(), f64::midpoint(low, high));
-                let mut radius = 0f64;
+            Self::Region(region) => {
+                // Regions are in ECEF already (no transform)
+                let (center, _) = region_middle(region);
 
-                for i in 0..=4 {
-                    let lon = west + (east - west) * f64::from(i) / 4.0;
-
-                    for j in 0..=4 {
-                        let lat = south + (north - south) * f64::from(j) / 4.0;
-
-                        for h in [low, high] {
-                            let p = geodesy::to_ecef(lon.to_degrees(), lat.to_degrees(), h);
-
-                            radius = radius.max(p.distance(center));
-                        }
-                    }
-                }
-
-                (center, radius)
+                (
+                    center,
+                    region_samples(region)
+                        .iter()
+                        .map(|p| p.distance(center))
+                        .fold(0.0, f64::max),
+                )
             }
         };
 
@@ -79,6 +95,39 @@ impl Volume {
             Ok((center, radius))
         } else {
             Err("bad bounding volume".into())
+        }
+    }
+
+    /// Oriented box (`Bounds`), but for a sphere, or a box past `BOX_REACH`
+    pub(super) fn oriented(&self, transform: &DMat4) -> Option<Bounds> {
+        match *self {
+            Self::Sphere(_) => None,
+            Self::Box(b) => {
+                let axis = |k: usize| DVec3::new(b[k], b[k + 1], b[k + 2]);
+
+                Bounds::around(
+                    transform.transform_point3(axis(0)),
+                    [3, 6, 9].map(|k| transform.transform_vector3(axis(k))),
+                )
+            }
+            Self::Region(region) => {
+                // Its samples in the east-north-up frame at its middle: their extent along each axis
+                let (origin, [east, north, up]) = region_middle(region);
+                let (mut min, mut max) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+
+                for p in region_samples(region) {
+                    let d = p - origin;
+                    let local = DVec3::new(d.dot(east), d.dot(north), d.dot(up));
+
+                    (min, max) = (min.min(local), max.max(local));
+                }
+                let (mid, half) = ((min + max) / 2.0, (max - min) / 2.0);
+
+                Bounds::around(
+                    origin + east * mid.x + north * mid.y + up * mid.z,
+                    [east * half.x, north * half.y, up * half.z],
+                )
+            }
         }
     }
 
@@ -121,9 +170,76 @@ impl Volume {
     }
 }
 
+/// The middle of a region (radians and metres, ECEF), and its east-north-up axes there
+fn region_middle([west, south, east, north, low, high]: [f64; 6]) -> (DVec3, [DVec3; 3]) {
+    let east = if east < west { east + TAU } else { east };
+    let (lon, lat) = (
+        f64::midpoint(west, east).to_degrees(),
+        f64::midpoint(south, north).to_degrees(),
+    );
+
+    (
+        geodesy::to_ecef(lon, lat, f64::midpoint(low, high)),
+        geodesy::enu(lon, lat),
+    )
+}
+
+/// Points of a region's curved box (ECEF): a 5 × 5 grid of its longitudes and latitudes at its bottom and top (in
+/// loops: chained iterators unrolled into kilobytes of the engine's module)
+fn region_samples([west, south, east, north, low, high]: [f64; 6]) -> Vec<DVec3> {
+    let east = if east < west { east + TAU } else { east };
+    let mut points = Vec::with_capacity(50);
+
+    for i in 0..=4 {
+        let lon = (west + (east - west) * f64::from(i) / 4.0).to_degrees();
+
+        for j in 0..=4 {
+            let lat = (south + (north - south) * f64::from(j) / 4.0).to_degrees();
+
+            points.push(geodesy::to_ecef(lon, lat, low));
+            points.push(geodesy::to_ecef(lon, lat, high));
+        }
+    }
+
+    points
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_region_box_holds_the_region_and_is_flat() {
+        // 0.12° by 0.1° at 50.6° N, 0 to 200 m: some 8.5 by 11 km, its box as high as the region plus the ellipsoid's
+        // bulge across it (a few metres), its sphere 7 km round
+        let [w, s, e, n] = [3.0f64, 50.58, 3.12, 50.68].map(f64::to_radians);
+        let region = [w, s, e, n, 0.0, 200.0];
+        let b = Volume::Region(region).oriented(&DMat4::IDENTITY).unwrap();
+        let center = geodesy::to_ecef(b.geodetic.x, b.geodetic.y, b.geodetic.z);
+        let [east, north, up] = geodesy::enu(b.geodetic.x, b.geodetic.y);
+        let local = |p: DVec3| {
+            let d = p - center;
+
+            DVec3::new(d.dot(east), d.dot(north), d.dot(up))
+        };
+
+        assert!(
+            region_samples(region)
+                .into_iter()
+                .map(local)
+                .all(|p| b.axes.iter().all(|a| p.dot(*a).abs() <= a.length_squared() + 1e-3))
+        );
+        assert!(
+            b.axes[2].length() < 110.0 && b.axes[0].length() > 4000.0 && b.axes[1].length() > 5000.0,
+            "{b:?}"
+        );
+        // A box a country wide is measured by its sphere alone
+        assert!(
+            Volume::Region([0.0, 0.8, 0.2, 0.9, 0.0, 10.0])
+                .oriented(&DMat4::IDENTITY)
+                .is_none()
+        );
+    }
 
     #[test]
     fn region_and_box_volumes_bound_their_tiles() {

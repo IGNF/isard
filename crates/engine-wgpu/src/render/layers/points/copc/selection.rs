@@ -58,7 +58,7 @@ impl PointCloudLayer {
 
         for (slot, source) in self.sources.iter_mut().enumerate() {
             if let Some(source) = source {
-                source.states.take_stale(&visible[slot], &mut stale);
+                source.states.take_stale(&visible[slot], now, &mut stale);
             }
         }
         for loading in &stale {
