@@ -1,7 +1,7 @@
 /**
- * Profiles the frames of a page while its camera moves: per phase, the frames per second and their intervals, the WebGL
- * draw calls and state changes a frame, the engine's CPU time a frame (its 'render' event) and its GPU time a frame, in
- * all and by part (the backdrop, the ground, each layer, the shadows: `GeoMap.gpuTimings`). What tells whether a scene
+ * Profiles the frames of a page while its camera moves: per phase, the page's frames per second and their intervals, the
+ * map's frames drawn a second (fewer under `targetFrameRate`), the WebGL draw calls and state changes a frame, the
+ * engine's CPU time a frame (its 'render' event) and its GPU time a frame and a second, in all and by part (the backdrop, the ground, each layer, the shadows: `GeoMap.gpuTimings`). What tells whether a scene
  * is bound by the CPU and the API (many draws and state changes, milliseconds of CPU) or by the GPU (its time a frame).
  *
  * The GPU's parts need WebGPU's `timestamp-query` (not the WebGL2 fallback); without it, the GPU column stays empty.
@@ -206,24 +206,29 @@ for (const target of pages) {
   }
   console.log(
     `${target}${result.gpu ? '' : ' (no GPU timing: no timestamp-query)'}\n` +
-      '  phase       fps   frame p50/p95 ms   draws  programs  textures  state   CPU p50/p95 ms  GPU p50/p95 ms',
+      '  phase       fps  drawn   frame p50/p95 ms   draws  programs  textures  state   CPU p50/p95 ms  GPU p50/p95 ms  GPU ms/s',
   );
   result.phases.forEach(({ name, frames, cpu }) => {
     const gaps = frames.map((f) => f.gap);
     const seconds = gaps.reduce((a, b) => a + b, 0) / 1000;
     const c = callsOf(frames);
+    const gpuMs = frames.flatMap((f) => (f.gpu ? [f.gpu.ms] : []));
 
     console.log(
       [
         `  ${name.padEnd(10)}`,
         (gaps.length / Math.max(seconds, 1e-3)).toFixed(0).padStart(4),
+        // The map's frames (its 'render' events), under the page's under a target frame rate or a still map
+        (cpu.length / Math.max(seconds, 1e-3)).toFixed(0).padStart(6),
         spread(gaps).padStart(15),
         c.draws.toFixed(0).padStart(9),
         c.programs.toFixed(0).padStart(8),
         c.textures.toFixed(0).padStart(9),
         c.state.toFixed(0).padStart(6),
         spread(cpu).padStart(16),
-        spread(frames.flatMap((f) => (f.gpu ? [f.gpu.ms] : []))).padStart(15),
+        spread(gpuMs).padStart(15),
+        // The GPU's work a second: what a lower frame rate saves
+        (gpuMs.reduce((a, b) => a + b, 0) / Math.max(seconds, 1e-3)).toFixed(0).padStart(9),
       ].join(' '),
     );
   });
