@@ -295,7 +295,8 @@ impl<M: Resident, C> States<M, C> {
             return;
         }
 
-        let mut in_flight = self.loading.len();
+        // Downloads out of view for their grace (`take_stale`) left out: they take no turn from the view's
+        let mut in_flight = self.loading.iter().filter(|&&i| self.left_view[i].is_nan()).count();
 
         for &i in request {
             if in_flight >= max_requests {
@@ -444,6 +445,21 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(s.counts().0, 1);
         assert!(s.requestable(0) && s.requestable(2) && s.is_loading(1));
+    }
+
+    #[test]
+    fn downloads_in_their_grace_take_no_turn_from_the_view() {
+        let mut s = states(6);
+        let mut out = Vec::new();
+
+        for i in 0..3 {
+            s.replace(i, loading(i as u32 + 1));
+        }
+        // Tiles 0 and 2 left the view: still loading, but not counted against the limit of 3
+        s.take_stale(&[1, 3, 4], 0.0, &mut Vec::new());
+        s.plan_requests(&[3, 4, 5], &[], 3, Memory::UNLIMITED, &mut out);
+        assert_eq!(out, [3, 4]);
+        assert_eq!(s.counts().0, 3);
     }
 
     #[test]

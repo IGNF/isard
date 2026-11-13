@@ -31,6 +31,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles ADD tile drawing a mesh of its own leaves out a child where it already meets the error, its error seen
+  from the child's distance, as Cesium and 3DTilesRendererJS do: fewer tiles asked and drawn in an ADD tileset with
+  geometry at every level (point clouds cut in levels). A download kept for its grace out of view takes no turn from
+  the tiles in view.
 - A 3D Tiles mesh's indices are 16-bit where its vertices fit (fewer than 65,536), on the GPU and on their way from
   the decoding workers: the IGN's buildings (Bâtiments 3D) over Paris at zoom 15, the same 414 tiles, in 392 MB of GPU
   memory in place of 429. A photomesh's memory, mostly its textures, hardly changes.
