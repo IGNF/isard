@@ -31,6 +31,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- During a flight (`flyTo`, `easeTo`), the 3D Tiles skip the levels flown through, whatever the `loading` mode: a tile
+  is asked only where no tile above it is ready to stand in (no hole), then the destination's tiles, in advance; no
+  sibling prefetched. Strasbourg's photomesh flown into the cathedral: 166 requests in place of 191-197 (174 MB
+  downloaded in place of 193-201), whole in 18.5-22.5 s in place of 21-23; flown back out, 64 in place of 102-106; no
+  download aborted (4 to 19 before). A drag or a zoom by hand loads as before.
 - A 3D Tiles ADD tile drawing a mesh of its own leaves out a child where it already meets the error, its error seen
   from the child's distance, as Cesium and 3DTilesRendererJS do: fewer tiles asked and drawn in an ADD tileset with
   geometry at every level (point clouds cut in levels). A download kept for its grace out of view takes no turn from

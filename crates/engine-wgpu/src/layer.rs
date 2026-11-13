@@ -15,7 +15,7 @@ use wasm_bindgen::JsValue;
 pub struct Loading {
     /// New tiles fade in over their stand-in during this time (ms); 0: they show at once
     pub fade_ms: f64,
-    /// During a camera flight, the levels flown through are skipped (Cesium's skip LOD)
+    /// During a camera flight, the rasters' levels flown through are skipped (Cesium's skip LOD; the 3D Tiles' always)
     pub skip_levels_in_flight: bool,
     /// While the camera moves, covered tiles off the screen center wait (foveated loading)
     pub defer_off_center: bool,
@@ -77,6 +77,10 @@ pub struct Frame<'a> {
     pub number: u64,
     /// The camera moved during the last frames
     pub moving: bool,
+    /// The destination of a camera flight, while the camera flies there (`preload`): the 3D Tiles load its tiles in
+    /// advance, those of the views on the way only to cover (the rasters skip those levels with
+    /// `Loading::skip_levels_in_flight` only)
+    pub flight: Option<&'a View>,
     /// How tiles load and show
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)

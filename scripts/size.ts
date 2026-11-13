@@ -78,7 +78,8 @@ const BUDGETS = {
   // 744.7 3D Tiles measured by their oriented boxes (`Bounds`), a download kept a while out of view              +2.0
   // 745   a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                          +0.3
   // 745.3 an ADD tile's children left out where it meets the error; a download in its grace takes no turn        +0.3
-  'isard_webgpu_bg.wasm': 745.3,
+  // 745.7 3D Tiles' levels flown through skipped in a flight (`Refinement::flight`)                              +0.4
+  'isard_webgpu_bg.wasm': 745.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -131,7 +132,8 @@ const BUDGETS = {
   // 1696  3D Tiles measured by their oriented boxes (`Bounds`), a download kept a while out of view              +1.5
   // 1696.2 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                         +0.2
   // 1696.6 an ADD tile's children left out where it meets the error; a download in its grace takes no turn       +0.4
-  'isard_webgl2_bg.wasm': 1696.6,
+  // 1697.2 3D Tiles' levels flown through skipped in a flight (`Refinement::flight`)                             +0.6
+  'isard_webgl2_bg.wasm': 1697.2,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

@@ -361,6 +361,7 @@ impl Engine {
             fog: self.sky.atmosphere.map(|a| a.fog(view)),
             number: self.frame,
             moving: ctx.moving,
+            flight: ctx.preload.filter(|_| ctx.moving).map(|(_, destination)| destination),
             loading: self.loading,
             memory: Memory {
                 held: self.tiles_held,
