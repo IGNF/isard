@@ -309,7 +309,7 @@ export class GeoMap {
         customLayers: () => this.layers.some((layer) => layer instanceof CustomLayer),
         working: () => this.#working > 0,
         drawn: (hovered) => {
-          this.qualityWatch?.frame(performance.now(), this.movingNow);
+          this.qualityWatch?.frame(performance.now(), this.movingNow, this.frames.interval);
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
           // Overlays follow the frame just drawn
@@ -318,6 +318,7 @@ export class GeoMap {
       },
       this.listeners,
     );
+    this.frames.setTargetFrameRate(options.targetFrameRate);
     // The engine is made asynchronously (`GeoMap.create` adopts it): a placeholder meanwhile
     this.#engine = destroyedEngine(EARTH_START);
     // Once it has an engine: a map whose creation failed before is not left following them
@@ -330,7 +331,11 @@ export class GeoMap {
       () => this.restore(),
     );
 
-    this.clock = new Clock(options.time, (now) => this.frames.flush(now));
+    this.clock = new Clock(
+      options.time,
+      (now) => this.frames.flush(now),
+      (now) => this.frames.due(now),
+    );
     this.clock.watch(() => this.timeChanged());
 
     const start = this.earth ? EARTH_START : BODY_START;
@@ -710,6 +715,12 @@ export class GeoMap {
   setQuality(quality: Quality | 'auto'): void {
     this.qualityWatch = quality === 'auto' ? new QualityWatch('high', (level) => this.applyQuality(level)) : undefined;
     this.applyQuality(quality === 'auto' ? 'high' : quality);
+  }
+
+  /** The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate */
+  setTargetFrameRate(rate: number | undefined): void {
+    this.frames.setTargetFrameRate(rate);
+    this.requestRender();
   }
 
   private applyQuality(quality: Quality): void {
@@ -1838,6 +1849,12 @@ export class GeoMap {
   /** Asks for a frame; several calls before the next frame draw it once */
   requestRender(): void {
     this.frames.request();
+  }
+
+  /** @internal Whether the map draws in the page's frame `now` (`targetFrameRate`): the layers' own animations step in
+   * those only */
+  frameDue(now: number): boolean {
+    return this.frames.due(now);
   }
 
   /** @internal Runs `step` every frame until it returns false; replaces the running animation */

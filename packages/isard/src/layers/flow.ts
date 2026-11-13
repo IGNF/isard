@@ -195,6 +195,12 @@ export class FlowLayer extends Layer {
   private loop(): void {
     const tick = (now: number) => {
       if (!this.#playing) return;
+      // Off the map's beat (`targetFrameRate`): one longer step in the next frame drawn
+      if (!this.map.frameDue(now)) {
+        this.frame = requestAnimationFrame(tick);
+
+        return;
+      }
 
       const seconds = this.last === undefined ? 1 / 60 : (now - this.last) / 1000;
 

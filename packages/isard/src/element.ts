@@ -26,12 +26,22 @@ const ATTRIBUTES = {
   terrain: 'terrain',
   projection: 'projection',
   quality: 'quality',
+  'target-frame-rate': 'targetFrameRate',
   preset: 'preset',
 } as const satisfies Record<string, keyof GeoMapOptions>;
 
 type Attribute = keyof typeof ATTRIBUTES;
 
-const NUMBERS: readonly Attribute[] = ['zoom', 'pitch', 'bearing', 'min-zoom', 'max-zoom', 'max-pitch', 'hillshade'];
+const NUMBERS: readonly Attribute[] = [
+  'zoom',
+  'pitch',
+  'bearing',
+  'min-zoom',
+  'max-zoom',
+  'max-pitch',
+  'hillshade',
+  'target-frame-rate',
+];
 const CAMERA: readonly Attribute[] = ['center', 'zoom', 'pitch', 'bearing'];
 
 const isAttribute = (name: string): name is Attribute => name in ATTRIBUTES;
