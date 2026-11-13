@@ -1,10 +1,10 @@
 //! The traversal: the tiles to draw, to stand in for their loading children, to load (in priority order) and to
 //! prefetch for a view, by screen-space error; within a focus box, down to the finest tiles whatever their error.
 
-use super::{Content, Node, Tree};
+use super::{Bounds, Content, Node, Tree};
 use geo::view::camera::View;
 use geo::view::tiles::frustum_planes;
-use glam::DVec4;
+use glam::{DVec3, DVec4};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -228,6 +228,50 @@ struct Traversal<'a> {
     measures: RefCell<IndexMap<Option<(f64, f64)>>>,
 }
 
+/// A tile's box in the view's local frame (pixels): its center and half-axes through the view's linear map at its center
+/// (`View::enu_matrix`)
+struct ViewBox {
+    center: DVec3,
+    axes: [DVec3; 3],
+}
+
+impl ViewBox {
+    fn of(view: &View, bounds: &Bounds) -> Self {
+        let map = view.enu_matrix(bounds.geodetic);
+
+        Self {
+            center: map.w_axis.truncate(),
+            axes: bounds.axes.map(|a| map.transform_vector3(a)),
+        }
+    }
+
+    /// Wholly behind one of the frustum's planes: its center farther behind it than the box reaches across it
+    fn outside(&self, planes: &[DVec4; 6]) -> bool {
+        planes.iter().any(|p| {
+            let normal = p.truncate();
+
+            normal.dot(self.center) + p.w < -self.axes.iter().map(|a| normal.dot(*a).abs()).sum::<f64>()
+        })
+    }
+
+    /// Distance from `eye` to the box: to its point nearest along each axis (the axes square to one another, as the
+    /// projections are conformal)
+    fn distance(&self, eye: DVec3) -> f64 {
+        let d = eye - self.center;
+        let nearest = self.axes.iter().fold(self.center, |p, &a| {
+            let reach = a.length_squared();
+
+            if reach > 0.0 {
+                p + a * (d.dot(a) / reach).clamp(-1.0, 1.0)
+            } else {
+                p
+            }
+        });
+
+        eye.distance(nearest)
+    }
+}
+
 impl<'a> Traversal<'a> {
     /// Screen-space error and distance to the camera of a tile (pixels); None if out of view or behind the horizon.
     /// Computed once per tile and frame
@@ -240,12 +284,19 @@ impl<'a> Traversal<'a> {
         let center = self.view.geodetic(node.geodetic);
         let scale = self.view.pixels_per_metre(node.geodetic.y);
         let radius = node.radius * scale;
+        // Its box, where it has one: out of view though its sphere is not, and farther (the larger of the two
+        // distances, each a bound of the tile's)
+        let placed = node.bounds.as_ref().map(|b| ViewBox::of(self.view, b));
         let measured = if self.planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
             || self.view.behind_horizon(center, radius)
+            || placed.as_ref().is_some_and(|b| b.outside(&self.planes))
         {
             None
         } else {
-            let distance = (center.distance(self.view.eye) - radius).max(1e-6);
+            let sphere = center.distance(self.view.eye) - radius;
+            let distance = placed
+                .map_or(sphere, |b| sphere.max(b.distance(self.view.eye)))
+                .max(1e-6);
 
             Some((node.error * scale * self.view.center_distance / distance, distance))
         };
@@ -539,6 +590,40 @@ mod tests {
 
         select_into(&tree, root, &far, away, &|_| Readiness::Ready, &mut out, &mut scratch);
         assert_eq!(out.draw, vec![root]);
+    }
+
+    #[test]
+    fn a_flat_tile_is_measured_by_its_box_not_its_sphere() {
+        // A tile 2 km square and 20 m high, as a box, then as the sphere bounding it (1414 m): over it, the box is
+        // farther than the sphere's surface, so its tile refines later, never sooner
+        let c = geodesy::to_ecef(3.06, 50.63, 30.0);
+        let [east, north, up] = geodesy::enu(3.06, 50.63);
+        let (x, y, z) = (east * 1000.0, north * 1000.0, up * 10.0);
+        let children = sphere_tile(3.06, 50.63, 100.0, 1.0, r#","content":{"uri":"child.b3dm"}"#);
+        let rest =
+            format!(r#""geometricError":4,"refine":"REPLACE","content":{{"uri":"root.b3dm"}},"children":[{children}]"#);
+        let boxed = tileset(&format!(
+            r#"{{"boundingVolume":{{"box":[{},{},{},{},{},{},{},{},{},{},{},{}]}},{rest}}}"#,
+            c.x, c.y, c.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z
+        ));
+        let sphere = tileset(&format!(
+            r#"{{"boundingVolume":{{"sphere":[{},{},{},{}]}},{rest}}}"#,
+            c.x,
+            c.y,
+            c.z,
+            (x + y + z).length()
+        ));
+        let refines = |tree: &Tree, zoom: f64| {
+            let mut camera = Camera::new(3.06, 50.63, zoom);
+
+            (camera.width, camera.height, camera.pitch) = (1200.0, 800.0, 60.0);
+            select(tree, 0, &camera.view(), 16.0, &|_| Readiness::Ready).draw != vec![0]
+        };
+        let zooms: Vec<f64> = (0..40).map(|k| 12.0 + f64::from(k) * 0.1).collect();
+
+        assert!(zooms.iter().all(|&z| !refines(&boxed, z) || refines(&sphere, z)));
+        assert!(zooms.iter().any(|&z| refines(&sphere, z) && !refines(&boxed, z)));
+        assert!(boxed.nodes[0].bounds.is_some() && sphere.nodes[0].bounds.is_none());
     }
 
     #[test]

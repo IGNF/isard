@@ -7,6 +7,9 @@ use std::collections::HashSet;
 
 /// After an error, a tile is asked again after this delay (ms)
 pub const COOLDOWN_MS: f64 = 5_000.0;
+/// A request in flight for a tile out of view is aborted once the tile has stayed out of view this long (ms): a pan
+/// back and forth finds its downloads done, not asked and decoded again (3DTilesRendererJS lets them finish)
+pub const GRACE_MS: f64 = 1_000.0;
 /// Downloads of siblings out of view at a time
 pub const PREFETCH_REQUESTS: usize = 4;
 /// Siblings out of view are prefetched only while the GPU memory is under this share of the budget (in tenths): they
@@ -110,6 +113,8 @@ pub struct States<M, C> {
     gpu_bytes: usize,
     /// Buffer of `take_stale`
     visible: HashSet<usize>,
+    /// When each tile loading out of view left it (ms), NaN for the others
+    left_view: Vec<f64>,
 }
 
 impl<M, C> Default for States<M, C> {
@@ -120,6 +125,7 @@ impl<M, C> Default for States<M, C> {
             ready: HashSet::new(),
             gpu_bytes: 0,
             visible: HashSet::new(),
+            left_view: Vec::new(),
         }
     }
 }
@@ -161,6 +167,7 @@ impl<M: Resident, C> States<M, C> {
         for i in first..nodes {
             self.tiles.push(if empty(i) { State::Empty } else { State::Unloaded });
         }
+        self.left_view.resize(self.tiles.len(), f64::NAN);
     }
 
     /// Sets the state of a tile, the counts following; the previous state
@@ -184,6 +191,7 @@ impl<M: Resident, C> States<M, C> {
             State::Loading(_) => {
                 if !matches!(self.tiles[tile], State::Loading(_)) {
                     self.loading.remove(&tile);
+                    self.left_view[tile] = f64::NAN;
                 }
             }
             State::Ready(mesh) => {
@@ -242,17 +250,24 @@ impl<M: Resident, C> States<M, C> {
         }
     }
 
-    /// The requests of tiles that left the view, to abort: their tiles are unloaded again
-    pub fn take_stale(&mut self, visible: &[usize], out: &mut Vec<Loading<C>>) {
+    /// The requests of tiles out of view for `GRACE_MS` at `now` (ms), to abort: their tiles are unloaded again
+    pub fn take_stale(&mut self, visible: &[usize], now: f64, out: &mut Vec<Loading<C>>) {
         self.visible.clear();
         self.visible.extend(visible.iter().copied());
 
-        let stale: Vec<usize> = self
-            .loading
-            .iter()
-            .copied()
-            .filter(|i| !self.visible.contains(i))
-            .collect();
+        let mut stale = Vec::new();
+
+        for &i in &self.loading {
+            let left = &mut self.left_view[i];
+
+            if self.visible.contains(&i) {
+                *left = f64::NAN;
+            } else if left.is_nan() {
+                *left = now;
+            } else if now - *left >= GRACE_MS {
+                stale.push(i);
+            }
+        }
 
         for i in stale {
             if let Some(State::Loading(loading)) = self.replace(i, State::Unloaded) {
@@ -401,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn stale_requests_are_taken_out() {
+    fn stale_requests_are_taken_out_after_their_grace() {
         let mut s = states(4);
 
         for i in 0..3 {
@@ -410,14 +425,25 @@ mod tests {
 
         let mut out = Vec::new();
 
-        s.take_stale(&[1], &mut out);
+        // Out of view, kept loading for a while: back in view meanwhile, it is not aborted later
+        s.take_stale(&[1], 0.0, &mut out);
+        s.take_stale(&[1, 2], 600.0, &mut out);
+        s.take_stale(&[1], 900.0, &mut out);
+        assert!(out.is_empty() && s.counts().0 == 3);
+        s.take_stale(&[1], GRACE_MS, &mut out);
 
         let mut ids: Vec<u32> = out.iter().map(|l| l.id).collect();
 
         ids.sort_unstable();
-        assert_eq!(ids, [1, 3]);
+        assert_eq!(
+            ids,
+            [1],
+            "tile 0 out of view for the whole grace, tile 2 for part of it"
+        );
+        s.take_stale(&[1], 900.0 + GRACE_MS, &mut out);
+        assert_eq!(out.len(), 2);
         assert_eq!(s.counts().0, 1);
-        assert!(s.requestable(0) && s.is_loading(1));
+        assert!(s.requestable(0) && s.requestable(2) && s.is_loading(1));
     }
 
     #[test]

@@ -412,7 +412,7 @@ impl Tiles3dLayer {
 
         let mut stale = std::mem::take(&mut self.stale);
 
-        self.states.take_stale(&self.selection.visible, &mut stale);
+        self.states.take_stale(&self.selection.visible, now, &mut stale);
         for loading in stale.drain(..) {
             self.abort(&loading);
         }

@@ -31,6 +31,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles tile with a box or a region for its bounding volume is culled and measured by that box (in the view's
+  frame at its center), no longer by the sphere around it: a flat tile, a city's a kilometre wide and tens of metres
+  high, was seen as near as its sphere's surface, hundreds of metres above it, and refined too soon. Strasbourg's
+  photomesh at zoom 18.5, tilted 45°: 97 tiles drawn in place of 115, 870 MB of GPU memory in place of 990, 195
+  requests in place of 240 (205 MB downloaded in place of 252), whole in 18.5 s in place of 25, the same detail on
+  screen. The tiles of over 10 km keep their sphere.
+- A 3D Tiles or point cloud download out of view is aborted once it has stayed out of view for a second (`GRACE_MS`),
+  no longer at once: a pan back and forth finds it done, not asked again (Strasbourg's photomesh: 4 to 6 downloads
+  aborted, none now).
 - The documentation's header has a QGIS tab, to the plugin's guide.
 - The QGIS plugin describes isard as a WebGPU map engine with a WebGL2 fallback, no longer as WebGL2.
 - Potree 2.0's BROTLI nodes decoded twice as fast (brotli-decompressor 6): the iTowns lion's 1624 nodes, 44 MB
