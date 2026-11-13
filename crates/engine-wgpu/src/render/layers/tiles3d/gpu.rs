@@ -18,6 +18,8 @@ use wgpu::util::DeviceExt;
 pub struct GpuPrimitive {
     pub vertices: wgpu::Buffer,
     pub indices: wgpu::Buffer,
+    /// 16 bits where its vertices fit (`tiles3d::vertices::short_indices`), else 32
+    pub index_format: wgpu::IndexFormat,
     pub features: Option<wgpu::Buffer>,
     /// The skin of its vertices (`tiles3d::vertices::skin`: their palette entries and weights, their feature), in a
     /// model with animations
@@ -251,7 +253,13 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
             GpuMorph::new(vertices.clone(), &offsets, m.set as usize)
         });
 
-        gpu.bytes += vertices.len() * 4 + primitive.indices.len() * 4 + skin.as_ref().map_or(0, Vec::len);
+        let short = tiles3d::vertices::short_indices(&primitive.indices, vertices.len() / 5);
+        let (indices, index_format): (&[u8], _) = match &short {
+            Some(short) => (bytemuck::cast_slice(short), wgpu::IndexFormat::Uint16),
+            None => (bytemuck::cast_slice(&primitive.indices), wgpu::IndexFormat::Uint32),
+        };
+
+        gpu.bytes += vertices.len() * 4 + indices.len() + skin.as_ref().map_or(0, Vec::len);
         gpu.primitives.push(GpuPrimitive {
             vertices: buffer(
                 up.device,
@@ -259,12 +267,8 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
                 vertex_usage(morph.is_some()),
                 bytemuck::cast_slice(&vertices),
             ),
-            indices: buffer(
-                up.device,
-                "3d tiles",
-                wgpu::BufferUsages::INDEX,
-                bytemuck::cast_slice(&primitive.indices),
-            ),
+            indices: buffer(up.device, "3d tiles", wgpu::BufferUsages::INDEX, indices),
+            index_format,
             features: features.map(|f| {
                 buffer(
                     up.device,
@@ -516,8 +520,23 @@ impl GpuMesh {
     fn decoded_buffers(&mut self, up: &mut Upload, p: &JsValue) -> Result<GpuPrimitive, JsValue> {
         let floats = |a: js_sys::Float32Array| (a.buffer(), a.byte_offset(), a.byte_length());
         let vertices = bytes_of(floats(js_get(p, "vertices").dyn_into()?));
-        let indices: js_sys::Uint32Array = js_get(p, "indices").dyn_into()?;
-        let indices = bytes_of((indices.buffer(), indices.byte_offset(), indices.byte_length()));
+        // 16 bits where the vertices fit (`tiles3d::vertices::short_indices`)
+        let (indices, index_format, index_size) = match js_get(p, "indices").dyn_into::<js_sys::Uint16Array>() {
+            Ok(a) => (
+                bytes_of((a.buffer(), a.byte_offset(), a.byte_length())),
+                wgpu::IndexFormat::Uint16,
+                2,
+            ),
+            Err(other) => {
+                let a: js_sys::Uint32Array = other.dyn_into()?;
+
+                (
+                    bytes_of((a.buffer(), a.byte_offset(), a.byte_length())),
+                    wgpu::IndexFormat::Uint32,
+                    4,
+                )
+            }
+        };
         let features = js_get(p, "features").dyn_into::<js_sys::Float32Array>().ok();
         let mut made = |usage, array: &js_sys::Uint8Array| {
             copy_into(up.scratch, array);
@@ -564,9 +583,10 @@ impl GpuMesh {
         Ok(GpuPrimitive {
             vertices: vertex_buffer,
             indices: index_buffer,
+            index_format,
             features: feature_buffer,
             skin,
-            count: indices.byte_length() / 4,
+            count: indices.byte_length() / index_size,
             texture: None,
             color: color_of(p),
             morph,

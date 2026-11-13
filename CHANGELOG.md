@@ -33,9 +33,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - During a flight (`flyTo`, `easeTo`), the 3D Tiles skip the levels flown through, whatever the `loading` mode: a tile
   is asked only where no tile above it is ready to stand in (no hole), then the destination's tiles, in advance; no
-  sibling prefetched. Strasbourg's photomesh flown into and out of the cathedral: 165 requests in place of 193 (173 MB
-  downloaded in place of 198), and 65 in place of 95 (104 MB in place of 137), the destination as whole as soon. A
-  drag or a zoom by hand loads as before.
+  sibling prefetched. Strasbourg's photomesh flown into the cathedral: 166 requests in place of 191-197 (174 MB
+  downloaded in place of 193-201), whole in 18.5-22.5 s in place of 21-23; flown back out, 64 in place of 102-106; no
+  download aborted (4 to 19 before). A drag or a zoom by hand loads as before.
+- A 3D Tiles ADD tile drawing a mesh of its own leaves out a child where it already meets the error, its error seen
+  from the child's distance, as Cesium and 3DTilesRendererJS do: fewer tiles asked and drawn in an ADD tileset with
+  geometry at every level (point clouds cut in levels). A download kept for its grace out of view takes no turn from
+  the tiles in view.
+- A 3D Tiles mesh's indices are 16-bit where its vertices fit (fewer than 65,536), on the GPU and on their way from
+  the decoding workers: the IGN's buildings (Bâtiments 3D) over Paris at zoom 15, the same 414 tiles, in 392 MB of GPU
+  memory in place of 429. A photomesh's memory, mostly its textures, hardly changes.
 - A 3D Tiles tile with a box or a region for its bounding volume is culled and measured by that box (in the view's
   frame at its center), no longer by the sphere around it: a flat tile, a city's a kilometre wide and tens of metres
   high, was seen as near as its sphere's surface, hundreds of metres above it, and refined too soon. Strasbourg's

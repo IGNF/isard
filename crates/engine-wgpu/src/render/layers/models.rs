@@ -1002,7 +1002,7 @@ impl ModelLayer {
             if let Some(features) = features {
                 pass.set_vertex_buffer(2, features.slice(..));
             }
-            pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.set_index_buffer(primitive.indices.slice(..), primitive.index_format);
             pass.draw_indexed(0..primitive.count, 0, 0..count);
         }
     }
