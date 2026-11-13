@@ -5,6 +5,13 @@
 use crate::decode::{MorphTargets, Points, Primitive, Splats};
 use pointcloud::points::{Attributes, STRIDE, push};
 
+/// A primitive's indices in 16 bits where its `vertices` all fit in them (fewer than 65,536, a photomesh's every
+/// tile): half their memory, on the GPU as on their way from the workers. None past them
+#[must_use]
+pub fn short_indices(indices: &[u32], vertices: usize) -> Option<Vec<u16>> {
+    (vertices <= usize::from(u16::MAX) + 1).then(|| indices.iter().map(|&i| i as u16).collect())
+}
+
 /// The vertices of a primitive: x, y, z, u, v
 #[must_use]
 pub fn interleaved(primitive: &Primitive) -> Vec<f32> {
@@ -316,5 +323,16 @@ mod tests {
         // The other way
         super::sort_splats(&centers, [0.0, 0.0, -1.0], &mut order, &mut sorting);
         assert_eq!(order, [2, 0, 1, 3]);
+    }
+}
+
+#[cfg(test)]
+mod short_tests {
+    use super::short_indices;
+
+    #[test]
+    fn indices_are_short_while_the_vertices_fit() {
+        assert_eq!(short_indices(&[0, 65_535, 7], 65_536), Some(vec![0, 65_535, 7]));
+        assert_eq!(short_indices(&[0, 65_536], 65_537), None);
     }
 }
