@@ -31,6 +31,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles ADD tile drawing a mesh of its own leaves out a child where it already meets the error, its error seen
+  from the child's distance, as Cesium and 3DTilesRendererJS do: fewer tiles asked and drawn in an ADD tileset with
+  geometry at every level (point clouds cut in levels). A download kept for its grace out of view takes no turn from
+  the tiles in view.
 - A 3D Tiles tile with a box or a region for its bounding volume is culled and measured by that box (in the view's
   frame at its center), no longer by the sphere around it: a flat tile, a city's a kilometre wide and tens of metres
   high, was seen as near as its sphere's surface, hundreds of metres above it, and refined too soon. Strasbourg's

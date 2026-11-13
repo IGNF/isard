@@ -377,11 +377,25 @@ impl<'a> Traversal<'a> {
         }
 
         if !node.replace {
-            // ADD: the tile and its children together
+            // ADD: the tile and its children together. A child where the tile already meets the error, the tile's
+            // error seen from the child's distance, left out (as Cesium and 3DTilesRendererJS do): only under a tile
+            // drawing a mesh of its own, not an external tileset's (the child its root, of the same error)
             self.draw_or_request(i, state, error, distance);
 
+            let drawn = matches!(node.content, Content::Mesh(_));
+
             for &child in &node.children {
-                self.visit(child);
+                let met = drawn
+                    && !self.focused(child)
+                    && self.measure(child).is_some_and(|(child_error, _)| {
+                        let geometric = self.tree.nodes[child].error;
+
+                        geometric > 0.0 && child_error * node.error / geometric <= self.max_error
+                    });
+
+                if !met {
+                    self.visit(child);
+                }
             }
 
             return;
@@ -624,6 +638,57 @@ mod tests {
         assert!(zooms.iter().all(|&z| !refines(&boxed, z) || refines(&sphere, z)));
         assert!(zooms.iter().any(|&z| refines(&sphere, z) && !refines(&boxed, z)));
         assert!(boxed.nodes[0].bounds.is_some() && sphere.nodes[0].bounds.is_none());
+    }
+
+    #[test]
+    fn an_add_tile_leaves_out_the_children_where_it_meets_the_error() {
+        // A tile of error 8 and two children of error 1, one under the camera, the other 2 km ahead of it. As REPLACE,
+        // every child in view is asked once the tile refines; as ADD, a child is left out where the tile, seen from
+        // there, is fine enough: the far one where the near one is still asked, both farther out
+        let child = |dlat: f64, uri: &str| {
+            sphere_tile(
+                3.06,
+                50.63 + dlat,
+                100.0,
+                1.0,
+                &format!(r#","content":{{"uri":"{uri}"}}"#),
+            )
+        };
+        let tree = |refine: &str| {
+            let p = geodesy::to_ecef(3.06, 50.64, 30.0);
+
+            tileset(&format!(
+                r#"{{"boundingVolume":{{"sphere":[{},{},{},3000]}},"geometricError":8,"refine":"{refine}","content":{{"uri":"root.b3dm"}},"children":[{},{}]}}"#,
+                p.x,
+                p.y,
+                p.z,
+                child(0.0, "near.b3dm"),
+                child(0.018, "far.b3dm"),
+            ))
+        };
+        let (add, replace) = (tree("ADD"), tree("REPLACE"));
+        let asked = |tree: &Tree, zoom: f64| {
+            let mut camera = Camera::new(3.06, 50.63, zoom);
+
+            (camera.width, camera.height, camera.pitch) = (1200.0, 800.0, 60.0);
+
+            let ready = |i: usize| if i == 0 { Readiness::Ready } else { Readiness::Pending };
+            let s = select(tree, 0, &camera.view(), 16.0, &ready);
+
+            (s.request.contains(&1), s.request.contains(&2))
+        };
+        let zooms: Vec<_> = (0..60)
+            .map(|k| 13.0 + f64::from(k) * 0.1)
+            .map(|zoom| (asked(&add, zoom), asked(&replace, zoom)))
+            .collect();
+
+        assert!(
+            zooms
+                .iter()
+                .all(|&((near, far), (near_r, far_r))| (near_r || !near) && (far_r || !far))
+        );
+        assert!(zooms.iter().any(|&((_, far), (_, far_r))| far_r && !far));
+        assert!(zooms.iter().any(|&((near, _), _)| near));
     }
 
     #[test]
