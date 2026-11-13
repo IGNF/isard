@@ -546,9 +546,12 @@ impl Layer for ExtrusionLayer {
             let look = Self::look(frame, batch);
 
             batch.ranges.clear();
-            batch
-                .ranges
-                .extend_from_slice(batch.visible.update(&batch.grid, &batch.start, frame.view, look));
+            batch.ranges.extend_from_slice(batch.visible.update_nearest_first(
+                &batch.grid,
+                &batch.start,
+                frame.view,
+                look,
+            ));
             if batch.count == 0 || batch.ranges.is_empty() {
                 continue;
             }
