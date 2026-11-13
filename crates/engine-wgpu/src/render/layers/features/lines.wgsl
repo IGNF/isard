@@ -30,6 +30,32 @@ struct LineOut {
 // Device pixels a line is widened by in the picking pass: a thin line is easy to hit
 const PICK_SLOP: f32 = 8.0;
 
+// How far (metres) the relief may stray from a part of a piece in relief, between its ends: a piece as straight as its
+// ground in fewer parts than `segments`, one on flat ground (a GPU draws thin triangles of a few pixels at a high cost)
+const PART_TOLERANCE: f32 = 0.25;
+
+// The point along piece `p` of the strip's vertex pair `k` (0 to `segments`) and the piece's parts: as many as the
+// relief's bend along it asks, at its quarters against the straight line between its ends (n parts stray about n²
+// times less), at most `segments`; the pairs past them on the same points
+fn strip_point(k: i32, segments: i32, p: Piece) -> vec2<i32> {
+  var parts = 1;
+
+  if (segments > 1) {
+    let a = anchor.origin + p.piece.xy;
+    let b = anchor.origin + p.piece.zw;
+    let h0 = altitude(a);
+    let h1 = altitude(b);
+    let bend = max(
+      abs(altitude(mix(a, b, 0.5)) - 0.5 * (h0 + h1)),
+      max(abs(altitude(mix(a, b, 0.25)) - mix(h0, h1, 0.25)), abs(altitude(mix(a, b, 0.75)) - mix(h0, h1, 0.75)))
+    );
+
+    parts = clamp(i32(ceil(sqrt(bend / PART_TOLERANCE))), 1, segments);
+  }
+
+  return vec2<i32>(k * parts / segments, parts);
+}
+
 // Clip position of the point at `t` along the piece, standing on the ground in relief (lifted to its heights in space:
 // `lift`, metres at its ends)
 fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
@@ -70,8 +96,9 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
 
   // The vertex of the strip: where along the piece (0 to 1), which side, which end (-1 start, 1 end, else 0); both
   // ends pushed out by a half width, one more pixel for the antialiasing: room for the round caps
-  let segments = i32(line.params.x);
-  let k = i32(p.index >> 1u);
+  let point = strip_point(i32(p.index >> 1u), i32(line.params.x), p);
+  let segments = point.y;
+  let k = point.x;
   let side = f32(p.index & 1u) * 2.0 - 1.0;
   let step = 1.0 / f32(segments);
   let t = f32(k) * step;

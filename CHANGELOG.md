@@ -35,6 +35,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The QGIS plugin describes isard as a WebGPU map engine with a WebGL2 fallback, no longer as WebGL2.
 - Potree 2.0's BROTLI nodes decoded twice as fast (brotli-decompressor 6): the iTowns lion's 1624 nodes, 44 MB
   compressed, in 277 ms in place of 575 in WebAssembly, the same bytes out. The Potree module is 5 KB larger (gzip).
+- A line's piece over the relief is drawn in as many parts as the relief bends along it (its altitude at its
+  quarters against the straight line between its ends: one part on flat ground, at most 8), no longer always 8: PLAN
+  IGN's streets over Paris's relief (globe-ign) 11.2 to 8.7-9.6 ms of an integrated GPU's frame (Intel UHD, Chrome).
+  Line layers and vector tiles alike; a line over a ridge follows it as before.
 - A tile split by the previous frame's selection stays split until it measures its size over 1.15: no flicker
   between two levels as the camera rests or slowly moves at their boundary (raster layers, the relief's ground, the
   vector tiles, which `vectorTilesInView` now asks with those it gave last). A tile splits where it did, never later:
