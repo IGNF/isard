@@ -35,6 +35,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `sky` | true | stars and halo around the globe |
 | `background` | `#f2f2f0` | behind the map |
 | `minZoom`, `maxZoom`, `maxPitch` | 0, 22, 70 | `maxPitch` up to 85 |
+| `collisions` | `{ ground: true, buildings: false, clearance: 2 }` | the eye kept `clearance` metres above the relief and, with `buildings`, before what stands between it and the point it looks at ([the camera](./guide/concepts#the-camera)) |
 | `loading` | `'immediate'` | `'smooth'`: fewer downloads during flights, fade-in |
 | `targetFrameRate` | the display's rate | the frames a second drawn at most, as Cesium's: 30 halves the GPU's work of a map that keeps moving ([performance](./guide/performance#frame-rate)) |
 | `interactive` | true | mouse, touch and keyboard controls |
@@ -58,6 +59,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `geoidHeight([lon, lat])` | the RAF20 geoid's height above the ellipsoid (0 away from mainland France): an altitude (NGF-IGN69) to a height above the ellipsoid |
 | `getBounds()` | `[west, south, east, north]` of the ground in view |
 | `setMinZoom(z)`, `setMaxZoom(z)`, `setMaxPitch(p)` | |
+| `setCollisions({ ground, buildings, clearance })` | what the camera does not go through: the relief, the buildings, `clearance` metres from the eye (`{}` for the defaults) |
 | `project(lonLat, height)`, `unproject(point)` | CSS pixels ↔ degrees, on the relief (or `height` metres above it) |
 | `enterXR(mode, { center, altitude, scale, heading, lift })`, `GeoMap.xrSupported(mode)` | an immersive session (WebXR, `'immersive-vr'`, `'immersive-ar'`), through the WebGL2 fallback (`renderer: 'webgl2'`): `setPlacement`, `end`, `ended` ([immersive views](./guide/xr)) |
 | `addEffect({ wgsl, depth, ids, order, values })` | an effect over the frame in WGSL, drawn over the whole frame in its order: `setValues`, `setEnabled`, `remove` ([effects](./layers/custom#effects-over-the-frame)) |

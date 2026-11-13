@@ -13,7 +13,7 @@ import {
   type TerrainLoaders,
   terrainSettings,
 } from '../settings.ts';
-import type { GeoMapOptions, Projection } from '../types.ts';
+import type { Collisions, GeoMapOptions, Projection } from '../types.ts';
 import { allowedUrl, type RequestRules, requestRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { touchScreen } from './quality.ts';
@@ -28,6 +28,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     maxPitch: options.maxPitch ?? 70,
     globe: (options.projection ?? 'globe') === 'globe',
     plane: planeCode(options.projection),
+    collisions: collisionSettings(options.collisions),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
@@ -42,6 +43,14 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
 /** The EPSG code of a flat view's projection (`'EPSG:2154'`, `'EPSG:5490'`), undefined for Web Mercator and the globe */
 export const planeCode = (projection: Projection | undefined): number | undefined =>
   projection?.startsWith('EPSG:') ? Number(projection.slice(5)) : undefined;
+
+/** What the camera does not go through (`GeoMapOptions.collisions`), its defaults filled in: the relief, 2 m under the
+ * eye */
+export const collisionSettings = ({
+  ground = true,
+  buildings = false,
+  clearance = 2,
+}: Collisions = {}): Required<Collisions> => ({ ground, buildings, clearance });
 
 /** A map's GPU memory budget in bytes (`GeoMapOptions.memory`): `'auto'` lower on a touch screen, a phone's or a
  * tablet's */
@@ -64,6 +73,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
     maxPitch,
     globe,
     plane,
+    collisions,
     orthographic,
     sky,
     atmosphere,
@@ -80,6 +90,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);
   engine.setPlane(plane);
+  engine.setCollisions(collisions.ground, collisions.buildings, collisions.clearance);
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
