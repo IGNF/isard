@@ -168,6 +168,24 @@ export interface BodyOptions {
  */
 export type CelestialBody = 'earth' | 'moon' | 'mars' | BodyOptions;
 
+/** What the camera does not go through (`GeoMapOptions.collisions`) */
+export interface Collisions {
+  /** The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
+   * tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief, the
+   * plane at sea level is never crossed anyway */
+  ground?: boolean;
+  /** The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it and
+   * the point it looks at, measured along that line after each frame (a frame or two late). An eye among them (under
+   * the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and bearing
+   * kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays in the
+   * street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A camera the application sets
+   * keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level view is left alone */
+  buildings?: boolean;
+  /** The eye's least height above the relief and the buildings, metres (default 2); never less than its near plane's
+   * distance, which would cut them */
+  clearance?: number;
+}
+
 /** A level of the map's quality (`GeoMapOptions.quality`) */
 export type Quality = 'high' | 'medium' | 'low';
 
@@ -215,6 +233,9 @@ export interface GeoMapOptions extends Partial<Camera> {
   maxZoom?: number;
   /** Highest pitch, degrees, up to 85 (default 70) */
   maxPitch?: number;
+  /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
+   * it */
+  collisions?: Collisions;
   /** Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
    * scale the perspective has at the center (default false); on the plane only, the globe in perspective */
   orthographic?: boolean;
