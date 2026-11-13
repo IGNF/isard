@@ -76,7 +76,8 @@ const BUDGETS = {
   // 742.2 the eye held before the buildings (`collisions: { buildings }`, its arm and what stands round it)     +1.7
   // 742.7 a line's piece in relief in as many parts as the relief bends along it (`strip_point`)                 +0.5
   // 744.7 3D Tiles measured by their oriented boxes (`Bounds`), a download kept a while out of view              +2.0
-  'isard_webgpu_bg.wasm': 744.7,
+  // 745   a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                          +0.3
+  'isard_webgpu_bg.wasm': 745,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -127,7 +128,8 @@ const BUDGETS = {
   // 1694  the eye held before the buildings (`collisions: { buildings }`, its arm and what stands round it)    +2.9
   // 1694.5 a line's piece in relief in as many parts as the relief bends along it (`strip_point`)                +0.5
   // 1696  3D Tiles measured by their oriented boxes (`Bounds`), a download kept a while out of view              +1.5
-  'isard_webgl2_bg.wasm': 1696,
+  // 1696.2 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                         +0.2
+  'isard_webgl2_bg.wasm': 1696.2,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -146,7 +148,8 @@ const BUDGETS = {
   // 90.5 the point formats 0 to 3 of the shared point code                                              +0.2
   // 92.5  the morph targets read, their weights' channels and sets in the rig (#277)                    +1.7
   // 93.7 the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)                                    +1.2
-  'isard_tiles3d_bg.wasm': 93.7,
+  // 93.8 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                   +0.1
+  'isard_tiles3d_bg.wasm': 93.8,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -155,7 +158,8 @@ const BUDGETS = {
   // 155  the point formats 0 to 3 of the shared point code                                              +0.3
   // 157   the morph targets read, their weights' channels and sets in the rig (#277)                    +1.8
   // 158.3 the 3D Tiles module's: the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)           +1.3
-  'isard_sog_bg.wasm': 158.3,
+  // 158.4 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                 +0.1
+  'isard_sog_bg.wasm': 158.4,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -202,7 +206,8 @@ const BUDGETS = {
   // 40.1 shader layers (`addShaderLayer`, `setShaderAttribute`, `setShaderIndices`, `setShaderUniform`…, #254)   +0.8
   // 40.3 the vector tiles in view held to those before (`vectorTilesInView`'s `previous`)              +0.1
   // 40.4 `setCollisions` in place of `setGroundCollision`                                              +0.1
-  bindings: 40.4,
+  // 40.5 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                 +0.1
+  bindings: 40.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

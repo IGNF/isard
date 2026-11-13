@@ -4,7 +4,7 @@
 
 use crate::decode;
 use glam::DMat4;
-use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint32Array};
+use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint16Array, Uint32Array};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -16,7 +16,8 @@ const TYPES: &str = r#"
  */
 export interface EncodedPrimitive {
   vertices: Float32Array<ArrayBuffer>;
-  indices: Uint32Array<ArrayBuffer>;
+  /** In 16 bits where the vertices fit (fewer than 65,536) */
+  indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   image?: Uint8Array<ArrayBuffer>;
   mime?: string;
   /** Base color factor of its material (RGBA 0-1), when not white */
@@ -60,7 +61,8 @@ export interface CompressedTexture {
  */
 export interface DecodedPrimitive {
   vertices: Float32Array<ArrayBuffer>;
-  indices: Uint32Array<ArrayBuffer>;
+  /** In 16 bits where the vertices fit (fewer than 65,536) */
+  indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   bitmap: ImageBitmap | null;
   texture?: CompressedTexture;
   /** Base color factor of its material (RGBA 0-1), when not white */
@@ -307,9 +309,9 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
 }
 
 /// Decodes a `.b3dm` / `.pnts` / `.glb` tile: `{ anchor: Float64Array(3), primitives: [{ vertices: Float32Array (x,
-/// y, z, u, v per vertex, relative to the anchor), indices: Uint32Array, image?: Uint8Array, mime?: string, color?:
-/// Float32Array (the material's base color, when not white) }], points: [Uint8Array] (the points' vertices), splats:
-/// [Uint8Array] (the splats' vertices) }`.
+/// y, z, u, v per vertex, relative to the anchor), indices: Uint16Array (where the vertices fit) or Uint32Array,
+/// image?: Uint8Array, mime?: string, color?: Float32Array (the material's base color, when not white) }], points:
+/// [Uint8Array] (the points' vertices), splats: [Uint8Array] (the splats' vertices) }`.
 /// `transform`: the tile's world transform (16 numbers, column-major).
 /// `draco`: the decoded geometries of its Draco primitives (`dracoRequests`), if any; `spz`: its SPZ streams
 /// inflated (`spzRequests`), if any.
@@ -384,7 +386,10 @@ fn primitive_object(
     let out = Object::new();
 
     set(&out, "vertices", &Float32Array::from(&vertices[..]))?;
-    set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?;
+    match crate::vertices::short_indices(&primitive.indices, vertices.len() / 5) {
+        Some(short) => set(&out, "indices", &Uint16Array::from(&short[..]))?,
+        None => set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?,
+    };
 
     if let (Some(image), Some((_, mime))) = (primitive.image.and_then(|i| images.get(i)), mesh.image(primitive)) {
         set(&out, "image", image)?;

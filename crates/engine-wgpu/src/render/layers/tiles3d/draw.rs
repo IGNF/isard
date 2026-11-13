@@ -1126,7 +1126,7 @@ impl Tiles3dLayer {
                 if let Some(features) = &primitive.features {
                     pass.set_vertex_buffer(1, features.slice(..));
                 }
-                pass.set_index_buffer(primitive.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.set_index_buffer(primitive.indices.slice(..), primitive.index_format);
                 pass.draw_indexed(0..primitive.count, 0, 0..1);
             }
         }
