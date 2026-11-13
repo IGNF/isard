@@ -161,6 +161,12 @@ export class ModelLayer extends Layer {
     if (!this.animation || this.animation.clock || this.animation.speed === 0) return;
 
     const tick = (now: number) => {
+      // Off the map's beat (`targetFrameRate`): played on from the last step in the next frame drawn
+      if (!this.map.frameDue(now)) {
+        this.frame = requestAnimationFrame(tick);
+
+        return;
+      }
       this.played += this.last === undefined ? 0 : ((now - this.last) / 1000) * (this.animation?.speed ?? 1);
       this.last = now;
       if (this.id >= 0) this.sendAnimation(this.map.engine, this.id);

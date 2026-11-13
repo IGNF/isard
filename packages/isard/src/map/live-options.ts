@@ -7,6 +7,7 @@ import type { GeoMapOptions } from '../types.ts';
 
 export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options: GeoMapOptions) => void } = {
   quality: (map, o) => map.setQuality(o.quality ?? 'high'),
+  targetFrameRate: (map, o) => map.setTargetFrameRate(o.targetFrameRate),
   basemap: (map, o) => {
     if (o.basemap) map.setBasemap(o.basemap, o.hillshade);
   },

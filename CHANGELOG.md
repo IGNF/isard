@@ -20,6 +20,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   down a street (`follow`), the camera stays in the street rather than over the roofs. An eye high over the city stays
   where it is, whatever hides the point it looks at (the Arc de Triomphe seen from above, its vault over the center). A camera the application sets is drawn so, its own zoom and pitch kept
   (`getCamera`, the next frames from them again); one the user moves stays where the collisions put it.
+- `targetFrameRate` and `map.setTargetFrameRate(rate)`: the frames a second a map draws at most, as Cesium's, none by
+  default (the display's rate), for a map that keeps moving on a laptop on battery or a phone (#415). The frames are
+  drawn on the display's refreshes that fall on its beat; the clock, flows and models' clips step in those only;
+  `quality: 'auto'` judges the frames against it.
 - `addPointCloud({ verticalOffset })`: metres added to a point cloud's altitudes where it stands (after `verticalScale`
   and the geoid), a scan not georeferenced set on the ground. The example A Potree point cloud: iTowns' lion, its
   floor at 2.55 m, set on the ground and framed whole (it floated over the map, the camera on the ground under it at

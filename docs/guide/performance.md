@@ -70,6 +70,24 @@ const map = await GeoMap.create(element, { quality: 'auto' });
 map.on('quality', ({ quality }) => console.log('drawing less:', quality));
 ```
 
+### Frame rate
+
+The browser shows the canvas on the display's refresh (`requestAnimationFrame`): there is no vsync to turn off, and a
+moving map draws at 60 frames a second, 120 on a ProMotion screen. A map at rest draws nothing. A map that keeps
+moving (models along their paths, a flow, the clock playing) keeps the GPU busy all along; `targetFrameRate`, as Cesium's, draws it on
+fewer of the display's refreshes (`GeoMapOptions.targetFrameRate`, `map.setTargetFrameRate`, `<IsardMap targetFrameRate>`), for
+a laptop on battery or a phone that heats:
+
+```ts
+const map = await GeoMap.create(element, { targetFrameRate: 30 });
+map.setTargetFrameRate(undefined); // the display's rate again
+```
+
+The frames are drawn on the refreshes that fall on the cap's beat: 30 on a 60 Hz display every other one, 60 on a
+144 Hz display 60 a second on average; 45 on a 60 Hz display falls between, every other refresh at times. The clock,
+the flows and the models' clips step in those frames only, their time still the page's. A resize still draws at once,
+and `quality: 'auto'` judges a capped map's frames against the cap, not against 60 a second.
+
 ### Antialiasing
 
 The canvas is multisampled by default (`antialias: true`): the edges of the buildings, 3D Tiles and models are smooth.

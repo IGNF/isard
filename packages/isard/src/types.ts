@@ -213,6 +213,11 @@ export interface GeoMapOptions extends Partial<Camera> {
    * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
    * while the map moves (`'quality'` event) */
   quality?: Quality | 'auto';
+  /** The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
+   * moving (models along their paths, a flow, the clock playing) at 30 does half the GPU's work of 60, for a laptop on
+   * battery or a phone that heats; the clock, flows and models' clips step in the frames drawn only. Drawn on the
+   * display's refreshes that fall on its beat: on a 60 Hz display, 45 draws every other refresh at times */
+  targetFrameRate?: number;
   /** The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may
    * hold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles
    * (those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS
@@ -982,6 +987,8 @@ export interface LayerHost {
   whenIdle(): Promise<void>;
   /** The map's clock: the time the layers that follow it show */
   readonly clock: Clock;
+  /** Whether the map draws in the page's frame `now` (`targetFrameRate`): the layers' own animations step in those only */
+  frameDue(now: number): boolean;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */

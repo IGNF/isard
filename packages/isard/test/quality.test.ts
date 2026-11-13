@@ -5,9 +5,16 @@ import type { Quality } from '../src/types.ts';
 import { setGlobals } from './fakes.ts';
 
 /** `count` frames `every` ms apart from `start`, the map moving or not; the time after them */
-const frames = (watch: QualityWatch, start: number, count: number, every: number, moving = true): number => {
+const frames = (
+  watch: QualityWatch,
+  start: number,
+  count: number,
+  every: number,
+  moving = true,
+  interval = 0,
+): number => {
   Array.from({ length: count }, (_, i) => start + i * every).forEach((t) => {
-    watch.frame(t, moving);
+    watch.frame(t, moving, interval);
   });
 
   return start + count * every;
@@ -37,6 +44,18 @@ test('a very slow device, its frames far apart: a level lower within seconds all
 
   // Five frames a second: two seconds of a move are ten frames
   frames(watch, 0, 12, 200);
+  expect(steps).toEqual(['medium']);
+});
+
+test('a map capped at 30 frames a second (`targetFrameRate`) is not stepped down for keeping to it, but under it', () => {
+  const steps: Quality[] = [];
+  const watch = new QualityWatch('high', (level) => steps.push(level));
+
+  const t = frames(watch, 0, 200, 1000 / 30, true, 1000 / 30);
+
+  expect(steps).toEqual([]);
+  // 15 a second
+  frames(watch, t, 100, 1000 / 15, true, 1000 / 30);
   expect(steps).toEqual(['medium']);
 });
 
