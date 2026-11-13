@@ -175,9 +175,10 @@ export interface Collisions {
    * plane at sea level is never crossed anyway */
   ground?: boolean;
   /** The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it and
-   * the point it looks at, measured along that line after each frame (a frame or two late). The camera comes in along
-   * its line to stand before the wall or the roof, its pitch and bearing kept, as a game's camera following a
-   * character: following a vehicle down a street (`follow`), it stays in the street. A camera the application sets
+   * the point it looks at, measured along that line after each frame (a frame or two late). An eye among them (under
+   * the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and bearing
+   * kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays in the
+   * street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A camera the application sets
    * keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level view is left alone */
   buildings?: boolean;
   /** The eye's least height above the relief and the buildings, metres (default 2); never less than its near plane's

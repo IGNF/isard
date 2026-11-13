@@ -14,9 +14,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `map.setCollisions`; `{ ground: false }` lets it through.
 - The camera kept out of the buildings, an option (#414): `collisions: { buildings: true }`. What stands between the
   point it looks at and its eye (3D Tiles, extrusions, models) is measured along that line after each frame (a probe
-  drawn after it, the layers alone, read back a frame or two later), and the eye comes in to stand `clearance` metres
-  before it, its pitch and bearing kept, as a game's camera following a character: following a van down a street
-  (`follow`), the camera stays in the street. A camera the application sets is drawn so, its own zoom and pitch kept
+  drawn after it, the layers alone, read back a frame or two later), and an eye among the buildings (under the tops
+  round it, measured looking down at it, or less than a quarter of its distance over them) comes in to stand
+  `clearance` metres before it, its pitch and bearing kept, as a game's camera following a character: following a van
+  down a street (`follow`), the camera stays in the street rather than over the roofs. An eye high over the city stays
+  where it is, whatever hides the point it looks at (the Arc de Triomphe seen from above, its vault over the center). A camera the application sets is drawn so, its own zoom and pitch kept
   (`getCamera`, the next frames from them again); one the user moves stays where the collisions put it.
 - `addPointCloud({ verticalOffset })`: metres added to a point cloud's altitudes where it stands (after `verticalScale`
   and the geoid), a scan not georeferenced set on the ground. The example A Potree point cloud: iTowns' lion, its

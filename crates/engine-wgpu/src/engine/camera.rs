@@ -21,6 +21,10 @@ const CLEARANCE: f64 = 2.0;
 const ARM_START: f64 = 1.0;
 /// How far the eye may have moved since its arm was measured, in the arm's length, for the answer to hold
 const ARM_DRIFT: f64 = 0.25;
+/// Metres round the eye, past its clearance, within which what stands puts it among the buildings (`top_round_eye`)
+const EYE_REACH: f64 = 3.0;
+/// An eye less than this much of its arm over the tops round it is among them, its view filled with their roofs
+const AMONG: f64 = 0.25;
 
 /// What the camera's eye does not go through (`setCollisions`): the relief, the buildings (whatever is drawn: 3D
 /// Tiles, extrusions, models), and its least height above them (metres)
@@ -440,9 +444,9 @@ impl Engine {
         }
     }
 
-    /// The eye brought in along its arm to `clearance` metres before the first layer's surface on it, from the point
-    /// it orbits (a wall, a roof between them: following a vehicle down a street, the camera stays in the street), its
-    /// pitch and bearing kept. Measured by a probe a frame or two late (`arm_hit`): an answer is taken while the eye
+    /// The eye among the buildings (under the highest of what stands round it, `top_round_eye`) brought in along its
+    /// arm to `clearance` metres before the first layer's surface on it, from the point it orbits (a wall between
+    /// them: following a vehicle down a street, the camera stays in the street), its pitch and bearing kept. Measured by a probe a frame or two late (`arm_hit`): an answer is taken while the eye
     /// is still near where it was measured from
     fn hold_arm(&mut self, clearance: f64) {
         let view = self.camera.view();
@@ -458,6 +462,18 @@ impl Engine {
             [at.x, at.y, altitude]
         };
         let ([a, b, c], [d, e, f]) = (end(from), end(view.eye));
+        let margin = clearance.max(view.near / view.vertical);
+        // Only an eye among the buildings, under what stands round it or just over its roofs: one high in the air
+        // over them stays, whatever hides the point it orbits (a vault over it, a roof)
+        let top = self.top_round_eye(glam::DVec2::new(d, e), margin + EYE_REACH);
+
+        if top
+            .and_then(|t| t.top)
+            .is_none_or(|top| f >= top + margin.max(metres * AMONG))
+        {
+            return;
+        }
+
         let Some(arm) = self.arm_hit([a, b, c, d, e, f]) else {
             return;
         };
@@ -473,7 +489,7 @@ impl Engine {
         }
 
         let hit = start + before * arm.metres;
-        let held = (hit - clearance.max(view.near / view.vertical)).max(start);
+        let held = (hit - margin).max(start);
 
         if held < metres {
             self.camera.zoom += (metres / held).log2();
