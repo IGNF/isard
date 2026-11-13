@@ -136,7 +136,7 @@ fn vertex_bent(b: Bent) -> BentOut {
   let m1 = miter(n, vec2<f32>(-u1.y, u1.x));
   let len = length((screen(c1) - offset * m1) - (screen(c0) - offset * m0));
 
-  let point = strip_point(i32(b.index >> 1u), i32(line.params.x), c0, c1);
+  let point = strip_point(i32(b.index >> 1u), i32(line.params.x), p);
   let segments = point.y;
   let k = point.x;
   let side = f32(b.index & 1u) * 2.0 - 1.0;

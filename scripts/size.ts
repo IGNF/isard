@@ -74,8 +74,8 @@ const BUDGETS = {
   // 740.2 a point cloud's vertical offset (`verticalOffset`): a scan not georeferenced set on the ground         +0.1
   // 740.4 the eye kept above the relief (`collisions`, #414)                                                     +0.2
   // 742.2 the eye held before the buildings (`collisions: { buildings }`, its arm and what stands round it)     +1.7
-  // 742.6 a line's piece in relief in as many parts as its length on screen asks (`strip_point`)                 +0.4
-  'isard_webgpu_bg.wasm': 742.6,
+  // 742.7 a line's piece in relief in as many parts as the relief bends along it (`strip_point`)                 +0.5
+  'isard_webgpu_bg.wasm': 742.7,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -124,8 +124,8 @@ const BUDGETS = {
   // 1690.4 a point cloud's vertical offset (`verticalOffset`)                                                    +0.2
   // 1691  the eye kept above the relief (`collisions`, #414)                                                     +0.6
   // 1694  the eye held before the buildings (`collisions: { buildings }`, its arm and what stands round it)    +2.9
-  // 1694.3 a line's piece in relief in as many parts as its length on screen asks (`strip_point`)                +0.3
-  'isard_webgl2_bg.wasm': 1694.3,
+  // 1694.5 a line's piece in relief in as many parts as the relief bends along it (`strip_point`)                +0.5
+  'isard_webgl2_bg.wasm': 1694.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
