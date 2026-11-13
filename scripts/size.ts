@@ -119,7 +119,8 @@ const BUDGETS = {
   // 1688.5 a block of a network's grid inside the frustum whole taken at once                                    +0.4
   // 1690.2 tiles held split near their size (`tiles::Previous`), weighed against the view's real axis            +1.7
   // 1690.4 a point cloud's vertical offset (`verticalOffset`)                                                    +0.2
-  'isard_webgl2_bg.wasm': 1690.4,
+  // 1690.6 a line's piece in relief in as many parts as its length on screen asks (`strip_point`)                +0.2
+  'isard_webgl2_bg.wasm': 1690.6,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

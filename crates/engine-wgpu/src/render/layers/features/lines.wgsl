@@ -30,6 +30,18 @@ struct LineOut {
 // Device pixels a line is widened by in the picking pass: a thin line is easy to hit
 const PICK_SLOP: f32 = 8.0;
 
+// Device pixels on screen of a part of a piece in relief, at least: a short piece in fewer parts (a GPU draws thin
+// triangles of a few pixels at a high cost)
+const PART_PX: f32 = 32.0;
+
+// The point along the piece of the strip's vertex pair `k` and the piece's parts (as many as its length on screen
+// asks, at most `segments`: the pairs past them on the same points)
+fn strip_point(k: i32, segments: i32, c0: vec4<f32>, c1: vec4<f32>) -> vec2<i32> {
+  let parts = clamp(i32(ceil(length(screen(c1) - screen(c0)) / PART_PX)), 1, segments);
+
+  return vec2<i32>(k * parts / segments, parts);
+}
+
 // Clip position of the point at `t` along the piece, standing on the ground in relief (lifted to its heights in space:
 // `lift`, metres at its ends)
 fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
@@ -70,8 +82,9 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
 
   // The vertex of the strip: where along the piece (0 to 1), which side, which end (-1 start, 1 end, else 0); both
   // ends pushed out by a half width, one more pixel for the antialiasing: room for the round caps
-  let segments = i32(line.params.x);
-  let k = i32(p.index >> 1u);
+  let point = strip_point(i32(p.index >> 1u), i32(line.params.x), c0, c1);
+  let segments = point.y;
+  let k = point.x;
   let side = f32(p.index & 1u) * 2.0 - 1.0;
   let step = 1.0 / f32(segments);
   let t = f32(k) * step;
