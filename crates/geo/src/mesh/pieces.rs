@@ -341,6 +341,46 @@ fn squares_in_view_into(grid: &Grid, view: &View, (heights, shift, margin, far):
     out.dedup();
 }
 
+/// Distance bands `nearest_first_into` orders the squares into
+const BANDS: usize = 32;
+
+/// Orders `squares` of `grid` from the nearest the eye to the farthest, by bands of distance (`BANDS`, each in the
+/// order it had): a counting sort, as near to front to back as the depth test needs, without a sort's code in the
+/// module; `shift`: whole worlds added to x
+fn nearest_first_into(grid: &Grid, view: &View, shift: f64, squares: &mut Vec<u32>) {
+    let half = DVec2::splat(grid.size / 2.0);
+    let distances: Vec<f64> = squares
+        .iter()
+        .map(|&s| {
+            view.position(grid.min + grid.corner(s) + half, shift)
+                .distance(view.eye)
+        })
+        .collect();
+    let (near, far) = distances
+        .iter()
+        .fold((f64::INFINITY, 0.0f64), |(near, far), &d| (near.min(d), far.max(d)));
+    let scale = (BANDS - 1) as f64 / (far - near).max(f64::MIN_POSITIVE);
+    let band = |d: f64| (((d - near) * scale) as usize).min(BANDS - 1);
+    let mut start = [0usize; BANDS + 1];
+
+    for &d in &distances {
+        start[band(d) + 1] += 1;
+    }
+    for b in 0..BANDS {
+        start[b + 1] += start[b];
+    }
+
+    let mut ordered = vec![0u32; squares.len()];
+
+    for (&s, &d) in squares.iter().zip(&distances) {
+        let slot = &mut start[band(d)];
+
+        ordered[*slot] = s;
+        *slot += 1;
+    }
+    *squares = ordered;
+}
+
 /// How a layer looks for its squares in view (as `squares_in_view` takes them): heights, shift, margin, far
 pub type Look = ((f64, f64), f64, f64, bool);
 
@@ -388,10 +428,24 @@ impl Visible {
     /// The ranges of items (`start`: the first of each square, and the end) in the squares of `grid` in view, worked
     /// out again only for another view or look
     pub fn update(&mut self, grid: &Grid, start: &[u32], view: &View, look: Look) -> &[(u32, u32)] {
+        self.refresh(grid, start, view, look, false)
+    }
+
+    /// `update`, the squares nearest the eye first (`nearest_first_into`): solid surfaces drawn front to back, those
+    /// behind the first ones hidden by the depth test before they are shaded (the buildings of a tilted city, many
+    /// walls deep)
+    pub fn update_nearest_first(&mut self, grid: &Grid, start: &[u32], view: &View, look: Look) -> &[(u32, u32)] {
+        self.refresh(grid, start, view, look, true)
+    }
+
+    fn refresh(&mut self, grid: &Grid, start: &[u32], view: &View, look: Look, nearest_first: bool) -> &[(u32, u32)] {
         let key = Self::key(view, look);
 
         if self.key != Some(key) {
             squares_in_view_into(grid, view, look, &mut self.squares);
+            if nearest_first {
+                nearest_first_into(grid, view, look.1, &mut self.squares);
+            }
             ranges_into(&self.squares, start, &mut self.ranges);
             self.key = Some(key);
         }
@@ -876,5 +930,45 @@ mod tests {
         assert!(visible.cached(&view, ((0.0, 1.0), 0.0, 0.0, true)).is_none());
         visible.invalidate();
         assert!(visible.cached(&view, look).is_none());
+    }
+
+    #[test]
+    fn the_nearest_squares_first_are_the_same_squares_by_distance() {
+        // 64 × 64 squares of 100 m, tilted: the same squares as in order, from the nearest the eye to the farthest
+        let o = mercator(2.35, 48.85);
+        let size = 100.0 / 40_075_016.686;
+        let grid = Grid::over(o, o + DVec2::splat(size * 63.5), size);
+        let start: Vec<u32> = (0..=grid.len() as u32).collect();
+        let mut c = Camera::new(2.35, 48.85, 16.0);
+
+        (c.width, c.height, c.pitch) = (800.0, 600.0, 60.0);
+        c.center = o + DVec2::splat(size * 32.0);
+
+        let view = c.view();
+        let look = ((0.0, 0.0), 0.0, 0.0, true);
+        let mut nearest = Visible::default();
+
+        nearest.update_nearest_first(&grid, &start, &view, look);
+
+        let distance = |s: u32| {
+            view.position(grid.min + grid.corner(s) + DVec2::splat(size / 2.0), 0.0)
+                .distance(view.eye)
+        };
+        let mut sorted = nearest.squares().to_vec();
+
+        // By bands: the nearest first and the farthest last, a square never more than a band nearer than the one
+        // before
+        let d: Vec<f64> = nearest.squares().iter().map(|&s| distance(s)).collect();
+        let (near, far) = (
+            d.iter().copied().fold(f64::INFINITY, f64::min),
+            d.iter().copied().fold(0.0, f64::max),
+        );
+        let band = (far - near) / (BANDS - 1) as f64;
+
+        assert!(d.windows(2).all(|w| w[1] >= w[0] - band));
+        assert!(d[0] - near <= band && far - d[d.len() - 1] <= band);
+        sorted.sort_unstable();
+        assert_eq!(sorted, squares_in_view(&grid, &view, (0.0, 0.0), 0.0, 0.0, true));
+        assert!(sorted.len() > 10);
     }
 }

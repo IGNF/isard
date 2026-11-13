@@ -31,6 +31,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The buildings (`addExtrusions`, the vector tiles' `extrusions`) are drawn nearest the eye first: the walls behind
+  the first ones are hidden by the depth test before they are shaded. globe-ign on an integrated GPU (Intel UHD,
+  Chrome): the buildings 5.3-5.6 to 4.7-4.8 ms a frame, the scene's depth 3.2-3.4 to 2.8-2.9, turning at 49-50 frames a
+  second in place of 47-48, tilting at 40-41 in place of 36-37.
 - During a flight (`flyTo`, `easeTo`), the 3D Tiles skip the levels flown through, whatever the `loading` mode: a tile
   is asked only where no tile above it is ready to stand in (no hole), then the destination's tiles, in advance; no
   sibling prefetched. Strasbourg's photomesh flown into the cathedral: 166 requests in place of 191-197 (174 MB
