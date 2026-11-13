@@ -95,9 +95,9 @@ export interface TerrainSource {
 
 /**
  * How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.
- * 'smooth': during flights (`flyTo`, `easeTo`) the levels flown through are skipped, the rasters' and the 3D Tiles' (only
- * their coverage and the destination's tiles load), off-center tiles wait while the camera moves, tiles fade in; fewer
- * downloads, for slow networks or GPUs.
+ * 'smooth': during flights the levels flown through are skipped, off-center tiles wait while the camera moves, tiles
+ * fade in; fewer downloads, for slow networks or GPUs. The 3D Tiles skip the levels flown through in either mode: during
+ * a flight (`flyTo`, `easeTo`) only the tiles nothing covers yet and the destination's load.
  */
 export type LoadingMode = 'immediate' | 'smooth';
 

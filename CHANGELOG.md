@@ -31,11 +31,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- `loading: 'smooth'`: during a flight (`flyTo`, `easeTo`), the 3D Tiles skip the levels flown through as the
-  rasters do: a tile is asked only where no tile above it is ready to stand in, then the destination's tiles, in
-  advance; no sibling prefetched. Strasbourg's photomesh flown into and out of the cathedral: 165 requests in place of
-  193 (173 MB downloaded in place of 198), and 65 in place of 95 (104 MB in place of 137), the destination as whole as
-  soon. `'immediate'` (the default) as before.
+- During a flight (`flyTo`, `easeTo`), the 3D Tiles skip the levels flown through, whatever the `loading` mode: a tile
+  is asked only where no tile above it is ready to stand in (no hole), then the destination's tiles, in advance; no
+  sibling prefetched. Strasbourg's photomesh flown into and out of the cathedral: 165 requests in place of 193 (173 MB
+  downloaded in place of 198), and 65 in place of 95 (104 MB in place of 137), the destination as whole as soon. A
+  drag or a zoom by hand loads as before.
 - A 3D Tiles tile with a box or a region for its bounding volume is culled and measured by that box (in the view's
   frame at its center), no longer by the sphere around it: a flat tile, a city's a kilometre wide and tens of metres
   high, was seen as near as its sphere's surface, hundreds of metres above it, and refined too soon. Strasbourg's
