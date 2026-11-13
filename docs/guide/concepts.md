@@ -27,6 +27,24 @@ const map = await GeoMap.create(element, { projection: 'mercator', orthographic:
 map.setOrthographic(false); // back to the perspective
 ```
 
+Over relief, the camera does not go under it: tilted towards a hill between it and the point it looks at, or zoomed in
+close on a slope, it tilts up, that point kept, so that its eye stays `clearance` metres above the ground (2 by default,
+never less than its near plane's distance), as Cesium and Google Earth do. `collisions: { ground: false }` lets it
+through (a view from under the relief, a cave).
+
+With `buildings: true`, it does not go into what stands either (3D Tiles, extrusions, models): an eye among the
+buildings (under the roofs round it, or just over them) is brought in before whatever stands between it and the point it
+looks at, measured along that line after each frame, its pitch and bearing kept, as a game's camera following a
+character. An eye high over the city stays where it is. Following a vehicle down a street (`follow`), the
+camera stays in the street, before the facades, rather than inside them or over the roofs. The application's camera
+keeps its zoom (`getCamera`): once nothing stands in the way, it is drawn as set again.
+
+```ts
+const map = await GeoMap.create(element, { terrain: true, collisions: { clearance: 10 } });
+map.setCollisions({ ground: false }); // through the relief
+map.setCollisions({ buildings: true }); // before the walls too
+```
+
 ## Frames on demand
 
 Nothing runs while the map is idle. A frame is drawn when the camera moves, a tile arrives, a layer changes. Pointer

@@ -75,6 +75,9 @@ const GAP_MS = 500;
 
 /** The median interval between the frames of a move past which the map steps down (some 40 frames a second) */
 const SLOW_MS = 25;
+/** Under a cap (`targetFrameRate`), the median interval past which it steps down, in its frames' interval: as `SLOW_MS`
+ * is to 60 frames a second */
+const SLOW_BEATS = 1.5;
 
 /** After a step down, the time the new level is given before it is judged */
 const SETTLE_MS = 3000;
@@ -94,8 +97,9 @@ export class QualityWatch {
     private readonly step: (level: Quality) => void,
   ) {}
 
-  /** A frame drawn at `now` (ms), the map moving or not */
-  frame(now: number, moving: boolean): void {
+  /** A frame drawn at `now` (ms), the map moving or not; `interval`: the least between two frames (`targetFrameRate`), 0
+   * for none: a capped map is not stepped down for keeping to it */
+  frame(now: number, moving: boolean, interval = 0): void {
     const gap = now - this.last;
 
     this.last = now;
@@ -111,7 +115,7 @@ export class QualityWatch {
     const lower = LOWER[this.level];
 
     this.intervals.length = 0;
-    if (median <= SLOW_MS || !lower) return;
+    if (median <= Math.max(SLOW_MS, interval * SLOW_BEATS) || !lower) return;
     this.level = lower;
     this.settled = now + SETTLE_MS;
     this.step(lower);

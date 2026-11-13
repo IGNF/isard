@@ -7,6 +7,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The camera kept out of the relief (#414): tilted towards a hill between it and the point it looks at, or zoomed in
+  close on a slope, the eye went under the ground and showed it from inside. It now tilts up, that point, its zoom and
+  bearing kept, until the eye stands `clearance` metres above the relief under it (2 by default, never closer than the
+  near plane), and zooms out straight down if that is not enough. On by default: `collisions: { ground, clearance }`,
+  `map.setCollisions`; `{ ground: false }` lets it through.
+- The camera kept out of the buildings, an option (#414): `collisions: { buildings: true }`. What stands between the
+  point it looks at and its eye (3D Tiles, extrusions, models) is measured along that line after each frame (a probe
+  drawn after it, the layers alone, read back a frame or two later), and an eye among the buildings (under the tops
+  round it, measured looking down at it, or less than a quarter of its distance over them) comes in to stand
+  `clearance` metres before it, its pitch and bearing kept, as a game's camera following a character: following a van
+  down a street (`follow`), the camera stays in the street rather than over the roofs. An eye high over the city stays
+  where it is, whatever hides the point it looks at (the Arc de Triomphe seen from above, its vault over the center). A camera the application sets is drawn so, its own zoom and pitch kept
+  (`getCamera`, the next frames from them again); one the user moves stays where the collisions put it.
+- `targetFrameRate` and `map.setTargetFrameRate(rate)`: the frames a second a map draws at most, as Cesium's, none by
+  default (the display's rate), for a map that keeps moving on a laptop on battery or a phone (#415). The frames are
+  drawn on the display's refreshes that fall on its beat; the clock, flows and models' clips step in those only;
+  `quality: 'auto'` judges the frames against it.
 - `addPointCloud({ verticalOffset })`: metres added to a point cloud's altitudes where it stands (after `verticalScale`
   and the geoid), a scan not georeferenced set on the ground. The example A Potree point cloud: iTowns' lion, its
   floor at 2.55 m, set on the ground and framed whole (it floated over the map, the camera on the ground under it at

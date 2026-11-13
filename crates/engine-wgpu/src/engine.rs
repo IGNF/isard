@@ -200,6 +200,12 @@ pub struct Engine {
     pivot: Option<(DVec2, f64)>,
     /// Who last placed the camera, which says how it follows finer relief (`follow_relief`)
     control: Control,
+    /// What the camera's eye does not go through (`setCollisions`)
+    collisions: camera::Collisions,
+    /// The pitch and zoom the application set, where the collisions drew the frame with others (`keep_eye_clear`):
+    /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
+    /// again once nothing is in the way
+    held: Option<(f64, f64)>,
     /// Camera of the last frame and when it last changed (ms)
     last_camera: [u64; 5],
     moved_at: f64,
@@ -286,6 +292,8 @@ impl Engine {
             grab: None,
             pivot: None,
             control: Control::App,
+            collisions: camera::Collisions::default(),
+            held: None,
             last_camera: [0; 5],
             moved_at: 0.0,
         })

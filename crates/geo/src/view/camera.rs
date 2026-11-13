@@ -27,7 +27,9 @@
 //! - `ground`: rays through screen points and where they meet the surface; the ground a point stands over.
 //! - `interactions`: pan, zoom at a point, settling on finer relief.
 //! - `fit`: the camera framing a box on the ground or in space.
+//! - `clearance`: the eye kept above the ground.
 
+mod clearance;
 mod conic;
 mod first_person;
 mod fit;

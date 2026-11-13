@@ -1044,3 +1044,89 @@ fn a_transverse_view_places_the_ground_and_finds_it_again() {
     c.clamp();
     assert!(c.zoom >= 5.0);
 }
+
+/// The eye's ground point and altitude (metres)
+fn eye_of(c: &Camera) -> (DVec2, f64) {
+    let view = c.view();
+
+    Camera::stand(&view, view.eye)
+}
+
+/// The least height of the eye above the ground for a clearance of `clearance` metres: never under the near plane
+fn margin_of(c: &Camera, clearance: f64) -> f64 {
+    let view = c.view();
+
+    clearance.max(view.near / view.vertical)
+}
+
+#[test]
+fn an_eye_above_the_ground_is_left_alone() {
+    let mut c = camera();
+
+    c.pitch = 60.0;
+
+    let before = c.clone();
+
+    assert!(!c.keep_eye_above(2.0, |_| Some(0.0)));
+    assert!(!c.keep_eye_above(2.0, |_| None));
+    assert_eq!((c.pitch, c.zoom, c.center), (before.pitch, before.zoom, before.center));
+}
+
+#[test]
+fn a_hill_behind_the_center_lowers_the_pitch() {
+    let mut c = camera();
+
+    c.zoom = 17.0;
+    c.pitch = 80.0;
+    c.bearing = 30.0;
+
+    let (eye, altitude) = eye_of(&c);
+    let center = c.center;
+    // A hill rising towards the eye, its top above it: the ground at a point, by its distance from the center
+    let reach = (eye - center).length();
+    let top = altitude + 50.0;
+    let ground = move |m: DVec2| Some(top * ((m - center).length() / reach).min(1.0));
+    let (zoom, bearing) = (c.zoom, c.bearing);
+
+    assert!(c.keep_eye_above(2.0, ground));
+    assert!(c.pitch < 80.0 && c.pitch > 0.0, "pitch {}", c.pitch);
+    assert_eq!((c.center, c.zoom, c.bearing), (center, zoom, bearing));
+
+    let margin = margin_of(&c, 2.0);
+    let (under, altitude) = eye_of(&c);
+
+    assert!(altitude >= ground(under).unwrap() + margin - 1e-3);
+    // As tilted as it can be: a little more and the eye is under the hill
+    c.pitch += 0.01;
+
+    let (under, altitude) = eye_of(&c);
+
+    assert!(altitude < ground(under).unwrap() + margin);
+}
+
+#[test]
+fn ground_over_the_eye_straight_down_zooms_out() {
+    let mut c = camera();
+
+    c.zoom = 20.0;
+    c.pitch = 45.0;
+
+    let (_, altitude) = eye_of(&c);
+    let ground = move |_| Some(altitude + 30.0);
+
+    assert!(c.keep_eye_above(2.0, ground));
+    assert!(c.pitch.abs() < 1e-9 && c.zoom < 20.0);
+
+    let (_, altitude) = eye_of(&c);
+
+    assert!(altitude >= ground(DVec2::ZERO).unwrap() + margin_of(&c, 2.0) - 1e-3);
+}
+
+#[test]
+fn a_street_level_eye_is_not_moved() {
+    let mut c = camera();
+
+    c.first_person = Some(FirstPerson { height: 1.7, fov: 1.2 });
+
+    assert!(!c.keep_eye_above(2.0, |_| Some(1000.0)));
+}

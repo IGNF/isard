@@ -28,6 +28,7 @@ not when it only moves within it.
 | `basemap`, `hillshade` | `basemap`, `hillshade` | a basemap's name, an opacity |
 | `terrain` | `terrain` | present or `"true"`: on; `"false"`: off; or a model's name (`"ign"`) |
 | `projection`, `quality` | `projection`, `quality` | |
+| `target-frame-rate` | `targetFrameRate` | a number; absent: the display's rate |
 | `preset` | `preset` | read at creation |
 
 Changed after the map is created, an attribute applies at once as the map's setters do (`setTerrain`,

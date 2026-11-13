@@ -35,6 +35,9 @@ export interface DrawnFrame {
   still: boolean;
 }
 
+/** What a refresh may come short of the cap's beat and still be drawn in (ms): the page's frame times jitter */
+const BEAT_SLACK_MS = 1;
+
 /** The frames of a map, asked for and drawn */
 export class FrameLoop {
   private readonly host: FrameHost;
@@ -43,6 +46,12 @@ export class FrameLoop {
   private requested = 0;
   /** The time of the page's frame the map last drew in (its `requestAnimationFrame` time) */
   private drawnAt = Number.NaN;
+  /** The least time between two frames drawn (`targetFrameRate`, ms), 0 for the display's rate */
+  #interval = 0;
+  /** The cap's last beat (ms): the time of the page's frame drawn in, less what that frame came late by */
+  private beatAt = Number.NEGATIVE_INFINITY;
+  /** The page's frame the last beat fell on */
+  private beatFrame = Number.NaN;
   private inFrame = false;
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
@@ -69,6 +78,35 @@ export class FrameLoop {
   /** The camera of the frame being drawn: what `getCamera` gives the custom layers while the engine is busy */
   get camera(): Camera | undefined {
     return this.#camera;
+  }
+
+  /** The least time between two frames drawn (ms), 0 for none */
+  get interval(): number {
+    return this.#interval;
+  }
+
+  /** The frames a second drawn at most (`GeoMap.setTargetFrameRate`); undefined, 0 or less: the display's rate */
+  setTargetFrameRate(rate: number | undefined): void {
+    this.#interval = rate !== undefined && rate > 0 && Number.isFinite(rate) ? 1000 / rate : 0;
+  }
+
+  /** Whether the map draws in the page's frame `now`: on each one without a target, else on those that fall on its
+   * beat, as Cesium's render loop (what one came late by taken off the next wait, so 60 on a 144 Hz display averages
+   * 60), a refresh a little early counted on time. The same answer all along a page's frame: the animations of their
+   * own (the clock, flows, models' clips) step in the frames drawn only */
+  due(now: number): boolean {
+    if (this.#interval === 0 || now === this.beatFrame) return true;
+
+    const elapsed = now - this.beatAt;
+
+    if (elapsed < this.#interval - BEAT_SLACK_MS) return false;
+    // What it came late by taken off the next wait, as Cesium's `now - delta % interval`, but a refresh a little early
+    // is not late by nearly a beat, and after a still map the beats start again from now (the modulo would start them
+    // anywhere: the second frame one refresh after the first)
+    this.beatAt = now - (elapsed < 2 * this.#interval ? Math.max(0, elapsed - this.#interval) : 0);
+    this.beatFrame = now;
+
+    return true;
   }
 
   /** Asks for a frame; several calls before the next frame draw it once */
@@ -106,9 +144,10 @@ export class FrameLoop {
   }
 
   /** Draws now the frame asked for during the page's frame `now` (the map's clock stepped in it, a layer changed),
-   * unless the map already drew in that frame: what changed shows in this frame, not the next */
+   * unless the map already drew in that frame or the frame is off the cap's beat: what changed shows in this frame, not
+   * the next */
   flush(now: number): void {
-    if (this.requested === 0 || this.drawnAt === now) return;
+    if (this.requested === 0 || this.drawnAt === now || !this.due(now)) return;
     cancelAnimationFrame(this.requested);
     this.frame(now);
   }
@@ -116,7 +155,7 @@ export class FrameLoop {
   /** Draws a frame now, in place of the one asked for (a resized canvas is cleared: waiting one frame would flash) */
   drawNow(): void {
     cancelAnimationFrame(this.requested);
-    this.frame(performance.now());
+    this.frame(performance.now(), false);
   }
 
   /** Cancels the frame asked for (the context is lost); a new one can be asked for */
@@ -130,8 +169,15 @@ export class FrameLoop {
     cancelAnimationFrame(this.requested);
   }
 
-  private frame(now: number): void {
+  /** `paced`: drawn only on the cap's beat */
+  private frame(now: number, paced = true): void {
     this.requested = 0;
+    // Off the cap's beat: the frame asked for waits for the next refresh
+    if (paced && !this.due(now)) {
+      this.request();
+
+      return;
+    }
     this.drawnAt = now;
     try {
       this.inFrame = true;

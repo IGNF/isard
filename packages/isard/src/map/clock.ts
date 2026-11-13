@@ -30,10 +30,17 @@ export class Clock {
   readonly #watchers = new Set<(time: number) => void>();
   /** After each step, with the page's frame time: the map draws what changed in that frame */
   readonly #stepped: (now: number) => void;
+  /** Whether the map draws in the page's frame `now` (`targetFrameRate`): the clock steps in those only */
+  readonly #due: (now: number) => boolean;
 
-  constructor(time: Date | number = Date.now(), stepped: (now: number) => void = () => {}) {
+  constructor(
+    time: Date | number = Date.now(),
+    stepped: (now: number) => void = () => {},
+    due: (now: number) => boolean = () => true,
+  ) {
     this.#time = timeOf(time);
     this.#stepped = stepped;
+    this.#due = due;
   }
 
   /** The time (ms since 1970) */
@@ -141,6 +148,12 @@ export class Clock {
   }
 
   private step(now: number): void {
+    // Off the map's beat: the time runs on from the last step, told in the next frame drawn
+    if (!this.#due(now)) {
+      this.#frame = requestAnimationFrame((t) => this.step(t));
+
+      return;
+    }
     if (this.#steps.length > 0) {
       this.stepThrough(now);
 

@@ -168,6 +168,24 @@ export interface BodyOptions {
  */
 export type CelestialBody = 'earth' | 'moon' | 'mars' | BodyOptions;
 
+/** What the camera does not go through (`GeoMapOptions.collisions`) */
+export interface Collisions {
+  /** The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
+   * tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief, the
+   * plane at sea level is never crossed anyway */
+  ground?: boolean;
+  /** The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it and
+   * the point it looks at, measured along that line after each frame (a frame or two late). An eye among them (under
+   * the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and bearing
+   * kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays in the
+   * street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A camera the application sets
+   * keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level view is left alone */
+  buildings?: boolean;
+  /** The eye's least height above the relief and the buildings, metres (default 2); never less than its near plane's
+   * distance, which would cut them */
+  clearance?: number;
+}
+
 /** A level of the map's quality (`GeoMapOptions.quality`) */
 export type Quality = 'high' | 'medium' | 'low';
 
@@ -195,6 +213,11 @@ export interface GeoMapOptions extends Partial<Camera> {
    * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
    * while the map moves (`'quality'` event) */
   quality?: Quality | 'auto';
+  /** The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
+   * moving (models along their paths, a flow, the clock playing) at 30 does half the GPU's work of 60, for a laptop on
+   * battery or a phone that heats; the clock, flows and models' clips step in the frames drawn only. Drawn on the
+   * display's refreshes that fall on its beat: on a 60 Hz display, 45 draws every other refresh at times */
+  targetFrameRate?: number;
   /** The GPU memory, megabytes, the layers' tiles (3D Tiles, point clouds, vector tiles) and the rasters' tiles may
    * hold all together: past it the tiles drawn least recently are unloaded, whichever their layer, the vector tiles
    * (those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS
@@ -215,6 +238,9 @@ export interface GeoMapOptions extends Partial<Camera> {
   maxZoom?: number;
   /** Highest pitch, degrees, up to 85 (default 70) */
   maxPitch?: number;
+  /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
+   * it */
+  collisions?: Collisions;
   /** Seen through parallel rays (an orthographic projection): a top view or a section without vanishing lines, at the
    * scale the perspective has at the center (default false); on the plane only, the globe in perspective */
   orthographic?: boolean;
@@ -961,6 +987,8 @@ export interface LayerHost {
   whenIdle(): Promise<void>;
   /** The map's clock: the time the layers that follow it show */
   readonly clock: Clock;
+  /** Whether the map draws in the page's frame `now` (`targetFrameRate`): the layers' own animations step in those only */
+  frameDue(now: number): boolean;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */

@@ -67,7 +67,7 @@ import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
-import { mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
+import { collisionSettings, mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import {
@@ -111,6 +111,7 @@ import type {
   CelestialBody,
   ClipVolume,
   ClockOptions,
+  Collisions,
   FeatureHit,
   FirstPersonView,
   FitBoundsOptions,
@@ -309,7 +310,7 @@ export class GeoMap {
         customLayers: () => this.layers.some((layer) => layer instanceof CustomLayer),
         working: () => this.#working > 0,
         drawn: (hovered) => {
-          this.qualityWatch?.frame(performance.now(), this.movingNow);
+          this.qualityWatch?.frame(performance.now(), this.movingNow, this.frames.interval);
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
           // Overlays follow the frame just drawn
@@ -318,6 +319,7 @@ export class GeoMap {
       },
       this.listeners,
     );
+    this.frames.setTargetFrameRate(options.targetFrameRate);
     // The engine is made asynchronously (`GeoMap.create` adopts it): a placeholder meanwhile
     this.#engine = destroyedEngine(EARTH_START);
     // Once it has an engine: a map whose creation failed before is not left following them
@@ -330,7 +332,11 @@ export class GeoMap {
       () => this.restore(),
     );
 
-    this.clock = new Clock(options.time, (now) => this.frames.flush(now));
+    this.clock = new Clock(
+      options.time,
+      (now) => this.frames.flush(now),
+      (now) => this.frames.due(now),
+    );
     this.clock.watch(() => this.timeChanged());
 
     const start = this.earth ? EARTH_START : BODY_START;
@@ -712,6 +718,12 @@ export class GeoMap {
     this.applyQuality(quality === 'auto' ? 'high' : quality);
   }
 
+  /** The frames a second the map draws at most (`GeoMapOptions.targetFrameRate`); undefined: the display's rate */
+  setTargetFrameRate(rate: number | undefined): void {
+    this.frames.setTargetFrameRate(rate);
+    this.requestRender();
+  }
+
   private applyQuality(quality: Quality): void {
     if (quality === this.#quality) return;
     this.#quality = quality;
@@ -863,6 +875,16 @@ export class GeoMap {
     this.settings.plane = planeCode(projection);
     this.engine.setGlobe(this.settings.globe);
     this.engine.setPlane(this.settings.plane);
+    this.requestRender();
+  }
+
+  /** What the camera does not go through (see `GeoMapOptions.collisions`), the defaults for what is left out: `{}`
+   * for the relief alone, 2 m under the eye */
+  setCollisions(collisions: Collisions): void {
+    const { ground, buildings, clearance } = collisionSettings(collisions);
+
+    this.settings.collisions = { ground, buildings, clearance };
+    this.engine.setCollisions(ground, buildings, clearance);
     this.requestRender();
   }
 
@@ -1838,6 +1860,12 @@ export class GeoMap {
   /** Asks for a frame; several calls before the next frame draw it once */
   requestRender(): void {
     this.frames.request();
+  }
+
+  /** @internal Whether the map draws in the page's frame `now` (`targetFrameRate`): the layers' own animations step in
+   * those only */
+  frameDue(now: number): boolean {
+    return this.frames.due(now);
   }
 
   /** @internal Runs `step` every frame until it returns false; replaces the running animation */
