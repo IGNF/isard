@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.34.0] - 2026-11-13
+
+With `isard-react-native` and `isard-map` (Python) 2.34.0.
+
 ### Added
 
 - The camera kept out of the relief (#414): tilted towards a hill between it and the point it looks at, or zoomed in
@@ -85,8 +89,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Liberty, 8 s of each move), the labels hidden and shown again within a second fall from 47 to 12 panning, 74 to 21
   turning, 26 to 12 tilting and 43 to 26 zooming, and from 120 to 21 turning by night; a few more labels show while
   it moves.
-
-### Fixed
 
 - A polar view (and any projected plane) moved at some 7 fps over a kilometre grid: the squares in view of a line,
   fill or network layer were found by going down a quadtree to each square, each block projected at nine points, a
