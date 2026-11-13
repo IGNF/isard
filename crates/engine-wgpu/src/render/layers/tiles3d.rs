@@ -201,6 +201,8 @@ pub struct Tiles3dLayer {
     /// The selection of the last frame and the traversal's buffers, reused (`tileset::select_into`)
     selection: tileset::Selection,
     scratch: tileset::Scratch,
+    /// The selection of a camera flight's destination (`Frame::flight`) and its buffers
+    destination: (tileset::Selection, tileset::Scratch),
     redraw: Rc<dyn Fn()>,
 }
 
@@ -275,6 +277,7 @@ impl Tiles3dLayer {
             copied: Vec::new(),
             selection: tileset::Selection::default(),
             scratch: tileset::Scratch::default(),
+            destination: Default::default(),
             redraw: redraw.clone(),
         };
 
@@ -389,24 +392,45 @@ impl Tiles3dLayer {
     }
 
     /// Selects the tiles of the view from `root` (`tileset::select_into`, into the selection of the last frame), and
-    /// aborts the downloads of tiles that left the view; `coarse`: to `MOVING_SPLATS_ERROR` times the error
-    fn select_tiles(&mut self, view: &camera::View, root: usize, coarse: bool) {
+    /// aborts the downloads of tiles that left the view; `coarse`: to `MOVING_SPLATS_ERROR` times the error. During a
+    /// camera flight (`flight`: its destination), the view's tiles only where nothing covers them, then the
+    /// destination's: the levels flown through skipped, the destination there on arrival
+    fn select_tiles(&mut self, view: &camera::View, root: usize, coarse: bool, flight: Option<&camera::View>) {
         let now = js_sys::Date::now();
         let states = &self.states;
         let ready = |i| states.readiness(i, now);
+        let refinement = tileset::Refinement {
+            max_error: self.max_error * self.splat_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 },
+            focus: self.focus,
+            flight: flight.is_some(),
+        };
 
         tileset::select_into(
             &self.tree,
             root,
             view,
-            tileset::Refinement {
-                max_error: self.max_error * self.splat_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 },
-                focus: self.focus,
-            },
+            refinement,
             &ready,
             &mut self.selection,
             &mut self.scratch,
         );
+        if let Some(destination) = flight {
+            let (selected, scratch) = &mut self.destination;
+            let refinement = tileset::Refinement {
+                flight: false,
+                ..refinement
+            };
+
+            tileset::select_into(&self.tree, root, destination, refinement, &ready, selected, scratch);
+
+            // After the view's, as many as the requests allow; kept loading as the view's
+            let asked: HashSet<usize> = self.selection.request.iter().copied().collect();
+
+            self.selection
+                .request
+                .extend(selected.request.iter().filter(|i| !asked.contains(i)));
+            self.selection.visible.extend(&selected.visible);
+        }
 
         self.focus_selected = true;
 
@@ -495,7 +519,7 @@ impl Layer for Tiles3dLayer {
         // Splats drawn in the last frame: a layer of them
         let coarse = frame.moving && self.stats.splats > 0;
 
-        self.select_tiles(frame.view, root, coarse);
+        self.select_tiles(frame.view, root, coarse, frame.flight);
         self.request_tiles(frame.loading.mesh_requests, frame.memory);
 
         // Every tile of the view is kept, those loaded and waiting for their siblings too (a parent stands in until all

@@ -107,6 +107,10 @@ pub struct Refinement {
     pub max_error: f64,
     /// A box loaded to its finest tiles
     pub focus: Option<Focus>,
+    /// A camera flight: a tile is asked only where no tile above it is ready to stand in (the coarse coverage), the
+    /// levels flown through skipped (Cesium's skip LOD, 3DTilesRendererJS's `loadAncestors` off), no sibling
+    /// prefetched
+    pub flight: bool,
 }
 
 /// What the traversal selected for a view, as indices in `Tree::nodes`
@@ -154,7 +158,11 @@ pub struct Scratch {
 /// Selects the tiles to draw and to load for a view. `max_error`: screen-space error threshold (CSS pixels).
 pub fn select(tree: &Tree, root: usize, view: &View, max_error: f64, ready: &dyn Fn(usize) -> Readiness) -> Selection {
     let mut out = Selection::default();
-    let refinement = Refinement { max_error, focus: None };
+    let refinement = Refinement {
+        max_error,
+        focus: None,
+        flight: false,
+    };
 
     select_into(tree, root, view, refinement, ready, &mut out, &mut Scratch::default());
 
@@ -184,6 +192,8 @@ pub fn select_into(
         planes,
         max_error: refinement.max_error,
         focus: refinement.focus,
+        flight: refinement.flight,
+        covered: false,
         ready,
         out: std::mem::take(out),
         requests: std::mem::take(&mut scratch.requests),
@@ -219,6 +229,10 @@ struct Traversal<'a> {
     max_error: f64,
     /// A box loaded to its finest tiles
     focus: Option<Focus>,
+    /// A camera flight (`Refinement::flight`)
+    flight: bool,
+    /// A tile above the one visited is ready: during a flight, it stands in, nothing under it is asked
+    covered: bool,
     /// The load state of a node's content, from the caller's cache
     ready: &'a dyn Fn(usize) -> Readiness,
     out: Selection,
@@ -327,6 +341,11 @@ impl<'a> Traversal<'a> {
     /// Requests the contents of a tile still to load; those meeting the focus box before all others, counted
     fn request(&mut self, i: usize, error: f64, distance: f64) {
         let focused = self.focused(i);
+
+        if self.flight && self.covered && !focused {
+            return;
+        }
+
         let error = if focused { f64::INFINITY } else { error };
 
         for member in self.members(i) {
@@ -376,6 +395,18 @@ impl<'a> Traversal<'a> {
             return;
         }
 
+        // Under a tile ready, the tiles below are covered (`covered`: during a flight, not asked)
+        let covered = self.covered;
+
+        self.covered = covered || state == Readiness::Ready;
+        self.refine(i, state, error, distance);
+        self.covered = covered;
+    }
+
+    /// Refines a tile in view into its children by its refinement (ADD, REPLACE with backfill)
+    fn refine(&mut self, i: usize, state: Readiness, error: f64, distance: f64) {
+        let node = &self.tree.nodes[i];
+
         if !node.replace {
             // ADD: the tile and its children together
             self.draw_or_request(i, state, error, distance);
@@ -404,8 +435,8 @@ impl<'a> Traversal<'a> {
                 self.visit_visible(child, error, distance);
             } else if self.focused(child) {
                 self.visit_visible(child, 0.0, f64::MAX);
-            } else if self.state(child) == Readiness::Pending {
-                // A sibling out of view: its download is kept, it loads when there is room
+            } else if !self.flight && self.state(child) == Readiness::Pending {
+                // A sibling out of view: its download is kept, it loads when there is room (not during a flight)
                 for member in self.members(child) {
                     if (self.ready)(member) == Readiness::Pending {
                         self.out.visible.push(member);
@@ -480,6 +511,7 @@ mod tests {
                 Refinement {
                     max_error: 16.0,
                     focus: None,
+                    flight: false,
                 },
                 &ready,
                 &mut out,
@@ -516,6 +548,7 @@ mod tests {
         let refinement = Refinement {
             max_error: 16.0,
             focus: Some(focus),
+            flight: false,
         };
         let (mut out, mut scratch) = (Selection::default(), Scratch::default());
 
@@ -586,6 +619,7 @@ mod tests {
                 east: lon + 11.0,
                 ..focus
             }),
+            flight: false,
         };
 
         select_into(&tree, root, &far, away, &|_| Readiness::Ready, &mut out, &mut scratch);
@@ -624,6 +658,33 @@ mod tests {
         assert!(zooms.iter().all(|&z| !refines(&boxed, z) || refines(&sphere, z)));
         assert!(zooms.iter().any(|&z| refines(&sphere, z) && !refines(&boxed, z)));
         assert!(boxed.nodes[0].bounds.is_some() && sphere.nodes[0].bounds.is_none());
+    }
+
+    #[test]
+    fn a_flight_asks_only_what_nothing_covers() {
+        // Close enough for the root to refine into its four children, still loading
+        let (tree, root) = tree();
+        let near = view(16.0);
+        let asked = |flight: bool, root_ready: bool| {
+            let ready = |i: usize| match i {
+                0 if root_ready => Readiness::Ready,
+                _ => Readiness::Pending,
+            };
+            let refinement = Refinement {
+                max_error: 16.0,
+                focus: None,
+                flight,
+            };
+            let (mut out, mut scratch) = (Selection::default(), Scratch::default());
+
+            select_into(&tree, root, &near, refinement, &ready, &mut out, &mut scratch);
+            out.request
+        };
+
+        assert!(!asked(false, true).is_empty() && !asked(false, true).contains(&root));
+        // In flight: the root ready covers its children, none asked; the root not ready, asked itself
+        assert_eq!(asked(true, true), Vec::<usize>::new());
+        assert!(asked(true, false).contains(&root));
     }
 
     #[test]

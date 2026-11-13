@@ -77,6 +77,9 @@ pub struct Frame<'a> {
     pub number: u64,
     /// The camera moved during the last frames
     pub moving: bool,
+    /// The destination of a camera flight, while the camera flies there with the levels flown through skipped
+    /// (`Loading::skip_levels_in_flight`): its tiles load in advance, those of the views on the way only to cover
+    pub flight: Option<&'a View>,
     /// How tiles load and show
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
