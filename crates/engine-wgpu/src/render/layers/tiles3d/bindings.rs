@@ -165,6 +165,15 @@ impl Engine {
         }
     }
 
+    /// Whether a 3D Tiles layer's opaque images are compressed for the GPU in the workers (BC1 or ETC1, an eighth of
+    /// RGBA8's memory), for the tiles it loads from now on
+    #[wasm_bindgen(js_name = setTiles3dCompressTextures)]
+    pub fn set_tiles3d_compress_textures(&mut self, id: u32, compress: bool) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.compress_textures = compress;
+        }
+    }
+
     /// The feature of a picked handle (`pick`'s index on a 3D Tiles layer): `[properties, feature]`, its properties
     /// (undefined when its tile has none) and its index in its tile; undefined if the handle is not of the last picking
     /// pass

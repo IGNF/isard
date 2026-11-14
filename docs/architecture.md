@@ -99,7 +99,8 @@ Two workers keep the heavy work off the main thread:
   the trees, lamps and furniture, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers
   among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
 - **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
-  shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), and the COPC chunks of point
+  shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), its opaque JPEG and PNG
+  textures compressed for the GPU (BC1 or ETC1, `crates/tiles3d/src/texture.rs`), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
 Their messages are typed in `src/workers/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of

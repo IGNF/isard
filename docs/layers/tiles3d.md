@@ -19,7 +19,10 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 as its feature; cmpt, its tiles drawn together; and pnts point clouds) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
 Draco geometry and KTX2 (Basis Universal) textures decoded in workers by the official modules, loaded on first use;
-KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). Traversal by screen-space error, children
+KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a photomesh's)
+whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as ETC2 RGB),
+where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU memory in
+place of 713), a slight loss (some 40 dB); `compressTextures: false` keeps them as decoded. Traversal by screen-space error, children
 replacing their parent only once all are ready, downloads aborted when they leave the view, the meshes kept within the
 map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other layers' tiles.
 

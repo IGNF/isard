@@ -96,8 +96,9 @@ describe('workers', () => {
     quiet(l.load(8, 'b.glb', transform, true, false, 'low'));
     quiet(l.load(9, 'c.glb', transform, true, false));
     quiet(l.load(10, 'd.glb', transform, true, false, undefined, true));
+    quiet(l.load(11, 'e.glb', transform, true, false, undefined, true, true));
 
-    const [, high, low, none, quantized] = worker(0).messages;
+    const [, high, low, none, quantized, compressed] = worker(0).messages;
 
     expect(high).toEqual({
       type: 'load',
@@ -107,12 +108,24 @@ describe('workers', () => {
       yUp: false,
       reload: true,
       quantized: false,
+      compressed: false,
       priority: 'high',
     });
     expect(low).toMatchObject({ id: 8, priority: 'low', reload: false, yUp: true });
-    expect(none).toEqual({ type: 'load', id: 9, url: 'c.glb', transform, yUp: true, reload: false, quantized: false });
+    expect(none).toEqual({
+      type: 'load',
+      id: 9,
+      url: 'c.glb',
+      transform,
+      yUp: true,
+      reload: false,
+      quantized: false,
+      compressed: false,
+    });
     // A 3D Tiles layer's tile: its vertices quantized
-    expect(quantized).toMatchObject({ id: 10, quantized: true });
+    expect(quantized).toMatchObject({ id: 10, quantized: true, compressed: false });
+    // Its opaque images compressed for the GPU
+    expect(compressed).toMatchObject({ id: 11, quantized: true, compressed: true });
     expect(none && 'priority' in none).toBe(false);
     l.destroy();
   });

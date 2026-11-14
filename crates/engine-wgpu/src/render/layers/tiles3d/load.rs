@@ -272,7 +272,7 @@ impl Tiles3dLayer {
                 request.id,
                 &request.url,
                 &request.transform,
-                (request.y_up, request.reload, true),
+                (request.y_up, request.reload, true, self.compress_textures),
                 request.priority,
             )
         {

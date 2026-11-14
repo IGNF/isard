@@ -1700,6 +1700,7 @@ export class GeoMap {
       color,
       geoid = false,
       facades = false,
+      compressTextures = true,
       drape,
       featureColor,
       time,
@@ -1724,6 +1725,7 @@ export class GeoMap {
         },
         facades,
         drape,
+        compressTextures,
       ),
       options.before,
     );

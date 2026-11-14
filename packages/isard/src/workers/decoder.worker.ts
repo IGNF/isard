@@ -1,7 +1,8 @@
 /**
  * Decoding worker: fetches 3D Tiles content, decodes it with the 3D Tiles module (loaded with the first tile), its
  * Draco geometry and KTX2 textures with the optional decoders (loaded on first use), its
- * other images with createImageBitmap, then transfers GPU-ready arrays back. The chunks of COPC point clouds are
+ * other images with createImageBitmap (an opaque one then compressed for the GPU, BC1 or ETC1, where it has the
+ * format), then transfers GPU-ready arrays back. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one.
  */
 import { DEFAULT_DECODERS, type DecoderUrls, decodeDraco, transcodeKtx2 } from '../decoding/decoders.ts';
@@ -14,7 +15,13 @@ import initPoints, { decodeCopc, decodeLazFile, decodePotree } from '../wasm/isa
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive, TextureFormats } from '../wasm/isard_tiles3d.js';
-import initTiles3d, { decodeTile, dracoRequests, SplatCenters, spzRequests } from '../wasm/isard_tiles3d.js';
+import initTiles3d, {
+  compressImage,
+  decodeTile,
+  dracoRequests,
+  SplatCenters,
+  spzRequests,
+} from '../wasm/isard_tiles3d.js';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
@@ -28,6 +35,33 @@ let potree: Promise<unknown> | undefined;
 let sog: Promise<unknown> | undefined;
 /** The point cloud module: its URL, and its instance once loaded */
 let pointsUrl = '';
+
+/**
+ * A decoded image compressed for the GPU with its mip levels, in BC1 or else ETC1 (read as ETC2 RGB): an eighth of
+ * the memory of RGBA8. Undefined where the GPU has neither, or for an image with transparent pixels or sides that are
+ * not multiples of 4 (kept as a bitmap); the bitmap closed otherwise
+ */
+const compressed = (bitmap: ImageBitmap): Pick<DecodedPrimitive, 'bitmap' | 'texture'> | undefined => {
+  const format = [formats.s3tc && 0x83f0, formats.etc && 0x9274].find((f) => typeof f === 'number');
+  const { width, height } = bitmap;
+
+  if (format === undefined || width % 4 !== 0 || height % 4 !== 0) return undefined;
+
+  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+
+  if (!context) return undefined;
+
+  context.drawImage(bitmap, 0, 0);
+
+  const pixels = context.getImageData(0, 0, width, height).data;
+  const texture = compressImage(new Uint8Array(pixels.buffer), width, height, format);
+
+  if (!texture) return undefined;
+
+  bitmap.close();
+
+  return { bitmap: null, texture };
+};
 let points: Promise<unknown> | undefined;
 const controllers = new Map<number, AbortController>();
 /** The splat centers of the tiles this worker sorts, by their key */
@@ -73,6 +107,7 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
         message.yUp,
         message.reload,
         message.quantized,
+        message.compressed,
         message.priority,
       );
       break;
@@ -121,6 +156,7 @@ const load = async (
   yUp: boolean,
   reload: boolean,
   quantized: boolean,
+  compress: boolean,
   priority: 'high' | 'low' | undefined,
 ): Promise<void> => {
   const controller = new AbortController();
@@ -167,9 +203,9 @@ const load = async (
       const pending =
         mime === 'image/ktx2'
           ? transcodeKtx2(decoders, formats, image).then((texture) => ({ bitmap: null, texture }))
-          : createImageBitmap(new Blob([image], { type: mime ?? '' }), { premultiplyAlpha: 'none' }).then((bitmap) => ({
-              bitmap,
-            }));
+          : createImageBitmap(new Blob([image], { type: mime ?? '' }), { premultiplyAlpha: 'none' }).then(
+              (bitmap) => (compress && compressed(bitmap)) || { bitmap },
+            );
 
       decoded.set(image, pending);
 

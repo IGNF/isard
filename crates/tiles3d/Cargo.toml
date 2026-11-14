@@ -52,6 +52,8 @@ required-features = ["cli"]
 workspace = true
 
 [dev-dependencies]
+# The blocks `texture` writes read back as the GPU does
+texture2ddecoder = "0.1"
 # Benchmarks (benches/, criterion): `cargo bench -p isard-tiles3d`; `cargo bench --no-run` only builds them
 criterion.workspace = true
 

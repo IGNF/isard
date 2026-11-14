@@ -455,7 +455,8 @@ impl ModelLayer {
         };
 
         if let Some(loader) = &self.loader
-            && let Some(promise) = load_in_worker(loader, id, &url, &DMat4::IDENTITY, (true, false, false), "high")
+            && let Some(promise) =
+                load_in_worker(loader, id, &url, &DMat4::IDENTITY, (true, false, false, false), "high")
         {
             wasm_bindgen_futures::spawn_local(async move {
                 deliver(match JsFuture::from(promise).await {
