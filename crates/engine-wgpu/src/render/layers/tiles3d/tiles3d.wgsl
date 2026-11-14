@@ -17,6 +17,9 @@ struct Tile {
   // 1 when it reads its features' colors; its first handle in the picking pass (the features of the tiles before), its
   // features (at least 1)
   own: vec4<f32>,
+  // The box and range its vertices are quantized in (`tiles3d::vertices::Quantization`): min x, y, z; the steps; min
+  // u, v and their range
+  quantized: array<vec4<f32>, 3>,
 }
 
 // The pipeline of the textured primitives (else the untextured ones)
@@ -44,9 +47,24 @@ struct Layer {
 // The primitive's texture (white for an untextured one)
 @group(3) @binding(0) var image: texture_2d<f32>;
 
+// Quantized in the tile's box and range: x and the low 11 bits of y, the high 10 bits of y and z (21 bits an axis);
+// u and v in unorm16
 struct Mesh {
-  @location(0) position: vec3<f32>,
+  @location(0) position: vec2<u32>,
   @location(1) uv: vec2<f32>,
+}
+
+const AXIS: u32 = 0x1fffffu;
+
+// Its position around the tile's anchor (metres) and its texture coordinates
+fn mesh_position(m: Mesh) -> vec3<f32> {
+  let q = vec3<u32>(m.position.x & AXIS, (m.position.x >> 21u) | ((m.position.y << 11u) & AXIS), m.position.y >> 10u);
+
+  return tile.quantized[0].xyz + vec3<f32>(q) * tile.quantized[1].xyz;
+}
+
+fn mesh_uv(m: Mesh) -> vec2<f32> {
+  return tile.quantized[2].xy + m.uv * tile.quantized[2].zw;
 }
 
 struct MeshOut {
@@ -64,16 +82,17 @@ struct MeshOut {
 fn mesh_out(m: Mesh, feature: f32) -> MeshOut {
   var out: MeshOut;
   var matrix = tile.matrix;
+  let position = mesh_position(m);
 
   if (off_camera()) {
     matrix = view.matrix * tile.local;
   }
 
-  out.position = matrix * vec4<f32>(m.position, 1.0);
-  out.uv = m.uv;
-  out.local = m.position;
-  out.world = (tile.local * vec4<f32>(m.position, 1.0)).xyz;
-  out.drape = vec2<f32>(dot(tile.frame[2].xyz, m.position) + tile.frame[2].w, dot(tile.frame[3].xyz, m.position) + tile.frame[3].w);
+  out.position = matrix * vec4<f32>(position, 1.0);
+  out.uv = mesh_uv(m);
+  out.local = position;
+  out.world = (tile.local * vec4<f32>(position, 1.0)).xyz;
+  out.drape = vec2<f32>(dot(tile.frame[2].xyz, position) + tile.frame[2].w, dot(tile.frame[3].xyz, position) + tile.frame[3].w);
   out.feature = feature;
 
   // A feature the page hides (its color's alpha 1/255: not at the map's time): its triangles out of view, in every

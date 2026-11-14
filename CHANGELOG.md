@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- A 3D Tiles mesh's vertices are 12 bytes on the GPU in place of 20 (#426): their positions in 21 bits an axis within
+  the tile's box (a box of 10 km in steps of 5 mm), their texture coordinates in 16 bits within their range, quantized
+  in the decoding workers and read back in the vertex shader. The IGN's buildings (Bâtiments 3D) over Paris in 34.8 MB
+  of GPU memory in place of 49.5; Strasbourg's photomesh, mostly its textures, 713 MB in place of 743. The same image
+  on WebGPU and on the WebGL2 fallback. The models (`addModel`), their skins and morph targets, keep f32.
+
 ## [2.34.0] - 2026-11-13
 
 With `isard-react-native` and `isard-map` (Python) 2.34.0.

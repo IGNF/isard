@@ -16,13 +16,14 @@ pub fn get_array(target: &JsValue, key: &str) -> js_sys::Array {
 }
 
 /// Asks the worker pool for a tile; None if the loader cannot take it. `priority`: the Fetch Priority for the
-/// worker's download (`"high"`, `"low"`), a sixth argument a loader may ignore
+/// worker's download (`"high"`, `"low"`), a sixth argument a loader may ignore; `quantized`: its vertices quantized
+/// (`tiles3d::vertices::Quantization`, a 3D Tiles layer's tile), a seventh
 pub fn load_in_worker(
     loader: &JsValue,
     id: u32,
     url: &str,
     transform: &glam::DMat4,
-    (y_up, reload): (bool, bool),
+    (y_up, reload, quantized): (bool, bool, bool),
     priority: &str,
 ) -> Option<js_sys::Promise> {
     let load: js_sys::Function = js_get(loader, "load").dyn_into().ok()?;
@@ -35,6 +36,7 @@ pub fn load_in_worker(
     );
 
     args.push(&JsValue::from_str(priority));
+    args.push(&JsValue::from_bool(quantized));
 
     load.apply(loader, &args).ok()?.dyn_into().ok()
 }

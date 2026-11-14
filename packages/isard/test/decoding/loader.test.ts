@@ -95,12 +95,24 @@ describe('workers', () => {
     quiet(l.load(7, 'a.glb', transform, false, true, 'high'));
     quiet(l.load(8, 'b.glb', transform, true, false, 'low'));
     quiet(l.load(9, 'c.glb', transform, true, false));
+    quiet(l.load(10, 'd.glb', transform, true, false, undefined, true));
 
-    const [, high, low, none] = worker(0).messages;
+    const [, high, low, none, quantized] = worker(0).messages;
 
-    expect(high).toEqual({ type: 'load', id: 7, url: 'a.glb', transform, yUp: false, reload: true, priority: 'high' });
+    expect(high).toEqual({
+      type: 'load',
+      id: 7,
+      url: 'a.glb',
+      transform,
+      yUp: false,
+      reload: true,
+      quantized: false,
+      priority: 'high',
+    });
     expect(low).toMatchObject({ id: 8, priority: 'low', reload: false, yUp: true });
-    expect(none).toEqual({ type: 'load', id: 9, url: 'c.glb', transform, yUp: true, reload: false });
+    expect(none).toEqual({ type: 'load', id: 9, url: 'c.glb', transform, yUp: true, reload: false, quantized: false });
+    // A 3D Tiles layer's tile: its vertices quantized
+    expect(quantized).toMatchObject({ id: 10, quantized: true });
     expect(none && 'priority' in none).toBe(false);
     l.destroy();
   });

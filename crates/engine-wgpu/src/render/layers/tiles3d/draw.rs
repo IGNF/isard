@@ -30,6 +30,24 @@ struct TileUniforms {
     local: [f32; 16],
     frame: [[f32; 4]; 4],
     own: [f32; 4],
+    /// The box and range its vertices are quantized in (`tiles3d::vertices::Quantization`): min x, y, z; the steps;
+    /// min u, v and their range
+    quantized: [[f32; 4]; 3],
+}
+
+const _: () = assert!(size_of::<TileUniforms>() <= SLOT, "a tile's uniforms fit in its slot");
+
+/// The uniforms of a tile's quantization (`TileUniforms::quantized`); a tile without one is never drawn by these
+/// pipelines (a 3D Tiles layer's tiles are all quantized), the steps of 1 metre then
+fn quantized(q: Option<&tiles3d::vertices::Quantization>) -> [[f32; 4]; 3] {
+    q.map_or([[0.0; 4], [1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 1.0, 1.0]], |q| {
+        let [x, y, z] = q.min;
+        let [sx, sy, sz] = q.step;
+        let [u, v] = q.uv_min;
+        let [ru, rv] = q.uv_range;
+
+        [[x, y, z, 0.0], [sx, sy, sz, 0.0], [u, v, ru, rv]]
+    })
 }
 
 /// The layer's uniforms (`tiles3d.wgsl`'s `Layer`)
@@ -224,7 +242,10 @@ impl DrawPipelines {
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes,
         };
-        let (mesh, features) = (vertices(20, &MESH[..]), vertices(4, &FEATURE[..]));
+        let (mesh, features) = (
+            vertices(tiles3d::vertices::QUANTIZED_STRIDE as u64, &QUANTIZED[..]),
+            vertices(4, &FEATURE[..]),
+        );
         let point = wgpu::VertexBufferLayout {
             array_stride: STRIDE as u64,
             step_mode: wgpu::VertexStepMode::Instance,
@@ -408,8 +429,10 @@ impl DrawPipelines {
     }
 }
 
-/// A mesh's attributes (position, uv), the feature of its vertices (the 3D Tiles' and the models')
+/// A model's mesh's attributes (position, uv, in f32), a 3D Tiles mesh's quantized (`tiles3d::vertices::Quantization`:
+/// its position in two words, its uv in unorm16), the feature of their vertices
 pub(crate) const MESH: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2];
+const QUANTIZED: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Uint32x2, 1 => Unorm16x2];
 pub(crate) const FEATURE: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![2 => Float32];
 
 /// The layouts of the layer's group (1: the tiles' uniforms with a dynamic offset, the layer's, the drape's pool, the
@@ -655,6 +678,7 @@ impl Tiles3dLayer {
                 local: crate::render::matrix(&view.ecef_matrix(mesh.anchor)),
                 frame: tile_frame(mesh.anchor, tile, table),
                 own: [if by_feature { 1.0 } else { 0.0 }, base as f32, handles as f32, 0.0],
+                quantized: quantized(mesh.quantization.as_ref()),
             };
 
             if base.saturating_add(handles) < PICK_ID_MAX {

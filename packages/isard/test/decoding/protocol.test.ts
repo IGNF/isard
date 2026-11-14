@@ -34,7 +34,7 @@ await import(workerModule);
 const send = (data: WorkerRequest) => handler?.({ data });
 const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 const load = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
-  send({ type: 'load', id, url: `${id}.glb`, transform, yUp: true, reload: false, ...extra });
+  send({ type: 'load', id, url: `${id}.glb`, transform, yUp: true, reload: false, quantized: false, ...extra });
 /** Waits for the worker to answer `count` messages */
 const answered = async (count: number) => {
   for (let i = 0; i < 100 && replies.length < count; i += 1) await new Promise((r) => setTimeout(r, 0));
@@ -106,6 +106,25 @@ describe('decoding worker', () => {
       tile: { anchor: [1, 2, 3], primitives: [{ vertices, indices, bitmap: null }] },
     } as unknown as WorkerReply);
     expect(answer?.transfer).toEqual([vertices.buffer, indices.buffer]);
+  });
+
+  test("a 3D Tiles layer's tile decoded quantized, its box and range transferred with it", async () => {
+    const vertices = new Uint32Array(6);
+    const indices = new Uint16Array(3);
+    const quantization = new Float32Array(10);
+
+    tiles3dWasm.decodeTile.mockImplementation(() => ({
+      anchor: [0, 0, 0],
+      quantization,
+      primitives: [{ vertices, indices }],
+    }));
+    load(5, { quantized: true });
+
+    const [answer] = await answered(1);
+
+    expect(tiles3dWasm.decodeTile.mock.calls[0]?.[5]).toBe(true);
+    expect(answer?.message).toMatchObject({ tile: { quantization } });
+    expect(answer?.transfer).toEqual([vertices.buffer, indices.buffer, quantization.buffer]);
   });
 
   test('the SPZ streams of splats inflated before the tile; its splats transferred', async () => {
