@@ -15,6 +15,7 @@ pub mod js;
 #[cfg(feature = "module")]
 mod module;
 pub mod state;
+pub mod texture;
 pub mod tileset;
 pub mod vertices;
 

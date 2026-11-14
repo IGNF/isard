@@ -760,6 +760,9 @@ export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   geoid?: boolean;
   /** The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false) */
   facades?: boolean;
+  /** Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding workers, BC1 or else ETC1:
+   * an eighth of their memory, a slight loss (default true; false keeps them RGBA8, exactly as decoded) */
+  compressTextures?: boolean;
   /** A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs */
   drape?: Drape | undefined;
 }

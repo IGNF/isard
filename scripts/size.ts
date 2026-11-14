@@ -81,7 +81,8 @@ const BUDGETS = {
   // 745.7 3D Tiles' levels flown through skipped in a flight (`Refinement::flight`)                              +0.4
   // 746.6 the buildings drawn nearest first (`nearest_first_into`)                                               +0.9
   // 748.1 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                   +1.5
-  'isard_webgpu_bg.wasm': 748.1,
+  // 748.2 a 3D Tiles layer's textures compressed or not (`setTiles3dCompressTextures`, #427)                   +0.1
+  'isard_webgpu_bg.wasm': 748.2,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -158,7 +159,8 @@ const BUDGETS = {
   // 93.7 the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)                                    +1.2
   // 93.8 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                   +0.1
   // 94.6 a 3D Tiles mesh's vertices quantized in the workers (`Quantization`, #426)                                    +0.8
-  'isard_tiles3d_bg.wasm': 94.6,
+  // 99.5 a 3D Tiles tile's opaque images compressed in the workers, BC1 or ETC1 (`texture`, #427)                      +4.9
+  'isard_tiles3d_bg.wasm': 99.5,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -169,7 +171,8 @@ const BUDGETS = {
   // 158.3 the 3D Tiles module's: the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)           +1.3
   // 158.4 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                 +0.1
   // 159.2 the 3D Tiles module's vertices quantized (`Quantization`, #426)                                              +0.8
-  'isard_sog_bg.wasm': 159.2,
+  // 163.8 the 3D Tiles module's opaque images compressed (`texture`, #427)                                            +4.6
+  'isard_sog_bg.wasm': 163.8,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -229,7 +232,8 @@ const BUDGETS = {
   // 7.5 its requests checked against the allowed origins, the refused reported to the page (#262)     +0.2
   // 7.9 the WebGL2 fallback's splats sorted in the decoding workers (`sortSplats`, `forgetSplats`)                       +0.4
   // 8   a 3D Tiles layer's tiles decoded quantized (`quantized`, #426)                                    +0.1
-  'decoder.worker.js': 8,
+  // 8.2 a tile's opaque images compressed for the GPU (`compressImage`, #427)                           +0.2
+  'decoder.worker.js': 8.2,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3

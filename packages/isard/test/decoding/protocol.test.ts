@@ -34,7 +34,17 @@ await import(workerModule);
 const send = (data: WorkerRequest) => handler?.({ data });
 const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 const load = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
-  send({ type: 'load', id, url: `${id}.glb`, transform, yUp: true, reload: false, quantized: false, ...extra });
+  send({
+    type: 'load',
+    id,
+    url: `${id}.glb`,
+    transform,
+    yUp: true,
+    reload: false,
+    quantized: false,
+    compressed: false,
+    ...extra,
+  });
 /** Waits for the worker to answer `count` messages */
 const answered = async (count: number) => {
   for (let i = 0; i < 100 && replies.length < count; i += 1) await new Promise((r) => setTimeout(r, 0));

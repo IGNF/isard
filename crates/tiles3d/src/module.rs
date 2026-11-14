@@ -52,9 +52,12 @@ export interface EncodedTile {
   rig?: Uint8Array<ArrayBuffer>;
 }
 
-/** A texture transcoded for the GPU (KTX2 / Basis Universal): a WebGL internal format and its mip levels */
+/**
+ * A texture compressed for the GPU, transcoded (KTX2 / Basis Universal) or encoded (`compressImage`): a WebGL
+ * internal format and its mip levels
+ */
 export interface CompressedTexture {
-  /** WebGL internal format (compressed, or RGBA8 when the GPU supports none of the targets) */
+  /** WebGL internal format (compressed, or RGBA8 for a KTX2 image when the GPU supports none of the targets) */
   format: number;
   levels: { width: number; height: number; data: Uint8Array<ArrayBuffer> }[];
 }
@@ -133,7 +136,8 @@ export interface TileLoaderLike {
   /**
    * `reload`: bypass the HTTP cache (the tile failed before: the cache may hold the error); `priority`: the Fetch
    * Priority for the download (the first tiles in view of a frame are urgent); `quantized`: its vertices quantized
-   * (`decodeTile`), a 3D Tiles layer's tile (a model keeps f32)
+   * (`decodeTile`), a 3D Tiles layer's tile (a model keeps f32); `compressed`: its opaque images compressed for the
+   * GPU (`compressImage`), a 3D Tiles layer's unless its `compressTextures` is false
    */
   load(
     id: number,
@@ -143,6 +147,7 @@ export interface TileLoaderLike {
     reload: boolean,
     priority?: 'high' | 'low',
     quantized?: boolean,
+    compressed?: boolean,
   ): Promise<DecodedTile>;
   abort(id: number): void;
   /**
@@ -248,6 +253,36 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     }
 
     Ok(out)
+}
+
+/// An image's pixels (RGBA8, `width` × `height`) compressed for the GPU with its mip levels (`texture::compress`):
+/// `format` the WebGL internal format, BC1 (`0x83f0`) or ETC2 RGB (`0x9274`, in ETC1 blocks); undefined for an image
+/// with transparent pixels or sides that are not multiples of 4
+#[wasm_bindgen(js_name = compressImage, unchecked_return_type = "CompressedTexture | undefined")]
+pub fn compress_image(pixels: &[u8], width: u32, height: u32, format: u32) -> Result<JsValue, JsValue> {
+    let block = match format {
+        0x83f0 => crate::texture::Block::Bc1,
+        0x9274 => crate::texture::Block::Etc1,
+        _ => return Err(JsValue::from_str("compressImage: BC1 or ETC2 RGB only")),
+    };
+    let Some(levels) = crate::texture::compress(pixels, width, height, block) else {
+        return Ok(JsValue::UNDEFINED);
+    };
+    let (texture, out) = (Object::new(), Array::new());
+
+    for level in levels {
+        let object = Object::new();
+
+        set(&object, "width", &level.width.into())?;
+        set(&object, "height", &level.height.into())?;
+        set(&object, "data", &Uint8Array::from(&level.data[..]))?;
+        out.push(&object);
+    }
+
+    set(&texture, "format", &format.into())?;
+    set(&texture, "levels", &out)?;
+
+    Ok(texture.into())
 }
 
 /// The SPZ streams inflated in JavaScript: `{ view, data }`

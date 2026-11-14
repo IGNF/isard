@@ -29,6 +29,8 @@ export type WorkerRequest =
       reload: boolean;
       /** Its vertices quantized (a 3D Tiles layer's tile; a model's keep f32) */
       quantized: boolean;
+      /** Its opaque images compressed for the GPU, BC1 or ETC1 (a 3D Tiles layer's, unless `compressTextures: false`) */
+      compressed: boolean;
       priority?: 'high' | 'low';
     }
   | {

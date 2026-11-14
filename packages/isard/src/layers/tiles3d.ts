@@ -71,6 +71,7 @@ export class Tiles3dLayer extends Layer {
     private style: Tiles3dStyle,
     private facades = false,
     private drape: Drape | undefined = undefined,
+    private readonly compressTextures = true,
   ) {
     super(map);
     this.whenRemoved.push(map.clock.watch((now) => this.timeChanged(now)));
@@ -219,6 +220,7 @@ export class Tiles3dLayer extends Layer {
     this.applyStyle(engine, id);
     this.applyFeatureColor(engine, id);
     engine.setTiles3dFacades(id, this.facades);
+    engine.setTiles3dCompressTextures(id, this.compressTextures);
     engine.setTiles3dFocus(id, Float64Array.from(this.focus));
     // A raster created before (on a new engine, the map relinks once every layer is there)
     sendDrape(engine, id, this.drape);

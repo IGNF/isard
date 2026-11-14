@@ -195,6 +195,7 @@ export const tiles3dWasm = {
   ),
   dracoRequests: mock((_bytes: Uint8Array): unknown[] => []),
   spzRequests: mock((_bytes: Uint8Array): { view: number; data: Uint8Array }[] => []),
+  compressImage: mock((_pixels: Uint8Array, _width: number, _height: number, _format: number): unknown => undefined),
 };
 
 const bindings = (Engine: typeof FakeEngine) => () => ({
@@ -206,6 +207,7 @@ mock.module('../src/wasm/isard_tiles3d.js', () => ({
   decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
   spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
+  compressImage: (...args: Parameters<typeof tiles3dWasm.compressImage>) => tiles3dWasm.compressImage(...args),
   // Splat centers sorted farthest first along a direction, as the module does
   SplatCenters: class {
     constructor(readonly centers: Float32Array) {}

@@ -146,6 +146,10 @@ pub struct Tiles3dStats {
 
 /// A 3D Tiles layer: the tile tree (grown by external tilesets), the state of each tile's content, its requests and
 /// uploads, and the frame's draws
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent settings of the layer (facades, textures compressed, geoid, focus), not a state machine"
+)]
 pub struct Tiles3dLayer {
     url: String,
     tree: Tree,
@@ -165,6 +169,9 @@ pub struct Tiles3dLayer {
     pub(crate) draws: Draws,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`setTiles3dCompressTextures`; on by
+    /// default)
+    pub compress_textures: bool,
     /// A raster layer draped on its meshes (`setDrape`)
     pub drape: Option<DrapeStyle>,
     /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
@@ -258,6 +265,7 @@ impl Tiles3dLayer {
             pipelines: Pipelines::of(device, queue, shared),
             draws: Draws::default(),
             facades: false,
+            compress_textures: true,
             drape: None,
             tables: Vec::new(),
             max_error,

@@ -12,6 +12,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   in the decoding workers and read back in the vertex shader. The IGN's buildings (Bâtiments 3D) over Paris in 34.8 MB
   of GPU memory in place of 49.5; Strasbourg's photomesh, mostly its textures, 713 MB in place of 743. The same image
   on WebGPU and on the WebGL2 fallback. The models (`addModel`), their skins and morph targets, keep f32.
+- A 3D Tiles tile's opaque JPEG and PNG textures compressed on the GPU (#427): decoded in the workers, their mipmaps
+  made there and each level compressed in BC1 (desktops) or else ETC1 (phones, read as ETC2 RGB), half a byte a pixel
+  in place of four (the encoders in Rust, in the 3D Tiles module: 3 to 6 ms a 512 × 512 texture on a laptop).
+  Strasbourg's photomesh in 151 MB of GPU memory in place of 713, the image within some 40 dB. An image with
+  transparent pixels, sides that are not multiples of 4, or a GPU with neither format keeps RGBA8, as a layer with
+  `compressTextures: false` (`addTiles3d`); KTX2 textures are transcoded as before, a model's (`addModel`) textures
+  kept as decoded.
 
 ## [2.34.0] - 2026-11-13
 
