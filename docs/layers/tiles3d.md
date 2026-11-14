@@ -23,7 +23,8 @@ KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JP
 whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as ETC2 RGB),
 where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU memory in
 place of 713), a slight loss (some 40 dB); `compressTextures: false` keeps them as decoded. Traversal by screen-space error, children
-replacing their parent only once all are ready, downloads aborted when they leave the view, the meshes kept within the
+replacing their parent only once all are ready (with `loading: 'smooth'`, the two levels cross-faded over 200 ms,
+dithered: no pop as the camera moves in or out), downloads aborted when they leave the view, the meshes kept within the
 map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other layers' tiles.
 
 ## Picking and properties

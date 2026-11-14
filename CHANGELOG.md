@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- 3D Tiles changes of level faded with `loading: 'smooth'` (#428), as the rasters' tiles fade in and as
+  3DTilesRendererJS's `TilesFadePlugin`: a tile that comes fades in over 200 ms, the one it replaces stays drawn while
+  it fades out, over the complementary pixels (dithered: each pixel one level or the other, the depth right, no
+  blending). A parent replaced by its children no longer pops as the camera moves in, nor the children as it moves out.
+  The tiles fading out are drawn as stand-ins (the stencil), kept loaded meanwhile; splats change at once.
+  `loading: 'immediate'` (the default) changes them at once, as before.
+
 ### Changed
 
 - A 3D Tiles mesh's vertices are 12 bytes on the GPU in place of 20 (#426): their positions in 21 bits an axis within

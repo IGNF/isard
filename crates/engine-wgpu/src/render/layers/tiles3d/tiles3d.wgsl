@@ -15,11 +15,26 @@ struct Tile {
   // table (w) and their change by metre along the ECEF axes (xyz), x then y
   frame: array<vec4<f32>, 4>,
   // 1 when it reads its features' colors; its first handle in the picking pass (the features of the tiles before), its
-  // features (at least 1)
+  // features (at least 1); its fade (`fade.rs`: 0 none, t fading in, -t fading out)
   own: vec4<f32>,
   // The box and range its vertices are quantized in (`tiles3d::vertices::Quantization`): min x, y, z; the steps; min
   // u, v and their range
   quantized: array<vec4<f32>, 3>,
+}
+
+// Whether a pixel of a tile fading in or out is left out (`fade.rs`): each pixel drawn or not by a noise the same from
+// frame to frame and tile to tile (interleaved gradient noise), a tile fading in drawn where it is under t, one fading
+// out where it is t or more: the two levels of a change over complementary pixels
+fn faded(position: vec4<f32>) -> bool {
+  let fade = tile.own.w;
+
+  if (fade == 0.0) {
+    return false;
+  }
+
+  let noise = fract(52.9829189 * fract(dot(floor(position.xy), vec2<f32>(0.06711056, 0.00583715))));
+
+  return select(noise >= fade, noise < -fade, fade < 0.0);
 }
 
 // The pipeline of the textured primitives (else the untextured ones)
@@ -190,7 +205,7 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   let edge = 0.5 * max(fw.x, fw.y);
   let textured = TEXTURED;
 
-  if (clipped(in.world)) {
+  if (clipped(in.world) || faded(in.position)) {
     discard;
   }
 
@@ -252,7 +267,7 @@ fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
   let fw = fwidth(cell);
   let night = layer.night.x;
 
-  if (night <= 0.0 || !is_wall(n) || clipped(in.world)) {
+  if (night <= 0.0 || !is_wall(n) || clipped(in.world) || faded(in.position)) {
     discard;
   }
 
@@ -321,7 +336,7 @@ fn vertex_point(p: Point) -> PointOut {
 
 @fragment
 fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
-  if (dot(in.corner, in.corner) > 1.0) {
+  if (dot(in.corner, in.corner) > 1.0 || faded(in.position)) {
     discard;
   }
 
@@ -480,7 +495,7 @@ fn fragment_splat(in: SplatOut) -> @location(0) vec4<f32> {
 // The picking pass: each feature of a tile its handle, the tile's first one plus the feature (24 bits in all)
 @fragment
 fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {
-  if (clipped(in.world)) {
+  if (clipped(in.world) || faded(in.position)) {
     discard;
   }
 
@@ -492,7 +507,7 @@ fn fragment_pick(in: MeshOut) -> @location(0) vec4<f32> {
 // The depth alone (the sun's map, the camera's), cut by the clipping volume
 @fragment
 fn fragment_clip_depth(in: MeshOut) -> @location(0) vec4<f32> {
-  if (clipped(in.world)) {
+  if (clipped(in.world) || faded(in.position)) {
     discard;
   }
 

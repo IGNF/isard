@@ -651,12 +651,17 @@ impl Tiles3dLayer {
     ) {
         let view = frame.view;
         let mut draws = std::mem::take(&mut self.draws);
-        let levels = self
+        let level = |i: usize| (i, (self.tree.nodes[i].depth + 1).min(BACKFILL_MAX));
+        // The stand-ins, then the tiles fading out, drawn as stand-ins too: only where the tiles replacing them (drawn
+        // before) are not drawn yet
+        let levels = self.selection.backfill.iter().map(|&i| level(i));
+        let order = self
             .selection
-            .backfill
+            .draw
             .iter()
-            .map(|&i| (i, (self.tree.nodes[i].depth + 1).min(BACKFILL_MAX)));
-        let order = self.selection.draw.iter().map(|&i| (i, FINEST)).chain(levels);
+            .map(|&i| (i, FINEST))
+            .chain(levels)
+            .chain(self.fades.leaving().map(level));
 
         draws.tiles.clear();
         draws.bytes.clear();
@@ -677,7 +682,12 @@ impl Tiles3dLayer {
                 matrix: crate::render::clip_matrix(&(view.view_proj * view.ecef_matrix(mesh.anchor))),
                 local: crate::render::matrix(&view.ecef_matrix(mesh.anchor)),
                 frame: tile_frame(mesh.anchor, tile, table),
-                own: [if by_feature { 1.0 } else { 0.0 }, base as f32, handles as f32, 0.0],
+                own: [
+                    if by_feature { 1.0 } else { 0.0 },
+                    base as f32,
+                    handles as f32,
+                    self.fades.weight(tile),
+                ],
                 quantized: quantized(mesh.quantization.as_ref()),
             };
 
