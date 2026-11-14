@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-11-14
+
+With `isard-react-native` and `isard-map` (Python) 2.35.0.
+
 ### Added
 
 - 3D Tiles changes of level faded with `loading: 'smooth'` (#428), as the rasters' tiles fade in and as
