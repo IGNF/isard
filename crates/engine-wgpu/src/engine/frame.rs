@@ -50,7 +50,18 @@ impl Engine {
             (self.camera.height * self.pixel_ratio).round() as u32,
         );
 
-        self.render_view(&view, size, None)
+        self.tiles_loading = self.render_view(&view, size, None);
+        // The floor under the center last measured while tiles loaded: measured again in a frame once all are there
+        if !self.tiles_loading
+            && self
+                .probe
+                .as_ref()
+                .is_some_and(super::picking::surface::Probe::floor_measured_loading)
+        {
+            (self.redraw)();
+        }
+
+        self.tiles_loading
     }
 
     /// Draws `view` at `size` (device pixels) into `into`, or into the canvas and presents it: the camera's view, or
