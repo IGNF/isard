@@ -174,6 +174,8 @@ pub struct Tiles3dLayer {
     pub compress_textures: bool,
     /// A raster layer draped on its meshes (`setDrape`)
     pub drape: Option<DrapeStyle>,
+    /// Its tiles fading in and out as they come and go (`loading: 'smooth'`)
+    fades: tiles3d::fade::Fades,
     /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
     tables: Vec<Option<Drape>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
@@ -267,6 +269,7 @@ impl Tiles3dLayer {
             facades: false,
             compress_textures: true,
             drape: None,
+            fades: tiles3d::fade::Fades::default(),
             tables: Vec::new(),
             max_error,
             splat_error: 1.0,
@@ -306,6 +309,7 @@ impl Tiles3dLayer {
                     .iter()
                     .chain(&self.selection.backfill)
                     .copied()
+                    .chain(self.fades.leaving())
                     .collect()
             })
             .unwrap_or_default();
@@ -539,6 +543,19 @@ impl Layer for Tiles3dLayer {
         self.states.touch(&selection.draw, frame.number);
         self.states.touch(&selection.backfill, frame.number);
 
+        // The tiles that came fade in, those that went stay a while fading out (kept loaded meanwhile)
+        let states = &self.states;
+        let can_leave = |tile| matches!(states.get(tile), Some(State::Ready(mesh)) if mesh.splats.is_empty());
+        let fading = self.fades.update(
+            selection.draw.iter().chain(&selection.backfill).copied(),
+            can_leave,
+            js_sys::Date::now(),
+            frame.loading.fade_ms,
+        );
+        let leaving: Vec<usize> = self.fades.leaving().collect();
+
+        self.states.touch(&leaving, frame.number);
+
         // The tiles drawn and those drawn under them while their children load, each colored before it is drawn
         let mut recolored = COLORS_PER_FRAME;
         let drawn_left = self.color_features(frame, &selection.draw, &mut recolored);
@@ -555,7 +572,7 @@ impl Layer for Tiles3dLayer {
         let adjusting = self.keep_splats_to_budget();
 
         // Coarse while moving: a frame once the camera stops, to the full detail
-        if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse || adjusting {
+        if !self.queue.is_empty() || colors_left || self.draws.unsorted || coarse || adjusting || fading {
             (self.redraw)();
         }
 

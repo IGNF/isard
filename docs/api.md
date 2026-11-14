@@ -36,7 +36,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `background` | `#f2f2f0` | behind the map |
 | `minZoom`, `maxZoom`, `maxPitch` | 0, 22, 70 | `maxPitch` up to 85 |
 | `collisions` | `{ ground: true, buildings: false, clearance: 2 }` | the eye kept `clearance` metres above the relief and, with `buildings`, before what stands between it and the point it looks at ([the camera](./guide/concepts#the-camera)) |
-| `loading` | `'immediate'` | `'smooth'`: fewer downloads during flights, fade-in |
+| `loading` | `'immediate'` | `'smooth'`: fewer downloads during flights, fade-in (the rasters' tiles, the 3D Tiles' changes of level) |
 | `targetFrameRate` | the display's rate | the frames a second drawn at most, as Cesium's: 30 halves the GPU's work of a map that keeps moving ([performance](./guide/performance#frame-rate)) |
 | `interactive` | true | mouse, touch and keyboard controls |
 | `keyboard` | true | arrows, `+`, `-`, `0` once the map has the focus ([keys](./guide/events#keyboard)) |

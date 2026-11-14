@@ -10,6 +10,7 @@
 
 mod bytes;
 pub mod decode;
+pub mod fade;
 #[cfg(feature = "js")]
 pub mod js;
 #[cfg(feature = "module")]
