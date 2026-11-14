@@ -455,7 +455,7 @@ impl ModelLayer {
         };
 
         if let Some(loader) = &self.loader
-            && let Some(promise) = load_in_worker(loader, id, &url, &DMat4::IDENTITY, (true, false), "high")
+            && let Some(promise) = load_in_worker(loader, id, &url, &DMat4::IDENTITY, (true, false, false), "high")
         {
             wasm_bindgen_futures::spawn_local(async move {
                 deliver(match JsFuture::from(promise).await {
@@ -526,7 +526,7 @@ impl ModelLayer {
                     positions.flat_map(|p| p.as_chunks::<3>().0.iter().copied()),
                 );
 
-                Ok(upload(&mut up, &mesh, images, frame.number))
+                Ok(upload(&mut up, &mesh, images, frame.number, false))
             }
             Arrival::Decoded(tile) => {
                 self.reach = decoded_reach(&tile);

@@ -66,7 +66,15 @@ addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
       controllers.get(message.id)?.abort();
       break;
     case 'load':
-      void load(message.id, message.url, message.transform, message.yUp, message.reload, message.priority);
+      void load(
+        message.id,
+        message.url,
+        message.transform,
+        message.yUp,
+        message.reload,
+        message.quantized,
+        message.priority,
+      );
       break;
     case 'sortSplats':
       void sortSplats(message.id, message.key, message.centers, message.direction);
@@ -112,6 +120,7 @@ const load = async (
   transform: Float64Array,
   yUp: boolean,
   reload: boolean,
+  quantized: boolean,
   priority: 'high' | 'low' | undefined,
 ): Promise<void> => {
   const controller = new AbortController();
@@ -143,8 +152,8 @@ const load = async (
     if (zip) await sog;
 
     const tile = zip
-      ? decodeSog(bytes, transform, yUp, undefined, undefined)
-      : decodeTile(bytes, transform, yUp, draco, spz);
+      ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
+      : decodeTile(bytes, transform, yUp, draco, spz, quantized);
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;
@@ -215,6 +224,7 @@ const load = async (
 
     const decodedTile = {
       anchor: tile.anchor,
+      ...(tile.quantization ? { quantization: tile.quantization } : {}),
       primitives,
       ...(vertices.length > 0 ? { points: vertices } : {}),
       ...(splats.length > 0 ? { splats } : {}),
@@ -223,6 +233,7 @@ const load = async (
     };
 
     if (tile.rig) transfer.add(tile.rig.buffer);
+    if (tile.quantization) transfer.add(tile.quantization.buffer);
     reply({ type: 'tile', id, tile: decodedTile }, [...transfer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });

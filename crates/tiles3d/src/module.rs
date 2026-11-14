@@ -15,7 +15,8 @@ const TYPES: &str = r#"
  * the same array for the primitives sharing it
  */
 export interface EncodedPrimitive {
-  vertices: Float32Array<ArrayBuffer>;
+  /** x, y, z, u, v a vertex (f32); quantized, three words a vertex (`EncodedTile.quantization`) */
+  vertices: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   /** In 16 bits where the vertices fit (fewer than 65,536) */
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   image?: Uint8Array<ArrayBuffer>;
@@ -37,6 +38,9 @@ export interface EncodedPrimitive {
 export interface EncodedTile {
   /** ECEF origin of the vertices (metres) */
   anchor: Float64Array<ArrayBuffer>;
+  /** Decoded quantized: the box its primitives' positions are in and their texture coordinates' range (min x, y, z,
+   * the steps, min u, v, their range), each primitive's vertices three words */
+  quantization?: Float32Array<ArrayBuffer>;
   primitives: EncodedPrimitive[];
   /** Its points (`.pnts`, glTF points), 20 bytes a vertex: x, y, z (f32) around the anchor, RGB, a normal */
   points: Uint8Array<ArrayBuffer>[];
@@ -60,7 +64,7 @@ export interface CompressedTexture {
  * or texture object share one GPU texture
  */
 export interface DecodedPrimitive {
-  vertices: Float32Array<ArrayBuffer>;
+  vertices: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   /** In 16 bits where the vertices fit (fewer than 65,536) */
   indices: Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
   bitmap: ImageBitmap | null;
@@ -115,6 +119,8 @@ export interface TextureFormats {
 /** A tile ready for the GPU, as the decoding workers deliver it */
 export interface DecodedTile {
   anchor: Float64Array<ArrayBuffer>;
+  /** Its primitives' vertices quantized in this box and range (`EncodedTile.quantization`) */
+  quantization?: Float32Array<ArrayBuffer>;
   primitives: DecodedPrimitive[];
   /** Its points' vertices (`EncodedTile.points`) */
   points?: Uint8Array<ArrayBuffer>[];
@@ -126,7 +132,8 @@ export interface DecodedTile {
 export interface TileLoaderLike {
   /**
    * `reload`: bypass the HTTP cache (the tile failed before: the cache may hold the error); `priority`: the Fetch
-   * Priority for the download (the first tiles in view of a frame are urgent)
+   * Priority for the download (the first tiles in view of a frame are urgent); `quantized`: its vertices quantized
+   * (`decodeTile`), a 3D Tiles layer's tile (a model keeps f32)
    */
   load(
     id: number,
@@ -135,6 +142,7 @@ export interface TileLoaderLike {
     yUp: boolean,
     reload: boolean,
     priority?: 'high' | 'low',
+    quantized?: boolean,
   ): Promise<DecodedTile>;
   abort(id: number): void;
   /**
@@ -314,7 +322,8 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<decode::DracoGeometry>, JsVal
 /// [Uint8Array] (the points' vertices), splats: [Uint8Array] (the splats' vertices) }`.
 /// `transform`: the tile's world transform (16 numbers, column-major).
 /// `draco`: the decoded geometries of its Draco primitives (`dracoRequests`), if any; `spz`: its SPZ streams
-/// inflated (`spzRequests`), if any.
+/// inflated (`spzRequests`), if any. `quantized`: its primitives' vertices in three words each, within the box and
+/// range of `quantization` (a 3D Tiles layer's; a model keeps f32: its skin and morph targets move them).
 #[wasm_bindgen(js_name = decodeTile, unchecked_return_type = "EncodedTile")]
 pub fn decode_tile(
     bytes: &[u8],
@@ -322,12 +331,19 @@ pub fn decode_tile(
     y_up: bool,
     #[wasm_bindgen(unchecked_param_type = "DracoGeometry[] | undefined")] draco: &JsValue,
     #[wasm_bindgen(unchecked_param_type = "{ view: number; data: Uint8Array }[] | undefined")] spz: &JsValue,
+    quantized: bool,
 ) -> Result<Object, JsValue> {
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
     let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
     let out = Object::new();
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
+
+    let quantization = quantized.then(|| crate::vertices::Quantization::of(&mesh.primitives));
+
+    if let Some(q) = &quantization {
+        set(&out, "quantization", &Float32Array::from(&q.to_array()[..]))?;
+    }
 
     // One array per image, shared by the primitives that use it
     let images: Vec<Uint8Array> = mesh
@@ -338,7 +354,7 @@ pub fn decode_tile(
     let primitives = Array::new();
 
     for primitive in &mesh.primitives {
-        let object = primitive_object(&mesh, primitive, &images)?;
+        let object = primitive_object(&mesh, primitive, &images, quantization.as_ref())?;
 
         primitives.push(&object);
     }
@@ -376,17 +392,25 @@ fn set(target: &Object, key: &str, value: &JsValue) -> Result<bool, JsValue> {
     Reflect::set(target, &JsValue::from_str(key), value)
 }
 
-/// A primitive of a decoded tile as JavaScript (`EncodedPrimitive`); `images`: the tile's, one array each
+/// A primitive of a decoded tile as JavaScript (`EncodedPrimitive`); `images`: the tile's, one array each; its
+/// vertices quantized in `quantization`'s box when given
 fn primitive_object(
     mesh: &decode::Mesh,
     primitive: &decode::Primitive,
     images: &[Uint8Array],
+    quantization: Option<&crate::vertices::Quantization>,
 ) -> Result<Object, JsValue> {
-    let vertices = crate::vertices::interleaved(primitive);
     let out = Object::new();
 
-    set(&out, "vertices", &Float32Array::from(&vertices[..]))?;
-    match crate::vertices::short_indices(&primitive.indices, vertices.len() / 5) {
+    match quantization {
+        Some(q) => set(&out, "vertices", &Uint32Array::from(&q.quantized(primitive)[..]))?,
+        None => set(
+            &out,
+            "vertices",
+            &Float32Array::from(&crate::vertices::interleaved(primitive)[..]),
+        )?,
+    };
+    match crate::vertices::short_indices(&primitive.indices, primitive.positions.len() / 3) {
         Some(short) => set(&out, "indices", &Uint16Array::from(&short[..]))?,
         None => set(&out, "indices", &Uint32Array::from(&primitive.indices[..]))?,
     };

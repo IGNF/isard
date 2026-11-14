@@ -9,7 +9,7 @@ use super::state::Resident;
 use crate::render::shared::mips::Mips;
 use glam::DVec3;
 use tiles3d::decode::Mesh;
-use tiles3d::vertices::SPLAT_STRIDE;
+use tiles3d::vertices::{Quantization, SPLAT_STRIDE};
 use wasm_bindgen::{JsCast, JsValue};
 use wgpu::util::DeviceExt;
 
@@ -130,6 +130,8 @@ pub struct GpuMesh {
     pub group: Option<(super::draw::TileKey, wgpu::BindGroup)>,
     /// Its textures and their groups (3), each once however many primitives share it
     pub textures: Vec<(wgpu::Texture, wgpu::BindGroup)>,
+    /// The box and range its primitives' vertices are quantized in (a 3D Tiles layer's tile), None in f32 (a model)
+    pub quantization: Option<Quantization>,
     bytes: usize,
     used: u64,
 }
@@ -199,6 +201,7 @@ impl GpuMesh {
             colors_version: 0,
             group: None,
             textures: Vec::new(),
+            quantization: None,
             bytes: 0,
             used: frame,
         }
@@ -225,9 +228,18 @@ fn feature_bound(features: impl IntoIterator<Item = f32>) -> u32 {
 }
 
 /// Uploads a mesh decoded on this thread, with its images decoded (one per `Mesh::images`, a texture each, shared by
-/// the primitives using it)
-pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBitmap>>, frame: u64) -> GpuMesh {
+/// the primitives using it); `quantized`: its vertices in 12 bytes each (`Quantization`, a 3D Tiles layer's tile: its
+/// morph targets, which only a model plays, left out), else in f32
+pub fn upload(
+    up: &mut Upload,
+    mesh: &Mesh,
+    images: Vec<Option<web_sys::ImageBitmap>>,
+    frame: u64,
+    quantized: bool,
+) -> GpuMesh {
     let mut gpu = GpuMesh::new(mesh.anchor, frame);
+
+    gpu.quantization = quantized.then(|| Quantization::of(&mesh.primitives));
     let textures: Vec<Option<usize>> = images
         .into_iter()
         .map(|image| {
@@ -238,7 +250,10 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
         .collect();
 
     for primitive in &mesh.primitives {
-        let vertices = tiles3d::vertices::interleaved(primitive);
+        let vertices: Vec<u8> = match &gpu.quantization {
+            Some(q) => bytemuck::cast_slice(&q.quantized(primitive)).to_vec(),
+            None => bytemuck::cast_slice(&tiles3d::vertices::interleaved(primitive)).to_vec(),
+        };
         let features = primitive.features.as_ref();
 
         if let Some(features) = features {
@@ -247,26 +262,21 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Vec<Option<web_sys::ImageBit
         }
 
         let skin = tiles3d::vertices::skin(primitive);
-        let morph = primitive.morph.as_ref().and_then(|m| {
+        let morph = primitive.morph.as_ref().filter(|_| !quantized).and_then(|m| {
             let offsets = tiles3d::vertices::morph_offsets(primitive.positions.len(), m);
 
-            GpuMorph::new(vertices.clone(), &offsets, m.set as usize)
+            GpuMorph::new(tiles3d::vertices::interleaved(primitive), &offsets, m.set as usize)
         });
 
-        let short = tiles3d::vertices::short_indices(&primitive.indices, vertices.len() / 5);
+        let short = tiles3d::vertices::short_indices(&primitive.indices, primitive.positions.len() / 3);
         let (indices, index_format): (&[u8], _) = match &short {
             Some(short) => (bytemuck::cast_slice(short), wgpu::IndexFormat::Uint16),
             None => (bytemuck::cast_slice(&primitive.indices), wgpu::IndexFormat::Uint32),
         };
 
-        gpu.bytes += vertices.len() * 4 + indices.len() + skin.as_ref().map_or(0, Vec::len);
+        gpu.bytes += vertices.len() + indices.len() + skin.as_ref().map_or(0, Vec::len);
         gpu.primitives.push(GpuPrimitive {
-            vertices: buffer(
-                up.device,
-                "3d tiles",
-                vertex_usage(morph.is_some()),
-                bytemuck::cast_slice(&vertices),
-            ),
+            vertices: buffer(up.device, "3d tiles", vertex_usage(morph.is_some()), &vertices),
             indices: buffer(up.device, "3d tiles", wgpu::BufferUsages::INDEX, indices),
             index_format,
             features: features.map(|f| {
@@ -311,6 +321,11 @@ pub fn upload_decoded(up: &mut Upload, tile: &JsValue, frame: u64) -> Result<Gpu
         frame,
     );
     let properties = js_get(tile, "properties");
+
+    gpu.quantization = js_get(tile, "quantization")
+        .dyn_into::<js_sys::Float32Array>()
+        .ok()
+        .and_then(|q| Quantization::from_slice(&q.to_vec()));
 
     if let Ok(list) = properties.clone().dyn_into::<js_sys::Array>() {
         gpu.feature_count = list.length();
@@ -519,7 +534,11 @@ impl GpuMesh {
     /// the mesh's memory and features; no texture yet
     fn decoded_buffers(&mut self, up: &mut Upload, p: &JsValue) -> Result<GpuPrimitive, JsValue> {
         let floats = |a: js_sys::Float32Array| (a.buffer(), a.byte_offset(), a.byte_length());
-        let vertices = bytes_of(floats(js_get(p, "vertices").dyn_into()?));
+        // f32 (a model's), or quantized in three words (a 3D Tiles layer's: `GpuMesh::quantization`)
+        let vertices = match js_get(p, "vertices").dyn_into::<js_sys::Uint32Array>() {
+            Ok(words) => bytes_of((words.buffer(), words.byte_offset(), words.byte_length())),
+            Err(other) => bytes_of(floats(other.dyn_into()?)),
+        };
         // 16 bits where the vertices fit (`tiles3d::vertices::short_indices`)
         let (indices, index_format, index_size) = match js_get(p, "indices").dyn_into::<js_sys::Uint16Array>() {
             Ok(a) => (
@@ -543,12 +562,13 @@ impl GpuMesh {
 
             buffer(up.device, "3d tiles", usage, up.scratch)
         };
-        // Morph targets: the vertices at rest kept to blend them again as the weights change
+        // Morph targets: the vertices at rest kept to blend them again as the weights change (a model's: a quantized
+        // tile's are drawn at rest)
         let morph = match (
             js_get(p, "morph").dyn_into::<js_sys::Float32Array>(),
             js_get(p, "morphSet").as_f64(),
         ) {
-            (Ok(offsets), Some(set)) => {
+            (Ok(offsets), Some(set)) if self.quantization.is_none() => {
                 let rest = js_sys::Float32Array::new_with_byte_offset_and_length(
                     &vertices.buffer(),
                     vertices.byte_offset(),

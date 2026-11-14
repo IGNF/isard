@@ -55,6 +55,7 @@ export class TileLoader implements TileLoaderLike {
     yUp: boolean,
     reload: boolean,
     priority?: 'high' | 'low',
+    quantized = false,
   ): Promise<DecodedTile> {
     if (this.failed) return Promise.reject(this.failed);
 
@@ -64,7 +65,16 @@ export class TileLoader implements TileLoaderLike {
 
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
-      this.send(worker, { type: 'load', id, url, transform, yUp, reload, ...(priority ? { priority } : {}) });
+      this.send(worker, {
+        type: 'load',
+        id,
+        url,
+        transform,
+        yUp,
+        reload,
+        quantized,
+        ...(priority ? { priority } : {}),
+      });
     });
   }
 

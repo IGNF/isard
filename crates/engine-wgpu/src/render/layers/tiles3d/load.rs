@@ -150,7 +150,7 @@ impl Tiles3dLayer {
             }
 
             let mesh = match arrival {
-                Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number)),
+                Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number, true)),
                 Arrival::Decoded(tile) => upload_decoded(&mut up, &tile, frame.number).map_err(|e| {
                     // The images not uploaded are closed
                     discard(Arrival::Decoded(tile));
@@ -272,7 +272,7 @@ impl Tiles3dLayer {
                 request.id,
                 &request.url,
                 &request.transform,
-                (request.y_up, request.reload),
+                (request.y_up, request.reload, true),
                 request.priority,
             )
         {

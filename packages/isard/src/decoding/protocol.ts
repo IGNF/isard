@@ -27,6 +27,8 @@ export type WorkerRequest =
       transform: Float64Array;
       yUp: boolean;
       reload: boolean;
+      /** Its vertices quantized (a 3D Tiles layer's tile; a model's keep f32) */
+      quantized: boolean;
       priority?: 'high' | 'low';
     }
   | {

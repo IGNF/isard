@@ -80,7 +80,8 @@ const BUDGETS = {
   // 745.3 an ADD tile's children left out where it meets the error; a download in its grace takes no turn        +0.3
   // 745.7 3D Tiles' levels flown through skipped in a flight (`Refinement::flight`)                              +0.4
   // 746.6 the buildings drawn nearest first (`nearest_first_into`)                                               +0.9
-  'isard_webgpu_bg.wasm': 746.6,
+  // 748.1 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                   +1.5
+  'isard_webgpu_bg.wasm': 748.1,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -135,7 +136,8 @@ const BUDGETS = {
   // 1696.6 an ADD tile's children left out where it meets the error; a download in its grace takes no turn       +0.4
   // 1697.2 3D Tiles' levels flown through skipped in a flight (`Refinement::flight`)                             +0.6
   // 1698.1 the buildings drawn nearest first (`nearest_first_into`)                                              +0.9
-  'isard_webgl2_bg.wasm': 1698.1,
+  // 1699.3 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                  +1.2
+  'isard_webgl2_bg.wasm': 1699.3,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -155,7 +157,8 @@ const BUDGETS = {
   // 92.5  the morph targets read, their weights' channels and sets in the rig (#277)                    +1.7
   // 93.7 the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)                                    +1.2
   // 93.8 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                   +0.1
-  'isard_tiles3d_bg.wasm': 93.8,
+  // 94.6 a 3D Tiles mesh's vertices quantized in the workers (`Quantization`, #426)                                    +0.8
+  'isard_tiles3d_bg.wasm': 94.6,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -165,7 +168,8 @@ const BUDGETS = {
   // 157   the morph targets read, their weights' channels and sets in the rig (#277)                    +1.8
   // 158.3 the 3D Tiles module's: the WebGL2 fallback's splats sorted in the decoding workers (`SplatCenters`)           +1.3
   // 158.4 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                                 +0.1
-  'isard_sog_bg.wasm': 158.4,
+  // 159.2 the 3D Tiles module's vertices quantized (`Quantization`, #426)                                              +0.8
+  'isard_sog_bg.wasm': 159.2,
   /** The tessellation module (the vector tiles of `vectors()` triangulated and their lines cut, as the engine would on
    * the main thread), loaded by the basemap workers with the first tile of geometry */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -224,7 +228,8 @@ const BUDGETS = {
   // 7   EPT's and Potree's nodes asked, the Potree module's bindings beside the point cloud module's       +0.4
   // 7.5 its requests checked against the allowed origins, the refused reported to the page (#262)     +0.2
   // 7.9 the WebGL2 fallback's splats sorted in the decoding workers (`sortSplats`, `forgetSplats`)                       +0.4
-  'decoder.worker.js': 7.9,
+  // 8   a 3D Tiles layer's tiles decoded quantized (`quantized`, #426)                                    +0.1
+  'decoder.worker.js': 8,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3

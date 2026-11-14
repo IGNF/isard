@@ -184,8 +184,14 @@ export const wasm = {
 export const tiles3dWasm = {
   init: mock(async (_input?: unknown) => ({})),
   decodeTile: mock(
-    (_bytes: Uint8Array, _transform: Float64Array, _yUp: boolean, _draco: unknown, _spz?: unknown) =>
-      ({ anchor: [0, 0, 0], primitives: [] }) as unknown,
+    (
+      _bytes: Uint8Array,
+      _transform: Float64Array,
+      _yUp: boolean,
+      _draco: unknown,
+      _spz?: unknown,
+      _quantized?: boolean,
+    ) => ({ anchor: [0, 0, 0], primitives: [] }) as unknown,
   ),
   dracoRequests: mock((_bytes: Uint8Array): unknown[] => []),
   spzRequests: mock((_bytes: Uint8Array): { view: number; data: Uint8Array }[] => []),
