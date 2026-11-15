@@ -99,38 +99,7 @@ fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {
 
 // The relief's depth at a pixel, 1 where it has none
 fn ground_at(p: vec2<i32>) -> f32 {
-  let packed = textureLoad(ground_depth, p, 0);
-
-  if (packed.a < 0.5) {
-    return 1.0;
-  }
-
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
-
-  return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
-}
-
-// The share of a triangle's area a point lies on the inner side of each edge by (barycentric coordinates, of either
-// winding); a hair outside counted in, so that no pixel falls between two triangles of a polygon
-fn in_triangle(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> bool {
-  let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-
-  if (area == 0.0) {
-    return false;
-  }
-
-  let u = ((b.x - p.x) * (c.y - p.y) - (b.y - p.y) * (c.x - p.x)) / area;
-  let v = ((c.x - p.x) * (a.y - p.y) - (c.y - p.y) * (a.x - p.x)) / area;
-  let w = 1.0 - u - v;
-
-  return min(u, min(v, w)) >= -1e-4;
-}
-
-// A corner of triangle `t` against the camera center (Mercator), part by part
-fn triangle_corner(t: u32, k: u32) -> vec2<f32> {
-  let v = bitcast<vec4<f32>>(textureLoad(fill_triangles, table_texel(t * 4u + k), 0));
-
-  return (v.xy - fill.center_hi) + (v.zw - fill.center_lo);
+  return unpack_depth(textureLoad(ground_depth, p, 0));
 }
 
 // A triangle covering the screen, a pass's every pixel
@@ -162,13 +131,15 @@ fn fragment_pixel_feature(@builtin(position) position: vec4<f32>) -> @location(0
   }
 
   let range = textureLoad(fill_squares, table_texel(u32(cell.y) * u32(fill.grid.y) + u32(cell.x)), 0).xy;
+  // The point against its square's north-west corner, as the triangles' corners are
+  let q = g - (((fill.grid_min.xy - fill.center_hi) + (fill.grid_min.zw - fill.center_lo)) + cell * fill.grid.x);
 
   for (var t = range.y; t > range.x; t--) {
-    let n = t - 1u;
-    let feature = textureLoad(fill_triangles, table_texel(n * 4u + 3u), 0).x;
+    let ab = bitcast<vec4<f32>>(textureLoad(fill_triangles, table_texel((t - 1u) * 2u), 0));
+    let c = textureLoad(fill_triangles, table_texel((t - 1u) * 2u + 1u), 0);
+    let feature = c.z;
 
-    if (feature_visible(feature)
-      && in_triangle(g, triangle_corner(n, 0u), triangle_corner(n, 1u), triangle_corner(n, 2u))) {
+    if (feature_visible(feature) && in_triangle(q, ab.xy, ab.zw, bitcast<vec2<f32>>(c.xy))) {
       return feature + 1u;
     }
   }

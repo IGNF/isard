@@ -315,3 +315,30 @@ fn ground_offset(p: vec3<f32>, center: vec2<f32>) -> vec2<f32> {
 
   return d;
 }
+
+// A depth packed into a color (`depth_color`: 24 bits, alpha 0 where nothing was drawn), 1 where there is none
+fn unpack_depth(packed: vec4<f32>) -> f32 {
+  if (packed.a < 0.5) {
+    return 1.0;
+  }
+
+  let bytes = vec3<u32>(round(packed.rgb * 255.0));
+
+  return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
+}
+
+// The share of a triangle's area a point lies on the inner side of each edge by (barycentric coordinates, of either
+// winding); a hair outside counted in, so that no pixel falls between two triangles of a polygon
+fn in_triangle(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> bool {
+  let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+  if (area == 0.0) {
+    return false;
+  }
+
+  let u = ((b.x - p.x) * (c.y - p.y) - (b.y - p.y) * (c.x - p.x)) / area;
+  let v = ((c.x - p.x) * (a.y - p.y) - (c.y - p.y) * (a.x - p.x)) / area;
+  let w = 1.0 - u - v;
+
+  return min(u, min(v, w)) >= -1e-4;
+}

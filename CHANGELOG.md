@@ -7,6 +7,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A vector style's fills of data-driven colors over the relief (`vectors()`, #351): in a tilted view, large bands of a
+  neighbour's color crossed the slopes (OpenStreetMap's landcover over the Mont Blanc: rock over the glaciers). Each
+  pixel's color is now found by its ground point, as the GeoJSON fills' are: the ground point under each pixel found
+  once, the tile holding it found through the depth and the stencil (the box of its prisms), then its square's
+  triangles tested from the last drawn back. The same image as `raster()`, on WebGPU and the WebGL2 fallback. A
+  sublayer of one color costs nothing more; one of data-driven colors some 8 ms of GPU in a view of the Alps tilted at
+  70°. The GeoJSON fills' pass reads half the texels it did (each triangle against its square's corner): 1.1 ms in
+  place of 2.6 for 36 squares over the Mont Blanc.
+
+### Fixed
+
 - Fills over the relief in colors of their own (#351): polygons overlapping showed slivers of each other's colors in a
   tilted view, and side by side ones bands of a neighbour's (the nearest prism face behind the ground was at times a
   neighbour's). Each pixel's feature is now found by its ground point: located in its square of the layer's grid, then

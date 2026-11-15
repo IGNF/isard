@@ -145,6 +145,9 @@ pub struct Features {
     /// Per feature: its color or its second color (the one it moves to with the zoom, a vector tile's: opaque at a
     /// tile's first zoom, maybe translucent at its last) has an alpha under 1 (`zoom_colors_translucent_in`)
     translucent: Vec<bool>,
+    /// Per feature, its two colors' bits folded into one number: whether a run of features' colors differ
+    /// (`colors_vary_in`)
+    color_keys: Vec<u64>,
     /// The features' colors differ (one from another, or a value through the ramp): a fill over the relief finds each
     /// pixel's feature (`fills.rs`) rather than color it from any prism's face
     varied_colors: bool,
@@ -224,6 +227,7 @@ impl Features {
             translucent_style: false,
             translucent_ramp: false,
             translucent: vec![false; count],
+            color_keys: vec![0; count],
             varied_colors: false,
             layer: LayerStyle::default(),
         };
@@ -252,6 +256,11 @@ impl Features {
         // The alphas of its color and of its second color
         for (feature_translucent, feature_style) in self.translucent.iter_mut().zip(given.as_chunks::<FLOATS>().0) {
             *feature_translucent = feature_style[3] < 1.0 || feature_style[7] < 1.0;
+        }
+        for (key, feature_style) in self.color_keys.iter_mut().zip(given.as_chunks::<FLOATS>().0) {
+            *key = feature_style[..8]
+                .iter()
+                .fold(0u64, |key, c| key.rotate_left(8) ^ u64::from(c.to_bits()));
         }
 
         table::write(queue, &self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
@@ -304,6 +313,16 @@ impl Features {
     #[must_use]
     pub fn colors_translucent(&self) -> bool {
         self.translucent_style || (self.ramp_range.is_some() && self.translucent_ramp)
+    }
+
+    /// Whether the colors of the features `first..end` (a sublayer's of a vector tile) differ one from another, or
+    /// through the ramp of their values
+    #[must_use]
+    pub fn colors_vary_in(&self, (first, end): (u32, u32)) -> bool {
+        let end = (end as usize).min(self.color_keys.len());
+        let first = (first as usize).min(end);
+
+        self.ramp_range.is_some() || self.color_keys[first..end].windows(2).any(|w| w[0] != w[1])
     }
 
     /// Whether a color of the features `first..end` (a sublayer's of a vector tile), at either end of the zooms, or the

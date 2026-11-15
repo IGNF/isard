@@ -118,6 +118,7 @@ impl VectorLayer {
             heights: (0.0, 0.0),
             shown: (false, false, false),
             group: None,
+            relief_fills: Vec::new(),
         };
 
         tile.upload_fills(device, ready.vertices, ready.indices);

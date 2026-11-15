@@ -113,10 +113,12 @@ full-screen passes at most. Features of colors of their own (a value through a r
 feature from a pass over the screen before the frame: the ground point under the pixel (the relief's depth, drawn for
 it) found in its square of the grid, then tested against that square's triangles from the last drawn back. As on flat
 ground, the last polygon drawn is on top, the polygons disjoint (communes, parcels, zones) or overlapping, whatever the
-height of the relief: some 2.5 ms of GPU in a tilted view of a few dozen polygons over the Alps, one color for the
-layer costing nothing more. A vector style's fills
-(`vectors()`) over the relief keep the shadow volume's first face: a data-driven color there may show a neighbour's in
-a tilted view, the raster path (`raster()`) drawing them exactly.
+height of the relief: some 1 ms of GPU in a tilted view of a few dozen polygons over the Alps, one color for the
+layer costing nothing more. A vector style's fills (`vectors()`) of data-driven colors are drawn the same way over the
+relief, sublayer by sublayer: each tile's triangles of the sublayer cut along a finer grid, the ground point under each
+pixel found once, the tile holding it found through the depth and the stencil, each pixel's color read from the last
+of its triangles holding it. A sublayer of one color costs nothing more; one of data-driven colors some 8 ms of GPU in a
+view of the Alps tilted at 70° (dozens of tiles), as its pass and the relief's depth it reads.
 
 ## A WFS followed
 

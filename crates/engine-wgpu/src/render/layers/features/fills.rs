@@ -39,30 +39,38 @@ const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32];
 const _: () = assert!(size_of::<Vertex>() == 24);
 /// Texels of a triangle in the triangles' table (`fills.wgsl`'s `fill_triangles`): its three corners, its feature
-const TRIANGLE_TEXELS: usize = 4;
+const TRIANGLE_TEXELS: usize = 2;
 
-/// The tables the pixels' features' pass reads (in relief): the top cap's triangles (`TRIANGLE_TEXELS` each: each
-/// corner's Mercator in two parts as f32 bits, then its feature) in the cap's order, sorted by square and the
-/// painter's within one; and each square's first triangle and its end (`top`: each square's first index in the cap,
-/// with the end)
-fn triangle_tables(mesh: &Mesh, top: &[u32]) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
-    let (first, end) = (top.first().copied().unwrap_or(0), top.last().copied().unwrap_or(0));
-    let cap = mesh.indices.get(first as usize..end as usize).unwrap_or_default();
-    let corner = |i: u32| {
-        mesh.vertices
-            .get(i as usize)
-            .map_or([0; 4], |v| [v.hi[0], v.hi[1], v.lo[0], v.lo[1]].map(f32::to_bits))
-    };
-    let triangles = cap
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .flat_map(|&[a, b, c]| -> [[u32; 4]; TRIANGLE_TEXELS] {
-            let feature = mesh.vertices.get(a as usize).map_or(u32::MAX, |v| v.feature);
+/// The tables the pixels' features' pass reads (in relief): the top cap's triangles (`TRIANGLE_TEXELS` each: its
+/// corners against their square's north-west corner as f32 bits, a, b in the first, c and its feature in the second)
+/// in the cap's order, sorted by square and the painter's within one; and each square's first triangle and its end
+/// (`top`: each square's first index in the cap, with the end, along `grid`)
+pub(in crate::render) fn triangle_tables(mesh: &Mesh, top: &[u32], grid: &Grid) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
+    let first = top.first().copied().unwrap_or(0);
+    let mut triangles = Vec::new();
 
-            [corner(a), corner(b), corner(c), [feature, 0, 0, 0]]
-        })
-        .collect();
+    for (square, w) in (0u32..).zip(top.windows(2)) {
+        let origin = grid.min + grid.corner(square);
+        let cap = mesh.indices.get(w[0] as usize..w[1] as usize).unwrap_or_default();
+        let corner = |i: u32| {
+            let at = mesh.vertices.get(i as usize).map_or(origin, Vertex::position) - origin;
+
+            [(at.x as f32).to_bits(), (at.y as f32).to_bits()]
+        };
+
+        triangles.extend(
+            cap.as_chunks::<3>()
+                .0
+                .iter()
+                .flat_map(|&[a, b, c]| -> [[u32; 4]; TRIANGLE_TEXELS] {
+                    let feature = mesh.vertices.get(a as usize).map_or(u32::MAX, |v| v.feature);
+                    let ([ax, ay], [bx, by], [cx, cy]) = (corner(a), corner(b), corner(c));
+
+                    [[ax, ay, bx, by], [cx, cy, feature, 0]]
+                }),
+        );
+    }
+
     let squares = top
         .windows(2)
         .map(|w| [(w[0] - first) / 3, (w[1] - first) / 3])
@@ -175,29 +183,13 @@ impl Tables {
         (triangles, ranges): (&[[u32; 4]], &[[u32; 2]]),
     ) -> Result<Self, String> {
         let heights = table::texture(device, "fill heights", wgpu::TextureFormat::Rg32Float, squares)?;
-        let table_of = |label, format, bytes: &[u8], entries: usize| -> Result<wgpu::TextureView, String> {
-            let texture = table::texture(device, label, format, entries)?;
-
-            table::write(queue, &texture, bytes);
-
-            Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
-        };
+        let (triangles, squares) = triangle_views(device, queue, (triangles, ranges))?;
 
         Ok(Self {
             heights_view: heights.create_view(&wgpu::TextureViewDescriptor::default()),
             heights,
-            triangles: table_of(
-                "fill triangles",
-                wgpu::TextureFormat::Rgba32Uint,
-                bytemuck::cast_slice(triangles),
-                triangles.len(),
-            )?,
-            squares: table_of(
-                "fill squares",
-                wgpu::TextureFormat::Rg32Uint,
-                bytemuck::cast_slice(ranges),
-                ranges.len(),
-            )?,
+            triangles,
+            squares,
         })
     }
 }
@@ -330,6 +322,40 @@ impl Pipelines {
             ],
         })
     }
+}
+
+/// The tables of `triangle_tables` uploaded: the triangles (`Rgba32Uint`), each square's range of them (`Rg32Uint`)
+///
+/// # Errors
+///
+/// When a table passes the GPU's largest texture
+pub(in crate::render) fn triangle_views(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    (triangles, ranges): (&[[u32; 4]], &[[u32; 2]]),
+) -> Result<(wgpu::TextureView, wgpu::TextureView), String> {
+    let table_of = |label, format, bytes: &[u8], entries: usize| -> Result<wgpu::TextureView, String> {
+        let texture = table::texture(device, label, format, entries)?;
+
+        table::write(queue, &texture, bytes);
+
+        Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
+    };
+
+    Ok((
+        table_of(
+            "fill triangles",
+            wgpu::TextureFormat::Rgba32Uint,
+            bytemuck::cast_slice(triangles),
+            triangles.len(),
+        )?,
+        table_of(
+            "fill squares",
+            wgpu::TextureFormat::Rg32Uint,
+            bytemuck::cast_slice(ranges),
+            ranges.len(),
+        )?,
+    ))
 }
 
 /// The pipeline of each pixel's feature over the relief: a triangle over the screen, no depth
@@ -571,7 +597,7 @@ impl FillLayer {
         }
         // The tables: the squares' heights, read again; in relief, the triangles of the pixels' features
         let (triangles, ranges) = if self.prism {
-            triangle_tables(&mesh, &chunks.top)
+            triangle_tables(&mesh, &chunks.top, &chunks.grid)
         } else {
             (Vec::new(), Vec::new())
         };
