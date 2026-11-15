@@ -83,7 +83,7 @@ struct TileRequest {
 
 /// The virtual tile of the root tileset's arrival
 const ROOT: usize = usize::MAX;
-/// Requests of a frame fetched with a high priority (the first ones: the largest errors in view)
+/// Tiles at the head of the wants of the view fetched with a high priority (the largest errors in view)
 const URGENT_REQUESTS: usize = 4;
 /// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
 /// at once spread over a few frames. A tile never colored is colored in the frame it is drawn in, whatever their count:
@@ -467,12 +467,14 @@ impl Tiles3dLayer {
             memory,
             &mut requests,
         );
-        // The first visible tiles of the frame (largest error first: the most visible gaps) are urgent; the others
-        // and the prefetched siblings are not
-        for (rank, &i) in requests.iter().enumerate() {
-            let urgent = rank < URGENT_REQUESTS && !self.selection.prefetch.contains(&i);
+        // Urgent: the tiles at the head of the view's wants (largest error first: the most visible gaps), those in
+        // flight counted; not the prefetched siblings. Not the first ones asked in the frame: a layer asking a few at a
+        // time would ask them all urgently, and the batch of a layer asking many at once (its first frame) would wait
+        // behind them for good on a server they share (HTTP/1.1: six connections, the low priorities after the high)
+        let head: [Option<usize>; URGENT_REQUESTS] = std::array::from_fn(|k| self.selection.request.get(k).copied());
 
-            self.request(i, urgent);
+        for &i in &requests {
+            self.request(i, head.contains(&Some(i)));
         }
         self.requests = requests;
     }
