@@ -22,12 +22,16 @@ struct Fill {
   // relief's depth
   inverse: mat4x4<f32>,
   screen: vec4<f32>,
+  // Its layer of the pixels' colors over the relief (`vectors/pixels.wgsl`), -1 for none
+  pixels: vec4<f32>,
 }
 
 @group(3) @binding(0) var<uniform> fill: Fill;
 @group(3) @binding(1) var icon_atlas: texture_2d<f32>;
 // The relief's ground alone from the camera in a color (24 bits, alpha 0 where nothing was drawn: `fragment_depth`)
 @group(3) @binding(2) var ground_depth: texture_2d<f32>;
+// The pixels' colors over the relief of the fill sublayers of colors of their own, a layer each
+@group(3) @binding(3) var pixel_colors: texture_2d_array<f32>;
 
 struct Vertex {
   @location(0) hi: vec2<f32>,
@@ -116,6 +120,14 @@ fn vertex(v: Vertex) -> FillOut {
 
 @fragment
 fn fragment(in: FillOut) -> @location(0) vec4<f32> {
+  // Over the relief, features of colors of their own: the pixel's color found by its ground point, not the face's
+  if (fill.zoom.z > 0.5 && fill.pixels.x >= 0.0) {
+    let found = textureLoad(pixel_colors, vec2<i32>(in.position.xy), i32(fill.pixels.x), 0);
+
+    if (found.a > 0.0) {
+      return found;
+    }
+  }
   if (in.ratio <= 0.0) {
     return in.color;
   }
@@ -131,8 +143,7 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
       return vec4<f32>(in.average.rgb, in.average.a * in.color.a);
     }
 
-    let bytes = vec3<u32>(round(packed.rgb * 255.0));
-    let depth = f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
+    let depth = unpack_depth(packed);
     let uv = in.position.xy / fill.screen.xy;
     let p = fill.inverse * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
     // Its offset from the camera center (Mercator), before the fill's translation

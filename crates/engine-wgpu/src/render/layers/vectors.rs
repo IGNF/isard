@@ -17,7 +17,7 @@
 mod bindings;
 mod tile;
 
-use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::layers::features::{self, FeatureUniforms, fills};
@@ -75,8 +75,177 @@ struct LineSlot {
     atlas: [f32; 4],
 }
 
-/// What a vector tile layer's group (3) binds: the icon atlas, the relief's ground depth
-type Bound = (Option<wgpu::TextureView>, Option<wgpu::TextureView>);
+/// What a vector tile layer's group (3) binds: the icon atlas, the relief's ground depth, the pixels' colors of its fill
+/// sublayers over the relief
+type Bound = (
+    Option<wgpu::TextureView>,
+    Option<wgpu::TextureView>,
+    Option<wgpu::TextureView>,
+);
+
+/// The pixels' colors over the relief of fill sublayers of colors of their own: a layer of the array per sublayer
+const PIXEL_COLORS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+/// The ground point under each pixel (`vectors/ground.wgsl`): its offset from the camera center, as f32 bits
+const GROUND_POINTS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
+
+/// The uniforms of a tile's pass of its pixels' colors (`vectors/pixels.wgsl`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct PixelUniforms {
+    center_hi: [f32; 2],
+    center_lo: [f32; 2],
+    grid_min: [f32; 4],
+    grid: [f32; 4],
+}
+
+/// The uniforms of the pass of the ground points (`vectors/ground.wgsl`)
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct PointUniforms {
+    center_hi: [f32; 2],
+    center_lo: [f32; 2],
+    inverse: [f32; 16],
+    screen: [f32; 4],
+}
+
+/// The pixels' colors over the relief (`PIXEL_COLORS`) at the canvas's size: the array, a view of each of its layers
+/// (one a fill sublayer of colors of their own); the ground point under each pixel (`GROUND_POINTS`), its pass's
+/// uniforms and group (the relief's depth it reads)
+struct PixelColors {
+    size: (u32, u32),
+    array: wgpu::TextureView,
+    layers: Vec<wgpu::TextureView>,
+    points: wgpu::TextureView,
+    /// The ground's depth, and each pixel's tile marked in the stencil (`pixel_states`)
+    depth: wgpu::TextureView,
+    point_uniforms: wgpu::Buffer,
+    point_group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+}
+
+/// Layers of the pixels' colors at least: the WebGL2 fallback makes a texture of one layer a plain 2D texture, which
+/// the shader's array then never reads
+const MIN_PIXEL_LAYERS: u32 = 2;
+
+impl PixelColors {
+    fn new(device: &wgpu::Device, size: (u32, u32), layers: u32) -> Self {
+        let layers = layers.max(MIN_PIXEL_LAYERS);
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("vector fill pixels"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: layers,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: PIXEL_COLORS,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+
+        let points = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("vector ground points"),
+                size: wgpu::Extent3d {
+                    width: size.0.max(1),
+                    height: size.1.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: GROUND_POINTS,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        let depth = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("vector fill pixels depth"),
+                size: wgpu::Extent3d {
+                    width: size.0.max(1),
+                    height: size.1.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: crate::gpu::DEPTH,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        Self {
+            size,
+            points,
+            depth,
+            point_uniforms: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("vector ground points"),
+                size: size_of::<PointUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            point_group: None,
+            array: texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            }),
+            layers: (0..layers)
+                .map(|layer| {
+                    texture.create_view(&wgpu::TextureViewDescriptor {
+                        dimension: Some(wgpu::TextureViewDimension::D2),
+                        base_array_layer: layer,
+                        array_layer_count: Some(1),
+                        ..Default::default()
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    /// Writes the ground points' uniforms (`center`: the camera center's coordinates in two parts) and makes their
+    /// group again for another relief's depth (`ground`)
+    fn prepare_points(
+        &mut self,
+        frame: &Frame,
+        ground: &wgpu::TextureView,
+        layout: &wgpu::BindGroupLayout,
+        ((xh, xl), (yh, yl)): ((f32, f32), (f32, f32)),
+    ) {
+        frame.queue.write_buffer(
+            &self.point_uniforms,
+            0,
+            bytemuck::bytes_of(&PointUniforms {
+                center_hi: [xh, yh],
+                center_lo: [xl, yl],
+                inverse: crate::render::matrix(&frame.view.inverse),
+                screen: [frame.canvas.0 as f32, frame.canvas.1 as f32, 0.0, 0.0],
+            }),
+        );
+        if self.point_group.as_ref().is_none_or(|(bound, _)| bound != ground) {
+            let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("vector ground points"),
+                layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: self.point_uniforms.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(ground),
+                    },
+                ],
+            });
+
+            self.point_group = Some((ground.clone(), group));
+        }
+    }
+}
 
 /// A fill sublayer's slot, as `vectors/fills.wgsl` reads it
 #[repr(C)]
@@ -89,6 +258,8 @@ struct FillSlot {
     translate: [f32; 4],
     inverse: [f32; 16],
     screen: [f32; 4],
+    /// Its layer of the pixels' colors over the relief, -1 for none
+    pixels: [f32; 4],
 }
 
 /// The attributes of a line piece: a piece's, then its bends
@@ -140,6 +311,79 @@ fn sublayer_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 },
                 count: None,
             },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
+                    multisampled: false,
+                },
+                count: None,
+            },
+        ],
+    })
+}
+
+/// The layout of a tile's group (3) in the pass of its pixels' colors: its uniforms, the ground points, its triangles
+/// and each square's range of them
+fn pixels_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("vector fill pixels"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            texture(1, wgpu::TextureSampleType::Uint),
+            texture(2, wgpu::TextureSampleType::Uint),
+            texture(3, wgpu::TextureSampleType::Uint),
+        ],
+    })
+}
+
+/// The layout of the ground points' group (1): their uniforms, the relief's depth
+fn points_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("vector ground points"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     })
 }
@@ -159,6 +403,14 @@ pub struct Pipelines {
     blocks: Clippable<Blocks>,
     /// The lit streets' glow at night, added
     glow: wgpu::RenderPipeline,
+    /// The pixels' colors of a fill sublayer over the relief, a tile's box at a time; its tiles' group (3); the
+    /// array bound while none is drawn
+    pixels: [wgpu::RenderPipeline; 3],
+    pixels_layout: wgpu::BindGroupLayout,
+    no_pixels: wgpu::TextureView,
+    /// The ground point under each pixel, a pass over the screen before the pixels' colors; its group (1)
+    points: wgpu::RenderPipeline,
+    points_layout: wgpu::BindGroupLayout,
 }
 
 /// The pipelines of the blocks, which the clipping volume cuts
@@ -408,6 +660,53 @@ impl Pipelines {
             cache: None,
         });
 
+        let pixels_layout = pixels_layout(device);
+        let [ground_state, front_state, back_state, inside_state] = pixel_states();
+        let pixels_module = module("vector fill pixels", include_str!("vectors/pixels.wgsl"));
+        let pixels_pipeline_layout = shared.pipeline_layout(
+            device,
+            "vector fill pixels",
+            &[&shared.overlay_layout, &shared.tile_features_layout, &pixels_layout],
+        );
+        let pixels = [
+            screen_pipeline(
+                device,
+                (&pixels_module, "fragment_mark"),
+                &pixels_pipeline_layout,
+                (PIXEL_COLORS, false),
+                (front_state, Some(wgpu::Face::Back)),
+            ),
+            screen_pipeline(
+                device,
+                (&pixels_module, "fragment"),
+                &pixels_pipeline_layout,
+                (PIXEL_COLORS, true),
+                (back_state, Some(wgpu::Face::Front)),
+            ),
+            screen_pipeline(
+                device,
+                (&pixels_module, "fragment"),
+                &pixels_pipeline_layout,
+                (PIXEL_COLORS, true),
+                (inside_state, Some(wgpu::Face::Front)),
+            ),
+        ];
+        let points_layout = points_layout(device);
+        let points = screen_pipeline(
+            device,
+            (
+                &device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("vector ground points"),
+                    source: wgpu::ShaderSource::Wgsl(
+                        format!("{}\n{}", view::WGSL, include_str!("vectors/ground.wgsl")).into(),
+                    ),
+                }),
+                "fragment",
+            ),
+            &shared.pipeline_layout(device, "vector ground points", &[&points_layout]),
+            (GROUND_POINTS, true),
+            (ground_state, None),
+        );
         let for_blocks = (device.clone(), pipeline_layout.clone());
         let target = shared.target();
         let blocks = Clippable::new(move |clipped| {
@@ -429,6 +728,11 @@ impl Pipelines {
             circle: circle(false),
             pick: [line(wgpu::StencilState::default(), true), circle(true)],
             layout,
+            pixels,
+            pixels_layout,
+            no_pixels: PixelColors::new(device, (1, 1), 1).array,
+            points,
+            points_layout,
         }
     }
 
@@ -439,6 +743,104 @@ impl Pipelines {
             .get_or_init(|| Rc::new(Self::new(device, shared)))
             .clone()
     }
+}
+
+/// A pipeline with no vertex buffer drawing into a target of `format` (`write`: its color written) and the depth and
+/// stencil of the pixels' colors (`stencil`), the faces `cull` left out: the ground points' triangle over the screen
+/// (`vectors/ground.wgsl`, the ground's depth with them), the two halves of a tile's box (`vectors/pixels.wgsl`)
+fn screen_pipeline(
+    device: &wgpu::Device,
+    (module, fragment): (&wgpu::ShaderModule, &str),
+    layout: &wgpu::PipelineLayout,
+    (format, write): (wgpu::TextureFormat, bool),
+    (stencil, cull): (wgpu::DepthStencilState, Option<wgpu::Face>),
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("vector fills over the relief"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vertex"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(fragment),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: None,
+                write_mask: if write {
+                    wgpu::ColorWrites::ALL
+                } else {
+                    wgpu::ColorWrites::empty()
+                },
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            cull_mode: cull,
+            ..Default::default()
+        },
+        depth_stencil: Some(stencil),
+        multisample: crate::render::multisample(1),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// The depth and stencil states of the pixels' colors: the ground's depth written over the screen; a tile's box's faces
+/// in front of the ground marking the stencil with the tile's number; its faces turned away behind the ground on the
+/// pixels it marked, drawn (on all of them for the box holding the eye): only the tile holding a pixel's ground point
+/// does its work there
+fn pixel_states() -> [wgpu::DepthStencilState; 4] {
+    let face = |compare, pass_op| wgpu::StencilFaceState {
+        compare,
+        fail_op: wgpu::StencilOperation::Keep,
+        depth_fail_op: wgpu::StencilOperation::Keep,
+        pass_op,
+    };
+    let state = |depth_compare, write: bool, (compare, pass_op)| {
+        let face = face(compare, pass_op);
+
+        wgpu::DepthStencilState {
+            format: crate::gpu::DEPTH,
+            depth_write_enabled: Some(write),
+            depth_compare: Some(depth_compare),
+            stencil: wgpu::StencilState {
+                front: face,
+                back: face,
+                read_mask: 0xff,
+                write_mask: 0xff,
+            },
+            bias: wgpu::DepthBiasState::default(),
+        }
+    };
+    let keep = wgpu::StencilOperation::Keep;
+
+    [
+        state(
+            wgpu::CompareFunction::Always,
+            true,
+            (wgpu::CompareFunction::Always, keep),
+        ),
+        state(
+            wgpu::CompareFunction::Less,
+            false,
+            (wgpu::CompareFunction::Always, wgpu::StencilOperation::Replace),
+        ),
+        state(
+            wgpu::CompareFunction::Greater,
+            false,
+            (wgpu::CompareFunction::Equal, keep),
+        ),
+        // The box holding the eye: its faces in front are behind the eye, none marks
+        state(
+            wgpu::CompareFunction::Greater,
+            false,
+            (wgpu::CompareFunction::Always, keep),
+        ),
+    ]
 }
 
 /// A layer of vector tiles drawn as geometry: its sublayers (the style layers), its tiles (by key), their uniforms
@@ -469,6 +871,12 @@ pub struct VectorLayer {
     draw: bool,
     relief: bool,
     shows: Vec<(bool, bool)>,
+    /// The fill sublayers of the last frame whose pixels' colors are drawn over the relief (colors of their own, no
+    /// pattern: the relief's depth asked for), a layer of `pixel_colors` each once that depth is there
+    varied: Vec<usize>,
+    pixel_colors: Option<PixelColors>,
+    /// The tiles whose box (their prisms') holds the eye this frame: their pixels' colors drawn with no mark
+    eye_tiles: Vec<u32>,
 }
 
 /// A buffer of `slots` uniform slots
@@ -512,6 +920,9 @@ impl VectorLayer {
             bearing: 0.0,
             relief: false,
             shows: Vec::new(),
+            varied: Vec::new(),
+            pixel_colors: None,
+            eye_tiles: Vec::new(),
         }
     }
 
@@ -551,11 +962,12 @@ impl VectorLayer {
     fn bind(&mut self, frame: &Frame) {
         let atlas = frame.icons.map(|i| i.view().clone());
         let ground = frame.ground_depth.cloned();
+        let pixels = self.pixel_colors.as_ref().map(|p| p.array.clone());
 
         if self
             .group
             .as_ref()
-            .is_some_and(|(bound, _)| *bound == (atlas.clone(), ground.clone()))
+            .is_some_and(|(bound, _)| *bound == (atlas.clone(), ground.clone(), pixels.clone()))
         {
             return;
         }
@@ -580,10 +992,117 @@ impl VectorLayer {
                     binding: 2,
                     resource: wgpu::BindingResource::TextureView(ground.as_ref().unwrap_or(&frame.shared.empty_icons)),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(pixels.as_ref().unwrap_or(&self.pipelines.no_pixels)),
+                },
             ],
         });
 
-        self.group = Some(((atlas, ground), group));
+        self.group = Some(((atlas, ground, pixels), group));
+    }
+
+    /// The fill sublayers of colors of their own (no pattern) shown over the relief: their pixels' colors drawn before
+    /// the frame (`offscreen`), each tile's triangles of them built on their first frame there, its group made and its
+    /// uniforms written. True while they wait for the relief's depth (a frame asked)
+    fn prepare_pixels(&mut self, frame: &Frame) -> bool {
+        let zoom = frame.camera.zoom;
+        self.varied = if self.relief {
+            (0..self.sublayers.len())
+                .filter(|&s| {
+                    let sublayer = &self.sublayers[s];
+
+                    sublayer.kind == Kind::Fill
+                        && !sublayer.patterned
+                        && sublayer.style.shows(zoom)
+                        && self.tiles.values().any(|t| {
+                            t.shown.0
+                                && t.fill_ranges(s, true)[0].1 > t.fill_ranges(s, true)[0].0
+                                && t.feature_ranges.get(s).is_some_and(|&r| t.features.colors_vary_in(r))
+                        })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        let Some(ground) = frame.ground_depth.filter(|_| !self.varied.is_empty()) else {
+            self.pixel_colors = None;
+
+            return !self.varied.is_empty();
+        };
+
+        if self
+            .pixel_colors
+            .as_ref()
+            .is_none_or(|p| p.size != frame.canvas || p.layers.len() < self.varied.len())
+        {
+            self.pixel_colors = Some(PixelColors::new(frame.device, frame.canvas, self.varied.len() as u32));
+        }
+
+        let camera = frame.camera;
+        let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
+        let layout = &self.pipelines.pixels_layout;
+        let Some(target) = &mut self.pixel_colors else {
+            return false;
+        };
+
+        target.prepare_points(frame, ground, &self.pipelines.points_layout, ((xh, xl), (yh, yl)));
+
+        let points = target.points.clone();
+        let (eye, altitude) = geo::view::camera::Camera::stand(frame.view, frame.view.eye);
+
+        self.eye_tiles.clear();
+        self.eye_tiles.extend(self.tiles.iter().filter_map(|(&key, t)| {
+            let (min, max) = (t.grid.min, t.grid.min + DVec2::splat(t.grid.size));
+
+            (t.shown.0 && eye.cmpge(min).all() && eye.cmple(max).all() && altitude <= t.heights.1).then_some(key)
+        }));
+
+        for tile in self.tiles.values_mut().filter(|t| t.shown.0) {
+            for &s in &self.varied {
+                let uniforms = size_of::<PixelUniforms>() as u64;
+                let Some(relief) = tile.relief_fill((frame.device, frame.queue), s, uniforms) else {
+                    continue;
+                };
+                let grid = &relief.grid;
+                let ((gxh, gxl), (gyh, gyl)) = (anchor::split(grid.min.x), anchor::split(grid.min.y));
+
+                frame.queue.write_buffer(
+                    &relief.uniforms,
+                    0,
+                    bytemuck::bytes_of(&PixelUniforms {
+                        center_hi: [xh, yh],
+                        center_lo: [xl, yl],
+                        grid_min: [gxh, gyh, gxl, gyl],
+                        grid: [grid.size as f32, grid.cols as f32, grid.rows as f32, 0.0],
+                    }),
+                );
+                if relief.group.as_ref().is_none_or(|(bound, _)| *bound != points) {
+                    let view = |binding, view| wgpu::BindGroupEntry {
+                        binding,
+                        resource: wgpu::BindingResource::TextureView(view),
+                    };
+                    let group = frame.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("vector fill pixels"),
+                        layout,
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: relief.uniforms.as_entire_binding(),
+                            },
+                            view(1, &points),
+                            view(2, &relief.triangles),
+                            view(3, &relief.squares),
+                        ],
+                    });
+
+                    relief.group = Some((points.clone(), group));
+                }
+            }
+        }
+
+        false
     }
 
     /// Writes the sublayers' slots for this frame
@@ -600,7 +1119,7 @@ impl VectorLayer {
         let mut features = Vec::with_capacity(self.sublayers.len() * SLOT as usize);
         let mut own = Vec::with_capacity(2 * self.sublayers.len() * SLOT as usize);
 
-        for sublayer in &self.sublayers {
+        for (s, sublayer) in self.sublayers.iter().enumerate() {
             // The second color is a circle's stroke's, not the color at the end of the tile's zooms
             let zoom_colors = sublayer.kind != Kind::Circle;
 
@@ -638,6 +1157,16 @@ impl VectorLayer {
                     screen: [
                         (width * frame.pixel_ratio) as f32,
                         (height * frame.pixel_ratio) as f32,
+                        0.0,
+                        0.0,
+                    ],
+                    pixels: [
+                        self.varied
+                            .iter()
+                            .position(|&v| v == s)
+                            .filter(|_| self.pixel_colors.is_some())
+                            .map_or(-1.0, |k| k as f32),
+                        0.0,
                         0.0,
                         0.0,
                     ],
@@ -971,7 +1500,6 @@ impl Layer for VectorLayer {
         self.relief = frame.relief.is_some();
         self.bearing = frame.camera.bearing;
         self.reserve(frame.device);
-        self.bind(frame);
         self.prepare_tiles(frame);
         self.shows = self
             .sublayers
@@ -987,9 +1515,109 @@ impl Layer for VectorLayer {
                 (shows, translucent)
             })
             .collect();
+
+        let waits = self.prepare_pixels(frame);
+
+        self.bind(frame);
         self.write_slots(frame);
 
-        false
+        waits
+    }
+
+    fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
+        let Some(target) = &self.pixel_colors else {
+            return;
+        };
+        let Some((_, point_group)) = &target.point_group else {
+            return;
+        };
+
+        // The ground point under each pixel, once for all the tiles and sublayers
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("vector ground points"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.points,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                }),
+                timestamp_writes: times.render(),
+                ..Default::default()
+            });
+
+            pass.set_pipeline(&self.pipelines.points);
+            pass.set_bind_group(0, encode.view_group, &[]);
+            pass.set_bind_group(1, point_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        for (&s, view) in self.varied.iter().zip(&target.layers) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("vector fill pixels"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                }),
+                timestamp_writes: times.render(),
+                ..Default::default()
+            });
+            let feature_offset = s as u32 * SLOT as u32;
+            let [mark, color, inside] = &self.pipelines.pixels;
+
+            pass.set_bind_group(0, encode.view_group, &[]);
+            for (n, (key, tile)) in self.tiles.iter().filter(|(_, t)| t.shown.0).enumerate() {
+                let (Some((_, tile_group)), Some(Some(relief))) = (&tile.group, tile.relief_fills.get(s)) else {
+                    continue;
+                };
+                let Some((_, group)) = &relief.group else {
+                    continue;
+                };
+
+                pass.set_bind_group(1, tile.overlay.group(), &[]);
+                pass.set_bind_group(2, tile_group, &[feature_offset]);
+                pass.set_bind_group(3, group, &[]);
+                // Its box's faces in front of the ground mark its pixels, its faces behind them draw there
+                if self.eye_tiles.contains(key) {
+                    pass.set_pipeline(inside);
+                } else {
+                    pass.set_stencil_reference((n % 255 + 1) as u32);
+                    pass.set_pipeline(mark);
+                    pass.draw(0..36, 0..1);
+                    pass.set_pipeline(color);
+                }
+                pass.draw(0..36, 0..1);
+            }
+        }
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
@@ -1049,9 +1677,11 @@ impl Layer for VectorLayer {
     }
 
     fn wants_ground_depth(&self, zoom: f64) -> bool {
-        self.sublayers
-            .iter()
-            .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
+        !self.varied.is_empty()
+            || self
+                .sublayers
+                .iter()
+                .any(|s| s.kind == Kind::Fill && s.patterned && s.style.shows(zoom))
     }
 
     fn encode_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {

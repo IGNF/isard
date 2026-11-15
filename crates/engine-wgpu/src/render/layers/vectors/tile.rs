@@ -2,12 +2,12 @@
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
 use crate::render::Shared;
-use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
+use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
 use geo::mesh::pieces::Grid;
-use geo::mesh::shapes::OwnedPolygons;
+use geo::mesh::shapes::{self, OwnedPolygons, Polygons};
 use geo::mesh::vector_tiles;
 use glam::DVec2;
 use std::ops::Range;
@@ -56,6 +56,25 @@ pub(super) struct Tile {
     pub(super) shown: (bool, bool, bool),
     /// Its group (2), and the generation of the layer's uniforms it binds
     pub(super) group: Option<(u64, wgpu::BindGroup)>,
+    /// Per sublayer, once its pixels' colors are drawn over the relief: its triangles (`ReliefFill`)
+    pub(super) relief_fills: Vec<Option<ReliefFill>>,
+}
+
+/// Squares along a side of a tile its fill sublayers' triangles are cut along for the pixels' colors over the relief:
+/// each pixel tests the few triangles of its square
+const RELIEF_SQUARES: f64 = 64.0;
+
+/// A fill sublayer's triangles for the pixels' colors over the relief (`VectorLayer::offscreen`): its polygons cut
+/// along a grid of `RELIEF_SQUARES` squares a side, as `fills::triangle_tables` lays them out; the pass's uniforms and
+/// its group (3), with the relief's depth it binds
+pub(super) struct ReliefFill {
+    pub(super) grid: Grid,
+    pub(super) triangles: wgpu::TextureView,
+    pub(super) squares: wgpu::TextureView,
+    /// GPU memory of its tables (bytes)
+    pub(super) bytes: usize,
+    pub(super) uniforms: wgpu::Buffer,
+    pub(super) group: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
 impl Tile {
@@ -76,6 +95,69 @@ impl Tile {
         self.prism = true;
     }
 
+    /// The triangles of fill sublayer `s` for the pixels' colors over the relief, built on their first frame there;
+    /// None for a sublayer with no fill in the tile (or tables past the GPU's largest texture)
+    pub(super) fn relief_fill(
+        &mut self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        s: usize,
+        uniforms: u64,
+    ) -> Option<&mut ReliefFill> {
+        if self.relief_fills.len() <= s {
+            self.relief_fills.resize_with(s + 1, || None);
+        }
+        if self.relief_fills[s].is_none() {
+            self.relief_fills[s] = self.build_relief_fill((device, queue), s, uniforms);
+        }
+
+        self.relief_fills[s].as_mut()
+    }
+
+    /// The triangles of fill sublayer `s` cut along `RELIEF_SQUARES` squares a side, uploaded (`relief_fill`)
+    fn build_relief_fill(
+        &self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        s: usize,
+        uniforms: u64,
+    ) -> Option<ReliefFill> {
+        let part = self.fill_parts.get(s).filter(|p| !p.is_empty())?.clone();
+        let all = self.polygons.as_polygons();
+        let polygons = Polygons {
+            points: all.points,
+            ring_start: all.ring_start,
+            polygon_start: all.polygon_start.get(part.start..=part.end)?,
+        };
+        let size = self.grid.size / RELIEF_SQUARES;
+        let mut mesh = shapes::triangulate_with(&polygons, size, false);
+        let chunks = shapes::chunk(&mut mesh, size);
+
+        // The sublayer's polygon numbers to the tile's features
+        for vertex in &mut mesh.vertices {
+            vertex.feature = self
+                .polygon_feature
+                .get(part.start + vertex.feature as usize)
+                .copied()
+                .unwrap_or(u32::MAX);
+        }
+
+        let (triangles, ranges) = fills::triangle_tables(&mesh, &chunks.top, &chunks.grid);
+        let (triangle_view, squares) = fills::triangle_views(device, queue, (&triangles, &ranges)).ok()?;
+
+        Some(ReliefFill {
+            grid: chunks.grid,
+            triangles: triangle_view,
+            squares,
+            bytes: size_of_val(triangles.as_slice()) + size_of_val(ranges.as_slice()),
+            uniforms: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("vector fill pixels"),
+                size: uniforms,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
+            group: None,
+        })
+    }
+
     /// GPU memory of its buffers and tables (bytes): what the map's budget counts
     pub(super) fn bytes(&self) -> usize {
         let buffers: u64 = [
@@ -90,7 +172,9 @@ impl Tile {
         .map(wgpu::Buffer::size)
         .sum();
 
-        buffers as usize + table::bytes(&self.line_table) + self.features.bytes()
+        let relief: usize = self.relief_fills.iter().flatten().map(|r| r.bytes).sum();
+
+        buffers as usize + table::bytes(&self.line_table) + self.features.bytes() + relief
     }
 
     /// Whether a feature of sublayer `s` has a translucent color, at either end of the tile's zooms

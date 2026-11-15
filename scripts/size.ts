@@ -84,7 +84,8 @@ const BUDGETS = {
   // 748.2 a 3D Tiles layer's textures compressed or not (`setTiles3dCompressTextures`, #427)                   +0.1
   // 750.7 3D Tiles changes of level faded, dithered (`tiles3d::fade`, #428)                                       +2.5
   // 753.0 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)        +2.3
-  'isard_webgpu_bg.wasm': 753.0,
+  // 762.0 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)       +9.0
+  'isard_webgpu_bg.wasm': 762.0,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -143,7 +144,8 @@ const BUDGETS = {
   // 1701.1 3D Tiles changes of level faded, dithered (`tiles3d::fade`, #428)                                    +1.8
   // 1702.5 the controllers' rays drawn in an immersive session's eyes (`engine::xr`, #185)                     +1.4
   // 1704.5 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)    +2.0
-  'isard_webgl2_bg.wasm': 1704.5,
+  // 1713.2 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)   +8.7
+  'isard_webgl2_bg.wasm': 1713.2,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
