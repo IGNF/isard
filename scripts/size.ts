@@ -53,7 +53,7 @@ const BUDGETS = {
   // 698   a flat view in Lambert-93 and the CC zones: the conic projection, its plane in the view (#316)     +3.7
   // 703.5 effects over the frame: the page's passes in WGSL, the frame drawn into their textures (#182)        +5.4
   // 706.5 the effects read the features' ids: the picking pass over the canvas, the fills' ids pipelines (#182)  +3
-  // 708.5 the fills over the relief: each pixel's feature found before the frame (#351)                       +1.7
+  // 708.5 the fills over the relief: each pixel's feature found before the frame (#351)                          +1.7
   // 709.5 refused 3D Tiles and point clouds never asked again, the page's check outside its borrow (#262)    +0.6
   // 712.5 the models' morph targets: their weights in the rig, the vertices blended again (#277)         +2.8
   // 716.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)       +3.7
@@ -83,7 +83,8 @@ const BUDGETS = {
   // 748.1 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                   +1.5
   // 748.2 a 3D Tiles layer's textures compressed or not (`setTiles3dCompressTextures`, #427)                   +0.1
   // 750.7 3D Tiles changes of level faded, dithered (`tiles3d::fade`, #428)                                       +2.5
-  'isard_webgpu_bg.wasm': 750.7,
+  // 753.0 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)        +2.3
+  'isard_webgpu_bg.wasm': 753.0,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -111,7 +112,7 @@ const BUDGETS = {
   // 1634  a flat view in Lambert-93 and the CC zones (#316)                                              +3.1
   // 1640.5 effects over the frame (#182)                                                              +6.4
   // 1643.5 the effects read the features' ids (#182)                                                    +3
-  // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                  +2.2
+  // 1646  the fills over the relief: each pixel's feature found before the frame (#351)                 +2.2
   // 1646.5 the page's check of the engine's requests, on a closed network (`setAllowedOrigins`, #262)     +0.2
   // 1650  the models' morph targets: their weights in the rig, the vertices blended again (#277)         +3.2
   // 1653.5 a flat view in a UTM zone: the transverse Mercator, its series around the center (#252)      +3.5
@@ -141,7 +142,8 @@ const BUDGETS = {
   // 1699.3 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                  +1.2
   // 1701.1 3D Tiles changes of level faded, dithered (`tiles3d::fade`, #428)                                    +1.8
   // 1702.5 the controllers' rays drawn in an immersive session's eyes (`engine::xr`, #185)                     +1.4
-  'isard_webgl2_bg.wasm': 1702.5,
+  // 1704.5 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)    +2.0
+  'isard_webgl2_bg.wasm': 1704.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
