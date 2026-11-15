@@ -19,8 +19,8 @@ button.addEventListener('click', async () => {
   await session.ended; // the user left it (or session.end())
 });
 
-// Paris on a table, a kilometre for every half metre, 80 cm above the floor
-const table = await map.enterXR('immersive-ar', { scale: 2000, lift: 0.8 });
+// Paris on a table, a kilometre for every half metre: it follows the table the phone looks at, a tap lays it there
+const table = await map.enterXR('immersive-ar', { scale: 2000 });
 ```
 
 - A session draws through the engine's **WebGL2 fallback**, the WebXR layer (`XRWebGLLayer`) on the map's own WebGL2
@@ -40,7 +40,11 @@ const table = await map.enterXR('immersive-ar', { scale: 2000, lift: 0.8 });
   up and down too; both hands scale it by their distance and turn it by their direction. `session.getPlacement()` says
   where the map stands after these moves. The ground the rays meet is the plane at the map's point's altitude: the
   relief and the buildings are left out.
-- Not yet: the labels, picking a feature with a ray, hit-tests placing a table in AR, WebGPU's binding.
+- **A real surface** in AR: where the device finds surfaces (WebXR's hit-test: most phones, the headsets seeing the
+  room), the map follows the one it looks at (a table, the floor), its `center` on it and its `lift` the surface's,
+  until a tap or a trigger lays it there (`surface: false`: the map stands at its `lift` in front of you at once, as
+  where the device finds none). Laid, the controllers move it as above.
+- Not yet: the labels, picking a feature with a ray, WebGPU's binding.
 
 Without a headset, Meta's *Immersive Web Emulator* gives Chrome a Quest to try a session with.
 

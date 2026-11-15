@@ -40,6 +40,10 @@ export interface XROptions extends XRPlacement {
   teleport?: boolean;
   /** Called as a controller's trigger is pressed with its ray on the map's ground (a tap on a phone's screen too) */
   onSelect?: (event: XRSelectEvent) => void;
+  /** In AR, the map laid on a real surface: it follows the one the device looks at (a table, the floor; WebXR's
+   * hit-test) until a tap or a trigger lays it there, its `center` on it (default true where the device finds
+   * surfaces; else, or false, the map stands at its `lift` in front of you at once) */
+  surface?: boolean;
 }
 
 /** An immersive session of the map (`GeoMap.enterXR`) */
@@ -65,6 +69,11 @@ interface XRPoseLike {
 interface XRFrameLike {
   getViewerPose(space: unknown): (XRPoseLike & { views: readonly XRView[] }) | null;
   getPose(space: unknown, base: unknown): XRPoseLike | null;
+  /** The surfaces a hit-test source meets this frame, nearest first (where the device has the hit-test module) */
+  getHitTestResults?(source: XRHitTestSourceLike): readonly { getPose(base: unknown): XRPoseLike | null }[];
+}
+interface XRHitTestSourceLike {
+  cancel(): void;
 }
 interface XRInputSourceLike {
   handedness: 'left' | 'right' | 'none';
@@ -89,6 +98,7 @@ interface XRSessionLike {
   requestAnimationFrame(callback: (time: number, frame: XRFrameLike) => void): number;
   updateRenderState(state: { baseLayer: unknown; depthNear?: number; depthFar?: number }): void;
   readonly inputSources: Iterable<XRInputSourceLike>;
+  requestHitTestSource?(options: { space: unknown }): Promise<XRHitTestSourceLike>;
   addEventListener(type: 'end', listener: () => void): void;
   addEventListener(type: 'select' | 'squeezestart' | 'squeezeend', listener: (event: XRInputEventLike) => void): void;
   end(): Promise<void>;
@@ -113,6 +123,16 @@ const VR_REACH = 300;
 const AR_REACH = 5;
 /** Metres of the room a ray meeting nothing is drawn along */
 const RAY_METRES = 3;
+
+/** A hit-test source along the viewer's gaze (the middle of a phone's screen, ahead of a headset), if the session has
+ * the module */
+const surfaceSource = async (session: XRSessionLike): Promise<XRHitTestSourceLike | undefined> => {
+  if (!session.requestHitTestSource) return undefined;
+
+  const viewer = await session.requestReferenceSpace('viewer').catch(() => undefined);
+
+  return viewer === undefined ? undefined : session.requestHitTestSource({ space: viewer }).catch(() => undefined);
+};
 
 const hasRenderXr = (engine: unknown): engine is { renderXr: RenderXr } =>
   typeof engine === 'object' && engine !== null && typeof Reflect.get(engine, 'renderXr') === 'function';
@@ -162,7 +182,10 @@ export const startXR = async (
 
   if (typeof compatible === 'function') await Reflect.apply(compatible, gl, []);
 
-  const session = await xr.requestSession(mode, { optionalFeatures: ['local-floor'] });
+  const ar = mode === 'immersive-ar';
+  const session = await xr.requestSession(mode, {
+    optionalFeatures: ar ? ['local-floor', 'hit-test'] : ['local-floor'],
+  });
   const Layer: unknown = Reflect.get(globalThis, 'XRWebGLLayer');
 
   if (typeof Layer !== 'function') throw new Error('isard: this browser has no XRWebGLLayer');
@@ -174,7 +197,6 @@ export const startXR = async (
   const space = await session
     .requestReferenceSpace(options.referenceSpace ?? 'local-floor')
     .catch(() => session.requestReferenceSpace('local'));
-  const ar = mode === 'immersive-ar';
   const place = (p: XRPlacement): Placed => {
     const center = p.center ?? host.center();
 
@@ -191,6 +213,15 @@ export const startXR = async (
   let altitudeSet = options.altitude !== undefined;
   const moveTo = (next: Placed) => {
     placed = altitudeSet ? next : { ...next, altitude: host.elevationAt(next.center) ?? next.altitude };
+  };
+  // In AR, the surface the device looks at, which the map follows until it is laid there
+  let surface = ar && (options.surface ?? true) ? await surfaceSource(session) : undefined;
+  /** The point of the map laid on the surface; whether the last frame found a surface to lay it on */
+  let laid = placed.center;
+  let found = false;
+  const lay = () => {
+    surface?.cancel();
+    surface = undefined;
   };
   const reach = ar ? AR_REACH : VR_REACH;
   const teleport = options.teleport ?? !ar;
@@ -228,6 +259,13 @@ export const startXR = async (
     if (!pose) return;
     if (hands.gripping) moveTo(hands.move(placed, handsAt(xrFrame)));
 
+    // Still to lay: the map's point on the surface looked at, the surface marked
+    const on = surface && xrFrame.getHitTestResults?.(surface)[0]?.getPose(space)?.transform.position;
+    const mark: Vec3 | undefined = on ? [on.x, on.y, on.z] : undefined;
+
+    found = mark !== undefined;
+    if (mark) placed = anchor({ ...placed, lift: mark[1] }, mark, laid);
+
     // Each eye: its viewport, its projection, its view (the inverse of its pose)
     const eyes = pose.views.flatMap((view) => {
       const viewport = layer.getViewport(view);
@@ -257,7 +295,8 @@ export const startXR = async (
         const end = hit ?? origin.map((o, k) => o + ((direction[k] ?? 0) * RAY_METRES) / length);
 
         return [...origin, ...end, hit ? 1 : 0];
-      });
+      })
+      .concat(mark ? [...mark, ...mark, 1] : []);
     const engine = host.engine();
 
     if (hasRenderXr(engine)) {
@@ -276,6 +315,13 @@ export const startXR = async (
   };
 
   session.addEventListener('select', ({ inputSource, frame: xrFrame }) => {
+    // Laid where it is once on a surface, the surface no longer followed (no surface found yet: nothing to lay)
+    if (surface) {
+      if (found) lay();
+
+      return;
+    }
+
     const hit = rayOf(inputSource, xrFrame)?.hit;
 
     if (!hit) return;
@@ -300,6 +346,7 @@ export const startXR = async (
 
   const ended = new Promise<void>((resolve) => {
     session.addEventListener('end', () => {
+      lay();
       running = false;
       host.pause(false);
       resolve();
@@ -311,7 +358,9 @@ export const startXR = async (
 
   return {
     setPlacement: (p) => {
+      lay();
       placed = place(p);
+      laid = placed.center;
       altitudeSet = p.altitude !== undefined;
     },
     getPlacement: () => ({ ...placed, center: [...placed.center] }),

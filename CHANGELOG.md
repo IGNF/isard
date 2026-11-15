@@ -5,6 +5,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- In an immersive AR session, the map laid on a real surface (#185): where the device finds surfaces (WebXR's
+  hit-test), it follows the one it looks at (a table, the floor), its center on it, until a tap or a trigger lays it
+  there; `surface: false` keeps it at its `lift` in front of you, as where the device finds none.
+
 ### Fixed
 
 - A vector style's fills of data-driven colors over the relief (`vectors()`, #351): in a tilted view, large bands of a
