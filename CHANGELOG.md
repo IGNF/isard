@@ -11,6 +11,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   while the center stayed still however finer the tiles got: the same page opened twice could show its 3D Tiles from
   two different heights (`swipe-mesh`, 36 to 48 % of its pixels from a run to the next). The floor is measured again
   while tiles load, and once more as soon as all are there: the camera ends on the finest tiles, whatever came first.
+- Two 3D Tiles layers on the same server: one could stay coarse and blurred for a minute or more (#435, the 2018 half
+  of `swipe-mesh`). The first tiles asked in each frame were downloaded with a high priority: a layer asking a few at a
+  time asked them all so, and the first batch of the other, mostly low, waited behind them (HTTP/1.1, six connections
+  to a server). The high priority now goes to the tiles at the head of the view's wants, those already in flight
+  counted: `swipe-mesh`'s 2018 mesh sharp in 22 s in place of 60 to 66, the 2022 one in 39 to 44 in place of 16 to 22.
 
 ## [2.35.0] - 2026-11-14
 
