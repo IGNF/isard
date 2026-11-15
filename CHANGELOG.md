@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Without relief, the camera settled on the floor under its center measured on the first tiles loaded (#433), kept
+  while the center stayed still however finer the tiles got: the same page opened twice could show its 3D Tiles from
+  two different heights (`swipe-mesh`, 36 to 48 % of its pixels from a run to the next). The floor is measured again
+  while tiles load, and once more as soon as all are there: the camera ends on the finest tiles, whatever came first.
+
 ## [2.35.0] - 2026-11-14
 
 With `isard-react-native` and `isard-map` (Python) 2.35.0.

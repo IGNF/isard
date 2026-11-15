@@ -518,8 +518,9 @@ pub(in crate::engine) struct Probe {
     asked: Vec<Ask>,
     pending: Option<Pending>,
     spare: Option<wgpu::Buffer>,
-    /// The floor under the center: where and when it was asked, the last altitude measured
-    floor: Option<(DVec2, f64)>,
+    /// The floor under the center: where and when it was asked, whether tiles were loading then, the last altitude
+    /// measured
+    floor: Option<(DVec2, f64, bool)>,
     floor_altitude: Option<f64>,
     /// Per position of `surfaceAt`: when it was measured, the altitude of its top (None: nothing there)
     tops: Tops,
@@ -557,6 +558,11 @@ pub(in crate::engine) struct Arm {
 const BLOCK_ROW: u32 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
 
 impl Probe {
+    /// The floor under the center was last asked while tiles loaded: maybe on coarser tiles than those drawn now
+    pub(in crate::engine) fn floor_measured_loading(&self) -> bool {
+        self.floor.is_some_and(|(_, _, loading)| loading)
+    }
+
     fn new(device: &wgpu::Device, views: &crate::render::shared::view::ViewBinding) -> Self {
         Self {
             target: scene::SceneDepth::probe(device, SIDE),
@@ -953,9 +959,10 @@ impl Engine {
     }
 
     /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
-    /// roofs), the ground the camera settles on: asked again when the center moved or while none was found, every
-    /// `PROBE_MS` at most (the probe drawn after this frame), the last one kept over nothing; None without a layer
-    /// carrying its own ground (3D Tiles) or before a first answer
+    /// roofs), the ground the camera settles on: asked again when the center moved, while none was found, and while
+    /// tiles load (once more after: the finest tiles under it, not whichever came first), every `PROBE_MS` at most
+    /// (the probe drawn after this frame), the last one kept over nothing; None without a layer carrying its own
+    /// ground (3D Tiles) or before a first answer
     pub(in crate::engine) fn surface_under_center(&mut self) -> Option<f64> {
         if !self
             .layers
@@ -971,13 +978,17 @@ impl Engine {
             .probe
             .get_or_insert_with(|| Probe::new(&self.gpu.device, &self.view_binding));
 
-        // Again once the center moved, or while nothing was found (the meshes' tiles still loading)
-        let due = probe.floor.is_none_or(|(at, when)| {
-            now - when >= PROBE_MS && (probe.floor_altitude.is_none() || (at - center).length() >= 1e-10)
+        // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
+        // once when they are all there (the frame `render` asked for)
+        let loaded = !self.tiles_loading;
+        let due = probe.floor.is_none_or(|(at, when, loading)| {
+            (loading && loaded)
+                || now - when >= PROBE_MS
+                    && (probe.floor_altitude.is_none() || loading || (at - center).length() >= 1e-10)
         });
 
         if due {
-            probe.floor = Some((center, now));
+            probe.floor = Some((center, now, self.tiles_loading));
             probe.ask(Ask::Floor);
         }
 

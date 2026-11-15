@@ -180,6 +180,9 @@ pub struct Engine {
     terrain: Option<(RasterSource, f32)>,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
     relief_followed: u64,
+    /// Tiles were still loading in the last frame (`render`): the floor under the center measured again meanwhile
+    /// (`surface_under_center`)
+    tiles_loading: bool,
     /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
     relief_tops: geo::view::camera::ReliefTops,
     /// What an immersive session draws with, once one has drawn (`xr`)
@@ -257,6 +260,7 @@ impl Engine {
             next_id: 1,
             terrain: None,
             relief_followed: 0,
+            tiles_loading: false,
             relief_tops: geo::view::camera::ReliefTops::default(),
             #[cfg(feature = "webgl")]
             xr: None,
