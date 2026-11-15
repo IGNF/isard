@@ -140,7 +140,8 @@ const BUDGETS = {
   // 1698.1 the buildings drawn nearest first (`nearest_first_into`)                                              +0.9
   // 1699.3 a 3D Tiles mesh's vertices quantized, 12 bytes in place of 20 (`Quantization`, #426)                  +1.2
   // 1701.1 3D Tiles changes of level faded, dithered (`tiles3d::fade`, #428)                                    +1.8
-  'isard_webgl2_bg.wasm': 1701.1,
+  // 1702.5 the controllers' rays drawn in an immersive session's eyes (`engine::xr`, #185)                     +1.4
+  'isard_webgl2_bg.wasm': 1702.5,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

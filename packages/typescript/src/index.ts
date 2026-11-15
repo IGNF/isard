@@ -233,7 +233,7 @@ export type {
   VideoOptions,
   VideoPlace,
 } from './map/video.ts';
-export type { MapXRSession, XROptions, XRPlacement } from './map/xr.ts';
+export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export {
   PANORAMAX_API,

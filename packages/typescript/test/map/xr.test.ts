@@ -1,0 +1,155 @@
+/** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping */
+import { afterAll, describe, expect, test } from 'bun:test';
+import { startXR, type XRSelectEvent } from '../../src/map/xr.ts';
+
+type Listener = (event: unknown) => void;
+
+/** A pose at `position`, looking along `forward` (the pose's -z), as WebXR gives it */
+const pose = (position: [number, number, number], forward: [number, number, number] = [0, 0, -1]) => {
+  const matrix = new Float32Array(16);
+
+  matrix.set(
+    forward.map((f) => -f),
+    8,
+  );
+  matrix.set([...position, 1], 12);
+
+  return { transform: { position: { x: position[0], y: position[1], z: position[2] }, matrix } };
+};
+
+/** A controller in the right hand: its ray and grip spaces, where the test puts them */
+const controller = { handedness: 'right', targetRayMode: 'tracked-pointer', targetRaySpace: 'ray', gripSpace: 'grip' };
+const poses = new Map<unknown, ReturnType<typeof pose>>();
+const listeners = new Map<string, Listener[]>();
+const frames: ((time: number, frame: unknown) => void)[] = [];
+const xrFrame = {
+  getViewerPose: () => ({
+    ...pose([0, 1.6, 0]),
+    views: [{ projectionMatrix: new Float32Array(16), transform: { inverse: { matrix: new Float32Array(16) } } }],
+  }),
+  getPose: (space: unknown) => poses.get(space) ?? null,
+};
+const session = {
+  inputSources: [controller],
+  requestReferenceSpace: async () => 'floor',
+  requestAnimationFrame: (callback: (time: number, frame: unknown) => void) => frames.push(callback),
+  updateRenderState: () => undefined,
+  addEventListener: (type: string, listener: Listener) =>
+    listeners.set(type, [...(listeners.get(type) ?? []), listener]),
+  end: async () => {
+    listeners.get('end')?.forEach((l) => {
+      l({});
+    });
+  },
+};
+const fire = (type: string) => {
+  listeners.get(type)?.forEach((l) => {
+    l({ inputSource: controller, frame: xrFrame });
+  });
+};
+/** Draws the next frame of the session */
+const tick = () => frames.shift()?.(0, xrFrame);
+
+const previous = Reflect.get(navigator, 'xr');
+
+Object.defineProperty(navigator, 'xr', {
+  configurable: true,
+  value: { isSessionSupported: async () => true, requestSession: async () => session },
+});
+Reflect.set(
+  globalThis,
+  'XRWebGLLayer',
+  class {
+    framebuffer = null;
+    framebufferWidth = 100;
+    framebufferHeight = 50;
+    getViewport = () => ({ x: 0, y: 0, width: 50, height: 50 });
+  },
+);
+afterAll(() => {
+  Object.defineProperty(navigator, 'xr', { configurable: true, value: previous });
+  Reflect.deleteProperty(globalThis, 'XRWebGLLayer');
+});
+
+describe('immersive session', () => {
+  test("the controllers' rays to the engine; a trigger on the ground selects there and takes you; a hand drags", async () => {
+    const drawn: { placement: number[]; rays: number[] }[] = [];
+    const selected: XRSelectEvent[] = [];
+    const engine = {
+      renderXr: (
+        _f: unknown,
+        _w: number,
+        _h: number,
+        _eyes: Float64Array,
+        placement: Float64Array,
+        rays: Float64Array,
+      ) => {
+        drawn.push({ placement: [...placement], rays: [...rays] });
+
+        return false;
+      },
+    };
+    const xr = await startXR(
+      {
+        engine: () => engine,
+        renderer: () => 'webgl2',
+        canvas: () => ({ getContext: () => ({}) }) as unknown as HTMLCanvasElement,
+        center: () => [2.35, 48.85],
+        elevationAt: () => 35,
+        pause: () => undefined,
+      },
+      'immersive-vr',
+      { onSelect: (event) => selected.push(event) },
+    );
+
+    // Held at the hip, pointing 45° down ahead: it meets the floor 1 m ahead
+    poses.set('ray', pose([0, 1, 0], [0, -Math.SQRT1_2, -Math.SQRT1_2]));
+    poses.set('grip', pose([0, 1, 0]));
+    tick();
+
+    const [first] = drawn;
+
+    expect(first?.placement).toEqual([2.35, 48.85, 35, 1, 0, 0]);
+    expect(first?.rays.slice(0, 3)).toEqual([0, 1, 0]);
+    expect(first?.rays[3]).toBeCloseTo(0, 9);
+    expect(first?.rays[4]).toBe(0);
+    expect(first?.rays[5]).toBeCloseTo(-1, 9);
+    expect(first?.rays[6]).toBe(1);
+
+    // The trigger: the point a metre north selected, and you are taken there
+    fire('select');
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.hand).toBe('right');
+    expect(selected[0]?.lonLat[1]).toBeGreaterThan(48.85);
+
+    const there = xr.getPlacement();
+
+    expect(there.center[1]).toBeCloseTo(selected[0]?.lonLat[1] ?? 0, 12);
+
+    // Pointing up: nothing to select, the ray drawn a few metres long, ending on nothing
+    poses.set('ray', pose([0, 1, 0], [0, 1, 0]));
+    tick();
+    expect(drawn.at(-1)?.rays.slice(3)).toEqual([0, 4, 0, 0]);
+    fire('select');
+    expect(selected).toHaveLength(1);
+
+    // The grip: the map follows the hand, a metre east and 20 cm up
+    fire('squeezestart');
+    poses.set('grip', pose([1, 1.2, 0]));
+    tick();
+
+    const dragged = xr.getPlacement();
+
+    expect(dragged.center[0]).toBeLessThan(there.center[0]);
+    expect(dragged.lift).toBeCloseTo(0.2, 6);
+    fire('squeezeend');
+    poses.set('grip', pose([3, 1, 0]));
+    tick();
+    expect(xr.getPlacement()).toEqual(dragged);
+
+    // Set again: the controllers' moves forgotten
+    xr.setPlacement({ center: [2, 48], altitude: 10 });
+    expect(xr.getPlacement()).toEqual({ center: [2, 48], altitude: 10, scale: 1, heading: 0, lift: 0 });
+    await xr.end();
+  });
+});

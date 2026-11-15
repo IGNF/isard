@@ -6,6 +6,7 @@
  */
 
 import type { LonLat } from '../types.ts';
+import { anchor, groundHit, Hands, type Placed, toMap, type Vec3 } from './xr-hands.ts';
 
 /** Where the map stands in the room */
 export interface XRPlacement {
@@ -23,15 +24,30 @@ export interface XRPlacement {
   lift?: number;
 }
 
+/** A controller's trigger pressed while its ray met the map (`XROptions.onSelect`) */
+export interface XRSelectEvent {
+  /** Where the ray met the map's ground (the plane at its point's altitude: the relief and buildings left out) */
+  lonLat: LonLat;
+  /** The controller's hand */
+  hand: 'left' | 'right' | 'none';
+}
+
 export interface XROptions extends XRPlacement {
   /** The session's reference space (default `'local-floor'`: its origin on the floor) */
   referenceSpace?: 'local-floor' | 'local';
+  /** A trigger pressed on the map's ground takes you there, as you stood (default in VR; not in AR, the map on its
+   * table) */
+  teleport?: boolean;
+  /** Called as a controller's trigger is pressed with its ray on the map's ground (a tap on a phone's screen too) */
+  onSelect?: (event: XRSelectEvent) => void;
 }
 
 /** An immersive session of the map (`GeoMap.enterXR`) */
 export interface MapXRSession {
   /** Moves the map in the room */
   setPlacement(placement: XRPlacement): void;
+  /** Where the map stands in the room now: as set, or as the controllers moved it (a teleport, the hands gripping) */
+  getPlacement(): Required<XRPlacement>;
   /** Ends the session: the map drawn in its page again */
   end(): Promise<void>;
   /** Resolves once the session has ended, by `end` or by the device */
@@ -43,8 +59,24 @@ interface XRView {
   projectionMatrix: Float32Array;
   transform: { inverse: { matrix: Float32Array } };
 }
+interface XRPoseLike {
+  transform: { position: { x: number; y: number; z: number }; matrix: Float32Array };
+}
 interface XRFrameLike {
-  getViewerPose(space: unknown): { views: readonly XRView[] } | null;
+  getViewerPose(space: unknown): (XRPoseLike & { views: readonly XRView[] }) | null;
+  getPose(space: unknown, base: unknown): XRPoseLike | null;
+}
+interface XRInputSourceLike {
+  handedness: 'left' | 'right' | 'none';
+  /** `'tracked-pointer'` a controller or a hand, `'screen'` a tap on a phone, `'gaze'` the head */
+  targetRayMode: string;
+  targetRaySpace: unknown;
+  gripSpace?: unknown;
+}
+/** A controller's event: its source, the frame it came in */
+interface XRInputEventLike {
+  inputSource: XRInputSourceLike;
+  frame: XRFrameLike;
 }
 interface XRWebGLLayerLike {
   framebuffer: WebGLFramebuffer | null;
@@ -56,7 +88,9 @@ interface XRSessionLike {
   requestReferenceSpace(type: string): Promise<unknown>;
   requestAnimationFrame(callback: (time: number, frame: XRFrameLike) => void): number;
   updateRenderState(state: { baseLayer: unknown; depthNear?: number; depthFar?: number }): void;
+  readonly inputSources: Iterable<XRInputSourceLike>;
   addEventListener(type: 'end', listener: () => void): void;
+  addEventListener(type: 'select' | 'squeezestart' | 'squeezeend', listener: (event: XRInputEventLike) => void): void;
   end(): Promise<void>;
 }
 interface XRSystemLike {
@@ -71,7 +105,14 @@ type RenderXr = (
   height: number,
   eyes: Float64Array,
   placement: Float64Array,
+  rays: Float64Array,
 ) => boolean;
+
+/** Metres of the room a controller's ray reaches the ground within: a city round you (VR), a table (AR) */
+const VR_REACH = 300;
+const AR_REACH = 5;
+/** Metres of the room a ray meeting nothing is drawn along */
+const RAY_METRES = 3;
 
 const hasRenderXr = (engine: unknown): engine is { renderXr: RenderXr } =>
   typeof engine === 'object' && engine !== null && typeof Reflect.get(engine, 'renderXr') === 'function';
@@ -133,19 +174,50 @@ export const startXR = async (
   const space = await session
     .requestReferenceSpace(options.referenceSpace ?? 'local-floor')
     .catch(() => session.requestReferenceSpace('local'));
-  const place = (p: XRPlacement): Float64Array => {
+  const ar = mode === 'immersive-ar';
+  const place = (p: XRPlacement): Placed => {
     const center = p.center ?? host.center();
 
-    return Float64Array.of(
-      center[0],
-      center[1],
-      p.altitude ?? host.elevationAt(center) ?? 0,
-      p.scale ?? (mode === 'immersive-ar' ? 1000 : 1),
-      p.heading ?? 0,
-      p.lift ?? (mode === 'immersive-ar' ? 0.8 : 0),
-    );
+    return {
+      center,
+      altitude: p.altitude ?? host.elevationAt(center) ?? 0,
+      scale: p.scale ?? (ar ? 1000 : 1),
+      heading: p.heading ?? 0,
+      lift: p.lift ?? (ar ? 0.8 : 0),
+    };
   };
-  let placement = place(options);
+  let placed = place(options);
+  // The altitude follows the ground where the map moves to, unless it was set
+  let altitudeSet = options.altitude !== undefined;
+  const moveTo = (next: Placed) => {
+    placed = altitudeSet ? next : { ...next, altitude: host.elevationAt(next.center) ?? next.altitude };
+  };
+  const reach = ar ? AR_REACH : VR_REACH;
+  const teleport = options.teleport ?? !ar;
+  const hands = new Hands<XRInputSourceLike>();
+  /** A controller's ray (its origin and direction, room metres), and where it meets the map's ground */
+  const rayOf = (source: XRInputSourceLike, xrFrame: XRFrameLike) => {
+    const pose = xrFrame.getPose(source.targetRaySpace, space);
+
+    if (!pose) return undefined;
+
+    const { position, matrix } = pose.transform;
+    const origin: Vec3 = [position.x, position.y, position.z];
+    // The ray along the pose's -z
+    const direction: Vec3 = [-(matrix[8] ?? 0), -(matrix[9] ?? 0), -(matrix[10] ?? 0)];
+
+    return { origin, direction, hit: groundHit(placed, origin, direction, reach) };
+  };
+  /** The hands' places (their grip, else their ray's origin), room metres */
+  const handsAt = (xrFrame: XRFrameLike) =>
+    new Map(
+      [...session.inputSources].flatMap((source): [XRInputSourceLike, Vec3][] => {
+        const pose = xrFrame.getPose(source.gripSpace ?? source.targetRaySpace, space);
+        const at = pose?.transform.position;
+
+        return at ? [[source, [at.x, at.y, at.z]]] : [];
+      }),
+    );
   let running = true;
   const frame = (_time: number, xrFrame: XRFrameLike) => {
     if (!running) return;
@@ -154,6 +226,7 @@ export const startXR = async (
     const pose = xrFrame.getViewerPose(space);
 
     if (!pose) return;
+    if (hands.gripping) moveTo(hands.move(placed, handsAt(xrFrame)));
 
     // Each eye: its viewport, its projection, its view (the inverse of its pose)
     const eyes = pose.views.flatMap((view) => {
@@ -170,20 +243,61 @@ export const startXR = async (
           ]
         : [];
     });
+    // The controllers' rays (a phone's taps and the head's gaze have none to show): to the ground they meet, else a
+    // few metres long
+    const rays = [...session.inputSources]
+      .filter((source) => source.targetRayMode === 'tracked-pointer')
+      .flatMap((source) => {
+        const ray = rayOf(source, xrFrame);
 
+        if (!ray) return [];
+
+        const { origin, direction, hit } = ray;
+        const length = Math.hypot(...direction) || 1;
+        const end = hit ?? origin.map((o, k) => o + ((direction[k] ?? 0) * RAY_METRES) / length);
+
+        return [...origin, ...end, hit ? 1 : 0];
+      });
     const engine = host.engine();
 
     if (hasRenderXr(engine)) {
+      const [lon, lat] = placed.center;
+
       // No framebuffer: the canvas's own (WebXR's default framebuffer)
       engine.renderXr(
         layer.framebuffer ?? undefined,
         layer.framebufferWidth,
         layer.framebufferHeight,
         Float64Array.from(eyes),
-        placement,
+        Float64Array.of(lon, lat, placed.altitude, placed.scale, placed.heading, placed.lift),
+        Float64Array.from(rays),
       );
     }
   };
+
+  session.addEventListener('select', ({ inputSource, frame: xrFrame }) => {
+    const hit = rayOf(inputSource, xrFrame)?.hit;
+
+    if (!hit) return;
+
+    const lonLat = toMap(placed, hit);
+
+    options.onSelect?.({ lonLat, hand: inputSource.handedness });
+
+    // Taken there as you stand: the point under your feet
+    const viewer = xrFrame.getViewerPose(space)?.transform.position;
+
+    if (teleport && viewer) moveTo(anchor(placed, [viewer.x, 0, viewer.z], lonLat));
+  });
+  session.addEventListener('squeezestart', ({ inputSource, frame: xrFrame }) => {
+    const at = handsAt(xrFrame).get(inputSource);
+
+    if (at) hands.grip(placed, inputSource, at);
+  });
+  session.addEventListener('squeezeend', ({ inputSource, frame: xrFrame }) => {
+    hands.release(placed, inputSource, handsAt(xrFrame));
+  });
+
   const ended = new Promise<void>((resolve) => {
     session.addEventListener('end', () => {
       running = false;
@@ -197,8 +311,10 @@ export const startXR = async (
 
   return {
     setPlacement: (p) => {
-      placement = place(p);
+      placed = place(p);
+      altitudeSet = p.altitude !== undefined;
     },
+    getPlacement: () => ({ ...placed, center: [...placed.center] }),
     end: async () => {
       await session.end().catch(() => undefined);
       await ended;
