@@ -1,4 +1,5 @@
-/** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping */
+/** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping, the
+ * map laid on a surface in AR */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { startXR, type XRSelectEvent } from '../../src/map/xr.ts';
 
@@ -22,7 +23,10 @@ const controller = { handedness: 'right', targetRayMode: 'tracked-pointer', targ
 const poses = new Map<unknown, ReturnType<typeof pose>>();
 const listeners = new Map<string, Listener[]>();
 const frames: ((time: number, frame: unknown) => void)[] = [];
+/** The surface the device looks at (none: null), and whether its hit-test source was let go */
+const surface: { at: ReturnType<typeof pose> | null; cancelled: boolean } = { at: null, cancelled: false };
 const xrFrame = {
+  getHitTestResults: () => (surface.at ? [{ getPose: () => surface.at }] : []),
   getViewerPose: () => ({
     ...pose([0, 1.6, 0]),
     views: [{ projectionMatrix: new Float32Array(16), transform: { inverse: { matrix: new Float32Array(16) } } }],
@@ -34,6 +38,11 @@ const session = {
   requestReferenceSpace: async () => 'floor',
   requestAnimationFrame: (callback: (time: number, frame: unknown) => void) => frames.push(callback),
   updateRenderState: () => undefined,
+  requestHitTestSource: async () => ({
+    cancel: () => {
+      surface.cancelled = true;
+    },
+  }),
   addEventListener: (type: string, listener: Listener) =>
     listeners.set(type, [...(listeners.get(type) ?? []), listener]),
   end: async () => {
@@ -150,6 +159,64 @@ describe('immersive session', () => {
     // Set again: the controllers' moves forgotten
     xr.setPlacement({ center: [2, 48], altitude: 10 });
     expect(xr.getPlacement()).toEqual({ center: [2, 48], altitude: 10, scale: 1, heading: 0, lift: 0 });
+    await xr.end();
+  });
+
+  test('in AR the map follows the surface looked at, laid there by a tap once it found one', async () => {
+    listeners.clear();
+    frames.length = 0;
+
+    const drawn: number[][] = [];
+    const engine = {
+      renderXr: (
+        _f: unknown,
+        _w: number,
+        _h: number,
+        _e: Float64Array,
+        placement: Float64Array,
+        rays: Float64Array,
+      ) => {
+        drawn.push([...placement, ...rays.slice(-7)]);
+
+        return false;
+      },
+    };
+    const xr = await startXR(
+      {
+        engine: () => engine,
+        renderer: () => 'webgl2',
+        canvas: () => ({ getContext: () => ({}) }) as unknown as HTMLCanvasElement,
+        center: () => [2.35, 48.85],
+        elevationAt: () => 35,
+        pause: () => undefined,
+      },
+      'immersive-ar',
+      { scale: 2000 },
+    );
+
+    // No surface yet: the map at its lift, a tap lays nothing
+    poses.clear();
+    tick();
+    expect(xr.getPlacement().lift).toBe(0.8);
+    fire('select');
+    expect(surface.cancelled).toBe(false);
+
+    // A table 70 cm up, a metre ahead: the map's center there, the surface marked
+    surface.at = pose([0.2, 0.7, -1]);
+    tick();
+
+    const on = xr.getPlacement();
+
+    expect(on.lift).toBeCloseTo(0.7, 6);
+    expect(on.center[0]).toBeLessThan(2.35);
+    expect(drawn.at(-1)?.slice(-7)).toEqual([0.2, 0.7, -1, 0.2, 0.7, -1, 1]);
+
+    // Laid: the surface let go, the map stays as the device looks elsewhere
+    fire('select');
+    expect(surface.cancelled).toBe(true);
+    surface.at = pose([3, 0, -2]);
+    tick();
+    expect(xr.getPlacement()).toEqual(on);
     await xr.end();
   });
 });
