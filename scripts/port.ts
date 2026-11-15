@@ -78,7 +78,7 @@ const CDN = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/([^?]+)/;
 
 session?.on('Fetch.requestPaused', ({ requestId, request }: Protocol.Fetch.RequestPausedEvent) => {
   const name = CDN.exec(request.url)?.[1];
-  const file = name ? join(root, 'packages/isard/dist', name) : '';
+  const file = name ? join(root, 'packages/typescript/dist', name) : '';
   const found = file !== '' && existsSync(file);
 
   session

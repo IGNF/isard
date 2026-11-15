@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { $ } from 'bun';
 
 const root = join(import.meta.dir, '..');
-const version: string = JSON.parse(readFileSync(join(root, 'packages/isard/package.json'), 'utf8')).version;
+const version: string = JSON.parse(readFileSync(join(root, 'packages/typescript/package.json'), 'utf8')).version;
 const out = process.argv[2] ?? `isard-${version}.cdx.json`;
 
 $.cwd(root);

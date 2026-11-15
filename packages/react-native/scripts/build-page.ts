@@ -19,13 +19,13 @@ const [bundle] = built.outputs;
 
 if (!built.success || !bundle) throw new AggregateError(built.logs, 'the page did not build');
 
-const isard: unknown = JSON.parse(readFileSync(join(root, '../isard/package.json'), 'utf8'));
+const isard: unknown = JSON.parse(readFileSync(join(root, '../typescript/package.json'), 'utf8'));
 const version =
   typeof isard === 'object' && isard !== null && 'version' in isard && typeof isard.version === 'string'
     ? isard.version
     : undefined;
 
-if (!version) throw new Error('no version in packages/isard/package.json');
+if (!version) throw new Error('no version in packages/typescript/package.json');
 
 const text = `// Made by \`bun run build\` from src/page-main.ts: not to edit
 /** The page's script, \`isard\` and its entry points imported from the page's import map */
@@ -36,9 +36,9 @@ export const ISARD_VERSION = ${JSON.stringify(version)};
 
 /** The names of isard's methods and functions, from its built declarations (`bun run build` at the root first): what an
  * `IsardObject` of the app may call, typed without isard's own types (the package does not depend on isard) */
-const dist = join(root, '../isard/dist');
+const dist = join(root, '../typescript/dist');
 
-if (!existsSync(dist)) throw new Error('no packages/isard/dist: run `bun run build` at the root first');
+if (!existsSync(dist)) throw new Error('no packages/typescript/dist: run `bun run build` at the root first');
 
 const names = new Set<string>(['at']);
 

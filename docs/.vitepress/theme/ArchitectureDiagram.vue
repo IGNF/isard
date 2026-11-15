@@ -36,7 +36,7 @@ const REPO = `${theme.value.repo}/tree/main/`;
 
 const LANES = [
   { label: 'Your application', y: 10, h: 84 },
-  { label: 'The page (main thread) · packages/isard', y: 106, h: 132 },
+  { label: 'The page (main thread) · packages/typescript', y: 106, h: 132 },
   { label: 'Workers', y: 250, h: 104 },
   { label: 'Engine (Rust → WebAssembly) · crates/', y: 366, h: 210 },
   { label: 'GPU', y: 588, h: 92 },
@@ -63,7 +63,7 @@ const PARTS: Part[] = [
     w: 210,
     h: 52,
     info: 'Components over the same handles: each one adds what it shows when it mounts, sends the least its props need, and removes it when it unmounts. The logic free of React is in src/bind/.',
-    files: ['packages/isard/src/react/', 'packages/isard/src/bind/'],
+    files: ['packages/typescript/src/react/', 'packages/typescript/src/bind/'],
   },
   {
     id: 'geomap',
@@ -74,7 +74,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'What the application holds: the canvas, the options, the events; it creates the engine and moves to the one with 3D Tiles when needed. Its parts are in src/map/.',
-    files: ['packages/isard/src/map.ts', 'packages/isard/src/map/'],
+    files: ['packages/typescript/src/map.ts', 'packages/typescript/src/map/'],
   },
   {
     id: 'handles',
@@ -85,7 +85,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'A thin object per layer: its id in the engine, its data and style sent to it. Handles survive an engine change: they recreate their layer in the new one.',
-    files: ['packages/isard/src/layers/'],
+    files: ['packages/typescript/src/layers/'],
   },
   {
     id: 'frame',
@@ -96,7 +96,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'A frame is drawn only when something asked for one (a move, an arrived tile, an animation), at most once per animation frame.',
-    files: ['packages/isard/src/map/frame-loop.ts'],
+    files: ['packages/typescript/src/map/frame-loop.ts'],
   },
   {
     id: 'overlays',
@@ -107,7 +107,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'HTML over the canvas, positioned after each frame from the camera: markers, popups, 3D panels, controls.',
-    files: ['packages/isard/src/ui/', 'packages/isard/src/map/overlay-host.ts'],
+    files: ['packages/typescript/src/ui/', 'packages/typescript/src/map/overlay-host.ts'],
   },
   {
     id: 'loader',
@@ -118,7 +118,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'What the engine calls to load 3D Tiles content and point cloud chunks: it hands them to the decoding workers by priority and gives their results back.',
-    files: ['packages/isard/src/decoding/loader.ts', 'packages/isard/src/decoding/protocol.ts'],
+    files: ['packages/typescript/src/decoding/loader.ts', 'packages/typescript/src/decoding/protocol.ts'],
   },
   {
     id: 'bworker',
@@ -130,9 +130,9 @@ const PARTS: Part[] = [
     h: 60,
     info: "Fetches and decodes vector tiles (MVT, PMTiles), draws them with the MapLibre style into images (Canvas 2D) or cuts them into geometry made ready for the GPU (vectors(), the tessellation module; past the source's deepest level, cut again from its tiles), scatters the trees of their woods, and lists their labels; decodes the relief and reprojects rasters.",
     files: [
-      'packages/isard/src/workers/basemap.worker.ts',
-      'packages/isard/src/workers/basemap/',
-      'packages/isard/src/basemap/',
+      'packages/typescript/src/workers/basemap.worker.ts',
+      'packages/typescript/src/workers/basemap/',
+      'packages/typescript/src/basemap/',
       'crates/tess/src/lib.rs',
     ],
   },
@@ -145,7 +145,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 60,
     info: 'Decodes 3D Tiles with the 3D Tiles module (Draco, KTX2, meshopt) and COPC chunks with the point cloud module (LAZ); transfers GPU-ready arrays back.',
-    files: ['packages/isard/src/workers/decoder.worker.ts', 'crates/tiles3d/src/module.rs'],
+    files: ['packages/typescript/src/workers/decoder.worker.ts', 'crates/tiles3d/src/module.rs'],
   },
   {
     id: 'engine',
@@ -237,7 +237,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 470,
     info: 'Where the data comes from: raster tiles (WMTS, XYZ), vector tiles and their styles, 3D Tiles, point clouds (COPC, by range requests). setRequestHeaders adds an access token to every request.',
-    files: ['packages/isard/src/util/requests.ts'],
+    files: ['packages/typescript/src/util/requests.ts'],
   },
 ];
 

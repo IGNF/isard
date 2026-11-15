@@ -47,7 +47,7 @@ back at once: picking, what is under a point and the GPU timings come a frame or
 
 ## The SDK
 
-`packages/isard` is the npm package. `GeoMap` (`src/map.ts`) is what an application holds; its parts live in
+`packages/typescript` is the npm package. `GeoMap` (`src/map.ts`) is what an application holds; its parts live in
 `src/map/`:
 
 | Part | Role |

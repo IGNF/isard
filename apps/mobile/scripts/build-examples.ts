@@ -1,6 +1,6 @@
 /**
  * The examples as the app holds them (`src/generated/`): each one's code bundled from `examples/<slug>/main.ts` with
- * the shared modules, isard left out (the page imports it from jsDelivr, the version of `packages/isard`), its page's
+ * the shared modules, isard left out (the page imports it from jsDelivr, the version of `packages/typescript`), its page's
  * markup and styles from its `index.html`; the documentation's groups and titles; the data files examples read next
  * to them (the wind's GRIB2 files, the mall's GeoJSON, a model), copied as the app's assets and asked for by name.
  *
@@ -88,7 +88,7 @@ const codeOf = async (slug: string): Promise<{ script: string; files: string[] }
   return { script, files: [...used] };
 };
 
-const isardVersion = JSON.parse(readFileSync(join(root, 'packages/isard/package.json'), 'utf8')).version as string;
+const isardVersion = JSON.parse(readFileSync(join(root, 'packages/typescript/package.json'), 'utf8')).version as string;
 const catalogue = groups().filter((g) => g.examples.length > 0);
 const pages: Record<string, { style: string; body: string; script: string; files: string[] }> = {};
 

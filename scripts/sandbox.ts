@@ -13,7 +13,7 @@ import { EXAMPLES } from '../docs/examples/catalog.ts';
 import { collect } from './example-files.ts';
 
 const root = join(import.meta.dir, '..');
-const dist = join(root, 'packages/isard/dist');
+const dist = join(root, 'packages/typescript/dist');
 const target = join(root, 'docs/public/sandbox');
 
 rmSync(target, { recursive: true, force: true });
@@ -26,7 +26,7 @@ cpSync(dist, join(target, 'isard'), {
 
 /** The package's entry points, as `exports` names them, to its files in the copy */
 const { exports }: { exports: Record<string, unknown> } = JSON.parse(
-  readFileSync(join(root, 'packages/isard/package.json'), 'utf8'),
+  readFileSync(join(root, 'packages/typescript/package.json'), 'utf8'),
 );
 const imports = Object.fromEntries(
   Object.entries(exports).flatMap(([key, value]) => {

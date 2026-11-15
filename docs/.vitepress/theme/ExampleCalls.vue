@@ -209,7 +209,7 @@ const AS_SHAPES: [Who, string, string?][] = [
 
 /** Who, for the developers: the code that does it (its crate, its file) */
 const WHO: Record<Who, { name: string; code: string }> = {
-  page: { name: 'isard', code: 'packages/isard (TypeScript)' },
+  page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
   engine: { name: 'isard engine', code: 'isard-wgpu + isard-geo · isard_webgpu_bg.wasm' },
   gpu: { name: 'graphics card', code: 'isard-wgpu · WebGPU' },
   basemap: { name: 'in the background', code: 'basemap.worker.js' },

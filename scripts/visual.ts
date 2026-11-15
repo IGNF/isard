@@ -344,7 +344,7 @@ session.on('Fetch.requestPaused', (event: Protocol.Fetch.RequestPausedEvent) => 
   const isard = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/(.+)$/.exec(request.url)?.[1];
 
   if (isard) {
-    const file = join(root, 'packages/isard/dist', isard.split('?')[0] ?? '');
+    const file = join(root, 'packages/typescript/dist', isard.split('?')[0] ?? '');
     const type = file.endsWith('.wasm') ? 'application/wasm' : 'text/javascript';
 
     session

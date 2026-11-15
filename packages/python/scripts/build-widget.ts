@@ -1,6 +1,6 @@
 /**
  * Bundles the widget's script (js/widget.ts: the page of `isard-react-native`, its messages the widget's) into
- * src/isard_map/static/widget.js, `isard` imported from jsDelivr at the version of `packages/isard`. Committed: the
+ * src/isard_map/static/widget.js, `isard` imported from jsDelivr at the version of `packages/typescript`. Committed: the
  * Python package is built without Bun. `--check` fails if the file is not the one the sources make (CI).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,13 +9,13 @@ import { MILSYMBOL_URL } from '../../react-native/src/html.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'src/isard_map/static/widget.js');
-const isard: unknown = JSON.parse(readFileSync(join(root, '../isard/package.json'), 'utf8'));
+const isard: unknown = JSON.parse(readFileSync(join(root, '../typescript/package.json'), 'utf8'));
 const version =
   typeof isard === 'object' && isard !== null && 'version' in isard && typeof isard.version === 'string'
     ? isard.version
     : undefined;
 
-if (!version) throw new Error('no version in packages/isard/package.json');
+if (!version) throw new Error('no version in packages/typescript/package.json');
 
 const built = await Bun.build({
   entrypoints: [join(root, 'js/widget.ts')],

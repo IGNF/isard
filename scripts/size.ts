@@ -267,7 +267,7 @@ const BUDGETS = {
 } as const;
 
 const root = join(import.meta.dir, '..');
-const dist = join(root, 'packages/isard/dist');
+const dist = join(root, 'packages/typescript/dist');
 
 const measure = (files: string[]): { raw: number; gzip: number } =>
   files.reduce(

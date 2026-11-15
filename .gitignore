@@ -1,13 +1,13 @@
 target/
 node_modules/
 **/dist/
-packages/isard/src/wasm/
+packages/typescript/src/wasm/
 .idea/
 .env
 # Copied from the repository root when publishing
-packages/isard/README.md
-packages/isard/CHANGELOG.md
-packages/isard/LICENSE
+packages/typescript/README.md
+packages/typescript/CHANGELOG.md
+packages/typescript/LICENSE
 # Built by the documentation
 docs/public/live/
 docs/public/stackblitz/

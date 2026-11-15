@@ -6,7 +6,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isRecord } from '../apps/viewer/src/protocol.ts';
-import { unzip } from '../packages/isard/src/data/zip.ts';
+import { unzip } from '../packages/typescript/src/data/zip.ts';
 import { createViewerServer, fileMessages, type ViewerServer } from './viewer.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'isard-viewer-'));
@@ -314,7 +314,7 @@ describe('refusals', () => {
 });
 
 describe('Shapefile and CSV files', () => {
-  const fixtures = join(import.meta.dir, '../packages/isard/test/fixtures/shapefile');
+  const fixtures = join(import.meta.dir, '../packages/typescript/test/fixtures/shapefile');
   const served = (path: string) => ({ name: path.replace(/^.*\//, ''), path, token: 't' });
 
   test('a zip, a .shp with its parts beside it, a CSV: read by the server, sent as GeoJSON in longitudes and latitudes', async () => {

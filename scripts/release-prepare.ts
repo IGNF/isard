@@ -39,12 +39,12 @@ const versionIn = (path: string, pattern: RegExp): string => {
   return found;
 };
 
-const isard = versionIn('packages/isard/package.json', /"version": "([^"]+)"/);
+const isard = versionIn('packages/typescript/package.json', /"version": "([^"]+)"/);
 const native = versionIn('packages/react-native/package.json', /"version": "([^"]+)"/);
 const python = versionIn('packages/python/pyproject.toml', /^version = "([^"]+)"/m);
 
 // isard: its package, the crates, the QGIS plugin
-replace('packages/isard/package.json', /"version": "[^"]+"/, () => `"version": "${version}"`);
+replace('packages/typescript/package.json', /"version": "[^"]+"/, () => `"version": "${version}"`);
 replace('Cargo.toml', /(\[workspace\.package\][^[]*?^version = )"[^"]+"/ms, (_, head) => `${head}"${version}"`);
 replace('integrations/qgis/isard_viewer/metadata.txt', /^version=.*$/m, () => `version=${version}`);
 // The React Native package and the Python one, at the same version

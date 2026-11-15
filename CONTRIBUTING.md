@@ -57,5 +57,5 @@ short is fixed in the pull request, not left for later.
 
 ## Releases
 
-Raising the version (`packages/isard/package.json`, `[workspace.package]` of `Cargo.toml`, a `CHANGELOG.md` section)
+Raising the version (`packages/typescript/package.json`, `[workspace.package]` of `Cargo.toml`, a `CHANGELOG.md` section)
 and merging it to `main` is the release: the checks then publish the package on npm, with provenance, and tag it.

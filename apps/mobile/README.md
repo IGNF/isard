@@ -9,7 +9,7 @@ isard to colleagues: they open it in Expo Go, nothing to install from a store.
 `bun run examples` bundles each example of `examples/` (its `main.ts` with the shared modules, isard left out) with
 its page's markup and styles into `src/generated/`, and copies the few data files examples read next to them (the
 wind's GRIB2 files, the mall's GeoJSON, a model) into `assets/files/`. The app shows an example in a WebView: its page
-imports isard from jsDelivr (the version of `packages/isard`, published), its workers started from there as
+imports isard from jsDelivr (the version of `packages/typescript`, published), its workers started from there as
 `isard-react-native` does, and asks the app for its data files by name. The examples' pictures (`assets/thumbs/`) are
 made by `bun run thumbnails` (Chrome draws each page at a phone's width) and kept in the repository.
 

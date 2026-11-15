@@ -71,11 +71,11 @@
   "overrides": [
     {
       "includes": [
-        "packages/isard/src/index.ts",
-        "packages/isard/src/formats.ts",
-        "packages/isard/src/projections.ts",
-        "packages/isard/src/military.ts",
-        "packages/isard/src/react/index.ts",
+        "packages/typescript/src/index.ts",
+        "packages/typescript/src/formats.ts",
+        "packages/typescript/src/projections.ts",
+        "packages/typescript/src/military.ts",
+        "packages/typescript/src/react/index.ts",
         "packages/react-native/src/index.ts",
         "packages/react-native/src/index.web.ts"
       ],

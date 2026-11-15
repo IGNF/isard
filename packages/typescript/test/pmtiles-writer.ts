@@ -1,6 +1,6 @@
 /**
  * A small PMTiles v3 writer for the tests (and the fixture test/fixtures/tiny.pmtiles): tiles in, an archive out, with
- * runs of identical tiles, gzip, and leaf directories on demand. `bun packages/isard/test/pmtiles-writer.ts` writes the
+ * runs of identical tiles, gzip, and leaf directories on demand. `bun packages/typescript/test/pmtiles-writer.ts` writes the
  * fixture again: vector tiles of levels 0 to 3 over Paris, two layers (places with names, a road).
  */
 import { writeFileSync } from 'node:fs';
