@@ -10,10 +10,11 @@
 //!
 //! The count says that a pixel's ground lies in a prism, not in which: the first face drawn over it would color it, a
 //! neighbour's wall at times in a tilted view. Features of colors of their own (`Features::varied_colors`), or their
-//! ids read by an effect, take their pixel's feature from a pass before the frame's (`offscreen`): the prisms' faces
-//! behind the ground (its depth, `Frame::ground_depth`), the nearest kept, which is the one of the prism holding the
-//! pixel's ground point (`fills.wgsl`'s `fragment_feature`).
-//!
+//! ids read by an effect, take their pixel's feature from a pass over the screen before the frame's (`offscreen`): the
+//! ground point under each pixel (the relief's depth, `Frame::ground_depth`) is found in its square of the grid, then
+//! tested against that square's triangles from the last drawn back (`fills.wgsl`'s `fragment_pixel_feature`): as on
+//! flat ground, the last polygon drawn on top, the polygons disjoint or overlapping, whatever the relief's height.
+
 //! The triangles are cut along a grid fine enough for the layer (`geo::mesh::shapes::square_for`) and sorted by square,
 //! their order kept within a square (triangles of different squares never overlap): only the squares in view are
 //! drawn, flat or in relief. On flat ground only the top cap is built and uploaded; the prism is, from the polygons
@@ -37,6 +38,38 @@ use wasm_bindgen::prelude::*;
 const ATTRIBUTES: [wgpu::VertexAttribute; 4] =
     wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Float32];
 const _: () = assert!(size_of::<Vertex>() == 24);
+/// Texels of a triangle in the triangles' table (`fills.wgsl`'s `fill_triangles`): its three corners, its feature
+const TRIANGLE_TEXELS: usize = 4;
+
+/// The tables the pixels' features' pass reads (in relief): the top cap's triangles (`TRIANGLE_TEXELS` each: each
+/// corner's Mercator in two parts as f32 bits, then its feature) in the cap's order, sorted by square and the
+/// painter's within one; and each square's first triangle and its end (`top`: each square's first index in the cap,
+/// with the end)
+fn triangle_tables(mesh: &Mesh, top: &[u32]) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
+    let (first, end) = (top.first().copied().unwrap_or(0), top.last().copied().unwrap_or(0));
+    let cap = mesh.indices.get(first as usize..end as usize).unwrap_or_default();
+    let corner = |i: u32| {
+        mesh.vertices
+            .get(i as usize)
+            .map_or([0; 4], |v| [v.hi[0], v.hi[1], v.lo[0], v.lo[1]].map(f32::to_bits))
+    };
+    let triangles = cap
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|&[a, b, c]| -> [[u32; 4]; TRIANGLE_TEXELS] {
+            let feature = mesh.vertices.get(a as usize).map_or(u32::MAX, |v| v.feature);
+
+            [corner(a), corner(b), corner(c), [feature, 0, 0, 0]]
+        })
+        .collect();
+    let squares = top
+        .windows(2)
+        .map(|w| [(w[0] - first) / 3, (w[1] - first) / 3])
+        .collect();
+
+    (triangles, squares)
+}
 
 /// The layer's own uniforms, as `fills.wgsl` reads them
 #[repr(C)]
@@ -45,6 +78,13 @@ struct FillUniforms {
     center_hi: [f32; 2],
     center_lo: [f32; 2],
     heights: [f32; 4],
+    /// Clip space to the local frame, the canvas (device pixels): a pixel's ground from the relief's depth
+    inverse: [f32; 16],
+    screen: [f32; 4],
+    /// The grid the triangles are sorted by: its north-west corner in two parts (hi, lo), the side of a square, its
+    /// columns and rows
+    grid_min: [f32; 4],
+    grid: [f32; 4],
 }
 
 /// The depth and stencil of the two halves of a shadow volume: the faces of the prisms behind the ground counted in the
@@ -104,7 +144,8 @@ pub struct Pipelines {
     /// pixel's feature
     color: wgpu::RenderPipeline,
     color_varied: wgpu::RenderPipeline,
-    /// Each pixel's feature over the relief (`PIXEL_FEATURES`): the prisms' faces behind the ground, the nearest
+    /// Each pixel's feature over the relief (`PIXEL_FEATURES`), over the screen: the last triangle of its square holding
+    /// its ground point
     feature: wgpu::RenderPipeline,
     /// Into the features' ids the effects read (`render::PICK_FORMAT`, single sampled, not blended): flat, and over the
     /// relief the count then the pixel's feature
@@ -116,16 +157,59 @@ pub struct Pipelines {
     no_features: wgpu::TextureView,
 }
 
+/// The layer's tables (group 1): each square's prism heights (`Rg32Float`, written as the relief loads), and in relief
+/// the top cap's triangles and each square's range of them (`triangle_tables`)
+struct Tables {
+    heights: wgpu::Texture,
+    heights_view: wgpu::TextureView,
+    triangles: wgpu::TextureView,
+    squares: wgpu::TextureView,
+}
+
+impl Tables {
+    /// The tables of `squares` squares and of the `triangles` and `ranges` given (`triangle_tables`)
+    fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        squares: usize,
+        (triangles, ranges): (&[[u32; 4]], &[[u32; 2]]),
+    ) -> Result<Self, String> {
+        let heights = table::texture(device, "fill heights", wgpu::TextureFormat::Rg32Float, squares)?;
+        let table_of = |label, format, bytes: &[u8], entries: usize| -> Result<wgpu::TextureView, String> {
+            let texture = table::texture(device, label, format, entries)?;
+
+            table::write(queue, &texture, bytes);
+
+            Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
+        };
+
+        Ok(Self {
+            heights_view: heights.create_view(&wgpu::TextureViewDescriptor::default()),
+            heights,
+            triangles: table_of(
+                "fill triangles",
+                wgpu::TextureFormat::Rgba32Uint,
+                bytemuck::cast_slice(triangles),
+                triangles.len(),
+            )?,
+            squares: table_of(
+                "fill squares",
+                wgpu::TextureFormat::Rg32Uint,
+                bytemuck::cast_slice(ranges),
+                ranges.len(),
+            )?,
+        })
+    }
+}
+
 /// Each pixel's feature over the relief: its number + 1, 0 for none
 const PIXEL_FEATURES: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 
-/// A pipeline's target: the picking's format, single sampled (`Ids`); the pixels' features (`PIXEL_FEATURES`); the
-/// frame's
+/// A pipeline's target: the picking's format, single sampled (`Ids`); the frame's
 #[derive(Clone, Copy, PartialEq)]
 enum Target {
     Frame,
     Ids,
-    Features,
 }
 
 impl Pipelines {
@@ -148,7 +232,6 @@ impl Pipelines {
             let (format, blend, samples) = match target {
                 Target::Frame => (shared.format, Some(crate::render::BLEND), shared.samples),
                 Target::Ids => (crate::render::PICK_FORMAT, None, 1),
-                Target::Features => (PIXEL_FEATURES, None, 1),
             };
 
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -174,7 +257,7 @@ impl Pipelines {
                         write_mask,
                     })],
                 }),
-                // Both faces: the volume counts them apart, the pixels' features take the nearest behind the ground
+                // Both faces: the volume counts them apart
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(depth_stencil),
                 multisample: crate::render::multisample(samples),
@@ -182,21 +265,15 @@ impl Pipelines {
                 cache: None,
             })
         };
+        let feature = screen_pipeline(device, &module, &pipeline_layout);
         let (count, color) = volume();
         let all = wgpu::ColorWrites::ALL;
-        let nearest = wgpu::DepthStencilState {
-            format: crate::gpu::DEPTH,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        };
         Self {
             flat: pipeline(crate::render::no_depth(), all, ("fragment", Target::Frame)),
             count: pipeline(count.clone(), wgpu::ColorWrites::empty(), ("fragment", Target::Frame)),
             color: pipeline(color.clone(), all, ("fragment", Target::Frame)),
             color_varied: pipeline(color.clone(), all, ("fragment_varied", Target::Frame)),
-            feature: pipeline(nearest, all, ("fragment_feature", Target::Features)),
+            feature,
             ids: pipeline(crate::render::no_depth(), all, ("fragment_ids", Target::Ids)),
             ids_count: pipeline(count, wgpu::ColorWrites::empty(), ("fragment_ids", Target::Ids)),
             ids_varied: pipeline(color, all, ("fragment_ids_varied", Target::Ids)),
@@ -211,13 +288,14 @@ impl Pipelines {
         shared.fills.get_or_init(|| Rc::new(Self::new(device, shared))).clone()
     }
 
-    /// The layer's group (1): its uniforms, the relief's depth and the pixels' features (stand-ins without them)
+    /// The layer's group (1): its uniforms, the relief's depth and the pixels' features (stand-ins without them), its
+    /// tables
     fn group(
         &self,
         device: &wgpu::Device,
         uniforms: &wgpu::Buffer,
         textures: Option<(&wgpu::TextureView, &wgpu::TextureView)>,
-        heights: &wgpu::TextureView,
+        tables: &Tables,
     ) -> wgpu::BindGroup {
         let (ground, features) = textures.unwrap_or((&self.no_ground, &self.no_features));
 
@@ -239,14 +317,52 @@ impl Pipelines {
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(heights),
+                    resource: wgpu::BindingResource::TextureView(&tables.heights_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::TextureView(&tables.triangles),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&tables.squares),
                 },
             ],
         })
     }
 }
 
-/// The layout of a fill layer's group (1): its uniforms, the relief's depth, the pixels' features, its squares' heights
+/// The pipeline of each pixel's feature over the relief: a triangle over the screen, no depth
+fn screen_pipeline(
+    device: &wgpu::Device,
+    module: &wgpu::ShaderModule,
+    layout: &wgpu::PipelineLayout,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("fills, pixel features"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vertex_screen"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fragment_pixel_feature"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(PIXEL_FEATURES.into())],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: crate::render::multisample(1),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// The layout of a fill layer's group (1): its uniforms, the relief's depth, the pixels' features, its squares' heights,
+/// its triangles and each square's range of them
 fn group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
         binding,
@@ -275,6 +391,8 @@ fn group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             texture(1, wgpu::TextureSampleType::Float { filterable: false }),
             texture(2, wgpu::TextureSampleType::Uint),
             table::layout_entry(3),
+            texture(4, wgpu::TextureSampleType::Uint),
+            texture(5, wgpu::TextureSampleType::Uint),
         ],
     })
 }
@@ -299,46 +417,36 @@ fn blank(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) -> wgp
         .create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-/// Each pixel's feature over the relief (`PIXEL_FEATURES`) and the depth its pass keeps the nearest face with, at the
-/// canvas's size
+/// Each pixel's feature over the relief (`PIXEL_FEATURES`), at the canvas's size
 struct PixelFeatures {
     size: (u32, u32),
     color: wgpu::TextureView,
-    depth: wgpu::TextureView,
     /// The layer's group for their own pass: the relief's depth, not the pixels' features they write
     group: Option<wgpu::BindGroup>,
 }
 
 impl PixelFeatures {
     fn new(device: &wgpu::Device, size: (u32, u32)) -> Self {
-        let view = |label, format, usage| {
-            device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: size.0.max(1),
-                        height: size.1.max(1),
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                })
-                .create_view(&wgpu::TextureViewDescriptor::default())
-        };
-        let attachment = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let color = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("fills, pixel features"),
+                size: wgpu::Extent3d {
+                    width: size.0.max(1),
+                    height: size.1.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: PIXEL_FEATURES,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&wgpu::TextureViewDescriptor::default());
 
         Self {
             size,
-            color: view(
-                "fills, pixel features",
-                PIXEL_FEATURES,
-                attachment | wgpu::TextureUsages::TEXTURE_BINDING,
-            ),
-            depth: view("fills, pixel features depth", crate::gpu::DEPTH, attachment),
+            color,
             group: None,
         }
     }
@@ -370,9 +478,10 @@ pub struct FillLayer {
     rest_start: Vec<u32>,
     /// The squares in view, kept from frame to frame
     visible: Visible,
-    /// Bottom and top of each square's prisms (metres), held to the ground under it (`Rg32Float`, a texel a square),
-    /// as written; the ground's range under each square, by the relief's generation it was read at
-    heights: (wgpu::Texture, wgpu::TextureView),
+    /// Its tables: each square's prism heights, the top cap's triangles and their ranges by square (in relief); the
+    /// bottom and top of each square's prisms (metres) as written, held to the ground under it, and the ground's range
+    /// under each square, by the relief's generation it was read at
+    tables: Tables,
     square_heights: Vec<[f32; 2]>,
     ground: Vec<Option<(u64, (f32, f32))>>,
     /// What this frame draws: the ranges of the top cap and of the rest, as a volume or not
@@ -403,8 +512,8 @@ impl FillLayer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let heights = heights_table(device, 1)?;
-        let group = pipelines.group(device, &uniforms, None, &heights.1);
+        let tables = Tables::new(device, queue, 1, (&[], &[]))?;
+        let group = pipelines.group(device, &uniforms, None, &tables);
         let mut layer = Self {
             features,
             pipelines,
@@ -421,7 +530,7 @@ impl FillLayer {
             top_start: vec![0, 0],
             rest_start: vec![0, 0],
             visible: Visible::default(),
-            heights,
+            tables,
             square_heights: Vec::new(),
             ground: Vec::new(),
             top: Vec::new(),
@@ -431,23 +540,23 @@ impl FillLayer {
             pixel_features: None,
         };
 
-        layer.set_geometry(device, polygons, feature);
+        layer.set_geometry(device, queue, polygons, feature);
 
         Ok(layer)
     }
 
     /// Replaces the polygons; `feature`: the feature of each polygon
-    pub fn set_geometry(&mut self, device: &wgpu::Device, polygons: &Polygons, feature: &[u32]) {
+    pub fn set_geometry(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, polygons: &Polygons, feature: &[u32]) {
         let (min, max) = geo::view::anchor::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
 
         self.square = shapes::square_for(min, max);
         self.polygons = OwnedPolygons::new(polygons);
         self.picks = picks_of(polygons, feature);
-        self.upload(device);
+        self.upload(device, queue);
     }
 
     /// Builds the mesh of the polygons (with the prism once the layer was drawn in relief) and uploads it
-    fn upload(&mut self, device: &wgpu::Device) {
+    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         let square = self.square;
         let mut mesh: Mesh = shapes::triangulate_with(&self.polygons.as_polygons(), square, self.prism);
         let chunks = shapes::chunk(&mut mesh, square);
@@ -460,10 +569,16 @@ impl FillLayer {
         if self.prism {
             shapes::levels_by_square(&mut mesh, &chunks);
         }
-        // A table of the squares' heights, read again
-        if let Ok(heights) = heights_table(device, chunks.grid.len()) {
-            self.heights = heights;
-            self.group = self.pipelines.group(device, &self.uniforms, None, &self.heights.1);
+        // The tables: the squares' heights, read again; in relief, the triangles of the pixels' features
+        let (triangles, ranges) = if self.prism {
+            triangle_tables(&mesh, &chunks.top)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+
+        if let Ok(tables) = Tables::new(device, queue, chunks.grid.len(), (&triangles, &ranges)) {
+            self.tables = tables;
+            self.group = self.pipelines.group(device, &self.uniforms, None, &self.tables);
         }
         self.square_heights = vec![[0.0; 2]; chunks.grid.len()];
         self.ground = vec![None; chunks.grid.len()];
@@ -531,7 +646,11 @@ impl FillLayer {
             }
         }
         if changed {
-            table::write(frame.queue, &self.heights.0, bytemuck::cast_slice(&self.square_heights));
+            table::write(
+                frame.queue,
+                &self.tables.heights,
+                bytemuck::cast_slice(&self.square_heights),
+            );
         }
 
         true
@@ -544,9 +663,7 @@ impl FillLayer {
 
         let Some(ground) = frame.ground_depth.filter(|_| self.wants_varied) else {
             if self.pixel_features.take().is_some() {
-                self.group = self
-                    .pipelines
-                    .group(frame.device, &self.uniforms, None, &self.heights.1);
+                self.group = self.pipelines.group(frame.device, &self.uniforms, None, &self.tables);
             }
 
             return self.wants_varied;
@@ -565,13 +682,13 @@ impl FillLayer {
             frame.device,
             &self.uniforms,
             Some((ground, &pipelines.no_features)),
-            &self.heights.1,
+            &self.tables,
         ));
         self.group = pipelines.group(
             frame.device,
             &self.uniforms,
             Some((ground, &target.color)),
-            &self.heights.1,
+            &self.tables,
         );
 
         false
@@ -591,7 +708,7 @@ impl Layer for FillLayer {
         self.volume = frame.relief.is_some();
         if self.volume && !self.prism {
             self.prism = true;
-            self.upload(frame.device);
+            self.upload(frame.device, frame.queue);
         }
 
         // The squares in view (the prisms of a volume reach through `prism_range`, and their faces past the far plane
@@ -625,6 +742,10 @@ impl Layer for FillLayer {
             geo::view::anchor::split(frame.camera.center.x),
             geo::view::anchor::split(frame.camera.center.y),
         );
+        let ((gxh, gxl), (gyh, gyl)) = (
+            geo::view::anchor::split(self.grid.min.x),
+            geo::view::anchor::split(self.grid.min.y),
+        );
 
         self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
         frame.queue.write_buffer(
@@ -639,6 +760,10 @@ impl Layer for FillLayer {
                     if self.volume { 1.0 } else { 0.0 },
                     if held { 1.0 } else { 0.0 },
                 ],
+                inverse: crate::render::matrix(&view.inverse),
+                screen: [frame.canvas.0 as f32, frame.canvas.1 as f32, 0.0, 0.0],
+                grid_min: [gxh, gyh, gxl, gyl],
+                grid: [self.grid.size as f32, self.grid.cols as f32, self.grid.rows as f32, 0.0],
             }),
         );
 
@@ -668,21 +793,15 @@ impl Layer for FillLayer {
                     store: wgpu::StoreOp::Store,
                 },
             })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
             timestamp_writes: times.render(),
             ..Default::default()
         });
 
-        self.bind(&mut pass, encode, group);
+        pass.set_bind_group(0, encode.view_group, &[]);
+        pass.set_bind_group(1, group, &[]);
+        pass.set_bind_group(2, &self.features.group, &[]);
         pass.set_pipeline(&self.pipelines.feature);
-        self.draw(&mut pass);
+        pass.draw(0..3, 0..1);
     }
 
     fn pick_ground(&self, m: DVec2, zoom: f64) -> Option<u32> {
@@ -785,7 +904,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setFills)]
     pub fn set_fills(&mut self, id: u32, points: &[f64], ring_start: &[u32], polygon_start: &[u32], feature: &[u32]) {
         let points = geo::view::anchor::points(points);
-        let device = self.gpu.device.clone();
+        let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<FillLayer>(id) {
             let polygons = Polygons {
@@ -794,15 +913,7 @@ impl Engine {
                 polygon_start,
             };
 
-            layer.set_geometry(&device, &polygons, feature);
+            layer.set_geometry(&device, &queue, &polygons, feature);
         }
     }
-}
-
-/// A table of `squares` prisms' bottom and top (metres, `Rg32Float`) and its view
-fn heights_table(device: &wgpu::Device, squares: usize) -> Result<(wgpu::Texture, wgpu::TextureView), String> {
-    let texture = table::texture(device, "fill heights", wgpu::TextureFormat::Rg32Float, squares)?;
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-
-    Ok((texture, view))
 }

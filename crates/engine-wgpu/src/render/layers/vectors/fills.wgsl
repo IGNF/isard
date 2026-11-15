@@ -72,86 +72,6 @@ fn pattern_average(rect: vec4<f32>) -> vec4<f32> {
   return vec4<f32>(sum.rgb / max(sum.a, 1e-4), sum.a);
 }
 
-// Steps of Newton's method finding the ground under a pixel while the globe blends into the plane
-const BLEND_STEPS: i32 = 3;
-
-// Where a point of the local frame (`project_up`: on the ground, at its altitude) lies against the camera center
-// (Mercator): on the plane read off directly, on the sphere along its radius, on the blend of the two found by Newton's
-// method from the blend of both (the point's Mercator and its altitude, three unknowns for its three coordinates)
-fn ground_offset(p: vec3<f32>) -> vec2<f32> {
-  let s = view.up.w;
-
-  // A transverse plane: the series' first term undone at the center (northing + i easting over its coefficient), its
-  // first order as a conic plane's below
-  if (view.plane[1].z > 1.5) {
-    let a = view.plane[0].xy;
-    let w = vec2<f32>(-p.y, p.x);
-    let delta = vec2<f32>(w.x * a.x + w.y * a.y, w.y * a.x - w.x * a.y) / dot(a, a);
-
-    return vec2<f32>(delta.y, -delta.x) / 6.2831853;
-  }
-
-  // A conic plane: turned by the meridians' convergence at the center and scaled, as `conic_offset` is there (its
-  // first order, within a pixel of a pattern's place across a city)
-  if (view.plane[1].z > 0.5) {
-    let c0 = view.plane[0];
-    let sin_t = sin(c0.z);
-    let cos_t = cos(c0.z);
-
-    return vec2<f32>(cos_t * p.x - sin_t * p.y, sin_t * p.x + cos_t * p.y) / (c0.y * 6.2831853 * c0.x);
-  }
-
-  let on_plane = p.xy / s;
-  let factor = view.east.w;
-
-  if (factor <= 0.0) {
-    return on_plane;
-  }
-
-  let radius = view.north.w;
-  let q = p + vec3<f32>(0.0, 0.0, radius);
-  let local = normalize(q);
-  let n = local.x * view.east.xyz - local.y * view.north.xyz + local.z * view.up.xyz;
-  let lat = asin(clamp(n.z, -1.0, 1.0));
-  let center = fill.center_hi + fill.center_lo;
-  var on_sphere = vec2<f32>(atan2(n.y, n.x) / 6.2831853 + 0.5, 0.5 - asinh(tan(lat)) / 6.2831853) - center;
-
-  on_sphere.x -= round(on_sphere.x);
-
-  if (factor >= 1.0) {
-    return on_sphere;
-  }
-
-  // Metres from the local frame's units, on the plane and on the sphere
-  let flat_metres = view.body.x * cos(latitude(center + on_plane)) / s;
-  var d = mix(on_plane, on_sphere, factor);
-  var h = mix(p.z * flat_metres, (length(q) / radius - 1.0) * view.body.y, factor);
-  // The derivatives along the plane over a pixel of the world; along the vertical, `project_up`'s own (per metre)
-  let e = 1.0 / s;
-
-  for (var k = 0; k < BLEND_STEPS; k++) {
-    let at = project_up(d * s, center + d, h);
-    let dx = (project_up((d + vec2<f32>(e, 0.0)) * s, center + d + vec2<f32>(e, 0.0), h) - at) / e;
-    let dy = (project_up((d + vec2<f32>(0.0, e)) * s, center + d + vec2<f32>(0.0, e), h) - at) / e;
-    let lat_d = latitude(center + d);
-    let lon_d = (center.x + d.x) * 6.2831853 - 3.1415927;
-    let n_d = vec3<f32>(cos(lat_d) * cos(lon_d), cos(lat_d) * sin(lon_d), sin(lat_d));
-    let up = vec3<f32>(dot(n_d, view.east.xyz), -dot(n_d, view.north.xyz), dot(n_d, view.up.xyz));
-    let dh = mix(vec3<f32>(0.0, 0.0, s / (view.body.x * cos(lat_d))), up * radius / view.body.y, factor);
-    let r = p - at;
-    let det = dot(dx, cross(dy, dh));
-
-    if (abs(det) < 1e-12) {
-      break;
-    }
-
-    d += vec2<f32>(dot(r, cross(dy, dh)), dot(dx, cross(r, dh))) / det;
-    h += dot(dx, cross(dy, r)) / det;
-  }
-
-  return d;
-}
-
 @vertex
 fn vertex(v: Vertex) -> FillOut {
   var out: FillOut;
@@ -216,7 +136,7 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
     let uv = in.position.xy / fill.screen.xy;
     let p = fill.inverse * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
     // Its offset from the camera center (Mercator), before the fill's translation
-    let d = ground_offset(p.xyz / p.w) - fill.translate.xy;
+    let d = ground_offset(p.xyz / p.w, fill.center_hi + fill.center_lo) - fill.translate.xy;
     let world = 512.0 * exp2(fill.zoom.x);
 
     at = vec4<f32>(d * world, d * world * 2.0) + fill.pattern;

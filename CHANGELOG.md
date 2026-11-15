@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Fixed
+
+- Fills over the relief in colors of their own (#351): polygons overlapping showed slivers of each other's colors in a
+  tilted view, and side by side ones bands of a neighbour's (the nearest prism face behind the ground was at times a
+  neighbour's). Each pixel's feature is now found by its ground point: located in its square of the layer's grid, then
+  tested against that square's triangles from the last drawn back, in one pass over the screen. The last polygon drawn
+  is on top as on flat ground, whatever the relief, in less GPU time than before (2.5 ms in place of 3.1 to 3.5 for
+  36 squares over the Mont Blanc, tilted).
+
 ### Added
 
 - The controllers of an immersive session (#185): each one's ray drawn to where it meets the map's ground. Its trigger
