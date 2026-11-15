@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The controllers of an immersive session (#185): each one's ray drawn to where it meets the map's ground. Its trigger
+  there takes you to that point (`teleport`, in VR by default) and calls `onSelect` with its `lonLat`; its grip drags
+  the map, up and down too, and both grips scale it and turn it round the point between the hands.
+  `session.getPlacement()` says where the map stands after these moves.
+
 ## [2.35.1] - 2026-11-15
 
 With `isard-react-native` and `isard-map` (Python) 2.35.1.

@@ -11,10 +11,22 @@ use crate::engine::Engine;
 use geo::view::camera::View;
 use glam::{DMat4, DVec3, DVec4};
 use wasm_bindgen::prelude::*;
+use wgpu::util::DeviceExt as _;
 
 /// Numbers an eye takes in `renderXr`: its viewport (x, y, width, height, device pixels of the layer), its projection
 /// and its view (the inverse of its transform), column major
 const EYE_NUMBERS: usize = 4 + 16 + 16;
+/// Numbers a controller's ray takes in `renderXr`: its origin, its end (room metres), whether it ends on the map's ground
+const RAY_NUMBERS: usize = 3 + 3 + 1;
+/// A ray's width, metres of the room
+const RAY_WIDTH: f64 = 0.004;
+/// The half side of the square a ray marks the ground with, metres of the room
+const MARK_HALF: f64 = 0.05;
+/// A ray's color, its mark's (seen on a light ground and on a dark one)
+const RAY_COLOR: [f32; 4] = [0.55, 0.8, 1.0, 1.0];
+const MARK_COLOR: [f32; 4] = [0.15, 0.55, 1.0, 1.0];
+/// Floats a ray's vertex takes: its clip position, its color
+const RAY_VERTEX: usize = 8;
 
 /// What an immersive session draws with: the pipeline laying an eye's texture into the layer's framebuffer, the eye's
 /// texture (made again at another size), the layer's framebuffer as a texture (made again for another one)
@@ -23,6 +35,8 @@ pub struct Xr {
     module: wgpu::ShaderModule,
     /// Laying an eye into a target of each format (the layer's framebuffer's, the canvas's)
     pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
+    /// Drawing the controllers' rays over an eye, into a target of each format
+    ray_pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
     sampler: wgpu::Sampler,
     eye: Option<((u32, u32), wgpu::TextureView)>,
     layer: Option<(web_sys::WebGlFramebuffer, (u32, u32), wgpu::TextureView)>,
@@ -50,6 +64,21 @@ fn vertex(@builtin(vertex_index) i: u32) -> Out {
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   return textureSampleLevel(eye, eye_sampler, in.uv, 0.0);
+}
+
+struct Ray {
+  @builtin(position) position: vec4<f32>,
+  @location(0) color: vec4<f32>,
+}
+
+@vertex
+fn ray_vertex(@location(0) position: vec4<f32>, @location(1) color: vec4<f32>) -> Ray {
+  return Ray(position, color);
+}
+
+@fragment
+fn ray_fragment(in: Ray) -> @location(0) vec4<f32> {
+  return in.color;
 }
 ";
 
@@ -84,6 +113,7 @@ impl Xr {
             layout,
             module,
             pipelines: Vec::new(),
+            ray_pipelines: Vec::new(),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("xr eye"),
                 mag_filter: wgpu::FilterMode::Linear,
@@ -129,6 +159,48 @@ impl Xr {
         });
 
         self.pipelines.push((format, pipeline.clone()));
+
+        pipeline
+    }
+
+    /// The pipeline drawing the rays (their vertices in clip space, colored) into a target of `format`
+    fn ray_pipeline(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat) -> wgpu::RenderPipeline {
+        if let Some((_, pipeline)) = self.ray_pipelines.iter().find(|(f, _)| *f == format) {
+            return pipeline.clone();
+        }
+
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("xr rays"),
+            bind_group_layouts: &[],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("xr rays"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &self.module,
+                entry_point: Some("ray_vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: (RAY_VERTEX * 4) as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4],
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &self.module,
+                entry_point: Some("ray_fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(format.into())],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+
+        self.ray_pipelines.push((format, pipeline.clone()));
 
         pipeline
     }
@@ -232,8 +304,22 @@ impl Xr {
         (eye, (layer, format)): (&wgpu::TextureView, (&wgpu::TextureView, wgpu::TextureFormat)),
         [x, y, w, h]: [f32; 4],
         (first, height): (bool, f32),
+        rays: &[f32],
     ) {
         let pipeline = self.pipeline(device, format);
+        let rays = (!rays.is_empty()).then(|| {
+            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("xr rays"),
+                contents: bytemuck::cast_slice(rays),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+
+            (
+                self.ray_pipeline(device, format),
+                buffer,
+                (rays.len() / RAY_VERTEX) as u32,
+            )
+        });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("xr eye"),
             layout: &self.layout,
@@ -271,7 +357,44 @@ impl Xr {
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
+        // The rays over the eye's map, with no depth: always seen, as a pointer is
+        if let Some((pipeline, buffer, count)) = &rays {
+            pass.set_pipeline(pipeline);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..*count, 0..1);
+        }
     }
+}
+
+/// The controllers' rays as seen by an eye (its `projection` and `view`, of the room): each a ribbon `RAY_WIDTH` wide
+/// facing the eye, and a square on the ground where it ends on it; vertices in clip space (`RAY_VERTEX` floats each)
+fn ray_vertices((projection, view): (DMat4, DMat4), rays: &[f64]) -> Vec<f32> {
+    let clip = projection * view;
+    let eye = view.inverse().transform_point3(DVec3::ZERO);
+    let mut out = Vec::new();
+    let mut quad = |corners: [DVec3; 4], color: [f32; 4]| {
+        for k in [0, 1, 2, 0, 2, 3] {
+            let p = clip * corners[k].extend(1.0);
+
+            out.extend([p.x as f32, p.y as f32, p.z as f32, p.w as f32]);
+            out.extend(color);
+        }
+    };
+
+    for ray in rays.as_chunks::<RAY_NUMBERS>().0 {
+        let (origin, end) = (DVec3::new(ray[0], ray[1], ray[2]), DVec3::new(ray[3], ray[4], ray[5]));
+        // Across the ray, facing the eye
+        let side = (end - origin).cross(eye - origin).normalize_or_zero() * (RAY_WIDTH / 2.0);
+
+        quad([origin - side, end - side, end + side, origin + side], RAY_COLOR);
+        if ray[6] > 0.0 {
+            let (x, z) = (DVec3::X * MARK_HALF, DVec3::Z * MARK_HALF);
+
+            quad([end - x - z, end + x - z, end + x + z, end - x + z], MARK_COLOR);
+        }
+    }
+
+    out
 }
 
 /// A view no pass draws into, should the layer's framebuffer not be wrapped (never on the fallback)
@@ -333,9 +456,9 @@ fn eye_view(base: &View, (projection, view): (DMat4, DMat4), placement: [f64; 6]
 impl Engine {
     /// Draws an immersive session's frame into its layer's `framebuffer` (`width` × `height` device pixels): each eye
     /// of `eyes` (`EYE_NUMBERS` each: its viewport, its projection, its view), the map placed by `placement`
-    /// (longitude, latitude, altitude, scale, heading, lift; see `engine::xr`); no framebuffer: the canvas's own (`WebXR`'s
-    /// default framebuffer, a polyfill's). Whether tiles are still loading. On the WebGL2 fallback only (its context
-    /// the layer's)
+    /// (longitude, latitude, altitude, scale, heading, lift; see `engine::xr`), the controllers' `rays` over it
+    /// (`RAY_NUMBERS` each: origin, end, whether on the ground); no framebuffer: the canvas's own (`WebXR`'s default
+    /// framebuffer, a polyfill's). Whether tiles are still loading. On the WebGL2 fallback only (its context the layer's)
     #[wasm_bindgen(js_name = renderXr)]
     #[expect(
         clippy::needless_pass_by_value,
@@ -348,6 +471,7 @@ impl Engine {
         height: u32,
         eyes: &[f64],
         placement: &[f64],
+        rays: &[f64],
     ) -> bool {
         let Ok(placement) = <[f64; 6]>::try_from(placement) else {
             return false;
@@ -386,6 +510,7 @@ impl Engine {
             let size = (w.max(1.0) as u32, h.max(1.0) as u32);
             let eye_texture = xr.eye(&device, size, self.gpu.config.format);
             let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.pixel_ratio);
+            let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
             (self.camera.width, self.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
@@ -398,6 +523,7 @@ impl Engine {
                 (&eye_texture, (&layer, format)),
                 [x as f32, y as f32, w as f32, h as f32],
                 (k == 0, height as f32),
+                &rays,
             );
             self.gpu.queue.submit([encoder.finish()]);
         }

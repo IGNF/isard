@@ -7,8 +7,14 @@ The map in a headset, the city round you, or laid on a table in the room through
 const map = await GeoMap.create(element, { center: [2.3488, 48.8534], zoom: 16, pitch: 60, renderer: 'webgl2' });
 
 button.addEventListener('click', async () => {
-  // Standing on the parvis of Notre-Dame, facing the cathedral, at 1:1
-  const session = await map.enterXR('immersive-vr', { center: [2.3478, 48.8533], heading: 95 });
+  // Standing on the parvis of Notre-Dame, facing the cathedral, at 1:1; a trigger on the ground takes you there
+  const session = await map.enterXR('immersive-vr', {
+    center: [2.3478, 48.8533],
+    heading: 95,
+    onSelect: ({ lonLat }) => {
+      status.textContent = `at ${lonLat[0].toFixed(5)}, ${lonLat[1].toFixed(5)}`;
+    },
+  });
 
   await session.ended; // the user left it (or session.end())
 });
@@ -28,7 +34,13 @@ const table = await map.enterXR('immersive-ar', { scale: 2000, lift: 0.8 });
   above the floor: 0 in VR, 0.8 in AR). `session.setPlacement` moves it.
 - Each eye is drawn as the map's own frame is: its layers, relief, buildings and shadows, the tiles chosen for what the
   eye sees. The map's own frames pause meanwhile; `session.end()` gives them back.
-- Not yet: the labels, controllers' rays (picking, teleport), hit-tests placing a table in AR, WebGPU's binding.
+- **Controllers**: each one's ray is drawn to where it meets the map's ground, a square marking it. Its **trigger**
+  there takes you to that point as you stand (`teleport`: in VR by default, not in AR, the map on its table) and calls
+  `onSelect` with its `lonLat` and `hand` (a tap on a phone's screen too). Its **grip** takes the map: one hand drags it,
+  up and down too; both hands scale it by their distance and turn it by their direction. `session.getPlacement()` says
+  where the map stands after these moves. The ground the rays meet is the plane at the map's point's altitude: the
+  relief and the buildings are left out.
+- Not yet: the labels, picking a feature with a ray, hit-tests placing a table in AR, WebGPU's binding.
 
 Without a headset, Meta's *Immersive Web Emulator* gives Chrome a Quest to try a session with.
 
