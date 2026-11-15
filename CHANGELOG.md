@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.35.1] - 2026-11-15
+
+With `isard-react-native` and `isard-map` (Python) 2.35.1.
+
 ### Fixed
 
 - Without relief, the camera settled on the floor under its center measured on the first tiles loaded (#433), kept
