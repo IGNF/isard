@@ -452,6 +452,27 @@ fn eye_view(base: &View, (projection, view): (DMat4, DMat4), placement: [f64; 6]
     }
 }
 
+/// The field of view of a controller's ray as the picking sees it (radians): its middle pixel a hair wide
+const RAY_FOV: f64 = 0.02;
+
+/// The map's frame seen along a controller's ray (`ray`: its origin and direction, metres of the room), the session's
+/// space placed by `placement`, through a narrow view of `size` CSS pixels whose middle pixel is the ray: what the
+/// picking draws for it. None for a ray of no direction
+pub(in crate::engine) fn ray_view(base: &View, ray: [f64; 6], placement: [f64; 6], size: (f64, f64)) -> Option<View> {
+    let [ox, oy, oz, dx, dy, dz] = ray;
+    let (origin, direction) = (DVec3::new(ox, oy, oz), DVec3::new(dx, dy, dz).try_normalize()?);
+    // Up the room, or along its forward for a ray straight up or down
+    let up = if direction.y.abs() > 0.99 {
+        DVec3::NEG_Z
+    } else {
+        DVec3::Y
+    };
+    let view = glam::dcamera::rh::view::look_to_mat4(origin, direction, up);
+    let projection = glam::dcamera::rh::proj::opengl::perspective(RAY_FOV, size.0 / size.1.max(1.0), 0.05, 100_000.0);
+
+    Some(eye_view(base, (projection, view), placement, size.1))
+}
+
 #[wasm_bindgen]
 impl Engine {
     /// Draws an immersive session's frame into its layer's `framebuffer` (`width` × `height` device pixels): each eye

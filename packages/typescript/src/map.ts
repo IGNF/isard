@@ -417,6 +417,8 @@ export class GeoMap {
         canvas: () => this.canvas,
         center: () => this.getCamera().center,
         elevationAt: (lonLat) => this.elevationAt(lonLat),
+        // Along a controller's ray, no screen point: a custom layer's object is not asked for
+        featureAt: (hit) => this.featureHit(hit, [Number.NaN, Number.NaN]),
         pause: (paused) => {
           this.#immersive = paused;
           if (!paused) this.requestRender();

@@ -529,6 +529,7 @@ export const METHODS = [
   'request',
   'requestIdle',
   'requestPick',
+  'requestPickXr',
   'requestRender',
   'resample',
   'resampleValues',

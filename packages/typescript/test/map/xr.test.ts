@@ -106,6 +106,7 @@ describe('immersive session', () => {
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
+        featureAt: (hit) => ({ layer: undefined as never, index: hit.index, feature: undefined }),
       },
       'immersive-vr',
       { onSelect: (event) => selected.push(event) },
@@ -129,11 +130,11 @@ describe('immersive session', () => {
     fire('select');
     expect(selected).toHaveLength(1);
     expect(selected[0]?.hand).toBe('right');
-    expect(selected[0]?.lonLat[1]).toBeGreaterThan(48.85);
+    expect(selected[0]?.lonLat?.[1]).toBeGreaterThan(48.85);
 
     const there = xr.getPlacement();
 
-    expect(there.center[1]).toBeCloseTo(selected[0]?.lonLat[1] ?? 0, 12);
+    expect(there.center[1]).toBeCloseTo(selected[0]?.lonLat?.[1] ?? 0, 12);
 
     // Pointing up: nothing to select, the ray drawn a few metres long, ending on nothing
     poses.set('ray', pose([0, 1, 0], [0, 1, 0]));
@@ -189,6 +190,7 @@ describe('immersive session', () => {
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
+        featureAt: (hit) => ({ layer: undefined as never, index: hit.index, feature: undefined }),
       },
       'immersive-ar',
       { scale: 2000 },
@@ -217,6 +219,56 @@ describe('immersive session', () => {
     surface.at = pose([3, 0, -2]);
     tick();
     expect(xr.getPlacement()).toEqual(on);
+    await xr.end();
+  });
+
+  test('a trigger picks the feature its ray points at, a façade too, answered a frame or two later', async () => {
+    listeners.clear();
+    frames.length = 0;
+
+    const selected: XRSelectEvent[] = [];
+    const asked: number[][] = [];
+    let polls = 0;
+    const engine = {
+      renderXr: () => false,
+      requestPickXr: (ray: Float64Array, _placement: Float64Array, ground: Float64Array) => {
+        asked.push([...ray, ground.length]);
+
+        return 7;
+      },
+      // The GPU's answer on the second frame
+      pollPick: (id: number) => {
+        polls += 1;
+
+        return polls >= 2 && id === 7 ? { hit: { layer: 3, index: 42 } } : undefined;
+      },
+    };
+    const xr = await startXR(
+      {
+        engine: () => engine,
+        renderer: () => 'webgl2',
+        canvas: () => ({ getContext: () => ({}) }) as unknown as HTMLCanvasElement,
+        center: () => [2.35, 48.85],
+        elevationAt: () => 35,
+        pause: () => undefined,
+        featureAt: (hit) => ({ layer: undefined as never, index: hit.index, feature: undefined }),
+      },
+      'immersive-vr',
+      { onSelect: (event) => selected.push(event) },
+    );
+
+    // Level, at a building's wall ahead: no ground met, nobody taken anywhere
+    poses.set('ray', pose([0, 1.5, 0], [0, 0, -1]));
+    fire('select');
+    expect(asked).toEqual([[0, 1.5, 0, 0, 0, -1, 0]]);
+    expect(selected).toHaveLength(0);
+    tick();
+    expect(selected).toHaveLength(0);
+    tick();
+    expect(selected).toEqual([
+      { hand: 'right', feature: { layer: undefined as never, index: 42, feature: undefined } },
+    ]);
+    expect(xr.getPlacement().center).toEqual([2.35, 48.85]);
     await xr.end();
   });
 });

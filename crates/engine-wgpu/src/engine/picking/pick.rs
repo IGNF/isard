@@ -95,34 +95,38 @@ impl Engine {
     pub fn request_pick(&mut self, x: f64, y: f64, radius: Option<f64>, only: Option<Box<[u32]>>) -> u32 {
         let only = only.map(Vec::from);
         let drawn = self.draw_pick(x, y, radius.unwrap_or(0.0), only.as_deref());
-        let mapped = Rc::new(Cell::new(None));
-
-        match &drawn {
-            Some(drawn) => map_to_read(&drawn.buffer, &mapped),
-            None => mapped.set(Some(true)),
-        }
-
-        self.picking.next = self.picking.next.wrapping_add(1).max(1);
-
-        let id = self.picking.next;
         let ground = self.ground_mercator(x, y);
 
-        if self.picking.pending.len() >= IN_FLIGHT {
-            self.picking.pending.remove(0);
-        }
-        self.picking.pending.push(Pending {
-            id,
-            at: (x, y),
-            only,
-            drawn,
-            mapped,
-            ground,
-            read: false,
-            hit: None,
-            detail: None,
-        });
+        self.pend_pick(drawn, (x, y), only, ground)
+    }
 
-        id
+    /// Asks what an immersive session's controller points at: `ray` its origin and direction (metres of the session's
+    /// room, `engine::xr`), the map placed by `placement` (as `renderXr` takes it). The picking pass is drawn along the
+    /// ray (a narrow view from its origin, its middle pixel), its answer from `pollPick` as `requestPick`'s; the fills
+    /// tested at `ground` (longitude, latitude: where the ray meets the map's ground; empty if it does not), the answer's
+    /// position. 0 if it
+    /// cannot be drawn. On the WebGL2 fallback only, as the sessions
+    #[cfg(feature = "webgl")]
+    #[wasm_bindgen(js_name = requestPickXr)]
+    pub fn request_pick_xr(&mut self, ray: &[f64], placement: &[f64], ground: &[f64]) -> u32 {
+        let (Ok(ray), Ok(placement)) = (<[f64; 6]>::try_from(ray), <[f64; 6]>::try_from(placement)) else {
+            return 0;
+        };
+        let size = self.gpu.size();
+        let (width, height) = (
+            f64::from(size.0) / self.pixel_ratio,
+            f64::from(size.1) / self.pixel_ratio,
+        );
+        let Some(view) = crate::engine::xr::ray_view(&self.camera.view(), ray, placement, (width, height)) else {
+            return 0;
+        };
+        let middle = (width / 2.0, height / 2.0);
+        let drawn = self.draw_pick_in(&[view], middle, 0.0, None);
+        let ground = <[f64; 2]>::try_from(ground)
+            .ok()
+            .map(|[lon, lat]| camera::mercator(lon, lat));
+
+        self.pend_pick(drawn, middle, None, ground)
     }
 
     /// The answer to request `id` once the GPU has delivered it (then forgotten), undefined while it is not there yet
@@ -301,9 +305,64 @@ impl Engine {
         }
     }
 
+    /// A picking request drawn (`drawn`, None without a layer to draw), its pixels read back later: its number
+    fn pend_pick(
+        &mut self,
+        drawn: Option<Drawn>,
+        at: (f64, f64),
+        only: Option<Vec<u32>>,
+        ground: Option<glam::DVec2>,
+    ) -> u32 {
+        let mapped = Rc::new(Cell::new(None));
+
+        match &drawn {
+            Some(drawn) => map_to_read(&drawn.buffer, &mapped),
+            None => mapped.set(Some(true)),
+        }
+
+        self.picking.next = self.picking.next.wrapping_add(1).max(1);
+
+        let id = self.picking.next;
+
+        if self.picking.pending.len() >= IN_FLIGHT {
+            self.picking.pending.remove(0);
+        }
+        self.picking.pending.push(Pending {
+            id,
+            at,
+            only,
+            drawn,
+            mapped,
+            ground,
+            read: false,
+            hit: None,
+            detail: None,
+        });
+
+        id
+    }
+
     /// Draws the picking pass around a screen point and copies its pixels into a buffer; None with no layer to draw,
     /// or off the canvas
     fn draw_pick(&mut self, x: f64, y: f64, radius: f64, only: Option<&[u32]>) -> Option<Drawn> {
+        // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
+        // (`View::copies`), as the frame is
+        let drawn = self.drawn.clone().unwrap_or_else(|| self.camera.view());
+        let views: Vec<camera::View> = std::iter::once(drawn.clone())
+            .chain(drawn.copies().into_iter().map(|copy| drawn.copy(copy)))
+            .collect();
+
+        self.draw_pick_in(&views, (x, y), radius, only)
+    }
+
+    /// Draws the picking pass through `views` around a screen point (CSS pixels) within `radius`
+    fn draw_pick_in(
+        &mut self,
+        views: &[camera::View],
+        (x, y): (f64, f64),
+        radius: f64,
+        only: Option<&[u32]>,
+    ) -> Option<Drawn> {
         let slots = self.pick_slots(only, false)?;
 
         if !x.is_finite() || !y.is_finite() {
@@ -318,13 +377,8 @@ impl Engine {
         }
 
         let block = Block::around(cursor, radius * self.pixel_ratio, (size.0 as i32, size.1 as i32));
-        // The layers' buffers are the last frame's: drawn with its view, and again on the copies of the world it draws
-        // (`View::copies`), as the frame is
-        let drawn = self.drawn.clone().unwrap_or_else(|| self.camera.view());
-        let views: Vec<camera::View> = std::iter::once(drawn.clone())
-            .chain(drawn.copies().into_iter().map(|copy| drawn.copy(copy)))
-            .collect();
-        self.write_pick_views(&views, slots.len(), size);
+
+        self.write_pick_views(views, slots.len(), size);
 
         let device = &self.gpu.device;
         let (color, depth, texture) = self.picking.target.as_ref()?;
@@ -363,7 +417,7 @@ impl Engine {
                 block.width as u32,
                 block.height as u32,
             );
-            self.encode_pick_layers(&mut pass, &views, (&slots, false));
+            self.encode_pick_layers(&mut pass, views, (&slots, false));
         }
 
         let (buffer, row) = read_block(device, &mut encoder, texture, &block);

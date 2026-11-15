@@ -5,7 +5,7 @@
  * frames, the map's own frames paused meanwhile.
  */
 
-import type { LonLat } from '../types.ts';
+import type { FeatureHit, LonLat } from '../types.ts';
 import { anchor, groundHit, Hands, type Placed, toMap, type Vec3 } from './xr-hands.ts';
 
 /** Where the map stands in the room */
@@ -26,8 +26,12 @@ export interface XRPlacement {
 
 /** A controller's trigger pressed while its ray met the map (`XROptions.onSelect`) */
 export interface XRSelectEvent {
-  /** Where the ray met the map's ground (the plane at its point's altitude: the relief and buildings left out) */
-  lonLat: LonLat;
+  /** Where the ray met the map's ground (the plane at its point's altitude: the relief and buildings left out),
+   * undefined if it did not (a ray pointing at a façade, up the sky) */
+  lonLat?: LonLat;
+  /** The feature the ray points at, nearest along it (a building, a road, a fill, a 3D tile): its layer handle and
+   * index, as `map.pickFeature` gives them */
+  feature?: FeatureHit;
   /** The controller's hand */
   hand: 'left' | 'right' | 'none';
 }
@@ -38,7 +42,8 @@ export interface XROptions extends XRPlacement {
   /** A trigger pressed on the map's ground takes you there, as you stood (default in VR; not in AR, the map on its
    * table) */
   teleport?: boolean;
-  /** Called as a controller's trigger is pressed with its ray on the map's ground (a tap on a phone's screen too) */
+  /** Called as a controller's trigger is pressed with its ray on the map's ground or on a feature (a tap on a phone's
+   * screen too), a frame or two later: the GPU's picking read back */
   onSelect?: (event: XRSelectEvent) => void;
   /** In AR, the map laid on a real surface: it follows the one the device looks at (a table, the floor; WebXR's
    * hit-test) until a tap or a trigger lays it there, its `center` on it (default true where the device finds
@@ -134,6 +139,27 @@ const surfaceSource = async (session: XRSessionLike): Promise<XRHitTestSourceLik
   return viewer === undefined ? undefined : session.requestHitTestSource({ space: viewer }).catch(() => undefined);
 };
 
+/** The engine's picking along a controller's ray (`Engine.requestPickXr`, the WebGL2 fallback's), its answer read as
+ * `map.pick`'s */
+interface PickXr {
+  requestPickXr(ray: Float64Array, placement: Float64Array, ground: Float64Array): number;
+  pollPick(id: number): { hit?: { layer: number; index: number } } | undefined;
+}
+
+const hasPickXr = (engine: unknown): engine is PickXr =>
+  typeof engine === 'object' &&
+  engine !== null &&
+  typeof Reflect.get(engine, 'requestPickXr') === 'function' &&
+  typeof Reflect.get(engine, 'pollPick') === 'function';
+
+/** Frames of the session a controller's picking waits for its answer at most */
+const MAX_PICK_FRAMES = 30;
+
+/** A placement as the engine takes it (`renderXr`, `requestPickXr`): longitude, latitude, altitude, scale, heading,
+ * lift */
+const placementOf = ({ center: [lon, lat], altitude, scale, heading, lift }: Placed): Float64Array =>
+  Float64Array.of(lon, lat, altitude, scale, heading, lift);
+
 const hasRenderXr = (engine: unknown): engine is { renderXr: RenderXr } =>
   typeof engine === 'object' && engine !== null && typeof Reflect.get(engine, 'renderXr') === 'function';
 
@@ -147,6 +173,8 @@ export interface XRHost {
   elevationAt(lonLat: LonLat): number | undefined;
   /** The map's own frames paused (true) or drawn again (false) */
   pause(paused: boolean): void;
+  /** The layer handle and feature of an engine's picking hit */
+  featureAt(hit: { layer: number; index: number }): FeatureHit | undefined;
 }
 
 const isXRSystem = (value: unknown): value is XRSystemLike =>
@@ -249,10 +277,36 @@ export const startXR = async (
         return at ? [[source, [at.x, at.y, at.z]]] : [];
       }),
     );
+  /** The controllers' pickings in flight: their request, the frames waited, what the trigger met on the ground */
+  const picks: { id: number; frames: number; lonLat: LonLat | undefined; hand: XRSelectEvent['hand'] }[] = [];
+  /** The answers come in: each selection with the feature its ray points at, if it met something */
+  const answer = (engine: PickXr) => {
+    for (const pick of [...picks]) {
+      const result = engine.pollPick(pick.id);
+
+      pick.frames += 1;
+      if (!result && pick.frames < MAX_PICK_FRAMES) continue;
+      picks.splice(picks.indexOf(pick), 1);
+
+      const feature = result?.hit && host.featureAt(result.hit);
+
+      if (pick.lonLat || feature) {
+        options.onSelect?.({
+          hand: pick.hand,
+          ...(pick.lonLat && { lonLat: pick.lonLat }),
+          ...(feature && { feature }),
+        });
+      }
+    }
+  };
   let running = true;
   const frame = (_time: number, xrFrame: XRFrameLike) => {
     if (!running) return;
     session.requestAnimationFrame(frame);
+
+    const engine = host.engine();
+
+    if (picks.length && hasPickXr(engine)) answer(engine);
 
     const pose = xrFrame.getViewerPose(space);
 
@@ -297,18 +351,14 @@ export const startXR = async (
         return [...origin, ...end, hit ? 1 : 0];
       })
       .concat(mark ? [...mark, ...mark, 1] : []);
-    const engine = host.engine();
-
     if (hasRenderXr(engine)) {
-      const [lon, lat] = placed.center;
-
       // No framebuffer: the canvas's own (WebXR's default framebuffer)
       engine.renderXr(
         layer.framebuffer ?? undefined,
         layer.framebufferWidth,
         layer.framebufferHeight,
         Float64Array.from(eyes),
-        Float64Array.of(lon, lat, placed.altitude, placed.scale, placed.heading, placed.lift),
+        placementOf(placed),
         Float64Array.from(rays),
       );
     }
@@ -322,18 +372,29 @@ export const startXR = async (
       return;
     }
 
-    const hit = rayOf(inputSource, xrFrame)?.hit;
+    const ray = rayOf(inputSource, xrFrame);
 
-    if (!hit) return;
+    if (!ray) return;
 
-    const lonLat = toMap(placed, hit);
+    const lonLat = ray.hit && toMap(placed, ray.hit);
+    const hand = inputSource.handedness;
+    const engine = host.engine();
+    // What the ray points at, read back on a later frame of the session
+    const id = hasPickXr(engine)
+      ? engine.requestPickXr(
+          Float64Array.of(...ray.origin, ...ray.direction),
+          placementOf(placed),
+          Float64Array.from(lonLat ?? []),
+        )
+      : 0;
 
-    options.onSelect?.({ lonLat, hand: inputSource.handedness });
+    if (id) picks.push({ id, frames: 0, lonLat, hand });
+    else if (lonLat) options.onSelect?.({ lonLat, hand });
 
     // Taken there as you stand: the point under your feet
     const viewer = xrFrame.getViewerPose(space)?.transform.position;
 
-    if (teleport && viewer) moveTo(anchor(placed, [viewer.x, 0, viewer.z], lonLat));
+    if (teleport && viewer && lonLat) moveTo(anchor(placed, [viewer.x, 0, viewer.z], lonLat));
   });
   session.addEventListener('squeezestart', ({ inputSource, frame: xrFrame }) => {
     const at = handsAt(xrFrame).get(inputSource);
