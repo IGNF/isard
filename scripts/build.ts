@@ -1,6 +1,6 @@
 /**
  * Builds everything: the Rust engine to WebAssembly (cargo: through WebGPU, and its WebGL2 fallback) and the workers'
- * modules (point clouds, 3D Tiles, tessellation, grids), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/isard/dist: module, workers, type declarations), the
+ * modules (point clouds, 3D Tiles, tessellation, grids), their JavaScript bindings (wasm-bindgen), a size and speed pass (wasm-opt), then the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  * demo, the viewer and the examples (bundled together from the package sources). `--bench` also bundles the benchmark (iTowns, three.js, MapLibre).
  */
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ const bin = join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin');
 process.env.PATH = `${bin}:${process.env.PATH ?? ''}`;
 $.cwd(root);
 
-const pkg = 'packages/isard';
+const pkg = 'packages/typescript';
 const bindings = `${pkg}/src/wasm`;
 // The engine: through WebGPU, and wgpu's WebGL2 fallback where a device has none
 const webgpuWasm = `${bindings}/isard_webgpu_bg.wasm`;

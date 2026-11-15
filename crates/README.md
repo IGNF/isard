@@ -1,7 +1,7 @@
 # The Rust crates
 
 isard's core is a Rust workspace (`Cargo.toml` at the root) compiled to WebAssembly. The TypeScript package
-(`packages/isard`) loads the modules it builds and drives them; the [architecture](../docs/architecture.md) shows how
+(`packages/typescript`) loads the modules it builds and drives them; the [architecture](../docs/architecture.md) shows how
 the two sides work together.
 
 ```mermaid

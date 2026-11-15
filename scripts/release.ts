@@ -1,6 +1,6 @@
 /**
  * Releases the packages on npm: `isard`, and `isard-react-native` at the same version. Raising a package's
- * version (for isard: packages/isard/package.json and the crates' `[workspace.package]`, a changelog section) and
+ * version (for isard: packages/typescript/package.json and the crates' `[workspace.package]`, a changelog section) and
  * pushing it to main is its release. Once the checks pass on main, the Release workflow runs `--publish`: each package
  * whose version is not on npm yet is built and published with provenance through npm's trusted publishing (no token
  * anywhere), isard first (isard-react-native's page loads it); isard's commit is then tagged `v<version>` with a GitHub
@@ -43,7 +43,7 @@ const packageAt = (dir: string) => {
   };
 };
 
-const isard = packageAt('packages/isard');
+const isard = packageAt('packages/typescript');
 const native = packageAt('packages/react-native');
 
 const onNpm = async (name: string, version: string) =>

@@ -13,7 +13,9 @@ import { collect } from './example-files.ts';
 const root = join(import.meta.dir, '..');
 const examples = join(root, 'examples');
 const target = join(root, 'docs/public/stackblitz');
-const { version }: { version: string } = JSON.parse(readFileSync(join(root, 'packages/isard/package.json'), 'utf8'));
+const { version }: { version: string } = JSON.parse(
+  readFileSync(join(root, 'packages/typescript/package.json'), 'utf8'),
+);
 
 /** The versions exported, their folder and script in `examples/` */
 const VERSIONS = {

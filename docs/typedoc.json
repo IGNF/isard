@@ -1,7 +1,7 @@
 {
   "$schema": "https://typedoc-plugin-markdown.org/schema.json",
-  "entryPoints": ["../packages/isard/src/index.ts"],
-  "tsconfig": "../packages/isard/tsconfig.json",
+  "entryPoints": ["../packages/typescript/src/index.ts"],
+  "tsconfig": "../packages/typescript/tsconfig.json",
   "out": "reference",
   "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
   "docsRoot": ".",

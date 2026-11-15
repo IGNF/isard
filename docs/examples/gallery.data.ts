@@ -53,7 +53,7 @@ export default {
   load(): Gallery {
     const calls: unknown = JSON.parse(readFileSync(join(root, 'docs/examples/calls.json'), 'utf8'));
     const { version }: { version: string } = JSON.parse(
-      readFileSync(join(root, 'packages/isard/package.json'), 'utf8'),
+      readFileSync(join(root, 'packages/typescript/package.json'), 'utf8'),
     );
     const callsOf = (slug: string, key: 'api' | 'services'): string[] => {
       const entry = typeof calls === 'object' && calls !== null ? Reflect.get(calls, slug) : undefined;

@@ -92,7 +92,27 @@
         "expo-location": "58.0.20",
       },
     },
-    "packages/isard": {
+    "packages/react-native": {
+      "name": "isard-react-native",
+      "version": "2.35.1",
+      "devDependencies": {
+        "@types/react": "^19.1.0",
+        "isard": "workspace:*",
+        "react": "^19.3.1",
+        "react-native": "0.88.1",
+        "react-native-web": "^0.21.4",
+        "react-native-webview": "^14.0.1",
+      },
+      "peerDependencies": {
+        "react": ">=18",
+        "react-native": "0.88.1",
+        "react-native-webview": "",
+      },
+      "optionalPeers": [
+        "react-native-webview",
+      ],
+    },
+    "packages/typescript": {
       "name": "isard",
       "version": "2.35.1",
       "bin": {
@@ -116,26 +136,6 @@
         "react",
         "react-dom",
         "three",
-      ],
-    },
-    "packages/react-native": {
-      "name": "isard-react-native",
-      "version": "2.35.1",
-      "devDependencies": {
-        "@types/react": "^19.1.0",
-        "isard": "workspace:*",
-        "react": "^19.3.1",
-        "react-native": "0.88.1",
-        "react-native-web": "^0.21.4",
-        "react-native-webview": "^14.0.1",
-      },
-      "peerDependencies": {
-        "react": ">=18",
-        "react-native": "0.88.1",
-        "react-native-webview": "",
-      },
-      "optionalPeers": [
-        "react-native-webview",
       ],
     },
   },
@@ -1109,7 +1109,7 @@
 
     "is-wsl": ["is-wsl@2.2.0", "", { "dependencies": { "is-docker": "^2.0.0" } }, "sha512-fKzAra0rGJUUBwGBgNkHZuToZcn+TtXHpeCgmkMJMMYx1sQDYaCSyjJBSCa2nH1DGm7s3n1oBnohoVTBaN7Lww=="],
 
-    "isard": ["isard@workspace:packages/isard"],
+    "isard": ["isard@workspace:packages/typescript"],
 
     "isard-react-native": ["isard-react-native@workspace:packages/react-native"],
 
