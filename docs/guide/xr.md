@@ -11,8 +11,8 @@ button.addEventListener('click', async () => {
   const session = await map.enterXR('immersive-vr', {
     center: [2.3478, 48.8533],
     heading: 95,
-    onSelect: ({ lonLat }) => {
-      status.textContent = `at ${lonLat[0].toFixed(5)}, ${lonLat[1].toFixed(5)}`;
+    onSelect: ({ lonLat, feature }) => {
+      status.textContent = feature?.feature?.properties?.name ?? (lonLat ? lonLat.map((v) => v.toFixed(5)).join(', ') : '');
     },
   });
 
@@ -36,7 +36,9 @@ const table = await map.enterXR('immersive-ar', { scale: 2000 });
   eye sees. The map's own frames pause meanwhile; `session.end()` gives them back.
 - **Controllers**: each one's ray is drawn to where it meets the map's ground, a square marking it. Its **trigger**
   there takes you to that point as you stand (`teleport`: in VR by default, not in AR, the map on its table) and calls
-  `onSelect` with its `lonLat` and `hand` (a tap on a phone's screen too). Its **grip** takes the map: one hand drags it,
+  `onSelect` with its `lonLat`, its `hand` and the `feature` its ray points at, nearest along it (a building, a road,
+  a fill, a 3D tile: the picking drawn along the ray, a frame or two later), a façade without ground too (a tap on a
+  phone's screen too). Its **grip** takes the map: one hand drags it,
   up and down too; both hands scale it by their distance and turn it by their direction. `session.getPlacement()` says
   where the map stands after these moves. The ground the rays meet is the plane at the map's point's altitude: the
   relief and the buildings are left out.
@@ -44,7 +46,7 @@ const table = await map.enterXR('immersive-ar', { scale: 2000 });
   room), the map follows the one it looks at (a table, the floor), its `center` on it and its `lift` the surface's,
   until a tap or a trigger lays it there (`surface: false`: the map stands at its `lift` in front of you at once, as
   where the device finds none). Laid, the controllers move it as above.
-- Not yet: the labels, picking a feature with a ray, WebGPU's binding.
+- Not yet: the labels in the eyes, WebGPU's binding.
 
 Without a headset, Meta's *Immersive Web Emulator* gives Chrome a Quest to try a session with.
 

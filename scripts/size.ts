@@ -145,7 +145,8 @@ const BUDGETS = {
   // 1702.5 the controllers' rays drawn in an immersive session's eyes (`engine::xr`, #185)                     +1.4
   // 1704.5 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)    +2.0
   // 1713.2 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)   +8.7
-  'isard_webgl2_bg.wasm': 1713.2,
+  // 1714.0 an immersive session's controller picking what its ray points at (`requestPickXr`, #185)            +0.8
+  'isard_webgl2_bg.wasm': 1714.0,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

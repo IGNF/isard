@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- An immersive session's controller picks what its ray points at (#185): `onSelect` gives the `feature` nearest along
+  it (a building, a road, a fill, a 3D tile), a frame or two later, the picking drawn along the ray (`requestPickXr`);
+  a façade with no ground under the ray too, `lonLat` then undefined.
 - In an immersive AR session, the map laid on a real surface (#185): where the device finds surfaces (WebXR's
   hit-test), it follows the one it looks at (a table, the floor), its center on it, until a tap or a trigger lays it
   there; `surface: false` keeps it at its `lift` in front of you, as where the device finds none.
