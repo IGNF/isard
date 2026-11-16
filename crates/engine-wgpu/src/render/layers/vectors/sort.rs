@@ -11,24 +11,15 @@ use std::cell::Cell;
 use std::rc::Rc;
 use wgpu::util::DeviceExt as _;
 
-/// Vertices a bucket is drawn past per part it allows (`lines.wgsl`'s `PARTS_STRIDE`)
-pub(super) const PARTS_STRIDE: u32 = 32;
 /// Pieces a row of the parts pass's target holds (`lines.wgsl`'s `PARTS_ROW`)
 const PARTS_ROW: u32 = 1024;
 /// The parts pass's target's format: a piece's parts a texel
 const PARTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 
 const _: () = assert!(super::super::features::lines::RELIEF_SEGMENTS == BUCKETS[3]);
-const _: () = assert!(2 * (BUCKETS[3] + 1) <= PARTS_STRIDE);
+const _: () = assert!(2 * (BUCKETS[3] + 1) <= super::PARTS_STRIDE);
 
-/// A serial for a new tile (`Tile::serial`)
-pub(super) fn next_serial() -> u64 {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-
-    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
-pub(super) use geo::mesh::vector_tiles::{BUCKETS, Buckets, sorted_by_parts};
+pub(super) use geo::mesh::vector_tiles::{BUCKETS, sorted_by_parts};
 
 /// The parts pass's pipeline, and the group 0 it binds (empty: the relief alone is read, group 1)
 pub(super) struct PartsPipeline {

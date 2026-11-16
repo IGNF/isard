@@ -125,7 +125,7 @@ impl VectorLayer {
             group: None,
             relief_fills: Vec::new(),
             sorted: None,
-            serial: super::sort::next_serial(),
+            serial: super::tile::next_serial(),
         };
 
         tile.upload_fills(device, ready.vertices, ready.indices);
