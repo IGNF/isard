@@ -175,7 +175,8 @@ impl DepthCopy {
                 continue;
             }
             if let Some((view, size, step, row)) = copy
-                && let Ok(range) = slot.buffer.slice(..).get_mapped_range()
+                // Its rows alone: a buffer made for a larger copy holds more
+                && let Ok(range) = slot.buffer.slice(..u64::from(row * size.1)).get_mapped_range()
             {
                 let pixels = range
                     .chunks(row as usize)

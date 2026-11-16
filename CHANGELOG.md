@@ -13,9 +13,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - In an immersive AR session, the map laid on a real surface (#185): where the device finds surfaces (WebXR's
   hit-test), it follows the one it looks at (a table, the floor), its center on it, until a tap or a trigger lays it
   there; `surface: false` keeps it at its `lift` in front of you, as where the device finds none.
+- The controllers of an immersive session (#185): each one's ray drawn to where it meets the map's ground. Its trigger
+  there takes you to that point (`teleport`, in VR by default) and calls `onSelect` with its `lonLat`; its grip drags
+  the map, up and down too, and both grips scale it and turn it round the point between the hands.
+  `session.getPlacement()` says where the map stands after these moves.
 
 ### Fixed
 
+- A map with buildings, 3D tiles or anything else solid stopped drawing once its canvas shrank (a smaller window, a
+  panel opened beside it; an immersive session's eyes, smaller than the canvas): the copy of the depth that finds
+  what is under a screen point read a buffer made for a larger one as rows of the new width, and the engine panicked.
+  Only the copy's rows are read now.
 - A vector style's fills of data-driven colors over the relief (`vectors()`, #351): in a tilted view, large bands of a
   neighbour's color crossed the slopes (OpenStreetMap's landcover over the Mont Blanc: rock over the glaciers). Each
   pixel's color is now found by its ground point, as the GeoJSON fills' are: the ground point under each pixel found
@@ -24,22 +32,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   sublayer of one color costs nothing more; one of data-driven colors some 8 ms of GPU in a view of the Alps tilted at
   70°. The GeoJSON fills' pass reads half the texels it did (each triangle against its square's corner): 1.1 ms in
   place of 2.6 for 36 squares over the Mont Blanc.
-
-### Fixed
-
 - Fills over the relief in colors of their own (#351): polygons overlapping showed slivers of each other's colors in a
   tilted view, and side by side ones bands of a neighbour's (the nearest prism face behind the ground was at times a
   neighbour's). Each pixel's feature is now found by its ground point: located in its square of the layer's grid, then
   tested against that square's triangles from the last drawn back, in one pass over the screen. The last polygon drawn
   is on top as on flat ground, whatever the relief, in less GPU time than before (2.5 ms in place of 3.1 to 3.5 for
   36 squares over the Mont Blanc, tilted).
-
-### Added
-
-- The controllers of an immersive session (#185): each one's ray drawn to where it meets the map's ground. Its trigger
-  there takes you to that point (`teleport`, in VR by default) and calls `onSelect` with its `lonLat`; its grip drags
-  the map, up and down too, and both grips scale it and turn it round the point between the hands.
-  `session.getPlacement()` says where the map stands after these moves.
 
 ## [2.35.1] - 2026-11-15
 
