@@ -166,6 +166,7 @@ export const METHODS = [
   'detach',
   'disconnectedCallback',
   'dispose',
+  'drape',
   'drawNow',
   'drawSights',
   'drawn',
