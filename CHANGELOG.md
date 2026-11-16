@@ -37,6 +37,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The labels' placement while the map moves held the frame it fell in: worked out at once every 300 ms (a city's
+  thousands of candidates), and again as each tile came (its new labels, those there already placed anew). It is
+  now worked out over several frames, 2 ms of each, for the camera of the frame it started in, and shown once whole
+  (MapLibre's `PauseablePlacement`); a tile's new labels wait for it, those there already following the camera
+  meanwhile; at once when the map stops, as before. Over a drag of `vector-3d`, 0.8 to 1 ms of a frame (95th
+  percentile) in place of 1.3 to 1.5, `vector-night` 2.2 to 2.3 in place of 2.8: on an M5, where the placement at
+  once is short; its worst frame bounded by the budget on a slower device, where it grows with it.
 - The WebGL2 fallback's start held the page: each pipeline's shaders compiled and its program linked one by one, the
   page waiting for each (`vector-3d`: 49 programs, 0.96 s of the main thread in them, long tasks of 1.8 to 2.4 s as it
   loads). A program is now linked without waiting, its status and uniforms read at its first use (`vendor/wgpu-hal`):

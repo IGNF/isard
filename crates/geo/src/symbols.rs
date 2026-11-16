@@ -160,6 +160,10 @@ pub struct Scene<'a> {
 
 /// The labels of a symbol layer, their placement and their fading: what its engine uploads and draws
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent states: what changed since the upload, the fade under way, new labels to place"
+)]
 pub struct Labels {
     /// Layer-wide style, set by `setSymbolLayer`
     pub style: SymbolStyle,
@@ -194,6 +198,26 @@ pub struct Labels {
     /// What the last placement worked out anew depended on, kept from one set of labels to the next: whether the
     /// camera moved since (the labels shown then held, see `placement::HELD`)
     anew: Option<PlaceKey>,
+    /// A placement worked out anew over several frames (`place_step`), shown once whole (`commit`)
+    pending: Option<Pending>,
+    /// New labels since the last placement (`set`): those that were there already follow the camera, the next
+    /// placement places them all
+    fresh: bool,
+}
+
+/// A placement under way (`Labels::place_step`): its key, the label to go on from, the states and curved glyphs it
+/// worked out so far, the boxes it took; whether the camera moved since the last one (`placement::HELD`)
+struct Pending {
+    key: PlaceKey,
+    next: Option<usize>,
+    visible: Vec<f32>,
+    glyph_state: Vec<f32>,
+    boxes: Vec<collision::Rect>,
+    moved: bool,
+    /// The last placement's again (nothing changed): nothing to commit
+    same: bool,
+    /// Out of its zoom range or hidden: no label to show
+    hidden: bool,
 }
 
 /// What tells a label from one set of labels to the next: its text's and its icon's boxes (the same text shaped
@@ -227,7 +251,7 @@ fn match_reach(label: &Label) -> f64 {
 /// them for each label took seconds a drag)
 type Before = std::collections::HashMap<
     ([u32; 8], bool, [i64; 2]),
-    Vec<(DVec2, ([f32; 4], [bool; 2]))>,
+    Vec<(DVec2, ([f32; 4], [bool; 2], [f32; 4]))>,
     std::hash::BuildHasherDefault<Fx>,
 >;
 
@@ -281,17 +305,19 @@ impl Labels {
         let n = labels.len();
         let mut before = Before::default();
 
-        for ((l, &f), &shown) in self.list.iter().zip(&self.fade).zip(&self.targets) {
+        let states = self.visible.as_chunks::<4>().0;
+
+        for (((l, &f), &shown), &state) in self.list.iter().zip(&self.fade).zip(&self.targets).zip(states) {
             let key = (
                 fade_key(l),
                 l.direction != DVec2::ZERO,
                 match_cells(l.merc, match_reach(l)).0,
             );
 
-            before.entry(key).or_default().push((l.merc, (f, shown)));
+            before.entry(key).or_default().push((l.merc, (f, shown, state)));
         }
 
-        (self.fade, self.targets) = labels
+        let (fade, (targets, visible)): (Vec<_>, (Vec<_>, Vec<[f32; 4]>)) = labels
             .iter()
             .map(|l| {
                 let reach = match_reach(l);
@@ -310,17 +336,27 @@ impl Labels {
                     .filter(|&(_, _, d)| d <= reach * reach)
                     .min_by(|a, b| a.2.total_cmp(&b.2));
 
-                nearest
+                let (f, shown, state) = nearest
                     .and_then(|(cell, i, _)| before.get_mut(&(boxes, along, cell)).map(|c| c.swap_remove(i).1))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+
+                (f, (shown, state))
             })
             .unzip();
+
+        self.fade = fade;
+        self.targets = targets;
         self.fade_changed = true;
         self.list = labels;
         self.quads = quads;
-        self.visible = vec![0.0; n * 4];
+        // What showed of them too, followed with the camera until the next placement (a city's tiles arriving through
+        // a pan, placed anew each time, took most of the frames' placement); what it was placed for kept to follow
+        self.visible = visible.into_iter().flatten().collect();
+        self.visible.resize(n * 4, 0.0);
         self.glyph_state = vec![0.0; curved * 4];
-        self.placed = None;
+        self.placed = self.placed.take().map(|(key, _)| (key, Vec::new()));
+        self.fresh = true;
+        self.pending = None;
         self.states_changed = true;
     }
 
@@ -391,7 +427,7 @@ impl Labels {
         // the same states or the labels shown laid out for this camera
         let key = PlaceKey::new(scene, &self.style, grid);
         let (same, follow) = match &self.placed {
-            Some((last, _)) => (*last == key, !full && last.same_style(&key)),
+            Some((last, _)) => (!self.fresh && *last == key, !full && last.same_style(&key)),
             None => (false, false),
         };
 
@@ -411,26 +447,69 @@ impl Labels {
     /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
     /// placed fading out; waits for nothing
     fn place_anew(&mut self, scene: &Scene, grid: &mut collision::Grid, key: PlaceKey) -> bool {
-        // The states of the last placement kept aside, its buffer reused for the new ones
-        std::mem::swap(&mut self.visible, &mut self.previous);
-        self.visible.clear();
-        self.visible.resize(self.previous.len(), 0.0);
+        self.begin(key);
+        self.go_on(scene, grid, &mut || false);
+        self.commit();
 
-        let mut boxes = self.placed.take().map(|(_, b)| b).unwrap_or_default();
-        let moved = self.anew.replace(key).is_some_and(|last| !last.same_camera(&key));
+        false
+    }
 
-        boxes.clear();
-        self.place_labels(
-            scene,
-            Some(&mut Room {
-                grid,
-                boxes: &mut boxes,
-            }),
-            moved,
-        );
+    /// Goes on with a placement worked out anew over several frames, the grid as the layers above left it: started if
+    /// none is under way (nothing to work out if nothing changed since the last one, its boxes taken again), placed
+    /// until `stop` says the time is up; whether it is whole. What it works out shows once committed (`commit`), the
+    /// last placement following the camera meanwhile
+    pub fn place_step(&mut self, scene: &Scene, grid: &mut collision::Grid, stop: &mut dyn FnMut() -> bool) -> bool {
+        if self.pending.is_none() {
+            let key = PlaceKey::new(scene, &self.style, grid);
+            let hidden = !self.shows(scene.camera.zoom);
+            let same = !hidden && !self.fresh && self.placed.as_ref().is_some_and(|(last, _)| *last == key);
 
-        // What shows now is what the labels fade towards; a label no longer placed keeps its last state while it
-        // fades out (taking no room)
+            if hidden || same {
+                for &r in self.placed.iter().filter(|_| same).flat_map(|(_, boxes)| boxes) {
+                    grid.insert(r);
+                }
+                self.pending = Some(Pending {
+                    key,
+                    next: None,
+                    visible: Vec::new(),
+                    glyph_state: Vec::new(),
+                    boxes: Vec::new(),
+                    moved: false,
+                    same,
+                    hidden,
+                });
+
+                return true;
+            }
+            self.begin(key);
+        }
+
+        self.go_on(scene, grid, stop)
+    }
+
+    /// Shows the placement worked out (`place_step`) once whole: what shows now is what the labels fade towards, a
+    /// label no longer placed keeping its last state while it fades out (taking no room); one still under way is kept
+    pub fn commit(&mut self) {
+        let Some(pending) = self.pending.take() else {
+            return;
+        };
+
+        if pending.next.is_some() {
+            self.pending = Some(pending);
+
+            return;
+        }
+        if pending.hidden {
+            self.hide_all();
+
+            return;
+        }
+        if pending.same {
+            return;
+        }
+
+        self.previous = std::mem::replace(&mut self.visible, pending.visible);
+        self.glyph_state = pending.glyph_state;
         for (((state, last), target), fade) in self
             .visible
             .as_chunks_mut::<4>()
@@ -448,9 +527,61 @@ impl Labels {
             }
         }
         self.states_changed |= self.visible != self.previous;
-        self.placed = Some((key, boxes));
+        self.placed = Some((pending.key, pending.boxes));
+        self.fresh = false;
+    }
 
-        false
+    /// Forgets a placement left under way (`place_step`): the next starts anew
+    pub fn forget_placement(&mut self) {
+        self.pending = None;
+    }
+
+    /// Starts a placement worked out anew of key `key`: its states from nothing, the curved glyphs' from the last
+    fn begin(&mut self, key: PlaceKey) {
+        let moved = self.anew.replace(key).is_some_and(|last| !last.same_camera(&key));
+        // The buffer of the placement before the last reused for the new states
+        let mut visible = std::mem::take(&mut self.previous);
+
+        visible.clear();
+        visible.resize(self.visible.len(), 0.0);
+        self.pending = Some(Pending {
+            key,
+            next: Some(0),
+            visible,
+            glyph_state: self.glyph_state.clone(),
+            boxes: Vec::with_capacity(self.placed.as_ref().map_or(0, |(_, b)| b.len())),
+            moved,
+            same: false,
+            hidden: false,
+        });
+    }
+
+    /// Places the labels of the placement under way until `stop` says the time is up; whether it is whole
+    fn go_on(&mut self, scene: &Scene, grid: &mut collision::Grid, stop: &mut dyn FnMut() -> bool) -> bool {
+        let Some(mut pending) = self.pending.take() else {
+            return true;
+        };
+
+        if let Some(from) = pending.next {
+            pending.next = self.place_range(
+                scene,
+                (
+                    Some(&mut Room {
+                        grid,
+                        boxes: &mut pending.boxes,
+                    }),
+                    pending.moved,
+                ),
+                (&mut pending.visible, &mut pending.glyph_state),
+                (from, stop),
+            );
+        }
+
+        let whole = pending.next.is_none();
+
+        self.pending = Some(pending);
+
+        whole
     }
 }
 
@@ -582,5 +713,101 @@ mod tests {
 
         // The camera still, another box as far over it: placed at its size, hidden
         assert!(!place(&camera, Some([310.0, 280.0, 500.0, 298.0])));
+    }
+
+    #[test]
+    fn a_placement_over_several_frames_is_the_placement_at_once_shown_when_whole() {
+        let mut camera = Camera::new(2.35, 48.85, 16.0);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+
+        // 300 labels over the screen, many over each other (a pixel some 3e-8 of Mercator at zoom 16)
+        let pixel = 1.0 / (512.0 * 2f64.powi(16));
+        let set = || {
+            (0..300)
+                .map(|i| {
+                    let (x, y) = (f64::from((i * 37) % 700) - 350.0, f64::from((i * 53) % 500) - 250.0);
+
+                    Label {
+                        merc: camera.center + DVec2::new(x, y) * pixel,
+                        ..label(0.0, 20.0 + f32::from(u8::try_from(i % 40).unwrap_or(0)), i % 3 == 0)
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
+        let view = camera.view();
+        let scene = Scene {
+            camera: &camera,
+            view: &view,
+            relief: None,
+            copies: &[],
+        };
+        let (mut at_once, mut stepped) = (Labels::default(), Labels::default());
+
+        at_once.set(set(), 300, 0);
+        stepped.set(set(), 300, 0);
+        at_once.place(&scene, &mut collision::Grid::new(800.0, 600.0), true);
+
+        // Out of time at every look: a few labels a step, nothing shown before the end
+        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut steps = 1;
+
+        while !stepped.place_step(&scene, &mut grid, &mut || true) {
+            assert!(stepped.visible.iter().all(|&v| v == 0.0));
+            steps += 1;
+        }
+        stepped.commit();
+
+        assert!(steps > 5);
+        assert!(at_once.targets.iter().any(|t| t[0]) && at_once.targets.iter().any(|t| !t[0]));
+        assert_eq!(stepped.targets, at_once.targets);
+        assert_eq!(stepped.visible, at_once.visible);
+        assert_eq!(stepped.glyph_state, at_once.glyph_state);
+
+        // Nothing changed since: the same boxes taken again, nothing to work out
+        let mut again = collision::Grid::new(800.0, 600.0);
+
+        assert!(stepped.place_step(&scene, &mut again, &mut || true));
+        stepped.commit();
+        assert_eq!(again.fingerprint(), grid.fingerprint());
+        assert_eq!(stepped.visible, at_once.visible);
+    }
+
+    #[test]
+    fn new_labels_while_the_camera_moves_keep_what_showed_of_those_there_already() {
+        let mut camera = Camera::new(2.35, 48.85, 16.0);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+
+        let pixel = 1.0 / (512.0 * 2f64.powi(16));
+        let at = |x: f64| Label {
+            merc: camera.center + DVec2::new(x, 0.0) * pixel,
+            ..label(0.0, 40.0, false)
+        };
+        let view = camera.view();
+        let scene = Scene {
+            camera: &camera,
+            view: &view,
+            relief: None,
+            copies: &[],
+        };
+        let mut labels = Labels::default();
+
+        labels.set(vec![at(-100.0)], 1, 0);
+        labels.place(&scene, &mut collision::Grid::new(800.0, 600.0), true);
+        assert!(labels.targets[0][0]);
+
+        // A tile's new labels: the one there already shows as it did, following the camera; the new one waits for the
+        // next placement
+        labels.set(vec![at(-100.0), at(100.0)], 2, 0);
+        labels.place(&scene, &mut collision::Grid::new(800.0, 600.0), false);
+        assert_ne!(labels.visible[0], 0.0);
+        assert_eq!(labels.visible[4], 0.0);
+
+        // The next placement places both, the camera as it was
+        labels.place(&scene, &mut collision::Grid::new(800.0, 600.0), true);
+        assert!(labels.targets[0][0] && labels.targets[1][0]);
     }
 }

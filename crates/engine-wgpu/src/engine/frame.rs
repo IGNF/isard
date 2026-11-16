@@ -31,6 +31,20 @@ pub(in crate::engine) enum Placing {
     Kept,
 }
 
+/// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
+/// moves (ms): a city's thousands of candidates take 3 to 14 ms at once (`vector-3d`), a frame's worth on a phone
+const PLACE_STEP_MS: f64 = 2.0;
+
+/// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`): for the
+/// camera and view of the frame it started in, its grid, the layers it places (by id, from the top), those whole
+pub(super) struct Stepping {
+    camera: geo::view::camera::Camera,
+    view: View,
+    grid: geo::symbols::collision::Grid,
+    layers: Vec<u32>,
+    whole: usize,
+}
+
 /// What the frame's pass draws after the backdrop, in order
 enum Step {
     /// A stack of raster layers (or the ground alone), by its draw in the raster pass
@@ -295,6 +309,18 @@ impl Engine {
             Placing::Eye => due,
             Placing::Kept => return,
         };
+        // While the camera moves, a placement worked out anew over several frames, the last one following the camera
+        // meanwhile; at once when it stops
+        let stepped = ctx.moving && placing == Placing::Camera;
+
+        if stepped && (full || self.stepping.is_some()) {
+            self.step_labels(layers, ctx);
+        }
+        if !stepped {
+            self.stepping = None;
+        }
+
+        let full = full && !stepped;
         let (width, height) = (self.camera.width, self.camera.height);
         let mut grid = self
             .label_grid
@@ -319,6 +345,76 @@ impl Engine {
             (self.redraw)();
         }
         self.label_grid = Some(grid);
+    }
+
+    /// Goes on with the placement worked out over several frames, `PLACE_STEP_MS` of it, from the top layer down:
+    /// started for this frame's camera if none is under way (or the layers changed), shown once every layer's is whole
+    fn step_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
+        let ids: Vec<u32> = layers
+            .iter()
+            .rev()
+            .filter_map(|(id, slot)| matches!(slot, Slot::Layer(_)).then_some(*id))
+            .collect();
+        let mut stepping = match self.stepping.take() {
+            Some(stepping) if stepping.layers == ids => stepping,
+            _ => {
+                for (_, slot) in layers.iter_mut() {
+                    if let Slot::Layer(layer) = slot {
+                        layer.forget_placement();
+                    }
+                }
+                self.placed_at = ctx.now;
+
+                Stepping {
+                    camera: self.camera.clone(),
+                    view: ctx.view.clone(),
+                    grid: geo::symbols::collision::Grid::new(self.camera.width, self.camera.height),
+                    layers: ids,
+                    whole: 0,
+                }
+            }
+        };
+        let deadline = crate::js::now() + PLACE_STEP_MS;
+        let mut stop = || crate::js::now() > deadline;
+        let mut whole = true;
+
+        {
+            let frame = self.frame_state(ctx);
+            let Stepping {
+                camera,
+                view,
+                grid,
+                whole: done,
+                ..
+            } = &mut stepping;
+
+            for layer in layers
+                .iter_mut()
+                .rev()
+                .filter_map(|(_, slot)| match slot {
+                    Slot::Layer(layer) => Some(layer),
+                    Slot::Raster(_) => None,
+                })
+                .skip(*done)
+            {
+                if !layer.place_step(&frame, (camera, view), grid, &mut stop) {
+                    whole = false;
+                    break;
+                }
+                *done += 1;
+            }
+        }
+        if whole {
+            for (_, slot) in layers.iter_mut() {
+                if let Slot::Layer(layer) = slot {
+                    layer.commit_placement();
+                }
+            }
+        } else {
+            self.stepping = Some(stepping);
+        }
+        // The next step, or the placement shown
+        (self.redraw)();
     }
 
     /// What the layers' tiles may hold: the map's budget less the rasters' pools (held from their creation), never

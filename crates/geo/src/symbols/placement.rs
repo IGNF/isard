@@ -410,6 +410,10 @@ fn line_on_screen(
     Some(index)
 }
 
+/// Labels placed between two looks at the time (`Labels::place_range`): a placement over several frames stops at most
+/// this many labels past its budget
+const STEP_LABELS: usize = 32;
+
 /// Whether a label's text and icon show, from its flags and whether each fits where it is (overlapping nothing taken,
 /// or allowed to overlap): `MapLibre`'s rule, a part that is not optional showing only with the other
 fn decide(flags: u32, text_fits: bool, icon_fits: bool) -> (bool, bool) {
@@ -445,19 +449,43 @@ impl Labels {
     /// parts the placement before showed held there if the camera `moved`, see `HELD`); without one, only the labels
     /// shown (or fading out) follow the camera, their parts shown as they were, a curved text that no longer fits its
     /// line kept as it was
-    pub(super) fn place_labels(&mut self, scene: &Scene, mut room: Option<&mut Room>, moved: bool) {
+    pub(super) fn place_labels(&mut self, scene: &Scene, room: Option<&mut Room>, moved: bool) {
+        let mut states = std::mem::take(&mut self.visible);
+        let mut glyphs = std::mem::take(&mut self.glyph_state);
+
+        self.place_range(scene, (room, moved), (&mut states, &mut glyphs), (0, &mut || false));
+        self.visible = states;
+        self.glyph_state = glyphs;
+    }
+
+    /// `place_labels` from label `from` on, into `states` and `glyphs` (the labels' and the curved glyphs'), until
+    /// `stop` says the time is up (asked every `STEP_LABELS` labels): the label to go on from, None once all are placed
+    pub(super) fn place_range(
+        &mut self,
+        scene: &Scene,
+        (mut room, moved): (Option<&mut Room>, bool),
+        (states, glyphs): (&mut [f32], &mut [f32]),
+        (from, stop): (usize, &mut dyn FnMut() -> bool),
+    ) -> Option<usize> {
         let (camera, view) = (scene.camera, scene.view);
         let layer_scale = stops(&self.style.size, camera.zoom);
         let mut changed = false;
         let mut curve = std::mem::take(&mut self.curve);
         let follow = room.is_none();
+        let mut paused = None;
 
-        for ((label, state), &shown) in self
+        for (k, ((label, state), &shown)) in self
             .list
             .iter()
-            .zip(self.visible.as_chunks_mut::<4>().0)
+            .zip(states.as_chunks_mut::<4>().0)
             .zip(&self.targets)
+            .enumerate()
+            .skip(from)
         {
+            if k > from && k % STEP_LABELS == 0 && stop() {
+                paused = Some(k);
+                break;
+            }
             if follow && state[0] == 0.0 {
                 continue;
             }
@@ -514,7 +542,7 @@ impl Labels {
                         scale,
                         (room.as_deref_mut(), held[0]),
                         &mut curve,
-                        (&mut self.glyph_state, &mut changed),
+                        (&mut *glyphs, &mut changed),
                     )
                 })
             } else {
@@ -539,6 +567,8 @@ impl Labels {
             self.states_changed = true;
         }
         self.curve = curve;
+
+        paused
     }
 }
 

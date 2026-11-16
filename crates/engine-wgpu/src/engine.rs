@@ -174,6 +174,8 @@ pub struct Engine {
     /// full (ms)
     label_grid: Option<geo::symbols::collision::Grid>,
     placed_at: f64,
+    /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
+    stepping: Option<frame::Stepping>,
     raster_pass: RasterPass,
     /// The raster layers' masks applied in their pools, made with the first mask
     raster_masks: Option<MaskPass>,
@@ -256,6 +258,7 @@ impl Engine {
             icons: None,
             label_grid: None,
             placed_at: f64::NEG_INFINITY,
+            stepping: None,
             copy_views: (0..4).map(|_| view_binding.separate_group(&gpu.device)).collect(),
             view_binding,
             layers: Vec::new(),

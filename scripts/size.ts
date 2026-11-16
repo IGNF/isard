@@ -87,7 +87,8 @@ const BUDGETS = {
   // 762.0 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)       +9.0
   // 763.6 the 3D Tiles' tiles kept on the CPU as decoded, uploaded again from there (#448)                        +1.6
   // 768.6 immersive sessions through WebGPU: the eyes, rays and picking of `engine::xr` (#185)                    +5.0
-  'isard_webgpu_bg.wasm': 768.6,
+  // 772.2 labels placed over several frames while the camera moves (`Stepping`)                                   +3.6
+  'isard_webgpu_bg.wasm': 772.2,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -151,7 +152,8 @@ const BUDGETS = {
   // 1715.5 the 3D Tiles' tiles kept on the CPU as decoded, uploaded again from there (#448)                    +1.5
   // 1715.9 the eyes' targets of `engine::xr` shared with WebGPU's (#185)                                       +0.4
   // 1718.1 a pipeline's program read at its first use, not waited for (`vendor/wgpu-hal`)                      +2.2
-  'isard_webgl2_bg.wasm': 1718.1,
+  // 1722.9 labels placed over several frames while the camera moves (`Stepping`)                               +4.8
+  'isard_webgl2_bg.wasm': 1722.9,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
