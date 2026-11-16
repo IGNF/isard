@@ -295,21 +295,9 @@ impl super::Device {
 
         log::debug!("\tCompiled shader {raw:?}");
 
-        let compiled_ok = unsafe { gl.get_shader_compile_status(raw) };
-        let msg = unsafe { gl.get_shader_info_log(raw) };
-        if compiled_ok {
-            if !msg.is_empty() {
-                log::debug!("\tCompile message: {msg}");
-            }
-            Ok(raw)
-        } else {
-            log::error!("\tShader compilation failed: {msg}");
-            unsafe { gl.delete_shader(raw) };
-            Err(crate::PipelineError::Linkage(
-                map_naga_stage(naga_stage),
-                msg,
-            ))
-        }
+        // Not waited for: its status is the program's link's, read at the program's first use (`read_program`), the
+        // driver compiling the shaders of every pipeline made meanwhile
+        Ok(raw)
     }
 
     fn create_shader(
@@ -462,6 +450,7 @@ impl super::Device {
                     multiview_mask,
                     self.shared.shading_language_version,
                     self.shared.private_caps,
+                    &self.shared,
                 )
             })
             .to_owned()?;
@@ -489,6 +478,7 @@ impl super::Device {
         multiview_mask: Option<NonZeroU32>,
         glsl_version: naga::back::glsl::Version,
         private_caps: PrivateCapabilities,
+        shared: &Arc<super::AdapterShared>,
     ) -> Result<Arc<super::PipelineInner>, crate::PipelineError> {
         let glsl_version = match glsl_version {
             naga::back::glsl::Version::Embedded { version, .. } => format!("{version} es"),
@@ -555,80 +545,99 @@ impl super::Device {
 
         log::debug!("\tLinked program {program:?}");
 
-        let linked_ok = unsafe { gl.get_program_link_status(program) };
-        let msg = unsafe { gl.get_program_info_log(program) };
-        if !linked_ok {
-            return Err(crate::PipelineError::Linkage(has_stages, msg));
-        }
-        if !msg.is_empty() {
-            log::debug!("\tLink message: {msg}");
-        }
-
-        if !private_caps.contains(PrivateCapabilities::SHADER_BINDING_LAYOUT) {
-            // This remapping is only needed if we aren't able to put the binding layout
-            // in the shader. We can't remap storage buffers this way.
-            unsafe { gl.use_program(Some(program)) };
-            for (ref name, (register, slot)) in name_binding_map {
-                log::trace!("Get binding {name:?} from program {program:?}");
-                match register {
-                    super::BindingRegister::UniformBuffers => {
-                        let index = unsafe { gl.get_uniform_block_index(program, name) }.unwrap();
-                        log::trace!("\tBinding slot {slot} to block index {index}");
-                        unsafe { gl.uniform_block_binding(program, index, slot as _) };
-                    }
-                    super::BindingRegister::StorageBuffers => {
-                        let index =
-                            unsafe { gl.get_shader_storage_block_index(program, name) }.unwrap();
-                        log::error!("Unable to re-map shader storage block {name} to {index}");
-                        return Err(crate::DeviceError::Lost.into());
-                    }
-                    super::BindingRegister::Textures | super::BindingRegister::Images => {
-                        let location = unsafe { gl.get_uniform_location(program, name) };
-                        unsafe { gl.uniform_1_i32(location.as_ref(), slot as _) };
-                    }
-                }
-            }
-        }
-
-        let mut uniforms = ArrayVec::new();
-
-        for stage_items in immediates_items {
-            for item in stage_items {
-                let location = unsafe { gl.get_uniform_location(program, &item.access_path) };
-
-                log::trace!(
-                    "immediate data item: name={}, ty={:?}, offset={}, location={:?}",
-                    item.access_path,
-                    item.ty,
-                    item.offset,
-                    location,
-                );
-
-                if let Some(location) = location {
-                    uniforms.push(super::ImmediateDesc {
-                        location,
-                        offset: item.offset,
-                        size_bytes: item.size_bytes,
-                        ty: item.ty,
-                    });
-                }
-            }
-        }
-
-        let first_instance_location = if has_stages.contains(wgt::ShaderStages::VERTEX) {
-            // If this returns none (the uniform isn't active), that's fine, we just won't set it.
-            unsafe { gl.get_uniform_location(program, naga::back::glsl::FIRST_INSTANCE_BINDING) }
-        } else {
-            None
-        };
-
+        // Its link not waited for: read at its first use (`PipelineInner::linked`)
         Ok(Arc::new(super::PipelineInner {
             program,
             sampler_map,
-            first_instance_location,
-            immediates_descs: uniforms,
             clip_distance_count,
+            linked: parking_lot::Mutex::new(None),
+            pending: parking_lot::Mutex::new(Some(super::PendingProgram {
+                name_binding_map,
+                immediates_items,
+                has_stages,
+                private_caps,
+            })),
+            shared: Arc::downgrade(shared),
         }))
+    }
+}
+
+/// Reads a program's uniforms once it is linked (its link waited for, an error logged): its bindings remapped where
+/// the shaders cannot place them, its immediates' and first instance's locations
+pub(super) unsafe fn read_program(
+    gl: &glow::Context,
+    program: glow::Program,
+    pending: super::PendingProgram,
+) -> super::LinkedProgram {
+    let super::PendingProgram {
+        name_binding_map,
+        immediates_items,
+        has_stages,
+        private_caps,
+    } = pending;
+    let linked_ok = unsafe { gl.get_program_link_status(program) };
+    let msg = unsafe { gl.get_program_info_log(program) };
+
+    if !linked_ok {
+        log::error!("\tProgram link failed ({has_stages:?}): {msg}");
+
+        return super::LinkedProgram::default();
+    }
+    if !msg.is_empty() {
+        log::debug!("\tLink message: {msg}");
+    }
+
+    if !private_caps.contains(PrivateCapabilities::SHADER_BINDING_LAYOUT) {
+        // This remapping is only needed if we aren't able to put the binding layout
+        // in the shader. We can't remap storage buffers this way.
+        unsafe { gl.use_program(Some(program)) };
+        for (ref name, (register, slot)) in name_binding_map {
+            log::trace!("Get binding {name:?} from program {program:?}");
+            match register {
+                super::BindingRegister::UniformBuffers => {
+                    if let Some(index) = unsafe { gl.get_uniform_block_index(program, name) } {
+                        log::trace!("\tBinding slot {slot} to block index {index}");
+                        unsafe { gl.uniform_block_binding(program, index, slot as _) };
+                    }
+                }
+                super::BindingRegister::StorageBuffers => {
+                    log::error!("Unable to re-map shader storage block {name}");
+                }
+                super::BindingRegister::Textures | super::BindingRegister::Images => {
+                    let location = unsafe { gl.get_uniform_location(program, name) };
+                    unsafe { gl.uniform_1_i32(location.as_ref(), slot as _) };
+                }
+            }
+        }
+    }
+
+    let mut immediates_descs = ArrayVec::new();
+
+    for stage_items in immediates_items {
+        for item in stage_items {
+            let location = unsafe { gl.get_uniform_location(program, &item.access_path) };
+
+            if let Some(location) = location {
+                immediates_descs.push(super::ImmediateDesc {
+                    location,
+                    offset: item.offset,
+                    size_bytes: item.size_bytes,
+                    ty: item.ty,
+                });
+            }
+        }
+    }
+
+    let first_instance_location = if has_stages.contains(wgt::ShaderStages::VERTEX) {
+        // If this returns none (the uniform isn't active), that's fine, we just won't set it.
+        unsafe { gl.get_uniform_location(program, naga::back::glsl::FIRST_INSTANCE_BINDING) }
+    } else {
+        None
+    };
+
+    super::LinkedProgram {
+        first_instance_location,
+        immediates_descs,
     }
 }
 

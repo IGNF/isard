@@ -750,9 +750,61 @@ type SamplerBindMap = [Option<u8>; MAX_TEXTURE_SLOTS];
 struct PipelineInner {
     program: glow::Program,
     sampler_map: SamplerBindMap,
+    clip_distance_count: u32,
+    /// What is read of the program once linked, at its first use (`linked`): its link is not waited for when it is
+    /// made, the driver compiling the programs meanwhile (in parallel with `KHR_parallel_shader_compile`)
+    linked: Mutex<Option<LinkedProgram>>,
+    /// What reading it needs until then
+    pending: Mutex<Option<PendingProgram>>,
+    shared: alloc::sync::Weak<AdapterShared>,
+}
+
+/// The uniforms of a program linked
+#[derive(Clone, Debug, Default)]
+struct LinkedProgram {
     first_instance_location: Option<glow::UniformLocation>,
     immediates_descs: ArrayVec<ImmediateDesc, MAX_IMMEDIATES_COMMANDS>,
-    clip_distance_count: u32,
+}
+
+/// What a program's uniforms are read with once it is linked
+#[derive(Debug)]
+struct PendingProgram {
+    name_binding_map: FastHashMap<String, (BindingRegister, u8)>,
+    immediates_items: ArrayVec<Vec<naga::back::glsl::ImmediateItem>, { crate::MAX_CONCURRENT_SHADER_STAGES }>,
+    has_stages: wgt::ShaderStages,
+    private_caps: PrivateCapabilities,
+}
+
+#[cfg(send_sync)]
+unsafe impl Sync for PendingProgram {}
+#[cfg(send_sync)]
+unsafe impl Send for PendingProgram {}
+#[cfg(send_sync)]
+unsafe impl Sync for LinkedProgram {}
+#[cfg(send_sync)]
+unsafe impl Send for LinkedProgram {}
+
+impl PipelineInner {
+    /// Its uniforms, read once it is linked: at its first use, the link waited for then (an error logged, the
+    /// program drawing nothing)
+    fn linked(&self) -> LinkedProgram {
+        let mut linked = self.linked.lock();
+
+        if let Some(linked) = linked.as_ref() {
+            return linked.clone();
+        }
+
+        let read = match (self.pending.lock().take(), self.shared.upgrade()) {
+            (Some(pending), Some(shared)) => unsafe {
+                device::read_program(&*shared.context.lock(), self.program, pending)
+            },
+            _ => LinkedProgram::default(),
+        };
+
+        *linked = Some(read.clone());
+
+        read
+    }
 }
 
 #[cfg(send_sync)]

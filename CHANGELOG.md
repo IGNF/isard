@@ -37,6 +37,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   meanwhile; at once when the map stops, as before. Over a drag of `vector-3d`, 0.8 to 1 ms of a frame (95th
   percentile) in place of 1.3 to 1.5, `vector-night` 2.2 to 2.3 in place of 2.8: on an M5, where the placement at
   once is short; its worst frame bounded by the budget on a slower device, where it grows with it.
+- The WebGL2 fallback's start held the page: each pipeline's shaders compiled and its program linked one by one, the
+  page waiting for each (`vector-3d`: 49 programs, 0.96 s of the main thread in them, long tasks of 1.8 to 2.4 s as it
+  loads). A program is now linked without waiting, its status and uniforms read at its first use (`vendor/wgpu-hal`):
+  the browser compiles them all meanwhile (`KHR_parallel_shader_compile`), and a pipeline never drawn is never waited
+  for. The pipelines' creation takes 20 to 24 ms of the main thread, the long tasks 140 to 160 ms; the same images.
 - Through a zoom, a vector style's tiles (`vectors()`) of the level left drawn under the new ones until the whole new
   view was there: two levels over each other (twice the draws, translucent fills twice as dark). A tile of an earlier
   view now goes as soon as the view's tiles over its ground are all there (its ancestor, or its descendants), and at
