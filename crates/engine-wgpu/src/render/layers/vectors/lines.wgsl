@@ -31,6 +31,14 @@ struct BentOut {
   @location(8) @interpolate(flat) near: f32,
 }
 
+// Vertices a bucket of sorted pieces is drawn past per part it allows (`VectorLayer::sort_pieces`): more than a piece
+// of `RELIEF_SEGMENTS` parts takes
+const PARTS_STRIDE: u32 = 32u;
+// The parts a piece over the relief is drawn in at most (`lines::RELIEF_SEGMENTS`)
+const RELIEF_SEGMENTS: i32 = 8;
+// Pieces a row of the parts pass's target holds (`VectorLayer::sort_pieces`)
+const PARTS_ROW: u32 = 1024u;
+
 // The light of the streets at night: warm, as sodium and LED lamps mixed
 const STREET_LIGHT: vec3<f32> = vec3<f32>(1.0, 0.72, 0.38);
 
@@ -265,3 +273,30 @@ fn fragment_glow_bent(in: BentOut) -> @location(0) vec4<f32> {
 
   return vec4<f32>(STREET_LIGHT * line.atlas.z * alpha * k * k * in.near, 0.0);
 }
+
+struct PartsOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) @interpolate(flat) parts: u32,
+}
+
+// The parts a tile's pieces are drawn in over the relief (`VectorLayer::sort_pieces`): each piece a small triangle over
+// its own texel (`PARTS_ROW` a row), the target `rows` high (the draw's first vertex `3 * rows`); the relief alone read
+// (group 1), without the sublayer's translation
+@vertex
+fn vertex_parts(b: Bent, @builtin(instance_index) instance: u32) -> PartsOut {
+  let rows = f32(b.index / 3u);
+  let corner = b.index % 3u;
+  let p = Piece(0u, b.piece, b.fractions, b.line);
+  let texel = vec2<f32>(f32(instance % PARTS_ROW), f32(instance / PARTS_ROW)) + 0.5;
+  // Around the texel's center, inside it
+  let around = select(select(vec2<f32>(-0.4, -0.4), vec2<f32>(0.8, -0.4), corner == 1u), vec2<f32>(-0.4, 0.8), corner == 2u);
+  let at = (texel + around) / vec2<f32>(f32(PARTS_ROW), rows);
+
+  return PartsOut(vec4<f32>(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0), u32(strip_point(0, RELIEF_SEGMENTS, p).y));
+}
+
+@fragment
+fn fragment_parts(in: PartsOut) -> @location(0) vec4<u32> {
+  return vec4<u32>(in.parts, 0u, 0u, 0u);
+}
+
