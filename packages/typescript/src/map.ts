@@ -479,6 +479,7 @@ export class GeoMap {
   private async lighten(): Promise<'lighter' | 'webgl2'> {
     this.#losses += 1;
     this.settings.memory = Math.max(MIN_MEMORY, this.settings.memory / 2);
+    this.settings.tilesCache /= 2;
     if (this.#losses === 1 || this.engines.renderer === 'webgl2') {
       this.qualityWatch = undefined;
       this.applyQuality('low');

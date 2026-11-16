@@ -192,6 +192,13 @@ The vector tiles count too (their buffers and tables, in `map.memory()`), the ot
 of the view, none kept out of it, and `quality` sets how far toward the horizon they go. They weigh little on the GPU
 (Paris by night at a phone's size: 15 to 45 MB); the page's memory is mostly its JavaScript and its workers'.
 
+A 3D Tiles tile unloaded past the budget and seen again (a pan back, an orbit round a city) would be downloaded and
+decoded again. The tiles are kept on the CPU too, as their workers decoded them, within a budget of their own,
+`tilesCache` (megabytes): seen again, a tile is only uploaded. `'auto'`, the default, gives 64 MB on a touch screen,
+whose CPU's memory is its GPU's, and 256 MB elsewhere; past it the tiles drawn least recently are given back first,
+and 0 keeps none. A tile with images the GPU cannot take compressed, or with splats, is not kept. A layer's `stats()`
+says what it keeps (`cachedMb`).
+
 ## A GPU device lost
 
 A phone takes its GPU's memory back from a page that holds too much, or its GPU process restarts: WebGPU loses the

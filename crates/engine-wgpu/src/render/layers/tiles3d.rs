@@ -17,6 +17,7 @@
 //! count as loading (the map can go idle), and an error goes to the console.
 
 mod bindings;
+mod cache;
 pub mod draw;
 pub(crate) mod fetch;
 pub(crate) mod gpu;
@@ -32,7 +33,7 @@ use fetch::{close, close_decoded};
 use geo::body::geodesy;
 use geo::view::camera;
 use gpu::GpuMesh;
-use state::{Loading, Memory, State, States, Unloadable};
+use state::{Loading, Memory, Resident as _, State, States, Unloadable};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
@@ -138,6 +139,8 @@ pub struct Tiles3dStats {
     pub prefetching: usize,
     /// GPU memory of the meshes, bytes
     pub gpu_bytes: usize,
+    /// Memory of the tiles kept on the CPU as decoded, bytes
+    pub cached_bytes: usize,
     /// Tiles known in the tree (external tilesets included once loaded)
     pub tiles: usize,
     /// Gaussian splats drawn
@@ -201,6 +204,8 @@ pub struct Tiles3dLayer {
     pub point_size: f64,
     /// Counters of the last frame
     pub stats: Tiles3dStats,
+    /// Its tiles kept on the CPU as decoded, uploaded again from there (`cache`)
+    cache: cache::Cache,
     /// Buffers of `prepare`, kept from frame to frame
     stale: Vec<Loading>,
     requests: Vec<usize>,
@@ -282,6 +287,7 @@ impl Tiles3dLayer {
             geoid: false,
             point_size: 2.0,
             stats: Tiles3dStats::default(),
+            cache: cache::Cache::default(),
             stale: Vec::new(),
             requests: Vec::new(),
             bytes: Vec::new(),
@@ -495,6 +501,7 @@ impl Tiles3dLayer {
             in_flight: in_flight.saturating_sub(prefetching),
             prefetching,
             gpu_bytes,
+            cached_bytes: self.cache.bytes(),
             tiles: self.tree.nodes.len(),
             splats: self.draws.splats_drawn(&self.states),
         };
@@ -606,7 +613,27 @@ impl Layer for Tiles3dLayer {
     }
 
     fn unload(&mut self, tile: usize) {
+        if let Some(State::Ready(mesh)) = self.states.get(tile) {
+            self.cache.touch(tile, mesh.used());
+        }
         self.states.replace(tile, State::Unloaded);
+    }
+
+    fn cached(&self) -> usize {
+        self.cache.bytes()
+    }
+
+    fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        let drawn = |tile| match self.states.get(tile) {
+            Some(State::Ready(mesh)) => Some(mesh.used()),
+            _ => None,
+        };
+
+        self.cache.candidates(layer, drawn, out);
+    }
+
+    fn uncache(&mut self, tile: usize) {
+        self.cache.remove(tile);
     }
 
     fn pickable(&self) -> bool {
@@ -676,6 +703,9 @@ export interface Tiles3dStats {
   prefetching: number;
   /** GPU memory of the meshes, MB */
   gpuMb: number;
+  /** Memory of the tiles kept on the CPU as decoded, uploaded again from there once unloaded from the GPU
+   * (`GeoMapOptions.tilesCache`), MB */
+  cachedMb: number;
   /** Tiles known in the tree (external tilesets included once loaded) */
   tiles: number;
   /** Gaussian splats drawn in the last frame */
