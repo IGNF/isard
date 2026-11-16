@@ -169,6 +169,8 @@ describe('vectors', () => {
             calls.push([name, args]);
             if (name === 'vectorTilesInView') return state.view;
             if (name === 'addVectorTiles') return 7;
+            // A tile out of view kept on the GPU, shown again
+            if (name === 'restoreVectorTile') return true;
 
             return undefined;
           },
@@ -300,18 +302,18 @@ describe('vectors', () => {
     // Picked indices run through the tiles in the order they came
     expect(vector.featureAt(3)).toMatchObject({ properties: { i: 1 }, layer: 'water', geometry: null });
 
-    // Zoomed in: the old tiles stay until the new one is there
+    // Zoomed in: the old tile over the new one stays until it is there; the other, out of the view, goes at once
     move(3, 2, 2);
     await flush();
-    expect(vector.tileKeys).toEqual(['2/1/1', '2/2/1']);
+    expect(vector.tileKeys).toEqual(['2/1/1']);
     answer(asked()[2]?.id ?? 0, { vectors: cut(1) });
     await flush();
     await flush();
     expect(vector.tileKeys).toEqual(['3/2/2']);
     // Kept by the engine out of view, not freed: shown again without an upload if the view comes back
     expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => [args[1], args[2]])).toEqual([
-      [0, true],
       [1, true],
+      [0, true],
     ]);
 
     // A paint change: the workers' copy restyled, then the tiles' styles asked for (not the tiles)
@@ -321,10 +323,10 @@ describe('vectors', () => {
 
     // The tiles kept out of view freed: they hold the old style
     expect(calls.filter(([n]) => n === 'removeVectorTile').map(([, args]) => [args[1], args[2]])).toEqual([
-      [0, true],
       [1, true],
-      [0, false],
+      [0, true],
       [1, false],
+      [0, false],
     ]);
 
     const init = worker.messages.filter((m) => m.type === 'init').at(-1);

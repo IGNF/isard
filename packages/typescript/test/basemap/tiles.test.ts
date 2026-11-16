@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { parseTileKey, tileKey, tilesAround, wrapColumn } from '../../src/basemap/vectortiles/tiles.ts';
+import {
+  nested,
+  parseTileKey,
+  replaced,
+  tileKey,
+  tilesAround,
+  wrapColumn,
+} from '../../src/basemap/vectortiles/tiles.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Camera } from '../../src/wasm/isard_webgpu.js';
 
@@ -35,5 +42,30 @@ describe('tiles around the view', () => {
     expect(columns.has(4095)).toBe(true);
     expect(columns.has(0)).toBe(true);
     expect([...columns].every((x) => x >= 0 && x < 4096)).toBe(true);
+  });
+
+  test("a tile of an earlier view goes once the view's tiles over its ground are drawn, its ancestor or its descendants", () => {
+    expect(nested([14, 8000, 5000], [16, 32003, 20001])).toBe(true);
+    expect(nested([16, 32003, 20001], [14, 8000, 5000])).toBe(true);
+    expect(nested([14, 8001, 5000], [16, 32003, 20001])).toBe(false);
+
+    // Zoomed in: the old tile at 14, the view's four at 15 over it, two drawn
+    const view: [number, number, number][] = [
+      [15, 16000, 10000],
+      [15, 16001, 10000],
+      [15, 16000, 10001],
+      [15, 16001, 10001],
+    ];
+    const drawn = new Set(['15/16000/10000', '15/16001/10000']);
+
+    expect(replaced([14, 8000, 5000], view, drawn)).toBe(false);
+    drawn.add('15/16000/10001');
+    drawn.add('15/16001/10001');
+    expect(replaced([14, 8000, 5000], view, drawn)).toBe(true);
+    // Zoomed out: the old tile at 16 goes once its ancestor at 15 is drawn
+    expect(replaced([16, 32001, 20001], [[15, 16000, 10000]], new Set())).toBe(false);
+    expect(replaced([16, 32001, 20001], [[15, 16000, 10000]], new Set(['15/16000/10000']))).toBe(true);
+    // Out of the view: nothing over its ground to wait for
+    expect(replaced([14, 9000, 5000], view, drawn)).toBe(true);
   });
 });

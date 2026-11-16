@@ -14,7 +14,7 @@ import type { BasemapWork, Priority } from '../../workers/basemap/protocol.ts';
 import { evaluate, isExpression, type Json, type StyleLayer, vectorKind, zoomOnly } from '../vectorstyle.ts';
 import type { Renderer, VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
-import { nearPriority, parseTileKey, type TileTriple, tileKey, tileTriples } from './tiles.ts';
+import { nearPriority, parseTileKey, replaced, type TileTriple, tileKey, tileTriples } from './tiles.ts';
 
 /** The deepest level `vectors()` cuts its tiles at: past the source's deepest level, its tiles cut again into deeper
  * ones (overzoom, as MapLibre does) down to level 18, their styles those of their level, smaller tiles
@@ -246,6 +246,21 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
 
     if (r && 'styles' in r) vector.setTileStyles(k, placed(r.styles, r.patterns));
   };
+  /** The tiles drawn out of the last update's view (`generation`) whose ground its tiles now all cover: gone at once,
+   * not once the whole view is there (two levels drawn over each other meanwhile, through a zoom) */
+  const release = (generation: number) => {
+    if (context.destroyed() || generation !== state.update) return;
+
+    const view = tileTriples(state.inView);
+    const keys = new Set(view.map((t) => tileKey(...t)));
+    const drawn = new Set(vector.tileKeys);
+
+    drawn.forEach((k) => {
+      if (keys.has(k) || !replaced(parseTileKey(k), view, drawn)) return;
+      requests.drop(k);
+      vector.removeTile(k);
+    });
+  };
   const update = async () => {
     if (context.destroyed()) return;
 
@@ -276,6 +291,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
           async (r) => {
             if (!('vectors' in r)) return;
             await vector.setTile(k, { ...r.vectors, styles: placed(r.vectors.styles, r.vectors.patterns) });
+            release(generation);
             // Cut under a style changed since: its styles asked for again
             if (style !== state.style) await restyleTile(await state.renderer, k);
           },
@@ -296,6 +312,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     };
 
     drop(false);
+    release(generation);
     // Every tile of the view, those an earlier update asked for too: a tile out of view stays drawn until all of them
     // are there
     await Promise.all([...loads, requests.answered(keys)]);
