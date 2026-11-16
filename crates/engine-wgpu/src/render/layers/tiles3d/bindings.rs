@@ -233,6 +233,7 @@ impl Engine {
                 ("inFlight", stats.in_flight.into()),
                 ("prefetching", stats.prefetching.into()),
                 ("gpuMb", (stats.gpu_bytes as f64 / 1_048_576.0).into()),
+                ("cachedMb", (stats.cached_bytes as f64 / 1_048_576.0).into()),
                 ("tiles", stats.tiles.into()),
                 ("splats", stats.splats.into()),
             ])

@@ -224,6 +224,11 @@ export interface GeoMapOptions extends Partial<Camera> {
    * (those of the view) kept (`GeoMap.memory`). `'auto'` (the default): 256 on a touch screen (a phone, a tablet: iOS
    * closes a page past about a gigabyte, the page's workers included), 1024 elsewhere. Set at creation */
   memory?: number | 'auto';
+  /** The memory, megabytes, the 3D Tiles layers' tiles kept on the CPU as their workers decoded them may hold all
+   * together: a tile unloaded from the GPU (past `memory`) and seen again is uploaded from there, neither downloaded
+   * nor decoded again; past it the tiles drawn least recently are given back. `'auto'` (the default): 64 on a touch
+   * screen (its CPU's memory is its GPU's), 256 elsewhere; 0 keeps none. Set at creation */
+  tilesCache?: number | 'auto';
   /** Multisampled antialiasing of the canvas (default true): the edges of the buildings, 3D Tiles and models smooth.
    * False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
    * a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation */

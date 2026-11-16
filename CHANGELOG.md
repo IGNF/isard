@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The 3D Tiles' tiles kept on the CPU as their workers decoded them (#448), within a budget of their own
+  (`tilesCache`, megabytes; `'auto'`: 64 on a touch screen, 256 elsewhere; 0 keeps none): a tile unloaded from the GPU
+  past the map's `memory` and seen again is only uploaded, neither downloaded nor decoded again, as 3DTilesRendererJS
+  does with its `LRUCache`. Over the Lille photomesh, a view seen again after six others (the GPU budget at its least)
+  is complete in 56 ms in place of 160 to 210. A layer's `stats()` gives `cachedMb`.
 - An immersive session's controller picks what its ray points at (#185): `onSelect` gives the `feature` nearest along
   it (a building, a road, a fill, a 3D tile), a frame or two later, the picking drawn along the ray (`requestPickXr`);
   a façade with no ground under the ray too, `lonLat` then undefined.

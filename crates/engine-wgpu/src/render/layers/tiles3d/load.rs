@@ -151,12 +151,21 @@ impl Tiles3dLayer {
 
             let mesh = match arrival {
                 Arrival::Mesh(mesh, images) => Ok(upload(&mut up, &mesh, images, frame.number, true)),
-                Arrival::Decoded(tile) => upload_decoded(&mut up, &tile, frame.number).map_err(|e| {
-                    // The images not uploaded are closed
-                    discard(Arrival::Decoded(tile));
+                Arrival::Decoded(decoded) => match upload_decoded(&mut up, &decoded, frame.number) {
+                    Ok(mesh) => {
+                        if frame.tiles_cache > 0 {
+                            self.cache.keep(tile, &decoded, frame.number);
+                        }
 
-                    format!("{e:?}")
-                }),
+                        Ok(mesh)
+                    }
+                    Err(e) => {
+                        // The images not uploaded are closed
+                        discard(Arrival::Decoded(decoded));
+
+                        Err(format!("{e:?}"))
+                    }
+                },
                 other => {
                     discard(other);
                     continue;
@@ -263,6 +272,25 @@ impl Tiles3dLayer {
             reload: self.states.failed_before(tile),
             priority: if urgent { "high" } else { "low" },
         };
+
+        // A tile kept on the CPU as decoded: uploaded again from there, neither downloaded nor decoded (after a failure,
+        // asked again from the start)
+        if !request.is_tileset
+            && !request.reload
+            && let Some(decoded) = self.cache.get(tile)
+        {
+            self.states.replace(
+                tile,
+                State::Loading(Loading {
+                    id: request.id,
+                    controller: None,
+                }),
+            );
+            self.queue.push_back((tile, Arrival::Decoded(decoded)));
+            (self.redraw)();
+
+            return;
+        }
 
         // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
         if !request.is_tileset

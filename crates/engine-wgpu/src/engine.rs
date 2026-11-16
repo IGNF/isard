@@ -37,6 +37,8 @@ use wasm_bindgen::prelude::*;
 
 /// The GPU memory budget of a map until the page sets it (`setMemoryBudget`, bytes)
 const MEMORY_BUDGET: usize = 1 << 30;
+/// The budget of the tiles kept on the CPU as decoded until the page sets it (`setTilesCacheBudget`, bytes)
+const CACHE_BUDGET: usize = 256 << 20;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
@@ -146,6 +148,8 @@ pub struct Engine {
     /// The GPU memory the layers' tiles and the rasters' pools may hold all together (`setMemoryBudget`), and what
     /// the tiles held after the last frame (`keep_to_budget`), bytes
     memory_budget: usize,
+    /// The memory the 3D Tiles layers' tiles kept on the CPU as decoded may hold all together (`setTilesCacheBudget`)
+    cache_budget: usize,
     tiles_held: usize,
     background: [f32; 3],
     /// The tile mesh shared by the ground and the globe base
@@ -289,6 +293,7 @@ impl Engine {
             timing: None,
             frame: 0,
             memory_budget: MEMORY_BUDGET,
+            cache_budget: CACHE_BUDGET,
             tiles_held: 0,
             background: [0.95, 0.95, 0.94],
             preload: None,
@@ -318,6 +323,16 @@ impl Engine {
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
             self.pixel_ratio = pixel_ratio;
+        }
+    }
+
+    /// Sets the memory the 3D Tiles layers' tiles kept on the CPU as decoded may hold all together (bytes): a tile
+    /// unloaded from the GPU and seen again is uploaded from there, neither downloaded nor decoded again; 0, none kept
+    #[wasm_bindgen(js_name = setTilesCacheBudget)]
+    pub fn set_tiles_cache_budget(&mut self, bytes: f64) {
+        if bytes.is_finite() && bytes >= 0.0 {
+            self.cache_budget = bytes as usize;
+            (self.redraw)();
         }
     }
 
