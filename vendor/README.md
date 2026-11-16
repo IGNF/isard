@@ -26,5 +26,13 @@ passes. Half the GL state calls of a frame are gone, and every `texParameteri` o
 (`INVALID_OPERATION`, the texture keeping what it held: tiles missing or another tile's in their place, #288). The
 copy of an image sets both to 0, its own layout, in place of isard writing a row of each image first.
 
+**Programs not waited for.** The backend compiled each pipeline's shaders and linked its program at its creation,
+reading their status at once: the page waited for the driver's every compile in turn (`vector-3d` through the
+fallback: 49 programs, some 900 ms of the main thread, long tasks of 1.3 s as it loads). A shader's compile status is
+no longer read; the program is linked and its status, its bindings' remapping and its uniforms' locations are read at
+its first use, as a pass sets its pipeline (`PipelineInner::linked`): the driver compiles them all meanwhile (in
+parallel with `KHR_parallel_shader_compile`), and a pipeline never drawn is never waited for. A program that does not
+link is logged (`log::error!`) and draws nothing, as wgpu-hal cannot fail a pipeline once made.
+
 **Until.** To propose upstream (gfx-rs/wgpu); once a release has it, this folder and the `[patch]` go. A new wgpu
 release: apply `wgpu-hal.patch` to its `wgpu-hal` again, or drop it if upstream took it.
