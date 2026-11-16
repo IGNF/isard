@@ -89,3 +89,18 @@ export const tilesAround = (map: GeoMap, camera: Camera, z: number, maxTiles: nu
     })
     .slice(0, maxTiles);
 };
+
+/** Whether tile `a` holds tile `b` or `b` holds `a` (one is the other's ancestor, or they are the same) */
+export const nested = ([za, xa, ya]: TileTriple, [zb, xb, yb]: TileTriple): boolean => {
+  const d = Math.abs(za - zb);
+
+  return za <= zb ? xb >> d === xa && yb >> d === ya : xa >> d === xb && ya >> d === yb;
+};
+
+/**
+ * Whether a tile drawn out of the view (`old`, of an earlier view: a level before a zoom) can go without leaving a
+ * hole: the view's tiles over its ground (`view`: its ancestor, or its descendants) all drawn (`drawn`, by key), or
+ * none of them over it (out of view)
+ */
+export const replaced = (old: TileTriple, view: readonly TileTriple[], drawn: ReadonlySet<string>): boolean =>
+  view.filter((t) => nested(t, old)).every((t) => drawn.has(tileKey(...t)));

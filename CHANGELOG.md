@@ -30,6 +30,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Through a zoom, a vector style's tiles (`vectors()`) of the level left drawn under the new ones until the whole new
+  view was there: two levels over each other (twice the draws, translucent fills twice as dark). A tile of an earlier
+  view now goes as soon as the view's tiles over its ground are all there (its ancestor, or its descendants), and at
+  once out of the view: no hole meanwhile. Over Paris (`vector-3d`), 18 tiles drawn on average through a zoom in
+  where there were 30 (49 at most, now 27), none over another through a zoom out; 52 to 59 frames a second zooming
+  out, 56 to 59 zooming in, the 95th percentile of the frames 16.8 ms where it was 33.3.
 - The labels of an immersive session (#185): each eye placed its own, and the two placements faded them back and forth
   (a label doubled, half shown in both eyes); the head never still, they were placed in full every frame, some 4 ms of
   the main thread for the two eyes and the frame rate down from 60 to 9 fps on the example's Paris. They are now
