@@ -29,6 +29,28 @@ const ATTRIBUTES: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![0 => Uint32, 1 => Float32x4, 2 => Float32x4, 3 => Float32, 4 => Float32];
 const _: () = assert!(size_of::<Quad>() == 44);
 
+/// Runs `place` on the scene of `camera` and `view` (the frame's, or those a placement over several frames started
+/// with), over the frame's relief
+fn with_scene<T>(
+    frame: &Frame,
+    (camera, view): (&geo::view::camera::Camera, &geo::view::camera::View),
+    place: impl FnOnce(&Scene) -> T,
+) -> T {
+    let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
+    let copies = view.copies();
+
+    place(&Scene {
+        camera,
+        view,
+        copies: &copies,
+        relief: frame.relief.map(|(source, exaggeration)| Relief {
+            altitude: &altitude,
+            generation: source.generation(),
+            exaggeration,
+        }),
+    })
+}
+
 /// The glyph atlas of an engine: signed distances, one byte per texel, in pages of one size (a texture array)
 pub struct GlyphAtlas {
     texture: wgpu::Texture,
@@ -371,20 +393,31 @@ impl Layer for SymbolLayer {
     }
 
     fn place(&mut self, frame: &Frame, grid: &mut collision::Grid, full: bool) -> bool {
-        let altitude = |m: DVec2| frame.relief.and_then(|(source, _)| source.altitude(m));
-        let copies = frame.view.copies();
-        let scene = Scene {
-            camera: frame.camera,
-            view: frame.view,
-            copies: &copies,
-            relief: frame.relief.map(|(source, exaggeration)| Relief {
-                altitude: &altitude,
-                generation: source.generation(),
-                exaggeration,
-            }),
-        };
+        let labels = &mut self.labels;
 
-        self.labels.place(&scene, grid, full)
+        with_scene(frame, (frame.camera, frame.view), |scene| {
+            labels.place(scene, grid, full)
+        })
+    }
+
+    fn place_step(
+        &mut self,
+        frame: &Frame,
+        at: (&geo::view::camera::Camera, &geo::view::camera::View),
+        grid: &mut collision::Grid,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> bool {
+        let labels = &mut self.labels;
+
+        with_scene(frame, at, |scene| labels.place_step(scene, grid, stop))
+    }
+
+    fn commit_placement(&mut self) {
+        self.labels.commit();
+    }
+
+    fn forget_placement(&mut self) {
+        self.labels.forget_placement();
     }
 
     fn prepare(&mut self, frame: &Frame) -> bool {

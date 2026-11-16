@@ -125,6 +125,25 @@ pub trait Layer: Any {
         false
     }
 
+    /// Goes on with a placement of its labels worked out over several frames while the camera moves (`place`
+    /// following the camera with the last one meanwhile), for `at` (the camera and view of the frame it started in),
+    /// against the `grid` the layers above left, until `stop` says the time is up; whether it is whole
+    fn place_step(
+        &mut self,
+        _frame: &Frame,
+        _at: (&geo::view::camera::Camera, &geo::view::camera::View),
+        _grid: &mut geo::symbols::collision::Grid,
+        _stop: &mut dyn FnMut() -> bool,
+    ) -> bool {
+        true
+    }
+
+    /// Shows the placement `place_step` worked out, once every layer's is whole
+    fn commit_placement(&mut self) {}
+
+    /// Forgets a placement `place_step` left under way (another one starts)
+    fn forget_placement(&mut self) {}
+
     /// Loads what the view needs and writes its buffers; true while content is still loading (a new frame will be
     /// asked through `redraw`)
     fn prepare(&mut self, frame: &Frame) -> bool;
