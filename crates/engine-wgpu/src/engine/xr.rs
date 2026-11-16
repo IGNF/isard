@@ -1,7 +1,10 @@
-//! Immersive sessions (`WebXR`, #185), on the WebGL2 fallback: the session's layer (`XRWebGLLayer`) draws into a
-//! framebuffer of the map's own WebGL2 context, which wgpu draws into as an external framebuffer (the only color of a
-//! pass). Each eye's view is the frame's drawn as the camera's is (`Engine::render_view`), into a texture of the eye's
-//! size, then laid at the eye's place in the layer's framebuffer.
+//! Immersive sessions (`WebXR`, #185). Each eye's view is the frame's drawn as the camera's is (`Engine::render_view`),
+//! into a texture of the eye's size, then laid at the eye's place in the session's target:
+//!
+//! - through WebGPU (`renderXrTexture`), the texture of the session's projection layer (`XRGPUBinding`), a layer of
+//!   its array an eye, wrapped as a wgpu texture;
+//! - on the WebGL2 fallback (`renderXr`), the session's layer (`XRWebGLLayer`): a framebuffer of the map's own WebGL2
+//!   context, which wgpu draws into as an external framebuffer (the only color of a pass).
 //!
 //! The map stands in the session's reference space (metres, y up, the viewer looking down -z) as `placement` sets it:
 //! a point of the map (longitude, latitude, altitude) at the space's origin, `lift` metres above the floor, its north
@@ -14,8 +17,8 @@ use glam::{DMat4, DVec3, DVec4};
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt as _;
 
-/// Numbers an eye takes in `renderXr`: its viewport (x, y, width, height, device pixels of the layer), its projection
-/// and its view (the inverse of its transform), column major
+/// Numbers an eye takes in `renderXr` and `renderXrTexture`: its viewport (x, y, width, height, device pixels of the
+/// layer), its projection (OpenGL's depth, -1 to 1) and its view (the inverse of its transform), column major
 const EYE_NUMBERS: usize = 4 + 16 + 16;
 /// Numbers a controller's ray takes in `renderXr`: its origin, its end (room metres), whether it ends on the map's ground
 const RAY_NUMBERS: usize = 3 + 3 + 1;
@@ -40,10 +43,12 @@ pub struct Xr {
     ray_pipelines: Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>,
     sampler: wgpu::Sampler,
     eye: Option<((u32, u32), wgpu::TextureView)>,
+    #[cfg(feature = "webgl")]
     layer: Option<(web_sys::WebGlFramebuffer, (u32, u32), wgpu::TextureView)>,
 }
 
 /// The layer's framebuffer's format, as WebGL's default framebuffers are
+#[cfg(feature = "webgl")]
 const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 const LAY: &str = r"
@@ -122,6 +127,7 @@ impl Xr {
                 ..Default::default()
             }),
             eye: None,
+            #[cfg(feature = "webgl")]
             layer: None,
         }
     }
@@ -237,6 +243,7 @@ impl Xr {
     }
 
     /// The layer's framebuffer as a texture wgpu draws into
+    #[cfg(feature = "webgl")]
     fn layer(
         &mut self,
         device: &wgpu::Device,
@@ -298,15 +305,16 @@ impl Xr {
         view
     }
 
-    /// Lays the eye's texture at `viewport` (x, y from the layer's bottom left, width, height) of the layer
+    /// Lays the eye's texture at `viewport` (x, y from the target's top left, width, height) of the target, cleared
+    /// first with `clear`
     fn lay(
         &mut self,
         (device, encoder): (&wgpu::Device, &mut wgpu::CommandEncoder),
-        (eye, (layer, format)): (&wgpu::TextureView, (&wgpu::TextureView, wgpu::TextureFormat)),
+        (eye, target): (&wgpu::TextureView, &Target),
         [x, y, w, h]: [f32; 4],
-        (first, height): (bool, f32),
         rays: &[f32],
     ) {
+        let (layer, format) = (&target.view, target.format);
         let pipeline = self.pipeline(device, format);
         let rays = (!rays.is_empty()).then(|| {
             let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -342,7 +350,7 @@ impl Xr {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: if first {
+                    load: if target.clear {
                         wgpu::LoadOp::Clear(wgpu::Color::BLACK)
                     } else {
                         wgpu::LoadOp::Load
@@ -353,8 +361,7 @@ impl Xr {
             ..Default::default()
         });
 
-        // WebXR's viewports from the bottom, wgpu's from the top
-        pass.set_viewport(x, height - y - h, w, h, 0.0, 1.0);
+        pass.set_viewport(x, y, w, h, 0.0, 1.0);
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
@@ -399,6 +406,7 @@ fn ray_vertices((projection, view): (DMat4, DMat4), rays: &[f64]) -> Vec<f32> {
 }
 
 /// A view no pass draws into, should the layer's framebuffer not be wrapped (never on the fallback)
+#[cfg(feature = "webgl")]
 fn unreachable_view(device: &wgpu::Device) -> wgpu::TextureView {
     device
         .create_texture(&wgpu::TextureDescriptor {
@@ -474,13 +482,159 @@ pub(in crate::engine) fn ray_view(base: &View, ray: [f64; 6], placement: [f64; 6
     Some(eye_view(base, (projection, view), placement, size.1))
 }
 
+/// Where an eye is laid: a view of the session's target, its format, whether the pass clears it first
+struct Target {
+    view: wgpu::TextureView,
+    format: wgpu::TextureFormat,
+    clear: bool,
+}
+
+impl Engine {
+    /// Draws each eye of `eyes` (`EYE_NUMBERS` each) into a texture of its size, then lays it into its target
+    /// (`target`: of the eye's index, its viewport from the top left, and the eye's numbers), the controllers' `rays`
+    /// over it. Whether tiles are still loading
+    fn draw_eyes(
+        &mut self,
+        xr: &mut Xr,
+        (eyes, placement, rays): (&[f64], [f64; 6], &[f64]),
+        target: impl Fn(usize, [f64; 4]) -> Option<(Target, [f64; 4])>,
+    ) -> bool {
+        let device = self.gpu.device.clone();
+        let base = self.camera.view();
+        let (css_width, css_height) = (self.camera.width, self.camera.height);
+        let mut loading = false;
+
+        for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
+            let Some((target, [x, y, w, h])) = target(k, [eye[0], eye[1], eye[2], eye[3]]) else {
+                continue;
+            };
+            let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
+            let size = (w.max(1.0) as u32, h.max(1.0) as u32);
+            let eye_texture = xr.eye(&device, size, self.gpu.config.format);
+            let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.pixel_ratio);
+            let rays = ray_vertices((matrix(4), matrix(20)), rays);
+
+            // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
+            (self.camera.width, self.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
+            loading |= self.render_view(
+                &view,
+                size,
+                Some(&eye_texture),
+                if k == 0 { Placing::Eye } else { Placing::Kept },
+            );
+
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+            xr.lay(
+                (&device, &mut encoder),
+                (&eye_texture, &target),
+                [x as f32, y as f32, w as f32, h as f32],
+                &rays,
+            );
+            self.gpu.queue.submit([encoder.finish()]);
+        }
+        (self.camera.width, self.camera.height) = (css_width, css_height);
+
+        loading
+    }
+}
+
 #[wasm_bindgen]
 impl Engine {
+    /// Draws an immersive session's frame into the texture of its projection layer (`texture`, the `GPUTexture` an
+    /// `XRGPUBinding` gives: `width` × `height` device pixels, `layers` layers, of `format`, e.g. `"rgba8unorm"`): each
+    /// eye of `eyes` (`EYE_NUMBERS` each: its viewport from the top left, its projection with OpenGL's depth, its view)
+    /// into the layer `eye_layers` gives it, the map placed by `placement` (longitude, latitude, altitude, scale,
+    /// heading, lift; see `engine::xr`), the controllers' `rays` over it (`RAY_NUMBERS` each: origin, end, whether on
+    /// the ground). Whether tiles are still loading. Through WebGPU only (its device the binding's)
+    #[cfg(not(feature = "webgl"))]
+    #[wasm_bindgen(js_name = renderXrTexture)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: the layer's texture as WebXR gives it"
+    )]
+    pub fn render_xr_texture(
+        &mut self,
+        texture: wgpu::webgpu::GpuTexture,
+        format: &str,
+        width: u32,
+        height: u32,
+        layers: u32,
+        eyes: &[f64],
+        eye_layers: &[u32],
+        placement: &[f64],
+        rays: &[f64],
+    ) -> bool {
+        let Ok(placement) = <[f64; 6]>::try_from(placement) else {
+            return false;
+        };
+        // The color formats a projection layer may have
+        let format = match format {
+            "rgba8unorm" => wgpu::TextureFormat::Rgba8Unorm,
+            "bgra8unorm" => wgpu::TextureFormat::Bgra8Unorm,
+            "rgba16float" => wgpu::TextureFormat::Rgba16Float,
+            _ => return false,
+        };
+
+        if self.gpu.device.as_webgpu().is_none() {
+            return false;
+        }
+
+        // Of the binding's device, as WebXR made it: alive through the session's frame, whose commands are submitted
+        // within it; never destroyed by wgpu
+        let texture = self.gpu.device.create_texture_from_webgpu_handle(
+            texture,
+            &wgpu::TextureDescriptor {
+                label: Some("xr layer"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: layers.max(1),
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            },
+            None,
+        );
+        let device = self.gpu.device.clone();
+        let mut xr = self.xr.take().unwrap_or_else(|| Xr::new(&device));
+        // Each eye into its layer, cleared by the first eye laid in it
+        let target = |k: usize, viewport: [f64; 4]| {
+            let layer = *eye_layers.get(k)?;
+            let view = texture.create_view(&wgpu::TextureViewDescriptor {
+                label: Some("xr eye layer"),
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            });
+
+            Some((
+                Target {
+                    view,
+                    format,
+                    clear: !eye_layers[..k].contains(&layer),
+                },
+                viewport,
+            ))
+        };
+        let loading = self.draw_eyes(&mut xr, (eyes, placement, rays), target);
+
+        self.xr = Some(xr);
+
+        loading
+    }
+
     /// Draws an immersive session's frame into its layer's `framebuffer` (`width` × `height` device pixels): each eye
     /// of `eyes` (`EYE_NUMBERS` each: its viewport, its projection, its view), the map placed by `placement`
     /// (longitude, latitude, altitude, scale, heading, lift; see `engine::xr`), the controllers' `rays` over it
     /// (`RAY_NUMBERS` each: origin, end, whether on the ground); no framebuffer: the canvas's own (`WebXR`'s default
     /// framebuffer, a polyfill's). Whether tiles are still loading. On the WebGL2 fallback only (its context the layer's)
+    #[cfg(feature = "webgl")]
     #[wasm_bindgen(js_name = renderXr)]
     #[expect(
         clippy::needless_pass_by_value,
@@ -522,39 +676,19 @@ impl Engine {
                 return false;
             }
         };
-        let base = self.camera.view();
-        let (css_width, css_height) = (self.camera.width, self.camera.height);
-        let mut loading = false;
+        // WebXR's viewports from the layer's bottom, wgpu's from its top; both eyes in the layer, cleared once
+        let target = |k: usize, [x, y, w, h]: [f64; 4]| {
+            Some((
+                Target {
+                    view: layer.clone(),
+                    format,
+                    clear: k == 0,
+                },
+                [x, f64::from(height) - y - h, w, h],
+            ))
+        };
+        let loading = self.draw_eyes(&mut xr, (eyes, placement, rays), target);
 
-        for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
-            let [x, y, w, h] = [eye[0], eye[1], eye[2], eye[3]];
-            let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
-            let size = (w.max(1.0) as u32, h.max(1.0) as u32);
-            let eye_texture = xr.eye(&device, size, self.gpu.config.format);
-            let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.pixel_ratio);
-            let rays = ray_vertices((matrix(4), matrix(20)), rays);
-
-            // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
-            (self.camera.width, self.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
-            loading |= self.render_view(
-                &view,
-                size,
-                Some(&eye_texture),
-                if k == 0 { Placing::Eye } else { Placing::Kept },
-            );
-
-            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-
-            xr.lay(
-                (&device, &mut encoder),
-                (&eye_texture, (&layer, format)),
-                [x as f32, y as f32, w as f32, h as f32],
-                (k == 0, height as f32),
-                &rays,
-            );
-            self.gpu.queue.submit([encoder.finish()]);
-        }
-        (self.camera.width, self.camera.height) = (css_width, css_height);
         self.xr = Some(xr);
         if let Some(Some(frame)) = canvas {
             self.gpu.queue.present(frame);

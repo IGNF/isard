@@ -9,6 +9,7 @@ import type { Settings } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
+import { withXrAdapters } from './xr.ts';
 
 /** What making the engine and its workers needs */
 export type Tiles3dEngineOptions = Pick<
@@ -55,7 +56,9 @@ export class MapEngines {
 
   /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers */
   async create(canvas: HTMLCanvasElement, redraw: () => void, settings: Settings): Promise<Engine> {
-    const engine = await this.engineClass.create(canvas, redraw, this.options.antialias);
+    // Through WebGPU, on an adapter fit for immersive sessions where the browser binds WebXR to WebGPU
+    const make = () => this.engineClass.create(canvas, redraw, this.options.antialias);
+    const engine = this.#renderer === 'webgpu' ? await withXrAdapters(make) : await make();
 
     applySettings(engine, settings);
     this.loader ??= startTileLoader(this.options, engine);

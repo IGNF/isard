@@ -86,7 +86,8 @@ const BUDGETS = {
   // 753.0 fills over the relief: each pixel's feature by its ground point in its square's triangles (#351)        +2.3
   // 762.0 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)       +9.0
   // 763.6 the 3D Tiles' tiles kept on the CPU as decoded, uploaded again from there (#448)                        +1.6
-  'isard_webgpu_bg.wasm': 763.6,
+  // 768.6 immersive sessions through WebGPU: the eyes, rays and picking of `engine::xr` (#185)                    +5.0
+  'isard_webgpu_bg.wasm': 768.6,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -148,7 +149,8 @@ const BUDGETS = {
   // 1713.2 a vector style's data-driven fills over the relief: each pixel's color by its ground point (#351)   +8.7
   // 1714.0 an immersive session's controller picking what its ray points at (`requestPickXr`, #185)            +0.8
   // 1715.5 the 3D Tiles' tiles kept on the CPU as decoded, uploaded again from there (#448)                    +1.5
-  'isard_webgl2_bg.wasm': 1715.5,
+  // 1715.9 the eyes' targets of `engine::xr` shared with WebGPU's (#185)                                       +0.4
+  'isard_webgl2_bg.wasm': 1715.9,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3
@@ -231,7 +233,8 @@ const BUDGETS = {
   // 40.4 `setCollisions` in place of `setGroundCollision`                                              +0.1
   // 40.5 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                 +0.1
   // 40.6 `setTilesCacheBudget`                                                                         +0.1
-  bindings: 40.6,
+  // 41.3 `renderXrTexture`, `requestPickXr` (#185)                                                     +0.7
+  bindings: 41.3,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

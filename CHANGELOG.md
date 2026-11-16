@@ -12,6 +12,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   past the map's `memory` and seen again is only uploaded, neither downloaded nor decoded again, as 3DTilesRendererJS
   does with its `LRUCache`. Over the Lille photomesh, a view seen again after six others (the GPU budget at its least)
   is complete in 56 ms in place of 160 to 210. A layer's `stats()` gives `cachedMb`.
+- An immersive session drawn through WebGPU where the browser binds WebXR to it (#185, `XRGPUBinding`, behind a flag
+  in Chrome for now): a projection layer of the map's own device, each eye into its layer of the layer's texture
+  (`renderXrTexture`, the session's projections turned to OpenGL's depth), the controllers' rays and their picking as
+  on the WebGL2 fallback. A WebGPU map asks its adapter fit for immersive sessions (`xrCompatible`) in such a browser
+  only, as usual where none can be. Elsewhere a session still draws through the WebGL2 fallback.
 - An immersive session's controller picks what its ray points at (#185): `onSelect` gives the `feature` nearest along
   it (a building, a road, a fill, a 3D tile), a frame or two later, the picking drawn along the ray (`requestPickXr`);
   a façade with no ground under the ray too, `lonLat` then undefined.
