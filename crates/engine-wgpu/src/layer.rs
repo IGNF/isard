@@ -85,6 +85,8 @@ pub struct Frame<'a> {
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
     pub memory: Memory,
+    /// The budget of the tiles kept on the CPU as decoded (bytes, `Engine::keep_cache_to_budget`): 0, none kept
+    pub tiles_cache: usize,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map
     pub drape: Option<&'a RasterSource>,
     /// How dark the night is (0 to 1: the layers' lights, `Layer::encode_lights`)
@@ -197,6 +199,18 @@ pub trait Layer: Any {
 
     /// Unloads one of its tiles (`unloadable`'s)
     fn unload(&mut self, _tile: usize) {}
+
+    /// Memory of its tiles kept on the CPU (bytes): what the map's cache budget counts (`Engine::keep_cache_to_budget`)
+    fn cached(&self) -> usize {
+        0
+    }
+
+    /// Its tiles kept on the CPU, into `out` with its index among the layers (`layer`) and the last frame each was
+    /// drawn: what the map gives back past its cache budget
+    fn cache_candidates(&self, _layer: usize, _out: &mut Vec<Unloadable<(usize, usize)>>) {}
+
+    /// Gives back one of its tiles kept on the CPU (`cache_candidates`')
+    fn uncache(&mut self, _tile: usize) {}
 
     /// Whether it draws into the picking pass (`encode_pick`)
     fn pickable(&self) -> bool {

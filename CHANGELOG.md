@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The 3D Tiles' tiles kept on the CPU as their workers decoded them (#448), within a budget of their own
+  (`tilesCache`, megabytes; `'auto'`: 64 on a touch screen, 256 elsewhere; 0 keeps none): a tile unloaded from the GPU
+  past the map's `memory` and seen again is only uploaded, neither downloaded nor decoded again, as 3DTilesRendererJS
+  does with its `LRUCache`. Over the Lille photomesh, a view seen again after six others (the GPU budget at its least)
+  is complete in 56 ms in place of 160 to 210. A layer's `stats()` gives `cachedMb`.
 - An immersive session drawn through WebGPU where the browser binds WebXR to it (#185, `XRGPUBinding`, behind a flag
   in Chrome for now): a projection layer of the map's own device, each eye into its layer of the layer's texture
   (`renderXrTexture`, the session's projections turned to OpenGL's depth), the controllers' rays and their picking as

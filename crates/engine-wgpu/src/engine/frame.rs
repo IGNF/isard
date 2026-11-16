@@ -156,6 +156,7 @@ impl Engine {
 
         self.apply_masks();
         self.keep_to_budget();
+        self.keep_cache_to_budget();
 
         self.raster_pass.upload(&self.gpu.device, &self.gpu.queue);
         self.redraw_if_relief_arrived();
@@ -371,6 +372,37 @@ impl Engine {
         }
     }
 
+    /// Past the cache budget, gives back the tiles kept on the CPU drawn least recently, whichever their layer (after
+    /// `keep_to_budget`: a tile it unloaded counts its last frame on the GPU)
+    fn keep_cache_to_budget(&mut self) {
+        let held = self
+            .layers
+            .iter()
+            .map(|(_, slot)| match slot {
+                Slot::Layer(layer) => layer.cached(),
+                Slot::Raster(_) => 0,
+            })
+            .sum();
+        let memory = Memory {
+            held,
+            budget: self.cache_budget,
+        };
+        let mut candidates = Vec::new();
+
+        if held > memory.budget {
+            for (index, (_, slot)) in self.layers.iter().enumerate() {
+                if let Slot::Layer(layer) = slot {
+                    layer.cache_candidates(index, &mut candidates);
+                }
+            }
+        }
+        for (_, _, (index, tile)) in over_budget(memory, candidates) {
+            if let Slot::Layer(layer) = &mut self.layers[index].1 {
+                layer.uncache(tile);
+            }
+        }
+    }
+
     /// What a layer gets to prepare this frame
     fn frame_state<'a>(&'a self, ctx: &DrawContext<'a>) -> Frame<'a> {
         let view = ctx.view;
@@ -397,6 +429,7 @@ impl Engine {
                 held: self.tiles_held,
                 budget: self.tiles_budget(),
             },
+            tiles_cache: self.cache_budget,
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),
             scene_depth: self.scene_depth.as_ref().map(|d| &d.color),
