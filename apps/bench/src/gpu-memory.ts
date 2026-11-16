@@ -87,6 +87,45 @@ const countWebGpu = (): void => {
   };
 };
 
+/** Bytes a texel of WebGL's compressed formats (a block's per texel), as `texelBytes` counts WebGPU's: their storage
+ * given by `texStorage2D` as well as by `compressedTexImage2D` (wgpu's WebGL2 backend) */
+const compressedTexelBytes = new Map<number, number>([
+  // S3TC (BC1, BC2, BC3) and their sRGB
+  [0x83f0, 0.5],
+  [0x83f1, 0.5],
+  [0x8c4c, 0.5],
+  [0x8c4d, 0.5],
+  [0x83f2, 1],
+  [0x83f3, 1],
+  [0x8c4e, 1],
+  [0x8c4f, 1],
+  // RGTC (BC4, BC5), BPTC (BC6H, BC7)
+  [0x8dbb, 0.5],
+  [0x8dbc, 0.5],
+  [0x8dbd, 1],
+  [0x8dbe, 1],
+  [0x8e8c, 1],
+  [0x8e8d, 1],
+  [0x8e8e, 1],
+  [0x8e8f, 1],
+  // ETC2 and EAC
+  [0x9270, 0.5],
+  [0x9271, 0.5],
+  [0x9272, 1],
+  [0x9273, 1],
+  [0x9274, 0.5],
+  [0x9275, 0.5],
+  [0x9276, 0.5],
+  [0x9277, 0.5],
+  [0x9278, 1],
+  [0x9279, 1],
+  // ETC1
+  [0x8d64, 0.5],
+  // ASTC 4×4
+  [0x93b0, 1],
+  [0x93d0, 1],
+]);
+
 /** Bytes a texel of a WebGL sized internal format, or of an unsized format and type */
 const glTexelBytes = (gl: WebGL2RenderingContext, internal: number, format?: number, type?: number): number => {
   const sized: Record<number, number> = {
@@ -109,7 +148,7 @@ const glTexelBytes = (gl: WebGL2RenderingContext, internal: number, format?: num
     [gl.DEPTH24_STENCIL8]: 4,
     [gl.DEPTH32F_STENCIL8]: 8,
   };
-  const known = sized[internal];
+  const known = sized[internal] ?? compressedTexelBytes.get(internal);
 
   if (known !== undefined) return known;
 
