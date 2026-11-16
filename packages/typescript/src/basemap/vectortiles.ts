@@ -126,6 +126,7 @@ export class VectorTiles {
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
       ground: () => this.ground,
+      drape: (layers, size) => this.rasterLayer({ layers: () => false, extraLayers: layers, size }, false),
       broadcast: (message) => {
         this.pool.broadcast(message);
       },
@@ -265,6 +266,11 @@ export class VectorTiles {
    * same source); `size`: texture size of its tiles (512 by default: sharp lines)
    */
   raster(options: VectorRasterOptions = {}): RasterLayer {
+    return this.rasterLayer(options, true);
+  }
+
+  /** `raster`'s layer; `ground`: the ground the labels follow, if it is the first */
+  private rasterLayer(options: VectorRasterOptions, ground: boolean): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
     // Every tile styled at the view's zoom, as MapLibre styles them: at the level of the tiles at the center (the
@@ -287,7 +293,7 @@ export class VectorTiles {
     });
 
     this.layers.push(layer);
-    this.ground ??= layer;
+    if (ground) this.ground ??= layer;
     this.stopWith(
       layer,
       this.map.on('move', () => {
@@ -378,6 +384,9 @@ export class VectorTiles {
    * as circles facing the screen, the lines' blur, the fills' and lines' translations. The buildings' roofs (`roofs`)
    * as their data says (`roof:shape`, `roof:height`; flat without, the default), generated from their outline where
    * they have none (`'generated'`), or all flat. `raster` stays the lighter path for heavy styles and small devices.
+   * Over the relief at the `'medium'` and `'low'` qualities, its fills and lines are drawn into raster tiles draped on
+   * the ground (`raster`'s, 512 pixels, 256 at `'low'`; not picked), its buildings and circles as geometry: a weak
+   * GPU's frames kept, for the draped tiles' pool of textures.
    * At night (`setSun`) the line layers `streets` keeps glow (by default those whose id names
    * a road, not its casing, a railway, a path or a tunnel).
    */

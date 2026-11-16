@@ -47,11 +47,11 @@ Which settings for a laptop's integrated GPU or a phone, and what each one costs
 A weaker device (an integrated GPU, a phone) may not keep up with a 3D city. `quality` says what the map draws less
 of (`GeoMapOptions.quality`, `map.setQuality`, `<IsardMap quality>`):
 
-| Level | Pixels | Sun's shadows | 3D Tiles far away | Vector tiles toward the horizon |
-|---|---|---|---|---|
-| `'high'` (default) | the device's pixel ratio | yes | as their `maxScreenSpaceError` says | to the horizon |
-| `'medium'` | at most 1.5 a CSS pixel | yes | 1.5 times coarser | up to 3 times the screen center's distance |
-| `'low'` | one a CSS pixel | none (the sun's light and the night stay) | 2.5 times coarser | up to 3 times the screen center's distance |
+| Level | Pixels | Sun's shadows | 3D Tiles far away | Vector tiles toward the horizon | `vectors()` over the relief |
+|---|---|---|---|---|---|
+| `'high'` (default) | the device's pixel ratio | yes | as their `maxScreenSpaceError` says | to the horizon | geometry |
+| `'medium'` | at most 1.5 a CSS pixel | yes | 1.5 times coarser | up to 3 times the screen center's distance | fills and lines draped, tiles of 512 pixels |
+| `'low'` | one a CSS pixel | none (the sun's light and the night stay) | 2.5 times coarser | up to 3 times the screen center's distance | fills and lines draped, tiles of 256 pixels |
 
 `'auto'` starts high and steps a level down each time the frames of a move stay slower than some 40 a second for a
 couple of seconds (a slow load does not count: the map was still), telling it by the `'quality'` event; it never steps
@@ -64,6 +64,14 @@ page of 940 MB against 720, where iOS closes a page past about a gigabyte). As t
 its workers, each one its own heap, its decoded tiles and its modules: `'medium'` runs two of them (keeping 32 decoded
 tiles), `'low'` one (16), against up to four (96) at `'high'` (Paris tilted on a phone, twelve moves: 640 MB instead of
 over a gigabyte).
+
+Over the relief, a vector style drawn as geometry (`vectors()`) costs the GPU most: each fill and line follows the
+ground through its own shadow volumes and segments (the Alps tilted 68°: 28 ms a frame at `'high'`). At `'medium'`
+and `'low'` its fills and lines are drawn into raster tiles draped on the ground instead (`raster()`'s, 512 pixels,
+256 at `'low'`), its buildings and circles staying geometry: 6 to 7 ms a frame there, 60 frames a second, against 12
+to 13 drawn as geometry at `'medium'`. The price: a pool of textures (97 MB at 512 pixels, 64 at 256), the lines as
+wide as their tile's level draws them (wider on the slopes facing away, in a tilted view), and the fills and lines no
+longer picked (`map.pickFeature`). On flat ground nothing changes.
 
 ```ts
 const map = await GeoMap.create(element, { quality: 'auto' });

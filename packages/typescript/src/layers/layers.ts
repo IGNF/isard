@@ -46,6 +46,9 @@ export abstract class Layer {
   /** @internal The map's quality changed (`GeoMap.setQuality`): what it draws by it sent again */
   qualityChanged(): void {}
 
+  /** @internal The relief under the map came or went (`GeoMap.setTerrain`) */
+  reliefChanged(): void {}
+
   /** @internal The layer is removed or its map destroyed: frees what it holds outside the engine */
   dispose(): void {}
 
