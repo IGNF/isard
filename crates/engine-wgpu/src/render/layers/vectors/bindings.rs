@@ -101,7 +101,12 @@ impl VectorLayer {
                 .map(|&[top, rest]| [clamp_range(top, index_count), clamp_range(rest, index_count)])
                 .collect(),
             prism: ready.prism,
-            pieces: buffer(device, wgpu::BufferUsages::VERTEX, ready.pieces),
+            // Read back to be sorted by their parts over the relief (`sort`)
+            pieces: buffer(
+                device,
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
+                ready.pieces,
+            ),
             line_table,
             line_ranges: ready.line_ranges.iter().map(|&r| clamp_range(r, piece_count)).collect(),
             blocks,
@@ -119,6 +124,8 @@ impl VectorLayer {
             shown: (false, false, false),
             group: None,
             relief_fills: Vec::new(),
+            sorted: None,
+            serial: super::tile::next_serial(),
         };
 
         tile.upload_fills(device, ready.vertices, ready.indices);

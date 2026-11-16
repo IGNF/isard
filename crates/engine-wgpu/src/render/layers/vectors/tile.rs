@@ -58,6 +58,12 @@ pub(super) struct Tile {
     pub(super) group: Option<(u64, wgpu::BindGroup)>,
     /// Per sublayer, once its pixels' colors are drawn over the relief: its triangles (`ReliefFill`)
     pub(super) relief_fills: Vec<Option<ReliefFill>>,
+    /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
+    /// sublayer's buckets
+    pub(super) sorted: Option<(u64, geo::mesh::vector_tiles::Buckets)>,
+    /// Tells this tile from one cut again in its place (a sorting under way for the one before)
+    #[cfg_attr(feature = "webgl", expect(dead_code, reason = "the WebGL2 fallback sorts no pieces"))]
+    pub(super) serial: u64,
 }
 
 /// Squares along a side of a tile its fill sublayers' triangles are cut along for the pixels' colors over the relief:
@@ -252,4 +258,11 @@ impl Tile {
 /// The range of sublayer `s` among `ranges`, if it is not empty and `shown`
 fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32)> {
     ranges.get(s).copied().filter(|&(first, end)| shown && end > first)
+}
+
+/// A serial for a new tile (`Tile::serial`)
+pub(super) fn next_serial() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

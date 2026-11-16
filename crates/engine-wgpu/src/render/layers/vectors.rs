@@ -15,6 +15,8 @@
 //! JavaScript API in `bindings`.
 
 mod bindings;
+#[cfg(not(feature = "webgl"))]
+mod sort;
 mod tile;
 
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
@@ -36,6 +38,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use tile::Tile;
 
+/// Vertices a bucket of a tile's pieces sorted by their parts is drawn past per part it allows (`sort`,
+/// `lines.wgsl`'s `PARTS_STRIDE`)
+const PARTS_STRIDE: u32 = 32;
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
 const SLOT: u64 = 256;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
@@ -411,6 +416,10 @@ pub struct Pipelines {
     /// The ground point under each pixel, a pass over the screen before the pixels' colors; its group (1)
     points: wgpu::RenderPipeline,
     points_layout: wgpu::BindGroupLayout,
+    /// The parts of a tile's pieces over the relief, to sort them by (`sort`); through WebGPU only: the WebGL2
+    /// fallback reads back on its main thread (frames of 7 to 17 ms as the tiles come), its lines drawn as they come
+    #[cfg(not(feature = "webgl"))]
+    parts: sort::PartsPipeline,
 }
 
 /// The pipelines of the blocks, which the clipping volume cuts
@@ -733,6 +742,8 @@ impl Pipelines {
             no_pixels: PixelColors::new(device, (1, 1), 1).array,
             points,
             points_layout,
+            #[cfg(not(feature = "webgl"))]
+            parts: sort::PartsPipeline::new(device, &line_module, &line_buffers, &shared.overlay_layout),
         }
     }
 
@@ -856,6 +867,9 @@ pub struct VectorLayer {
     /// A raster layer draped on its buildings' roofs, or every face (`setDrape`)
     pub drape: Option<DrapeStyle>,
     pipelines: Rc<Pipelines>,
+    /// A tile's pieces being sorted by their parts over the relief (`sort`)
+    #[cfg(not(feature = "webgl"))]
+    sorting: Option<sort::Sorting>,
     /// Per sublayer, a slot: its feature uniforms (`FeatureUniforms`)
     feature_slots: wgpu::Buffer,
     /// Per sublayer, two slots: what it draws (`LineSlot`, `FillSlot`…), then its fills' outlines (a `LineSlot`)
@@ -911,6 +925,8 @@ impl VectorLayer {
             facades: false,
             drape: None,
             pipelines: Pipelines::of(device, shared),
+            #[cfg(not(feature = "webgl"))]
+            sorting: None,
             feature_slots: slots(device, "vector features", capacity),
             sublayer_slots: slots(device, "vector sublayers", 2 * capacity),
             capacity,
@@ -1271,6 +1287,43 @@ impl VectorLayer {
         }
     }
 
+    #[cfg(not(feature = "webgl"))]
+    /// Over the relief, sorts a tile's pieces by their parts (`sort`): the sorting under way taken in once read back,
+    /// else one started for a tile whose lines show and whose relief changed since it was sorted; whether one is under
+    /// way (a frame asked for)
+    fn sort_pieces(&mut self, frame: &Frame) -> bool {
+        let Some((source, _)) = frame.relief else {
+            self.sorting = None;
+
+            return false;
+        };
+        let generation = source.generation();
+
+        if let Some(sorting) = &self.sorting {
+            // The WebGL2 fallback maps its buffers when polled
+            let _ = frame.device.poll(wgpu::PollType::Poll);
+            if !sorting.finish(frame.device, self.tiles.get_mut(&sorting.key())) {
+                return true;
+            }
+            self.sorting = None;
+        }
+
+        let next = self.tiles.iter().find(|(_, t)| {
+            t.shown.1 && t.pieces.size() > 0 && t.sorted.as_ref().is_none_or(|(at, _)| *at != generation)
+        });
+
+        self.sorting = next.and_then(|(&key, tile)| {
+            sort::Sorting::start(
+                (frame.device, frame.queue),
+                &self.pipelines.parts,
+                (key, tile),
+                generation,
+            )
+        });
+
+        self.sorting.is_some()
+    }
+
     /// Draws the tiles of this frame with something of sublayer `s` to draw (`wants`), each with its groups bound for
     /// sublayer `s`'s slot (`outline`: its fills' outlines' slot), the view's too (the pass may have just begun)
     fn each_tile(
@@ -1387,9 +1440,26 @@ impl VectorLayer {
             (s, outline, view),
             |tile| tile.lines_shown(s).is_some(),
             |pass, tile| {
-                if let Some((first, end)) = tile.lines_shown(s) {
+                let Some((first, end)) = tile.lines_shown(s) else {
+                    return;
+                };
+
+                // Over the relief, sorted by their parts: each bucket with the vertices of its parts, told by the
+                // first vertex (`lines.wgsl`'s `PARTS_STRIDE`)
+                let Some(buckets) = tile.sorted.as_ref().and_then(|(_, b)| b.get(s)).filter(|_| self.relief) else {
                     pass.set_vertex_buffer(0, tile.pieces.slice(u64::from(first) * stride..u64::from(end) * stride));
                     pass.draw(0..2 * (segments + 1), 0..end - first);
+
+                    return;
+                };
+
+                for (&parts, &(start, count)) in geo::mesh::vector_tiles::BUCKETS.iter().zip(buckets) {
+                    if count > 0 {
+                        let at = u64::from(start) * stride;
+
+                        pass.set_vertex_buffer(0, tile.pieces.slice(at..at + u64::from(count) * stride));
+                        pass.draw(parts * PARTS_STRIDE..parts * PARTS_STRIDE + 2 * (parts + 1), 0..count);
+                    }
                 }
             },
         );
@@ -1517,11 +1587,16 @@ impl Layer for VectorLayer {
             .collect();
 
         let waits = self.prepare_pixels(frame);
+        // Through WebGPU, its lines over the relief sorted by their parts
+        #[cfg(not(feature = "webgl"))]
+        let sorting = self.sort_pieces(frame);
+        #[cfg(feature = "webgl")]
+        let sorting = false;
 
         self.bind(frame);
         self.write_slots(frame);
 
-        waits
+        waits || sorting
     }
 
     fn offscreen(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode, times: &mut PassTimes<'_, '_>) {
