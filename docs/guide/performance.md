@@ -32,9 +32,12 @@ Isard is built for maps where everything changes at every mouse move. What makes
   without it and 215 with it, its sweeps depending on each other as the LAZ decoding and the triangulation do; the 2 %
   is not worth leaving out Safari before 16.4.
 - **Labels placed as MapLibre's.** Their collisions are worked out every 300 ms while the map moves (and at once
-  when it stops), in a grid of 16-pixel cells; in between only the labels shown follow the camera. Over a drag of
-  the 3D vector example (thousands of candidates along the streets, one box per glyph of a curved text), the main
-  thread spends 1.7 ms a frame.
+  when it stops), in a grid of 16-pixel cells; in between only the labels shown follow the camera. While it moves, a
+  placement is worked out over several frames, 2 ms of each (for the camera of the frame it started in), and shown
+  once whole, as MapLibre's `PauseablePlacement`; a tile's new labels do not set one off, those there already
+  following the camera until it. Over a drag of the 3D vector example (thousands of candidates along the streets,
+  one box per glyph of a curved text), the placement takes 0.8 to 1 ms of a frame (95th percentile), 2.6 at most:
+  bounded by its budget, not by the device's speed.
 - **No holes, no backlog.** Missing tiles covered by their nearest ancestor or descendants, coarse tiles first, stale
   requests aborted, transient errors retried, arrivals uploaded within a budget per frame, foveated loading and skipped
   levels during flights.
