@@ -36,6 +36,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A vector style's lines over the relief (`vectors()`, #424) drawn with the vertices of eight parts each, every one
+  of them working its piece out again (some ten reads of the relief), though most pieces lie on ground smooth enough
+  for one. Through WebGPU a tile's pieces are now sorted by the parts the relief asks of them (a pass telling each
+  piece's, read back as the relief under the tile changes), each sublayer's buckets of 1, 2, 4 and 8 parts drawn with
+  their own vertices alone. `globe-ign`'s lines (PLAN IGN over Paris) take 2.8 to 3.2 ms of GPU a frame in place of
+  7.3 to 7.5 on an M5, its frame 9.4 to 13.4 ms in place of 15 to 22; the same image. The WebGL2 fallback, whose
+  reading back holds its main thread, draws them as before.
 - The labels' placement while the map moves held the frame it fell in: worked out at once every 300 ms (a city's
   thousands of candidates), and again as each tile came (its new labels, those there already placed anew). It is
   now worked out over several frames, 2 ms of each, for the camera of the frame it started in, and shown once whole

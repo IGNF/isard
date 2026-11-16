@@ -34,6 +34,52 @@ pub struct TilePiece {
     pub bends: [f32; 2],
 }
 
+/// The parts a bucket of a tile's line pieces allows at most over the relief, in order (`sorted_by_parts`)
+pub const BUCKETS: [u32; 4] = [1, 2, 4, 8];
+
+/// Per sublayer, each bucket's pieces (first, count)
+pub type Buckets = Vec<[(u32, u32); 4]>;
+
+/// The bucket of a piece of `parts` parts: the first that allows them
+fn bucket_of(parts: u32) -> usize {
+    BUCKETS.iter().position(|&b| parts <= b).unwrap_or(BUCKETS.len() - 1)
+}
+
+/// A tile's line pieces laid out by bucket within each sublayer's range (`ranges`: first, end), each bucket in its
+/// pieces' order; `parts` the parts each piece is drawn in over the relief (missing: the most). The pieces, and each
+/// sublayer's buckets: each bucket drawn with the vertices of its parts alone
+#[must_use]
+pub fn sorted_by_parts(pieces: &[TilePiece], parts: &[u32], ranges: &[(u32, u32)]) -> (Vec<TilePiece>, Buckets) {
+    let mut out = pieces.to_vec();
+    let mut buckets = Vec::with_capacity(ranges.len());
+
+    for &(first, end) in ranges {
+        let (first, end) = (first as usize, (end as usize).min(pieces.len()));
+        let mut table = [(first as u32, 0u32); 4];
+
+        if first < end {
+            let mut by_bucket: [Vec<TilePiece>; 4] = Default::default();
+
+            for (k, piece) in pieces[first..end].iter().enumerate() {
+                let p = parts.get(first + k).copied().unwrap_or(BUCKETS[3]);
+
+                by_bucket[bucket_of(p)].push(*piece);
+            }
+
+            let mut at = first;
+
+            for (b, list) in by_bucket.iter().enumerate() {
+                table[b] = (at as u32, list.len() as u32);
+                out[at..at + list.len()].copy_from_slice(list);
+                at += list.len();
+            }
+        }
+        buckets.push(table);
+    }
+
+    (out, buckets)
+}
+
 /// Fill geometry of a tile: the polygons of every sublayer, one after the other
 pub struct TileFills<'a> {
     /// The polygons, Mercator 0-1
@@ -434,6 +480,33 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
 
 #[cfg(test)]
 mod tests {
+
+    /// A piece told by its first coordinate
+    fn piece_at(x: f32) -> TilePiece {
+        TilePiece {
+            piece: crate::mesh::pieces::Piece {
+                from: [x, 0.0],
+                to: [x, 1.0],
+                fractions: [0.0, 1.0],
+                edge: 0,
+            },
+            bends: [0.0; 2],
+        }
+    }
+
+    #[test]
+    fn each_sublayers_pieces_are_laid_out_by_bucket_in_their_order() {
+        let pieces: Vec<TilePiece> = (0..7).map(|i| piece_at(i as f32)).collect();
+        // Sublayer 0: pieces 0 to 3; sublayer 1: 4 to 6
+        let parts = [1, 5, 1, 2, 3, 1, 8];
+        let (out, buckets) = sorted_by_parts(&pieces, &parts, &[(0, 4), (4, 7)]);
+        let order: Vec<f32> = out.iter().map(|p| p.piece.from[0]).collect();
+
+        assert_eq!(order, vec![0.0, 2.0, 3.0, 1.0, 5.0, 4.0, 6.0]);
+        assert_eq!(buckets[0], [(0, 2), (2, 1), (3, 0), (3, 1)]);
+        assert_eq!(buckets[1], [(4, 1), (5, 0), (5, 1), (6, 1)]);
+    }
+
     use super::*;
 
     #[test]

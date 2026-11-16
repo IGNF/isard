@@ -58,6 +58,11 @@ pub(super) struct Tile {
     pub(super) group: Option<(u64, wgpu::BindGroup)>,
     /// Per sublayer, once its pixels' colors are drawn over the relief: its triangles (`ReliefFill`)
     pub(super) relief_fills: Vec<Option<ReliefFill>>,
+    /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
+    /// sublayer's buckets
+    pub(super) sorted: Option<(u64, super::sort::Buckets)>,
+    /// Tells this tile from one cut again in its place (a sorting under way for the one before)
+    pub(super) serial: u64,
 }
 
 /// Squares along a side of a tile its fill sublayers' triangles are cut along for the pixels' colors over the relief:
