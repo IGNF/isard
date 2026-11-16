@@ -5,8 +5,9 @@
 
 import { tilesetCoverage } from '../../data/tileset.ts';
 import type { Icons } from '../../layers/icons.ts';
+import type { RasterLayer } from '../../layers/raster.ts';
 import type { VectorLayer, VectorSublayer } from '../../layers/vectors.ts';
-import type { Drape, Placement, Tiles3dOptions } from '../../types.ts';
+import type { Drape, Placement, Quality, Tiles3dOptions } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { RoofMode } from '../../util/roofs.ts';
 import { FLOATS, STYLE } from '../../util/style-floats.ts';
@@ -32,6 +33,12 @@ const atZoom = (value: Json | undefined, zoom: number): unknown =>
  * A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the
  * canvas's `setLineDash`; past four, the first four), zeros for a solid line
  */
+/** The pixels of the tiles a vector style's fills and lines are draped by over the relief, per quality (`vectors`): the
+ * low quality's a quarter of the texels, its pool 33 MB lighter */
+const DRAPED_TILES: Record<Exclude<Quality, 'high'>, number> = { medium: 512, low: 256 };
+/** The style layers draped (its fills, lines, background), the others (blocks, circles) drawn as geometry */
+const DRAPED_TYPES: ReadonlySet<string> = new Set(['fill', 'line', 'background']);
+
 export const dashes = (value: Json | undefined, zoom: number): [number, number, number, number] => {
   const v = atZoom(value, zoom);
   const list = Array.isArray(v) ? v.map(Number).filter((d) => Number.isFinite(d) && d >= 0) : [];
@@ -197,6 +204,43 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     }));
   };
 
+  /**
+   * Over the relief at the medium and low qualities, its fills and lines drawn into raster tiles draped on the ground
+   * (`raster`, the style layers as `list` has them) in place of their geometry: some a sixth of their GPU time over
+   * the Alps tilted (13.6 ms a frame as geometry, 1.7 draped), for the draped tiles' pool (82 MB at 512 pixels, 49 at
+   * the low quality's 256); made again as the list, the quality or the relief change
+   */
+  const draping: { list?: StyleLayer[]; size?: number | undefined; raster?: RasterLayer | undefined } = {};
+  const drape = (list: StyleLayer[]): boolean => {
+    const quality = map.getQuality();
+    const size = map.hasRelief && quality !== 'high' ? DRAPED_TILES[quality] : undefined;
+
+    if (draping.list === list && draping.size === size) return false;
+    draping.list = list;
+    draping.size = size;
+
+    const flat = list.filter((l) => DRAPED_TYPES.has(l.type));
+    const was = draping.raster !== undefined;
+
+    // The one before out of the tiles' layers too (the layer removes it)
+    if (draping.raster) context.layers.splice(context.layers.indexOf(draping.raster), 1);
+    draping.raster = size && flat.length ? context.drape(flat, size) : undefined;
+    vector.setDraped(draping.raster);
+
+    // Draped or no longer: the tiles cut again, with their fills and lines or without (the style list itself kept)
+    if (was === (draping.raster !== undefined)) return false;
+    state.own ??= list;
+    state.style++;
+    state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(list), key));
+    vector.recut?.();
+
+    return true;
+  };
+  /** The style layers the workers cut the tiles under: draped, the fills' and lines' features left out (their
+   * sublayers kept, numbered as the style's) */
+  const cut = (list: StyleLayer[]): StyleLayer[] =>
+    draping.raster ? list.map((l) => (l.type === 'fill' || l.type === 'line' ? { ...l, filter: false } : l)) : list;
+
   /** The tiles held or asked for, by `z/x/y` */
   const requests = new TileRequests();
   /** A tile's geometry, or its styles alone, asked of the worker of its tile of the source's level (which keeps the
@@ -273,6 +317,8 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
     await sprites;
 
     vector.setSublayers(sublayers(state.own ?? list));
+    // Draped or no longer: the tiles cut again by the update that sets off (`recut`), not under this one's renderer
+    if (drape(state.own ?? list)) return;
 
     state.inView = map.engine.vectorTilesInView(0, deepestLevel(maxzoom), map.quality.reach, state.inView);
 
@@ -326,12 +372,13 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
   const restyle = async (list: StyleLayer[]) => {
     state.own = list;
     state.style++;
-    state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, list, key));
+    state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(list), key));
     vector.forgetParked();
 
     const renderer = await state.renderer;
 
     vector.setSublayers(sublayers(list));
+    drape(list);
     await Promise.all(vector.tileKeys.map((k) => restyleTile(renderer, k)));
   };
 
@@ -346,6 +393,7 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
         if ((group === 'layout' && name === 'visibility') || name === 'line-dasharray') {
           state.own = next;
           vector.setSublayers(sublayers(next));
+          drape(next);
 
           return undefined;
         }
@@ -353,8 +401,9 @@ export const vectors = (context: VectorTilesContext, options: VectorsOptions = {
         if (name === 'fill-outline-color' || name === 'fill-antialias') {
           state.own = next;
           state.style++;
-          state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, next, key));
+          state.renderer = state.renderer.then(({ key }) => context.renderer(() => false, cut(next), key));
           vector.setSublayers(sublayers(next));
+          drape(next);
           vector.recut?.();
 
           return undefined;

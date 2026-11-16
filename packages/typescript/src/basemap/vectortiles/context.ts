@@ -34,6 +34,9 @@ export interface VectorTilesContext {
   destroyed(): boolean;
   /** Its first raster layer: the ground its labels follow */
   ground(): RasterLayer | undefined;
+  /** A raster layer of these style layers of its source (restyled ones too), its tiles `size` pixels, draped on the
+   * ground (`raster`), not the ground its labels follow */
+  drape(layers: StyleLayer[], size: number): RasterLayer;
   /** A message to every worker of its pool */
   broadcast(message: Parameters<BasemapWorkers['broadcast']>[0]): void;
   /** A work asked of the worker of the vector tile `vz/vx/vy` */

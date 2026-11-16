@@ -176,7 +176,13 @@ describe('vectors', () => {
           },
       },
     );
-    const state = { view: Uint32Array.of(2, 1, 1, 2, 2, 1), listeners: new Map<string, () => void>() };
+    const state = {
+      view: Uint32Array.of(2, 1, 1, 2, 2, 1),
+      listeners: new Map<string, () => void>(),
+      quality: 'high' as 'high' | 'medium' | 'low',
+      /** The raster layers made (`addRaster`): their options, their opacity, whether removed */
+      rasters: [] as { options: { size: number }; opacity: number; removed: boolean }[],
+    };
     const map = {
       engine,
       requestRender: () => {},
@@ -190,6 +196,26 @@ describe('vectors', () => {
       hasRelief: true,
       // How far toward the horizon the tiles go (the map's quality)
       quality: { reach: Number.POSITIVE_INFINITY },
+      getQuality: () => state.quality,
+      addRaster: (options: { size: number }) => {
+        const raster = {
+          options,
+          opacity: 1,
+          removed: false,
+          whenRemoved: [] as (() => void)[],
+          setStyle: ({ opacity }: { opacity: number }) => {
+            raster.opacity = opacity;
+          },
+          redraw: () => {},
+          remove: () => {
+            raster.removed = true;
+          },
+        };
+
+        state.rasters.push(raster);
+
+        return raster;
+      },
       on: (type: string, f: () => void) => {
         state.listeners.set(type, f);
 
@@ -593,6 +619,55 @@ describe('vectors', () => {
     expect(dashes(['step', ['zoom'], ['literal', [1, 1]], 12, ['literal', [4, 2]]], 13)).toEqual([4, 2, 0, 0]);
     expect(dashes(undefined, 10)).toEqual([0, 0, 0, 0]);
     expect(dashes([0, 0], 10)).toEqual([0, 0, 0, 0]);
+  });
+
+  test('over the relief at the medium and low qualities, the fills and lines draped by a raster layer', async () => {
+    const { vector, flush, calls, state, worker } = harness();
+    // The style layers the workers cut the tiles under: their filters by id
+    const filters = () =>
+      Object.fromEntries(
+        (
+          (worker.messages.filter((m) => m.type === 'init').at(-1)?.layers ?? []) as { id: string; filter?: unknown }[]
+        ).map((l) => [l.id, l.filter]),
+      );
+    const shown = () => [...((calls.filter(([n]) => n === 'setVectorSublayers').at(-1)?.[1][3] as Uint8Array) ?? [])];
+
+    await flush();
+    // High: drawn as geometry
+    expect(state.rasters).toHaveLength(0);
+    expect(shown()).toEqual([1, 1]);
+
+    // Medium: a raster layer of 512 pixels drapes them, the geometry's fills and lines hidden
+    state.quality = 'medium';
+    vector.qualityChanged();
+    await flush();
+    expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([[512, false]]);
+    expect(shown()).toEqual([0, 0]);
+    // Their features no longer cut (nor uploaded), their sublayers kept as numbered
+    expect(filters()).toEqual({ water: false, roads: false });
+
+    // Hidden, then shown with it
+    vector.setVisible(false);
+    expect(state.rasters[0]?.opacity).toBe(0);
+    vector.setVisible(true);
+    expect(state.rasters[0]?.opacity).toBe(1);
+
+    // Low: tiles of 256 pixels, the one before removed
+    state.quality = 'low';
+    vector.qualityChanged();
+    await flush();
+    expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([
+      [512, true],
+      [256, false],
+    ]);
+
+    // High again: the geometry back
+    state.quality = 'high';
+    vector.qualityChanged();
+    await flush();
+    expect(state.rasters.every((r) => r.removed)).toBe(true);
+    expect(shown()).toEqual([1, 1]);
+    expect(filters()).toEqual({ water: undefined, roads: undefined });
   });
 });
 

@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A vector style drawn as geometry (`vectors()`) over the relief at the `'medium'` and `'low'` qualities: its fills
+  and lines drawn into raster tiles draped on the ground (`raster()`'s, 512 pixels, 256 at `'low'`), its buildings
+  and circles as geometry, the tiles cut without the fills' and lines' features meanwhile; switched as the quality or
+  the relief change. Over the Alps tilted 68°, 6 to 7 ms of GPU a frame and 60 frames a second, against 12 to 13 as
+  geometry at `'medium'` (28 at `'high'`, unchanged); for a pool of textures of 97 MB (64 at `'low'`), the lines as
+  wide as their tile's level draws them, the fills and lines no longer picked.
 - The 3D Tiles' tiles kept on the CPU as their workers decoded them (#448), within a budget of their own
   (`tilesCache`, megabytes; `'auto'`: 64 on a touch screen, 256 elsewhere; 0 keeps none): a tile unloaded from the GPU
   past the map's `memory` and seen again is only uploaded, neither downloaded nor decoded again, as 3DTilesRendererJS

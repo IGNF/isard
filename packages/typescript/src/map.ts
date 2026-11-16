@@ -1157,6 +1157,9 @@ export class GeoMap {
     const t = this.settings.terrain;
 
     this.engine.setTerrain(t?.url, t?.exaggeration ?? 1, t?.maxZoom, t?.geoid, t?.loader);
+    this.layers.forEach((layer) => {
+      layer.reliefChanged();
+    });
     this.credits.changed();
     this.requestRender();
   }

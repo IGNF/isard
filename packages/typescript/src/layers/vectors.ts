@@ -11,7 +11,7 @@ import type { Engine } from '../wasm/isard_webgpu.js';
 import type { TileVectors } from '../workers/basemap/protocol.ts';
 import { type Feature, type Size, stops } from './features.ts';
 import { Layer } from './layers.ts';
-import { sendDrape } from './raster.ts';
+import { type RasterLayer, sendDrape } from './raster.ts';
 import type { Tiles3dLayer } from './tiles3d.ts';
 
 /** A style layer as the engine draws it: its kind, zoom range, visibility and dashes (dash, gap, dash, gap, in line
@@ -60,6 +60,9 @@ interface Tile {
   vectors: Pick<TileVectors, 'properties' | 'sublayer'>;
 }
 
+/** The sublayers drawn on the ground, which a raster layer can drape (`VectorLayer.setDraped`) */
+const FLAT: ReadonlySet<VectorSublayer['kind']> = new Set(['fill', 'line']);
+
 /** Tiles out of view kept on the GPU at most, past the map's memory budget (a zoom out and in again, a pan back) */
 const PARKED_TILES = 256;
 
@@ -95,9 +98,38 @@ export class VectorLayer extends Layer {
     super(map);
   }
 
-  /** @internal Its tiles as far as the map's quality reaches */
+  /** @internal Its tiles as far as the map's quality reaches, its fills and lines draped or not over the relief */
   override qualityChanged(): void {
     this.refresh?.();
+  }
+
+  /** @internal Its fills and lines draped or not over the relief (`vectors`) */
+  override reliefChanged(): void {
+    this.refresh?.();
+  }
+
+  /** Its fills and lines drawn into raster tiles draped on the ground in its place (`vectors` over the relief at the
+   * medium and low qualities): a companion, shown, moved and removed with it */
+  private draped: RasterLayer | undefined;
+
+  /** @internal Its fills and lines draped by `raster`, or drawn as geometry again (undefined); the one before removed */
+  setDraped(raster: RasterLayer | undefined): void {
+    if (this.draped) {
+      this.companions.splice(this.companions.indexOf(this.draped), 1);
+      this.draped.remove();
+    }
+    this.draped = raster;
+    if (raster) {
+      this.companions.push(raster);
+      raster.setStyle({ opacity: this.shown ? 1 : 0 });
+    }
+    this.sendSublayers(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /** @internal Whether its fills and lines are draped (`setDraped`) */
+  get isDraped(): boolean {
+    return this.draped !== undefined;
   }
 
   /** Resolves once the style is loaded, its layers drawn known (`layers`), and the map has drawn the layer; rejected
@@ -317,6 +349,7 @@ export class VectorLayer extends Layer {
 
   setVisible(visible: boolean): void {
     this.shown = visible;
+    this.draped?.setStyle({ opacity: visible ? 1 : 0 });
     this.sendSublayers(this.map.engine, this.id);
     this.map.requestRender();
   }
@@ -328,7 +361,8 @@ export class VectorLayer extends Layer {
       id,
       Uint8Array.from(s, (l) => ({ fill: 0, line: 1, extrusion: 2, circle: 3 })[l.kind]),
       Float64Array.from(s.flatMap((l) => [l.minZoom, l.maxZoom])),
-      Uint8Array.from(s, (l) => (l.visible && this.shown ? 1 : 0)),
+      // Its fills and lines draped: drawn by its companion
+      Uint8Array.from(s, (l) => (l.visible && this.shown && !(this.draped && FLAT.has(l.kind)) ? 1 : 0)),
       Float32Array.from(s.flatMap((l) => l.dash)),
       Float32Array.from(s.flatMap((l) => stops(l.opacity))),
       Uint8Array.from(s, (l) => ({ butt: 0, round: 1, square: 2 })[l.cap]),
