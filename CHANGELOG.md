@@ -20,6 +20,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The labels of an immersive session (#185): each eye placed its own, and the two placements faded them back and forth
+  (a label doubled, half shown in both eyes); the head never still, they were placed in full every frame, some 4 ms of
+  the main thread for the two eyes and the frame rate down from 60 to 9 fps on the example's Paris. They are now
+  placed for the first eye, both eyes showing the same ones, in full every 300 ms at most and following the head in
+  between, as while the map's camera moves: the labels cost nothing measurable in a session (1.9 ms for both eyes,
+  with or without them).
 - A map with buildings, 3D tiles or anything else solid stopped drawing once its canvas shrank (a smaller window, a
   panel opened beside it; an immersive session's eyes, smaller than the canvas): the copy of the depth that finds
   what is under a screen point read a buffer made for a larger one as rows of the new width, and the engine panicked.

@@ -18,6 +18,21 @@ use wasm_bindgen::prelude::*;
 /// shows its coarsest levels
 const MIN_TILES_BUDGET: usize = 64 << 20;
 
+/// How a view's labels are placed before it is drawn
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::engine) enum Placing {
+    /// The camera's view: in full each frame the camera is still, every `FADE_MS` at most while it moves
+    Camera,
+    /// An immersive session's first eye: in full every `FADE_MS` at most, the head never quite still (its frames drawn
+    /// whether it moves or not), the labels shown following it in between
+    #[cfg(feature = "webgl")]
+    Eye,
+    /// An immersive session's second eye: as placed for the first, both eyes showing the same labels (two placements
+    /// would fade them back and forth)
+    #[cfg(feature = "webgl")]
+    Kept,
+}
+
 /// What the frame's pass draws after the backdrop, in order
 enum Step {
     /// A stack of raster layers (or the ground alone), by its draw in the raster pass
@@ -50,7 +65,7 @@ impl Engine {
             (self.camera.height * self.pixel_ratio).round() as u32,
         );
 
-        self.tiles_loading = self.render_view(&view, size, None);
+        self.tiles_loading = self.render_view(&view, size, None, Placing::Camera);
         // The floor under the center last measured while tiles loaded: measured again in a frame once all are there
         if !self.tiles_loading
             && self
@@ -65,12 +80,14 @@ impl Engine {
     }
 
     /// Draws `view` at `size` (device pixels) into `into`, or into the canvas and presents it: the camera's view, or
-    /// another's of the same frame (an eye of an immersive session, `xr`). Whether tiles are still loading
+    /// another's of the same frame (an eye of an immersive session, `xr`), its labels placed as `placing` says. Whether
+    /// tiles are still loading
     pub(in crate::engine) fn render_view(
         &mut self,
         view: &View,
         (w, h): (u32, u32),
         into: Option<&wgpu::TextureView>,
+        placing: Placing,
     ) -> bool {
         // Into the canvas, at its size; into a texture, the canvas left as it is
         if into.is_some() {
@@ -137,7 +154,7 @@ impl Engine {
             crate::render::shared::view::write_as(&self.gpu.queue, buffer, &view.copy(copy), (0, false), &clip);
         }
 
-        let (steps, loading) = self.prepare_slots(&ctx);
+        let (steps, loading) = self.prepare_slots(&ctx, placing);
 
         self.apply_masks();
         self.keep_to_budget();
@@ -192,7 +209,7 @@ impl Engine {
     /// Prepares the slots bottom to top: each layer over the ground on its own, consecutive raster layers in one
     /// composited draw over the relief, which is prepared before them and finished after. The steps to encode, and
     /// whether tiles are still loading
-    fn prepare_slots(&mut self, ctx: &DrawContext) -> (Vec<Step>, bool) {
+    fn prepare_slots(&mut self, ctx: &DrawContext, placing: Placing) -> (Vec<Step>, bool) {
         let mut loading = false;
         let mut steps = Vec::new();
 
@@ -209,7 +226,7 @@ impl Engine {
         // Taken out while they draw: the rasters get the relief to drape on
         let mut layers = std::mem::take(&mut self.layers);
 
-        self.place_labels(&mut layers, ctx);
+        self.place_labels(&mut layers, ctx, placing);
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
         let on_ground = layers
@@ -271,15 +288,21 @@ impl Engine {
     }
 
     /// Places the labels before the layers are prepared, from the top layer down: a label shows only where none
-    /// placed before it does. In full every `FADE_MS` at most while the camera moves (a frame asked for while a layer
-    /// waits for it)
-    fn place_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext) {
+    /// placed before it does. In full as `placing` says (a frame asked for while a layer waits for it)
+    fn place_labels(&mut self, layers: &mut [(u32, Slot)], ctx: &DrawContext, placing: Placing) {
+        let due = ctx.now - self.placed_at >= FADE_MS;
+        let full = match placing {
+            Placing::Camera => !ctx.moving || due,
+            #[cfg(feature = "webgl")]
+            Placing::Eye => due,
+            #[cfg(feature = "webgl")]
+            Placing::Kept => return,
+        };
         let (width, height) = (self.camera.width, self.camera.height);
         let mut grid = self
             .label_grid
             .take()
             .unwrap_or_else(|| geo::symbols::collision::Grid::new(width, height));
-        let full = !ctx.moving || ctx.now - self.placed_at >= FADE_MS;
         let mut waiting = false;
 
         grid.reset(width, height);

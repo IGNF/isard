@@ -33,7 +33,9 @@ const table = await map.enterXR('immersive-ar', { scale: 2000 });
   VR, 1000 in AR by default), `heading` (degrees from the room's forward to the map's north), `lift` (metres of the room
   above the floor: 0 in VR, 0.8 in AR). `session.setPlacement` moves it.
 - Each eye is drawn as the map's own frame is: its layers, relief, buildings and shadows, the tiles chosen for what the
-  eye sees. The map's own frames pause meanwhile; `session.end()` gives them back.
+  eye sees, its labels facing it. The labels are placed for the first eye and both eyes show the same ones, placed anew
+  every 300 ms at most and following the head in between, as while the map's camera moves. The map's own frames pause
+  meanwhile; `session.end()` gives them back.
 - **Controllers**: each one's ray is drawn to where it meets the map's ground, a square marking it. Its **trigger**
   there takes you to that point as you stand (`teleport`: in VR by default, not in AR, the map on its table) and calls
   `onSelect` with its `lonLat`, its `hand` and the `feature` its ray points at, nearest along it (a building, a road,
@@ -46,7 +48,7 @@ const table = await map.enterXR('immersive-ar', { scale: 2000 });
   room), the map follows the one it looks at (a table, the floor), its `center` on it and its `lift` the surface's,
   until a tap or a trigger lays it there (`surface: false`: the map stands at its `lift` in front of you at once, as
   where the device finds none). Laid, the controllers move it as above.
-- Not yet: the labels in the eyes, WebGPU's binding.
+- Not yet: WebGPU's binding (a session draws through the WebGL2 fallback).
 
 Without a headset, Meta's *Immersive Web Emulator* gives Chrome a Quest to try a session with.
 

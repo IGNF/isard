@@ -8,6 +8,7 @@
 //! turned by `heading`, `scale` map metres a metre of the room (1: the city round you; 1000: a kilometre on a table).
 
 use crate::engine::Engine;
+use crate::engine::frame::Placing;
 use geo::view::camera::View;
 use glam::{DMat4, DVec3, DVec4};
 use wasm_bindgen::prelude::*;
@@ -535,7 +536,12 @@ impl Engine {
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
             (self.camera.width, self.camera.height) = (w / self.pixel_ratio, h / self.pixel_ratio);
-            loading |= self.render_view(&view, size, Some(&eye_texture));
+            loading |= self.render_view(
+                &view,
+                size,
+                Some(&eye_texture),
+                if k == 0 { Placing::Eye } else { Placing::Kept },
+            );
 
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
