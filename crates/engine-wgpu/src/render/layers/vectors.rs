@@ -38,9 +38,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use tile::Tile;
 
-/// Vertices a bucket of a tile's pieces sorted by their parts is drawn past per part it allows (`sort`,
-/// `lines.wgsl`'s `PARTS_STRIDE`)
-const PARTS_STRIDE: u32 = 32;
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
 const SLOT: u64 = 256;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
@@ -419,7 +416,7 @@ pub struct Pipelines {
     /// The parts of a tile's pieces over the relief, to sort them by (`sort`); through WebGPU only: the WebGL2
     /// fallback reads back on its main thread (frames of 7 to 17 ms as the tiles come), its lines drawn as they come
     #[cfg(not(feature = "webgl"))]
-    parts: sort::PartsPipeline,
+    parts: crate::render::layers::features::parts::PartsPipeline,
 }
 
 /// The pipelines of the blocks, which the clipping volume cuts
@@ -743,7 +740,12 @@ impl Pipelines {
             points,
             points_layout,
             #[cfg(not(feature = "webgl"))]
-            parts: sort::PartsPipeline::new(device, &line_module, &line_buffers, &shared.overlay_layout),
+            parts: crate::render::layers::features::parts::PartsPipeline::new(
+                device,
+                &line_module,
+                &line_buffers,
+                &shared.overlay_layout,
+            ),
         }
     }
 
@@ -1458,7 +1460,10 @@ impl VectorLayer {
                         let at = u64::from(start) * stride;
 
                         pass.set_vertex_buffer(0, tile.pieces.slice(at..at + u64::from(count) * stride));
-                        pass.draw(parts * PARTS_STRIDE..parts * PARTS_STRIDE + 2 * (parts + 1), 0..count);
+                        pass.draw(
+                            parts * lines::PARTS_STRIDE..parts * lines::PARTS_STRIDE + 2 * (parts + 1),
+                            0..count,
+                        );
                     }
                 }
             },

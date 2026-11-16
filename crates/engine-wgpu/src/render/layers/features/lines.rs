@@ -13,8 +13,8 @@ use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::{self, Features};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table, shared::view};
-use geo::mesh::pieces::{Grid, Piece, Visible};
-use geo::mesh::vector_tiles::line_layer;
+use geo::mesh::pieces::{Grid, Piece, Visible, ranges_into};
+use geo::mesh::vector_tiles::{BUCKETS, line_layer};
 use geo::style::Layout;
 use glam::DVec2;
 use std::rc::Rc;
@@ -22,6 +22,9 @@ use wasm_bindgen::prelude::*;
 
 /// Parts of each piece in relief: a straight piece would cut through the bumps of the ground between its ends
 pub const RELIEF_SEGMENTS: u32 = 8;
+/// Vertices a bucket of pieces sorted by their parts is drawn past per part it allows (`parts`, `lines.wgsl`'s
+/// `PARTS_STRIDE`)
+pub const PARTS_STRIDE: u32 = 32;
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
 
@@ -34,6 +37,8 @@ const HEIGHT_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3
 const STRIDE: u64 = size_of::<Piece>() as u64;
 /// Bytes per piece's heights: two f32, one per end
 const HEIGHT_STRIDE: u64 = 8;
+/// The pieces' buffer: read back to be sorted by their parts over the relief (`parts`)
+const PIECES_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX.union(wgpu::BufferUsages::COPY_SRC);
 /// The line shaders, after the declarations of `line` and `line_table` (`DECLARATIONS`): also the vector tiles' lines
 pub const WGSL: &str = include_str!("lines.wgsl");
 /// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
@@ -86,6 +91,9 @@ pub struct Pipelines {
     render: [[wgpu::RenderPipeline; 2]; 2],
     /// The picking pass's, [on the ground, in space]
     pick: [wgpu::RenderPipeline; 2],
+    /// The parts of the pieces over the relief, to sort them by (`parts`)
+    #[cfg(not(feature = "webgl"))]
+    parts: super::parts::PartsPipeline,
 }
 
 impl Pipelines {
@@ -176,6 +184,17 @@ impl Pipelines {
                 [pipeline(true, false, false), pipeline(true, true, false)],
             ],
             pick: [pipeline(false, false, true), pipeline(true, false, true)],
+            #[cfg(not(feature = "webgl"))]
+            parts: super::parts::PartsPipeline::new(
+                device,
+                &module,
+                &[Some(wgpu::VertexBufferLayout {
+                    array_stride: STRIDE,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &PIECE_ATTRIBUTES,
+                })],
+                &shared.overlay_layout,
+            ),
             layout,
         }
     }
@@ -203,6 +222,14 @@ pub struct LineLayer {
     pieces: wgpu::Buffer,
     /// The heights of the pieces' ends, when the lines are in space
     heights: Option<wgpu::Buffer>,
+    /// Its pieces sorted by their parts over the relief (`parts`), through WebGPU: the relief's generation they were
+    /// sorted at, and per bucket the first of each square (and the end); their ranges in view, per bucket
+    sorted: Option<(u64, [Vec<u32>; 4])>,
+    bucket_ranges: [Vec<(u32, u32)>; 4],
+    /// Tells its pieces from the next ones (`set_geometry`): a reading under way for them
+    serial: u64,
+    #[cfg(not(feature = "webgl"))]
+    sorting: Option<super::parts::PartsReading>,
     origin: DVec2,
     grid: Grid,
     start: Vec<u32>,
@@ -254,8 +281,13 @@ impl LineLayer {
             pipelines,
             overlay: Overlay::new(device, shared),
             uniforms,
-            pieces: buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&built.pieces)),
+            pieces: buffer(device, PIECES_USAGE, bytemuck::cast_slice(&built.pieces)),
             heights: lifted.map(|h| buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&h))),
+            sorted: None,
+            bucket_ranges: Default::default(),
+            serial: 0,
+            #[cfg(not(feature = "webgl"))]
+            sorting: None,
             origin,
             count: built.pieces.len(),
             grid: built.grid,
@@ -290,7 +322,10 @@ impl LineLayer {
         )?;
 
         self.group = group(device, &self.pipelines, &self.uniforms, &table);
-        self.pieces = buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&built.pieces));
+        self.pieces = buffer(device, PIECES_USAGE, bytemuck::cast_slice(&built.pieces));
+        // Sorted again once their parts are read
+        self.sorted = None;
+        self.serial += 1;
         self.heights = lifted.map(|h| buffer(device, wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&h)));
         self.origin = origin;
         self.count = built.pieces.len();
@@ -367,6 +402,17 @@ impl Layer for LineLayer {
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         self.translucent = self.features.translucent();
         self.overlay.prepare(frame, self.origin, grid_extent(&self.grid));
+        // Through WebGPU, its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
+        #[cfg(not(feature = "webgl"))]
+        let sorting = self.sort_pieces(frame);
+        #[cfg(feature = "webgl")]
+        let sorting = false;
+
+        if let Some((_, starts)) = &self.sorted {
+            for (ranges, starts) in self.bucket_ranges.iter_mut().zip(starts) {
+                ranges_into(self.visible.squares(), starts, ranges);
+            }
+        }
         self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
 
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
@@ -380,7 +426,7 @@ impl Layer for LineLayer {
             }),
         );
 
-        false
+        sorting
     }
 
     fn encode(&self, frame: &mut FramePass<'_>, encode: &Encode) {
@@ -413,6 +459,56 @@ impl Layer for LineLayer {
 }
 
 impl LineLayer {
+    /// Over the relief, its pieces on the ground sorted by their parts (`parts`): the reading under way taken in once
+    /// read back, else one started as the relief changed since they were sorted; whether one is under way
+    #[cfg(not(feature = "webgl"))]
+    fn sort_pieces(&mut self, frame: &Frame) -> bool {
+        use super::parts::{PartsReading, Read};
+        use geo::mesh::pieces::{by_parts, by_square};
+        use wgpu::util::DeviceExt as _;
+
+        let Some((source, _)) = frame.relief.filter(|_| self.heights.is_none() && self.count > 0) else {
+            self.sorting = None;
+
+            return false;
+        };
+        let generation = source.generation();
+
+        if let Some(reading) = &self.sorting {
+            match reading.read() {
+                Read::Waiting => return true,
+                Read::Done(parts, bytes) if reading.of().0 == self.serial => {
+                    let pieces: Vec<Piece> = bytemuck::pod_collect_to_vec(&bytes);
+                    // Square after square again, as the squares' first pieces tell them
+                    let (pieces, parts) = match &self.sorted {
+                        Some((_, starts)) => (by_square(&pieces, starts), by_square(&parts, starts)),
+                        None => (pieces, parts),
+                    };
+                    let (pieces, starts) = by_parts(&pieces, &parts, &self.start);
+
+                    self.pieces = frame.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("lines"),
+                        contents: bytemuck::cast_slice(&pieces),
+                        usage: PIECES_USAGE,
+                    });
+                    self.sorted = Some((reading.of().1, starts));
+                }
+                Read::Failed | Read::Done(..) => {}
+            }
+            self.sorting = None;
+        }
+        if self.sorted.as_ref().is_none_or(|(at, _)| *at != generation) {
+            self.sorting = PartsReading::start(
+                (frame.device, frame.queue),
+                &self.pipelines.parts,
+                (&self.pieces, STRIDE, self.overlay.group()),
+                (self.serial, generation),
+            );
+        }
+
+        self.sorting.is_some()
+    }
+
     /// Records the draws of its pieces in view, the pipeline set
     fn record(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         let segments = if self.relief { RELIEF_SEGMENTS } else { 1 };
@@ -421,6 +517,20 @@ impl LineLayer {
         pass.set_bind_group(1, self.overlay.group(), &[]);
         pass.set_bind_group(2, &self.features.group, &[]);
         pass.set_bind_group(3, &self.group, &[]);
+        // Over the relief, sorted by their parts: each bucket with the vertices of its parts, told by the first vertex
+        if self.sorted.is_some() && self.relief && self.heights.is_none() {
+            for (&parts, ranges) in BUCKETS.iter().zip(&self.bucket_ranges) {
+                for &(first, end) in ranges {
+                    pass.set_vertex_buffer(0, self.pieces.slice(u64::from(first) * STRIDE..u64::from(end) * STRIDE));
+                    pass.draw(
+                        parts * PARTS_STRIDE..parts * PARTS_STRIDE + 2 * (parts + 1),
+                        0..end - first,
+                    );
+                }
+            }
+
+            return;
+        }
         // Each range from its own first piece (no first instance on WebGL2)
         for &(first, end) in &self.ranges {
             pass.set_vertex_buffer(0, self.pieces.slice(u64::from(first) * STRIDE..u64::from(end) * STRIDE));

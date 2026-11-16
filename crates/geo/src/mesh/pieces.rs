@@ -508,6 +508,55 @@ pub fn ranges_into(squares: &[u32], start: &[u32], out: &mut Vec<(u32, u32)>) {
     }
 }
 
+/// Items sorted by square (`start`: the first of each square, and the end) laid out again by the bucket of their
+/// parts over the relief (`vector_tiles::BUCKETS`; `parts` each item's, missing: the most), each bucket's squares in
+/// order and each square's items in their order: the items, and per bucket the first of each square (and the end), for
+/// `ranges_into`
+#[must_use]
+pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], start: &[u32]) -> (Vec<T>, [Vec<u32>; 4]) {
+    let bucket = |k: usize| {
+        let p = parts.get(k).copied().unwrap_or(u32::MAX);
+
+        crate::mesh::vector_tiles::BUCKETS
+            .iter()
+            .position(|&b| p <= b)
+            .unwrap_or(crate::mesh::vector_tiles::BUCKETS.len() - 1)
+    };
+    let mut out = Vec::with_capacity(items.len());
+    let mut starts: [Vec<u32>; 4] = Default::default();
+
+    for (b, starts) in starts.iter_mut().enumerate() {
+        for window in start.windows(2) {
+            starts.push(out.len() as u32);
+
+            let (first, end) = (window[0] as usize, (window[1] as usize).min(items.len()));
+
+            out.extend((first..end).filter(|&k| bucket(k) == b).map(|k| items[k]));
+        }
+        starts.push(out.len() as u32);
+    }
+
+    (out, starts)
+}
+
+/// Items laid out by bucket (`by_parts`, `starts` its first of each square per bucket) put back square after square,
+/// each square's items bucket after bucket
+#[must_use]
+pub fn by_square<T: Copy>(items: &[T], starts: &[Vec<u32>; 4]) -> Vec<T> {
+    let squares = starts[0].len().saturating_sub(1);
+    let mut out = Vec::with_capacity(items.len());
+
+    for s in 0..squares {
+        for starts in starts {
+            let (first, end) = (starts[s] as usize, (starts[s + 1] as usize).min(items.len()));
+
+            out.extend_from_slice(items.get(first..end).unwrap_or_default());
+        }
+    }
+
+    out
+}
+
 /// Stable counting sort of items by square: the order to put them in (item indices) and the first position of each
 /// of the `squares` squares (and the end). Items keep their relative order within a square
 #[must_use]
@@ -583,6 +632,27 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn items_by_square_are_laid_out_again_by_the_bucket_of_their_parts() {
+        // Two squares: items 0 to 2, then 3 and 4
+        let items = [0, 1, 2, 3, 4];
+        let (out, starts) = by_parts(&items, &[1, 3, 1, 8, 2], &[0, 3, 5]);
+
+        assert_eq!(out, vec![0, 2, 4, 1, 3]);
+        // Bucket 1: both squares' ones; 2 parts: the second square's; 4: the first's; 8: the second's
+        assert_eq!(starts[0], vec![0, 2, 2]);
+        assert_eq!(starts[1], vec![2, 2, 3]);
+        assert_eq!(starts[2], vec![3, 4, 4]);
+        assert_eq!(starts[3], vec![4, 4, 5]);
+
+        let mut ranges = Vec::new();
+
+        ranges_into(&[0, 1], &starts[0], &mut ranges);
+        assert_eq!(ranges, vec![(0, 2)]);
+        // Square after square again: each square's items bucket after bucket
+        assert_eq!(by_square(&out, &starts), vec![0, 2, 1, 4, 3]);
+    }
+
     use super::*;
     use crate::view::camera::{Camera, mercator};
 
