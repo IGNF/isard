@@ -405,8 +405,9 @@ export class GeoMap {
 
   /**
    * Shows the map in an immersive session: in a headset (`'immersive-vr'`), or laid in the room (`'immersive-ar'`), as
-   * `options` places it (a point of the map at the room's origin, its scale, its heading). Drawn through the WebGL2
-   * fallback: the map created with `renderer: 'webgl2'`. The map's own frames pause meanwhile; `end()` gives them back.
+   * `options` places it (a point of the map at the room's origin, its scale, its heading). Drawn through WebGPU where
+   * the browser binds WebXR to it (`XRGPUBinding`), else through the WebGL2 fallback: the map created with
+   * `renderer: 'webgl2'`. The map's own frames pause meanwhile; `end()` gives them back.
    * Rejects without WebXR or the session refused (it must start from a user's gesture: a click)
    */
   enterXR(mode: 'immersive-vr' | 'immersive-ar', options: XROptions = {}): Promise<MapXRSession> {

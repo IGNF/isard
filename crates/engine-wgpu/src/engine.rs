@@ -12,7 +12,6 @@ mod scene;
 pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
 mod timing;
-#[cfg(feature = "webgl")]
 mod xr;
 
 pub use frame::FramePass;
@@ -186,7 +185,6 @@ pub struct Engine {
     /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
     relief_tops: geo::view::camera::ReliefTops,
     /// What an immersive session draws with, once one has drawn (`xr`)
-    #[cfg(feature = "webgl")]
     xr: Option<xr::Xr>,
     /// How tiles load and show
     loading: Loading,
@@ -262,7 +260,6 @@ impl Engine {
             relief_followed: 0,
             tiles_loading: false,
             relief_tops: geo::view::camera::ReliefTops::default(),
-            #[cfg(feature = "webgl")]
             xr: None,
             loading: Loading::IMMEDIATE,
             drawn: None,

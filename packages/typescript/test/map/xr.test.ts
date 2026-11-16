@@ -1,7 +1,7 @@
 /** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping, the
  * map laid on a surface in AR */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { startXR, type XRSelectEvent } from '../../src/map/xr.ts';
+import { openGlDepth, startXR, withXrAdapters, type XRSelectEvent } from '../../src/map/xr.ts';
 
 type Listener = (event: unknown) => void;
 
@@ -270,5 +270,150 @@ describe('immersive session', () => {
     ]);
     expect(xr.getPlacement().center).toEqual([2.35, 48.85]);
     await xr.end();
+  });
+
+  test("through WebGPU: a projection layer of the map's device, each eye into its layer of its texture", async () => {
+    const xrSystem = Reflect.get(navigator, 'xr') as { requestSession: unknown };
+    const request = xrSystem.requestSession;
+    const asked: unknown[] = [];
+    const states: unknown[] = [];
+    const device = { label: "the map's device" };
+    const texture = { width: 64, height: 32, depthOrArrayLayers: 2 };
+    const drawn: unknown[][] = [];
+
+    xrSystem.requestSession = async (_mode: string, options: unknown) => {
+      asked.push(options);
+
+      return { ...session, updateRenderState: (state: unknown) => states.push(state) };
+    };
+    Reflect.set(
+      globalThis,
+      'XRGPUBinding',
+      class {
+        constructor(_session: unknown, given: unknown) {
+          expect(given).toBe(device);
+        }
+        getPreferredColorFormat = () => 'bgra8unorm';
+        createProjectionLayer = (init: unknown) => ({ init });
+        getViewSubImage = () => ({
+          colorTexture: texture,
+          viewport: { x: 0, y: 0, width: 64, height: 32 },
+          getViewDescriptor: () => ({ baseArrayLayer: 1 }),
+        });
+      },
+    );
+    try {
+      const engine = {
+        gpuDevice: () => device,
+        renderXrTexture: (...args: unknown[]) => {
+          drawn.push(args);
+
+          return false;
+        },
+      };
+      const xr = await startXR(
+        {
+          engine: () => engine,
+          renderer: () => 'webgpu',
+          canvas: () => ({}) as HTMLCanvasElement,
+          center: () => [2.35, 48.85],
+          elevationAt: () => 35,
+          pause: () => undefined,
+          featureAt: () => undefined,
+        },
+        'immersive-vr',
+      );
+
+      expect(asked).toEqual([{ requiredFeatures: ['webgpu'], optionalFeatures: ['local-floor'] }]);
+      expect(states).toEqual([
+        { layers: [{ init: { colorFormat: 'bgra8unorm' } }], depthNear: 0.05, depthFar: 100_000 },
+      ]);
+      // The frames the sessions before left asked for end at once: up to this session's
+      while (frames.length && !drawn.length) tick();
+
+      const [args] = drawn;
+
+      expect(args?.slice(0, 5)).toEqual([texture, 'bgra8unorm', 64, 32, 2]);
+      expect([...((args?.[5] as Float64Array | undefined) ?? [])].slice(0, 4)).toEqual([0, 0, 64, 32]);
+      expect(args?.[6]).toEqual(Uint32Array.of(1));
+      await xr.end();
+    } finally {
+      xrSystem.requestSession = request;
+      Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+    }
+  });
+
+  test('a WebGPU map in a browser that does not bind WebXR to WebGPU is told to use the WebGL2 fallback', async () => {
+    const host = {
+      engine: () => ({ gpuDevice: () => ({}), renderXrTexture: () => false }),
+      renderer: () => 'webgpu' as const,
+      canvas: () => ({}) as HTMLCanvasElement,
+      center: (): [number, number] => [0, 0],
+      elevationAt: () => undefined,
+      pause: () => undefined,
+      featureAt: () => undefined,
+    };
+
+    expect(startXR(host, 'immersive-vr')).rejects.toThrow("renderer: 'webgl2'");
+  });
+
+  test("a WebGPU session's projection (depth 0 to 1) to OpenGL's depth (-1 to 1)", () => {
+    const [near, far, f] = [0.05, 1000, 1.5];
+    // Right-handed, looking down -z: WebGPU's depth, then OpenGL's
+    const webGpu = [f, 0, 0, 0, 0, f, 0, 0, 0, 0, far / (near - far), -1, 0, 0, (near * far) / (near - far), 0];
+    const openGl = [
+      f,
+      0,
+      0,
+      0,
+      0,
+      f,
+      0,
+      0,
+      0,
+      0,
+      (far + near) / (near - far),
+      -1,
+      0,
+      0,
+      (2 * far * near) / (near - far),
+      0,
+    ];
+
+    openGlDepth(webGpu).forEach((value, k) => {
+      expect(value).toBeCloseTo(openGl[k] ?? Number.NaN, 9);
+    });
+  });
+
+  test('a WebGPU engine made on an adapter fit for immersive sessions, asked again as usual where none is', async () => {
+    const asked: unknown[] = [];
+    const answers: unknown[] = [null, 'the adapter'];
+    const gpu = {
+      requestAdapter: async (options?: unknown) => {
+        asked.push(options);
+
+        return answers.shift();
+      },
+    };
+    const previousGpu = Reflect.get(navigator, 'gpu');
+
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: gpu });
+    Reflect.set(globalThis, 'XRGPUBinding', class {});
+    try {
+      const adapter = await withXrAdapters(() => gpu.requestAdapter({ powerPreference: 'high-performance' }));
+
+      expect(adapter).toBe('the adapter');
+      expect(asked).toEqual([
+        { powerPreference: 'high-performance', xrCompatible: true },
+        { powerPreference: 'high-performance' },
+      ]);
+      // Given back as it was once the engine is made
+      expect(Object.hasOwn(gpu, 'requestAdapter')).toBe(true);
+      await gpu.requestAdapter({});
+      expect(asked.at(-1)).toEqual({});
+    } finally {
+      Object.defineProperty(navigator, 'gpu', { configurable: true, value: previousGpu });
+      Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+    }
   });
 });

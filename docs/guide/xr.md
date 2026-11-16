@@ -23,9 +23,13 @@ button.addEventListener('click', async () => {
 const table = await map.enterXR('immersive-ar', { scale: 2000 });
 ```
 
-- A session draws through the engine's **WebGL2 fallback**, the WebXR layer (`XRWebGLLayer`) on the map's own WebGL2
-  context: the map is made with `renderer: 'webgl2'` (WebGPU's binding to WebXR is still behind a flag in the
-  browsers). `enterXR` on a WebGPU map rejects and says so.
+- A session draws **through WebGPU** where the browser binds WebXR to it (`XRGPUBinding`, still behind a flag in
+  Chrome): a projection layer of the map's own device, each eye into its layer of the layer's texture. The map asks
+  its adapter fit for immersive sessions (`xrCompatible`) when it is made, in such a browser only; a device cannot be
+  made fit afterwards.
+- Elsewhere it draws through the engine's **WebGL2 fallback**, the WebXR layer (`XRWebGLLayer`) on the map's own
+  WebGL2 context: the map is made with `renderer: 'webgl2'`, as above, which works in every browser with WebXR.
+  `enterXR` on a WebGPU map in a browser without the binding rejects and says so.
 - It must start from a user's gesture (a click). `GeoMap.xrSupported(mode)` tells whether the browser offers the mode,
   to show the button where it does.
 - **Placement**: `center` (the point of the map at the room's origin, on the floor; the map's center by default),
@@ -48,7 +52,6 @@ const table = await map.enterXR('immersive-ar', { scale: 2000 });
   room), the map follows the one it looks at (a table, the floor), its `center` on it and its `lift` the surface's,
   until a tap or a trigger lays it there (`surface: false`: the map stands at its `lift` in front of you at once, as
   where the device finds none). Laid, the controllers move it as above.
-- Not yet: WebGPU's binding (a session draws through the WebGL2 fallback).
 
 Without a headset, Meta's *Immersive Web Emulator* gives Chrome a Quest to try a session with.
 

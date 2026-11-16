@@ -105,8 +105,7 @@ impl Engine {
     /// ray (a narrow view from its origin, its middle pixel), its answer from `pollPick` as `requestPick`'s; the fills
     /// tested at `ground` (longitude, latitude: where the ray meets the map's ground; empty if it does not), the answer's
     /// position. 0 if it
-    /// cannot be drawn. On the WebGL2 fallback only, as the sessions
-    #[cfg(feature = "webgl")]
+    /// cannot be drawn
     #[wasm_bindgen(js_name = requestPickXr)]
     pub fn request_pick_xr(&mut self, ray: &[f64], placement: &[f64], ground: &[f64]) -> u32 {
         let (Ok(ray), Ok(placement)) = (<[f64; 6]>::try_from(ray), <[f64; 6]>::try_from(placement)) else {

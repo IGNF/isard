@@ -25,11 +25,9 @@ pub(in crate::engine) enum Placing {
     Camera,
     /// An immersive session's first eye: in full every `FADE_MS` at most, the head never quite still (its frames drawn
     /// whether it moves or not), the labels shown following it in between
-    #[cfg(feature = "webgl")]
     Eye,
     /// An immersive session's second eye: as placed for the first, both eyes showing the same labels (two placements
     /// would fade them back and forth)
-    #[cfg(feature = "webgl")]
     Kept,
 }
 
@@ -293,9 +291,7 @@ impl Engine {
         let due = ctx.now - self.placed_at >= FADE_MS;
         let full = match placing {
             Placing::Camera => !ctx.moving || due,
-            #[cfg(feature = "webgl")]
             Placing::Eye => due,
-            #[cfg(feature = "webgl")]
             Placing::Kept => return,
         };
         let (width, height) = (self.camera.width, self.camera.height);
