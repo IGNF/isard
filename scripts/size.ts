@@ -233,8 +233,8 @@ const BUDGETS = {
   // 40.4 `setCollisions` in place of `setGroundCollision`                                              +0.1
   // 40.5 a 3D Tiles mesh's indices in 16 bits where its vertices fit (`short_indices`)                 +0.1
   // 40.6 `setTilesCacheBudget`                                                                         +0.1
-  // 41.2 `renderXrTexture`, `requestPickXr` (#185)                                                     +0.6
-  bindings: 41.2,
+  // 41.3 `renderXrTexture`, `requestPickXr` (#185)                                                     +0.7
+  bindings: 41.3,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
