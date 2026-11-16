@@ -36,6 +36,14 @@ const PART_TOLERANCE: f32 = 0.25;
 
 // The point along piece `p` of the strip's vertex pair `k` (0 to `segments`) and the piece's parts: as many as the
 // relief's bend along it asks, at its quarters against the straight line between its ends (n parts stray about n²
+// Vertices a bucket of sorted pieces is drawn past per part it allows (`parts`): more than a piece
+// of `RELIEF_SEGMENTS` parts takes
+const PARTS_STRIDE: u32 = 32u;
+// The parts a piece over the relief is drawn in at most (`lines::RELIEF_SEGMENTS`)
+const RELIEF_SEGMENTS: i32 = 8;
+// Pieces a row of the parts pass's target holds (`parts`)
+const PARTS_ROW: u32 = 1024u;
+
 // times less), at most `segments`; the pairs past them on the same points
 fn strip_point(k: i32, segments: i32, p: Piece) -> vec2<i32> {
   var parts = 1;
@@ -96,10 +104,13 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
 
   // The vertex of the strip: where along the piece (0 to 1), which side, which end (-1 start, 1 end, else 0); both
   // ends pushed out by a half width, one more pixel for the antialiasing: room for the round caps
-  let point = strip_point(i32(p.index >> 1u), i32(line.params.x), p);
+  // Sorted by their parts over the relief (`parts`): a bucket of up to `bucket` parts drawn `bucket * PARTS_STRIDE` on
+  let bucket = p.index / PARTS_STRIDE;
+  let index = p.index % PARTS_STRIDE;
+  let point = strip_point(i32(index >> 1u), select(i32(line.params.x), i32(bucket), bucket > 0u), p);
   let segments = point.y;
   let k = point.x;
-  let side = f32(p.index & 1u) * 2.0 - 1.0;
+  let side = f32(index & 1u) * 2.0 - 1.0;
   let step = 1.0 / f32(segments);
   let t = f32(k) * step;
   let cap = select(select(0.0, 1.0, k == segments), -1.0, k == 0);
@@ -203,4 +214,30 @@ fn fragment_pick(in: LineOut) -> @location(0) vec4<f32> {
   }
 
   return pick_color(pick_base() + in.feature);
+}
+
+struct PartsOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) @interpolate(flat) parts: u32,
+}
+
+// The parts pieces of lines are drawn in over the relief (`parts`): each piece a small triangle over its own texel
+// (`PARTS_ROW` a row), the target `rows` high (the draw's first vertex `3 * rows`); the relief alone read (group 1),
+// without a translation
+@vertex
+fn vertex_parts(piece: Piece, @builtin(instance_index) instance: u32) -> PartsOut {
+  let rows = f32(piece.index / 3u);
+  let corner = piece.index % 3u;
+  let p = Piece(0u, piece.piece, piece.fractions, piece.line);
+  let texel = vec2<f32>(f32(instance % PARTS_ROW), f32(instance / PARTS_ROW)) + 0.5;
+  // Around the texel's center, inside it
+  let around = select(select(vec2<f32>(-0.4, -0.4), vec2<f32>(0.8, -0.4), corner == 1u), vec2<f32>(-0.4, 0.8), corner == 2u);
+  let at = (texel + around) / vec2<f32>(f32(PARTS_ROW), rows);
+
+  return PartsOut(vec4<f32>(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0), u32(strip_point(0, RELIEF_SEGMENTS, p).y));
+}
+
+@fragment
+fn fragment_parts(in: PartsOut) -> @location(0) vec4<u32> {
+  return vec4<u32>(in.parts, 0u, 0u, 0u);
 }
