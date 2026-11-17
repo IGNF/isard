@@ -5,9 +5,13 @@
 //! the grid is an affine function of where it stands on the view's plane: a tile is a square there, drawn without
 //! being reprojected.
 
-use super::camera::{Plane, PlaneFrame, lon_lat};
-use super::tiles::TileId;
-use glam::DVec2;
+use super::camera::{FOV, Plane, PlaneFrame, ReliefTops, View, lon_lat, mercator};
+use super::tiles::{FAR_COARSENING, FOVEA, MAX_TILES, MAX_Z, Previous, Selected, TileId, in_frustum};
+use glam::{DVec2, DVec3};
+
+/// Earth's circumference at the equator (metres, WGS 84): a Mercator tile of level `z` spans it over `2^z`, times the
+/// cosine of its latitude on the ground
+const EQUATOR: f64 = 40_075_016.686;
 
 /// A tile matrix set of a projected plane whose matrices halve from one origin
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,7 +56,7 @@ impl Grid {
     pub fn to_mercator(&self, u: DVec2) -> DVec2 {
         let g = self.plane.inverse(self.metres(u));
 
-        super::camera::mercator(g.x, g.y)
+        mercator(g.x, g.y)
     }
 
     /// The tile of level `z` holding a normalised place; None out of the grid
@@ -88,10 +92,179 @@ impl Grid {
     }
 }
 
+impl Grid {
+    /// The tiles of the grid a view draws, by priority, as `tiles::select_lifted` chooses Mercator's: each about
+    /// `tile_px` CSS pixels on screen (coarser far away), between levels `min_z` and `max_z`, toward the horizon no
+    /// farther than `reach` times the center's distance, lifted to the relief's top under them (`tops`, of Mercator
+    /// tiles), held to the previous selection (`previous`). For a view whose plane is the grid's projection only (none
+    /// for another): a tile is then a flat rectangle on the plane, its corners all it takes to know whether the
+    /// frustum holds it
+    #[must_use]
+    pub fn select(
+        &self,
+        view: &View,
+        (min_z, max_z): (u8, u8),
+        tile_px: f64,
+        reach: f64,
+        (tops, previous): (&ReliefTops, &Previous),
+    ) -> Vec<Selected> {
+        let Some((scale, offset)) = view.plane.as_ref().and_then(|frame| self.on_plane(frame)) else {
+            return Vec::new();
+        };
+        let (min_z, max_z) = (min_z.min(MAX_Z), max_z.min(MAX_Z));
+        let center = self.from_mercator(view.center);
+        let axis = PlaneAxis::new(view, (scale, offset));
+        let mut out = Vec::new();
+        let mut stack = vec![TileId::new(0, 0, 0)];
+
+        while let Some(tile) = stack.pop() {
+            let top = self.top(tile, tops).map_or(0.0, |h| h * view.vertical);
+            let Some((apparent, distance, angle)) = measure(view, tile, (scale, offset), &axis, top) else {
+                continue;
+            };
+            let far = distance / view.center_distance;
+
+            if far > reach {
+                continue;
+            }
+
+            let (min, max) = tile.bounds();
+            let holds_center = (min.x..max.x).contains(&center.x) && (min.y..max.y).contains(&center.y);
+            let refine = if tile.z < min_z {
+                // Below the layer's first level: down only if that level would be about the right size, as in
+                // Mercator's selection
+                let first = 2f64.powi(i32::from(min_z - tile.z));
+
+                apparent / first > tile_px / 2.0
+                    || (holds_center && scale / 2f64.powi(i32::from(min_z)) > tile_px / 2.0)
+            } else {
+                tile.z < max_z && apparent > tile_px * far.clamp(1.0, FAR_COARSENING) * previous.margin(tile)
+            };
+
+            if refine && out.len() + stack.len() < MAX_TILES {
+                stack.extend(tile.children());
+            } else if tile.z >= min_z {
+                out.push(Selected {
+                    tile,
+                    priority: distance * (1.0 + 3.0 * angle / (FOV / 2.0)),
+                    central: angle <= FOVEA,
+                });
+            }
+        }
+        out.sort_by(|p, q| p.priority.total_cmp(&q.priority));
+
+        out
+    }
+
+    /// The highest ground under a tile of the grid (metres), from the Mercator tiles of about its size under its
+    /// corners and its middle (`tops` knows Mercator's); None without relief there
+    fn top(&self, tile: TileId, tops: &ReliefTops) -> Option<f64> {
+        if tops.is_empty() {
+            return None;
+        }
+
+        let (min, max) = tile.bounds();
+        let middle = (min + max) / 2.0;
+        let latitude = lon_lat(self.to_mercator(middle)).y.to_radians();
+        // The Mercator level whose tiles are about this one's size on the ground there
+        let metres = self.side / 2f64.powi(i32::from(tile.z));
+        let z = (EQUATOR * latitude.cos() / metres)
+            .log2()
+            .round()
+            .clamp(0.0, f64::from(MAX_Z)) as u8;
+        let n = f64::from(1u32 << z);
+
+        [min, DVec2::new(max.x, min.y), DVec2::new(min.x, max.y), max, middle]
+            .into_iter()
+            .filter_map(|u| {
+                let m = self.to_mercator(u);
+
+                (m.is_finite() && (0.0..1.0).contains(&m.y))
+                    .then(|| tops.top(TileId::new(z, (m.x.rem_euclid(1.0) * n) as u32, (m.y * n) as u32)))
+                    .flatten()
+            })
+            .reduce(f64::max)
+    }
+}
+
+/// The view's axis met with its plane: where it meets the ground (pixels on the plane, at the center's altitude),
+/// None looking above the horizon
+struct PlaneAxis {
+    direction: DVec3,
+    ground: Option<DVec2>,
+}
+
+impl PlaneAxis {
+    fn new(view: &View, (scale, offset): (f64, DVec2)) -> Self {
+        let near = view.inverse.project_point3(DVec3::new(0.0, 0.0, -1.0));
+        let direction = (view.inverse.project_point3(DVec3::new(0.0, 0.0, 1.0)) - near).normalize();
+        let t = (view.lift - near.z) / direction.z;
+        // In the grid's normalised units
+        let ground = (direction.z < 0.0).then(|| ((near + direction * t).truncate() - offset) / scale);
+
+        Self { direction, ground }
+    }
+}
+
+/// Size on screen (CSS pixels), distance to the camera and angle from the view axis (radians) of a tile of the grid in
+/// view, its rectangle on the plane `p = u * scale + offset` at the center's altitude, lifted to `top` (pixels); None
+/// out of view
+fn measure(
+    view: &View,
+    tile: TileId,
+    (scale, offset): (f64, DVec2),
+    axis: &PlaneAxis,
+    top: f64,
+) -> Option<(f64, f64, f64)> {
+    let (min, max) = tile.bounds();
+    let corners =
+        [min, DVec2::new(max.x, min.y), DVec2::new(min.x, max.y), max].map(|u| (u * scale + offset).extend(view.lift));
+    // From the plane under the center's altitude up to the highest ground: a valley at the center, summits round it
+    let highest = (2.0 * view.lift).max(top) - view.lift;
+    let mut column = [DVec3::ZERO; 12];
+
+    for (k, rise) in [-view.lift, 0.0, highest].into_iter().enumerate() {
+        for (i, c) in corners.iter().enumerate() {
+            column[k * 4 + i] = *c + DVec3::new(0.0, 0.0, rise);
+        }
+    }
+    if !in_frustum(view, &column) {
+        return None;
+    }
+
+    // The rectangle's point nearest to the eye
+    let (a, b) = (corners[0].truncate(), corners[3].truncate());
+    let nearest = DVec2::new(
+        view.eye.x.clamp(a.x.min(b.x), a.x.max(b.x)),
+        view.eye.y.clamp(a.y.min(b.y), a.y.max(b.y)),
+    );
+    let distance = (nearest.extend(view.lift) - view.eye).length().max(1e-9);
+    let angle = if axis
+        .ground
+        .is_some_and(|g| (min.x..max.x).contains(&g.x) && (min.y..max.y).contains(&g.y))
+    {
+        0.0
+    } else {
+        corners
+            .iter()
+            .map(|p| (*p - view.eye).normalize().dot(axis.direction).clamp(-1.0, 1.0).acos())
+            .fold(f64::INFINITY, f64::min)
+    };
+    let side = (max.x - min.x) * scale;
+    let apparent = if view.orthographic {
+        side
+    } else {
+        side * view.center_distance / distance
+    };
+
+    Some((apparent, distance, angle))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::camera::{Conic, mercator};
+    use crate::view::camera::{Camera, Conic};
+    use crate::view::tiles::select_lifted;
 
     /// The Géoplateforme's Lambert-93 sets (`2154_10cm_6_20`, `2154_5cm_6_22`…): one pyramid from (0, 12 000 000), its
     /// level 0's tile 209 715.2 m a pixel, 256 pixels
@@ -175,5 +348,173 @@ mod tests {
         assert!(grid.on_plane(&cc49).is_none());
         assert!(!grid.is_native_in(Some(&cc49)));
         assert!(!grid.is_native_in(None));
+    }
+
+    /// A camera over Paris in a Lambert-93 view, 1280 × 720
+    fn paris(zoom: f64, pitch: f64) -> Camera {
+        let mut c = Camera::new(2.35, 48.85, zoom);
+
+        c.width = 1280.0;
+        c.height = 720.0;
+        c.pitch = pitch;
+        c.plane = Plane::from_epsg(2154);
+
+        c
+    }
+
+    #[test]
+    fn the_ground_in_view_falls_in_the_tiles_selected_flat_and_tilted() {
+        let grid = lambert93();
+
+        for pitch in [0.0, 60.0] {
+            let c = paris(15.0, pitch);
+            let view = c.view();
+            let tiles = grid.select(
+                &view,
+                (6, 20),
+                362.0,
+                f64::INFINITY,
+                (&ReliefTops::default(), &Previous::default()),
+            );
+
+            assert!(!tiles.is_empty(), "pitch {pitch}");
+
+            let holds = |u: DVec2| {
+                tiles.iter().any(|s| {
+                    let (min, max) = s.tile.bounds();
+
+                    (min.x..max.x).contains(&u.x) && (min.y..max.y).contains(&u.y)
+                })
+            };
+
+            for j in 0..=12 {
+                for i in 0..=20 {
+                    let (x, y) = (f64::from(i) * 64.0, f64::from(j) * 60.0);
+
+                    if let Some(m) = c.ground_at(&view, x.min(1279.5), y.min(719.5), 0.0) {
+                        assert!(holds(grid.from_mercator(m)), "pitch {pitch}: ({x}, {y}) uncovered");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn its_tiles_measure_what_mercator_s_do_and_as_many() {
+        let grid = lambert93();
+
+        for pitch in [0.0, 60.0] {
+            let c = paris(15.0, pitch);
+            let view = c.view();
+            let none = (&ReliefTops::default(), &Previous::default());
+            let ours = grid.select(&view, (6, 20), 362.0, f64::INFINITY, none);
+            let mercator = select_lifted(&view, (0, 19), 362.0, f64::INFINITY, none);
+            let ratio = ours.len() as f64 / mercator.len() as f64;
+
+            assert!(
+                (0.6..1.6).contains(&ratio),
+                "pitch {pitch}: {} against {}",
+                ours.len(),
+                mercator.len()
+            );
+
+            // The tile under the center measures about tile_px: between half and once it
+            let center = grid.from_mercator(view.center);
+            let under = ours
+                .iter()
+                .find(|s| {
+                    let (min, max) = s.tile.bounds();
+
+                    (min.x..max.x).contains(&center.x) && (min.y..max.y).contains(&center.y)
+                })
+                .unwrap();
+            let (scale, _) = grid.on_plane(view.plane.as_ref().unwrap()).unwrap();
+            let side = scale / 2f64.powi(i32::from(under.tile.z));
+
+            assert!(
+                (362.0 / 2.0..=362.0).contains(&side),
+                "pitch {pitch}: {side} px at level {}",
+                under.tile.z
+            );
+            assert!(under.central);
+        }
+    }
+
+    #[test]
+    fn a_tile_split_before_stays_split_a_little_longer() {
+        let grid = lambert93();
+        let none = ReliefTops::default();
+        // A zoom where the tile under the center just splits: its children measure a little over half tile_px
+        let c = paris(14.6, 0.0);
+        let view = c.view();
+        let first = grid.select(&view, (6, 20), 362.0, f64::INFINITY, (&none, &Previous::default()));
+        let mut previous = Previous::default();
+
+        previous.hold(first.iter().map(|s| s.tile));
+
+        // Out a little: fresh, coarser; held, as before
+        let out = paris(14.5, 0.0).view();
+        let fresh = grid.select(&out, (6, 20), 362.0, f64::INFINITY, (&none, &Previous::default()));
+        let held = grid.select(&out, (6, 20), 362.0, f64::INFINITY, (&none, &previous));
+        let deepest = |s: &[Selected]| s.iter().map(|t| t.tile.z).max().unwrap_or(0);
+
+        // Fresh, the view goes back to the coarser level; held, the finer one stays
+        assert!(
+            deepest(&held) > deepest(&fresh),
+            "held {} fresh {}",
+            deepest(&held),
+            deepest(&fresh)
+        );
+        assert!(held.len() > fresh.len());
+    }
+
+    #[test]
+    fn another_view_selects_nothing() {
+        let grid = lambert93();
+        let mercator_view = Camera::new(2.35, 48.85, 15.0).view();
+
+        assert!(
+            grid.select(
+                &mercator_view,
+                (6, 20),
+                362.0,
+                f64::INFINITY,
+                (&ReliefTops::default(), &Previous::default())
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_tile_s_top_is_the_highest_of_the_mercator_tiles_under_it() {
+        let grid = lambert93();
+        let paris = grid.from_mercator(mercator(2.35, 48.85));
+        // A level 16 tile of the grid, 819.2 m: about a level 15 Mercator tile at Paris' latitude (803 m there)
+        let tile = grid.tile_at(paris, 16).unwrap();
+        let (min, max) = tile.bounds();
+        let at = |u: DVec2, z: u8| {
+            let m = grid.to_mercator(u);
+            let n = f64::from(1u32 << z);
+
+            TileId::new(z, (m.x * n) as u32, (m.y * n) as u32)
+        };
+        let middle = (min + max) / 2.0;
+        let corners = [min, DVec2::new(max.x, min.y), DVec2::new(min.x, max.y), max, middle];
+        let tops = ReliefTops::new(
+            corners
+                .iter()
+                .zip([80.0, 95.0, 110.0, 130.0, 60.0])
+                .map(|(u, h)| (at(*u, 15), h))
+                .collect(),
+        );
+
+        // The highest of the Mercator tiles under its corners and its middle
+        assert_eq!(grid.top(tile, &tops), Some(130.0));
+
+        // Where those are missing, their ancestor's top stands in, higher than any of its tiles: on the safe side
+        let coarse = ReliefTops::new([(at(paris, 3), 4000.0)].into_iter().collect());
+
+        assert_eq!(grid.top(tile, &coarse), Some(4000.0));
+        assert_eq!(grid.top(tile, &ReliefTops::default()), None);
     }
 }
