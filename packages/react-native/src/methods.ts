@@ -845,6 +845,7 @@ export const METHODS = [
   'vectorTilesInView',
   'vectors',
   'vertices',
+  'viewshedObservers',
   'volumeLonLat',
   'volumeShapes',
   'volumeStyle',
