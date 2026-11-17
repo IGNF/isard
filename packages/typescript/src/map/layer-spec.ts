@@ -1,13 +1,21 @@
 /** A layer described by its type and options, as an application's configuration gives it, and the map adding it. */
 
+import type { NitfOptions } from '../basemap/nitflayer.ts';
+import type { MbtilesOptions, PmtilesOptions } from '../basemap/pmtileslayer.ts';
+import type { VectorTiles } from '../basemap/vectortiles.ts';
+import { type FeatureData, isFeatureData } from '../data/geojson.ts';
+import type { GeoPackageOptions } from '../data/geopackage.ts';
 import type { ExtrusionOptions } from '../layers/extrusions.ts';
 import type { CircleOptions, FillOptions, LineOptions } from '../layers/features.ts';
 import type { FlowOptions } from '../layers/flow.ts';
 import type { GroundOptions } from '../layers/ground.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ModelOptions } from '../layers/models.ts';
+import type { PhotoOptions } from '../layers/photos.ts';
 import type { PointCloudOptions } from '../layers/pointclouds.ts';
+import type { RasterLayer } from '../layers/raster.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
+import type { SplatsOptions } from '../layers/splats.ts';
 import type { SymbolOptions } from '../layers/symbols.ts';
 import type { TreeOptions } from '../layers/trees.ts';
 import type { VolumeOptions } from '../layers/volumes.ts';
@@ -30,7 +38,34 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'pointcloud' } & PointCloudOptions)
   | ({ type: 'models' } & ModelOptions)
   | ({ type: 'trees' } & TreeOptions<P>)
-  | ({ type: 'flow' } & FlowOptions);
+  | ({ type: 'flow' } & FlowOptions)
+  | ({ type: 'splats' } & SplatsOptions);
+
+/** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
+ * `addMbtiles`, `addGeoPackage`, `addNitf`, `addPhoto`) */
+export type LoadedLayerSpec =
+  | ({ type: 'pmtiles' } & PmtilesOptions)
+  | ({ type: 'mbtiles' } & MbtilesOptions)
+  | ({ type: 'geopackage' } & GeoPackageOptions)
+  | ({ type: 'nitf' } & NitfOptions)
+  | ({ type: 'photo' } & PhotoOptions);
+
+/** The types whose `data` are GeoJSON features: given as a URL too in a description */
+export type FeatureType = 'lines' | 'circles' | 'fills' | 'volumes' | 'symbols' | 'extrusions';
+
+/** A layer as a description gives it (`GeoMapOptions.layers`, `map.load`): any type; a feature layer's `data` the
+ * URL of a GeoJSON file too, downloaded before the layer is added */
+export type LayerDescription<P = Record<string, unknown>> =
+  | Exclude<LayerSpec<P>, { type: FeatureType }>
+  | WithDataUrl<Extract<LayerSpec<P>, { type: FeatureType }>>
+  | LoadedLayerSpec;
+
+/** Each type's description, its `data` the URL of a GeoJSON file too */
+export type WithDataUrl<S> = S extends { data: unknown } ? Omit<S, 'data'> & { data: S['data'] | string } : S;
+
+/** What a description gives once loaded: its layer; a PMTiles or MBTiles archive's raster layer or vector tiles; a
+ * GeoPackage's or a NITF file's raster layers */
+export type Loaded = Layer | RasterLayer | VectorTiles | RasterLayer[];
 
 /** Adds the layer a description gives with the `add…` method of its type; an unknown type throws */
 export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {
@@ -65,6 +100,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addTrees<P>(spec);
     case 'flow':
       return map.addFlow(spec);
+    case 'splats':
+      return map.addSplats(spec);
     default: {
       // Only from an application's configuration, untyped: the cases above cover every type
       const { type }: { type?: unknown } = spec;
@@ -72,4 +109,73 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       throw new Error(`isard: no layer of type ${String(type)}`);
     }
   }
+};
+
+/** Whether a description is ready to add as it is: no data, or its data in place, not a URL */
+const inPlace = (spec: LayerDescription): spec is LayerSpec => !('data' in spec) || typeof spec.data !== 'string';
+
+const FEATURE_TYPES: ReadonlySet<string> = new Set<FeatureType>([
+  'lines',
+  'circles',
+  'fills',
+  'volumes',
+  'symbols',
+  'extrusions',
+]);
+
+/** Whether a description is a feature layer's whose data is a URL */
+const byUrl = (spec: LayerDescription): spec is Extract<LayerDescription, { type: FeatureType }> & { data: string } =>
+  FEATURE_TYPES.has(spec.type) && 'data' in spec && typeof spec.data === 'string';
+
+/** A GeoJSON file's features, checked */
+const download = async (url: string): Promise<FeatureData> => {
+  const response = await fetch(url);
+
+  if (!response.ok) throw new Error(`isard: ${url} answered ${response.status}`);
+
+  const data: unknown = await response.json();
+
+  if (!isFeatureData(data)) throw new Error(`isard: ${url} holds no GeoJSON features`);
+
+  return data;
+};
+
+/** Adds the layer a description gives, once what it reads is there: a feature layer's data downloaded from its URL, an
+ * archive or a file read (`addPmtiles`…); the other types as `addSpec` adds them */
+export const loadSpec = async (map: GeoMap, spec: LayerDescription): Promise<Loaded> => {
+  switch (spec.type) {
+    case 'pmtiles':
+      return map.addPmtiles(spec);
+    case 'mbtiles':
+      return map.addMbtiles(spec);
+    case 'geopackage':
+      return map.addGeoPackage(spec);
+    case 'nitf':
+      return map.addNitf(spec);
+    case 'photo':
+      return map.addPhoto(spec);
+    default: {
+      if (inPlace(spec)) return addSpec(map, spec);
+
+      // Not in place: its data is a URL
+      const data = await download(byUrl(spec) ? spec.data : '');
+
+      // The same description, its data downloaded: what `addSpec` takes (the type cannot follow `data` through the
+      // conditional type of the URL's case)
+      return addSpec(map, { ...spec, data } as LayerSpec);
+    }
+  }
+};
+
+/** Adds the layers a description lists, in its order (the first under the others): their data downloaded all at once
+ * first, then each added, an archive's or a file's waited for in turn */
+export const loadAll = async (map: GeoMap, specs: readonly LayerDescription[]): Promise<Loaded[]> => {
+  const ready = await Promise.all(
+    specs.map(async (spec) => (byUrl(spec) ? { ...spec, data: await download(spec.data) } : spec)),
+  );
+  const loaded: Loaded[] = [];
+
+  for (const spec of ready) loaded.push(await loadSpec(map, spec));
+
+  return loaded;
 };

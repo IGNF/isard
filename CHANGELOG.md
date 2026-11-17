@@ -12,6 +12,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`{ type: 'navigation', position: 'top-right' }`, `'scale'`, `'search'`, `'coordinates'`, `'minimap'`, `'time'`,
   `'attribution'`); `controlOf` makes a control from its description. The guide's page
   [A map in one object](https://ideal-adventure-zqn6y6p.pages.github.io/guide/map-description).
+- A map's description as JSON (#478): the feature layers' styles and `filter` take MapLibre expressions of their
+  features' properties as well as functions (`color: ["get", "color"]`); `map.load(spec)` adds a layer once what it
+  reads is there, a feature layer's `data` as a GeoJSON file's URL and the layers read from a file or a server
+  (`'pmtiles'`, `'mbtiles'`, `'geopackage'`, `'nitf'`, `'photo'`), as `GeoMap.create`'s `layers` do (their files
+  downloaded at once, the layers added in their order); `'splats'` in `map.add`; the description's JSON Schema in the
+  package (`isard/map.schema.json`) and on the site.
 
 ### Changed
 

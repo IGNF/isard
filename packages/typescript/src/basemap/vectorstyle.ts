@@ -8,7 +8,7 @@
  */
 import { parseCssColor } from '../util/color.ts';
 import { isRecord } from '../util/guards.ts';
-import type { TileFeature, Value } from './mvt.ts';
+import type { TileFeature } from './mvt.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -108,7 +108,7 @@ export interface LabelCandidate {
 /** What expressions see of a feature */
 export interface Context {
   zoom: number;
-  properties: Record<string, Value>;
+  properties: Readonly<Record<string, unknown>>;
   /** 'Point', 'LineString' or 'Polygon' */
   type: string;
 }

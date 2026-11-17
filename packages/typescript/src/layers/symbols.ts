@@ -15,11 +15,13 @@ import {
   type Feature,
   type FeatureData,
   type FeatureLayerStyle,
+  type Filter,
   featuresOf,
   type Geometry,
   type Position,
   type Properties,
   parseColor,
+  passes,
   type Size,
   type Styled,
   stops,
@@ -387,7 +389,7 @@ export class SymbolLayer<P = Properties> extends Layer {
     void this.update();
   }
 
-  setFilter(filter: ((properties: P, index: number) => boolean) | undefined): void {
+  setFilter(filter: Filter<P> | undefined): void {
     this.setStyle({ filter });
   }
 
@@ -410,7 +412,7 @@ export class SymbolLayer<P = Properties> extends Layer {
     return group.map((f, k): TextPart[] => {
       const i = base + k;
 
-      if (filter && !filter(f.properties, i)) return [];
+      if (filter && !passes(filter, f.properties, i)) return [];
 
       const t = evaluate(text, f.properties, i);
       const own = evaluate(font, f.properties, i);
@@ -524,7 +526,7 @@ export class SymbolLayer<P = Properties> extends Layer {
       const i = base + k;
       const p = f.properties;
       const text = parts[k];
-      const filtered = st.filter !== undefined && !st.filter(p, i);
+      const filtered = st.filter !== undefined && !passes(st.filter, p, i);
       const hasText = !!text?.length && text.some((t) => t.text);
       const iconName = filtered ? '' : evaluate(st.icon, p, i);
       const icon = iconName ? icons.get(iconName) : undefined;

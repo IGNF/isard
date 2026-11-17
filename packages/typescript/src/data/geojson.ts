@@ -1,6 +1,8 @@
 /** GeoJSON, the parts isard reads: positions, geometries, features and their collections (in the page and in the
  * workers) */
 
+import { isRecord } from '../util/guards.ts';
+
 export type Position = [lon: number, lat: number, ...rest: number[]];
 export type Geometry =
   | { type: 'Point'; coordinates: Position }
@@ -26,3 +28,12 @@ export interface FeatureCollection<P = Properties> {
 }
 /** What a feature layer takes: a collection, its features, or one feature */
 export type FeatureData<P = Properties> = FeatureCollection<P> | Feature<P>[] | Feature<P>;
+
+/** Whether a value is GeoJSON features as the feature layers take them: a FeatureCollection, a Feature, or an array of
+ * them (a downloaded file checked before it is drawn) */
+export const isFeatureData = (value: unknown): value is FeatureData => {
+  if (Array.isArray(value)) return value.every((f) => isRecord(f) && f.type === 'Feature');
+  if (!isRecord(value)) return false;
+
+  return value.type === 'Feature' || (value.type === 'FeatureCollection' && Array.isArray(value.features));
+};

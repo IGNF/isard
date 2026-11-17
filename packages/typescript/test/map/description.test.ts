@@ -1,0 +1,143 @@
+/** A description as JSON holds it: the feature layers' styles and filters as expressions, their data by URL, the
+ * layers read from a file waited for, the layers of `create` in their order */
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { mapHarness } from '../map-harness.ts';
+
+const { GeoMap, create, fetchMock } = await mapHarness();
+const { evaluate, passes } = await import('../../src/layers/features.ts');
+const { Layer } = await import('../../src/layers/layers.ts');
+
+/** The harness's answers (the engine's files), kept under the routes of a test */
+const passthrough = fetchMock.getMockImplementation();
+const routes = new Map<string, () => Response | Promise<Response>>();
+
+fetchMock.mockImplementation(async (url: unknown) => {
+  const answer = routes.get(String(url));
+
+  if (answer) return answer();
+  if (!passthrough) throw new Error(`no answer for ${String(url)}`);
+
+  return passthrough(url);
+});
+
+/** The names of the spied methods, in the order they were first called */
+const calledInOrder = (spies: Record<string, { mock: { invocationCallOrder: number[] } }>): string[] =>
+  Object.entries(spies)
+    .filter(([, spy]) => spy.mock.invocationCallOrder.length > 0)
+    .sort(([, a], [, b]) => (a.mock.invocationCallOrder[0] ?? 0) - (b.mock.invocationCallOrder[0] ?? 0))
+    .map(([name]) => name);
+
+afterEach(() => {
+  mock.restore();
+  routes.clear();
+});
+
+const river = { kind: 'river', lanes: 2, color: '#3366cc' };
+const collection = (n: number) => ({
+  type: 'FeatureCollection',
+  features: Array.from({ length: n }, () => ({
+    type: 'Feature',
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [2.3, 48.8],
+        [2.4, 48.9],
+      ],
+    },
+    properties: river,
+  })),
+});
+
+describe('styles and filters as expressions', () => {
+  test("a style's expression of the feature's properties, a function's or a value as before", () => {
+    expect(evaluate<string, typeof river>(['get', 'color'], river, 0)).toBe('#3366cc');
+    expect(evaluate<number, typeof river>(['*', ['get', 'lanes'], 2], river, 0)).toBe(4);
+    expect(evaluate<string, typeof river>(['match', ['get', 'kind'], 'river', '#36c', '#999'], river, 0)).toBe('#36c');
+    expect(evaluate((p: typeof river) => p.lanes + 1, river, 0)).toBe(3);
+    expect(evaluate('#fff', river, 0)).toBe('#fff');
+  });
+
+  test('zoom stops and pairs of numbers are values, not expressions', () => {
+    expect(
+      evaluate(
+        [
+          [10, 1.5],
+          [15, 5],
+        ],
+        river,
+        0,
+      ),
+    ).toEqual([
+      [10, 1.5],
+      [15, 5],
+    ]);
+    expect(evaluate([4, 2], river, 0)).toEqual([4, 2]);
+  });
+
+  test("a filter's expression keeps the features it matches, a predicate as before", () => {
+    expect(passes(['==', ['get', 'kind'], 'river'], river, 0)).toBe(true);
+    expect(passes(['>', ['get', 'lanes'], 3], river, 0)).toBe(false);
+    expect(passes((_p, i) => i === 0, river, 0)).toBe(true);
+    expect(passes(['==', ['get', 'kind'], 'river'], undefined, 0)).toBe(false);
+  });
+});
+
+describe('map.load', () => {
+  test("a feature layer's data downloaded from its URL, then the layer added with it", async () => {
+    const { map } = await create();
+
+    routes.set('https://data.test/rivers.geojson', () => Response.json(collection(3)));
+
+    const layer = await map.load({ type: 'lines', data: 'https://data.test/rivers.geojson', color: ['get', 'color'] });
+
+    expect(layer instanceof Layer && map.hasLayer(layer)).toBe(true);
+  });
+
+  test('a URL answering an error or no GeoJSON rejects, naming it', async () => {
+    const { map } = await create();
+
+    routes.set('https://data.test/gone.geojson', () => new Response('', { status: 404 }));
+    routes.set('https://data.test/not.geojson', () => Response.json({ hello: 'world' }));
+
+    expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow('answered 404');
+    expect(map.load({ type: 'fills', data: 'https://data.test/not.geojson' })).rejects.toThrow('no GeoJSON features');
+  });
+
+  test('an archive read by its add method, waited for', async () => {
+    const { map } = await create();
+    const tiles = { kind: 'archive' };
+    const addPmtiles = spyOn(GeoMap.prototype, 'addPmtiles').mockResolvedValue(tiles as never);
+
+    const loaded: unknown = await map.load({ type: 'pmtiles', url: 'https://data.test/world.pmtiles' });
+
+    expect(loaded).toBe(tiles);
+    expect(addPmtiles.mock.calls[0]?.[0]).toMatchObject({ url: 'https://data.test/world.pmtiles' });
+  });
+});
+
+describe('GeoMap.create with data by URL', () => {
+  test('its layers in their order though their files arrive in another', async () => {
+    const spies = {
+      addLines: spyOn(GeoMap.prototype, 'addLines'),
+      addRaster: spyOn(GeoMap.prototype, 'addRaster'),
+      addCircles: spyOn(GeoMap.prototype, 'addCircles'),
+    };
+
+    routes.set('https://data.test/slow.geojson', async () => {
+      await Bun.sleep(30);
+
+      return Response.json(collection(1));
+    });
+    routes.set('https://data.test/fast.geojson', () => Response.json(collection(2)));
+
+    await create({
+      layers: [
+        { type: 'lines', data: 'https://data.test/slow.geojson' },
+        { type: 'raster', url: 'https://tiles.test/{z}/{x}/{y}.png' },
+        { type: 'circles', data: 'https://data.test/fast.geojson' },
+      ],
+    });
+
+    expect(calledInOrder(spies)).toEqual(['addLines', 'addRaster', 'addCircles']);
+  });
+});
