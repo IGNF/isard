@@ -1,5 +1,5 @@
 /** Viewsheds: the observers given to the engine as numbers, their colors, coverage altitude and volume; cleared without
- * any */
+ * any; an observer without a position refused with a message saying what is expected */
 import { describe, expect, test } from 'bun:test';
 import { FakeEngine } from '../fakes.ts';
 import { mapHarness } from '../map-harness.ts';
@@ -44,5 +44,39 @@ describe('viewsheds', () => {
 
     map.setViewshed(undefined);
     expect(engine.last('clearViewshed')).toEqual([]);
+  });
+
+  test('an observer without a position as [longitude, latitude]: a clear error, the viewshed left as it was', async () => {
+    const { map, engine: recorded } = await create();
+    const engine = engineOf(recorded);
+
+    map.setViewshed({ position: [6, 45] });
+
+    const set = engine.args('setViewshed').length;
+    // What a script without TypeScript, or one cast, could give: a bare position, `{ lng, lat }`, a click's
+    // `lonLat` off the Earth, an option misnamed
+    const wrong: unknown[] = [
+      [2.4358, 48.8427],
+      { position: { lng: 2.4358, lat: 48.8427 } },
+      { position: undefined },
+      { center: [2.4358, 48.8427] },
+      { position: [Number.NaN, 45] },
+      { position: [2.4358, 148.8427] },
+      [{ position: [6, 45] }, { position: '6,45' }],
+    ];
+
+    wrong.forEach((options) => {
+      expect(() => map.setViewshed(options as never)).toThrow(/isard: setViewshed.*\[longitude, latitude\]/);
+    });
+    expect(() => map.setViewshed([{ position: [6, 45] }, {} as never])).toThrow(/observer 1 /);
+    // Nothing given to the engine, nothing cleared: the viewshed set before stays
+    expect(engine.args('setViewshed').length).toBe(set);
+    expect(engine.last('clearViewshed')).toBeUndefined();
+
+    // Several observers, the list given as it is
+    map.setViewshed([{ position: [6, 45] }, { position: [6.1, 45.1], range: 500 }]);
+    expect(Array.from((engine.last('setViewshed') ?? [])[0] as Float64Array).slice(8, 12)).toEqual([
+      6.1, 45.1, 1.7, 500,
+    ]);
   });
 });

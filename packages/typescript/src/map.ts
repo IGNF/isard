@@ -102,7 +102,7 @@ import {
 } from './map/sight.ts';
 import { SymbolAtlases } from './map/symbol-atlases.ts';
 import { Video, type VideoOptions } from './map/video.ts';
-import { applyViewshed } from './map/viewshed.ts';
+import { applyViewshed, viewshedObservers } from './map/viewshed.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { atmosphereSettings, rgb, type Settings, terrainSettings } from './settings.ts';
@@ -1039,11 +1039,16 @@ export class GeoMap {
   /** Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone
    * (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the
    * observers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the
-   * extrusions, 3D Tiles and models only as the map loaded them for its view. Several observers (16 at most): what any of them sees is seen, what is hidden from all those
-   * that reach it is hidden, in the colors and opacity of the first. Undefined or none removes it */
+   * extrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no
+   * `terrain`, no buildings) nothing hides anything: the whole range is seen. Several observers (16 at most): what
+   * any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of
+   * the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` throws, the
+   * viewshed left as it was */
   setViewshed(options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void {
+    const observers = viewshedObservers(options);
+
     this.viewshed = options;
-    if (applyViewshed(this.engine, options)) this.requestRender();
+    if (applyViewshed(this.engine, observers)) this.requestRender();
   }
 
   /**

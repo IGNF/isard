@@ -35,6 +35,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tested natively. The name no longer reads as the `geo` crate of the Rust ecosystem's GeoRust. Nothing changes for
   the npm and Python packages.
 
+### Fixed
+
+- `map.setViewshed` given an observer without a `position` as `[longitude, latitude]` (a bare position, `{ lng, lat }`,
+  a misnamed option, a click's `lonLat` off the Earth) throws a message saying what it expects, the viewshed left as it
+  was, in place of a `TypeError` from inside the map (`observers is not iterable`, `reading '0'`) or an observer put at
+  0° 0°; its documentation says that on a map without relief nor buildings the whole range is seen.
+
 ## [2.36.0] - 2026-11-17
 
 With `isard-react-native` and `isard-map` (Python) 2.36.0.
