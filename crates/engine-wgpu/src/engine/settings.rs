@@ -148,6 +148,7 @@ impl Engine {
                         geoid,
                         size: 256,
                         loader,
+                        blank: std::rc::Rc::from([]),
                     },
                 );
 

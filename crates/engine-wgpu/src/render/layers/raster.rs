@@ -138,6 +138,9 @@ pub struct RasterOptions {
     /// `Promise<Float32Array | null>` of 256 × 256 altitudes for the relief (null: no tile here; a rejection: an error
     /// worth a retry)
     pub loader: Option<js_sys::Function>,
+    /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
+    /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in
+    pub blank: Rc<[(u32, u64)]>,
 }
 
 impl RasterOptions {
@@ -605,6 +608,7 @@ impl RasterSource {
         let (elevation, geoid, size) = (self.options.elevation, self.options.geoid, self.options.size);
         let no_data = data::no_data(&self.options.body);
         let loader = self.options.loader.clone();
+        let blank = Rc::clone(&self.options.blank);
         let signal = controller.signal();
         // A tile that failed before is fetched past the HTTP cache (it may hold the error)
         let retried = self.cache.failed_before(tile);
@@ -639,7 +643,7 @@ impl RasterSource {
                         .await
                         .map(Pixels::Heights)
                 } else {
-                    fetch::fetch_bitmap(&url, size, (&signal, &responded), reload, priority)
+                    fetch::fetch_bitmap(&url, (size, &blank), (&signal, &responded), reload, priority)
                         .await
                         .map(Pixels::Image)
                 };

@@ -633,6 +633,10 @@ export interface RasterOptions extends Placement {
   /** Draws each tile instead of fetching `url`: an image of `size` × `size`, null for nothing there; a rejection is
    * retried like a network error */
   loader?: (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
+  /** The server's blank tiles: answers of 200 for a place without data (white images past an orthophoto's border),
+   * each its byte length and the FNV-1a 64 of its bytes in hexadecimal; such an answer counts as no tile (as a 404),
+   * the coarser tile standing in. Only a body of one of these lengths is hashed */
+  blankTiles?: { bytes: number; fnv1a: string }[];
   /** Credits of the tiles, HTML: shown by the attribution control while the layer is on the map */
   attribution?: string;
   /** Drawn on the ground (default true); false: only on the 3D layers it is draped on (`Tiles3dOptions.drape`), its

@@ -478,7 +478,8 @@ impl Engine {
     /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
     /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
     /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
-    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side)
+    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
+    /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
     #[wasm_bindgen(js_name = addRaster)]
     #[expect(
         clippy::too_many_arguments,
@@ -501,6 +502,7 @@ impl Engine {
             unchecked_param_type = "((pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>) | undefined"
         )]
         caps: Option<js_sys::Function>,
+        blank: Option<Box<[u32]>>,
     ) -> u32 {
         let mut layer = RasterSource::new(
             &self.gpu.device,
@@ -516,6 +518,14 @@ impl Engine {
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
+                // Three numbers each: byte length, FNV-1a 64's high and low words
+                blank: blank
+                    .unwrap_or_default()
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
+                    .collect(),
             },
         );
 
