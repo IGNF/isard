@@ -26,7 +26,7 @@ const Spin = ({ zoom, turning, onStop }: { zoom: number; turning: boolean; onSto
   });
   useMapEvent('click', ({ lonLat }) => {
     onStop();
-    if (lonLat) map?.flyTo({ center: lonLat, zoom, pitch: 45 }, { duration: 5000 });
+    if (lonLat) map?.flyTo({ center: lonLat, zoom, pitch: 30 }, { duration: 5000 });
   });
 
   return null;

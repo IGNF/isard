@@ -57,7 +57,9 @@ const show = async (index: number) => {
   });
   created.on('click', ({ lonLat }) => {
     turning = false;
-    if (lonLat) created.flyTo({ center: lonLat, zoom: flightZoom(shownBody), pitch: 45 }, { duration: 5000 });
+    // 30°: the far ground stays on the orthophotos' own levels (13 and over), the worldwide imagery of the levels below
+    // them, of another hue, out of the view
+    if (lonLat) created.flyTo({ center: lonLat, zoom: flightZoom(shownBody), pitch: 30 }, { duration: 5000 });
   });
   map = created;
   turning = true;

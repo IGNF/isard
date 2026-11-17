@@ -52,7 +52,7 @@ const App = () => {
         // A tap: a flight there, down to the city (or the crater)
         onClick={({ lonLat }) => {
           if (lonLat)
-            map.current?.flyTo({ center: lonLat, zoom: flightZoom(shown), pitch: 45 }, 5000).catch(() => undefined);
+            map.current?.flyTo({ center: lonLat, zoom: flightZoom(shown), pitch: 30 }, 5000).catch(() => undefined);
         }}
       />
       <Pressable style={[styles.arrow, styles.previous]} accessibilityLabel="Previous body" onPress={() => step(-1)}>
