@@ -10,7 +10,7 @@ import type { Feature, FeatureData, Geometry, Ramp, Size } from './layers/featur
 import type { Layer } from './layers/layers.ts';
 import type { RasterLayer } from './layers/raster.ts';
 import type { Clock } from './map/clock.ts';
-import type { LayerDescription } from './map/layer-spec.ts';
+import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { ControlSpec } from './ui/control-spec.ts';
 import type { AttributionOptions } from './ui/controls.ts';
@@ -313,8 +313,9 @@ export interface GeoMapOptions extends Partial<Camera> {
   /** The layers added once the map is made, in this order, each by its type and the options of its `add…` method as
    * `map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):
    * the map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.
-   * `create` resolves with them added; each layer's `ready`, once it is drawn */
-  layers?: readonly LayerDescription[];
+   * `create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across
+   * `map.setSpec` */
+  layers?: readonly DescribedLayer[];
   /** The controls put in the map's corners once it is made, each by its type and the options of its class:
    * `{ type: 'navigation', position: 'top-right', visualizePitch: true }`, `'scale'`, `'search'`, `'coordinates'`,
    * `'minimap'`, `'time'`, `'attribution'` (one listed takes the place of `attributionControl`'s) */

@@ -79,10 +79,15 @@ export type LayerChange =
     };
 
 /**
- * The change from one description to the next, or `undefined` when nothing changed. Values are compared by identity:
- * data, functions and arrays given anew at each render are changes (keep them in a memo)
+ * The change from one description to the next, or `undefined` when nothing changed. Values are compared by identity
+ * (`same`): data, functions and arrays given anew at each render are changes (keep them in a memo); `map.setSpec`
+ * compares JSON by value
  */
-export const layerChange = (prev: BoundLayerSpec, next: BoundLayerSpec): LayerChange | undefined => {
+export const layerChange = (
+  prev: BoundLayerSpec,
+  next: BoundLayerSpec,
+  same: (a: unknown, b: unknown) => boolean = Object.is,
+): LayerChange | undefined => {
   if (prev.type !== next.type) return { rebuild: true };
 
   const before = fields(prev);
@@ -91,7 +96,7 @@ export const layerChange = (prev: BoundLayerSpec, next: BoundLayerSpec): LayerCh
   const own = OWN_SETTERS[next.type];
   const change: Extract<LayerChange, { rebuild: false }> = { rebuild: false, style: {}, own: {} };
   const keys = [...new Set([...before.keys(), ...after.keys()])].filter(
-    (key) => key !== 'type' && !Object.is(before.get(key), after.get(key)),
+    (key) => key !== 'type' && !same(before.get(key), after.get(key)),
   );
 
   if (keys.length === 0) return undefined;

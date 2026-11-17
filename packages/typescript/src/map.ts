@@ -80,7 +80,9 @@ import {
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { addSpec, type LayerDescription, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
+import { DescriptionState } from './map/description-state.ts';
+import type { MapDescription } from './map/description.ts';
+import { addSpec, type DescribedLayer, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './map/mgrs-grid.ts';
 import { OverlayHost } from './map/overlay-host.ts';
@@ -187,6 +189,8 @@ export class GeoMap {
   private gpuTiming = false;
   /** The work the map waits on before it is idle (`track`) */
   #working = 0;
+  /** Its description as given, what `toSpec` gives and `setSpec` changes */
+  readonly #description = new DescriptionState(this);
   /** The engine, made asynchronously, and the workers decoding its 3D Tiles */
   private readonly engines: MapEngines;
   /** The layers in drawing order and those kept on top */
@@ -263,7 +267,14 @@ export class GeoMap {
     // there (as after a context loss)
     map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings));
     // Its description's layers, in their order, what they read downloaded first
-    await loadAll(map, options.layers ?? []);
+    const layers = options.layers ?? [];
+    const loaded = await loadAll(map, layers);
+
+    layers.forEach((spec, i) => {
+      const done = loaded[i];
+
+      if (done) map.#description.added(spec, done);
+    });
 
     // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
     if (Reflect.get(globalThis, '__isardProfile')) {
@@ -371,14 +382,22 @@ export class GeoMap {
     const controls = options.controls ?? [];
 
     // The credits, unless the description's controls place them
-    if (attribution !== false && !controls.some((spec) => spec.type === 'attribution')) {
-      this.addControl(new AttributionControl(attribution === true ? {} : attribution), 'bottom-right');
-    }
-    controls.forEach((spec) => {
+    const credits =
+      attribution !== false && !controls.some((spec) => spec.type === 'attribution')
+        ? new AttributionControl(attribution === true ? {} : attribution)
+        : undefined;
+
+    if (credits) this.addControl(credits, 'bottom-right');
+
+    const described = controls.map((spec) => {
       const { control, position } = controlOf(spec);
 
       this.addControl(control, position);
+
+      return { spec, control };
     });
+
+    this.#description.started(options, credits, described);
   }
 
   /** The element the map was created in */
@@ -1531,7 +1550,11 @@ export class GeoMap {
    * another layer. The layer's `ready` resolves once the map has drawn it
    */
   add<P = Record<string, unknown>>(spec: LayerSpec<P>): Layer {
-    return addSpec<P>(this, spec);
+    const layer = addSpec<P>(this, spec);
+
+    this.#description.added(spec as DescribedLayer, layer);
+
+    return layer;
   }
 
   /**
@@ -1541,8 +1564,32 @@ export class GeoMap {
    * the other types as `add`. Resolves with the layer (an archive's raster layer or vector tiles; a GeoPackage's or a
    * NITF file's raster layers)
    */
-  load(spec: LayerDescription): Promise<Loaded> {
-    return loadSpec(this, spec);
+  async load(spec: DescribedLayer): Promise<Loaded> {
+    const loaded = await loadSpec(this, spec);
+
+    this.#description.added(spec, loaded);
+
+    return loaded;
+  }
+
+  /**
+   * The map's description: the scene's settings and the controls as they were given (`GeoMap.create`, `setSpec`), the
+   * camera as it stands, the layers added from a description (`create`, `add`, `load`, `setSpec`) still on the map, as
+   * they were given. JSON when what was given is (no function); `GeoMap.create(element, map.toSpec())` makes the same
+   * map again. The layers added by their own method (`addLines`…) are not in it
+   */
+  toSpec(): MapDescription {
+    return this.#description.toSpec();
+  }
+
+  /**
+   * Brings the map to another description, only what changed applied: the scene's settings by their setters (a body
+   * stays: another one throws), the camera moved, the controls replaced where they changed, each layer, found again by
+   * its `id` (else its place among those of its type), kept, restyled, given its new data or made anew, those no longer
+   * described removed, the new ones added, all in the description's order. Resolves once the layers are there
+   */
+  setSpec(spec: MapDescription): Promise<void> {
+    return this.#description.setSpec(spec);
   }
 
   /** @internal A layer made anew from its description, in the place of `old` in the drawing order (old removed) */

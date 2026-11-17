@@ -18,6 +18,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`'pmtiles'`, `'mbtiles'`, `'geopackage'`, `'nitf'`, `'photo'`), as `GeoMap.create`'s `layers` do (their files
   downloaded at once, the layers added in their order); `'splats'` in `map.add`; the description's JSON Schema in the
   package (`isard/map.schema.json`) and on the site.
+- A map saved and opened again (#478): `map.toSpec()` gives its description back (the scene and the controls as given,
+  the camera as it stands, the layers added from a description still on the map), `GeoMap.create` makes it again;
+  `map.setSpec(description)` brings it to another one, only what changed applied (the scene's setters, the camera, the
+  controls changed; each layer, found by its `id` or its place, kept, restyled, given its new data or made anew, the
+  others removed, the new added, in order). `isard/bind`'s `layerChange` takes the comparison of values.
 
 ### Changed
 
