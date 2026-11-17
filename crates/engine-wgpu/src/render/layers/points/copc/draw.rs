@@ -8,7 +8,7 @@ use crate::layer::Frame;
 use crate::render::PICK_ID_MAX;
 use crate::render::layers::points::{ColorBy, Draw, Look};
 use crate::render::layers::tiles3d::gpu::GpuPoints;
-use crate::render::layers::tiles3d::state::State;
+use crate::render::shared::loading::State;
 use glam::DVec3;
 use isard_core::body::geodesy;
 use isard_core::view::camera::View;

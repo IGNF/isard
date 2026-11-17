@@ -7,8 +7,8 @@
 //! bitmaps (to be closed once copied to the GPU) or of splats (sorted by the worker that decoded them) are not kept.
 
 use super::fetch::{get_array, js_get};
+use isard_core::loading::Unloadable;
 use std::collections::HashMap;
-use tiles3d::state::Unloadable;
 use wasm_bindgen::JsValue;
 
 /// A tile kept: as decoded, its bytes, the last frame it was drawn

@@ -7,6 +7,8 @@
 //! - `raster`: the bookkeeping of the raster tiles: which is in which slot of a pool, what to draw and load
 //! - `style`: the styles of the feature layers, as the GPU reads them
 //! - `symbols`: the labels of the symbol layers, their placement and fading (`symbols::collision`: the screen's grid)
+//! - `loading`: the loading state of the tiles of the layers loaded by tree (3D Tiles, point clouds), the GPU memory
+//!   budget they share
 //! - `flow`: the particles of the flow layers, carried by a field of velocities
 //! - `models`: the instances of the model layers, as the vertex shaders read them
 //! - `pick`: what a picking pass's pixels say is under a screen point
@@ -18,6 +20,7 @@
 pub mod analysis;
 pub mod body;
 pub mod flow;
+pub mod loading;
 pub mod media;
 pub mod mesh;
 pub mod models;

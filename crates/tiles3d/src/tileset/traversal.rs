@@ -3,6 +3,7 @@
 
 use super::{Bounds, Content, Node, Tree};
 use glam::{DVec3, DVec4};
+use isard_core::loading;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::frustum_planes;
 use std::cell::RefCell;
@@ -52,6 +53,18 @@ pub enum Readiness {
 }
 
 impl Readiness {
+    /// What the traversal needs of a tile in its loading state: ready, empty, unavailable (in its cooldown at `now`,
+    /// ms) or pending
+    #[must_use]
+    pub fn of<M, C>(state: Option<&loading::State<M, C>>, now: f64) -> Self {
+        match state {
+            Some(loading::State::Ready(_)) => Self::Ready,
+            Some(loading::State::Empty) => Self::Empty,
+            Some(loading::State::Failed(until)) if now < *until => Self::Unavailable,
+            _ => Self::Pending,
+        }
+    }
+
     /// State of a tile from those of its contents: the least ready wins
     fn merge(self, other: Self) -> Self {
         let rank = |r: Self| match r {
@@ -502,6 +515,18 @@ mod tests {
     use super::*;
     use isard_core::body::geodesy;
     use isard_core::view::camera::Camera;
+
+    #[test]
+    fn readiness_follows_the_loading_state() {
+        let state = |s: loading::State<(), ()>, now| Readiness::of(Some(&s), now);
+
+        assert_eq!(state(loading::State::Ready(()), 0.0), Readiness::Ready);
+        assert_eq!(state(loading::State::Empty, 0.0), Readiness::Empty);
+        assert_eq!(state(loading::State::Failed(1000.0), 500.0), Readiness::Unavailable);
+        assert_eq!(state(loading::State::Failed(1000.0), 1500.0), Readiness::Pending);
+        assert_eq!(state(loading::State::Unloaded, 0.0), Readiness::Pending);
+        assert_eq!(Readiness::of::<(), ()>(None, 0.0), Readiness::Pending);
+    }
 
     #[test]
     fn selections_kept_from_frame_to_frame_are_the_same() {

@@ -3,10 +3,10 @@
 
 use super::fetch::{abort_in_worker, decode_images, fetch_bytes, load_in_worker};
 use super::gpu::{GpuMesh, Upload, upload, upload_decoded};
-use super::state::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use super::{Arrival, ROOT, Root, TileRequest, Tiles3dLayer, discard, next_request};
 use crate::js;
 use crate::layer::Frame;
+use crate::render::shared::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
 use tiles3d::decode;
 use tiles3d::tileset::{self, Content};
 use wasm_bindgen_futures::JsFuture;

@@ -71,7 +71,7 @@ flowchart TB
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
   the CPU (`Layer::pick_ground`). Pure parts in `isard_core::pick`.
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not the
-  engine: the engine takes what they decode. The tiles' loading state (`tiles3d::state`) and vertices
+  engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`tiles3d::vertices`) are shared there too.
 - In `crates/core`, shared with the workers' modules and tested natively: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
   styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'

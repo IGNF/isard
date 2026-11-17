@@ -65,6 +65,7 @@ cargo bench -p isard-core     # the benchmarks
 
 | Module | |
 |---|---|
+| `loading` | the loading state of the tiles of the layers loaded by tree (3D Tiles, point clouds), its counts kept as the states change, the requests of a frame; the GPU memory budget those layers share, and what to unload past it |
 | `raster` | the raster tiles' bookkeeping: which tile is in which slot of a pool (`cache`), what arrives in a tile made ready for it (`data`) |
 | `flow` | the particles of the flow layers (wind, currents) carried by a field of velocities |
 | `models` | the instances of a model layer: where and how each stands |

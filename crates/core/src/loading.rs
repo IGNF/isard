@@ -1,8 +1,8 @@
-//! The loading state of each tile of a 3D Tiles layer, with the counts kept as the states change (no pass over every
-//! tile per frame for them), and the choice of the requests of a frame. Pure logic, the GPU meshes and the way to
-//! cancel a download given as type parameters, the time by the caller: tested natively, shared by the engines.
+//! The loading state of each tile of a layer loaded by tree (3D Tiles, point clouds), with the counts kept as the
+//! states change (no pass over every tile per frame for them), the choice of the requests of a frame, and the GPU
+//! memory budget the layers share. Pure logic, the GPU meshes and the way to cancel a download given as type
+//! parameters, the time by the caller: tested natively.
 
-use crate::tileset::Readiness;
 use std::collections::HashSet;
 
 /// After an error, a tile is asked again after this delay (ms)
@@ -230,17 +230,6 @@ impl<M: Resident, C> States<M, C> {
         matches!(self.tiles.get(tile), Some(State::Failed(_)))
     }
 
-    /// What the traversal needs of a tile: ready, empty, unavailable (in its cooldown at `now`, ms) or pending
-    #[must_use]
-    pub fn readiness(&self, tile: usize, now: f64) -> Readiness {
-        match self.tiles.get(tile) {
-            Some(State::Ready(_)) => Readiness::Ready,
-            Some(State::Empty) => Readiness::Empty,
-            Some(State::Failed(until)) if now < *until => Readiness::Unavailable,
-            _ => Readiness::Pending,
-        }
-    }
-
     /// Marks the meshes of these tiles drawn in `frame`
     pub fn touch(&mut self, tiles: &[usize], frame: u64) {
         for &i in tiles {
@@ -396,20 +385,18 @@ mod tests {
 
         s.grow(6, |i| i == 5);
         assert_eq!(s.len(), 6);
-        assert_eq!(s.readiness(5, 0.0), Readiness::Empty);
+        assert!(matches!(s.get(5), Some(State::Empty)));
         s.replace(0, loading(1));
         s.replace(1, loading(2));
         assert_eq!(s.counts(), (2, 0, 0));
         assert!(s.is_current(0, 1) && !s.is_current(0, 2));
         s.replace(0, State::Ready(Mesh { bytes: 100, used: 0 }));
         assert_eq!(s.counts(), (1, 1, 100));
-        assert_eq!(s.readiness(0, 0.0), Readiness::Ready);
+        assert!(matches!(s.get(0), Some(State::Ready(_))));
         // A new request of a loading tile keeps it counted once
         s.replace(1, loading(3));
         assert_eq!(s.counts(), (1, 1, 100));
         s.replace(1, State::Failed(1000.0));
-        assert_eq!(s.readiness(1, 500.0), Readiness::Unavailable);
-        assert_eq!(s.readiness(1, 1500.0), Readiness::Pending);
         assert!(s.failed_before(1) && s.requestable(1));
         s.replace(0, State::Unloaded);
         assert_eq!(s.counts(), (0, 0, 0));
