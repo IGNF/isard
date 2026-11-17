@@ -1,6 +1,9 @@
 # Editors
 
-The repository is one folder with both halves: open its root, not a crate or a package.
+Open the repository's root folder (`isard/`) in the editor, not one of its subfolders such as `crates/engine-wgpu` or
+`packages/typescript`. The Rust and the TypeScript are each one workspace declared at the root (`Cargo.toml`,
+`package.json`), with their settings beside them (`rust-toolchain.toml`, `biome.json`, `tsconfig.base.json`,
+`.vscode/`): opened from a subfolder, the editor finds none of them and reports errors that are not there.
 
 ## The engine is WebAssembly only
 
