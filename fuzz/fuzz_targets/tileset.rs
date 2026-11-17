@@ -4,7 +4,8 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use tiles3d::tileset::{Content, Readiness, Tree, select};
+use isard_core::loading::Readiness;
+use tiles3d::tileset::{Content, Tree, select};
 
 fuzz_target!(|data: &[u8]| {
     let mut tree = Tree::default();

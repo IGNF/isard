@@ -33,6 +33,7 @@ use draw::{Draws, Pipelines};
 use fetch::{close, close_decoded};
 use gpu::GpuMesh;
 use isard_core::body::geodesy;
+use isard_core::loading::Readiness;
 use isard_core::view::camera;
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -407,7 +408,7 @@ impl Tiles3dLayer {
     fn select_tiles(&mut self, view: &camera::View, root: usize, coarse: bool, flight: Option<&camera::View>) {
         let now = js_sys::Date::now();
         let states = &self.states;
-        let ready = |i| tileset::Readiness::of(states.get(i), now);
+        let ready = |i| Readiness::of(states.get(i), now);
         let refinement = tileset::Refinement {
             max_error: self.max_error * self.splat_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 },
             focus: self.focus,

@@ -5,9 +5,10 @@
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
 use crate::render::shared::loading::State;
+use isard_core::loading::Readiness;
 use isard_core::view::camera::View;
 use pointcloud::copc::Hierarchy;
-use pointcloud::traversal::{NodeId, Readiness, select};
+use pointcloud::traversal::{NodeId, select};
 
 /// How long a node drawn stays drawn once out of the selection (ms): a node at the edge of the budget or of the view
 /// that leaves it for a frame or two as the camera moves does not blink
@@ -35,11 +36,7 @@ impl PointCloudLayer {
             .enumerate()
             .filter_map(|(slot, s)| s.as_ref()?.cloud.as_ref().map(|c| (slot, &c.hierarchy)))
             .collect();
-        let ready = |(slot, node): NodeId| match sources[slot].as_ref().and_then(|s| s.states.get(node)) {
-            Some(State::Ready(_)) => Readiness::Ready,
-            Some(State::Failed(until)) if now < *until => Readiness::Unavailable,
-            _ => Readiness::Pending,
-        };
+        let ready = |(slot, node): NodeId| Readiness::of(sources[slot].as_ref().and_then(|s| s.states.get(node)), now);
         let mut selection = std::mem::take(&mut self.selection);
 
         select(
