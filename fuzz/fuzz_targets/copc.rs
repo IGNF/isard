@@ -7,7 +7,8 @@ use isard_core::view::camera::Camera;
 use glam::DVec3;
 use libfuzzer_sys::fuzz_target;
 use pointcloud::copc::{Copc, Head, Hierarchy, Info, Page, parse_page};
-use pointcloud::traversal::{Readiness, Selection, select};
+use isard_core::loading::Readiness;
+use pointcloud::traversal::{Selection, select};
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(Head::Ready(copc)) = Copc::parse(data) {

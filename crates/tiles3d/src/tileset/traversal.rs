@@ -3,7 +3,7 @@
 
 use super::{Bounds, Content, Node, Tree};
 use glam::{DVec3, DVec4};
-use isard_core::loading;
+use isard_core::loading::Readiness;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::frustum_planes;
 use std::cell::RefCell;
@@ -38,45 +38,6 @@ impl Hasher for IndexHasher {
 type IndexMap<V> = HashMap<usize, V, BuildHasherDefault<IndexHasher>>;
 /// A set of node indices, hashed by `IndexHasher`
 type IndexSet = HashSet<usize, BuildHasherDefault<IndexHasher>>;
-
-/// Load state of a tile, as the traversal sees it
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Readiness {
-    /// Content drawable now
-    Ready,
-    /// No drawable content (none, unsupported, failed for good, or an external tileset already grafted)
-    Empty,
-    /// Content to load (or loading)
-    Pending,
-    /// Failed, waiting before a new attempt: not drawable, and its parent keeps standing in for it
-    Unavailable,
-}
-
-impl Readiness {
-    /// What the traversal needs of a tile in its loading state: ready, empty, unavailable (in its cooldown at `now`,
-    /// ms) or pending
-    #[must_use]
-    pub fn of<M, C>(state: Option<&loading::State<M, C>>, now: f64) -> Self {
-        match state {
-            Some(loading::State::Ready(_)) => Self::Ready,
-            Some(loading::State::Empty) => Self::Empty,
-            Some(loading::State::Failed(until)) if now < *until => Self::Unavailable,
-            _ => Self::Pending,
-        }
-    }
-
-    /// State of a tile from those of its contents: the least ready wins
-    fn merge(self, other: Self) -> Self {
-        let rank = |r: Self| match r {
-            Self::Empty => 0,
-            Self::Ready => 1,
-            Self::Pending => 2,
-            Self::Unavailable => 3,
-        };
-
-        if rank(other) > rank(self) { other } else { self }
-    }
-}
 
 /// A box the traversal loads to its finest tiles whatever their error on screen, first: a feature framed to be found
 /// in them (its finest geometry, its ID). Longitudes and latitudes in degrees, altitudes in metres
@@ -515,18 +476,6 @@ mod tests {
     use super::*;
     use isard_core::body::geodesy;
     use isard_core::view::camera::Camera;
-
-    #[test]
-    fn readiness_follows_the_loading_state() {
-        let state = |s: loading::State<(), ()>, now| Readiness::of(Some(&s), now);
-
-        assert_eq!(state(loading::State::Ready(()), 0.0), Readiness::Ready);
-        assert_eq!(state(loading::State::Empty, 0.0), Readiness::Empty);
-        assert_eq!(state(loading::State::Failed(1000.0), 500.0), Readiness::Unavailable);
-        assert_eq!(state(loading::State::Failed(1000.0), 1500.0), Readiness::Pending);
-        assert_eq!(state(loading::State::Unloaded, 0.0), Readiness::Pending);
-        assert_eq!(Readiness::of::<(), ()>(None, 0.0), Readiness::Pending);
-    }
 
     #[test]
     fn selections_kept_from_frame_to_frame_are_the_same() {

@@ -80,6 +80,46 @@ pub trait Resident {
     fn touch(&mut self, frame: u64);
 }
 
+/// Load state of a tile, as the traversals see it (3D Tiles' and point clouds')
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Readiness {
+    /// Content drawable now
+    Ready,
+    /// No drawable content (none, unsupported, failed for good, or an external tileset already grafted)
+    Empty,
+    /// Content to load (or loading)
+    Pending,
+    /// Failed, waiting before a new attempt: not drawable, and its parent keeps standing in for it
+    Unavailable,
+}
+
+impl Readiness {
+    /// What the traversal needs of a tile in its loading state: ready, empty, unavailable (in its cooldown at `now`,
+    /// ms) or pending
+    #[must_use]
+    pub fn of<M, C>(state: Option<&State<M, C>>, now: f64) -> Self {
+        match state {
+            Some(State::Ready(_)) => Self::Ready,
+            Some(State::Empty) => Self::Empty,
+            Some(State::Failed(until)) if now < *until => Self::Unavailable,
+            _ => Self::Pending,
+        }
+    }
+
+    /// State of a tile from those of its contents (3D Tiles): the least ready wins
+    #[must_use]
+    pub fn merge(self, other: Self) -> Self {
+        let rank = |r: Self| match r {
+            Self::Empty => 0,
+            Self::Ready => 1,
+            Self::Pending => 2,
+            Self::Unavailable => 3,
+        };
+
+        if rank(other) > rank(self) { other } else { self }
+    }
+}
+
 /// Where a tile's content is: not asked, in flight (cancelled through a `C`), on the GPU (`M`), empty for good, or
 /// failed for a while
 pub enum State<M, C> {
@@ -595,5 +635,17 @@ mod tests {
             // Under the budget after the evictions, unless what is left was drawn this frame
             assert!(bytes <= 500 || over(&s, 500, frame).is_empty());
         }
+    }
+
+    #[test]
+    fn readiness_follows_the_loading_state() {
+        let state = |s: State<(), ()>, now| Readiness::of(Some(&s), now);
+
+        assert_eq!(state(State::Ready(()), 0.0), Readiness::Ready);
+        assert_eq!(state(State::Empty, 0.0), Readiness::Empty);
+        assert_eq!(state(State::Failed(1000.0), 500.0), Readiness::Unavailable);
+        assert_eq!(state(State::Failed(1000.0), 1500.0), Readiness::Pending);
+        assert_eq!(state(State::Unloaded, 0.0), Readiness::Pending);
+        assert_eq!(Readiness::of::<(), ()>(None, 0.0), Readiness::Pending);
     }
 }

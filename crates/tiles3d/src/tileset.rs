@@ -27,7 +27,7 @@ use isard_core::body::geodesy;
 use json::{ContentJson, ImplicitJson, TileJson, TilesetJson};
 use std::collections::HashMap;
 use std::rc::Rc;
-pub use traversal::{Focus, Readiness, Refinement, Scratch, Selection, select, select_into};
+pub use traversal::{Focus, Refinement, Scratch, Selection, select, select_into};
 pub use volume::Bounds;
 use volume::Volume;
 

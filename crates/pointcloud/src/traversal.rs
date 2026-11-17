@@ -7,21 +7,11 @@
 
 use crate::copc::{Content, Hierarchy};
 use glam::{DVec3, DVec4};
+use isard_core::loading::Readiness;
 use isard_core::view::camera::View;
 use isard_core::view::tiles::frustum_planes;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
-
-/// Load state of a node's chunk, as the traversal sees it
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Readiness {
-    /// Its vertices are on the GPU, drawable now
-    Ready,
-    /// To load, or loading
-    Pending,
-    /// Failed, waiting before a new attempt
-    Unavailable,
-}
 
 /// A node of one of the trees: the tree's key (as `select` is given it) and its index in its `Hierarchy::nodes`
 pub type NodeId = (usize, usize);
@@ -115,7 +105,8 @@ pub fn select(
                         out.draw.push((id, node.key.depth));
                     }
                     Readiness::Pending => out.request.push(id),
-                    Readiness::Unavailable => {}
+                    // Refused for good (`setAllowedOrigins`), or waiting before a new attempt
+                    Readiness::Empty | Readiness::Unavailable => {}
                 }
             }
             Content::Empty => {}
