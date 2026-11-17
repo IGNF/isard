@@ -7,6 +7,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `addRaster`'s `blankTiles`: the images a server answers for a tile without data (byte length and FNV-1a of the
+  bytes), counted as no tile, the coarser tile standing in; `geoplateformeWmts` sets the Géoplateforme's.
 - A vector style drawn as geometry (`vectors()`) over the relief at the `'medium'` and `'low'` qualities: its fills
   and lines drawn into raster tiles draped on the ground (`raster()`'s, 512 pixels, 256 at `'low'`), its buildings
   and circles as geometry, the tiles cut without the fills' and lines' features meanwhile; switched as the quality or
@@ -40,6 +42,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   screen left without tiles, the globe's color showing through: a coarse tile was culled when all its samples lay past
   the frustum's bottom plane while the sphere bulged into view between them; its samples are now tested raised by
   that bulge too.
+- The Géoplateforme's orthophotos and Plan IGN white past the edge of their data inside their extent (the Swiss side
+  of the Jura at level 13 and over, seen from the globe example): its white images, answered 200 rather than 404, are
+  now no tile, the coarser imagery standing in.
 - A vector style's lines over the relief (`vectors()`, #424) drawn with the vertices of eight parts each, every one
   of them working its piece out again (some ten reads of the relief), though most pieces lie on ground smooth enough
   for one. Through WebGPU a tile's pieces are now sorted by the parts the relief asks of them (a pass telling each

@@ -13,7 +13,10 @@ export class RasterLayer extends Layer {
   constructor(
     map: LayerHost,
     private readonly options: Required<
-      Omit<RasterOptions, 'size' | 'loader' | 'grid' | 'attribution' | 'before' | 'ramp' | 'crs' | 'mask' | 'time'>
+      Omit<
+        RasterOptions,
+        'size' | 'loader' | 'grid' | 'attribution' | 'before' | 'ramp' | 'crs' | 'mask' | 'time' | 'blankTiles'
+      >
     > & {
       size: number | undefined;
       loader: RasterOptions['loader'] | undefined;
@@ -21,6 +24,7 @@ export class RasterLayer extends Layer {
       caps?: CapDraw | undefined;
       mask: RasterMask | undefined;
       time: RasterTime | undefined;
+      blankTiles?: RasterOptions['blankTiles'];
     },
     /** The loaders of the tiles and polar caps of a URL (its `{time}` replaced), none where the engine fetches them */
     private readonly sourceFor: (url: string) => { loader: RasterOptions['loader']; caps?: CapDraw | undefined } = () =>
@@ -132,13 +136,29 @@ export class RasterLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    const { minZoom, maxZoom, opacity, saturation, size, ground, mask } = this.options;
+    const { minZoom, maxZoom, opacity, saturation, size, ground, mask, blankTiles } = this.options;
 
     this.#shown = this.timeKey();
 
     const url = this.url();
     const { loader, caps } = this.source(url);
-    const id = engine.addRaster(this.engineUrl(url), minZoom, maxZoom, opacity, saturation, size, loader, ground, caps);
+    const blank = blankTiles?.flatMap(({ bytes, fnv1a }) => {
+      const hash = BigInt(`0x${fnv1a}`);
+
+      return [bytes, Number(hash >> 32n), Number(hash & 0xffffffffn)];
+    });
+    const id = engine.addRaster(
+      this.engineUrl(url),
+      minZoom,
+      maxZoom,
+      opacity,
+      saturation,
+      size,
+      loader,
+      ground,
+      caps,
+      blank && Uint32Array.from(blank),
+    );
 
     if (mask) sendMask(engine, id, mask);
 

@@ -40,17 +40,46 @@ pub enum Fetch {
 /// Fetches an image and decodes it off the main thread, without premultiplied alpha (the shader blends straight
 /// alpha). `priority`: the Fetch Priority (`"high"`, `"low"`).
 /// `reload`: bypass the HTTP cache. The Géoplateforme sends its error answers with a 21-day cache lifetime: a retry
-/// served from the cache would read the same error for weeks; reloading also replaces the cached error.
+/// served from the cache would read the same error for weeks; reloading also replaces the cached error. An answer
+/// of one of the source's `blank` tiles (byte length, FNV-1a 64) is no tile: its length checked first, free, its
+/// bytes hashed only when it matches (a few kilobytes, a uniform image)
 pub async fn fetch_bitmap(
     url: &str,
-    size: i32,
+    (size, blank): (i32, &[(u32, u64)]),
     request: (&web_sys::AbortSignal, &Cell<bool>),
     reload: bool,
     priority: &str,
 ) -> Result<web_sys::ImageBitmap, Fetch> {
     let response = fetched(url, request, reload, priority).await?;
+    let blob = body(&response).await.map_err(|_| Fetch::Transient)?;
 
-    decode(&response, size).await.map_err(|_| Fetch::Transient)
+    if is_blank(&blob, blank).await.map_err(|_| Fetch::Transient)? {
+        return Err(Fetch::Missing);
+    }
+
+    decode(&blob, size).await.map_err(|_| Fetch::Transient)
+}
+
+/// Whether a tile's body is one of the source's blank tiles
+async fn is_blank(blob: &web_sys::Blob, blank: &[(u32, u64)]) -> Result<bool, JsValue> {
+    let length = blob.size() as u32;
+
+    if !blank.iter().any(|&(bytes, _)| bytes == length) {
+        return Ok(false);
+    }
+
+    let buffer = JsFuture::from(blob.array_buffer()).await?;
+    let hash = fnv1a(&js_sys::Uint8Array::new(&buffer).to_vec());
+
+    Ok(blank.contains(&(length, hash)))
+}
+
+/// FNV-1a, 64 bits
+#[must_use]
+pub fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
 /// A tile drawn by the page's loader: an image of the pool's size (`size`; another size is resized: uploaded as it
@@ -268,13 +297,16 @@ async fn fetch_response(
         .dyn_into()
 }
 
-async fn decode(response: &web_sys::Response, size: i32) -> Result<web_sys::ImageBitmap, JsValue> {
+/// The body of a response
+async fn body(response: &web_sys::Response) -> Result<web_sys::Blob, JsValue> {
+    JsFuture::from(response.blob()?).await?.dyn_into()
+}
+
+async fn decode(blob: &web_sys::Blob, size: i32) -> Result<web_sys::ImageBitmap, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
-    let blob: web_sys::Blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
     // Every slot has the pool's size: any other size (512 px tiles, an error image) is resized, never half-copied
     let options = bitmap_options(size);
-    let bitmap =
-        JsFuture::from(window.create_image_bitmap_with_blob_and_image_bitmap_options(&blob, &options)?).await?;
+    let bitmap = JsFuture::from(window.create_image_bitmap_with_blob_and_image_bitmap_options(blob, &options)?).await?;
 
     bitmap.dyn_into()
 }
