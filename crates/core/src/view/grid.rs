@@ -187,6 +187,53 @@ impl Grid {
     }
 }
 
+/// Points sampled along each edge of a Mercator tile for its footprint in a grid: the projection bends its edges a
+/// little (the meridians converge, the parallels curve), the box of their images holding the whole tile with a margin
+const FOOTPRINT_SAMPLES: u32 = 5;
+
+impl Grid {
+    /// The box (the grid's normalised units) holding a Mercator tile, from points along its edges and a margin of a
+    /// hundredth of its size; None for a tile whose points the projection does not reach
+    #[must_use]
+    pub fn footprint(&self, tile: TileId) -> Option<(DVec2, DVec2)> {
+        let (min, max) = tile.bounds();
+        let n = FOOTPRINT_SAMPLES - 1;
+        let along = |k: u32| f64::from(k) / f64::from(n);
+        let edge = (0..=n).flat_map(|k| {
+            let t = along(k);
+
+            [
+                DVec2::new(min.x + (max.x - min.x) * t, min.y),
+                DVec2::new(min.x + (max.x - min.x) * t, max.y),
+                DVec2::new(min.x, min.y + (max.y - min.y) * t),
+                DVec2::new(max.x, min.y + (max.y - min.y) * t),
+            ]
+        });
+        let (a, b) = edge
+            .map(|m| self.from_mercator(m))
+            .try_fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(a, b), u| {
+                u.is_finite().then(|| (a.min(u), b.max(u)))
+            })?;
+        let margin = (b - a) * 0.01;
+
+        Some((a - margin, b + margin))
+    }
+
+    /// The level of the finest of `plan`'s tiles (the grid's tiles the view draws) over a footprint, the level its
+    /// window over that ground tile takes; None where the plan has none
+    #[must_use]
+    pub fn finest_over(&self, (min, max): (DVec2, DVec2), plan: &[TileId]) -> Option<u8> {
+        plan.iter()
+            .filter(|tile| {
+                let (a, b) = tile.bounds();
+
+                a.x < max.x && b.x > min.x && a.y < max.y && b.y > min.y
+            })
+            .map(|tile| tile.z)
+            .max()
+    }
+}
+
 /// The view's axis met with its plane: where it meets the ground (pixels on the plane, at the center's altitude),
 /// None looking above the horizon
 struct PlaneAxis {
@@ -516,5 +563,118 @@ mod tests {
 
         assert_eq!(grid.top(tile, &coarse), Some(4000.0));
         assert_eq!(grid.top(tile, &ReliefTops::default()), None);
+    }
+
+    #[test]
+    fn a_mercator_tile_s_footprint_holds_all_its_points() {
+        let grid = lambert93();
+
+        for tile in [
+            TileId::new(15, 16597, 11273),
+            TileId::new(10, 518, 352),
+            TileId::new(6, 32, 22),
+        ] {
+            let (min, max) = grid.footprint(tile).unwrap();
+            let (a, b) = tile.bounds();
+
+            for j in 0..=16 {
+                for i in 0..=16 {
+                    let m = a + (b - a) * DVec2::new(f64::from(i), f64::from(j)) / 16.0;
+                    let u = grid.from_mercator(m);
+
+                    assert!(
+                        u.cmpge(min).all() && u.cmple(max).all(),
+                        "{tile:?}: {u} out of {min} {max}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_ground_tile_s_window_level_is_the_finest_of_the_plan_over_it() {
+        let grid = lambert93();
+        let c = paris(15.0, 60.0);
+        let view = c.view();
+        let plan: Vec<TileId> = grid
+            .select(
+                &view,
+                (6, 20),
+                362.0,
+                f64::INFINITY,
+                (&ReliefTops::default(), &Previous::default()),
+            )
+            .into_iter()
+            .map(|s| s.tile)
+            .collect();
+        // The ground tile under the center: the one Mercator's selection draws there
+        let m = view.center;
+        let ground = select_lifted(
+            &view,
+            (0, 19),
+            362.0,
+            f64::INFINITY,
+            (&ReliefTops::default(), &Previous::default()),
+        );
+        let under = ground
+            .iter()
+            .map(|s| s.tile)
+            .find(|t| {
+                let (a, b) = t.bounds();
+
+                (a.x..b.x).contains(&m.x) && (a.y..b.y).contains(&m.y)
+            })
+            .unwrap();
+        let footprint = grid.footprint(under).unwrap();
+        let level = grid.finest_over(footprint, &plan).unwrap();
+        let (min, max) = footprint;
+        let w = crate::view::page::window(min, max, level, |_| crate::raster::cache::Sample::NONE).unwrap();
+
+        // Near the center, the plan's tiles are about the ground tile's size: its window a few cells, at that level
+        assert!((16..=18).contains(&level), "{level}");
+        assert_eq!(w.level, level);
+        assert!(
+            w.size.0 <= 4 && w.size.1 <= 4,
+            "{under:?} at level {level}: {:?}",
+            w.size
+        );
+        assert_eq!(grid.finest_over((DVec2::splat(0.9), DVec2::splat(0.95)), &plan), None);
+    }
+
+    #[test]
+    fn every_ground_tile_s_window_keeps_the_plan_s_level_flat_and_tilted() {
+        let grid = lambert93();
+
+        for (zoom, pitch) in [(15.0, 0.0), (15.0, 60.0), (12.0, 45.0), (17.5, 70.0)] {
+            let view = paris(zoom, pitch).view();
+            let none = (&ReliefTops::default(), &Previous::default());
+            let plan: Vec<TileId> = grid
+                .select(&view, (6, 20), 362.0, f64::INFINITY, none)
+                .into_iter()
+                .map(|s| s.tile)
+                .collect();
+            let ground = select_lifted(&view, (0, 19), 362.0, f64::INFINITY, none);
+            let (mut kept, mut largest) = (0, 0);
+
+            for s in &ground {
+                let footprint = grid.footprint(s.tile).unwrap();
+                let Some(level) = grid.finest_over(footprint, &plan) else {
+                    continue;
+                };
+                let (min, max) = footprint;
+                let w = crate::view::page::window(min, max, level, |_| crate::raster::cache::Sample::NONE).unwrap();
+
+                kept += usize::from(w.level == level);
+                largest = largest.max(w.size.0.max(w.size.1));
+            }
+
+            // Coarsened windows draw blurred: none expected
+            assert_eq!(
+                kept,
+                ground.len(),
+                "zoom {zoom} pitch {pitch}: {kept} of {} kept, {largest} cells at most",
+                ground.len()
+            );
+        }
     }
 }
