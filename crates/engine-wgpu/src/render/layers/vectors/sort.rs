@@ -5,7 +5,6 @@
 use super::Tile;
 use crate::render::layers::features::parts::{PartsPipeline, PartsReading, Read};
 use geo::mesh::vector_tiles::{TilePiece, sorted_by_parts};
-use wgpu::util::DeviceExt as _;
 
 /// A tile's sorting under way: the tile, its pieces' parts being read
 pub(super) struct Sorting {
@@ -38,24 +37,22 @@ impl Sorting {
 
     /// Once read back: the tile's pieces sorted, uploaded in the place of its pieces if it is still the one sorted (not
     /// cut again meanwhile); whether it is done (failed too)
-    pub(super) fn finish(&self, device: &wgpu::Device, tile: Option<&mut Tile>) -> bool {
-        let (parts, bytes) = match self.reading.read() {
-            Read::Waiting => return false,
-            Read::Failed => return true,
-            Read::Done(parts, bytes) => (parts, bytes),
-        };
+    pub(super) fn finish(&self, queue: &wgpu::Queue, tile: Option<&mut Tile>) -> bool {
         let (serial, generation) = self.reading.of();
         let Some(tile) = tile.filter(|t| t.serial == serial) else {
-            return true;
+            return !matches!(self.reading.read(|_, _: &[TilePiece]| ()), Read::Waiting);
         };
-        let pieces: Vec<TilePiece> = bytemuck::pod_collect_to_vec(&bytes);
-        let (pieces, buckets) = sorted_by_parts(&pieces, &parts, &tile.line_ranges);
+        let (pieces, buckets) = match self
+            .reading
+            .read(|parts, pieces| sorted_by_parts(pieces, parts, &tile.line_ranges))
+        {
+            Read::Waiting => return false,
+            Read::Failed => return true,
+            Read::Done(sorted) => sorted,
+        };
 
-        tile.pieces = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("vector pieces"),
-            contents: bytemuck::cast_slice(&pieces),
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
-        });
+        // In their own buffer, as many
+        queue.write_buffer(&tile.pieces, 0, bytemuck::cast_slice(&pieces));
         tile.sorted = Some((generation, buckets));
 
         true

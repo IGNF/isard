@@ -43,6 +43,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   their own vertices alone. `globe-ign`'s lines (PLAN IGN over Paris) take 2.8 to 3.2 ms of GPU a frame in place of
   7.3 to 7.5 on an M5, its frame 9.4 to 13.4 ms in place of 15 to 22; the same image. The WebGL2 fallback, whose
   reading back holds its main thread, draws them as before.
+- The GeoJSON lines over the relief (`addLines`, #424) drawn the same way: through WebGPU their pieces sorted by
+  their parts, each bucket's squares in order (a counting sort from where they lie, in their own buffer), sorted
+  again once the relief under them has settled for ten frames rather than at each of its generations as tiles come.
+  A million pieces over the Alps take 17 ms of GPU a frame in place of 29 to 32 on an M5, panned at 60 frames a second
+  in place of 35 to 37, the 95th percentile of the main thread unchanged (5 to 6 ms); the same image.
 - The labels' placement while the map moves held the frame it fell in: worked out at once every 300 ms (a city's
   thousands of candidates), and again as each tile came (its new labels, those there already placed anew). It is
   now worked out over several frames, 2 ms of each, for the camera of the frame it started in, and shown once whole

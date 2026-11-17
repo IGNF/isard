@@ -104,7 +104,7 @@ impl VectorLayer {
             // Read back to be sorted by their parts over the relief (`sort`)
             pieces: buffer(
                 device,
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC,
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
                 ready.pieces,
             ),
             line_table,

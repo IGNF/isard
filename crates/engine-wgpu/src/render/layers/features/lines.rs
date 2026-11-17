@@ -37,8 +37,13 @@ const HEIGHT_ATTRIBUTES: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3
 const STRIDE: u64 = size_of::<Piece>() as u64;
 /// Bytes per piece's heights: two f32, one per end
 const HEIGHT_STRIDE: u64 = 8;
-/// The pieces' buffer: read back to be sorted by their parts over the relief (`parts`)
-const PIECES_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX.union(wgpu::BufferUsages::COPY_SRC);
+/// Frames the relief's generation lasts before the pieces are sorted again for it
+#[cfg(not(feature = "webgl"))]
+const SETTLED_FRAMES: u32 = 10;
+/// The pieces' buffer: read back to be sorted by their parts over the relief (`parts`), written again sorted
+const PIECES_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX
+    .union(wgpu::BufferUsages::COPY_SRC)
+    .union(wgpu::BufferUsages::COPY_DST);
 /// The line shaders, after the declarations of `line` and `line_table` (`DECLARATIONS`): also the vector tiles' lines
 pub const WGSL: &str = include_str!("lines.wgsl");
 /// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
@@ -230,6 +235,9 @@ pub struct LineLayer {
     serial: u64,
     #[cfg(not(feature = "webgl"))]
     sorting: Option<super::parts::PartsReading>,
+    /// The relief's last generation and the frames it has lasted, to sort its pieces once it settles
+    #[cfg(not(feature = "webgl"))]
+    settling: (u64, u32),
     origin: DVec2,
     grid: Grid,
     start: Vec<u32>,
@@ -288,6 +296,8 @@ impl LineLayer {
             serial: 0,
             #[cfg(not(feature = "webgl"))]
             sorting: None,
+            #[cfg(not(feature = "webgl"))]
+            settling: (0, 0),
             origin,
             count: built.pieces.len(),
             grid: built.grid,
@@ -460,12 +470,11 @@ impl Layer for LineLayer {
 
 impl LineLayer {
     /// Over the relief, its pieces on the ground sorted by their parts (`parts`): the reading under way taken in once
-    /// read back, else one started as the relief changed since they were sorted; whether one is under way
+    /// read back, else one started once the relief settled since they were sorted; whether they wait to be
     #[cfg(not(feature = "webgl"))]
     fn sort_pieces(&mut self, frame: &Frame) -> bool {
         use super::parts::{PartsReading, Read};
-        use geo::mesh::pieces::{by_parts, by_square};
-        use wgpu::util::DeviceExt as _;
+        use geo::mesh::pieces::{Laid, by_parts};
 
         let Some((source, _)) = frame.relief.filter(|_| self.heights.is_none() && self.count > 0) else {
             self.sorting = None;
@@ -475,29 +484,35 @@ impl LineLayer {
         let generation = source.generation();
 
         if let Some(reading) = &self.sorting {
-            match reading.read() {
-                Read::Waiting => return true,
-                Read::Done(parts, bytes) if reading.of().0 == self.serial => {
-                    let pieces: Vec<Piece> = bytemuck::pod_collect_to_vec(&bytes);
-                    // Square after square again, as the squares' first pieces tell them
-                    let (pieces, parts) = match &self.sorted {
-                        Some((_, starts)) => (by_square(&pieces, starts), by_square(&parts, starts)),
-                        None => (pieces, parts),
-                    };
-                    let (pieces, starts) = by_parts(&pieces, &parts, &self.start);
+            // From where they lie: square after square, or by bucket already
+            let laid = match &self.sorted {
+                Some((_, starts)) => Laid::ByBucket(starts),
+                None => Laid::BySquare(&self.start),
+            };
 
-                    self.pieces = frame.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("lines"),
-                        contents: bytemuck::cast_slice(&pieces),
-                        usage: PIECES_USAGE,
-                    });
+            match reading.read(|parts, pieces: &[Piece]| by_parts(pieces, parts, laid)) {
+                Read::Waiting => return true,
+                Read::Done((pieces, starts)) if reading.of().0 == self.serial => {
+                    // In their own buffer, as many
+                    frame.queue.write_buffer(&self.pieces, 0, bytemuck::cast_slice(&pieces));
                     self.sorted = Some((reading.of().1, starts));
                 }
-                Read::Failed | Read::Done(..) => {}
+                Read::Failed | Read::Done(_) => {}
             }
             self.sorting = None;
         }
-        if self.sorted.as_ref().is_none_or(|(at, _)| *at != generation) {
+
+        // Sorted again once the relief under them settles: not at each of its generations as it comes (sorting a
+        // million pieces takes some 15 ms), drawn meanwhile as last sorted
+        if self.settling.0 == generation {
+            self.settling.1 += 1;
+        } else {
+            self.settling = (generation, 0);
+        }
+
+        let stale = self.sorted.as_ref().is_none_or(|(at, _)| *at != generation);
+
+        if stale && (self.sorted.is_none() || self.settling.1 >= SETTLED_FRAMES) {
             self.sorting = PartsReading::start(
                 (frame.device, frame.queue),
                 &self.pipelines.parts,
@@ -506,7 +521,7 @@ impl LineLayer {
             );
         }
 
-        self.sorting.is_some()
+        stale
     }
 
     /// Records the draws of its pieces in view, the pipeline set

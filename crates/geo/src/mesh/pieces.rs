@@ -508,53 +508,84 @@ pub fn ranges_into(squares: &[u32], start: &[u32], out: &mut Vec<(u32, u32)>) {
     }
 }
 
-/// Items sorted by square (`start`: the first of each square, and the end) laid out again by the bucket of their
-/// parts over the relief (`vector_tiles::BUCKETS`; `parts` each item's, missing: the most), each bucket's squares in
-/// order and each square's items in their order: the items, and per bucket the first of each square (and the end), for
-/// `ranges_into`
-#[must_use]
-pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], start: &[u32]) -> (Vec<T>, [Vec<u32>; 4]) {
-    let bucket = |k: usize| {
-        let p = parts.get(k).copied().unwrap_or(u32::MAX);
+/// How items lie, square by square: each square's items in a row (`start`: the first of each square, and the end), or
+/// laid out by bucket already (`by_parts`: per bucket, the first of each square and the end)
+#[derive(Clone, Copy)]
+pub enum Laid<'a> {
+    /// Square after square
+    BySquare(&'a [u32]),
+    /// Bucket after bucket, each bucket's squares in order
+    ByBucket(&'a [Vec<u32>; 4]),
+}
 
-        crate::mesh::vector_tiles::BUCKETS
-            .iter()
-            .position(|&b| p <= b)
-            .unwrap_or(crate::mesh::vector_tiles::BUCKETS.len() - 1)
-    };
-    let mut out = Vec::with_capacity(items.len());
-    let mut starts: [Vec<u32>; 4] = Default::default();
-
-    for (b, starts) in starts.iter_mut().enumerate() {
-        for window in start.windows(2) {
-            starts.push(out.len() as u32);
-
-            let (first, end) = (window[0] as usize, (window[1] as usize).min(items.len()));
-
-            out.extend((first..end).filter(|&k| bucket(k) == b).map(|k| items[k]));
+impl Laid<'_> {
+    /// The squares
+    fn squares(self) -> usize {
+        match self {
+            Laid::BySquare(start) => start.len().saturating_sub(1),
+            Laid::ByBucket(starts) => starts[0].len().saturating_sub(1),
         }
-        starts.push(out.len() as u32);
+    }
+
+    /// Each run of items of one square: its first, its end, its square
+    fn runs(self) -> impl Iterator<Item = (usize, usize, usize)> {
+        let (by_square, by_bucket): (&[u32], &[Vec<u32>]) = match self {
+            Laid::BySquare(start) => (start, &[]),
+            Laid::ByBucket(starts) => (&[], starts),
+        };
+
+        std::iter::once(by_square)
+            .chain(by_bucket.iter().map(Vec::as_slice))
+            .flat_map(|start| start.windows(2).enumerate())
+            .map(|(s, w)| (w[0] as usize, w[1] as usize, s))
+    }
+}
+
+/// Items (`laid` square by square or by bucket) laid out by the bucket of their parts over the relief
+/// (`vector_tiles::BUCKETS`; `parts` each item's where it lies, missing: the most), each bucket's squares in order and
+/// each square's items in their order: the items, and per bucket the first of each square (and the end), for
+/// `ranges_into`. A counting sort: each item's bucket told once, the items placed in a second pass
+#[must_use]
+pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], laid: Laid) -> (Vec<T>, [Vec<u32>; 4]) {
+    let squares = laid.squares();
+    let buckets = crate::mesh::vector_tiles::BUCKETS;
+    let bucket = |p: u32| buckets.iter().position(|&b| p <= b).unwrap_or(buckets.len() - 1);
+    let mut keys = vec![0u32; items.len()];
+    let mut next = vec![0u32; buckets.len() * squares + 1];
+
+    for (first, end, s) in laid.runs() {
+        let end = end.min(items.len()).max(first);
+
+        for (k, slot) in (first..end).zip(&mut keys[first..end]) {
+            let key = bucket(parts.get(k).copied().unwrap_or(u32::MAX)) * squares + s;
+
+            *slot = key as u32;
+            next[key + 1] += 1;
+        }
+    }
+    // The first place of each bucket and square
+    let mut sum = 0;
+
+    for at in &mut next {
+        sum += *at;
+        *at = sum;
+    }
+
+    let starts: [Vec<u32>; 4] = std::array::from_fn(|b| next[b * squares..=(b + 1) * squares].to_vec());
+    let mut out = items.to_vec();
+
+    for (first, end, _) in laid.runs() {
+        let end = end.min(items.len()).max(first);
+
+        for (item, &key) in items[first..end].iter().zip(&keys[first..end]) {
+            let at = &mut next[key as usize];
+
+            out[*at as usize] = *item;
+            *at += 1;
+        }
     }
 
     (out, starts)
-}
-
-/// Items laid out by bucket (`by_parts`, `starts` its first of each square per bucket) put back square after square,
-/// each square's items bucket after bucket
-#[must_use]
-pub fn by_square<T: Copy>(items: &[T], starts: &[Vec<u32>; 4]) -> Vec<T> {
-    let squares = starts[0].len().saturating_sub(1);
-    let mut out = Vec::with_capacity(items.len());
-
-    for s in 0..squares {
-        for starts in starts {
-            let (first, end) = (starts[s] as usize, (starts[s + 1] as usize).min(items.len()));
-
-            out.extend_from_slice(items.get(first..end).unwrap_or_default());
-        }
-    }
-
-    out
 }
 
 /// Stable counting sort of items by square: the order to put them in (item indices) and the first position of each
@@ -636,7 +667,7 @@ mod tests {
     fn items_by_square_are_laid_out_again_by_the_bucket_of_their_parts() {
         // Two squares: items 0 to 2, then 3 and 4
         let items = [0, 1, 2, 3, 4];
-        let (out, starts) = by_parts(&items, &[1, 3, 1, 8, 2], &[0, 3, 5]);
+        let (out, starts) = by_parts(&items, &[1, 3, 1, 8, 2], Laid::BySquare(&[0, 3, 5]));
 
         assert_eq!(out, vec![0, 2, 4, 1, 3]);
         // Bucket 1: both squares' ones; 2 parts: the second square's; 4: the first's; 8: the second's
@@ -649,8 +680,15 @@ mod tests {
 
         ranges_into(&[0, 1], &starts[0], &mut ranges);
         assert_eq!(ranges, vec![(0, 2)]);
-        // Square after square again: each square's items bucket after bucket
-        assert_eq!(by_square(&out, &starts), vec![0, 2, 1, 4, 3]);
+
+        // Sorted again from their buckets, the relief changed (parts where they lie): item 4 now in 8 parts, 3 in 1
+        let (again, starts) = by_parts(&out, &[1, 1, 8, 3, 1], Laid::ByBucket(&starts));
+
+        assert_eq!(again, vec![0, 2, 3, 1, 4]);
+        assert_eq!(starts[0], vec![0, 2, 3]);
+        assert_eq!(starts[1], vec![3, 3, 3]);
+        assert_eq!(starts[2], vec![3, 4, 4]);
+        assert_eq!(starts[3], vec![4, 4, 5]);
     }
 
     use super::*;

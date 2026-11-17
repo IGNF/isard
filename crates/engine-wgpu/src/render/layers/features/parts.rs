@@ -195,8 +195,9 @@ impl PartsReading {
         (self.serial, self.generation)
     }
 
-    /// What is read back: each piece's parts and the pieces' bytes once both copies are
-    pub fn read(&self) -> Read {
+    /// What `take` makes of what is read back once both copies are: each piece's parts and the pieces (`T`), seen in
+    /// place where aligned
+    pub fn read<T: bytemuck::Pod, R>(&self, take: impl FnOnce(&[u32], &[T]) -> R) -> Read<R> {
         let (Some(parts_mapped), Some(pieces_mapped)) = (self.mapped[0].get(), self.mapped[1].get()) else {
             return Read::Waiting;
         };
@@ -212,19 +213,26 @@ impl PartsReading {
             return Read::Failed;
         };
 
-        Read::Done(
-            bytemuck::pod_collect_to_vec(&parts[..(self.count as usize * 4).min(parts.len())]),
-            pieces.to_vec(),
-        )
+        let parts = seen::<u32>(&parts[..(self.count as usize * 4).min(parts.len())]);
+
+        Read::Done(take(&parts, &seen::<T>(&pieces)))
     }
 }
 
 /// What a reading gave (`PartsReading::read`)
-pub enum Read {
+pub enum Read<R> {
     /// Not read back yet
     Waiting,
     /// Could not be read
     Failed,
-    /// Each piece's parts, and the pieces' bytes
-    Done(Vec<u32>, Vec<u8>),
+    /// What was made of the parts and the pieces
+    Done(R),
+}
+
+/// `bytes` seen as `T`s: in place where aligned, else copied out
+fn seen<T: bytemuck::Pod>(bytes: &[u8]) -> std::borrow::Cow<'_, [T]> {
+    bytemuck::try_cast_slice(bytes).map_or_else(
+        |_| std::borrow::Cow::Owned(bytemuck::pod_collect_to_vec(bytes)),
+        std::borrow::Cow::Borrowed,
+    )
 }

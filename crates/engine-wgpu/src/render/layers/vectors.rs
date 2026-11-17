@@ -1304,7 +1304,7 @@ impl VectorLayer {
         if let Some(sorting) = &self.sorting {
             // The WebGL2 fallback maps its buffers when polled
             let _ = frame.device.poll(wgpu::PollType::Poll);
-            if !sorting.finish(frame.device, self.tiles.get_mut(&sorting.key())) {
+            if !sorting.finish(frame.queue, self.tiles.get_mut(&sorting.key())) {
                 return true;
             }
             self.sorting = None;
