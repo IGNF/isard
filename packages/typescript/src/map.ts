@@ -66,6 +66,8 @@ import { applyClipVolume, ClipVolumeHandles } from './map/clip-volume.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { addCrsGrid, type CrsGrid, type CrsGridOptions, gridNorth } from './map/crs-grid.ts';
+import type { MapDescription } from './map/description.ts';
+import { DescriptionState } from './map/description-state.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
 import { collisionSettings, mapSettings, planeCode, sendRules } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
@@ -80,8 +82,6 @@ import {
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { DescriptionState } from './map/description-state.ts';
-import type { MapDescription } from './map/description.ts';
 import { addSpec, type DescribedLayer, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './map/mgrs-grid.ts';

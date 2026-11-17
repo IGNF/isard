@@ -213,6 +213,7 @@ export {
   volumeShapes,
 } from './layers/volumes.ts';
 export type { CrsGrid, CrsGridLabel, CrsGridOptions } from './map/crs-grid.ts';
+export type { MapDescription } from './map/description.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './map/follow-wfs.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
