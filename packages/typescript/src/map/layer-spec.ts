@@ -63,6 +63,10 @@ export type LayerDescription<P = Record<string, unknown>> =
 /** Each type's description, its `data` the URL of a GeoJSON file too */
 export type WithDataUrl<S> = S extends { data: unknown } ? Omit<S, 'data'> & { data: S['data'] | string } : S;
 
+/** A layer of a map's description: its description, and the `id` that keeps it across `map.setSpec` (without one, a
+ * layer is known by its place and its type) */
+export type DescribedLayer<P = Record<string, unknown>> = LayerDescription<P> & { id?: string };
+
 /** What a description gives once loaded: its layer; a PMTiles or MBTiles archive's raster layer or vector tiles; a
  * GeoPackage's or a NITF file's raster layers */
 export type Loaded = Layer | RasterLayer | VectorTiles | RasterLayer[];
@@ -128,7 +132,7 @@ const byUrl = (spec: LayerDescription): spec is Extract<LayerDescription, { type
   FEATURE_TYPES.has(spec.type) && 'data' in spec && typeof spec.data === 'string';
 
 /** A GeoJSON file's features, checked */
-const download = async (url: string): Promise<FeatureData> => {
+export const download = async (url: string): Promise<FeatureData> => {
   const response = await fetch(url);
 
   if (!response.ok) throw new Error(`isard: ${url} answered ${response.status}`);

@@ -96,6 +96,39 @@ The description's JSON Schema comes with the package (`isard/map.schema.json`) a
 What JSON cannot hold is not in it: the functions (their expressions are), and the options that take one of the map's
 objects (`before`: the description's order says it; a mask's or a drape's raster layer).
 
-## Next
+## Save and open again
 
-`map.toSpec()` and `map.setSpec()`, to save a map and open it again ([#478](https://github.com/IGNF/isard/issues/478)).
+`map.toSpec()` gives the map's description back: the scene's settings and the controls as they were given, the camera
+as it stands, the layers added from a description (`create`'s `layers`, `map.add`, `map.load`) still on the map. JSON
+when what was given is: saved, sent, and given to `GeoMap.create` again, it makes the same map. The layers added by
+their own method (`addLines`…) are not in it.
+
+```ts
+localStorage.setItem('map', JSON.stringify(map.toSpec()));
+// …
+const map = await GeoMap.create(element, JSON.parse(localStorage.getItem('map') ?? '{}'));
+```
+
+`map.setSpec(description)` brings a map to another description, only what changed applied, as MapLibre's `setStyle`:
+
+- the scene's settings by their setters (`setBasemap`, `setTerrain`, `setSky`…); a setting no longer given goes back
+  to its default, the description being the whole map; a map keeps its body (another one throws);
+- the camera moved where `center`, `zoom`, `pitch` or `bearing` changed;
+- the controls replaced where their description changed;
+- each layer found again by its `id`, else by its place among those of its type: kept when its description is the
+  same, restyled when only its style changed, given its new data when they changed (a new URL downloaded), made anew
+  when its type or what it takes at creation changed; the layers no longer described removed, the new ones added, all
+  in the description's order.
+
+```ts
+const spec = map.toSpec();
+
+await map.setSpec({
+  ...spec,
+  basemap: 'ign-ortho',
+  layers: spec.layers?.map((layer) => (layer.id === 'routes' ? { ...layer, color: '#2980b9' } : layer)),
+});
+```
+
+Give the layers an `id` when a description changes: a layer known by its place is made anew when one is inserted
+before it.

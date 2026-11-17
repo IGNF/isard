@@ -121,7 +121,9 @@ configuration](./layers/#from-a-configuration)); `load(spec)` (a Promise) takes 
 feature layer's `data` as a GeoJSON file's URL, downloaded first, and the layers read from a file or a server
 (`{ type: 'pmtiles', url }`, `'mbtiles'`, `'geopackage'`, `'nitf'`, `'photo'`) ([a map in one
 object](./guide/map-description#as-json)). The feature layers' styles and `filter` take MapLibre expressions as well
-as functions ([expressions](./layers/features#styles-as-expressions)).
+as functions ([expressions](./layers/features#styles-as-expressions)). `toSpec()` gives the map's description back
+(JSON when what was given is), `setSpec(description)` brings the map to another one, only what changed applied
+([save and open again](./guide/map-description#save-and-open-again)).
 
 | | |
 |---|---|
