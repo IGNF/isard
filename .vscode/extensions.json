@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "rust-lang.rust-analyzer",
+    "biomejs.biome",
+    "wgsl-analyzer.wgsl-analyzer",
+    "tamasfe.even-better-toml",
+    "oven.bun-vscode"
+  ]
+}
