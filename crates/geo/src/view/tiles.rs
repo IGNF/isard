@@ -336,9 +336,9 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
 /// and in front of the horizon. Lifted, the tile counts as visible if any of 0, the altitude of the camera's center
 /// or the highest of twice that and the relief's top under the tile (`tops`) is: a valley at the center
 /// with summits round it (the relief's top unknown, twice the center's); a center at sea level over flat ground tests
-/// sea level only
+/// sea level only. On the globe, the samples are tested raised by the sphere's bulge between them too (`bulge`)
 fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): (DVec3, &ReliefTops)) -> bool {
-    let mut samples = [DVec3::ZERO; 26];
+    let mut samples = [DVec3::ZERO; 52];
 
     samples[..points.len()].copy_from_slice(points);
 
@@ -347,6 +347,20 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): 
     if view.globe.factor > 0.0 {
         samples[count] = nearest_under(view, tile, shift) + up;
         count += 1;
+
+        let rise = bulge(view, points);
+
+        // Under a pixel, nothing to add (the tiles past the first levels)
+        if rise > 0.5 {
+            let center = view.sphere_center();
+
+            for k in 0..count {
+                let p = samples[k];
+
+                samples[count + k] = p + (p - center).normalize_or_zero() * rise;
+            }
+            count *= 2;
+        }
     }
 
     let samples = &samples[..count];
@@ -355,7 +369,7 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): 
     let in_view = if view.lift == 0.0 && top <= 0.0 {
         in_frustum(view, samples)
     } else {
-        let mut column = [DVec3::ZERO; 78];
+        let mut column = [DVec3::ZERO; 156];
         // From 0, at the center's altitude (where the samples stand), up to the highest
         let highest = (2.0 * view.lift).max(top) - view.lift;
 
@@ -372,6 +386,29 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): 
     };
 
     in_view && (view.globe.factor < 0.999 || samples.iter().any(|p| view.faces_camera(*p)))
+}
+
+/// How far the sphere rises above the samples of a tile between them (pixels, twice the sagitta of the longest
+/// diagonal of the grid's cells, blended with the plane): the frustum test of the samples alone is not conservative on
+/// the globe. A tile of the first levels seen from close and pitched, its samples hundreds of kilometres apart, can
+/// have them all past the bottom plane of the frustum while the sphere bulging between them comes into view there:
+/// the ground under the bottom edge of the screen was left out, whole tiles of the background showing through
+fn bulge(view: &View, points: &[DVec3]) -> f64 {
+    let n = (points.len() as f64).sqrt().round() as usize;
+    let mut diagonal = 0f64;
+
+    for j in 0..n.saturating_sub(1) {
+        for i in 0..n - 1 {
+            let (a, b) = (points[j * n + i], points[j * n + i + 1]);
+            let (c, d) = (points[(j + 1) * n + i], points[(j + 1) * n + i + 1]);
+
+            diagonal = diagonal.max(a.distance(d)).max(b.distance(c));
+        }
+    }
+
+    // Sagitta of a chord: its length squared over 8 radii; twice it, as the raised samples' hull passes a little
+    // under the sphere's top between them
+    view.globe.factor * diagonal * diagonal / (4.0 * view.globe.radius)
 }
 
 /// The tile's point nearest to the one under the camera (local frame). The samples of a coarse tile are far apart
@@ -616,6 +653,26 @@ mod tests {
 
         assert!(tiles.iter().any(|&t| contains(t, c.center)), "{tiles:?}");
         assert!(tiles.len() < MAX_TILES);
+    }
+
+    #[test]
+    fn the_ground_under_the_bottom_edge_of_a_pitched_globe_has_its_tiles() {
+        // Over the Jura looking east at zoom 5.75, pitch 69: every sample of the tile of level 2 west of Greenwich
+        // lies under the bottom plane of the frustum, the sphere bulging between them into view; its whole quarter was
+        // left out, the globe's color showing in a wedge along the bottom edge
+        let mut c = Camera::new(6.3, 46.85, 5.75);
+
+        c.globe = true;
+        c.width = 1232.0;
+        c.height = 680.0;
+        c.pitch = 69.0;
+        c.bearing = 90.0;
+
+        let view = c.view();
+        let tiles = select(&view, 0, 19, 362.0);
+        let bottom = (0..=40).filter_map(|i| c.ground_at(&view, f64::from(i) * 30.0 + 0.5, 679.5, 0.0));
+
+        bottom.for_each(|m| assert!(tiles.iter().any(|&t| contains(t, m)), "{m:?}"));
     }
 
     #[test]
