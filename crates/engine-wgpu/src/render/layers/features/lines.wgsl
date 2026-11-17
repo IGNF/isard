@@ -1,5 +1,5 @@
 // A line layer (after `view.wgsl`, `overlay.wgsl`, the feature styles and the declarations of `line`, its uniforms:
-// dash, params, and `line_table`, per line its feature and its length: `lines::DECLARATIONS`): each piece of a line (`geo::mesh::pieces`)
+// dash, params, and `line_table`, per line its feature and its length: `lines::DECLARATIONS`): each piece of a line (`isard_core::mesh::pieces`)
 // an instanced strip of `segments` parts facing the screen, wide enough for its round caps: two pieces meeting at a
 // point overlap in a round join. In relief the pieces stand on the ground, in parts that follow its bumps
 

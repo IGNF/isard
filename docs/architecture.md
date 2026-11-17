@@ -24,7 +24,7 @@ The core is built from six crates, five of them free of the GPU and I/O (tested 
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine exported to JavaScript, on wgpu: the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
-| `crates/tess` | the tessellation module: `geo::mesh::vector_tiles` exported for the basemap workers |
+| `crates/tess` | the tessellation module: `isard_core::mesh::vector_tiles` exported for the basemap workers |
 | `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
 
 It ships as six WebAssembly modules, loaded only when needed:
@@ -38,7 +38,7 @@ It ships as six WebAssembly modules, loaded only when needed:
 | `isard_tiles3d_bg.wasm` | ~66 KB | in the decoding workers, with the first tile of a 3D Tiles layer or a model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it |
 | `isard_sog_bg.wasm` | ~136 KB | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder |
 | `isard_grid_bg.wasm` | ~68 KB | in the basemap workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first `vectorTiles().streetWind` (the potential flow round the buildings) |
-| `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`geo::mesh::vector_tiles`), which then only uploads them |
+| `isard_tess_bg.wasm` | ~37 KB | in the basemap workers, with the first vector tile drawn as geometry (`vectors()`): its fills triangulated and its lines cut there, the code the engine would run on the main thread (`isard_core::mesh::vector_tiles`), which then only uploads them |
 
 The engine holds no network code of its own beyond the raster downloads: it says what it wants (`wantedTiles`, the
 3D Tiles and point cloud requests) and receives what arrives. Its state is plain Rust (the raster cache, the 3D Tiles
@@ -115,8 +115,8 @@ the engine asking the page's check before each of its own.
  a move, a tile arrived, an animation ──► requestRender()
                                               │ (one frame per animation frame at most)
  frame-loop ──► Engine.render()
-                 ├─ camera settled on the relief; tiles in view selected (geo::view::tiles)
-                 ├─ labels placed, the top layer first, in one collision grid (geo::symbols::collision)
+                 ├─ camera settled on the relief; tiles in view selected (isard_core::view::tiles)
+                 ├─ labels placed, the top layer first, in one collision grid (isard_core::symbols::collision)
                  ├─ ground: rasters draped over the relief, the globe or the plane, the sky and atmosphere
                  ├─ layers in their order: features, extrusions, networks, vector tiles, flows, 3D Tiles, models, point clouds, custom
                  ├─ the sun's shadows (a depth map from the sun); at night, its blue, then the lights (windows, streets)

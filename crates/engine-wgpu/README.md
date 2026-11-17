@@ -69,7 +69,7 @@ flowchart TB
 - Picking (`engine/picking/pick.rs`): `requestPick` draws the picking pass at once (`Layer::encode_pick`, the layer's ordinal
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
-  the CPU (`Layer::pick_ground`). Pure parts in `geo::pick`.
+  the CPU (`Layer::pick_ground`). Pure parts in `isard_core::pick`.
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`tiles3d::state`) and vertices
   (`tiles3d::vertices`) are shared there too.
