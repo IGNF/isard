@@ -12,12 +12,13 @@
  *   bun run port relief --browser=firefox        in Firefox (its own WebGL, the fallback's on Linux), WebGPU turned off
  *                                                by its preference for the fallback; the React Native pages left out
  *
- * Chrome: CHROME_PATH, else the macOS default; Firefox: FIREFOX_PATH, else the macOS default. Behind a proxy,
+ * Chrome: CHROME_PATH, else the installed one (`chrome.ts`); Firefox: FIREFOX_PATH, else the macOS default. Behind a proxy,
  * `https_proxy`.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer, { type Protocol } from 'puppeteer-core';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -62,7 +63,7 @@ const launchFirefox = (webgpu: boolean) =>
 const browser = firefox
   ? undefined
   : await puppeteer.launch({
-      executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      executablePath: systemChrome(),
       args: [
         '--no-sandbox',
         '--enable-unsafe-webgpu',

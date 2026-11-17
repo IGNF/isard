@@ -7,11 +7,12 @@
  *   bun run build && bun run docs:calls          every example (a few minutes; the network needed)
  *   bun run docs:calls ifc lidar-hd              some, the others kept as they are
  *
- * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
+ * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'docs/examples/calls.json');
@@ -121,7 +122,7 @@ const server = Bun.serve({
   },
 });
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   args: [
     '--no-sandbox',
     '--enable-unsafe-webgpu',

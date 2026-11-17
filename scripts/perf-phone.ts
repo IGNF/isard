@@ -21,6 +21,7 @@ import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer, { type CDPSession, KnownDevices } from 'puppeteer-core';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 /** What isard may hold at most (MB): iOS's gigabyte, less some 256 MB for Safari's own */
@@ -63,7 +64,7 @@ const server = Bun.serve({
 });
 const proxy = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   args: [
     '--no-sandbox',
     '--enable-unsafe-webgpu',
