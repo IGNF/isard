@@ -1,5 +1,5 @@
 [package]
-name = "isard-geo"
+name = "isard-core"
 version.workspace = true
 publish = false
 edition.workspace = true
@@ -18,9 +18,9 @@ earcut = "0.4"
 workspace = true
 
 [dev-dependencies]
-# Benchmarks (benches/, criterion): `cargo bench -p isard-geo`; `cargo bench --no-run` only builds them
+# Benchmarks (benches/, criterion): `cargo bench -p isard-core`; `cargo bench --no-run` only builds them
 criterion.workspace = true
 
 [[bench]]
-name = "geo"
+name = "core"
 harness = false

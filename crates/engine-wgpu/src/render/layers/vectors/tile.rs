@@ -6,10 +6,10 @@ use crate::render::layers::features::lines::buffer;
 use crate::render::layers::features::{Features, fills};
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
-use geo::mesh::pieces::Grid;
-use geo::mesh::shapes::{self, OwnedPolygons, Polygons};
-use geo::mesh::vector_tiles;
 use glam::DVec2;
+use isard_core::mesh::pieces::Grid;
+use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons};
+use isard_core::mesh::vector_tiles;
 use std::ops::Range;
 
 /// A tile: its feature tables, its fills (triangles of each sublayer, the prism's once in relief), its lines (pieces
@@ -29,7 +29,7 @@ pub(super) struct Tile {
     /// Feature of each polygon, and the polygons of each sublayer
     pub(super) polygon_feature: Vec<u32>,
     /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_ground`)
-    pub(super) picks: Vec<geo::mesh::shapes::Pick>,
+    pub(super) picks: Vec<isard_core::mesh::shapes::Pick>,
     pub(super) fill_parts: Vec<Range<usize>>,
     /// Per sublayer: its top cap, then the rest of its prism (indices)
     pub(super) fill_ranges: Vec<[(u32, u32); 2]>,
@@ -43,7 +43,7 @@ pub(super) struct Tile {
     pub(super) block_indices: wgpu::Buffer,
     /// Per sublayer: its blocks' triangles
     pub(super) block_ranges: Vec<(u32, u32)>,
-    /// Its points (`geo::mesh::points::Point`), drawn as the circle sublayers' circles; per sublayer, its points
+    /// Its points (`isard_core::mesh::points::Point`), drawn as the circle sublayers' circles; per sublayer, its points
     pub(super) points: wgpu::Buffer,
     pub(super) circle_ranges: Vec<(u32, u32)>,
     /// Per sublayer: whether it is raised (its polygons are blocks, not fills)
@@ -60,7 +60,7 @@ pub(super) struct Tile {
     pub(super) relief_fills: Vec<Option<ReliefFill>>,
     /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
     /// sublayer's buckets
-    pub(super) sorted: Option<(u64, geo::mesh::vector_tiles::Buckets)>,
+    pub(super) sorted: Option<(u64, isard_core::mesh::vector_tiles::Buckets)>,
     /// Tells this tile from one cut again in its place (a sorting under way for the one before)
     #[cfg_attr(feature = "webgl", expect(dead_code, reason = "the WebGL2 fallback sorts no pieces"))]
     pub(super) serial: u64,

@@ -11,8 +11,8 @@ pub mod copc;
 
 use crate::render::layers::tiles3d::gpu::GpuPoints;
 use crate::render::{Shared, layers::features, shared::view};
-use geo::style::RAMP_TEXELS;
 use glam::{DMat4, DVec3};
+use isard_core::style::RAMP_TEXELS;
 use pointcloud::points::{COLOR, INTENSITY, STRIDE};
 pub use pointcloud::stream::ColorBy;
 use std::rc::Rc;

@@ -3,8 +3,8 @@
 
 use super::{Control, Engine};
 use crate::js;
-use geo::view::camera::{self, Camera, MAX_LAT, View};
 use glam::DVec2;
+use isard_core::view::camera::{self, Camera, MAX_LAT, View};
 use wasm_bindgen::prelude::*;
 
 /// The camera counts as moving until this long after its last change (ms)
@@ -357,7 +357,7 @@ impl Engine {
 
         // The relief's tops per tile, what the selection lifts the tiles to, made again as the relief changes
         if generation != self.relief_followed || self.terrain.is_none() != self.relief_tops.is_empty() {
-            self.relief_tops = geo::view::camera::ReliefTops::new(
+            self.relief_tops = isard_core::view::camera::ReliefTops::new(
                 self.terrain
                     .as_ref()
                     .map(|(source, exaggeration)| source.tops(*exaggeration))

@@ -20,7 +20,7 @@ The core is built from six crates, five of them free of the GPU and I/O (tested 
 
 | Crate | What it does |
 |---|---|
-| `crates/geo` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the RAF20 geoid, the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`) |
+| `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the RAF20 geoid, the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine exported to JavaScript, on wgpu: the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
@@ -131,8 +131,8 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
 
 **Labels.** The page shapes them (`src/layers/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
 box and, for a text that follows its line's bends, the line around it. The engine places them
-(`crates/geo/src/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
-text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/geo/src/symbols/collision.rs`), what
+(`crates/core/src/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
+text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/core/src/symbols/collision.rs`), what
 fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it
 stops; in between, each layer takes its boxes again and only lays out the labels it shows for the new camera (angles,
 sizes, glyphs along their line), so a frame of motion costs about what the labels shown cost. A layer whose labels or

@@ -15,7 +15,7 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use geo::view::camera::View;
+use isard_core::view::camera::View;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;

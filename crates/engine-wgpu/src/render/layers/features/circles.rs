@@ -4,7 +4,7 @@
 //! viewport`) or lying on the ground (`map`); in relief, standing on the ground, the hills hiding them; on the globe,
 //! hidden past its horizon.
 //!
-//! The points are sorted by square of a grid over the layer (`geo::mesh::points`), in their order within a square:
+//! The points are sorted by square of a grid over the layer (`isard_core::mesh::points`), in their order within a square:
 //! only the squares in view are drawn. Circles of different squares overlapping may stack in another order than the
 //! points'.
 
@@ -15,10 +15,10 @@ use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::{self, Features};
 use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::{Shared, shared::view};
-use geo::mesh::pieces::{Grid, Visible};
-use geo::mesh::points::{Point, sort};
-use geo::style::Layout;
 use glam::DVec2;
+use isard_core::mesh::pieces::{Grid, Visible};
+use isard_core::mesh::points::{Point, sort};
+use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 

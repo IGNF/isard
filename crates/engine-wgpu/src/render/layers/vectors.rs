@@ -2,7 +2,7 @@
 //! drawn on the globe and the relief as the fill, line, circle and extrusion layers draw theirs, sharp at any zoom and
 //! pitch, restyled without building the tiles again.
 //!
-//! One layer holds the style layers drawn (its sublayers: `geo::mesh::vector_layer::Sublayer`) and the tiles (by key),
+//! One layer holds the style layers drawn (its sublayers: `isard_core::mesh::vector_layer::Sublayer`) and the tiles (by key),
 //! each with the geometry of every sublayer, one after the other, and one feature table. A frame draws sublayer after
 //! sublayer, each over every tile in view, so that the style's order holds across the tiles: a translucent line
 //! sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow volume.
@@ -26,14 +26,14 @@ use crate::render::layers::features::{self, FeatureUniforms, fills};
 use crate::render::layers::tiles3d::state::Unloadable;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::{Clippable, PipelineParts, Shared, shared::overlay, shared::view};
-use geo::mesh::pieces::{self, Grid};
-use geo::mesh::points::Point;
-use geo::mesh::shapes::{Block, Vertex};
-use geo::mesh::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
-use geo::mesh::vector_tiles::TilePiece;
-use geo::style::Layout;
-use geo::view::anchor;
 use glam::DVec2;
+use isard_core::mesh::pieces::{self, Grid};
+use isard_core::mesh::points::Point;
+use isard_core::mesh::shapes::{Block, Vertex};
+use isard_core::mesh::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
+use isard_core::mesh::vector_tiles::TilePiece;
+use isard_core::style::Layout;
+use isard_core::view::anchor;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use tile::Tile;
@@ -1068,7 +1068,7 @@ impl VectorLayer {
         target.prepare_points(frame, ground, &self.pipelines.points_layout, ((xh, xl), (yh, yl)));
 
         let points = target.points.clone();
-        let (eye, altitude) = geo::view::camera::Camera::stand(frame.view, frame.view.eye);
+        let (eye, altitude) = isard_core::view::camera::Camera::stand(frame.view, frame.view.eye);
 
         self.eye_tiles.clear();
         self.eye_tiles.extend(self.tiles.iter().filter_map(|(&key, t)| {
@@ -1224,7 +1224,7 @@ impl VectorLayer {
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
             let exaggeration = f64::from(exaggeration.max(1.0));
-            let (bottom, top) = geo::mesh::shapes::prism_range(&view.body);
+            let (bottom, top) = isard_core::mesh::shapes::prism_range(&view.body);
 
             (bottom * exaggeration, top * exaggeration)
         });
@@ -1455,7 +1455,7 @@ impl VectorLayer {
                     return;
                 };
 
-                for (&parts, &(start, count)) in geo::mesh::vector_tiles::BUCKETS.iter().zip(buckets) {
+                for (&parts, &(start, count)) in isard_core::mesh::vector_tiles::BUCKETS.iter().zip(buckets) {
                     if count > 0 {
                         let at = u64::from(start) * stride;
 

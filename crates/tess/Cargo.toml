@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 bytemuck = "1"
 js-sys.workspace = true
-geo = { package = "isard-geo", path = "../geo" }
+isard-core = { path = "../core" }
 wasm-bindgen.workspace = true
 
 [lints]

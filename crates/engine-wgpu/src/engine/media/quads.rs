@@ -1,13 +1,13 @@
 //! Quads (`addQuad`): an image (a video's frames, a photo) laid on four corners in space, drawn in the frame's pass once
 //! the layers are drawn, behind what stands before it (the frame's depth, not written). Its corners are put in the local
 //! frame at each frame, metres above the ground under their middle; its texture coordinates are projective
-//! (`geo::media::projector::projective`, `quads.wgsl`). The image is copied as a projector's (`images::copy_image`)
+//! (`isard_core::media::projector::projective`, `quads.wgsl`). The image is copied as a projector's (`images::copy_image`)
 
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::engine::media::images::copy_image;
-use geo::view::camera::View;
 use glam::{DVec2, DVec3};
+use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// A quad's uniforms (`quads.wgsl`'s `Quad`)
@@ -119,10 +119,10 @@ impl Engine {
         for slot in quads.slots.iter().filter(|s| s.group.is_some()) {
             let middle = slot.corners.iter().fold(DVec2::ZERO, |sum, c| sum + c.truncate()) / 4.0;
             let ground = self
-                .relief_at(geo::view::camera::mercator(middle.x, middle.y))
+                .relief_at(isard_core::view::camera::mercator(middle.x, middle.y))
                 .unwrap_or(0.0);
             let local = slot.corners.map(|c| view.geodetic(DVec3::new(c.x, c.y, ground + c.z)));
-            let q = geo::media::projector::projective(local);
+            let q = isard_core::media::projector::projective(local);
 
             self.gpu.queue.write_buffer(
                 &slot.uniforms,

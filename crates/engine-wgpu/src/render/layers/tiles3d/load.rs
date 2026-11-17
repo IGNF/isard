@@ -193,10 +193,14 @@ impl Tiles3dLayer {
             Ok(mut gpu) => {
                 if self.geoid {
                     // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
-                    let geodetic = geo::body::geodesy::from_ecef(gpu.anchor);
+                    let geodetic = isard_core::body::geodesy::from_ecef(gpu.anchor);
                     let (lon, lat) = (geodetic.x, geodetic.y);
 
-                    gpu.anchor = geo::body::geodesy::to_ecef(lon, lat, geodetic.z + geo::body::geoid::height(lon, lat));
+                    gpu.anchor = isard_core::body::geodesy::to_ecef(
+                        lon,
+                        lat,
+                        geodetic.z + isard_core::body::geoid::height(lon, lat),
+                    );
                 }
                 self.states.replace(tile, State::Ready(gpu));
             }

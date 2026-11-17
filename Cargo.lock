@@ -442,7 +442,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-geo"
+name = "isard-core"
 version = "2.36.0"
 dependencies = [
  "bytemuck",
@@ -465,7 +465,7 @@ version = "2.36.0"
 dependencies = [
  "brotli-decompressor",
  "glam",
- "isard-geo",
+ "isard-core",
  "laz",
  "serde_json",
  "wasm-bindgen",
@@ -476,7 +476,7 @@ name = "isard-tess"
 version = "2.36.0"
 dependencies = [
  "bytemuck",
- "isard-geo",
+ "isard-core",
  "js-sys",
  "wasm-bindgen",
 ]
@@ -489,7 +489,7 @@ dependencies = [
  "flate2",
  "glam",
  "image-webp",
- "isard-geo",
+ "isard-core",
  "isard-pointcloud",
  "js-sys",
  "serde",
@@ -503,7 +503,7 @@ version = "2.36.0"
 dependencies = [
  "bytemuck",
  "glam",
- "isard-geo",
+ "isard-core",
  "isard-pointcloud",
  "isard-tiles3d",
  "js-sys",

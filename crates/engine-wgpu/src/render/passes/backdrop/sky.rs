@@ -7,7 +7,7 @@
 //! towards the far plane (`Atmosphere::fog`).
 
 use crate::render::{self, BLEND, axis, matrix};
-use geo::view::camera::{FOV, View};
+use isard_core::view::camera::{FOV, View};
 
 const SCREEN: &str = include_str!("screen.wgsl");
 const SPACE: &str = include_str!("space.wgsl");

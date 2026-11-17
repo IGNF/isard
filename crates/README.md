@@ -26,7 +26,7 @@ flowchart TB
 
 | Crate | Package | In one line | Browser |
 |---|---|---|---|
-| [`geo`](geo/) | `isard-geo` | where things are, and what the GPU gets from them: camera, projections, bodies and geoid, tiles in view, labels, polygons and lines | no |
+| [`core`](core/) | `isard-core` | where things are, and what the GPU gets from them: camera, projections, bodies and geoid, tiles in view, labels, polygons and lines | no |
 | [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats) | no |
 | [`pointcloud`](pointcloud/) | `isard-pointcloud` | COPC point clouds: header, octree hierarchy, traversal, LAZ chunks | no |
 | [`engine-wgpu`](engine-wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
@@ -75,15 +75,15 @@ Each module's gzipped size has a budget in `scripts/size.ts`, and the build fail
 
 | I want to… | Look in |
 |---|---|
-| draw a new layer over the ground | `engine-wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](engine-wgpu/README.md)); its pure geometry in `geo` (as `geo::mesh::shapes` for fills, `geo::mesh::pieces` for lines) |
+| draw a new layer over the ground | `engine-wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](engine-wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
 | change the camera, a projection, the tiles in view | `geo/src/view/camera.rs`, `geo/src/view/tiles.rs` |
 | read a new 3D Tiles format or extension | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree) |
-| move work off the main thread | write it in `geo` (or `pointcloud`), call it from the engine and from a small module of its own, as `tess` does for the vector tiles |
+| move work off the main thread | write it in `core` (or `pointcloud`), call it from the engine and from a small module of its own, as `tess` does for the vector tiles |
 | read a new file format from the network | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md) |
 
 ## Rules the crates follow
 
-- What needs neither the GPU nor the browser goes into `geo`, `tiles3d`, `pointcloud` or `grid`, without I/O: tested
+- What needs neither the GPU nor the browser goes into `core`, `tiles3d`, `pointcloud` or `grid`, without I/O: tested
   natively, fast to iterate on. `engine-wgpu` is built for `wasm32` only.
 - In `engine-wgpu`, a render module's JavaScript bindings (its `#[wasm_bindgen] impl Engine` block) go in its own
   `bindings.rs` once the module is a folder (`render/vectors/`, `render/tiles3d/`…), its shaders in `.wgsl` files
@@ -103,8 +103,8 @@ Each module's gzipped size has a budget in `scripts/size.ts`, and the build fail
 
 ```sh
 cargo test                                   # every crate, natively
-cargo test -p isard-geo                      # one crate
-cargo bench -p isard-geo                     # benchmarks: geo, tiles3d
+cargo test -p isard-core                      # one crate
+cargo bench -p isard-core                     # benchmarks: core, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --no-default-features --features webgl)
 bun run build                                # the seven modules, their bindings, the package

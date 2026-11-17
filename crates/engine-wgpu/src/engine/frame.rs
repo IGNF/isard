@@ -10,8 +10,8 @@ use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
 use crate::render::layers::tiles3d::state::{Memory, over_budget};
 use crate::render::passes::backdrop::globe;
-use geo::symbols::FADE_MS;
-use geo::view::camera::View;
+use isard_core::symbols::FADE_MS;
+use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// What the layers' tiles may hold at least, the rasters' pools taking the map's budget (bytes): a 3D Tiles layer
@@ -38,9 +38,9 @@ const PLACE_STEP_MS: f64 = 2.0;
 /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`): for the
 /// camera and view of the frame it started in, its grid, the layers it places (by id, from the top), those whole
 pub(super) struct Stepping {
-    camera: geo::view::camera::Camera,
+    camera: isard_core::view::camera::Camera,
     view: View,
-    grid: geo::symbols::collision::Grid,
+    grid: isard_core::symbols::collision::Grid,
     layers: Vec<u32>,
     whole: usize,
 }
@@ -325,7 +325,7 @@ impl Engine {
         let mut grid = self
             .label_grid
             .take()
-            .unwrap_or_else(|| geo::symbols::collision::Grid::new(width, height));
+            .unwrap_or_else(|| isard_core::symbols::collision::Grid::new(width, height));
         let mut waiting = false;
 
         grid.reset(width, height);
@@ -368,7 +368,7 @@ impl Engine {
                 Stepping {
                     camera: self.camera.clone(),
                     view: ctx.view.clone(),
-                    grid: geo::symbols::collision::Grid::new(self.camera.width, self.camera.height),
+                    grid: isard_core::symbols::collision::Grid::new(self.camera.width, self.camera.height),
                     layers: ids,
                     whole: 0,
                 }

@@ -7,8 +7,8 @@
 
 use crate::engine::Engine;
 use crate::render::shared::view::{Clip, NO_CLIP};
-use geo::view::camera::View;
 use glam::{DVec2, DVec3};
+use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// The vertices a polygon keeps at most (`view.wgsl`'s `clip`)
@@ -101,7 +101,7 @@ impl Engine {
     pub(in crate::engine) fn clip_in(&self, view: &View) -> Clip {
         self.clip_volume.as_ref().map_or(NO_CLIP, |v| {
             let ground = if v.ground {
-                self.relief_at(geo::view::camera::mercator(v.foot.x, v.foot.y))
+                self.relief_at(isard_core::view::camera::mercator(v.foot.x, v.foot.y))
                     .unwrap_or(0.0)
             } else {
                 0.0

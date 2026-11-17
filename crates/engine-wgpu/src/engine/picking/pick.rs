@@ -2,7 +2,7 @@
 //! to the pixels around the point (a scissor), each feature in the color of its number and each layer's ordinal in
 //! alpha (`Layer::encode_pick`); those pixels are copied into a buffer and read back once the GPU is done, a frame or
 //! two later: WebGPU reads nothing back at once. Within the radius, the feature nearest to the point wins
-//! (`geo::pick`). Fills are picked on the CPU instead: the ground position under the point tested against their
+//! (`isard_core::pick`). Fills are picked on the CPU instead: the ground position under the point tested against their
 //! polygons (`Layer::pick_ground`).
 //!
 //! `requestPick` draws the pass and hands out the request's number, `pollPick` its answer once there; several may be
@@ -13,8 +13,8 @@ use crate::engine::{Engine, Slot, map_to_read};
 use crate::js;
 use crate::layer::Encode;
 use crate::render::{PICK_FORMAT, shared::view};
-use geo::pick::Block;
-use geo::view::camera;
+use isard_core::pick::Block;
+use isard_core::view::camera;
 use std::cell::Cell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;

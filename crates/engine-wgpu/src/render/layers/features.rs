@@ -1,6 +1,6 @@
 //! What the feature layers (lines, circles, fills) share: the style of each feature in tables, read by their shaders,
 //! so that restyling, recoloring or filtering thousands of features is one texture write and never touches the
-//! geometry (`geo::style` says what the tables hold).
+//! geometry (`isard_core::style` says what the tables hold).
 //!
 //! - The styles: the RGBA32F texels of each feature's style its layer needs (`Layout`).
 //! - A value per feature (R32F), turned into a color by the layer's ramp when it has one; from `NO_VALUE` up (or NaN)
@@ -26,7 +26,7 @@ use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
 use crate::render::layers::vectors::VectorLayer;
 use crate::render::shared::table;
-use geo::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
+use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
 
 /// WGSL of the feature styles for a layout (after `view.wgsl`): `table_texel`, `feature_visible`, `feature_color`
 /// (the second color only if the layout keeps it), `feature_size` (sizes 0 and 1, as given), `ramp_color`,
@@ -234,7 +234,7 @@ impl Features {
             layer: LayerStyle::default(),
         };
 
-        features.set_style(queue, &geo::style::default_style(count));
+        features.set_style(queue, &isard_core::style::default_style(count));
         features.set_values(queue, &vec![NO_VALUE; count]);
         features.set_mask(queue, &vec![255u8; count]);
 
@@ -246,7 +246,7 @@ impl Features {
     pub fn set_style(&mut self, queue: &wgpu::Queue, style: &[f32]) {
         let given = &style[..(style.len() / FLOATS).min(self.count) * FLOATS];
         // The features past the style given keep theirs, and whether one of them was translucent
-        let translucent = geo::style::style_translucent(given, 3);
+        let translucent = isard_core::style::style_translucent(given, 3);
         let kept = given.len() < self.count * FLOATS;
         let colors = given.as_chunks::<FLOATS>().0;
         let first = colors.first().map(|c| &c[..4]);
@@ -275,7 +275,7 @@ impl Features {
         table::write(
             queue,
             &self.values,
-            bytemuck::cast_slice(&geo::style::clean_values(&values[..n])),
+            bytemuck::cast_slice(&isard_core::style::clean_values(&values[..n])),
         );
     }
 
@@ -300,7 +300,7 @@ impl Features {
             return;
         }
 
-        self.translucent_ramp = geo::style::ramp_translucent(&rgba[..RAMP * 4]);
+        self.translucent_ramp = isard_core::style::ramp_translucent(&rgba[..RAMP * 4]);
         table::write(queue, &self.ramp, &rgba[..RAMP * 4]);
     }
 

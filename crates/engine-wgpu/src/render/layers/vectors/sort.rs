@@ -4,7 +4,7 @@
 
 use super::Tile;
 use crate::render::layers::features::parts::{PartsPipeline, PartsReading, Read};
-use geo::mesh::vector_tiles::{TilePiece, sorted_by_parts};
+use isard_core::mesh::vector_tiles::{TilePiece, sorted_by_parts};
 
 /// A tile's sorting under way: the tile, its pieces' parts being read
 pub(super) struct Sorting {

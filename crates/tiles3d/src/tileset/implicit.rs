@@ -464,7 +464,7 @@ mod tests {
     use super::super::tests::view;
     use super::super::{Node, Readiness, select};
     use super::*;
-    use geo::view::camera::Camera;
+    use isard_core::view::camera::Camera;
 
     /// A quadtree over a region around Lille: subtrees of 2 levels, 4 levels in all
     fn implicit() -> Tree {

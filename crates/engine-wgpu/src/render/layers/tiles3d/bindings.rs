@@ -99,7 +99,7 @@ impl Engine {
                 [west, south, east, north, bottom, top] => {
                     // A layer of altitudes: its tiles stand at them, lowered by the geoid from the box's heights
                     let geoid = if layer.geoid {
-                        geo::body::geoid::height(f64::midpoint(west, east), f64::midpoint(south, north))
+                        isard_core::body::geoid::height(f64::midpoint(west, east), f64::midpoint(south, north))
                     } else {
                         0.0
                     };
@@ -138,7 +138,7 @@ impl Engine {
         let root = layer.tree.nodes.first()?;
         let [lon, lat, height] = root.geodetic.to_array();
         let geoid = if layer.geoid {
-            geo::body::geoid::height(lon, lat)
+            isard_core::body::geoid::height(lon, lat)
         } else {
             0.0
         };

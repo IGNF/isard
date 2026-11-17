@@ -126,7 +126,7 @@ impl Grid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geo::body::geodesy;
+    use isard_core::body::geodesy;
 
     /// A grid over a square of plate carrée degrees standing for a projected CRS: lon = x, lat = y
     fn degrees(min: [f64; 2], max: [f64; 2], side: usize, anchor: DVec3) -> Grid {

@@ -13,7 +13,7 @@ description = "3D Tiles tileset tree, traversal and b3dm / glb decoding of isard
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-geo = { package = "isard-geo", path = "../geo" }
+isard-core = { path = "../core" }
 glam.workspace = true
 # The lossless WebP images of SOG splats (`decode::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }

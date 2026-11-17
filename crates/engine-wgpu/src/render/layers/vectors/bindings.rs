@@ -10,11 +10,11 @@ use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
 use crate::render::shared::overlay::Overlay;
 use crate::render::shared::table;
-use geo::mesh::points::Point;
-use geo::mesh::shapes::{self, OwnedPolygons, Polygons, Roofs};
-use geo::mesh::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
-use geo::mesh::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
 use glam::DVec2;
+use isard_core::mesh::points::Point;
+use isard_core::mesh::shapes::{self, OwnedPolygons, Polygons, Roofs};
+use isard_core::mesh::vector_layer::{Sublayer, SublayerArrays, clamp_range, feature_ranges, ranges};
+use isard_core::mesh::vector_tiles::{self, Polylines, TileFills, TileLines, TilePiece};
 use wasm_bindgen::prelude::*;
 
 /// A tile ready for the GPU, as `install` takes it: from `vector_tiles::tessellate` (the geometry given alone) or from
@@ -93,7 +93,7 @@ impl VectorLayer {
             fill_indices: buffer(device, wgpu::BufferUsages::INDEX, &[]),
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),
-            picks: geo::mesh::shapes::picks_of(&fills.polygons, fills.feature),
+            picks: isard_core::mesh::shapes::picks_of(&fills.polygons, fills.feature),
             fill_parts: vector_tiles::parts(fills.start, polygon_count),
             fill_ranges: ready
                 .fill_ranges

@@ -402,7 +402,7 @@ impl Effects {
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         encoder: &mut wgpu::CommandEncoder,
         canvas: &wgpu::TextureView,
-        (view, view_group): (&geo::view::camera::View, &wgpu::BindGroup),
+        (view, view_group): (&isard_core::view::camera::View, &wgpu::BindGroup),
         depth: Option<&wgpu::TextureView>,
         (time, pixel_ratio): (f64, f64),
         timestamps: Option<&wgpu::RenderPassTimestampWrites<'_>>,

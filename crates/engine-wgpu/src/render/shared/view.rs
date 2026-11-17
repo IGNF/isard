@@ -49,7 +49,7 @@ impl ViewBinding {
     }
 
     /// Writes the frame's view, cut by `clip`
-    pub fn write(&self, queue: &wgpu::Queue, view: &geo::view::camera::View, clip: &Clip) {
+    pub fn write(&self, queue: &wgpu::Queue, view: &isard_core::view::camera::View, clip: &Clip) {
         write_as(queue, &self.buffer, view, (0, false), clip);
     }
 
@@ -81,7 +81,7 @@ impl ViewBinding {
 pub fn write_as(
     queue: &wgpu::Queue,
     buffer: &wgpu::Buffer,
-    view: &geo::view::camera::View,
+    view: &isard_core::view::camera::View,
     (ordinal, off_camera): (u8, bool),
     clip: &Clip,
 ) {
