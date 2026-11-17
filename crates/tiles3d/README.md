@@ -8,7 +8,7 @@ flowchart LR
   json["tileset.json<br/>subtrees"] --> tree
   subgraph engine["engine (main thread)"]
     tree["tileset::Tree"] --> traversal["traversal<br/>screen-space error,<br/>memory budget"]
-    traversal --> state["state<br/>loading · ready · unloaded"]
+    traversal --> state["isard_core::loading<br/>loading · ready · unloaded"]
   end
   traversal -->|tiles to load| fetch["fetch .glb / .b3dm / .pnts"]
   fetch --> decode
@@ -30,7 +30,6 @@ cargo bench -p isard-tiles3d     # the benchmarks
 |---|---|
 | `tileset` | the tileset JSON (`json`), the bounding volumes (`volume`), implicit tiling and its subtrees (`implicit`), the traversal by screen-space error within a memory budget (`traversal`) |
 | `decode` | the b3dm, glb and pnts containers (`container`, `pnts`), glTF primitives and materials (`gltf`), accessors and quantization (`accessor`), meshopt (`meshopt`), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`), Gaussian splats (`KHR_gaussian_splatting`, SPZ: `splats`) |
-| `state` | the loading state of each tile, its counts kept as the states change |
 | `vertices` | a tile's vertices as the GPU takes them; the back-to-front sort of a tile's splats |
 | `decode::sog` (feature `sog`) | SOG files of splats (PlayCanvas's, version 2): their zip, `meta.json` and lossless WebP images (`read_sog`), the scene's box apart from its background (`splats_core`) |
 | `bytes` | bounds-checked reads of little-endian data |

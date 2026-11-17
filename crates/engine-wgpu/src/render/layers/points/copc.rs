@@ -29,7 +29,7 @@ mod upload;
 use super::PointDraws;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::tiles3d::gpu::GpuPoints;
-use crate::render::layers::tiles3d::state::{Resident, State, Unloadable};
+use crate::render::shared::loading::{Resident, State, Unloadable};
 use glam::DVec3;
 use pointcloud::stream::{Bucket, Style};
 use pointcloud::traversal::{Held, NodeId, Selection};

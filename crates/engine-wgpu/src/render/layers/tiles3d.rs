@@ -2,7 +2,7 @@
 //! textured meshes and its points.
 //!
 //! The tree and its traversal live in `tiles3d::tileset`, the decoding in `tiles3d::decode` (in the decoding workers'
-//! 3D Tiles module, or here without them), the tiles' loading state in `tiles3d::state`; this module fetches, uploads
+//! 3D Tiles module, or here without them), the tiles' loading state in `isard_core::loading`; this module fetches, uploads
 //! and draws. Tiles are fetched and decoded asynchronously, uploaded within a time budget a frame, kept within the map's
 //! GPU memory budget (least recently drawn unloaded first), and their requests aborted when they leave the view. Each mesh
 //! is drawn with a matrix computed in f64 (`View::ecef_matrix`), its vertices in f32 around the tile's center: exact at
@@ -27,13 +27,13 @@ mod splats;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::DrapeStyle;
+use crate::render::shared::loading::{Loading, Memory, Resident as _, State, States, Unloadable};
 use crate::render::shared::overlay::{DRAPE_MARGIN, Drape};
 use draw::{Draws, Pipelines};
 use fetch::{close, close_decoded};
 use gpu::GpuMesh;
 use isard_core::body::geodesy;
 use isard_core::view::camera;
-use state::{Loading, Memory, Resident as _, State, States, Unloadable};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
@@ -41,15 +41,6 @@ use tiles3d::decode::Mesh;
 use tiles3d::tileset::{self, Tree};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-
-/// The loading state of the tiles (`tiles3d::state`), their downloads on this thread cancelled by an abort controller
-pub(crate) mod state {
-    pub use tiles3d::state::{COOLDOWN_MS, Memory, Resident, Unloadable, over_budget, root_retry_delay};
-
-    pub type State<M> = tiles3d::state::State<M, web_sys::AbortController>;
-    pub type States<M> = tiles3d::state::States<M, web_sys::AbortController>;
-    pub type Loading = tiles3d::state::Loading<web_sys::AbortController>;
-}
 
 enum Arrival {
     /// Decoded on this thread (no loader)
@@ -122,7 +113,7 @@ enum Root {
     /// Loading: the attempt number (0: the first)
     Loading(u32),
     Ready(usize),
-    /// Given up after `tiles3d::state::ROOT_ATTEMPTS` attempts, or not a tileset
+    /// Given up after `isard_core::loading::ROOT_ATTEMPTS` attempts, or not a tileset
     Failed,
 }
 
@@ -416,7 +407,7 @@ impl Tiles3dLayer {
     fn select_tiles(&mut self, view: &camera::View, root: usize, coarse: bool, flight: Option<&camera::View>) {
         let now = js_sys::Date::now();
         let states = &self.states;
-        let ready = |i| states.readiness(i, now);
+        let ready = |i| tileset::Readiness::of(states.get(i), now);
         let refinement = tileset::Refinement {
             max_error: self.max_error * self.splat_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 },
             focus: self.focus,

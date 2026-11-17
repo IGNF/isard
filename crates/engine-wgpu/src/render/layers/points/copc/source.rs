@@ -4,7 +4,7 @@
 use super::NodePoints;
 use super::hierarchy::Crs;
 use crate::js;
-use crate::render::layers::tiles3d::state::States;
+use crate::render::shared::loading::States;
 use glam::DVec3;
 use pointcloud::copc::Hierarchy;
 use pointcloud::points::Layout;

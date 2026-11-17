@@ -4,7 +4,7 @@
 
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
-use crate::render::layers::tiles3d::state::State;
+use crate::render::shared::loading::State;
 use isard_core::view::camera::View;
 use pointcloud::copc::Hierarchy;
 use pointcloud::traversal::{NodeId, Readiness, select};

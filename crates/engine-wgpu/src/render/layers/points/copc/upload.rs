@@ -5,7 +5,7 @@ use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::js;
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::gpu::GpuPoints;
-use crate::render::layers::tiles3d::state::{COOLDOWN_MS, State};
+use crate::render::shared::loading::{COOLDOWN_MS, State};
 use pointcloud::stream::intensity_range;
 use pointcloud::traversal::NodeId;
 use wasm_bindgen::JsCast;

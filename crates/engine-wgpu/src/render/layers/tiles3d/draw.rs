@@ -5,10 +5,10 @@
 use super::Tiles3dLayer;
 use super::gpu::{GpuMesh, GpuSplats};
 use super::splats;
-use super::state::State;
 use crate::layer::{Encode, Frame, FramePass, PassTimes};
 use crate::render::layers::points::POINT;
 use crate::render::shared::draped::{self, DrapeStyle};
+use crate::render::shared::loading::State;
 use crate::render::shared::mips::Mips;
 use crate::render::shared::overlay::Drape;
 use crate::render::{Clippable, PICK_ID_MAX, Shared, shared::table, shared::view};
@@ -630,7 +630,7 @@ pub struct Draws {
 
 impl Draws {
     /// The splats of the frame's tiles
-    pub fn splats_drawn(&self, states: &super::state::States<GpuMesh>) -> usize {
+    pub fn splats_drawn(&self, states: &crate::render::shared::loading::States<GpuMesh>) -> usize {
         self.splatted
             .iter()
             .filter_map(|&k| match states.get(self.tiles.get(k)?.tile) {

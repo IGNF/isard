@@ -2,9 +2,9 @@
 //! added and styled, a picked feature and the layer's counters.
 
 use super::Tiles3dLayer;
-use super::state::State;
 use crate::engine::Engine;
 use crate::js;
+use crate::render::shared::loading::State;
 use tiles3d::tileset;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;

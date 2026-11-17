@@ -8,7 +8,7 @@ use crate::js;
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::fetch::{abort_in_worker, js_get};
 use crate::render::layers::tiles3d::next_request;
-use crate::render::layers::tiles3d::state::{COOLDOWN_MS, Loading, State};
+use crate::render::shared::loading::{COOLDOWN_MS, Loading, State};
 use pointcloud::copc::Content;
 use pointcloud::stream::node_grid;
 use pointcloud::traversal::NodeId;

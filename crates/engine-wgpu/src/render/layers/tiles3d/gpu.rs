@@ -5,7 +5,7 @@
 //! then)
 
 use super::fetch::{get_array, js_get};
-use super::state::Resident;
+use crate::render::shared::loading::Resident;
 use crate::render::shared::mips::Mips;
 use glam::DVec3;
 use tiles3d::decode::Mesh;
