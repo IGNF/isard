@@ -15,6 +15,9 @@ hero:
     - theme: alt
       text: Python
       link: /python/
+    - theme: alt
+      text: Contribute
+      link: /contribute/
 
 ---
 
