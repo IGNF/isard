@@ -105,7 +105,8 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
-The engine is built twice, through WebGPU and through WebGL2 (`--features webgl`): the same Rust and the same WGSL,
+The engine is built twice, through WebGPU and through WebGL2 (`--no-default-features --features webgl`: wgpu's GL
+backend without its WebGPU one): the same Rust and the same WGSL,
 which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
 example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's on Linux); the pitfalls met are in
 `crates/engine-wgpu/README.md`.
