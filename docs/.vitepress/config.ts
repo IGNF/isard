@@ -69,6 +69,7 @@ const guide = [
     items: [
       { text: 'Architecture', link: '/architecture' },
       { text: 'Develop and release', link: '/guide/develop' },
+      { text: 'Joining isard', link: '/contribute/' },
       { text: 'Roadmap', link: '/guide/roadmap' },
     ],
   },
@@ -138,6 +139,19 @@ export default defineConfigWithTheme<ThemeConfig>({
     sidebar: {
       '/guide/': guide,
       '/architecture': guide,
+      '/contribute/': [
+        {
+          text: 'Joining isard',
+          items: [
+            { text: 'Where to start', link: '/contribute/' },
+            { text: 'Setup', link: '/contribute/setup' },
+            { text: 'Editors', link: '/contribute/editors' },
+            { text: 'Visual tests', link: '/contribute/visual-tests' },
+            { text: 'A pull request', link: '/contribute/pull-request' },
+            { text: 'Exercises', link: '/contribute/exercises' },
+          ],
+        },
+      ],
       '/layers/': [
         {
           text: 'Layers',
