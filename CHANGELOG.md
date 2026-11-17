@@ -5,8 +5,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The engine's core crate `isard-geo` (`crates/geo`) renamed `isard-core` (`crates/core`, `isard_core::` in Rust): the
+  camera, the tiles in view, the bodies and the geoid, the meshes, the labels, picking, the analyses; no GPU, no I/O,
+  tested natively. The name no longer reads as the `geo` crate of the Rust ecosystem's GeoRust. Nothing changes for
+  the npm and Python packages.
+
+## [2.36.0] - 2026-11-17
+
+With `isard-react-native` and `isard-map` (Python) 2.36.0.
+
 ### Added
 
+- `addRaster`'s `blankTiles`: the images a server answers for a tile without data (byte length and FNV-1a of the
+  bytes), counted as no tile, the coarser tile standing in; `geoplateformeWmts` sets the Géoplateforme's.
 - A vector style drawn as geometry (`vectors()`) over the relief at the `'medium'` and `'low'` qualities: its fills
   and lines drawn into raster tiles draped on the ground (`raster()`'s, 512 pixels, 256 at `'low'`), its buildings
   and circles as geometry, the tiles cut without the fills' and lines' features meanwhile; switched as the quality or
@@ -34,8 +47,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the map, up and down too, and both grips scale it and turn it round the point between the hands.
   `session.getPlacement()` says where the map stands after these moves.
 
+### Changed
+
+- The WebGL2 fallback's module 63 KB lighter (gzipped, 1725 → 1661 KB): built without wgpu's WebGPU backend, which it
+  never uses (the engine's `webgpu` feature, on by default; the fallback built `--no-default-features --features
+  webgl`).
+
 ### Fixed
 
+- On the globe seen from close and pitched (around zoom 5 to 6), a wedge of the ground along the bottom edge of the
+  screen left without tiles, the globe's color showing through: a coarse tile was culled when all its samples lay past
+  the frustum's bottom plane while the sphere bulged into view between them; its samples are now tested raised by
+  that bulge too.
+- The Géoplateforme's orthophotos and Plan IGN white past the edge of their data inside their extent (the Swiss side
+  of the Jura at level 13 and over, seen from the globe example): its white images, answered 200 rather than 404, are
+  now no tile, the coarser imagery standing in.
 - A vector style's lines over the relief (`vectors()`, #424) drawn with the vertices of eight parts each, every one
   of them working its piece out again (some ten reads of the relief), though most pieces lie on ground smooth enough
   for one. Through WebGPU a tile's pieces are now sorted by the parts the relief asks of them (a pass telling each
@@ -43,6 +69,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   their own vertices alone. `globe-ign`'s lines (PLAN IGN over Paris) take 2.8 to 3.2 ms of GPU a frame in place of
   7.3 to 7.5 on an M5, its frame 9.4 to 13.4 ms in place of 15 to 22; the same image. The WebGL2 fallback, whose
   reading back holds its main thread, draws them as before.
+- The GeoJSON lines over the relief (`addLines`, #424) drawn the same way: through WebGPU their pieces sorted by
+  their parts, each bucket's squares in order (a counting sort from where they lie, in their own buffer), sorted
+  again once the relief under them has settled for ten frames rather than at each of its generations as tiles come.
+  A million pieces over the Alps take 17 ms of GPU a frame in place of 29 to 32 on an M5, panned at 60 frames a second
+  in place of 35 to 37, the 95th percentile of the main thread unchanged (5 to 6 ms); the same image.
 - The labels' placement while the map moves held the frame it fell in: worked out at once every 300 ms (a city's
   thousands of candidates), and again as each tile came (its new labels, those there already placed anew). It is
   now worked out over several frames, 2 ms of each, for the camera of the frame it started in, and shown once whole

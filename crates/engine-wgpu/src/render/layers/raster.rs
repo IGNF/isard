@@ -10,9 +10,9 @@
 //! tile by the heights read in it, three levels coarser than the imagery, and a skirt under the tile edges hides the
 //! cracks between levels.
 //!
-//! - `geo::raster::cache`: which tile is in which slot, failures, what to draw and load (pure, shared)
-//! - `geo::raster::data`: the altitudes made ready for the pool, the URLs of the tiles (pure, shared)
-//! - `geo::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
+//! - `isard_core::raster::cache`: which tile is in which slot, failures, what to draw and load (pure, shared)
+//! - `isard_core::raster::data`: the altitudes made ready for the pool, the URLs of the tiles (pure, shared)
+//! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: the downloads
 //! - `mask`: the masks applied in the pools
 //! - `pass`: the GPU pass, its shader `ground.wgsl`
@@ -24,7 +24,7 @@ mod pass;
 
 pub use mask::MaskPass;
 
-pub use geo::raster::data::{terrain_geoid, terrain_levels};
+pub use isard_core::raster::data::{terrain_geoid, terrain_levels};
 pub(crate) use pass::empty;
 pub use pass::{Clock, RasterPass, VERTEX_BUFFERS};
 
@@ -33,11 +33,11 @@ pub const VERTEX: &str = include_str!("raster/vertex.wgsl");
 
 use crate::layer::Loading;
 use fetch::{Fetch, Pixels};
-use geo::raster::cache::{Cache, Install, Motion, Plan, Sample};
-use geo::raster::mask::{Cover, Mask};
-use geo::raster::{DESCENDANT_LEVELS, TILE, data};
-use geo::view::camera::View;
-use geo::view::tiles::{self, Selected, TileId};
+use isard_core::raster::cache::{Cache, Install, Motion, Plan, Sample};
+use isard_core::raster::mask::{Cover, Mask};
+use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
+use isard_core::view::camera::View;
+use isard_core::view::tiles::{self, Selected, TileId};
 use mask::Job;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -129,7 +129,7 @@ pub struct RasterOptions {
     /// Raw altitudes (`image/x-bil;bits=32`) rather than images: the relief
     pub elevation: bool,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
-    pub body: geo::body::geodesy::Body,
+    pub body: isard_core::body::geodesy::Body,
     /// Altitudes raised by the RAF20 geoid height, to heights above the ellipsoid (those of 3D Tiles)
     pub geoid: bool,
     /// Side of the textures of the tiles, pixels (256; more for tiles drawn by the page, sharper)
@@ -138,6 +138,9 @@ pub struct RasterOptions {
     /// `Promise<Float32Array | null>` of 256 × 256 altitudes for the relief (null: no tile here; a rejection: an error
     /// worth a retry)
     pub loader: Option<js_sys::Function>,
+    /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
+    /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in
+    pub blank: Rc<[(u32, u64)]>,
 }
 
 impl RasterOptions {
@@ -168,7 +171,7 @@ pub struct DrawContext<'a> {
     /// The time (ms)
     pub now: f64,
     /// The highest ground of the relief per tile (`tiles::select_lifted`)
-    pub relief_tops: geo::view::camera::ReliefTops,
+    pub relief_tops: isard_core::view::camera::ReliefTops,
 }
 
 type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
@@ -557,7 +560,12 @@ impl RasterSource {
     }
 
     /// Its tiles in `view`, lifted to the relief under them, held to `previous`
-    fn select(&self, view: &View, tops: &geo::view::camera::ReliefTops, previous: &tiles::Previous) -> Vec<Selected> {
+    fn select(
+        &self,
+        view: &View,
+        tops: &isard_core::view::camera::ReliefTops,
+        previous: &tiles::Previous,
+    ) -> Vec<Selected> {
         let zooms = (self.options.min_z, self.options.max_z);
 
         tiles::select_lifted(view, zooms, self.tile_px(), f64::INFINITY, (tops, previous))
@@ -605,6 +613,7 @@ impl RasterSource {
         let (elevation, geoid, size) = (self.options.elevation, self.options.geoid, self.options.size);
         let no_data = data::no_data(&self.options.body);
         let loader = self.options.loader.clone();
+        let blank = Rc::clone(&self.options.blank);
         let signal = controller.signal();
         // A tile that failed before is fetched past the HTTP cache (it may hold the error)
         let retried = self.cache.failed_before(tile);
@@ -639,7 +648,7 @@ impl RasterSource {
                         .await
                         .map(Pixels::Heights)
                 } else {
-                    fetch::fetch_bitmap(&url, size, (&signal, &responded), reload, priority)
+                    fetch::fetch_bitmap(&url, (size, &blank), (&signal, &responded), reload, priority)
                         .await
                         .map(Pixels::Image)
                 };
@@ -916,7 +925,7 @@ impl RasterSource {
     }
 
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
-    pub fn tops(&self, scale: f32) -> std::collections::HashMap<geo::view::tiles::TileId, f32> {
+    pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_core::view::tiles::TileId, f32> {
         self.cache.tops(scale)
     }
 

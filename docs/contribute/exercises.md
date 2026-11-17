@@ -3,18 +3,28 @@
 Katas in the repository itself: each names the files to open and the command that says when it is done. Some are
 exercises, to learn a part and then throw away; the others are real gaps of isard, whose pull request is merged.
 
+The katas kept have their issue, labelled `kata` ([the list](https://github.com/IGNF/isard/issues?q=label%3Akata)).
+Some start from a branch of their own, one commit on `main`: the failing tests to make pass (1, 2, 5, 6) or the test
+to write (3). Branch off it, and open the pull request with the `kata` label, linked to the issue:
+
+```sh
+git fetch origin && git switch -c trigonometry origin/kata/trigonometry
+# … make the tests pass …
+gh pr create --fill --label kata --body "Closes #461"
+```
+
 | | Kata | Done when | Learns | Kept |
 |---|---|---|---|---|
-| 1 | Trigonometry in styles | `bun test` | the style expressions, the package's tests | merged |
-| 2 | `to-rgba` in styles | `bun test` | the same, colors | merged |
-| 3 | A geodesy test in Rust | `cargo test` | reading Rust, `crates/geo` | exercise |
+| 1 | Trigonometry in styles | `bun test` | the style expressions, the package's tests | merged, #461 |
+| 2 | `to-rgba` in styles | `bun test` | the same, colors | merged, #462 |
+| 3 | A geodesy test in Rust | `cargo test` | reading Rust, `crates/core` | exercise |
 | 4 | One example changed in one version | `bun run test:visual` | the five versions, the visual tests | exercise |
-| 5 | `slice` and `index-of` in styles | `bun test` | the expressions, their types | merged |
-| 6 | `let` and `var` in styles | `bun test` | an evaluator's scope | merged |
+| 5 | `slice` and `index-of` in styles | `bun test` | the expressions, their types | merged, #463 |
+| 6 | `let` and `var` in styles | `bun test` | an evaluator's scope | merged, #464 |
 | 7 | A raster tile followed through the code | answers with `file:line` | the whole path, TypeScript to GPU | exercise |
 | 8 | A shader changed, seen on both renderers | `bun run port` | the engine, WGSL, WebGPU and WebGL2 | exercise |
-| 9 | Blurred circles (`blur`) | the checks, a review | a feature from end to end | merged |
-| 10 | A frame made cheaper | `bun run perf` against `main` | measuring, profiling | merged if it gains |
+| 9 | Blurred circles (`blur`) | the checks, a review | a feature from end to end | merged, #465 |
+| 10 | A frame made cheaper | `bun run perf` against `main` | measuring, profiling | merged if it gains, #466 |
 
 Level 1 (1 to 6) takes an hour or two; 7 and 8 half a day; 9 and 10 a day.
 
@@ -25,22 +35,23 @@ gives no value: a filter drops the feature, a property takes its default.
 
 - Open `packages/typescript/src/basemap/vectorstyle.ts` (`evaluate`, the math operators beside `sqrt` and `ln`) and
   `packages/typescript/test/basemap/vectorstyle.test.ts` ("arithmetic").
-- Write the tests first, from the [MapLibre style
-  specification](https://maplibre.org/maplibre-style-spec/expressions/#math), then make them pass.
+- Start from `kata/trigonometry`: its tests, from the [MapLibre style
+  specification](https://maplibre.org/maplibre-style-spec/expressions/#math), fail. Make them pass.
 - Done: `bun test packages/typescript/test/basemap/vectorstyle.test.ts`, then a pull request.
 
 ## 2. `to-rgba` in styles
 
 `["to-rgba", color]` gives a color's `[r, g, b, a]`, the channels from 0 to 255 and the alpha from 0 to 1. Beside
-`to-color` in the same file, with its test in "strings and conversions".
+`to-color` in the same file. Start from `kata/to-rgba`, its test failing.
 
 ## 3. A geodesy test in Rust
 
-`crates/geo/src/body/geodesy.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
+`crates/core/src/body/geodesy.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
 gives the east, north and up directions at a point (`enu`). Read it and its tests, then add one: the three directions
-are unit vectors at right angles, at the poles and on the antimeridian as anywhere else.
+are unit vectors at right angles, at the poles and on the antimeridian as anywhere else. Start from
+`kata/geodesy-test`: the test is there, to write.
 
-- Done: `cargo test -p isard-geo geodesy`, `cargo clippy -p isard-geo --all-targets`.
+- Done: `cargo test -p isard-core geodesy`, `cargo clippy -p isard-core --all-targets`.
 - Learns: the crate's layout, `glam`'s `DVec3`, the tests beside the code, the workspace's lints.
 
 ## 4. One example changed in one version
@@ -53,13 +64,14 @@ update the picture ([Visual tests](./visual-tests#updating-a-picture)). Thrown a
 ## 5. `slice` and `index-of` in styles
 
 `["slice", input, start, end?]` and `["index-of", needle, haystack, from?]`, on strings and arrays, as the
-specification says. Tests first, the edge cases included (negative indices, a missing needle).
+specification says. Start from `kata/slice-index-of`, its tests failing, the edge cases included (negative indices,
+a missing needle).
 
 ## 6. `let` and `var` in styles
 
 `["let", name, value, …, body]` binds names that `["var", name]` reads inside its body. The evaluator's context
 (`Context`) has no variables yet: decide where they live, so that a nested `let` hides an outer one and nothing leaks
-out of its body. The design is reviewed before the code.
+out of its body. The design is reviewed before the code, in the issue. Start from `kata/let-var`, its tests failing.
 
 ## 7. A raster tile followed through the code
 

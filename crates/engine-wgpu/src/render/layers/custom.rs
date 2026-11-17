@@ -15,7 +15,7 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use geo::view::camera::View;
+use isard_core::view::camera::View;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -29,6 +29,19 @@ thread_local! {
 /// can be filled from it)
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// Built without the browser's WebGPU (the WebGL2 fallback), no `GPUDevice` or `GPUTexture` of the page behind wgpu's:
+/// `as_webgpu` gives none, as wgpu's does on another backend
+#[cfg(not(feature = "webgpu"))]
+trait AsWebGpu {
+    fn as_webgpu(&self) -> Option<&js_sys::Object> {
+        None
+    }
+}
+#[cfg(not(feature = "webgpu"))]
+impl AsWebGpu for wgpu::Device {}
+#[cfg(not(feature = "webgpu"))]
+impl AsWebGpu for wgpu::Texture {}
 
 /// The layer's targets at the canvas's size: the color, the depth (`'3d'`), the groups filling the depth from the
 /// scene's (and the scene's depth it reads) and laying the color over the frame

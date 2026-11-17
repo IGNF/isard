@@ -1,4 +1,4 @@
-//! Flow layer: particles carried by a field of velocities (`geo::flow`: the field, the particles, the ring of their
+//! Flow layer: particles carried by a field of velocities (`isard_core::flow`: the field, the particles, the ring of their
 //! trails), their trails drawn on the globe and the relief, animated: wind maps, currents. The ring is a table (one
 //! slot of rows uploaded per step), drawn as segments from the oldest to the newest, fading with their age, colored by
 //! the speed (`flow.wgsl`). Drawn in 3D, the trails stay where they are as the camera moves.
@@ -7,7 +7,7 @@ use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table, shared::view};
-use geo::flow::{Flow, ROW, Spawn};
+use isard_core::flow::{Flow, ROW, Spawn};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 

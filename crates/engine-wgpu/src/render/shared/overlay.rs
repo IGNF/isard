@@ -1,5 +1,5 @@
 //! What the layers drawn over the ground share (group 1 of their pipelines, `overlay.wgsl`): their coordinates relative
-//! to the camera (exact at any zoom, `geo::view::anchor`), the horizon of the globe, the depth bias in relief, and the
+//! to the camera (exact at any zoom, `isard_core::view::anchor`), the horizon of the globe, the depth bias in relief, and the
 //! relief under them: a page table over their extent (one texel per tile of a fixed level) gives the slot and level of
 //! the deepest loaded elevation tile at each place, so a vertex finds its altitude with two fetches and a bilinear read,
 //! as the ground does. The table is rebuilt only when the pool changes over the extent. A raster layer draped on the
@@ -9,10 +9,10 @@
 use crate::layer::Frame;
 use crate::render::layers::raster::RasterSource;
 use crate::render::shared::draped::{self, DrapeStyle};
-use geo::mesh::pieces::Look;
-use geo::view::anchor;
-use geo::view::camera::View;
 use glam::DVec2;
+use isard_core::mesh::pieces::Look;
+use isard_core::view::anchor;
+use isard_core::view::camera::View;
 
 /// WGSL of the overlays, after `view.wgsl`: `anchor`, `plane_of`, `plane_of_parts`, `behind_globe`, `altitude`,
 /// `HIDDEN`, the raster draped (`raster_cells`, `raster_drape`)
@@ -106,7 +106,7 @@ pub fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-/// How a layer at `origin` looks for its squares in view (`geo::mesh::pieces::Look`): the heights it may stand at, the
+/// How a layer at `origin` looks for its squares in view (`isard_core::mesh::pieces::Look`): the heights it may stand at, the
 /// copy of the world it is drawn on, `margin` (Mercator) around what its squares hold, squares past the far plane left
 /// out
 #[must_use]
@@ -194,7 +194,7 @@ impl Drape {
         }
         self.extent = (min, max);
 
-        let table = geo::view::page::table(min, max, source.options.max_z, source.loaded());
+        let table = isard_core::view::page::table(min, max, source.options.max_z, source.loaded());
         let size = wgpu::Extent3d {
             width: table.size.0,
             height: table.size.1,

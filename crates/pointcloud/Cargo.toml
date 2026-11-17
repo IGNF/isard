@@ -13,7 +13,7 @@ description = "Point clouds of isard: COPC (LAS 1.4 header, octree hierarchy, LA
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-geo = { package = "isard-geo", path = "../geo" }
+isard-core = { path = "../core" }
 glam.workspace = true
 # EPT's metadata and hierarchy (JSON)
 serde_json = "1"

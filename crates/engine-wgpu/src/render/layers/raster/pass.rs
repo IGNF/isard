@@ -6,10 +6,10 @@ use super::{INSTANCE, RasterSource, STACK, TILE_PX, VERTEX};
 use crate::gpu::DEPTH;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view;
-use geo::raster::cache::Sample;
-use geo::view::camera::View;
-use geo::view::tiles::{self, TileId};
 use glam::DVec2;
+use isard_core::raster::cache::Sample;
+use isard_core::view::camera::View;
+use isard_core::view::tiles::{self, TileId};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -215,7 +215,7 @@ impl RasterPass {
     /// again), its depth written and its color left as it is; the draw's index for `encode`
     pub fn draw_ground(
         &mut self,
-        (view, tops): (&View, &geo::view::camera::ReliefTops),
+        (view, tops): (&View, &isard_core::view::camera::ReliefTops),
         terrain: Option<(&mut RasterSource, f32)>,
         clock: Clock,
     ) -> usize {
@@ -229,7 +229,7 @@ impl RasterPass {
         self.draw_relief(view, &tiles, terrain, clock, false)
     }
 
-    /// Records the relief round a viewshed's observers (`geo::analysis::viewshed::relief_tiles`) for their cubes alone
+    /// Records the relief round a viewshed's observers (`isard_core::analysis::viewshed::relief_tiles`) for their cubes alone
     /// (`encode_depth` with `around`): the frame's relief kept there where it is as fine, the rest drawn from these
     /// tiles (off the view, or finer near the observers: `tiles::uncovered`)
     pub fn draw_around(&mut self, view: &View, tiles: &[TileId], terrain: (&mut RasterSource, f32), clock: Clock) {

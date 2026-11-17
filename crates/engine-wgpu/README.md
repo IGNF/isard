@@ -3,7 +3,7 @@
 isard's engine: WebGPU, or `wgpu`'s WebGL2 fallback where a browser has no WebGPU (the `webgl` feature, a module of
 its own, much larger), compiled to WebAssembly. WebGPU is the renderer that counts: a limitation of the fallback alone
 is acceptable (the custom layers are not drawn there). Built for `wasm32` only: elsewhere an empty crate, so that the
-workspace's native checks do not build `wgpu`. What needs no GPU is in `crates/geo` (and the workers' modules), tested
+workspace's native checks do not build `wgpu`. What needs no GPU is in `crates/core` (and the workers' modules), tested
 natively.
 
 ## A frame at a glance
@@ -73,7 +73,7 @@ flowchart TB
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`tiles3d::state`) and vertices
   (`tiles3d::vertices`) are shared there too.
-- In `crates/geo`, shared with the workers' modules and tested natively: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
+- In `crates/core`, shared with the workers' modules and tested natively: the raster tiles' bookkeeping (`raster::cache`, `raster::data`), the feature
   styles (`style`), the layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers'
   pieces (`mesh::vector_tiles::line_layer`), the fills' picking and prisms (`mesh::shapes::pick`), the labels, their
   placement and fading (`symbols::Labels`: the engine uploads what it holds), the vector tiles' sublayers, prisms

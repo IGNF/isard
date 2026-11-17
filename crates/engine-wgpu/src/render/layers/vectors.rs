@@ -2,7 +2,7 @@
 //! drawn on the globe and the relief as the fill, line, circle and extrusion layers draw theirs, sharp at any zoom and
 //! pitch, restyled without building the tiles again.
 //!
-//! One layer holds the style layers drawn (its sublayers: `geo::mesh::vector_layer::Sublayer`) and the tiles (by key),
+//! One layer holds the style layers drawn (its sublayers: `isard_core::mesh::vector_layer::Sublayer`) and the tiles (by key),
 //! each with the geometry of every sublayer, one after the other, and one feature table. A frame draws sublayer after
 //! sublayer, each over every tile in view, so that the style's order holds across the tiles: a translucent line
 //! sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one shadow volume.
@@ -26,21 +26,18 @@ use crate::render::layers::features::{self, FeatureUniforms, fills};
 use crate::render::layers::tiles3d::state::Unloadable;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::{Clippable, PipelineParts, Shared, shared::overlay, shared::view};
-use geo::mesh::pieces::{self, Grid};
-use geo::mesh::points::Point;
-use geo::mesh::shapes::{Block, Vertex};
-use geo::mesh::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
-use geo::mesh::vector_tiles::TilePiece;
-use geo::style::Layout;
-use geo::view::anchor;
 use glam::DVec2;
+use isard_core::mesh::pieces::{self, Grid};
+use isard_core::mesh::points::Point;
+use isard_core::mesh::shapes::{Block, Vertex};
+use isard_core::mesh::vector_layer::{Kind, Sublayer, pattern_origin, prism_heights};
+use isard_core::mesh::vector_tiles::TilePiece;
+use isard_core::style::Layout;
+use isard_core::view::anchor;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use tile::Tile;
 
-/// Vertices a bucket of a tile's pieces sorted by their parts is drawn past per part it allows (`sort`,
-/// `lines.wgsl`'s `PARTS_STRIDE`)
-const PARTS_STRIDE: u32 = 32;
 /// Bytes of a sublayer's slot in the layer's uniform buffers (the offset alignment of uniform bindings)
 const SLOT: u64 = 256;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
@@ -419,7 +416,7 @@ pub struct Pipelines {
     /// The parts of a tile's pieces over the relief, to sort them by (`sort`); through WebGPU only: the WebGL2
     /// fallback reads back on its main thread (frames of 7 to 17 ms as the tiles come), its lines drawn as they come
     #[cfg(not(feature = "webgl"))]
-    parts: sort::PartsPipeline,
+    parts: crate::render::layers::features::parts::PartsPipeline,
 }
 
 /// The pipelines of the blocks, which the clipping volume cuts
@@ -743,7 +740,12 @@ impl Pipelines {
             points,
             points_layout,
             #[cfg(not(feature = "webgl"))]
-            parts: sort::PartsPipeline::new(device, &line_module, &line_buffers, &shared.overlay_layout),
+            parts: crate::render::layers::features::parts::PartsPipeline::new(
+                device,
+                &line_module,
+                &line_buffers,
+                &shared.overlay_layout,
+            ),
         }
     }
 
@@ -1066,7 +1068,7 @@ impl VectorLayer {
         target.prepare_points(frame, ground, &self.pipelines.points_layout, ((xh, xl), (yh, yl)));
 
         let points = target.points.clone();
-        let (eye, altitude) = geo::view::camera::Camera::stand(frame.view, frame.view.eye);
+        let (eye, altitude) = isard_core::view::camera::Camera::stand(frame.view, frame.view.eye);
 
         self.eye_tiles.clear();
         self.eye_tiles.extend(self.tiles.iter().filter_map(|(&key, t)| {
@@ -1222,7 +1224,7 @@ impl VectorLayer {
         let volume = relief.is_some();
         let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
             let exaggeration = f64::from(exaggeration.max(1.0));
-            let (bottom, top) = geo::mesh::shapes::prism_range(&view.body);
+            let (bottom, top) = isard_core::mesh::shapes::prism_range(&view.body);
 
             (bottom * exaggeration, top * exaggeration)
         });
@@ -1302,7 +1304,7 @@ impl VectorLayer {
         if let Some(sorting) = &self.sorting {
             // The WebGL2 fallback maps its buffers when polled
             let _ = frame.device.poll(wgpu::PollType::Poll);
-            if !sorting.finish(frame.device, self.tiles.get_mut(&sorting.key())) {
+            if !sorting.finish(frame.queue, self.tiles.get_mut(&sorting.key())) {
                 return true;
             }
             self.sorting = None;
@@ -1453,12 +1455,15 @@ impl VectorLayer {
                     return;
                 };
 
-                for (&parts, &(start, count)) in geo::mesh::vector_tiles::BUCKETS.iter().zip(buckets) {
+                for (&parts, &(start, count)) in isard_core::mesh::vector_tiles::BUCKETS.iter().zip(buckets) {
                     if count > 0 {
                         let at = u64::from(start) * stride;
 
                         pass.set_vertex_buffer(0, tile.pieces.slice(at..at + u64::from(count) * stride));
-                        pass.draw(parts * PARTS_STRIDE..parts * PARTS_STRIDE + 2 * (parts + 1), 0..count);
+                        pass.draw(
+                            parts * lines::PARTS_STRIDE..parts * lines::PARTS_STRIDE + 2 * (parts + 1),
+                            0..count,
+                        );
                     }
                 }
             },

@@ -7,7 +7,7 @@ the demo, the benchmark, the examples, these docs), side by side at the root, wi
 Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 
 ```
-crates/geo/        camera and projections, geodesy (WGS 84, Moon, Mars), RAF20 geoid, tile selection, label placement,
+crates/core/       camera and projections, geodesy (WGS 84, Moon, Mars), RAF20 geoid, tile selection, label placement,
                    polygons
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
@@ -64,7 +64,7 @@ packages/typescript/test/ the same folders, mostly a test per module (fakes.ts: 
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/geo`, `crates/tiles3d` and `crates/pointcloud` have no GPU and no I/O: tested natively (the raster cache,
+`crates/core`, `crates/tiles3d` and `crates/pointcloud` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `crates/engine-wgpu` is built for WebAssembly only. The package's pure
 modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
 
@@ -101,11 +101,12 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer's GPU side, its buffers and pipelines (`render/layers/features/circles.rs`), drawn each frame
    among the others (`engine/frame.rs`), its WGSL beside it (`circles.wgsl`). What does not need the GPU (geometry,
-   projections, tile selection, label placement) lives in `crates/geo`, tested natively (`cargo test`).
+   projections, tile selection, label placement) lives in `crates/core`, tested natively (`cargo test`).
 4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
-The engine is built twice, through WebGPU and through WebGL2 (`--features webgl`): the same Rust and the same WGSL,
+The engine is built twice, through WebGPU and through WebGL2 (`--no-default-features --features webgl`: wgpu's GL
+backend without its WebGPU one): the same Rust and the same WGSL,
 which wgpu translates to GLSL. A difference between the two shows in `bun run port <examples>`, which draws each
 example both ways (`--browser=firefox` in Firefox, whose WebGL is the fallback's on Linux); the pitfalls met are in
 `crates/engine-wgpu/README.md`.

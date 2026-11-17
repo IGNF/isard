@@ -1,7 +1,7 @@
 //! Fill layer: polygons (holes included) filled per feature (color, or a value through the layer's ramp), with a layer
 //! opacity: basins, veils, flood areas, a mask with a hole over the rest of the world.
 //!
-//! On flat ground the triangles (`geo::mesh::shapes`) are drawn as they are. Over the relief a fill must lie on the
+//! On flat ground the triangles (`isard_core::mesh::shapes`) are drawn as they are. Over the relief a fill must lie on the
 //! ground, hills and valleys alike, at any size: it is drawn as a shadow volume. Each polygon becomes a prism from below
 //! the lowest ground to above the highest; the faces of the prisms that lie behind the ground are counted in the stencil
 //! (z-fail: back faces add, front faces subtract), which leaves a count on exactly the ground inside a prism; the prisms
@@ -15,7 +15,7 @@
 //! tested against that square's triangles from the last drawn back (`fills.wgsl`'s `fragment_pixel_feature`): as on
 //! flat ground, the last polygon drawn on top, the polygons disjoint or overlapping, whatever the relief's height.
 
-//! The triangles are cut along a grid fine enough for the layer (`geo::mesh::shapes::square_for`) and sorted by square,
+//! The triangles are cut along a grid fine enough for the layer (`isard_core::mesh::shapes::square_for`) and sorted by square,
 //! their order kept within a square (triangles of different squares never overlap): only the squares in view are
 //! drawn, flat or in relief. On flat ground only the top cap is built and uploaded; the prism is, from the polygons
 //! the layer keeps, on its first frame in relief.
@@ -26,11 +26,11 @@ use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::features::{self, Features};
 use crate::render::{Shared, shared::table, shared::view};
-use geo::mesh::pieces::{self, Grid, Visible};
-use geo::mesh::shapes::{self, Mesh, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
-use geo::mesh::vector_layer::prism_heights;
-use geo::style::Layout;
 use glam::DVec2;
+use isard_core::mesh::pieces::{self, Grid, Visible};
+use isard_core::mesh::shapes::{self, Mesh, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
+use isard_core::mesh::vector_layer::prism_heights;
+use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -573,7 +573,7 @@ impl FillLayer {
 
     /// Replaces the polygons; `feature`: the feature of each polygon
     pub fn set_geometry(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, polygons: &Polygons, feature: &[u32]) {
-        let (min, max) = geo::view::anchor::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
+        let (min, max) = isard_core::view::anchor::bounds(polygons.points).unwrap_or((DVec2::ZERO, DVec2::ZERO));
 
         self.square = shapes::square_for(min, max);
         self.polygons = OwnedPolygons::new(polygons);
@@ -765,12 +765,12 @@ impl Layer for FillLayer {
 
         let held = self.volume && self.prism && self.hold_to_ground(frame, (bottom, top), exaggeration);
         let ((xh, xl), (yh, yl)) = (
-            geo::view::anchor::split(frame.camera.center.x),
-            geo::view::anchor::split(frame.camera.center.y),
+            isard_core::view::anchor::split(frame.camera.center.x),
+            isard_core::view::anchor::split(frame.camera.center.y),
         );
         let ((gxh, gxl), (gyh, gyl)) = (
-            geo::view::anchor::split(self.grid.min.x),
-            geo::view::anchor::split(self.grid.min.y),
+            isard_core::view::anchor::split(self.grid.min.x),
+            isard_core::view::anchor::split(self.grid.min.y),
         );
 
         self.features.prepare(frame.queue, frame.camera.zoom, frame.pixel_ratio);
@@ -915,7 +915,7 @@ impl Engine {
         feature: &[u32],
         feature_count: usize,
     ) -> Result<u32, JsValue> {
-        let points = geo::view::anchor::points(points);
+        let points = isard_core::view::anchor::points(points);
         let polygons = Polygons {
             points: &points,
             ring_start,
@@ -929,7 +929,7 @@ impl Engine {
     /// New polygons for a fill layer (same arguments as `addFills`, the same features)
     #[wasm_bindgen(js_name = setFills)]
     pub fn set_fills(&mut self, id: u32, points: &[f64], ring_start: &[u32], polygon_start: &[u32], feature: &[u32]) {
-        let points = geo::view::anchor::points(points);
+        let points = isard_core::view::anchor::points(points);
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<FillLayer>(id) {

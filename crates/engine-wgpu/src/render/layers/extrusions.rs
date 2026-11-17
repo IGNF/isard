@@ -8,7 +8,7 @@
 //! over the ground at the block's centroid. A translucent layer is drawn in two passes, depth then color, so that each
 //! pixel shows its nearest face only.
 //!
-//! The blocks of a batch are sorted by square of a grid over their centroids (`geo::mesh::shapes::chunk_blocks`), each
+//! The blocks of a batch are sorted by square of a grid over their centroids (`isard_core::mesh::shapes::chunk_blocks`), each
 //! one's triangles together: only the squares in view are drawn, a batch of a whole city as a tile's.
 //!
 //! Linked to a network layer (`linkExtrusionNetwork`), each block takes the travel time to it from the network's node
@@ -27,11 +27,11 @@ use crate::render::layers::network::NetworkLayer;
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
 use crate::render::{Clippable, Shared, shared::table, shared::view};
-use geo::mesh::pieces::{Grid, Look, Visible};
-use geo::mesh::shapes::{self, Block, Polygons};
-use geo::style::{LayerStyle, Layout};
-use geo::view::anchor;
 use glam::DVec2;
+use isard_core::mesh::pieces::{Grid, Look, Visible};
+use isard_core::mesh::shapes::{self, Block, Polygons};
+use isard_core::style::{LayerStyle, Layout};
+use isard_core::view::anchor;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;

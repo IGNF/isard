@@ -1,7 +1,7 @@
 //! Volume layer: polygons between a floor and a ceiling (airspace, corridors, range rings), translucent, hidden by
 //! what stands before them, picked per feature.
 //!
-//! Each polygon is its prism (`geo::mesh::volumes`): ceiling, floor and walls, its rings cut short so that a wall on
+//! Each polygon is its prism (`isard_core::mesh::volumes`): ceiling, floor and walls, its rings cut short so that a wall on
 //! the relief follows it. The floor's and the ceiling's heights are the features' (`setVolumeHeights`, a table read by
 //! the vertex shader), each above the ground or the sea, so that a new floor costs no new mesh. The walls and caps are
 //! shaded by how they face up, and the floor's and ceiling's edges drawn along the walls in the outline's color and
@@ -14,10 +14,10 @@ use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::{self, Features};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table, shared::view};
-use geo::mesh::shapes::Polygons;
-use geo::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
-use geo::style::Layout;
 use glam::DVec2;
+use isard_core::mesh::shapes::Polygons;
+use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
+use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -265,7 +265,7 @@ impl Engine {
         feature: &[u32],
         feature_count: usize,
     ) -> Result<u32, JsValue> {
-        let points = geo::view::anchor::points(points);
+        let points = isard_core::view::anchor::points(points);
         let polygons = Polygons {
             points: &points,
             ring_start,
@@ -279,7 +279,7 @@ impl Engine {
     /// New polygons of a volume layer
     #[wasm_bindgen(js_name = setVolumes)]
     pub fn set_volumes(&mut self, id: u32, points: &[f64], ring_start: &[u32], polygon_start: &[u32], feature: &[u32]) {
-        let points = geo::view::anchor::points(points);
+        let points = isard_core::view::anchor::points(points);
         let device = self.gpu.device.clone();
 
         if let Some(layer) = self.layer_mut::<VolumeLayer>(id) {

@@ -13,13 +13,16 @@ description = "isard's engine on wgpu: WebGPU, or wgpu's WebGL2 fallback, compil
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = []
-# wgpu's WebGL2 fallback: a module of its own, loaded where a device has no WebGPU
+default = ["webgpu"]
+# The browser's WebGPU, the main module
+webgpu = ["wgpu/webgpu"]
+# wgpu's WebGL2 fallback: a module of its own, loaded where a device has no WebGPU (without `webgpu`: built
+# `--no-default-features --features webgl`)
 webgl = ["wgpu/webgl"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-geo = { package = "isard-geo", path = "../geo" }
+isard-core = { path = "../core" }
 glam = { workspace = true, features = ["bytemuck"] }
 js-sys.workspace = true
 pointcloud = { package = "isard-pointcloud", path = "../pointcloud" }
@@ -47,7 +50,7 @@ web-sys = { version = "0.3.106", features = [
   "Window",
   "console",
 ] }
-wgpu = { version = "=30.0.1", default-features = false, features = ["webgpu", "wgsl"] }
+wgpu = { version = "=30.0.1", default-features = false, features = ["wgsl"] }
 
 [lints]
 workspace = true

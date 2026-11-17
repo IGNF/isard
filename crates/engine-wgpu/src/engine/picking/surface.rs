@@ -9,14 +9,14 @@
 //! What stands at a position (`surfaceAt`), and the ground a camera without relief settles on (the streets of a mesh
 //! under the center) are measured looking straight down at it: a probe drawn after the frame, one at a time, read back
 //! a frame or two later, its last answer kept and measured again every `PROBE_MS` at most. Whether a point sees
-//! another (`lineOfSight`) is measured so too, the probe looking from the one at the other (`geo::analysis::sight`)
+//! another (`lineOfSight`) is measured so too, the probe looking from the one at the other (`isard_core::analysis::sight`)
 
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::engine::{Engine, Slot, map_to_read, scene};
 use crate::layer::Encode;
-use geo::view::camera::{self, Camera, View};
-use geo::view::cube::{DOWN, face_view};
 use glam::{DVec2, DVec3, DVec4};
+use isard_core::view::camera::{self, Camera, View};
+use isard_core::view::cube::{DOWN, face_view};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -705,7 +705,7 @@ impl Probe {
                 let before = pending
                     .line
                     .zip(depths.get(middle).copied().flatten())
-                    .map(|(line, depth)| geo::analysis::sight::fraction(look, line, depth))
+                    .map(|(line, depth)| isard_core::analysis::sight::fraction(look, line, depth))
                     .filter(|&f| f < 1.0);
                 let metres = pending.line.map_or(0.0, |(a, b)| {
                     (b - a).length() / view.pixels_per_metre(f64::from_bits(key[1]))
@@ -724,7 +724,7 @@ impl Probe {
                 let before = pending
                     .line
                     .zip(depths.get(middle).copied().flatten())
-                    .map(|(line, depth)| geo::analysis::sight::fraction(look, line, depth));
+                    .map(|(line, depth)| isard_core::analysis::sight::fraction(look, line, depth));
 
                 let changed = self
                     .sights
@@ -783,7 +783,7 @@ impl Engine {
                         view.geodetic(DVec3::new(lon, lat, altitude)),
                         view.geodetic(DVec3::new(to_lon, to_lat, to_altitude)),
                     );
-                    let sight = geo::analysis::sight::view(&view, line, view.pixels_per_metre(lat));
+                    let sight = isard_core::analysis::sight::view(&view, line, view.pixels_per_metre(lat));
 
                     // Too short to look along: nothing on it
                     if sight.is_none() {
@@ -794,7 +794,8 @@ impl Engine {
                 }
                 Ask::Sight(bits) => {
                     let (line, _) = self.sight_line(bits.map(f64::from_bits), &view, Some(&probe.tops));
-                    let sight = geo::analysis::sight::view(&view, line, view.pixels_per_metre(f64::from_bits(bits[1])));
+                    let sight =
+                        isard_core::analysis::sight::view(&view, line, view.pixels_per_metre(f64::from_bits(bits[1])));
 
                     // A line too short to look along (under a centimetre): nothing in the way, answered at once
                     if sight.is_none() {
@@ -1085,7 +1086,7 @@ impl Engine {
 
     // Whether a point sees another: the ends' longitudes, latitudes and heights above the ground, `[fraction, metres,
     // seen, altitude, altitude]` (the fraction of the line before its first surface, Infinity for none; its length; 1
-    // if the second point is seen, `geo::analysis::sight::sees`; the ends' altitudes, metres), undefined until measured as
+    // if the second point is seen, `isard_core::analysis::sight::sees`; the ends' altitudes, metres), undefined until measured as
     // `surfaceAt` (a frame asked for meanwhile). Only what the last frame loaded stands in the way. (A `//` comment:
     // the `///` ones are copied into the JavaScript bindings)
     /// A line of sight measured: `[fraction, metres, seen, altitude, altitude]`
@@ -1151,7 +1152,7 @@ impl Engine {
             SightMeasure {
                 fraction,
                 metres,
-                seen: geo::analysis::sight::sees(fraction, metres),
+                seen: isard_core::analysis::sight::sees(fraction, metres),
                 altitudes,
             }
         })

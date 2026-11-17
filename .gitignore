@@ -2,7 +2,9 @@ target/
 node_modules/
 **/dist/
 packages/typescript/src/wasm/
-.idea/
+# JetBrains: only the shared Biome settings are versioned
+.idea/*
+!.idea/biome.xml
 .env
 # Copied from the repository root when publishing
 packages/typescript/README.md

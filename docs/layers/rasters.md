@@ -236,6 +236,18 @@ decoded and reprojected in the map's workers as [other grids](#other-grids) are.
 The relief can be a COG too: `terrain: { url: 'https://…/dem.tif' }` (see [relief](../guide/basemaps#relief)). See
 the example [Cloud-Optimized GeoTIFF](../examples/cog).
 
+## Blank tiles
+
+Some servers answer a tile without data with an image rather than a 404: the Géoplateforme's WMTS sends a white one
+past the edge of a layer's data inside its extent (the Swiss side of the Jura at level 13 and over in the
+orthophotos). `blankTiles` lists such images, each its byte length and the FNV-1a (64 bits) of its bytes: a tile
+answered with one counts as no tile, the coarser tile standing in. Only a body of one of these lengths is hashed; a
+uniform tile of the same length (the sea) has other bytes. `geoplateformeWmts` sets the Géoplateforme's.
+
+```ts
+map.addRaster({ url: 'https://…/{z}/{x}/{y}.jpg', blankTiles: [{ bytes: 1651, fnv1a: '941c1842db20164b' }] });
+```
+
 ## Tiles drawn by your code
 
 ```ts

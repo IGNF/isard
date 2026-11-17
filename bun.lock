@@ -95,7 +95,7 @@
     },
     "packages/react-native": {
       "name": "isard-react-native",
-      "version": "2.35.1",
+      "version": "2.36.0",
       "devDependencies": {
         "@types/react": "^19.1.0",
         "isard": "workspace:*",
@@ -115,7 +115,7 @@
     },
     "packages/typescript": {
       "name": "isard",
-      "version": "2.35.1",
+      "version": "2.36.0",
       "bin": {
         "isard-assets": "bin/isard-assets.js",
       },

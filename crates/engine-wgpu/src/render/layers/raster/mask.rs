@@ -1,4 +1,4 @@
-//! The masks of the raster layers (`geo::raster::mask`) applied in their pools: a tile the mask leaves out is cleared in
+//! The masks of the raster layers (`isard_core::raster::mask`) applied in their pools: a tile the mask leaves out is cleared in
 //! its slot, a tile it cuts has its texels left out cleared (their alpha 0, their colors kept for the filtering at the
 //! cut) once its image is copied in. For each polygon crossing it, its rings' triangles invert the stencil's low bit of
 //! the slot (even-odd: its holes), then its box marks the high bit where the low one is set, and clears the low one:

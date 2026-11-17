@@ -6,9 +6,9 @@
 //! reached.
 
 use crate::copc::{Content, Hierarchy};
-use geo::view::camera::View;
-use geo::view::tiles::frustum_planes;
 use glam::{DVec3, DVec4};
+use isard_core::view::camera::View;
+use isard_core::view::tiles::frustum_planes;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -249,7 +249,7 @@ fn measure(tree: &Hierarchy, i: usize, view: &View, planes: &[DVec4; 6]) -> Opti
 mod tests {
     use super::*;
     use crate::copc::{Copc, Head, parse_page};
-    use geo::view::camera::Camera;
+    use isard_core::view::camera::Camera;
 
     /// The hierarchy of the Paris tile placed on the plate carrée: x, y of Lambert-93 mapped linearly onto the tile's
     /// longitudes and latitudes (enough for the traversal)
