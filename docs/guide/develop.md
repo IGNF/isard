@@ -8,13 +8,12 @@ Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 
 ```
 crates/core/       camera and projections, geodesy (WGS 84, Moon, Mars), RAF20 geoid, tile selection, label placement,
-                   polygons
+                   polygons; the tessellation module of the basemap workers (its `module` feature)
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                    decoder is built apart, the point cloud module of the workers
 crates/engine-wgpu/ the WebAssembly engine on wgpu: the ground, the layers (render/), picking, the passes; built twice,
                    through WebGPU and through wgpu's WebGL2 fallback (its `webgl` feature)
-crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
 crates/grid/       GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap workers
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
 packages/react-native/  the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)

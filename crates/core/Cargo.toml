@@ -9,10 +9,20 @@ authors.workspace = true
 repository.workspace = true
 description = "Camera and projections (Web Mercator, globe), geodesy of the body (WGS 84, the Moon, Mars), the French geoid and tile selection of isard"
 
+[lib]
+crate-type = ["cdylib", "rlib"]
+
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 glam = { workspace = true, features = ["bytemuck"] }
 earcut = "0.4"
+wasm-bindgen = { workspace = true, optional = true }
+js-sys = { workspace = true, optional = true }
+
+[features]
+# The tessellation module (isard_tess_bg.wasm): the vector tiles made ready for the GPU in the basemap workers, built
+# apart by scripts/build.ts
+module = ["dep:wasm-bindgen", "dep:js-sys"]
 
 [lints]
 workspace = true

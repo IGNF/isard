@@ -449,6 +449,8 @@ dependencies = [
  "criterion",
  "earcut",
  "glam",
+ "js-sys",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -468,16 +470,6 @@ dependencies = [
  "isard-core",
  "laz",
  "serde_json",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "isard-tess"
-version = "2.36.0"
-dependencies = [
- "bytemuck",
- "isard-core",
- "js-sys",
  "wasm-bindgen",
 ]
 

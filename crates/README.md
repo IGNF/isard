@@ -12,16 +12,14 @@ flowchart TB
   subgraph pure["Pure Rust: no GPU, no I/O, tested natively"]
     tiles3d["<b>tiles3d</b><br/>3D Tiles: tree, traversal, decoding"]
     pointcloud["<b>pointcloud</b><br/>COPC: octree, traversal, LAZ"]
-    tess["<b>tess</b><br/>vector tiles → GPU geometry"]
-    geo["<b>geo</b><br/>camera, projections, tiles in view,<br/>labels, polygons and lines"]
+    core["<b>core</b><br/>camera, projections, tiles in view,<br/>labels, polygons and lines"]
     grid["<b>grid</b><br/>GRIB2 and NetCDF → grids"]
   end
-  engine --> geo
+  engine --> core
   engine --> tiles3d
   engine --> pointcloud
-  tiles3d --> geo
-  pointcloud --> geo
-  tess --> geo
+  tiles3d --> core
+  pointcloud --> core
 ```
 
 | Crate | Package | In one line | Browser |
@@ -30,7 +28,6 @@ flowchart TB
 | [`tiles3d`](tiles3d/) | `isard-tiles3d` | the 3D Tiles tree, its traversal, the decoding of b3dm, pnts, glb (meshopt, Gaussian splats) | no |
 | [`pointcloud`](pointcloud/) | `isard-pointcloud` | COPC point clouds: header, octree hierarchy, traversal, LAZ chunks | no |
 | [`engine-wgpu`](engine-wgpu/) | `isard-wgpu` | the engine exported to JavaScript, on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, the passes, picking | yes |
-| [`tess`](tess/) | `isard-tess` | the tessellation module run by the basemap workers | no |
 | [`grid`](grid/) | `isard-grid` | GRIB2 and NetCDF files read into grids (a model's wind), the wind through a city's streets | no |
 
 `grid` depends on nothing of the others. Nothing depends on `engine-wgpu`.
@@ -52,7 +49,7 @@ flowchart LR
     pts["isard_points_bg.wasm<br/><i>pointcloud + module</i>"]
   end
   subgraph basemap["Basemap workers"]
-    tessm["isard_tess_bg.wasm<br/><i>tess</i>"]
+    tessm["isard_tess_bg.wasm<br/><i>core + module</i>"]
     gridm["isard_grid_bg.wasm<br/><i>grid + module</i>"]
   end
   webgpu -. "no WebGPU in the browser" .-> webgl2
@@ -66,7 +63,7 @@ flowchart LR
 | `isard_potree_bg.wasm` | `pointcloud` with `module` and `brotli` | by the decoding workers, with the first BROTLI Potree node |
 | `isard_tiles3d_bg.wasm` | `tiles3d` with `module` | by the decoding workers, with the first tile of a 3D Tiles layer or a model |
 | `isard_sog_bg.wasm` | `tiles3d` with `module` and `sog` | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
-| `isard_tess_bg.wasm` | `tess` | by the basemap workers, with the first vector tile drawn as geometry |
+| `isard_tess_bg.wasm` | `core` + `module` | by the basemap workers, with the first vector tile drawn as geometry |
 | `isard_grid_bg.wasm` | `grid` with `module` | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind` |
 
 Each module's gzipped size has a budget in `scripts/size.ts`, and the build fails when a module goes over its budget.
@@ -76,9 +73,9 @@ Each module's gzipped size has a budget in `scripts/size.ts`, and the build fail
 | I want to… | Look in |
 |---|---|
 | draw a new layer over the ground | `engine-wgpu/src/render/`: one module per layer, implementing `layer::Layer`, its shaders in `.wgsl` files next to it (see [its README](engine-wgpu/README.md)); its pure geometry in `core` (as `isard_core::mesh::shapes` for fills, `isard_core::mesh::pieces` for lines) |
-| change the camera, a projection, the tiles in view | `geo/src/view/camera.rs`, `geo/src/view/tiles.rs` |
+| change the camera, a projection, the tiles in view | `core/src/view/camera.rs`, `core/src/view/tiles.rs` |
 | read a new 3D Tiles format or extension | `tiles3d/src/decode/` (the content), `tiles3d/src/tileset/` (the tree) |
-| move work off the main thread | write it in `core` (or `pointcloud`), call it from the engine and from a small module of its own, as `tess` does for the vector tiles |
+| move work off the main thread | write it in `core` (or `pointcloud`), call it from the engine and from a module behind a `module` feature, as `core` does for the vector tiles |
 | read a new file format from the network | its crate, bounds-checked, and a [fuzz target](../fuzz/README.md) |
 
 ## Rules the crates follow
