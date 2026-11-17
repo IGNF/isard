@@ -35,9 +35,15 @@ folder opens.
   the workspace: right-click the root `Cargo.toml` › "Attach Cargo project"; `fuzz/Cargo.toml` the same way for the
   fuzz targets. It reads `rust-toolchain.toml` and installs the toolchain.
 - Set the Rust analysis target to `wasm32-unknown-unknown` in the project's Rust settings, so that the engine is read.
-- Install the Biome plugin from the Marketplace, and set it as the formatter of TypeScript and JSON (on save), in
-  place of Prettier.
-- rustfmt formats the Rust from `rustfmt.toml`: turn on "Use rustfmt instead of the built-in formatter".
+- Install the Biome plugin from the Marketplace. The repository's `.idea/biome.xml` turns on its format and import
+  sorting on save, for TypeScript and JSON, from `biome.json`; "Run Biome format" and "Run Biome sort import" show
+  checked in Settings › Tools › Actions on Save. No Prettier and no ESLint.
+- rustfmt formats the Rust on save, from `rustfmt.toml`, as `cargo fmt` does. These settings stay in each machine's
+  `.idea/workspace.xml`, so set them once:
+  - Settings › Rust › Rustfmt: turn on "Use rustfmt instead of the built-in formatter".
+  - Settings › Tools › Actions on Save: turn on "Reformat code", with its file types narrowed to Rust files only (the
+    built-in formatter would otherwise pass over the TypeScript after Biome), on the whole file.
+- rustfmt keeps a single blank line where it is (it only merges several into one): a stray one is removed by hand.
 
 ## Before committing, whatever the editor
 
