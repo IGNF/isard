@@ -90,7 +90,8 @@ const BUDGETS = {
   // 772.2 labels placed over several frames while the camera moves (`Stepping`)                                   +3.6
   // 775.8 vector lines over the relief sorted by their parts (`vectors::sort`, #424)                              +3.6
   // 778.4 GeoJSON lines over the relief sorted by their parts too (`features::parts`, #424)                       +2.6
-  'isard_webgpu_bg.wasm': 778.4,
+  // 778.5 the engine's `webgpu` feature (the fallback built without it): the same code, laid out otherwise          +0.1
+  'isard_webgpu_bg.wasm': 778.5,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
@@ -157,7 +158,8 @@ const BUDGETS = {
   // 1722.9 labels placed over several frames while the camera moves (`Stepping`)                               +4.8
   // 1724.3 the sorted lines' buckets drawn, their shader (`vectors::sort`, #424)                               +1.4
   // 1724.9 the GeoJSON lines' buckets drawn (#424)                                                             +0.6
-  'isard_webgl2_bg.wasm': 1724.9,
+  // 1665.0 built without wgpu's WebGPU backend, which it never uses: 1661.3 KB measured                       -59.9
+  'isard_webgl2_bg.wasm': 1665.0,
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
   // 58.5  EPT's nodes: whole LAS and LAZ files of LAS 1.0 to 1.4, point formats 0 to 3 (their LAZ codecs)    +12
   // 60    Potree 2.0's DEFAULT nodes decoded                                                              +1.3

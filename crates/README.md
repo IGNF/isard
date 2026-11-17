@@ -106,7 +106,7 @@ cargo test                                   # every crate, natively
 cargo test -p isard-geo                      # one crate
 cargo bench -p isard-geo                     # benchmarks: geo, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
-cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --features webgl)
+cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine (also --no-default-features --features webgl)
 bun run build                                # the seven modules, their bindings, the package
 ```
 
