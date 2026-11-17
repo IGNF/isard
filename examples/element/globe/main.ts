@@ -65,7 +65,7 @@ const show = async (index: number) => {
   });
   created.on('click', ({ lonLat }) => {
     turning = false;
-    if (lonLat) created.flyTo({ center: lonLat, zoom: flightZoom(shownBody), pitch: 45 }, { duration: 5000 });
+    if (lonLat) created.flyTo({ center: lonLat, zoom: flightZoom(shownBody), pitch: 30 }, { duration: 5000 });
   });
   map = created;
   turning = true;

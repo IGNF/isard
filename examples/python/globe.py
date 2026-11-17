@@ -25,7 +25,7 @@ m.animate(
 def fly(click):
     """A click: a flight there, down to the city"""
     if click["lonLat"]:
-        m.fly_to(center=click["lonLat"], zoom=12, pitch=45, duration=5000)
+        m.fly_to(center=click["lonLat"], zoom=12, pitch=30, duration=5000)
 
 
 m.on("click", fly)
