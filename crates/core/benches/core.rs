@@ -1,12 +1,12 @@
-//! Benchmarks of the hot paths of `isard-geo`: tile selection, the pieces of a network, label placement, the
-//! triangulation of fills. `cargo bench -p isard-geo` (add a filter: `cargo bench -p isard-geo -- select`)
+//! Benchmarks of the hot paths of `isard-core`: tile selection, the pieces of a network, label placement, the
+//! triangulation of fills. `cargo bench -p isard-core` (add a filter: `cargo bench -p isard-core -- select`)
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
-use isard_geo::mesh::pieces::{self, Lines};
-use isard_geo::mesh::shapes::{self, Polygons};
-use isard_geo::symbols::collision::Grid;
-use isard_geo::view::camera::Camera;
+use isard_core::mesh::pieces::{self, Lines};
+use isard_core::mesh::shapes::{self, Polygons};
+use isard_core::symbols::collision::Grid;
+use isard_core::view::camera::Camera;
 use std::hint::black_box;
 
 fn camera(zoom: f64, pitch: f64, globe: bool) -> Camera {
@@ -31,7 +31,7 @@ fn tile_selection(c: &mut Criterion) {
         let view = camera.view();
 
         group.bench_function(name, |b| {
-            b.iter(|| isard_geo::view::tiles::select(black_box(&view), 0, 19, 362.0));
+            b.iter(|| isard_core::view::tiles::select(black_box(&view), 0, 19, 362.0));
         });
     }
     group.finish();
@@ -133,7 +133,7 @@ fn collision_placement(c: &mut Criterion) {
 fn fill_triangulation(c: &mut Criterion) {
     // 2,500 squares with a hole, 300 m apart, south-east of Paris
     let step = 300.0 / 40_075_016.686;
-    let o = isard_geo::view::camera::mercator(2.35, 48.85);
+    let o = isard_core::view::camera::mercator(2.35, 48.85);
     let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 
     for k in 0..2_500 {
@@ -174,7 +174,7 @@ fn fill_triangulation(c: &mut Criterion) {
 /// `n` regular pentagons about 20 m wide, 30 m apart, south-east of Paris (the polygons of a building layer)
 fn pentagons(n: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>) {
     let step = 30.0 / 40_075_016.686;
-    let o = isard_geo::view::camera::mercator(2.35, 48.85);
+    let o = isard_core::view::camera::mercator(2.35, 48.85);
     let side = f64::from(n).sqrt().ceil() as u32;
     let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 

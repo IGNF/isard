@@ -22,7 +22,7 @@ webgl = ["wgpu/webgl"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-geo = { package = "isard-geo", path = "../geo" }
+isard-core = { path = "../core" }
 glam = { workspace = true, features = ["bytemuck"] }
 js-sys.workspace = true
 pointcloud = { package = "isard-pointcloud", path = "../pointcloud" }

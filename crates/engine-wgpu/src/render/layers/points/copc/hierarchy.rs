@@ -7,7 +7,7 @@ use super::{Arrival, PointCloudLayer};
 use crate::js;
 use crate::render::layers::tiles3d::fetch::{fetch_bytes, fetch_range, js_get};
 use crate::render::layers::tiles3d::state::{COOLDOWN_MS, State, root_retry_delay};
-use geo::body::geodesy;
+use isard_core::body::geodesy;
 use pointcloud::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
 use pointcloud::points::Layout;
 use pointcloud::stream::{Units, place};

@@ -7,18 +7,18 @@
 //! from it, and the cones' outline is drawn over the frame's depth.
 //!
 //! The scene drawn from an observer is the one the frame selected: tiles out of the camera's view are not there to
-//! hide anything. Observers, cones and outlines: `geo::analysis::viewshed`
+//! hide anything. Observers, cones and outlines: `isard_core::analysis::viewshed`
 
 use crate::engine::Engine;
 use crate::engine::analysis::sights::Sights;
 use crate::engine::media::projectors::Projectors;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
-use geo::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
-use geo::view::camera::View;
-use geo::view::cube::face_view;
-use geo::view::tiles::TileId;
 use glam::DVec3;
+use isard_core::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
+use isard_core::view::camera::View;
+use isard_core::view::cube::face_view;
+use isard_core::view::tiles::TileId;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a face of the cube
@@ -593,7 +593,7 @@ fn coverage_plane(view: &View, altitude: Option<f64>) -> (f32, [f32; 4]) {
     let Some(altitude) = altitude else {
         return (0.0, [0.0; 4]);
     };
-    let center = geo::view::camera::lon_lat(view.center);
+    let center = isard_core::view::camera::lon_lat(view.center);
     let at = view.geodetic(DVec3::new(center.x, center.y, altitude));
 
     if view.globe.factor > 0.0 {

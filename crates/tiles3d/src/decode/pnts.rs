@@ -234,7 +234,7 @@ fn normals(table: &FeatureTable, geometry: Option<&DracoGeometry>, transform: &D
 mod tests {
     use super::super::{Mesh, decode as decode_tile, draco_requests};
     use super::*;
-    use geo::body::geodesy;
+    use isard_core::body::geodesy;
 
     const RGB: &[u8] = include_bytes!("../../tests/data/pointCloudRGB.pnts");
 

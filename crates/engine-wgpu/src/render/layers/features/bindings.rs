@@ -2,7 +2,7 @@
 
 use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
-use geo::style::{LayerStyle, stops_of};
+use isard_core::style::{LayerStyle, stops_of};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

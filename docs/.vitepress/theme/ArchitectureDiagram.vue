@@ -161,13 +161,13 @@ const PARTS: Part[] = [
   {
     id: 'camera',
     label: 'Camera & tiles',
-    sub: 'crates/geo',
+    sub: 'crates/core',
     x: 230,
     y: 396,
     w: 170,
     h: 64,
     info: 'The camera and its projections (globe, Mercator, first person), the bodies and the geoid, and which tiles are in view.',
-    files: ['crates/geo/src/view/camera.rs', 'crates/geo/src/view/tiles.rs'],
+    files: ['crates/core/src/view/camera.rs', 'crates/core/src/view/tiles.rs'],
   },
   {
     id: 'ground',
@@ -215,7 +215,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'Text and icons at points and along lines, placed without overlap (greedy, by priority), drawn from signed distance field glyphs.',
-    files: ['crates/engine-wgpu/src/render/layers/symbols.rs', 'crates/geo/src/symbols/collision.rs'],
+    files: ['crates/engine-wgpu/src/render/layers/symbols.rs', 'crates/core/src/symbols/collision.rs'],
   },
   {
     id: 'gpu',

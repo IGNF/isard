@@ -2,7 +2,7 @@
 //! the vertices of the most parts (`lines::RELIEF_SEGMENTS`), every one of them working its piece out again, though
 //! most lie on ground smooth enough for one. A pass over the relief (`lines.wgsl`'s `vertex_parts`) tells each piece's
 //! parts into a texel of a target, read back with the pieces (`PartsReading`): their layer lays them out by bucket
-//! (`geo::mesh::vector_tiles::BUCKETS`), each bucket drawn with the vertices of its parts alone. Through WebGPU only:
+//! (`isard_core::mesh::vector_tiles::BUCKETS`), each bucket drawn with the vertices of its parts alone. Through WebGPU only:
 //! the WebGL2 fallback reads back on its main thread (frames of 7 to 17 ms as the tiles come).
 
 use std::cell::Cell;
@@ -13,8 +13,8 @@ const PARTS_ROW: u32 = 1024;
 /// The parts pass's target's format: a piece's parts a texel
 const PARTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 
-const _: () = assert!(super::lines::RELIEF_SEGMENTS == geo::mesh::vector_tiles::BUCKETS[3]);
-const _: () = assert!(2 * (geo::mesh::vector_tiles::BUCKETS[3] + 1) <= super::lines::PARTS_STRIDE);
+const _: () = assert!(super::lines::RELIEF_SEGMENTS == isard_core::mesh::vector_tiles::BUCKETS[3]);
+const _: () = assert!(2 * (isard_core::mesh::vector_tiles::BUCKETS[3] + 1) <= super::lines::PARTS_STRIDE);
 
 /// The parts pass's pipeline, and the group 0 it binds (empty: the relief alone is read, group 1)
 pub struct PartsPipeline {

@@ -14,9 +14,9 @@
 use super::Engine;
 use super::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::render::shared::view;
-use geo::view::camera::View;
-use geo::view::sun::{sun_light, sun_view, toward_sun};
 use glam::DVec3;
+use isard_core::view::camera::View;
+use isard_core::view::sun::{sun_light, sun_view, toward_sun};
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of the sun's depth map

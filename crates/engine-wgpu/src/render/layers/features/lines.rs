@@ -1,7 +1,7 @@
 //! Line layer: polylines styled per feature (color, or a value through the layer's ramp; width as zoom stops), with
 //! round caps and joins, dashes and a layer opacity: rivers, outlines, routes, casings (a wider line under another).
 //!
-//! The geometry is that of the network layer (`geo::mesh::pieces`): each polyline is an edge whose line is its points,
+//! The geometry is that of the network layer (`isard_core::mesh::pieces`): each polyline is an edge whose line is its points,
 //! cut into pieces sorted by square, so only the squares in view are drawn, and in relief the pieces stand on the ground
 //! and the hills hide them. Each piece is a strip (`lines.wgsl`) built on screen, wide enough for its round caps: two
 //! pieces meeting at a point overlap in a round join. A translucent layer draws through the stencil, so that the
@@ -13,10 +13,10 @@ use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::{self, Features};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table, shared::view};
-use geo::mesh::pieces::{Grid, Piece, Visible, ranges_into};
-use geo::mesh::vector_tiles::{BUCKETS, line_layer};
-use geo::style::Layout;
 use glam::DVec2;
+use isard_core::mesh::pieces::{Grid, Piece, Visible, ranges_into};
+use isard_core::mesh::vector_tiles::{BUCKETS, line_layer};
+use isard_core::style::Layout;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -60,7 +60,7 @@ struct Line {
 const _: () = assert!(STRIDE == 28);
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
-pub use geo::mesh::vector_tiles::Polylines;
+pub use isard_core::mesh::vector_tiles::Polylines;
 
 /// The layer's own uniforms, as `lines.wgsl` reads them
 #[repr(C)]
@@ -474,7 +474,7 @@ impl LineLayer {
     #[cfg(not(feature = "webgl"))]
     fn sort_pieces(&mut self, frame: &Frame) -> bool {
         use super::parts::{PartsReading, Read};
-        use geo::mesh::pieces::{Laid, by_parts};
+        use isard_core::mesh::pieces::{Laid, by_parts};
 
         let Some((source, _)) = frame.relief.filter(|_| self.heights.is_none() && self.count > 0) else {
             self.sorting = None;

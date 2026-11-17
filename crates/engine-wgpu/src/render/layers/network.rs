@@ -1,8 +1,8 @@
 //! Network layer: edges between nodes, colored by a value per node (travel time, water depth…).
 //!
-//! The geometry is uploaded once: each edge, straight or along its line, is cut into pieces (`geo::mesh::pieces`), one
+//! The geometry is uploaded once: each edge, straight or along its line, is cut into pieces (`isard_core::mesh::pieces`), one
 //! instance each, sorted by square of a grid over the network; each frame draws only the squares in view. Its lines
-//! simplified to half a pixel at a few zooms (`geo::mesh::network::levels`): zoomed out, the level of that zoom is
+//! simplified to half a pixel at a few zooms (`isard_core::mesh::network::levels`): zoomed out, the level of that zoom is
 //! drawn, a fraction of the pieces. The nodes of each edge and its costs live in tables, the values of the nodes too:
 //! a new set of values is a single upload of 4 bytes per node, and millions of pieces recolor at every mouse move.
 //!
@@ -21,10 +21,10 @@ use crate::render::layers::features;
 use crate::render::layers::features::lines::{RELIEF_SEGMENTS, buffer, grid_extent};
 use crate::render::shared::overlay::{self, Overlay};
 use crate::render::{Shared, shared::table, shared::view};
-use geo::mesh::network::{self, NetworkStyle};
-use geo::mesh::pieces::{Grid, Lines, Piece, Visible};
-use geo::style::{RAMP_TEXELS, stops};
 use glam::DVec2;
+use isard_core::mesh::network::{self, NetworkStyle};
+use isard_core::mesh::pieces::{Grid, Lines, Piece, Visible};
+use isard_core::style::{RAMP_TEXELS, stops};
 use std::rc::Rc;
 
 /// The attributes of a piece: from and to, fractions, edge
@@ -229,7 +229,7 @@ impl NetworkLayer {
             start,
             points: bytemuck::cast_slice(&line[..line.len() / 2 * 2]),
         });
-        let origin = geo::view::anchor::bounds(positions).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
+        let origin = isard_core::view::anchor::bounds(positions).map_or(DVec2::ZERO, |(min, max)| (min + max) / 2.0);
         let pipelines = Pipelines::of(device, shared);
         let table = |label, format, entries| table::texture(device, label, format, entries);
         let values = table("network values", wgpu::TextureFormat::R32Float, nodes)?;

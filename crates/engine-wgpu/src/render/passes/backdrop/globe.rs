@@ -9,7 +9,7 @@
 use crate::render::layers::raster::caps::{self, Caps};
 use crate::render::shared::grid::Grid;
 use crate::render::{self, BLEND, axis, clip_matrix};
-use geo::view::camera::View;
+use isard_core::view::camera::View;
 use wgpu::util::DeviceExt;
 
 /// Patches of the sphere: longitude × latitude, each one a `Grid` mesh

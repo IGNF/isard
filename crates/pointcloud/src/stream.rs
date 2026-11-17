@@ -5,8 +5,8 @@
 use crate::copc::Hierarchy;
 use crate::frame::Grid;
 use crate::points::{INTENSITY, STRIDE};
-use geo::body::{geodesy, geoid};
 use glam::DVec3;
+use isard_core::body::{geodesy, geoid};
 
 /// What a point cloud is colored by
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

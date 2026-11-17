@@ -1,24 +1,24 @@
-# isard-geo
+# isard-core
 
 > **Where things are, and what the GPU gets from them.** No GPU, no browser, no I/O: every other crate stands on it,
 > and all of it is tested natively.
 
 ```mermaid
 flowchart LR
-  page["The page's data<br/>camera, GeoJSON, labels, styles"] --> geo
-  subgraph geo["isard-geo (f64)"]
+  page["The page's data<br/>camera, GeoJSON, labels, styles"] --> core
+  subgraph core["isard-core (f64)"]
     view["view<br/>camera · tiles in view · sun"]
     body["body<br/>WGS 84 · Moon · Mars · geoid"]
     mesh["mesh<br/>triangles · pieces · points"]
     symbols["symbols + collision<br/>labels placed"]
   end
-  geo --> gpu["engine-wgpu<br/>f32 relative to the camera"]
-  geo --> workers["tess, in the basemap workers"]
+  core --> gpu["engine-wgpu<br/>f32 relative to the camera"]
+  core --> workers["tess, in the basemap workers"]
 ```
 
 ```sh
-cargo test -p isard-geo      # the tests
-cargo bench -p isard-geo     # the benchmarks
+cargo test -p isard-core      # the tests
+cargo bench -p isard-core     # the benchmarks
 ```
 
 ## What is where

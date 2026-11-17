@@ -26,9 +26,9 @@ use crate::render::passes::backdrop::globe::GlobeBase;
 use crate::render::passes::backdrop::sky::Sky;
 use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
-use geo::raster::mask::Mask;
-use geo::view::camera::{Camera, View};
 use glam::DVec2;
+use isard_core::raster::mask::Mask;
+use isard_core::view::camera::{Camera, View};
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -172,7 +172,7 @@ pub struct Engine {
     pub(crate) icons: Option<IconAtlas>,
     /// The collision grid the symbol layers share, kept from frame to frame, and when the labels were last placed in
     /// full (ms)
-    label_grid: Option<geo::symbols::collision::Grid>,
+    label_grid: Option<isard_core::symbols::collision::Grid>,
     placed_at: f64,
     /// A placement of the labels worked out over several frames while the camera moves (`Engine::step_labels`)
     stepping: Option<frame::Stepping>,
@@ -189,7 +189,7 @@ pub struct Engine {
     /// (`surface_under_center`)
     tiles_loading: bool,
     /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
-    relief_tops: geo::view::camera::ReliefTops,
+    relief_tops: isard_core::view::camera::ReliefTops,
     /// What an immersive session draws with, once one has drawn (`xr`)
     xr: Option<xr::Xr>,
     /// How tiles load and show
@@ -266,7 +266,7 @@ impl Engine {
             terrain: None,
             relief_followed: 0,
             tiles_loading: false,
-            relief_tops: geo::view::camera::ReliefTops::default(),
+            relief_tops: isard_core::view::camera::ReliefTops::default(),
             xr: None,
             loading: Loading::IMMEDIATE,
             drawn: None,
@@ -415,17 +415,17 @@ impl Engine {
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
         let view = self.drawn.clone().unwrap_or_else(|| self.camera.view());
-        let mut held = geo::view::tiles::Previous::default();
+        let mut held = isard_core::view::tiles::Previous::default();
 
         held.hold(
             previous
                 .as_chunks::<3>()
                 .0
                 .iter()
-                .map(|&[z, x, y]| geo::view::tiles::TileId::new(z as u8, x, y)),
+                .map(|&[z, x, y]| isard_core::view::tiles::TileId::new(z as u8, x, y)),
         );
 
-        let mut tiles = geo::view::tiles::select_lifted(
+        let mut tiles = isard_core::view::tiles::select_lifted(
             &view,
             (min_z, max_z),
             2.0 * crate::render::layers::raster::TILE_PX,
@@ -459,7 +459,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = geoidHeight)]
     pub fn geoid_height(lon: f64, lat: f64) -> f64 {
-        geo::body::geoid::height(lon, lat)
+        isard_core::body::geoid::height(lon, lat)
     }
 
     /// Altitude of the relief at a position (metres, exaggeration included), from the copy of its tiles kept on the
@@ -471,7 +471,7 @@ impl Engine {
             return None;
         }
 
-        self.relief_at(geo::view::camera::mercator(lon, lat))
+        self.relief_at(isard_core::view::camera::mercator(lon, lat))
     }
 
     /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by

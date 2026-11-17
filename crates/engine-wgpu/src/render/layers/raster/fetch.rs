@@ -1,9 +1,9 @@
 //! The downloads of a raster source: images decoded by the browser, altitudes as raw floats, tiles and altitudes drawn
 //! by the page's loader; and the timer of the retries
 
-use geo::raster::TILE;
-use geo::raster::data::{apply_mask, mark_no_data, to_ellipsoid};
-use geo::view::tiles::TileId;
+use isard_core::raster::TILE;
+use isard_core::raster::data::{apply_mask, mark_no_data, to_ellipsoid};
+use isard_core::view::tiles::TileId;
 use std::cell::Cell;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;

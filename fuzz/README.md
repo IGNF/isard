@@ -9,7 +9,7 @@ flowchart LR
   seeds["seeds/&lt;target&gt;<br/>+ crates' test data"] --> fuzzer
   corpus["corpus/&lt;target&gt;<br/>(grows, cached in CI)"] <--> fuzzer
   fuzzer["cargo fuzz run &lt;target&gt;<br/>libFuzzer + sanitizer"] -->|mutated input| target["fuzz_targets/&lt;target&gt;.rs"]
-  target --> crate["isard-tiles3d · isard-pointcloud<br/>isard-grid · isard-geo"]
+  target --> crate["isard-tiles3d · isard-pointcloud<br/>isard-grid · isard-core"]
   fuzzer -->|panic, hang, OOM| artifacts["artifacts/&lt;target&gt;/crash-…"]
 ```
 
@@ -25,7 +25,7 @@ flowchart LR
 | `copc` | `pointcloud` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
 | `grid` | `grid` | a GRIB2 or NetCDF file | `grid::read` |
 | `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
-| `shapes` | `geo` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `shapes::extrude` |
+| `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `shapes::extrude` |
 
 ## Running a target
 

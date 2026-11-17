@@ -6,7 +6,7 @@ use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::layers::tiles3d::state::{Memory, Unloadable};
 use crate::render::shared::grid::Grid;
-use geo::view::camera::{Camera, View};
+use isard_core::view::camera::{Camera, View};
 use std::any::Any;
 use wasm_bindgen::JsValue;
 
@@ -121,7 +121,7 @@ pub struct Encode<'a> {
 pub trait Layer: Any {
     /// Places its labels before the frame is prepared, from the top layer down, against the `grid` the layers above
     /// left (`full`: worked out anew, else the labels shown following the camera); whether it waits for a frame
-    fn place(&mut self, _frame: &Frame, _grid: &mut geo::symbols::collision::Grid, _full: bool) -> bool {
+    fn place(&mut self, _frame: &Frame, _grid: &mut isard_core::symbols::collision::Grid, _full: bool) -> bool {
         false
     }
 
@@ -131,8 +131,8 @@ pub trait Layer: Any {
     fn place_step(
         &mut self,
         _frame: &Frame,
-        _at: (&geo::view::camera::Camera, &geo::view::camera::View),
-        _grid: &mut geo::symbols::collision::Grid,
+        _at: (&isard_core::view::camera::Camera, &isard_core::view::camera::View),
+        _grid: &mut isard_core::symbols::collision::Grid,
         _stop: &mut dyn FnMut() -> bool,
     ) -> bool {
         true

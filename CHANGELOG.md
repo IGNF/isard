@@ -5,6 +5,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The engine's core crate `isard-geo` (`crates/geo`) renamed `isard-core` (`crates/core`, `isard_core::` in Rust): the
+  camera, the tiles in view, the bodies and the geoid, the meshes, the labels, picking, the analyses; no GPU, no I/O,
+  tested natively. The name no longer reads as the `geo` crate of the Rust ecosystem's GeoRust. Nothing changes for
+  the npm and Python packages.
+
 ## [2.36.0] - 2026-11-17
 
 With `isard-react-native` and `isard-map` (Python) 2.36.0.

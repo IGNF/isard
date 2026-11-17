@@ -17,7 +17,7 @@ gh pr create --fill --label kata --body "Closes #461"
 |---|---|---|---|---|
 | 1 | Trigonometry in styles | `bun test` | the style expressions, the package's tests | merged, #461 |
 | 2 | `to-rgba` in styles | `bun test` | the same, colors | merged, #462 |
-| 3 | A geodesy test in Rust | `cargo test` | reading Rust, `crates/geo` | exercise |
+| 3 | A geodesy test in Rust | `cargo test` | reading Rust, `crates/core` | exercise |
 | 4 | One example changed in one version | `bun run test:visual` | the five versions, the visual tests | exercise |
 | 5 | `slice` and `index-of` in styles | `bun test` | the expressions, their types | merged, #463 |
 | 6 | `let` and `var` in styles | `bun test` | an evaluator's scope | merged, #464 |
@@ -46,12 +46,12 @@ gives no value: a filter drops the feature, a property takes its default.
 
 ## 3. A geodesy test in Rust
 
-`crates/geo/src/body/geodesy.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
+`crates/core/src/body/geodesy.rs` turns longitudes, latitudes and heights into Earth-centred coordinates and back, and
 gives the east, north and up directions at a point (`enu`). Read it and its tests, then add one: the three directions
 are unit vectors at right angles, at the poles and on the antimeridian as anywhere else. Start from
 `kata/geodesy-test`: the test is there, to write.
 
-- Done: `cargo test -p isard-geo geodesy`, `cargo clippy -p isard-geo --all-targets`.
+- Done: `cargo test -p isard-core geodesy`, `cargo clippy -p isard-core --all-targets`.
 - Learns: the crate's layout, `glam`'s `DVec3`, the tests beside the code, the workspace's lints.
 
 ## 4. One example changed in one version
