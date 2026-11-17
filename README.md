@@ -170,7 +170,6 @@ crates/core/       camera, projections, geodesy and geoid, tile selection, label
 crates/tiles3d/    3D Tiles tree, traversal and decoding                                                tested natively
 crates/pointcloud/ COPC point clouds: header, octree hierarchy, traversal, LAZ chunks                    tested natively
 crates/engine-wgpu/ the WebAssembly engine on wgpu (WebGPU, or its WebGL2 fallback): the ground, the layers, picking
-crates/tess/       the tessellation module: vector tiles made ready for the GPU in the basemap workers
 crates/grid/       the grid module: GRIB2 and NetCDF files read into grids, the wind through the streets  tested natively
 packages/typescript/ the npm package isard: GeoMap, layer handles, overlays, workers
 packages/react-native/ the npm package isard-react-native: the map in a React Native app's WebView

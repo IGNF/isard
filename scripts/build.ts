@@ -64,8 +64,8 @@ await $`cargo build -p isard-tiles3d --target wasm32-unknown-unknown --release -
 await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_sog target/wasm32-unknown-unknown/release/isard_tiles3d.wasm`;
 // The tessellation module: the vector tiles made ready for the GPU in the basemap workers (`vectors()`), loaded with
 // the first tile of geometry
-await $`cargo build -p isard-tess --target wasm32-unknown-unknown --release`;
-await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tess target/wasm32-unknown-unknown/release/isard_tess.wasm`;
+await $`cargo build -p isard-core --target wasm32-unknown-unknown --release --features module`;
+await $`wasm-bindgen --target web --out-dir ${bindings} --out-name isard_tess target/wasm32-unknown-unknown/release/isard_core.wasm`;
 // The grid module: GRIB2 and NetCDF files read into grids (a model's wind) by the decoding workers, loaded with the first
 // one
 await $`cargo build -p isard-grid --target wasm32-unknown-unknown --release --features module`;

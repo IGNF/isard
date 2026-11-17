@@ -133,7 +133,7 @@ const PARTS: Part[] = [
       'packages/typescript/src/workers/basemap.worker.ts',
       'packages/typescript/src/workers/basemap/',
       'packages/typescript/src/basemap/',
-      'crates/tess/src/lib.rs',
+      'crates/core/src/module.rs',
     ],
   },
   {

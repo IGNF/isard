@@ -13,7 +13,7 @@ flowchart LR
     symbols["symbols + collision<br/>labels placed"]
   end
   core --> gpu["engine-wgpu<br/>f32 relative to the camera"]
-  core --> workers["tess, in the basemap workers"]
+  core --> workers["its tessellation module (feature module),<br/>in the basemap workers"]
 ```
 
 ```sh
@@ -48,7 +48,7 @@ cargo bench -p isard-core     # the benchmarks
 | `mesh::shapes` | polygons as triangles (earcut, holes), cut along a Mercator grid, as prisms for the shadow volumes over the relief; extrusions |
 | `mesh::pieces` | lines and network edges as straight pieces sorted by grid square, the squares in view |
 | `mesh::points` | the circle layers' points: two-part offsets, sorted by grid square |
-| `mesh::vector_tiles` | a vector tile's fills, lines and buildings ready for the GPU, sublayer by sublayer (run by the engine, or by `tess` in the workers) |
+| `mesh::vector_tiles` | a vector tile's fills, lines and buildings ready for the GPU, sublayer by sublayer (run by the engine, or by the tessellation module in the workers: `module`, feature `module`) |
 | `mesh::vector_layer` | what a layer of vector tiles drawn as geometry keeps: its sublayers, their prisms over the relief |
 | `mesh::network` | the network layers' style, costs and levels of detail |
 

@@ -14,6 +14,7 @@
 //! - `pick`: what a picking pass's pixels say is under a screen point
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 //! - `media`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
+//! - `module` (feature `module`): the tessellation module, `mesh::vector_tiles` exported to the basemap workers
 
 #![forbid(unsafe_code)]
 
@@ -24,6 +25,8 @@ pub mod loading;
 pub mod media;
 pub mod mesh;
 pub mod models;
+#[cfg(feature = "module")]
+mod module;
 pub mod pick;
 pub mod raster;
 pub mod style;
