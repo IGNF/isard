@@ -36,6 +36,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- On the globe seen from close and pitched (around zoom 5 to 6), a wedge of the ground along the bottom edge of the
+  screen left without tiles, the globe's color showing through: a coarse tile was culled when all its samples lay past
+  the frustum's bottom plane while the sphere bulged into view between them; its samples are now tested raised by
+  that bulge too.
 - A vector style's lines over the relief (`vectors()`, #424) drawn with the vertices of eight parts each, every one
   of them working its piece out again (some ten reads of the relief), though most pieces lie on ground smooth enough
   for one. Through WebGPU a tile's pieces are now sorted by the parts the relief asks of them (a pass telling each

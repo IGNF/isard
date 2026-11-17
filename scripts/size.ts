@@ -91,7 +91,8 @@ const BUDGETS = {
   // 775.8 vector lines over the relief sorted by their parts (`vectors::sort`, #424)                              +3.6
   // 778.4 GeoJSON lines over the relief sorted by their parts too (`features::parts`, #424)                       +2.6
   // 778.5 the engine's `webgpu` feature (the fallback built without it): the same code, laid out otherwise          +0.1
-  'isard_webgpu_bg.wasm': 778.5,
+  // 778.8 a coarse tile of the globe tested with the sphere's bulge between its samples (`tiles::bulge`)          +0.3
+  'isard_webgpu_bg.wasm': 778.8,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured
