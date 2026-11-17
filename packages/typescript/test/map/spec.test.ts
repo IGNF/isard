@@ -1,0 +1,79 @@
+/** A map described in its options: its layers added in order, its controls by their type in their corners */
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { mapHarness } from '../map-harness.ts';
+
+const { GeoMap, create } = await mapHarness();
+const { controlOf } = await import('../../src/ui/control-spec.ts');
+const { AttributionControl, NavigationControl } = await import('../../src/ui/controls.ts');
+const { ScaleControl } = await import('../../src/ui/scale.ts');
+const { SearchControl } = await import('../../src/ui/search.ts');
+const { Layer } = await import('../../src/layers/layers.ts');
+
+afterEach(() => {
+  mock.restore();
+});
+
+describe('controlOf', () => {
+  test('a control by its type, in the corner given, top right by default and the credits bottom right', () => {
+    const navigation = controlOf({ type: 'navigation', visualizePitch: true });
+    const scale = controlOf({ type: 'scale', position: 'bottom-left', maxWidth: 120 });
+
+    expect(navigation.control).toBeInstanceOf(NavigationControl);
+    expect(navigation.position).toBe('top-right');
+    expect(scale.control).toBeInstanceOf(ScaleControl);
+    expect(scale.position).toBe('bottom-left');
+    expect(controlOf({ type: 'search' }).control).toBeInstanceOf(SearchControl);
+    expect(controlOf({ type: 'attribution' }).position).toBe('bottom-right');
+  });
+
+  test('an unknown type throws, naming it', () => {
+    expect(() => controlOf(JSON.parse('{ "type": "compass" }'))).toThrow('no control of type "compass"');
+  });
+});
+
+describe('GeoMap.create with a description', () => {
+  test('its layers added once the map is made, in their order, by the add method of each type', async () => {
+    const add = spyOn(GeoMap.prototype, 'add');
+    const { map } = await create({
+      layers: [
+        { type: 'raster', url: 'https://tiles.test/{z}/{x}/{y}.png' },
+        { type: 'lines', data: [], color: '#c00' },
+      ],
+    });
+
+    expect(add.mock.calls.map(([spec]) => spec.type)).toEqual(['raster', 'lines']);
+    add.mock.results.forEach(({ value }) => {
+      expect(value instanceof Layer && map.hasLayer(value)).toBe(true);
+    });
+  });
+
+  test('its controls in their corners; one of the credits takes the place of the default ones', async () => {
+    const addControl = spyOn(GeoMap.prototype, 'addControl');
+
+    await create({
+      attributionControl: true,
+      controls: [
+        { type: 'scale', position: 'top-left' },
+        { type: 'attribution', position: 'bottom-left', compact: true },
+      ],
+    });
+
+    const placed = addControl.mock.calls.map(([control, position]) => [control.constructor.name, position]);
+
+    expect(placed).toEqual([
+      [ScaleControl.name, 'top-left'],
+      [AttributionControl.name, 'bottom-left'],
+    ]);
+  });
+
+  test('without the credits among its controls, the default ones bottom right', async () => {
+    const addControl = spyOn(GeoMap.prototype, 'addControl');
+
+    await create({ attributionControl: true, controls: [{ type: 'scale' }] });
+
+    expect(addControl.mock.calls.map(([control, position]) => [control.constructor.name, position])).toEqual([
+      [AttributionControl.name, 'bottom-right'],
+      [ScaleControl.name, 'top-right'],
+    ]);
+  });
+});
