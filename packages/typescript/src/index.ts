@@ -217,7 +217,7 @@ export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './map/follow-wfs.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
-export type { LayerDescription, Loaded, LoadedLayerSpec } from './map/layer-spec.ts';
+export type { FeatureType, LayerDescription, Loaded, LoadedLayerSpec, WithDataUrl } from './map/layer-spec.ts';
 export type { MgrsGrid, MgrsGridLabel, MgrsGridOptions } from './map/mgrs-grid.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './map/projected-image.ts';
 export type {

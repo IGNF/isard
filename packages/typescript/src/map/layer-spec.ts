@@ -51,7 +51,7 @@ export type LoadedLayerSpec =
   | ({ type: 'photo' } & PhotoOptions);
 
 /** The types whose `data` are GeoJSON features: given as a URL too in a description */
-type FeatureType = 'lines' | 'circles' | 'fills' | 'volumes' | 'symbols' | 'extrusions';
+export type FeatureType = 'lines' | 'circles' | 'fills' | 'volumes' | 'symbols' | 'extrusions';
 
 /** A layer as a description gives it (`GeoMapOptions.layers`, `map.load`): any type; a feature layer's `data` the
  * URL of a GeoJSON file too, downloaded before the layer is added */
@@ -61,7 +61,7 @@ export type LayerDescription<P = Record<string, unknown>> =
   | LoadedLayerSpec;
 
 /** Each type's description, its `data` the URL of a GeoJSON file too */
-type WithDataUrl<S> = S extends { data: unknown } ? Omit<S, 'data'> & { data: S['data'] | string } : S;
+export type WithDataUrl<S> = S extends { data: unknown } ? Omit<S, 'data'> & { data: S['data'] | string } : S;
 
 /** What a description gives once loaded: its layer; a PMTiles or MBTiles archive's raster layer or vector tiles; a
  * GeoPackage's or a NITF file's raster layers */
