@@ -23,8 +23,21 @@ m.add_lines(
     opacity=0.9,
 )
 ```
+```json [Description]
+{
+  "type": "lines",
+  "data": "https://…/routes.geojson",
+  "color": ["get", "color"],
+  "width": [[11, 1.5], [15, 4]],
+  "dash": [1.5, 1],
+  "opacity": 0.9
+}
+```
 
 :::
+
+The **Description** tab is the layer as a map's description in JSON gives it ([a map in one
+object](../guide/map-description)): its data by URL, its styles as [expressions](#styles-as-expressions).
 
 Round caps and joins. Pieces are sorted by square, only the squares in view are drawn; on the relief they stand on the
 ground and hills hide them. A translucent layer is drawn through the stencil, so that its joins are not blended twice.

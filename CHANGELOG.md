@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The example *A map in JSON* (`map-description`), in its five versions: the whole map in one JSON file, made by
+  `GeoMap.create`, brought to another description by `setSpec`, given back by `toSpec`. The docs' rasters and lines
+  pages show each layer as a description too. `MapDescription` takes `$schema` (the schema an editor checks it with);
+  `toSpec` gives the camera to the centimetre.
 - A map described in one object (#478): `GeoMap.create`'s `layers`, added once the map is made, in order, each as
   `map.add` takes it (`{ type: 'raster', url }`…), and `controls`, each by its type and the options of its class
   (`{ type: 'navigation', position: 'top-right' }`, `'scale'`, `'search'`, `'coordinates'`, `'minimap'`, `'time'`,

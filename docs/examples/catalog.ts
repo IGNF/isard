@@ -77,6 +77,13 @@ export const EXAMPLES: Example[] = [
     description: 'Each gesture on or off, its speed; a free flight on the keyboard at street level',
   },
   {
+    slug: 'map-description',
+    title: 'A map in JSON',
+    category: 'Getting started',
+    since: '2.37.0',
+    description: 'The whole map in one JSON file: its layers by URL and expressions, its controls; setSpec and toSpec',
+  },
+  {
     slug: 'xr',
     title: 'Immersive views',
     category: 'Getting started',

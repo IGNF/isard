@@ -1,0 +1,49 @@
+{
+  "$schema": "https://unpkg.com/isard/dist/map.schema.json",
+  "center": [2.39, 48.84],
+  "zoom": 10.6,
+  "projection": "mercator",
+  "basemap": "osm-positron",
+  "layers": [
+    {
+      "type": "fills",
+      "id": "communes",
+      "data": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ADMINEXPRESS-COG.LATEST:commune&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&BBOX=48.72,2.15,48.95,2.62,urn:ogc:def:crs:EPSG::4326&COUNT=500",
+      "color": [
+        "interpolate",
+        ["linear"],
+        ["get", "population"],
+        0,
+        "#f7fbff",
+        20000,
+        "#9ecae1",
+        60000,
+        "#3182bd",
+        150000,
+        "#08306b"
+      ],
+      "opacity": 0.6
+    },
+    {
+      "type": "lines",
+      "id": "outlines",
+      "data": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ADMINEXPRESS-COG.LATEST:commune&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&BBOX=48.72,2.15,48.95,2.62,urn:ogc:def:crs:EPSG::4326&COUNT=500",
+      "color": "#ffffff",
+      "width": [[9, 0.5], [14, 2]]
+    }
+  ],
+  "controls": [
+    {
+      "type": "navigation",
+      "position": "top-right"
+    },
+    {
+      "type": "scale",
+      "position": "bottom-left"
+    },
+    {
+      "type": "attribution",
+      "customAttribution": "<a href=\"https://www.ign.fr/\">© IGN</a> – <a href=\"https://geoservices.ign.fr/\">Géoplateforme</a>"
+    }
+  ]
+}

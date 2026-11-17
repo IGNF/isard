@@ -127,9 +127,15 @@ export class DescriptionState {
     this.entries.push({ key: keys.at(-1) ?? '', spec, loaded });
   }
 
-  /** The description as given, the camera as it stands, the layers still on the map */
+  /** The description as given, the camera as it stands (to the centimetre, the thousandth of a level, of a degree),
+   * the layers still on the map */
   toSpec(): MapDescription {
-    const { center, zoom, pitch, bearing } = this.map.getCamera();
+    const camera = this.map.getCamera();
+    const round = (value: number, digits: number) => Number(value.toFixed(digits));
+    const center: [number, number] = [round(camera.center[0], 7), round(camera.center[1], 7)];
+    const zoom = round(camera.zoom, 3);
+    const pitch = round(camera.pitch, 3);
+    const bearing = round(camera.bearing, 3);
 
     this.entries = this.entries.filter((e) => stillThere(this.map, e.loaded));
 
