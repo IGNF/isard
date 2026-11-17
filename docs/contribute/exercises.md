@@ -13,20 +13,21 @@ git fetch origin && git switch -c trigonometry origin/kata/trigonometry
 gh pr create --fill --label kata --body "Closes #461"
 ```
 
-| | Kata | Done when | Learns | Kept |
-|---|---|---|---|---|
-| 1 | Trigonometry in styles | `bun test` | the style expressions, the package's tests | merged, #461 |
-| 2 | `to-rgba` in styles | `bun test` | the same, colors | merged, #462 |
-| 3 | A geodesy test in Rust | `cargo test` | reading Rust, `crates/core` | exercise |
-| 4 | One example changed in one version | `bun run test:visual` | the five versions, the visual tests | exercise |
-| 5 | `slice` and `index-of` in styles | `bun test` | the expressions, their types | merged, #463 |
-| 6 | `let` and `var` in styles | `bun test` | an evaluator's scope | merged, #464 |
-| 7 | A raster tile followed through the code | answers with `file:line` | the whole path, TypeScript to GPU | exercise |
-| 8 | A shader changed, seen on both renderers | `bun run port` | the engine, WGSL, WebGPU and WebGL2 | exercise |
-| 9 | Blurred circles (`blur`) | the checks, a review | a feature from end to end | merged, #465 |
-| 10 | A frame made cheaper | `bun run perf` against `main` | measuring, profiling | merged if it gains, #466 |
+| | Kata | Difficulty | Time | Issue | Done when | Learns |
+|---|---|---|---|---|---|---|
+| 1 | Trigonometry in styles | easy | 1–2 h | [#461](https://github.com/IGNF/isard/issues/461) | `bun test` | the style expressions, the package's tests |
+| 2 | `to-rgba` in styles | easy | 1–2 h | [#462](https://github.com/IGNF/isard/issues/462) | `bun test` | the same, colors |
+| 3 | A geodesy test in Rust | easy | 1–2 h | — | `cargo test` | reading Rust, `crates/core` |
+| 4 | One example changed in one version | easy | 1–2 h | — | `bun run test:visual` | the five versions, the visual tests |
+| 5 | `slice` and `index-of` in styles | medium | 1–2 h | [#463](https://github.com/IGNF/isard/issues/463) | `bun test` | the expressions, their types |
+| 6 | `let` and `var` in styles | hard | 2 h, the design first | [#464](https://github.com/IGNF/isard/issues/464) | `bun test`, the design reviewed | an evaluator's scope |
+| 7 | A raster tile followed through the code | medium | half a day | — | answers with `file:line` | the whole path, TypeScript to GPU |
+| 8 | A shader changed, seen on both renderers | medium | half a day | — | `bun run port` | the engine, WGSL, WebGPU and WebGL2 |
+| 9 | Blurred circles (`blur`) | hard | a day | [#465](https://github.com/IGNF/isard/issues/465) | the checks, a review | a feature from end to end |
+| 10 | A frame made cheaper | hard | a day, open | [#466](https://github.com/IGNF/isard/issues/466) | `bun run perf` against `main` | measuring, profiling |
 
-Level 1 (1 to 6) takes an hour or two; 7 and 8 half a day; 9 and 10 a day.
+The katas with an issue are real gaps of isard: their pull request is merged (10's if it gains). The others (3, 4, 7,
+8) are exercises, thrown away once done.
 
 ## 1. Trigonometry in styles
 
