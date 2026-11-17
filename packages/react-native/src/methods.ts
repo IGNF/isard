@@ -134,6 +134,7 @@ export const METHODS = [
   'constructor',
   'contents',
   'context',
+  'controlOf',
   'count',
   'coverage',
   'create',

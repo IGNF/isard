@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- A map described in one object (#478): `GeoMap.create`'s `layers`, added once the map is made, in order, each as
+  `map.add` takes it (`{ type: 'raster', url }`…), and `controls`, each by its type and the options of its class
+  (`{ type: 'navigation', position: 'top-right' }`, `'scale'`, `'search'`, `'coordinates'`, `'minimap'`, `'time'`,
+  `'attribution'`); `controlOf` makes a control from its description. The guide's page
+  [A map in one object](https://ideal-adventure-zqn6y6p.pages.github.io/guide/map-description).
+
 ### Changed
 
 - The engine's core crate `isard-geo` (`crates/geo`) renamed `isard-core` (`crates/core`, `isard_core::` in Rust): the

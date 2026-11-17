@@ -140,6 +140,7 @@ import type {
   Tiles3dOptions,
   ViewshedOptions,
 } from './types.ts';
+import { controlOf } from './ui/control-spec.ts';
 import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
@@ -261,6 +262,10 @@ export class GeoMap {
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a context loss)
     map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings));
+    // Its description's layers, in their order
+    options.layers?.forEach((spec) => {
+      map.add(spec);
+    });
 
     // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
     if (Reflect.get(globalThis, '__isardProfile')) {
@@ -365,10 +370,17 @@ export class GeoMap {
     labelCanvas(this.canvas, this.getGestures().keyboard, this.ariaLabel);
 
     const attribution = options.attributionControl ?? true;
+    const controls = options.controls ?? [];
 
-    if (attribution !== false) {
+    // The credits, unless the description's controls place them
+    if (attribution !== false && !controls.some((spec) => spec.type === 'attribution')) {
       this.addControl(new AttributionControl(attribution === true ? {} : attribution), 'bottom-right');
     }
+    controls.forEach((spec) => {
+      const { control, position } = controlOf(spec);
+
+      this.addControl(control, position);
+    });
   }
 
   /** The element the map was created in */

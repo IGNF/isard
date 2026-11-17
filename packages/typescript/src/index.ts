@@ -310,6 +310,7 @@ export type {
   TransverseProjection,
   ViewshedOptions,
 } from './types.ts';
+export { type ControlSpec, controlOf } from './ui/control-spec.ts';
 export {
   AttributionControl,
   type AttributionOptions,
