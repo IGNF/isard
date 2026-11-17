@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A map in JSON (web component) · Isard</title>
+    <link rel="stylesheet" href="../../shared/page.css" />
+  </head>
+  <body>
+    <isard-map id="map"></isard-map>
+    <div class="panel">
+      <h1>A map in JSON</h1>
+      <p>The whole map in one JSON file: its scene, its layers (the communes read from the Géoplateforme by URL, colored by an expression of their population), its controls.</p>
+      <p><button type="button" id="toggle">Other basemap</button> brings it to another description: only what changed is applied.</p>
+      <pre id="description" style="max-height: 30vh; overflow: auto; font-size: 11px"></pre>
+    </div>
+    <script type="module" src="../../dist/element/map-description/main.js"></script>
+  </body>
+</html>

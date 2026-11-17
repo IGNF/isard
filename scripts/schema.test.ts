@@ -1,6 +1,8 @@
 /** The JSON Schema of a map's description: a description as the guide writes it valid, its mistakes caught, nothing of
  * the map's objects in it */
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import Ajv from 'ajv';
 import { mapSchema } from './schema.ts';
 
@@ -8,6 +10,7 @@ const schema = mapSchema();
 const validate = new Ajv({ allErrors: true, strict: false }).compile(schema);
 
 const description = {
+  $schema: 'https://unpkg.com/isard/dist/map.schema.json',
   center: [2.35, 48.85],
   zoom: 12,
   pitch: 45,
@@ -33,6 +36,14 @@ const description = {
 describe('map.schema.json', () => {
   test("a description as the guide writes it is valid: its expressions, its data's URL, its archive", () => {
     expect(validate(description)).toBe(true);
+  });
+
+  test("the example's description (examples/shared/map-description.json) is valid", () => {
+    const example: unknown = JSON.parse(
+      readFileSync(join(import.meta.dir, '../examples/shared/map-description.json'), 'utf8'),
+    );
+
+    expect(validate(example)).toBe(true);
   });
 
   test('a layer of no type, an option of no layer, a control in no corner: invalid', () => {

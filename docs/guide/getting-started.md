@@ -59,6 +59,9 @@ m
 The basemap is OpenFreeMap's Positron by default (OpenStreetMap data, worldwide, no key); `basemap` picks another
 ([basemaps](./basemaps)), and the attribution control credits the data shown.
 
+The whole map can also be given at once, its layers and controls with it, in one object or a JSON file:
+[A map in one object](./map-description), and the example [A map in JSON](../examples/map-description).
+
 `GeoMap.create` loads the engine once per page (it is compiled once), creates a canvas filling the container and
 returns the map. The engine draws through WebGPU where the browser has it, else through its WebGL2 fallback (a module
 of its own, loaded only then); 3D Tiles, models and point clouds are in it from the start. The computers are expected

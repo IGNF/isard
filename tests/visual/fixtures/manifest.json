@@ -936,6 +936,11 @@
     "status": 200,
     "type": "application/x-protobuf"
   },
+  "8b5fa53456582a43bff2": {
+    "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ADMINEXPRESS-COG.LATEST:commune&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&BBOX=48.72,2.15,48.95,2.62,urn:ogc:def:crs:EPSG::4326&COUNT=500",
+    "status": 200,
+    "type": "application/json;charset=UTF-8"
+  },
   "ebd748120995a1f08c3c": {
     "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ADMINEXPRESS-COG.LATEST%3Aarrondissement_municipal&OUTPUTFORMAT=application%2Fjson&SRSNAME=EPSG%3A2154&BBOX=48.83%2C2.25%2C48.89%2C2.4%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326&COUNT=5000",
     "status": 200,

@@ -3,8 +3,9 @@
 
 import type { GeoMapOptions } from '../types.ts';
 
-/** A map described in JSON: its scene, its camera, its layers (`map.load`'s descriptions), its controls */
-export type MapDescription = Pick<
+/** A map described in JSON: its scene, its camera, its layers (`map.load`'s descriptions), its controls; `$schema`,
+ * the schema an editor checks it with (`https://unpkg.com/isard/dist/map.schema.json`), unread by the map */
+export type MapDescription = { $schema?: string } & Pick<
   GeoMapOptions,
   | 'preset'
   | 'body'

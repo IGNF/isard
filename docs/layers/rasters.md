@@ -10,7 +10,14 @@ map.addRaster({ url: 'https://…/{z}/{x}/{y}.png', minZoom: 6, maxZoom: 17, opa
 m.add("raster", url="https://…/{z}/{x}/{y}.png", min_zoom=6, max_zoom=17, opacity=0.55, saturation=1)
 ```
 
+```json [Description]
+{ "type": "raster", "url": "https://…/{z}/{x}/{y}.png", "minZoom": 6, "maxZoom": 17, "opacity": 0.55, "saturation": 1 }
+```
+
 :::
+
+The **Description** tab is the layer as a map's description in JSON gives it, in its `layers`
+([a map in one object](../guide/map-description)).
 
 Any XYZ / WMTS tiles in Web Mercator, a WMS with `{bbox}`, tiles in longitudes and latitudes
 ([below](#equirectangular-tiles)), or tiles and WMS images in another CRS: Lambert-93, UTM… ([below](#other-grids)). All the tiles of a layer share a texture array (a fixed pool, recycled least

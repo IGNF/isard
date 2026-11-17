@@ -19,6 +19,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | [Globe IGN](globe-ign/main.ts) | Orthophotos, relief, PLAN IGN's vector tiles kept as vectors, its labels, buildings; scale, minimap, search |
 | [Stops on a line](react/stops/main.tsx) | React only: stops added by clicks, markers with their popups of JSX |
 | [Camera controls](camera-controls/main.ts) | Each gesture on or off, its speed; a free flight on the keyboard at street level |
+| [A map in JSON](map-description/main.ts) | The whole map in one JSON file: its layers by URL and expressions, its controls; setSpec and toSpec |
 | [Immersive views](xr/main.ts) | Paris in a headset at 1:1, or on a table at 1:2000 (WebXR) |
 
 ## Basemaps
