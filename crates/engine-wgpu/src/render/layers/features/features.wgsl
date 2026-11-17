@@ -1,5 +1,5 @@
 // The styles of the features (group 2), after `STYLE_TEXELS` and `table.rs`'s WGSL: per feature, the texels of its
-// style its layer keeps (`geo::style::Layout`), a value turned into a color by the layer's ramp, its visibility; the
+// style its layer keeps (`isard_core::style::Layout`), a value turned into a color by the layer's ramp, its visibility; the
 // layer's opacity as zoom stops
 
 struct FeatureLayer {

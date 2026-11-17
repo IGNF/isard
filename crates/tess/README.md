@@ -1,6 +1,6 @@
 # isard-tess
 
-> **The tessellation module** (`isard_tess_bg.wasm`): `geo::mesh::vector_tiles` exported for the basemap workers, so
+> **The tessellation module** (`isard_tess_bg.wasm`): `isard_core::mesh::vector_tiles` exported for the basemap workers, so
 > that the main thread only uploads geometry.
 
 When the page draws vector tiles as geometry (`vectorTiles().vectors()`), each tile goes through the workers:

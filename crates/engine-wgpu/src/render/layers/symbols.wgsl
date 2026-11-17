@@ -1,5 +1,5 @@
 // A symbol layer (after `view.wgsl`, `overlay.wgsl` and `table.rs`'s WGSL): a glyph or an icon per instanced quad
-// facing the screen, around its label's anchor, scaled and turned as its placement says (`geo::symbols`); the glyph's
+// facing the screen, around its label's anchor, scaled and turned as its placement says (`isard_core::symbols`); the glyph's
 // signed distance turned into its fill and halo, an icon premultiplied or a distance field taking the icon color
 
 // Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
@@ -147,7 +147,7 @@ fn vertex(q: Quad) -> SymbolOut {
   out.halo.a *= opacity;
   let halo_width = textureLoad(labels, table_texel(row + 3u), 0).x;
   let merc = anchor.origin + offset;
-  // On the copy of the world nearest to the center, as its placement (`geo::symbols`) put it
+  // On the copy of the world nearest to the center, as its placement (`isard_core::symbols`) put it
   var c = view.matrix * vec4<f32>(project_up(plane_of_nearest(offset), merc, altitude(merc) + head.z), 1.0);
 
   // Hidden whole when something solid stands before its anchor (a building, a tree), not cut where its text overlaps

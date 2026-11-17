@@ -31,7 +31,7 @@ struct Vertex {
   @location(1) uv: vec2<f32>,
 }
 
-// An instance (`geo::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
+// An instance (`isard_core::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
 // matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude
 struct Instance {
   @location(3) at: vec3<f32>,
