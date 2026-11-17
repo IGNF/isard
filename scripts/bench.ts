@@ -10,12 +10,13 @@
  *   bun run bench relief --headed       in a window (the machine's GPU as a page has it)
  *   bun run bench lidar --angle=vulkan  headless on the GPU through ANGLE's Vulkan (Linux)
  *
- * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
+ * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer, { type CDPSession, type Target } from 'puppeteer-core';
 import { ISOLATED, proxy as viaProxy } from './bench-server.ts';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -61,7 +62,7 @@ const server = Bun.serve({
   },
 });
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   headless: !headed,
   args: [
     '--ignore-gpu-blocklist',

@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { EXAMPLES } from '../docs/examples/catalog.ts';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'docs/public/thumbs');
@@ -40,7 +41,7 @@ const server = Bun.serve({
   },
 });
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   headless: true,
   args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--hide-scrollbars', `--window-size=${WIDTH},${HEIGHT}`],
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },

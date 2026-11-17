@@ -18,11 +18,12 @@
  *   bun run perf --renderer=webgl2      on the engine's WebGL2 fallback (WebGPU hidden from the page, as `bun run port`)
  *   bun run perf phone                  a phone's memory over Paris, checked against iOS's limit (`perf-phone.ts`)
  *
- * Chrome: CHROME_PATH, else the macOS default.
+ * Chrome: CHROME_PATH, else the installed one (`chrome.ts`).
  */
 import { existsSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import puppeteer, { type Page } from 'puppeteer-core';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -84,7 +85,7 @@ const server = Bun.serve({
   },
 });
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   headless: !headed,
   args: [
     '--ignore-gpu-blocklist',

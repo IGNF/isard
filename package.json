@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",
+    "@puppeteer/browsers": "2.10.5",
     "@types/bun": "^1.4.4",
     "@types/pngjs": "6.0.5",
     "binaryen": "^132.0.0",

@@ -19,10 +19,11 @@
  *   bun run profile --renderer=webgl2      through the WebGL2 fallback (WebGPU hidden from the page): its draw calls
  *   bun run profile --before='map.setSun(undefined)'   run on the page's map before the moves (what a part costs)
  *
- * Chrome: CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
+ * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { join, normalize } from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -53,7 +54,7 @@ const server = Bun.serve({
   },
 });
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   headless: !args.includes('--headed'),
   args: [
     '--ignore-gpu-blocklist',

@@ -19,7 +19,7 @@ goes from the setup to a first pull request, editors and visual tests included, 
 
    ```sh
    bun run check                       # build, lint, typecheck, test, test:qgis, test:python, docs:check, docs:site, then a table
-   CHROME_PATH=… bun run check --visual  # and the examples in a headless browser, against recorded data
+   bun run check --visual              # and the examples in a headless browser, against recorded data
    bun run perf                        # frames, long tasks and heap of the 3D vector and wind examples while dragged
    ```
 

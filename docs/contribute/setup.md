@@ -9,7 +9,7 @@ From a clean machine to the examples running locally.
 | Rust | `rust-toolchain.toml` (with clippy, rustfmt and the `wasm32-unknown-unknown` target) | [rustup](https://rustup.rs): it reads the file and installs the rest on the first `cargo` command |
 | `wasm-bindgen-cli` | the version of the `wasm-bindgen` crate in `Cargo.lock` | `cargo install wasm-bindgen-cli --version <it>`: the build stops with this command when it is missing |
 | Bun | the latest | [bun.sh](https://bun.sh) |
-| Chrome | the visual tests' headless shell (below) | `bunx @puppeteer/browsers` |
+| Chrome | Google Chrome or Chromium, for perf and port; the visual tests download theirs (below) | [google.com/chrome](https://www.google.com/chrome/) |
 | uv | optional: the examples' Python versions | [astral.sh/uv](https://docs.astral.sh/uv/) |
 
 The version of `wasm-bindgen-cli` to install:
@@ -37,13 +37,13 @@ A browser with WebGPU shows the examples as they are meant; elsewhere the map dr
 
 ## Chrome for the visual tests
 
-The visual tests draw the examples in a headless Chrome, on the CPU (SwiftShader). The pictures depend on its version:
-install the one the checks use, from `.github/workflows/checks.yml`.
+The visual tests draw the examples in a headless Chrome, on the CPU (SwiftShader). The pictures depend on its version,
+so they bring their own: the first `bun run test:visual` downloads chrome-headless-shell at the version the checks use
+(`TEST_CHROME` in `scripts/chrome.ts`) into `~/.cache/isard-chrome`, about 100 MB, through `https_proxy` behind a
+proxy. Nothing to set up.
 
-```sh
-bunx @puppeteer/browsers install chrome-headless-shell@137.0.7151.55 --path ~/.cache/isard-chrome
-export CHROME_PATH=…   # the path the command printed, in the shell's profile
-```
+The other scripts (`bun run perf`, `profile`, `port`, the thumbnails) draw on the GPU or in a window: they take the
+installed Google Chrome or Chromium. `CHROME_PATH` overrides both.
 
 Then `bun run test:visual basic` draws one example: see [Visual tests](./visual-tests).
 

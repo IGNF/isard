@@ -19,9 +19,9 @@
  * notebook widget's script, the React Native one its app on React Native for Web; isard comes from the local build
  * where they load it from jsDelivr.
  *
- * Chrome: CHROME_PATH, else the macOS default. Requests are intercepted with the Fetch domain of the BROWSER target:
- * it sees the requests of the page's workers too (tiles, glyphs, sprites are fetched in workers), which puppeteer's
- * page.setRequestInterception does not.
+ * Chrome: chrome-headless-shell at `TEST_CHROME`, downloaded once (`chrome.ts`), or CHROME_PATH. Requests are
+ * intercepted with the Fetch domain of the BROWSER target: it sees the requests of the page's workers too (tiles,
+ * glyphs, sprites are fetched in workers), which puppeteer's page.setRequestInterception does not.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,6 +30,7 @@ import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Protocol } from 'puppeteer-core';
 import { ALLOWED as CLOSED_NETWORK } from '../examples/shared/closed-network.ts';
+import { testChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const dir = join(root, 'tests/visual');
@@ -311,7 +312,7 @@ const server = Bun.serve({
 const origin = `http://127.0.0.1:${server.port}`;
 
 const browser = await puppeteer.launch({
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: await testChrome(),
   headless: true,
   args: [
     '--use-angle=swiftshader',

@@ -13,12 +13,13 @@
  *   bun run feature-colors --frames=out                     the first frame of each step saved there, to look at
  *
  * The Bâtiments 3D's server answers a few origins only: its files are fetched here and given to the page. Chrome:
- * CHROME_PATH, else the macOS default. Behind a proxy, `https_proxy`.
+ * CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Page, type Protocol } from 'puppeteer-core';
+import { systemChrome } from './chrome.ts';
 
 const root = join(import.meta.dir, '..');
 const args = process.argv.slice(2);
@@ -52,7 +53,7 @@ const server = Bun.serve({
 });
 const browser = await puppeteer.launch({
   headless: !headed,
-  executablePath: process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath: systemChrome(),
   args: [
     '--no-sandbox',
     '--enable-unsafe-webgpu',

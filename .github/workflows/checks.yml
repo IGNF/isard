@@ -95,7 +95,8 @@ jobs:
           retention-days: 7
 
   # Visual regression tests: the examples rendered by headless Chrome (SwiftShader), the network answered from
-  # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome of puppeteer-core's revision, pinned.
+  # tests/visual/fixtures, compared with tests/visual/baseline. The Chrome pinned in scripts/chrome.ts, downloaded by
+  # the test itself.
   visual-shard:
     name: visual (${{ matrix.shard }}/5)
     needs: tested
@@ -125,11 +126,6 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run build
-      # Its system libraries are on the runner already (Google Chrome is preinstalled)
-      - name: Chrome
-        run: |
-          out=$(bunx @puppeteer/browsers@2.10.5 install chrome-headless-shell@137.0.7151.55 --path "$RUNNER_TEMP/chrome")
-          echo "CHROME_PATH=$(echo "$out" | tail -1 | cut -d' ' -f2-)" >> "$GITHUB_ENV"
       # The Python versions of the examples, drawn and compared too: their states made with uv
       - uses: astral-sh/setup-uv@v7
         with:
