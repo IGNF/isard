@@ -5,6 +5,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.36.0] - 2026-11-17
+
+With `isard-react-native` and `isard-map` (Python) 2.36.0.
+
 ### Added
 
 - `addRaster`'s `blankTiles`: the images a server answers for a tile without data (byte length and FNV-1a of the
@@ -35,6 +39,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   there takes you to that point (`teleport`, in VR by default) and calls `onSelect` with its `lonLat`; its grip drags
   the map, up and down too, and both grips scale it and turn it round the point between the hands.
   `session.getPlacement()` says where the map stands after these moves.
+
+### Changed
+
+- The WebGL2 fallback's module 63 KB lighter (gzipped, 1725 → 1661 KB): built without wgpu's WebGPU backend, which it
+  never uses (the engine's `webgpu` feature, on by default; the fallback built `--no-default-features --features
+  webgl`).
 
 ### Fixed
 

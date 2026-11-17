@@ -6,7 +6,7 @@ resolver = "2"
 
 # What the crates share; the version is the npm package's (scripts/release.ts checks it)
 [workspace.package]
-version = "2.35.1"
+version = "2.36.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"

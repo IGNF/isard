@@ -677,7 +677,7 @@ wheels = [
 
 [[package]]
 name = "isard-map"
-version = "2.35.1"
+version = "2.36.0"
 source = { editable = "." }
 dependencies = [
     { name = "anywidget" },
