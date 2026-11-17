@@ -14,6 +14,7 @@ packages/typescript/LICENSE
 docs/public/live/
 docs/public/stackblitz/
 docs/public/sandbox/
+docs/public/map.schema.json
 docs/.vitepress/cache/
 docs/.vitepress/dist/
 docs/reference/

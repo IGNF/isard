@@ -8,6 +8,7 @@ import { copyFileSync, cpSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import './stackblitz.ts';
 import './sandbox.ts';
+import { writeSchema } from './schema.ts';
 
 const root = join(import.meta.dir, '..');
 const target = join(root, 'docs/public/live');
@@ -22,3 +23,5 @@ cpSync(join(root, 'examples'), target, {
 // The Python examples' live pages replay their snapshot through the notebook widget's own script
 copyFileSync(join(root, 'packages/python/src/isard_map/static/widget.js'), join(target, 'python/live/widget.js'));
 console.log(`examples copied to ${target}`);
+
+writeSchema();

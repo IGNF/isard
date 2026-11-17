@@ -244,6 +244,9 @@ if (process.argv.includes('--bench')) {
 }
 await Promise.all(bundles);
 
+// The JSON Schema of a map's description, into the package (scripts/schema.ts)
+await $`bun scripts/schema.ts`;
+
 // What the package ships, gzipped, against its budgets (scripts/size.ts): over one, the build fails
 if (profile) console.log('PROFILE: the engines keep their names, sizes not checked');
 else if (!checkSizes()) process.exit(1);

@@ -80,7 +80,7 @@ import {
 import { FrameLoop } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { addSpec, type LayerSpec } from './map/layer-spec.ts';
+import { addSpec, type LayerDescription, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { LayerStack } from './map/layer-stack.ts';
 import { addMgrsGrid, type MgrsGrid, type MgrsGridOptions } from './map/mgrs-grid.ts';
 import { OverlayHost } from './map/overlay-host.ts';
@@ -262,10 +262,8 @@ export class GeoMap {
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a context loss)
     map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings));
-    // Its description's layers, in their order
-    options.layers?.forEach((spec) => {
-      map.add(spec);
-    });
+    // Its description's layers, in their order, what they read downloaded first
+    await loadAll(map, options.layers ?? []);
 
     // A profiling script's page (`window.__isardProfile` set before isard loads): its maps, to time
     if (Reflect.get(globalThis, '__isardProfile')) {
@@ -1534,6 +1532,17 @@ export class GeoMap {
    */
   add<P = Record<string, unknown>>(spec: LayerSpec<P>): Layer {
     return addSpec<P>(this, spec);
+  }
+
+  /**
+   * A layer from its description once what it reads is there, as a JSON description gives it: a feature layer's
+   * `data` as the URL of a GeoJSON file too, downloaded first; the layers read from a file or a server
+   * (`{ type: 'pmtiles', url }`, `'mbtiles'`, `'geopackage'`, `'nitf'`, `'photo'`) as their `add…` method reads them;
+   * the other types as `add`. Resolves with the layer (an archive's raster layer or vector tiles; a GeoPackage's or a
+   * NITF file's raster layers)
+   */
+  load(spec: LayerDescription): Promise<Loaded> {
+    return loadSpec(this, spec);
   }
 
   /** @internal A layer made anew from its description, in the place of `old` in the drawing order (old removed) */

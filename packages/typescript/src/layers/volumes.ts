@@ -18,6 +18,7 @@ import {
   geometries,
   type Position,
   type Properties,
+  passes,
   polygonGeometry,
   type Size,
   type Styled,
@@ -300,7 +301,7 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>>
     const ground = () => this.ground(at) ?? 0;
 
     return this.list.flatMap((f, i) => {
-      if ((filter && !filter(f.properties, i)) || !inShapes(shapes[i] ?? [], at)) return [];
+      if ((filter && !passes(filter, f.properties, i)) || !inShapes(shapes[i] ?? [], at)) return [];
 
       const [floor = 0, ceiling = 0, floorSea = 0, ceilingSea = 0] = heights.subarray(4 * i, 4 * i + 4);
       const bottom = floor + (floorSea ? 0 : ground());

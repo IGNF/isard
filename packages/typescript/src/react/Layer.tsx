@@ -51,6 +51,7 @@ export interface LayerHandles<P = Record<string, unknown>> {
   models: ModelLayer;
   trees: ModelLayer;
   flow: FlowLayer;
+  splats: Tiles3dLayer;
 }
 
 export type LayerType = LayerSpec['type'];

@@ -5,12 +5,19 @@
  * textures, and restyling, recoloring by values or filtering never touches the geometry.
  */
 
+import {
+  evaluate as evaluateExpression,
+  filter as filterExpression,
+  isExpression,
+  type Json,
+} from '../basemap/vectorstyle.ts';
 import { crsOf, reproject } from '../data/crs.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../data/geojson.ts';
 import type { FeatureTime, LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import { sameMask, spansOf, standsAt } from '../util/feature-time.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
+import { isRecord } from '../util/guards.ts';
 import { FLOATS, STYLE } from '../util/style-floats.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
@@ -27,7 +34,16 @@ export type Size = number | Stops;
 // Where they were, for the layers and the API
 export { parseColor, type Ramp, rampTexels };
 
-export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T);
+/** A MapLibre expression of a feature's properties, as a JSON description holds it: `["get", "color"]`,
+ * `["match", ["get", "kind"], "river", "#36c", "#999"]`, `["*", ["get", "lanes"], 2]`. Evaluated once per feature, on
+ * its properties: a size following the zoom is given as stops, not with `["zoom"]` */
+export type Expression = Json[];
+
+/** Which features are drawn: a predicate of each feature, or a MapLibre filter expression of its properties
+ * (`["==", ["get", "kind"], "river"]`) */
+export type Filter<P = Properties> = ((properties: P, index: number) => boolean) | Expression;
+
+export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T) | Expression;
 
 export interface FeatureLayerStyle<P = Properties> {
   /** Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1) */
@@ -37,7 +53,7 @@ export interface FeatureLayerStyle<P = Properties> {
   maxZoom: number;
   visible: boolean;
   /** Features drawn; the others hidden (default all) */
-  filter: ((properties: P, index: number) => boolean) | undefined;
+  filter: Filter<P> | undefined;
   /** The features shown at the map's time only, by the dates of their properties (default all, whatever the time) */
   time: FeatureTime | undefined;
   /** Colors of the values given by `setValues`: a feature with a value takes its color here, the others keep theirs */
@@ -142,9 +158,23 @@ export const interpolate = (size: Size, zoom: number): number => {
   return v0 + ((v1 - v0) * (zoom - z0)) / Math.max(z1 - z0, 1e-9);
 };
 
+/** What an expression sees of a feature: its properties (none for what is not a record), no zoom */
+const expressionContext = (properties: unknown) => ({
+  zoom: 0,
+  properties: isRecord(properties) ? properties : {},
+  type: '',
+});
+
 export const evaluate = <T, P>(value: Styled<T, P>, properties: P, index: number): T => {
-  return typeof value === 'function' ? (value as (p: P, i: number) => T)(properties, index) : value;
+  if (typeof value === 'function') return (value as (p: P, i: number) => T)(properties, index);
+  if (isExpression(value)) return evaluateExpression(value, expressionContext(properties)) as T;
+
+  return value as T;
 };
+
+/** Whether a filter keeps a feature: its predicate's answer, or its expression's */
+export const passes = <P>(filter: Filter<P>, properties: P, index: number): boolean =>
+  typeof filter === 'function' ? filter(properties, index) : filterExpression(filter, expressionContext(properties));
 
 // ── Geometry ──
 
@@ -350,7 +380,7 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
   }
 
   /** Shows only the features the predicate keeps; undefined shows them all */
-  setFilter(filter: ((properties: P, index: number) => boolean) | undefined): void {
+  setFilter(filter: Filter<P> | undefined): void {
     this.style = { ...this.style, filter };
     this.sendMask(this.map.engine, this.id);
     this.map.requestRender();
@@ -368,7 +398,7 @@ export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>> extends La
 
     if (filter)
       this.list.forEach((f, i) => {
-        if (!filter(f.properties, i)) mask[i] = 0;
+        if (!passes(filter, f.properties, i)) mask[i] = 0;
       });
     if (time) {
       const known = this.#spans;

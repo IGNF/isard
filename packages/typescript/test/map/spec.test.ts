@@ -7,7 +7,13 @@ const { controlOf } = await import('../../src/ui/control-spec.ts');
 const { AttributionControl, NavigationControl } = await import('../../src/ui/controls.ts');
 const { ScaleControl } = await import('../../src/ui/scale.ts');
 const { SearchControl } = await import('../../src/ui/search.ts');
-const { Layer } = await import('../../src/layers/layers.ts');
+
+/** The names of the spied methods, in the order they were first called */
+const calledInOrder = (spies: Record<string, { mock: { invocationCallOrder: number[] } }>): string[] =>
+  Object.entries(spies)
+    .filter(([, spy]) => spy.mock.invocationCallOrder.length > 0)
+    .sort(([, a], [, b]) => (a.mock.invocationCallOrder[0] ?? 0) - (b.mock.invocationCallOrder[0] ?? 0))
+    .map(([name]) => name);
 
 afterEach(() => {
   mock.restore();
@@ -33,18 +39,15 @@ describe('controlOf', () => {
 
 describe('GeoMap.create with a description', () => {
   test('its layers added once the map is made, in their order, by the add method of each type', async () => {
-    const add = spyOn(GeoMap.prototype, 'add');
-    const { map } = await create({
+    const spies = { addRaster: spyOn(GeoMap.prototype, 'addRaster'), addLines: spyOn(GeoMap.prototype, 'addLines') };
+    await create({
       layers: [
         { type: 'raster', url: 'https://tiles.test/{z}/{x}/{y}.png' },
         { type: 'lines', data: [], color: '#c00' },
       ],
     });
 
-    expect(add.mock.calls.map(([spec]) => spec.type)).toEqual(['raster', 'lines']);
-    add.mock.results.forEach(({ value }) => {
-      expect(value instanceof Layer && map.hasLayer(value)).toBe(true);
-    });
+    expect(calledInOrder(spies)).toEqual(['addRaster', 'addLines']);
   });
 
   test('its controls in their corners; one of the credits takes the place of the default ones', async () => {

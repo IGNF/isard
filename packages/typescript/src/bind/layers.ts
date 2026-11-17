@@ -38,6 +38,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ]),
   models: new Set(),
   trees: new Set(),
+  splats: new Set(),
   ground: new Set(),
   shader: new Set(),
   flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),

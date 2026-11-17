@@ -197,3 +197,21 @@ A KML style is a set of properties, for the layer's style functions:
 `map.addLines({ data, color: (p) => String(p.stroke ?? '#333'), width: (p) => Number(p['stroke-width'] ?? 2) })`.
 
 <LiveExample slug="geojson" height="440px" />
+
+## Styles as expressions
+
+A feature layer's style takes, for each feature, a value, a function of its properties (`(p) => p.color`), or a
+MapLibre expression of them, as a JSON description holds it: `["get", "color"]`, `["match", ["get", "kind"], "river",
+"#36c", "#999"]`, `["*", ["get", "lanes"], 2]`. `filter` takes a predicate or a MapLibre filter expression
+(`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, by the
+evaluator of the vector basemaps' styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not
+with `["zoom"]`.
+
+```ts
+map.addLines({
+  data,
+  color: ['match', ['get', 'kind'], 'motorway', '#c0392b', '#7f8c8d'],
+  width: [[10, 1], [16, 6]],
+  filter: ['==', ['get', 'open'], true],
+});
+```

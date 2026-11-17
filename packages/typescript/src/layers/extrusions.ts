@@ -16,9 +16,11 @@ import {
   type Feature,
   type FeatureData,
   type FeatureLayerStyle,
+  type Filter,
   featuresOf,
   type Properties,
   parseColor,
+  passes,
   polygonGeometry,
   rampTexels,
   type Styled,
@@ -218,7 +220,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.setStyle({ visible });
   }
 
-  setFilter(filter: ((properties: P, index: number) => boolean) | undefined): void {
+  setFilter(filter: Filter<P> | undefined): void {
     this.style = { ...this.style, filter };
     this.tiles.forEach((tile) => {
       this.sendMask(this.map.engine, this.id, tile);
@@ -290,7 +292,7 @@ export class ExtrusionLayer<P = Properties> extends Layer {
 
     if (filter)
       tile.properties.forEach((p, i) => {
-        if (!filter(p, i)) mask[i] = 0;
+        if (!passes(filter, p, i)) mask[i] = 0;
       });
     if (time) {
       const spans = tile.spans?.time === time ? tile.spans.spans : spansOf(tile.properties, time);

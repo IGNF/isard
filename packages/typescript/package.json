@@ -74,6 +74,7 @@
       "types": "./vite.d.ts",
       "default": "./vite.js"
     },
+    "./map.schema.json": "./dist/map.schema.json",
     "./decoder.worker.js": "./dist/decoder.worker.js",
     "./basemap.worker.js": "./dist/basemap.worker.js",
     "./isard_webgpu_bg.wasm": "./dist/isard_webgpu_bg.wasm",

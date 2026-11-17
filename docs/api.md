@@ -117,7 +117,11 @@ styles the basemaps use, for `vectorTiles({ style })`.
 
 Every handle: `setVisible(b)` (feature layers), `moveBefore(layer)`, `remove()`, `ready` (resolves once drawn).
 Every `add…` takes `before`; `add({ type, ...options })` takes any of them from a configuration ([from a
-configuration](./layers/#from-a-configuration)).
+configuration](./layers/#from-a-configuration)); `load(spec)` (a Promise) takes a description as JSON holds it too: a
+feature layer's `data` as a GeoJSON file's URL, downloaded first, and the layers read from a file or a server
+(`{ type: 'pmtiles', url }`, `'mbtiles'`, `'geopackage'`, `'nitf'`, `'photo'`) ([a map in one
+object](./guide/map-description#as-json)). The feature layers' styles and `filter` take MapLibre expressions as well
+as functions ([expressions](./layers/features#styles-as-expressions)).
 
 | | |
 |---|---|
