@@ -5,6 +5,7 @@
  * where it stands before them, picked; a point or a track tested against them (`at`, `along`).
  */
 
+import { type GeoJsonRows, geoJsonRows, geometries, perFeature } from '../data/columns.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { RAD } from '../util/geo.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -15,7 +16,7 @@ import {
   type FeatureData,
   FeatureLayer,
   type FeatureLayerStyle,
-  geometries,
+  featuresOf,
   type Position,
   type Properties,
   passes,
@@ -204,7 +205,7 @@ export const rangeRings = (
 });
 
 /** Volumes between a floor and a ceiling (see `VolumeOptions`): the features' shapes kept to test points against */
-export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>> {
+export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>, FeatureData<P>, GeoJsonRows<P>> {
   #shapes: Position[][][][] | undefined;
 
   /** @internal `ground`: the relief's altitude at a point, which heights above the ground stand on */
@@ -217,9 +218,14 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>>
     super(map, data, style);
   }
 
+  /** @internal */
+  protected read(data: FeatureData<P>): GeoJsonRows<P> {
+    return geoJsonRows(featuresOf(data));
+  }
+
   /** Each feature's volumes as polygons, laid out again when the data or the style change */
   private shapes(): Position[][][][] {
-    this.#shapes ??= this.list.map((f, i) => volumeShapes(f, this.style, i));
+    this.#shapes ??= this.rows.features.map((f, i) => volumeShapes(f, this.style, i));
 
     return this.#shapes;
   }
@@ -241,7 +247,7 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>>
   protected add(engine: Engine): number {
     const g = this.geometry();
 
-    return engine.addVolumes(g.points, g.ringStart, g.polygonStart, g.feature, this.list.length);
+    return engine.addVolumes(g.points, g.ringStart, g.polygonStart, g.feature, this.rows.length);
   }
 
   /** @internal */
@@ -272,12 +278,18 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>>
     ];
   }
 
+  protected styledPerFeature(): boolean {
+    const { color, outlineColor, outlineWidth } = this.style;
+
+    return perFeature(color, outlineColor, outlineWidth);
+  }
+
   /** The floors and ceilings: per feature, its heights and whether each is above the sea */
   private heights(): Float32Array {
     const { floor, ceiling, floorReference, ceilingReference } = this.style;
 
     return Float32Array.from(
-      this.list.flatMap((f, i) => [
+      this.rows.features.flatMap((f, i) => [
         evaluate(floor, f.properties, i),
         evaluate(ceiling, f.properties, i),
         evaluate(floorReference, f.properties, i) === 'sea' ? 1 : 0,
@@ -300,7 +312,7 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>>
     const { filter } = this.style;
     const ground = () => this.ground(at) ?? 0;
 
-    return this.list.flatMap((f, i) => {
+    return this.rows.features.flatMap((f, i) => {
       if ((filter && !passes(filter, f.properties, i)) || !inShapes(shapes[i] ?? [], at)) return [];
 
       const [floor = 0, ceiling = 0, floorSea = 0, ceilingSea = 0] = heights.subarray(4 * i, 4 * i + 4);

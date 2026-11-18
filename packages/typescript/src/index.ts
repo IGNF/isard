@@ -49,6 +49,14 @@ export type { VectorRasterOptions, VectorTilesOptions } from './basemap/vectorti
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './basemap/vectortiles.ts';
 export { parseWmtsGrid, wmtsGrid } from './basemap/wmts.ts';
 export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './data/collada.ts';
+export type {
+  AttributeColumn,
+  FeatureRows,
+  GeoJsonRows,
+  GeometryColumns,
+  GeometryKind,
+} from './data/columns.ts';
+export { FeatureColumns } from './data/columns.ts';
 export {
   type Crs,
   type CrsLike,
@@ -60,6 +68,7 @@ export {
   transverseMercator,
 } from './data/crs.ts';
 export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
+export type { GeoArrowTable } from './data/geoarrow.ts';
 export {
   type GeoPackage,
   type GeoPackageContent,
@@ -147,6 +156,8 @@ export type {
   Feature,
   FeatureCollection,
   FeatureData,
+  FeatureLayerData,
+  FeatureLayerRows,
   FeatureLayerStyle,
   FillOptions,
   FillStyle,
