@@ -12,6 +12,7 @@
  * ```
  */
 import { getCrs } from '../data/crs.ts';
+import { gridNorth } from '../map/crs-grid.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
@@ -47,7 +48,8 @@ export interface PhotoPanoramaOptions extends PanoramaLook {
 export interface CalibratedPanoramaOptions extends PanoramaLook {
   /** URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's */
   url: string;
-  /** GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees) in properties */
+  /** GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees, in the CRS's grid)
+   * in properties */
   orientationsUrl: string;
   /** JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`, `distortion` */
   calibrationUrl: string;
@@ -162,14 +164,13 @@ const rotZ = (t: number) => [Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos
 
 /**
  * The panorama frame to east, north, up (row-major): the vehicle's attitude in the CRS's grid (iTowns'
- * `quaternionFromRollPitchHeading`: Ry(-roll) · Rx(-pitch) · Rz(-heading)), turned by the meridian convergence of the
- * projection (Lambert-93: sin(46.5°) · (3° - longitude))
+ * `quaternionFromRollPitchHeading`: Ry(-roll) · Rx(-pitch) · Rz(-heading)), turned by the grid's north there
+ * (`gridNorth`, degrees clockwise from true north: the meridian convergence of the CRS)
  */
-const panoramaRotation = (attitude: Attitude, lon: number, lambert93: boolean): number[] => {
+const panoramaRotation = (attitude: Attitude, north: number): number[] => {
   const vehicle = times(times(rotY(-attitude.roll * RAD), rotX(-attitude.pitch * RAD)), rotZ(-attitude.heading * RAD));
-  const convergence = lambert93 ? Math.sin(46.5 * RAD) * (3 - lon) * RAD : 0;
 
-  return times(rotZ(convergence), vehicle);
+  return times(rotZ(-north * RAD), vehicle);
 };
 
 /** The 25 numbers of a camera for `setPanorama` */
@@ -459,6 +460,8 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
   const geoid = options.geoid ?? lambert93;
   const list: Panorama[] = [];
   const attitudes: Attitude[] = [];
+  /** Each panorama's grid north (its attitude given in the CRS's grid) */
+  const norths: number[] = [];
 
   orientations.features.forEach((feature) => {
     const [x = 0, y = 0, z = 0] = feature.geometry.coordinates;
@@ -471,6 +474,7 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
     };
 
     attitudes.push({ heading: number('heading'), pitch: number('pitch'), roll: number('roll') });
+    norths.push(gridNorth(crs, [lon, lat]));
     list.push({
       index: list.length,
       id: typeof p.id === 'number' || typeof p.id === 'string' ? p.id : list.length,
@@ -483,8 +487,7 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
   const numbers = cameras.flatMap(cameraNumbers);
 
   return new Panoramas(host, look, list, {
-    rotation: (i) =>
-      panoramaRotation(attitudes[i] ?? { heading: 0, pitch: 0, roll: 0 }, list[i]?.lonLat[0] ?? 0, lambert93),
+    rotation: (i) => panoramaRotation(attitudes[i] ?? { heading: 0, pitch: 0, roll: 0 }, norths[i] ?? 0),
     cameras: () => numbers,
     images: (i) =>
       cameras.map((camera) =>

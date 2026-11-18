@@ -17,7 +17,8 @@ await panoramas.show(panoramas.nearest([2.3348, 48.8506]).index);
 
 - **Positions** (`orientationsUrl`): GeoJSON points, Lambert-93 by default (or the CRS of the file's `crs` member,
   or `crs`), altitudes above the geoid (NGF-IGN69) raised by the RAF20 geoid onto the IGN relief (`geoid: false` for
-  heights above the ellipsoid); each with its `id` and the vehicle's `heading`, `pitch`, `roll` in degrees.
+  heights above the ellipsoid); each with its `id` and the vehicle's `heading`, `pitch`, `roll` in degrees, in the
+  CRS's grid (turned by its meridian convergence there, `gridNorth`).
 - **Cameras** (`calibrationUrl`): a JSON array, iTowns' format: each camera's `id`, `rotation` (row-major, from the
   panorama's frame to the camera's: x right, y down, z forward) and `position` in the panorama's frame (metres),
   `projection` (its intrinsics), `size`, and MicMac's radial `distortion` (`pps`, `poly357`, `limit`).
