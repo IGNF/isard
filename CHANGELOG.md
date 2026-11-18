@@ -5,8 +5,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+## [2.37.0] - 2026-11-18
+
+With `isard-react-native` and `isard-map` (Python) 2.37.0.
+
 ### Added
 
+- The Sandbox's bricks: what isard does (basemaps, relief, layers, analyses, controls, camera), dragged into the code
+  where it is dropped or added with a click, the map run again, its imports added; into a description shown in JSON,
+  its place in it. Most are read from the examples' code (`// #region brick: …`), so they follow the examples. The
+  examples' JSON files are edited and run in the Sandbox too (*A map in JSON* there failed to load its description).
 - The example *A map in JSON* (`map-description`), in its five versions: the whole map in one JSON file, made by
   `GeoMap.create`, brought to another description by `setSpec`, given back by `toSpec`. The docs' rasters and lines
   pages show each layer as a description too. `MapDescription` takes `$schema` (the schema an editor checks it with);

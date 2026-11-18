@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "isard-core"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "isard-grid"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -463,7 +463,7 @@ dependencies = [
 
 [[package]]
 name = "isard-pointcloud"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "brotli-decompressor",
  "glam",
@@ -475,7 +475,7 @@ dependencies = [
 
 [[package]]
 name = "isard-tiles3d"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "criterion",
  "flate2",
@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "isard-wgpu"
-version = "2.36.0"
+version = "2.37.0"
 dependencies = [
  "bytemuck",
  "glam",
