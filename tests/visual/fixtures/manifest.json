@@ -3736,6 +3736,11 @@
     "status": 200,
     "type": "image/png"
   },
+  "43e77ce1c1a58a345738": {
+    "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/8/130/88.png",
+    "status": 200,
+    "type": "image/png"
+  },
   "f7658e345820db956c0b": {
     "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/8/132/91.png",
     "status": 200,
@@ -3916,6 +3921,11 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "43c0571a24ae5eb323ec": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1039/707.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "997f922974f746d0ea5c": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1039/708.pbf",
     "status": 200,
@@ -3978,6 +3988,11 @@
   },
   "97d3700548c884fc9072": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2078/1416.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "341082c1cf77b82afc8c": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/12/2079/1416.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
@@ -4068,6 +4083,11 @@
   },
   "c553899048bf787344cc": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4156/2833.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
+  "d070a27874fadd097672": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/13/4157/2833.pbf",
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
