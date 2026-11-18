@@ -10,13 +10,51 @@ pageClass: wide-page
 Isard is a map engine in two halves: a **Rust core compiled to WebAssembly**, which owns the GPU (WebGPU through
 wgpu, or its WebGL2 fallback), the camera
 and every layer's state, and a **TypeScript SDK**, which owns the page (the canvas, events, overlays, workers,
-network) and hands the core what it needs. This page follows the pieces from the outside in, then a frame and a tile
-through them. The [layout of the repository](./guide/develop#layout) lists the folders.
+network) and hands the core what it needs. This page names the pattern, follows the pieces from the outside in, says
+how they talk, then follows a frame and a tile through them. The [layout of the repository](./guide/develop#layout)
+lists the folders; [where the domain code lives](./contribute/domain) says, subject by subject (geodesy, projections,
+labels…), which files compute, draw and expose it.
+
+## The pattern
+
+A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
+
+- **The core, pure**: `crates/core`, `crates/tiles3d`, `crates/pointcloud` and `crates/grid`. No GPU, no browser, no
+  I/O: given a camera, the tiles that arrived and the page's arrays, they compute what is in view, what to load, where
+  the labels go and the geometry the GPU gets. Tested natively (`cargo test`).
+- **The GPU's adapter**: `crates/engine-wgpu`. It turns what the core computes into wgpu's buffers, textures, pipelines
+  and passes, and is the only crate that holds GPU objects.
+- **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
+  events, the network, the workers, the formats read.
+
+**The dependency rule**: dependencies point inwards. `engine-wgpu` depends on the pure crates, `tiles3d` and
+`pointcloud` on `core`, `grid` on none of them; nothing depends on `engine-wgpu`, and no pure crate on wgpu or the
+browser. The TypeScript reaches the Rust only through the modules' generated bindings (`src/wasm/`). What can be
+computed without a GPU belongs in a pure crate, where it is tested without a browser.
+
+**The ports.** Explicit where the halves meet: the wasm-bindgen API, the `#[wasm_bindgen] impl Engine` blocks of
+`crates/engine-wgpu/src` and each format module's `module.rs` (`crates/tiles3d`, `crates/pointcloud`, `crates/grid`,
+and `crates/core` for the tessellation module), typed in the generated declarations. Not explicit inside the engine,
+today:
+
+- the `Layer` trait (`crates/engine-wgpu/src/layer.rs`) carries wgpu's types (`wgpu::CommandEncoder`,
+  `wgpu::RenderPass`, `wgpu::BindGroup`): each layer decides both what it draws and how
+  ([#501](https://github.com/IGNF/isard/issues/501));
+- the engine calls the browser itself: `fetch` and `createImageBitmap` for the rasters
+  (`render/layers/raster/fetch.rs`), the canvas, the clock (`js.rs`); some fifty of its files use `web_sys`, `js_sys`
+  or `wasm_bindgen`, and `lib.rs` is `#![cfg(target_arch = "wasm32")]`, so the engine builds for the web only
+  ([#500](https://github.com/IGNF/isard/issues/500)).
+
+One port is injected: the 3D Tiles and point cloud loader the page hands the engine, `setTileLoader`
+(`render/layers/tiles3d/bindings.rs`). The engine knows it as a `TileLoaderLike` (`crates/tiles3d/src/module.rs`:
+`load(…) → Promise`, `abort(id)`, `loadPoints`, `sortSplats`…); the SDK's implementation is a pool of decoding workers
+(`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread. The
+[directions](#directions) below put the engine's other needs of its host behind ports of the same kind.
 
 
 ## The engines
 
-The core is built from six crates, five of them free of the GPU and I/O (tested natively):
+The core is built from five crates, four of them free of the GPU and I/O (tested natively):
 
 | Crate | What it does |
 |---|---|
@@ -26,7 +64,7 @@ The core is built from six crates, five of them free of the GPU and I/O (tested 
 | `crates/engine-wgpu` | the engine exported to JavaScript, on wgpu: the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |
 | `crates/grid` | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind) |
 
-It ships as six WebAssembly modules, loaded only when needed:
+It ships as eight WebAssembly modules, loaded only when needed:
 
 | Module | Size (gzip) | Loaded |
 |---|---|---|
@@ -97,8 +135,8 @@ Two workers keep the heavy work off the main thread:
   table by type); the jobs are in `src/workers/basemap/` (the state they share, the images, the labels, the geometry,
   the trees, lamps and furniture, the streets' wind). On the page, `src/basemap/workerpool.ts` shares the workers
   among the vector tiles: a vector tile always goes to the same worker, which keeps it decoded.
-- **`decoder.worker.js`** decodes 3D Tiles content with the engine's own module (compiled once on the main thread and
-  shared), Draco geometry and KTX2 textures with their decoders (loaded on first use), its opaque JPEG and PNG
+- **`decoder.worker.js`** decodes 3D Tiles content with the 3D Tiles module (loaded by each worker with its first
+  tile), Draco geometry and KTX2 textures with their decoders (loaded on first use), its opaque JPEG and PNG
   textures compressed for the GPU (BC1 or ETC1, `crates/tiles3d/src/texture.rs`), and the COPC chunks of point
   clouds with the point cloud module. It transfers GPU-ready arrays back: the main thread only uploads them.
 
@@ -107,6 +145,52 @@ the page's request rules (`src/util/requests.ts`) are sent to them, and to the e
 (`setRequestHeaders`) that every request carries, and on a closed network the origins allowed (`setAllowedOrigins`):
 a request elsewhere is refused before it goes out, the workers reporting theirs to the page on a `BroadcastChannel`,
 the engine asking the page's check before each of its own.
+
+## How the parts talk
+
+**The application and the SDK.** Calls one way, events the other. The application calls `GeoMap` (`map.add…`,
+`setCamera`, `easeTo`) and the layer handles (`setData`, `setStyle`, `remove`); the map answers through its events
+(`map.on('click' | 'move' | 'render' | 'idle' …)`, `src/map/events.ts`) and promises (`layer.ready`, `map.whenIdle()`).
+Nothing the application calls draws at once: it asks for a frame.
+
+**The SDK and the engine.** Synchronous wasm-bindgen calls on the main thread, the engine an object the map holds.
+In: ids (each layer's, a `u32` the engine gave its handle) and typed arrays (`Float32Array` positions and style floats,
+`Uint8Array` masks, `Float64Array` matrices), copied into the engine's memory. Out: numbers, and flat arrays rather
+than objects, such as `wantedTiles(id)`, three `u32` per tile (z, x, y), the nearest first. `render()` draws the frame
+and returns whether tiles are still loading; the engine asks for the next frames itself through the `redraw` callback
+given to `Engine.create`. What the GPU must read back is asked in one call and collected in another on a later frame:
+`requestPick` returns an id, `pollPick(id)` the answer once the GPU is done (`src/map/hover-pick.ts`).
+
+**The SDK and the workers.** Typed messages: the requests and their answers in `src/workers/basemap/protocol.ts` and
+`src/decoding/protocol.ts`. Each request carries an id, its answer comes back with it, and the page keeps its promise
+by that id (`src/decoding/loader.ts`, `src/basemap/workerpool.ts`). A request no longer wanted is aborted (an `abort`
+message with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
+the decoded vertices, indices and textures change thread without a copy, and the main thread only uploads them. The
+engine's build is downloaded and compiled once per page (`src/engine-loader.ts`) and shared by every map of the page;
+each worker loads the format module it needs (3D Tiles, point clouds, tessellation, grids) once, with its first piece
+of work.
+
+**The engine and the GPU.** Writes, then one submit a frame. Each frame writes its uniforms and the data that changed
+(`queue.write_buffer`, `write_texture`), encodes its passes into one command encoder and submits it at the end
+(`engine/frame.rs`); the custom layers split it in two, the page submitting its own work between, and some uploads (a
+3D Tiles tile's, a model's) submit an encoder of their own. Nothing is read back within the frame: a readback is copied
+into a buffer, mapped asynchronously (`map_async`) and read a frame or two later, so the CPU never waits for the GPU.
+
+**A 3D Tiles tile through all of them.**
+
+1. The application adds the layer: `map.addTiles3d({ url })` makes a handle, which calls `engine.addTiles3d(url, …)`
+   and keeps the id it returns. The map gave the engine its loader once, when it made it: `engine.setTileLoader(loader)`
+   (`src/map/engines.ts`).
+2. On a frame, the engine traverses the tree (`crates/tiles3d/src/tileset/traversal.rs`) and, for a tile it wants,
+   calls the loader: `loader.load(id, url, transform, …)`, a promise (`render/layers/tiles3d/fetch.rs`).
+3. The loader posts a `load` message to its least busy decoding worker and keeps the promise by the id. The worker
+   fetches the content, decodes it with the 3D Tiles module and posts the decoded tile back, its buffers transferred.
+   A tile that falls out of view while it loads is given up: the engine calls `loader.abort(id)`, the worker aborts its
+   download.
+4. The promise resolves; the engine queues the tile and asks for a frame (`redraw`).
+5. On the next frames the engine uploads the queued tiles within the frame's budget (`render/layers/tiles3d/load.rs`,
+   raising them by the geoid if the layer's heights are altitudes), then draws them; `render()` returns true while
+   tiles are still loading, and once none is, the map sends `idle`.
 
 ## A frame
 
@@ -154,6 +238,44 @@ reads), keeping its opacity when a tile brings it again.
   for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (a budget of points; the map's GPU memory budget, shared by every layer's tiles,
   unloads the tiles drawn least recently past it).
+
+## Directions
+
+Five changes of the architecture are decided, each in its issue, and being implemented. The rest of this page
+describes the code as it is today; each direction below says what it is today, where it goes, and why.
+
+- **Domain tools in one crate** ([#499](https://github.com/IGNF/isard/issues/499)). *Today*: geodesy and the geoid in
+  `crates/core/src/body`, the projections in `crates/core/src/view/camera/{conic,transverse}.rs` and again in
+  `packages/typescript/src/data/crs.ts`. *Target*: one pure crate of the domain computations (ellipsoids, geoids,
+  projections forward and inverse, the meridians' convergence and the scale factor, the ECEF and east-north-up frames),
+  run by the engine, by the SDK's built-in CRSs through a small module, and by a native command line that prepares data
+  before the map. *Why*: the map and the data prepared for it give the same numbers, and the projections are written
+  once ([#497](https://github.com/IGNF/isard/issues/497) checks both sides against PROJ meanwhile).
+- **The engine's I/O behind ports** ([#500](https://github.com/IGNF/isard/issues/500)). *Today*: the browser called
+  from inside the engine, a web build only; `setTileLoader` the one port. *Target*: traits for what the engine asks of
+  its host (a tile source and its abort, an image decoder, the surface, the clock) on `setTileLoader`'s model, the
+  browser's implementations behind them, the wasm-bindgen exports an adapter over the engine; `engine-wgpu` built
+  natively (wgpu's Vulkan, Metal, DirectX 12), one frame drawn headless in a test. *Why*: the engine tested without a
+  browser and usable from a native host, the web modules within their size budgets and their pictures unchanged.
+- **A frame's draw list from the pure core** ([#501](https://github.com/IGNF/isard/issues/501)). *Today*: each layer of
+  `render/layers` prepares and encodes itself with wgpu's types. *Target*: `prepare` produces the layer's part of the
+  frame's draw list in the core's types (meshes, instances, materials, the passes it takes part in), a backend encodes
+  it, the passes of `render/passes` a render graph; the specialised materials kept; extrusions first, measured. *Why*:
+  what a frame draws tested without a GPU, the renderer one backend of it, at no cost per frame (`bun run perf`
+  unchanged against `main`).
+- **Pushed data in one columnar model** ([#502](https://github.com/IGNF/isard/issues/502)). *Today*: the application's
+  data goes straight to GPU-ready arrays (f32 relative to an origin, the style texels of `crates/core/src/style.rs`).
+  *Target*: a columnar model in GeoArrow's layout between the input and the layers (f64 positions, indices, feature ids,
+  typed attribute columns, transferable to the workers), each consumer deriving its own form (GPU buffers, Canvas 2D
+  paths, an export, picking's attributes); the direct path kept for vector tiles and 3D Tiles. *Why*: one
+  representation of the data for drawing it, exporting it and analysing it.
+- **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). *Today*: a texture array per raster source,
+  least recently used first (`render/layers/raster.rs`), page tables (`crates/core/src/view/page.rs`,
+  `render/shared/overlay.rs`), a stack of up to four sources in one instanced call (`render/layers/raster/pass.rs`); the
+  3D Tiles drawn with their own textures, a draw per tile. *Target*: one cache of pages shared by the rasters and the
+  3D Tiles' textures, its loads driven by a low-resolution feedback pass read back as picking is, the 3D Tiles sharing
+  a pipeline drawn together. *Why*: fewer draws, and loads that follow what the screen samples, within WebGL2's limits
+  (256 layers per texture array guaranteed).
 
 ## Building and packaging
 
