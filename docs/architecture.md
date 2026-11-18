@@ -109,6 +109,24 @@ thin object holding the layer's id in the engine and
 sending it its data and style. The handles survive an engine change: after the GPU was lost (its device, or the
 fallback's WebGL context), the map creates a new engine and every handle recreates its layer in it.
 
+### Feature layers in columns
+
+Between what the application gives and what the engine draws, the lines, circles and fills use one layout of their
+geometry (`src/data/columns.ts`, #502), GeoArrow's: one of three kinds, its multipoint, multilinestring and
+multipolygon, the positions in Mercator as 64-bit floats, interleaved (precise to the millimetre anywhere, where the
+GPU's 32 bits relative to an origin are made by the engine), the heights apart, and per level an array of offsets into
+the next (a feature's polygons, a polygon's rings, a ring's positions).
+
+A GeoArrow table is kept so, in columns (`FeatureColumns`): its geometry read once from its buffers into Mercator, its
+attributes typed columns (`src/data/geoarrow.ts`, without apache-arrow); all typed arrays, it can go to a worker as it
+is. GeoJSON is kept as the application gave it (`GeoJsonRows`), its geometry made in the same layout when the engine
+needs it, then dropped: the features hold it already, a layer keeps no more than they.
+
+Each consumer makes its own form from either: the engine its arrays (a feature per part, from the outermost offsets)
+and, from them, its GPU buffers relative to an origin and its style texels (`crates/core/src/style.rs`); the styles,
+filters and `time` each feature's properties; picking a feature by its index (`featureAt`); the export its GeoJSON
+(`toGeoJson`). The vector tiles and 3D Tiles keep their own direct path, decoded in the workers for the GPU.
+
 `isard/react` (`src/react/`) is a binding over the same handles: each component adds its layer or overlay when it
 mounts, sends the least its props need when they change, and removes it when it unmounts. What a framework binding
 needs to decide (which props a layer takes again, which ones make it anew, the order of the layers) is free of React in

@@ -6,7 +6,7 @@
 
 ```ts [TypeScript]
 map.addLines({
-  data,                         // LineString, MultiLineString; the rings of polygons are drawn as lines
+  data,                         // LineString, MultiLineString, the rings of polygons as lines; or a GeoArrow table
   color: (p) => p.color,
   width: [[11, 1.5], [15, 4]],
   dash: [1.5, 1],               // dash and gap in line widths, as line-dasharray
@@ -210,6 +210,38 @@ A KML style is a set of properties, for the layer's style functions:
 `map.addLines({ data, color: (p) => String(p.stroke ?? '#333'), width: (p) => Number(p['stroke-width'] ?? 2) })`.
 
 <LiveExample slug="geojson" height="440px" />
+
+## GeoArrow tables
+
+The lines, circles and fills take a [GeoArrow](https://geoarrow.org) table as well as GeoJSON: an Arrow table as
+apache-arrow's `Table` holds it (made by the application, by DuckDB-Wasm, or read from a GeoParquet file by
+parquet-wasm). isard reads its buffers itself and does not depend on apache-arrow: an application that has no Arrow
+table pays nothing for it.
+
+```ts
+import { tableFromIPC } from 'apache-arrow';
+
+const parcels = tableFromIPC(await (await fetch('parcels.arrow')).arrayBuffer());
+const fills = map.addFills({ data: parcels, color: ['match', ['get', 'kind'], 'forest', '#2b8a3e', '#adb5bd'] });
+
+fills.featureAt(42);   // a feature as GeoJSON, its properties read from the columns
+fills.toGeoJson();     // the whole layer as a FeatureCollection
+```
+
+- The geometry column: the first with a GeoArrow extension, `geoarrow.point`, `.linestring`, `.polygon`,
+  `.multipoint`, `.multilinestring`, `.multipolygon` (coordinates interleaved or separated, with or without z) or
+  `.wkb`; else the primary column a GeoParquet file's `geo` metadata names. Circles take points and multipoints,
+  lines lines, multilines and the rings of polygons, fills polygons and multipolygons; another raises an error.
+- Its CRS: longitudes and latitudes, or a projected CRS isard knows (`EPSG:2154`, the UTM zones…, as a string or
+  PROJJSON), read into Mercator once.
+- The other columns are the features' properties, for the styles' functions and expressions, the filter, `time`,
+  picking and the export: numbers, strings and dictionaries read from their buffers, the other types value by value.
+- Lighter than the same GeoJSON: no object per feature in the page. A million fills take a third of the JavaScript
+  heap their GeoJSON takes, and the page's part of adding them half the time (the engine's part, their triangles,
+  the same: `bun run perf features`).
+- The layer keeps the table in columns (`FeatureColumns`, GeoArrow's layout, positions in Mercator): see
+  [the architecture](../architecture#feature-layers-in-columns). GeoParquet is read by
+  the application (parquet-wasm) into a table; Python's and React Native's maps take GeoJSON only.
 
 ## Styles as expressions
 

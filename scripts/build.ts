@@ -231,7 +231,9 @@ const bundles: Promise<void>[] = [
   ).then(buildNativeExamples),
 ];
 if (process.argv.includes('--bench')) {
-  const pages = ['runner', 'itowns', 'isard', 'tiles-renderer', 'maplibre'].map((page) => `apps/bench/src/${page}.ts`);
+  const pages = ['runner', 'itowns', 'isard', 'tiles-renderer', 'maplibre', 'features'].map(
+    (page) => `apps/bench/src/${page}.ts`,
+  );
 
   bundles.push(
     bundle(pages, 'apps/bench/dist').then(() => {

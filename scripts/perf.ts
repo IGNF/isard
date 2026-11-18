@@ -17,6 +17,10 @@
  *                                       last third (GPU timed) apart
  *   bun run perf --renderer=webgl2      on the engine's WebGL2 fallback (WebGPU hidden from the page, as `bun run port`)
  *   bun run perf phone                  a phone's memory over Paris, checked against iOS's limit (`perf-phone.ts`)
+ *   bun run perf features               a million fills, lines and circles pushed by the page, as GeoJSON then as a
+ *                                       GeoArrow table (`apps/bench/src/features.ts`, `bun run build:bench` first):
+ *                                       the layer's creation, its first frame, its memory, then the drag
+ *   bun run perf features --count=200000 fewer of them (`--kind=fills`, `--input=geojson`: only these)
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`).
  */
@@ -38,10 +42,23 @@ const headed = args.includes('--headed');
 const named = args.filter((a) => !a.startsWith('--'));
 /** The benchmark's camera moves, run in place of the examples */
 const moves = named.includes('moves');
+/** The features pushed by the page, in place of the examples */
+const features = named.includes('features');
+const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const count = Number(option('count') ?? 1_000_000);
 const DEFAULT_EXAMPLES = ['vector-3d', 'vector-night', 'react/vector-3d', 'wind', 'wind-streets'];
 const chosen = named.length ? named : DEFAULT_EXAMPLES;
-const examples = moves ? [] : chosen;
-const angle = args.find((a) => a.startsWith('--angle='))?.slice('--angle='.length);
+const examples = moves || features ? [] : chosen;
+/** Each kind of feature layer, from each input */
+const featurePages = features
+  ? (option('kind')?.split(',') ?? ['fills', 'lines', 'circles']).flatMap((kind) =>
+      (option('input')?.split(',') ?? ['geojson', 'geoarrow']).map((input) => ({
+        label: `${kind} ${input}`,
+        path: `/bench/features.html?kind=${kind}&input=${input}&count=${count}`,
+      })),
+    )
+  : [];
+const angle = option('angle');
 const fallback = args.includes('--renderer=webgl2');
 const reporting = args.includes('--report');
 // Chrome takes the proxy without the trailing slash `https_proxy` often has
@@ -59,6 +76,10 @@ const missing = examples.filter((e) => !existsSync(join(root, 'examples/dist', e
 
 if (missing.length) {
   console.error(`Not built: ${missing.join(', ')} (bun run build)`);
+  process.exit(1);
+}
+if (features && !existsSync(join(root, 'apps/bench/dist/features.js'))) {
+  console.error('The benchmark is not built (bun run build:bench)');
   process.exit(1);
 }
 if (moves && !existsSync(join(root, 'apps/bench/dist/maplibre.js'))) {
@@ -91,6 +112,8 @@ const browser = await puppeteer.launch({
     '--ignore-gpu-blocklist',
     '--no-sandbox',
     `--window-size=${WIDTH},${HEIGHT}`,
+    // The features' page weighs its layer after a collection
+    ...(features ? ['--js-flags=--expose-gc'] : []),
     ...(angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : []),
     // Behind a proxy (`https_proxy`), the tiles through it, the page served here directly
     ...(proxy ? [`--proxy-server=${proxy}`, '--proxy-bypass-list=127.0.0.1'] : []),
@@ -165,7 +188,19 @@ const isBenchResult = (value: unknown): value is { engine: string; heapMb?: numb
 
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
 
-for (const example of examples) {
+/** What a page's features took (`apps/bench/src/features.ts`) */
+const isFeaturesResult = (
+  value: unknown,
+): value is { addMs: number; firstFrameMs: number; dataMb: number; layerMb: number } =>
+  typeof value === 'object' && value !== null && 'addMs' in value && 'layerMb' in value;
+
+/** The pages measured: the examples, left to load; the features' page, until its layer is drawn */
+const pages = [
+  ...examples.map((example) => ({ label: example, path: `/examples/${example}/`, features: false })),
+  ...featurePages.map((page) => ({ ...page, features: true })),
+];
+
+for (const { label: example, path, features: pushed } of pages) {
   const page = await browser.newPage();
 
   await page.evaluateOnNewDocument(PROBE);
@@ -177,8 +212,20 @@ for (const example of examples) {
   }
   // A report: the profiling hook keeps the page's maps (`window.__isardMaps`)
   if (reporting) await page.evaluateOnNewDocument(() => Reflect.set(globalThis, '__isardProfile', true));
-  await page.goto(`http://127.0.0.1:${server.port}/examples/${example}/`, { waitUntil: 'load' });
-  await new Promise((r) => setTimeout(r, LOAD_MS));
+  await page.goto(`http://127.0.0.1:${server.port}${path}`, { waitUntil: 'load' });
+  if (pushed) {
+    await page.waitForFunction('window.featuresResult', { timeout: 180_000, polling: 500 });
+
+    const result: unknown = await page.evaluate('window.featuresResult');
+
+    if (isFeaturesResult(result)) {
+      console.log(
+        example.padEnd(20),
+        `added in ${String(result.addMs).padStart(5)} ms, first frame ${String(result.firstFrameMs).padStart(5)} ms,`,
+        `data ${result.dataMb} MB, layer ${result.layerMb} MB (JS heap)`,
+      );
+    }
+  } else await new Promise((r) => setTimeout(r, LOAD_MS));
   // The main thread's busy time (tasks, scripts), from Chrome's own counters
   const cdp = await page.createCDPSession();
   const busy = async () => {

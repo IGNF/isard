@@ -16,6 +16,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as its difference from its neighbours
   (all the grids in 11 KB gzipped, RAF20's alone took 14 KB: the engine no bigger). A relief tile out of reach of
   every grid skips the geoid.
+- GeoArrow tables in the feature layers (#502): `addFills`, `addLines` and `addCircles` (and their `setData`) take an
+  Arrow table with a GeoArrow geometry column (`geoarrow.point`, `.linestring`, `.polygon`, their multis, `.wkb`; or
+  a GeoParquet file's primary column) as well as GeoJSON, read from its buffers without apache-arrow (about 4 KB
+  gzipped, against 51 KB for apache-arrow's reader). Its CRS is read into Mercator; its other columns are the features'
+  properties, for the styles, the filter, picking and the export. A million fills: a third of their GeoJSON's
+  JavaScript heap, the page's part of adding them in half the time.
+- `toGeoJson()` on the lines, circles, fills and volumes: their features as a FeatureCollection, made from a table's
+  columns (`featureAt` and `features` too).
 
 ### Changed
 
@@ -31,6 +39,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   bindings`: 53.3 KB gzipped, 35.9 of it the fallback's, the budget 56 KB.
 - The crates' tests in their own files, `<module>/tests.rs`, out of the sources they test; `bun run lint` fails on a
   test module left inline, which `bun scripts/split-tests.ts` moves. Nothing changes for the packages.
+- The lines, circles and fills keep a table in columns (`FeatureColumns`, GeoArrow's layout, the positions in Mercator
+  in 64-bit floats) and GeoJSON as it is given, its geometry made in the same layout for the engine; the engine's
+  arrays, the styles, picking and the export come from either. A style without a function nor an expression is
+  evaluated once for all the features. `FeatureLayer` takes the type of its data and of its rows
+  (`FeatureLayer<P, S, D, R>`); `bun run perf features` measures a million features pushed as GeoJSON and as a
+  GeoArrow table.
 
 ### Fixed
 
