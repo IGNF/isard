@@ -60,7 +60,7 @@ map.addRaster({ url, grid: { crs: proj4('EPSG:27572'), matrices } }); // or the 
 
 ```ts
 map.addRaster({
-  url: 'https://…/wmts?…&TILEMATRIXSET=LAMB93&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}',
+  url: 'https://…/wmts?…&TILEMATRIXSET=2154_10cm_6_20&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}',
   grid: {
     crs: 'EPSG:2154',
     matrices: [{ id: '0', resolution: 209715.2, origin: [0, 12000000] }, /* … one per level */],

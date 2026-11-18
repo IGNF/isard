@@ -68,14 +68,14 @@ impl TileId {
 }
 
 /// Upper bound on the tiles of one selection
-const MAX_TILES: usize = 400;
+pub(crate) const MAX_TILES: usize = 400;
 /// How much larger on screen than `tile_px` a far tile may stay: its distance over the screen center's, up to this
-const FAR_COARSENING: f64 = 2.0;
+pub(crate) const FAR_COARSENING: f64 = 2.0;
 /// How far under its size a tile the previous selection split stays split (`Previous`): its children go back to it
 /// under `tile_px` over this
 const HYSTERESIS: f64 = 1.15;
 /// Finest level a selection reaches
-const MAX_Z: u8 = 30;
+pub(crate) const MAX_Z: u8 = 30;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
 const GLOBE_MIN_Z: u8 = 2;
 
@@ -108,7 +108,7 @@ impl Previous {
     }
 
     /// How much of its size a tile may measure and stay whole: less for one split before
-    fn margin(&self, tile: TileId) -> f64 {
+    pub(crate) fn margin(&self, tile: TileId) -> f64 {
         if self.split.contains(&tile) {
             1.0 / HYSTERESIS
         } else {

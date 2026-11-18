@@ -39,6 +39,24 @@ impl Plane {
         }
     }
 
+    /// Easting and northing (metres) of a longitude and latitude (degrees)
+    #[must_use]
+    pub fn forward(&self, lon: f64, lat: f64) -> DVec2 {
+        match self {
+            Self::Conic(c) => c.forward(lon, lat),
+            Self::Transverse(t) => t.forward(lon, lat),
+        }
+    }
+
+    /// Longitude and latitude (degrees) of an easting and northing (metres)
+    #[must_use]
+    pub fn inverse(&self, p: DVec2) -> DVec2 {
+        match self {
+            Self::Conic(c) => c.inverse(p),
+            Self::Transverse(t) => t.inverse(p),
+        }
+    }
+
     /// Whether a band of Mercator x (`west` to `east`, 0 to 1) has longitudes the plane draws
     #[must_use]
     pub fn reaches(&self, west: f64, east: f64) -> bool {
@@ -74,6 +92,15 @@ impl PlaneFrame {
         match self {
             Self::Conic(f) => Plane::Conic(f.conic),
             Self::Transverse(f) => Plane::Transverse(f.transverse),
+        }
+    }
+
+    /// The view's center in the projection (easting, northing, metres)
+    #[must_use]
+    pub fn center(&self) -> DVec2 {
+        match self {
+            Self::Conic(f) => f.center,
+            Self::Transverse(f) => f.center,
         }
     }
 

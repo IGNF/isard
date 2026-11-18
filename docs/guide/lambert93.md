@@ -9,7 +9,7 @@ centimetres at any zoom).
 
 | Data in Lambert-93 | In isard |
 |---|---|
-| A WMTS in its Lambert-93 matrix set (`2154_10cm_6_20`, `LAMB93`) | `geoplateformeWmts(layer, { matrixSet: '2154_10cm_6_20' })`, or `grid: lambert93Grid(…)` for another server: reprojected by the workers |
+| A WMTS in its Lambert-93 matrix set (the Géoplateforme's `2154_10cm_6_20`, `2154_5cm_6_22`…) | `geoplateformeWmts(layer, { matrixSet: '2154_10cm_6_20' })`, or `grid: lambert93Grid(…)` for another server: reprojected by the workers |
 | A WMS in EPSG:2154 | `geoplateformeWms(layers, { crs: 'EPSG:2154' })` |
 | A WFS in EPSG:2154 | `geoplateformeWfs(type, box, { srsName: 'EPSG:2154' })`, `map.followWfs(layer, { srsName: 'EPSG:2154' })`: the collection names its CRS, the layers reproject it |
 | GeoJSON in Lambert-93 | its `crs` member, or `reproject(data, 'EPSG:2154')` |
