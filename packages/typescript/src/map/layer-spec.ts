@@ -164,7 +164,11 @@ export const downloaded = (url: string, downloads: Downloads): Promise<FeatureDa
 /** Adds the layer a description gives, once what it reads is there: a feature layer's data downloaded from its URL
  * (once for the layers sharing `downloads`), an archive or a file read (`addPmtiles`…); the other types as `addSpec`
  * adds them */
-export const loadSpec = async (map: GeoMap, spec: LayerDescription, downloads: Downloads = new Map()): Promise<Loaded> => {
+export const loadSpec = async (
+  map: GeoMap,
+  spec: LayerDescription,
+  downloads: Downloads = new Map(),
+): Promise<Loaded> => {
   switch (spec.type) {
     case 'pmtiles':
       return map.addPmtiles(spec);
