@@ -251,9 +251,9 @@ stand on the ground and the hills hide what lies behind them; fills and ground s
 | `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; the sea floor flattened at sea level |
 | `'ign'` | the IGN's RGE ALTI and its fill-ins (France, 1 to 5 m), raw float altitudes from the Géoplateforme's WMS |
 
-The French geoid: the IGN's model gives NGF-IGN69 altitudes, raised by the height of the RAF20 geoid (some 45 to 50 m
-in France) so that 3D Tiles (ellipsoidal heights) sit on the ground; `geoid: false` keeps them as served. Other models
-are taken as served (`geoid: true` raises them over France too).
+The IGN's model gives altitudes, raised by the height of the [French geoid](#the-french-geoid) (some 45 to 50 m in
+mainland France, -40 m in the Antilles) so that 3D Tiles (ellipsoidal heights) sit on the ground; `geoid: false` keeps
+them as served. Other models are taken as served (`geoid: true` raises them over France too).
 
 `url` takes altitudes of 256 × 256 tiles: a WMS `GetMap` with `{bbox}` (EPSG:3857 metres), tiles with `{z}`, `{x}`,
 `{y}`, or an ArcGIS image service (a URL ending in `/ImageServer`), which the map asks for raw altitudes
@@ -268,6 +268,32 @@ and the land around its degree left to the sources before it; several cells are 
 the page has no extension in its `blob:` URL: `format: 'cog'` or `'dted'` says what it is. `attribution` credits a
 relief given by its `url` (HTML, in the credits while it is on). On the Moon and Mars, `terrain: true` takes NASA's models (see
 [below](#relief-of-the-moon-and-mars)).
+
+### The French geoid
+
+The geoid's height above the ellipsoid (`map.geoidHeight([lon, lat])`, and what raises the IGN's relief, the 3D Tiles,
+point clouds and panoramas in altitudes) is read from the IGN's grids, in the PROJ data (Licence Ouverte), one for
+each territory and the datum of its altitudes, those of the RGE ALTI. They are embedded in the engine, a few nodes of
+each kept, each node as its difference from its neighbours (20 KB in all, 11 KB gzipped):
+
+| Territory | Grid (PROJ) | Altitudes | Kept nodes | Within, of the full grid |
+|---|---|---|---|---|
+| Mainland France | `fr_ign_RAF20` | NGF-IGN69 | every 4th (8′ × 6′) | 0.33 m |
+| Guadeloupe | `fr_ign_RAGTBT2016` | IGN 1988 | every 6th (0.036°) | 0.06 m |
+| La Désirade, Les Saintes, Marie-Galante | `fr_ign_RALD2016`, `fr_ign_RALS2016`, `fr_ign_RAMG2016` | their own (IGN 1992 LD, IGN 1988 LS, IGN 1988 MG) | every 5th to 7th | 0.05 m |
+| Saint-Martin, Saint-Barthélemy | `fr_ign_gg10_smv2`, `fr_ign_gg10_sbv2` | IGN 1988 SM, IGN 1988 SB | every 4th, every 3rd | 0.03 m, 0.07 m |
+| Martinique | `fr_ign_RAMART2016` | IGN 1987 | every 6th (0.036°) | 0.08 m |
+| French Guiana | `fr_ign_ggguy15` | NGG 1977 | every 6th (0.1°) | 0.1 m |
+| Réunion | `fr_ign_RAR07_bl` | IGN 1989 | all (0.01°) | 0.005 m |
+| Mayotte | `fr_ign_ggm04v1` | SHOM 1953 | all (0.045°) | 0.005 m |
+| Saint Pierre and Miquelon | `fr_ign_RASPM2018` | Danger 1950 | every 8th (0.027°) | 0.08 m |
+
+The geoid is bilinear between the kept nodes; the full grids are themselves given by the IGN to a few centimetres.
+Past the edge of a grid, its edge holds over 1° (Corsica, the coasts), then fades to 0 over 3°; between grids in reach
+of each other (the Antilles), those in reach are blended by their distance, and the islands' own grids are laid over
+Guadeloupe's and Saint-Martin's, faded in at their edge (at sea): the surface has no step anywhere. Away from France
+(and in French Polynesia, New Caledonia, the TAAF, which have no grid here) the height is 0: altitudes there are taken
+as heights above the ellipsoid. The grids are made again from PROJ's data by `bun scripts/geoid.ts`.
 
 ### A relief of several sources
 

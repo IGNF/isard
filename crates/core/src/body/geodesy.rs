@@ -42,7 +42,7 @@ impl Body {
     };
 
     /// Whether this is the Earth's ellipsoid (WGS 84), whatever the range of its relief: what Earth-only data (the
-    /// RAF20 geoid) applies to
+    /// French geoid) applies to
     #[must_use]
     pub fn is_earth(&self) -> bool {
         self.radius == Self::EARTH.radius && self.flattening == Self::EARTH.flattening

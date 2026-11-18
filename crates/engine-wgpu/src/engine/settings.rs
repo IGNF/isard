@@ -102,7 +102,7 @@ impl Engine {
     /// Relief under the raster layers, from raw altitudes (`image/x-bil;bits=32`, 256 × 256, or the same followed by
     /// the validity mask of an `ArcGIS` raw grid): `url` is a template with `{bbox}` (WMS `GetMap` in EPSG:3857, or in
     /// the Mercator metres of another body) or `{z}/{x}/{y}`; `undefined` turns it off. `exaggeration` scales the
-    /// heights (1: true relief); `max_z`: finest level loaded; `geoid`: altitudes raised by the RAF20 geoid height
+    /// heights (1: true relief); `max_z`: finest level loaded; `geoid`: altitudes raised by the French geoid height
     /// (heights above the ellipsoid, those of 3D Tiles; over France, on the Earth only), else left as served (the
     /// default); `loader`: gives the altitudes of each tile instead of fetching `url` (an encoding decoded by the
     /// page: Terrarium, Terrain-RGB)

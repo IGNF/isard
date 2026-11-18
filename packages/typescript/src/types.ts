@@ -51,7 +51,7 @@ export type Basemap = BasemapName;
 /**
  * The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry
  * (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,
- * the IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the RAF20 geoid to heights above the ellipsoid.
+ * the IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.
  */
 export type TerrainModel = 'terrain-tiles' | 'ign';
 
@@ -351,7 +351,7 @@ export interface TerrainOptions {
   /** Finest level of the relief, up to 15 (default 15; 14 for the Terrain Tiles, 8 for the Moon's and Mars's models). It
    * starts at level 6 on the Earth, coarser on bodies of a larger relief for their size (3 on the Moon and Mars) */
   maxZoom?: number;
-  /** Altitudes over mainland France raised by the height of the RAF20 geoid (the French one, 0 away from France), to
+  /** Altitudes over France, mainland and overseas, raised by the height of the IGN's geoid (0 away from France), to
    * heights above the ellipsoid (those of 3D Tiles); false keeps the altitudes as served (NGF-IGN69 for the IGN's)
    * (default true for the `'ign'` model, or `sources` with it; false otherwise) */
   geoid?: boolean;
@@ -777,7 +777,7 @@ export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
   /** URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external tilesets) */
   url: string;
   /** Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
-   * ellipsoid (3D Tiles as specified): each tile raised by the RAF20 geoid, onto the IGN relief (default false) */
+   * ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false) */
   geoid?: boolean;
   /** The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false) */
   facades?: boolean;

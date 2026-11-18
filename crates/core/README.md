@@ -39,7 +39,7 @@ cargo bench -p isard-core     # the benchmarks
 | Module | |
 |---|---|
 | `body::geodesy` | the bodies (WGS 84, the Moon, Mars): longitude, latitude and height to body-centered coordinates (ECEF, the frame of 3D Tiles), the local east-north-up axes |
-| `body::geoid` | the RAF20 geoid over mainland France: NGF-IGN69 altitudes to heights above the ellipsoid (`data/raf20.bin`) |
+| `body::geoid` | the IGN's geoid grids over mainland France (RAF20) and overseas: altitudes to heights above the ellipsoid (`data/geoid/`, made by `scripts/geoid.ts`) |
 
 ### Geometry for the GPU
 

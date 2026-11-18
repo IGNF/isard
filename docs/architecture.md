@@ -58,7 +58,7 @@ The core is built from five crates, four of them free of the GPU and I/O (tested
 
 | Crate | What it does |
 |---|---|
-| `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the RAF20 geoid, the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), and exported to the basemap workers as the tessellation module (feature `module`) |
+| `crates/core` | the camera and its projections (globe, Mercator, first person), the bodies (Earth, Moon, Mars), the French geoid (mainland and overseas), the selection of tiles in view, label placement, polygons, the vector tiles made ready for the GPU (`vector_tiles`), and exported to the basemap workers as the tessellation module (feature `module`) |
 | `crates/tiles3d` | the 3D Tiles tree and its traversal (refinement, implicit tiling), the decoding of b3dm, pnts and glb (meshopt, quantization, metadata) |
 | `crates/pointcloud` | COPC point clouds: the LAS header, the octree hierarchy, its traversal; the LAZ decoder built apart |
 | `crates/engine-wgpu` | the engine exported to JavaScript, on wgpu: the ground (rasters over the relief), the layers (`render/`, their shaders in WGSL), the passes (shadows and night, viewsheds, panoramas, custom layers), picking |

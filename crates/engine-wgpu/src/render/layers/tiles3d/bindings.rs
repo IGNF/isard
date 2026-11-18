@@ -39,7 +39,7 @@ impl Engine {
 
     /// 3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:
     /// screen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.
-    /// `geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the RAF20 geoid onto the relief.
+    /// `geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.
     ///
     /// The tileset is read later: a bad one leaves the layer empty
     #[wasm_bindgen(js_name = addTiles3d)]

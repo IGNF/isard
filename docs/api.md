@@ -58,7 +58,7 @@ The helpers of `isard/formats`, `isard/projections` and `isard/geoplateforme` ar
 | `easeTo(camera, ms \| { duration, easing })` | ease-out by default |
 | `flyTo(camera, { duration, curve, speed, easing })` | van Wijk and Nuij's path, as MapLibre |
 | `fitBounds(box, { padding, pitch, bearing, maxZoom, fly, duration })` | frames a box on the ground (`[west, south, east, north]`) or in space (`{ bounds, bottom, top }`, metres above the ellipsoid), all of it in view ([finding a feature](./layers/tiles3d#finding-a-feature-in-them)) |
-| `geoidHeight([lon, lat])` | the RAF20 geoid's height above the ellipsoid (0 away from mainland France): an altitude (NGF-IGN69) to a height above the ellipsoid |
+| `geoidHeight([lon, lat])` | the French geoid's height above the ellipsoid (mainland and overseas, 0 away from France; [the geoid](./guide/basemaps#the-french-geoid)): an altitude (NGF-IGN69) to a height above the ellipsoid |
 | `getBounds()` | `[west, south, east, north]` of the ground in view |
 | `setMinZoom(z)`, `setMaxZoom(z)`, `setMaxPitch(p)` | |
 | `setCollisions({ ground, buildings, clearance })` | what the camera does not go through: the relief, the buildings, `clearance` metres from the eye (`{}` for the defaults) |
