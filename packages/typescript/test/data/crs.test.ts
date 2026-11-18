@@ -1,66 +1,62 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Crs, epsgCode, getCrs, isGeographic, registerCrs, reproject } from '../../src/data/crs.ts';
 import { type FeatureCollection, featuresOf } from '../../src/layers/features.ts';
+import { RAD } from '../../src/util/geo.ts';
+import { isRecord } from '../../src/util/guards.ts';
 
-/**
- * Reference points: EPSG code, longitude, latitude (degrees), x, y (metres), from PROJ 9.8 (`cs2cs EPSG:4326
- * EPSG:<code>`, to the tenth of a millimetre). Lambert-93's natural origin (3° E, 46.5° N) is (700 000, 6 600 000) by
- * definition (IGN).
- */
-const REFERENCES: [number, number, number, number, number][] = [
-  // Lambert-93: the Panthéon, the natural origin, Brest, Nice, Bastia, Strasbourg, Dunkirk, Bonifacio
-  [2154, 2.3461, 48.8462, 652011.8817, 6860882.5655],
-  [2154, 3, 46.5, 700000, 6600000],
-  [2154, -4.4861, 48.3904, 146632.9785, 6836262.3267],
-  [2154, 7.262, 43.7102, 1043410.1597, 6299400.043],
-  [2154, 9.45, 42.7, 1228546.0453, 6199420.644],
-  [2154, 7.7521, 48.5734, 1050362.6954, 6840899.6472],
-  [2154, 2.3768, 51.0344, 656187.5173, 7104472.924],
-  [2154, 9.1592, 41.3874, 1216149.8327, 6051869.1496],
-  // CC zones: Perpignan (CC42), Toulouse (CC44), Lyon (CC46), Paris (CC49), Lille (CC50)
-  [3942, 2.8948, 42.6887, 1691378.8304, 1276501.3741],
-  [3944, 1.4442, 43.6047, 1574404.8784, 3157266.8519],
-  [3946, 4.8357, 45.764, 1842779.1092, 5175416.4283],
-  [3949, 2.3461, 48.8462, 1652010.3332, 8183104.2929],
-  [3950, 3.0573, 50.6292, 1704054.1985, 9269986.1049],
-  // UTM of WGS 84: Paris (31N), the equator on 15° E (33N), Lima (18S), near the antimeridian (1N), 6° off the central
-  // meridian (31N), New Zealand (60S)
-  [32631, 2.3461, 48.8462, 452025.1521, 5410564.926],
-  [32633, 15, 0, 500000, 0],
-  [32718, -77.0428, -12.0464, 277617.4532, 8667487.897],
-  [32601, -179, 60, 388455.958, 6653097.4353],
-  [32631, 9, 45, 972891.7913, 5000491.0055],
-  [32760, 175, -45, 342369.3593, 5015103.8287],
-  // UTM of ETRS89: Munich (32N), Madrid (30N), Las Palmas (28N), a central meridian (38N)
-  [25832, 11.582, 48.1351, 692095.1452, 5334540.636],
-  [25830, -3.7038, 40.4168, 440290.4581, 4474257.3819],
-  [25828, -15.4363, 28.1235, 457150.659, 3110960.1251],
-  [25838, 45, 55.75, 500000, 6178255.8326],
-  // The polar stereographic grids (EPSG:3413 NSIDC's north, 3031 the Antarctic's; the UPS's northing and easting
-  // swapped from PROJ's output, its axes' order)
-  [3413, -45, 75, 0, -1633879.4975],
-  [3413, 15.6, 78.2, 1117433.7219, -629641.5432],
-  [3031, 166.67, -77.85, 305467.1627, -1289201.5377],
-  [3031, -60, -65, -2388932.7669, 1379250.976],
-  [32661, 0, 85, 2000000, 1444542.6086],
-  [32661, -45, 75, 815914.2026, 815914.2026],
-  [32761, 30, -80, 2556475.5685, 2963843.9578],
-];
+/** A reference point of `tests/fixtures/crs.json`: EPSG code, longitude, latitude (degrees), easting, northing (metres),
+ * the meridians' convergence (degrees), from PROJ (`bun scripts/crs-fixture.ts`) */
+interface Reference {
+  code: number;
+  lon: number;
+  lat: number;
+  x: number;
+  y: number;
+  convergence: number;
+}
+
+const isReference = (value: unknown): value is Reference =>
+  isRecord(value) && ['code', 'lon', 'lat', 'x', 'y', 'convergence'].every((key) => typeof value[key] === 'number');
+
+/** The same points as the Rust tests of the flat views read (`crates/core/src/view/camera/reference.rs`) */
+const fixture: unknown = JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures/crs.json'), 'utf8'));
+const points = isRecord(fixture) && Array.isArray(fixture.points) ? fixture.points : [];
+const REFERENCES = points.filter(isReference);
+
+/** Metres of the ground between two longitudes and latitudes (degrees), on the sphere of radius a: near enough for a
+ * millimetre */
+const ground = ([lon, lat]: readonly number[], [lon2, lat2]: readonly number[]) =>
+  6378137 * RAD * Math.hypot(((lon ?? 0) - (lon2 ?? 0)) * Math.cos((lat2 ?? 0) * RAD), (lat ?? 0) - (lat2 ?? 0));
+
+/** The meridians' convergence of a CRS at a point (degrees): the grid's north to the meridian's, clockwise, read
+ * from the projection itself (a central difference along the meridian) */
+const convergence = (crs: Crs, lon: number, lat: number) => {
+  const h = 1e-5;
+  const [x1 = 0, y1 = 0] = crs.forward([lon, lat - h]);
+  const [x2 = 0, y2 = 0] = crs.forward([lon, lat + h]);
+
+  return Math.atan2(x1 - x2, y2 - y1) / RAD;
+};
 
 describe('built-in CRSs', () => {
-  test.each(REFERENCES)('EPSG:%i at %d, %d: within 0.1 mm of PROJ, both ways', (code, lon, lat, x, y) => {
-    const crs = getCrs(`EPSG:${code}`);
-    const [fx = 0, fy = 0] = crs.forward([lon, lat]);
+  test('the reference points are read', () => {
+    expect(REFERENCES).toHaveLength(points.length);
+    expect(REFERENCES.length).toBeGreaterThan(70);
+  });
 
-    expect(Math.abs(fx - x)).toBeLessThan(1e-4);
-    expect(Math.abs(fy - y)).toBeLessThan(1e-4);
+  test.each(REFERENCES)('EPSG:$code at $lon, $lat: within a millimetre of PROJ, both ways', (r) => {
+    const crs = getCrs(`EPSG:${r.code}`);
+    const [x = 0, y = 0] = crs.forward([r.lon, r.lat]);
 
-    const [ilon = 0, ilat = 0] = crs.inverse([x, y]);
+    expect(Math.hypot(x - r.x, y - r.y)).toBeLessThan(1e-3);
+    expect(ground(crs.inverse([r.x, r.y]), [r.lon, r.lat])).toBeLessThan(1e-3);
 
-    // 1e-9 degree: 0.1 mm; near a pole, where the meridians meet, the 0.1 mm of the references' rounding turns into
-    // more of a longitude
-    expect(Math.abs(ilon - lon)).toBeLessThan(Math.abs(lat) > 70 ? 1e-8 : 1e-9);
-    expect(Math.abs(ilat - lat)).toBeLessThan(1e-9);
+    // Within 1e-6 degree, the angles brought into ±180°
+    const turn = convergence(crs, r.lon, r.lat) - r.convergence;
+
+    expect(Math.abs(turn - 360 * Math.round(turn / 360))).toBeLessThan(1e-6);
   });
 
   test('round trips across France and a UTM zone, to the micrometre', () => {

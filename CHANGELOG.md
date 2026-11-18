@@ -5,6 +5,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The projections written twice, in Rust for the flat views and in TypeScript for the data (Lambert-93, the CC zones,
+  the UTM zones and overseas grids, the polar stereographic grids), are tested on one file of reference points made
+  with PROJ (#497): `tests/fixtures/crs.json`, written by `bun scripts/crs-fixture.ts`, read by `cargo test` and
+  `bun test` (forward and back within a millimetre, the meridians' convergence within 1e-6°). Both already agreed
+  with PROJ: to 0.1 mm, the convergence to 2e-8°.
+
 ## [2.37.0] - 2026-11-18
 
 With `isard-react-native` and `isard-map` (Python) 2.37.0.

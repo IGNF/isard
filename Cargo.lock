@@ -450,6 +450,7 @@ dependencies = [
  "earcut",
  "glam",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
 ]
 

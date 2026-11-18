@@ -269,14 +269,8 @@ mod tests {
 
     #[test]
     fn lambert_93_forward_and_back() {
+        // Against PROJ, as `data/crs.ts`: `reference.rs`. Here the origin, and points round France back to themselves
         let l93 = Conic::from_epsg(2154).unwrap();
-        // As the page's Lambert-93 places them (`data/crs.ts`): the Panthéon, Brest
-        let p = l93.forward(2.346_022_2, 48.846_222_2);
-        let b = l93.forward(-4.5, 48.4);
-
-        assert!((p - DVec2::new(652_006.192_7, 6_860_885.081_2)).length() < 1e-3, "{p}");
-        assert!((b - DVec2::new(145_709.788_9, 6_837_422.082_6)).length() < 1e-3, "{b}");
-        // The origin
         let o = l93.forward(3.0, 46.5);
 
         assert!((o - DVec2::new(700_000.0, 6_600_000.0)).length() < 1e-6, "{o}");
@@ -308,23 +302,19 @@ mod tests {
 
     #[test]
     fn the_polar_stereographic_grids() {
-        // As PROJ 9.8 places them (cs2cs EPSG:4326 EPSG:…; the UPS grids' northing first, their axes' order)
-        for (code, lon, lat, x, y) in [
-            (3413, -45.0, 75.0, 0.0, -1_633_879.497_5),
-            (3413, 15.6, 78.2, 1_117_433.721_9, -629_641.543_2),
-            (3031, 166.67, -77.85, 305_467.162_7, -1_289_201.537_7),
-            (3031, -60.0, -65.0, -2_388_932.766_9, 1_379_250.976),
-            (32661, 0.0, 85.0, 2_000_000.0, 1_444_542.608_6),
-            (32661, -45.0, 75.0, 815_914.202_6, 815_914.202_6),
-            (32761, 30.0, -80.0, 2_556_475.568_5, 2_963_843.957_8),
+        // Against PROJ, as `data/crs.ts`: `reference.rs`. Here every longitude round the pole, points back to themselves
+        for (code, lon, lat) in [
+            (3413, 15.6, 78.2),
+            (3995, -150.0, 71.0),
+            (3031, 166.67, -77.85),
+            (32661, -45.0, 75.0),
+            (32761, 30.0, -80.0),
         ] {
             let grid = Conic::from_epsg(code).unwrap();
-            let p = grid.forward(lon, lat);
 
             assert!(grid.is_polar() && grid.reaches(0.0, 1.0));
-            assert!((p - DVec2::new(x, y)).length() < 1e-2, "{code} {p}");
 
-            let back = grid.inverse(p);
+            let back = grid.inverse(grid.forward(lon, lat));
 
             assert!((back - DVec2::new(lon, lat)).length() < 1e-9, "{code} {back}");
         }
