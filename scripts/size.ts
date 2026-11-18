@@ -210,8 +210,9 @@ const BUDGETS = {
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
   'isard_grid_bg.wasm': 70.5,
-  /** The package's modules (dist/*.js but the workers), all together; each gzipped on its own here, smaller minified
-   * in an application's bundle, and many in it only when imported */
+  /** The package's modules (every .js under dist, its folders included, but the workers and the engines' bindings in
+   * dist/wasm), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
+   * only when imported */
   // 61   equirectangular grid (the Moon)                                                          +2
   // 64   OpenFreeMap basemaps, Terrarium relief, credits by source, Géoplateforme helpers         +5.5
   // 71   map split in modules (+2), labels kept per tile, relief and reprojection in workers (+3) +5
@@ -222,7 +223,9 @@ const BUDGETS = {
   // 118  request headers, swipe, 3D panels, surface queries                                       +1
   // 120  panoramas (their positions, attitudes and calibrations)                                  +1.3
   // 124  IGN presets and helpers, assets' folder, declarative layers (deprecated forms removed)   +3
-  modules: 128,
+  // 423.5 counted in dist's folders too (map, basemap, data, layers, react, ui…): 184 modules, not the top level's 14;
+  //       403.3 KB measured (#510)                                                                 +295.5
+  modules: 423.5,
   /** The engine's JavaScript bindings through WebGPU and the point cloud module's (wasm-bindgen), their doc comments
    * included: wasm-bindgen copies them as JSDoc */
   // 36   set at the switch from the WebGL2 engine (#146): 34.4 KB measured
@@ -303,9 +306,28 @@ const measure = (files: string[]): { raw: number; gzip: number } =>
     { raw: 0, gzip: 0 },
   );
 
+const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+
+/** Prints the modules' gzipped size folder by folder (`.` the top level), so that a growth shows where it is */
+const printFolders = (modules: string[]) => {
+  const folderOf = (file: string) => (file.includes('/') ? file.slice(0, file.indexOf('/')) : '.');
+  const folders = [...new Set(modules.map(folderOf))].sort();
+
+  folders.forEach((folder) => {
+    const files = modules.filter((file) => folderOf(file) === folder);
+    const { raw, gzip } = measure(files);
+
+    console.log(
+      `    ${`${folder} (${files.length})`.padEnd(18)} ${kb(raw).padStart(10)} raw ${kb(gzip).padStart(10)} gzip`,
+    );
+  });
+};
+
 /** Prints the sizes against their budgets; false if one is over */
 export const checkSizes = (): boolean => {
-  const modules = [...new Bun.Glob('*.js').scanSync(dist)].filter((file) => !file.endsWith('.worker.js')).sort();
+  const modules = [...new Bun.Glob('**/*.js').scanSync(dist)]
+    .filter((file) => !file.endsWith('.worker.js') && !file.startsWith('wasm/'))
+    .sort();
   const groups: Record<keyof typeof BUDGETS, string[]> = {
     'isard_webgpu_bg.wasm': ['isard_webgpu_bg.wasm'],
     'isard_webgl2_bg.wasm': ['isard_webgl2_bg.wasm'],
@@ -320,7 +342,6 @@ export const checkSizes = (): boolean => {
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],
   };
-  const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
   console.log('size (gzipped, budget)');
 
@@ -333,6 +354,8 @@ export const checkSizes = (): boolean => {
     console.log(
       `  ${label.padEnd(20)} ${kb(raw).padStart(10)} raw ${kb(gzip).padStart(10)} gzip / ${kb(budget)}${over ? '  OVER BUDGET' : ''}`,
     );
+
+    if (name === 'modules') printFolders(files);
 
     return over;
   });

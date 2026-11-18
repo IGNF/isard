@@ -12,6 +12,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   with PROJ (#497): `tests/fixtures/crs.json`, written by `bun scripts/crs-fixture.ts`, read by `cargo test` and
   `bun test` (forward and back within a millimetre, the meridians' convergence within 1e-6°). Both already agreed
   with PROJ: to 0.1 mm, the convergence to 2e-8°.
+- The size budget of the package's modules counts those in `dist`'s folders too (`map`, `basemap`, `data`, `layers`,
+  `react`, `ui`…), not the top level's alone (#510): 184 modules, 403.3 KB gzipped where 14 made 50.9 KB, the budget
+  set again at 423.5 KB; the build prints their size folder by folder.
 
 ### Fixed
 
