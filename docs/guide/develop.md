@@ -7,7 +7,7 @@ the demo, the benchmark, the examples, these docs), side by side at the root, wi
 Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 
 ```
-crates/core/       camera and projections, geodesy (WGS 84, Moon, Mars), RAF20 geoid, tile selection, label placement,
+crates/core/       camera and projections, geodesy (WGS 84, Moon, Mars), French geoid, tile selection, label placement,
                    polygons; the tessellation module of the basemap workers (its `module` feature)
 crates/tiles3d/    3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 crates/pointcloud/ point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ

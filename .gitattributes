@@ -1,0 +1,2 @@
+# Data embedded as bytes (the geoid grids): never a text diff, never a line ending converted
+*.bin binary

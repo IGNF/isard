@@ -58,7 +58,7 @@ map.setTerrain({ model: 'ign', exaggeration: 1.5 });
 ```
 
 `hillshade` lays the IGN's shading over the basemap. `terrain: 'ign'` lifts the ground by the RGE ALTI (1 to 5 m,
-from the Géoplateforme's WMS as raw floats), its NGF-IGN69 altitudes raised by the RAF20 geoid height so that 3D Tiles
+from the Géoplateforme's WMS as raw floats), its NGF-IGN69 altitudes raised by the French geoid height so that 3D Tiles
 (ellipsoidal heights, such as the IGN's photomeshes) sit on it; `geoid: false` keeps them as served.
 
 ## Any WMTS or WMS layer
@@ -117,7 +117,7 @@ map.addPointCloud({ url: tiles.features[0].properties.url_npl, colorBy: 'classif
 The IGN's LiDAR HD covers France with about ten points per square metre, classified (ground, vegetation, buildings,
 water, bridges…), in tiles of 1 km² distributed as [COPC](../layers/pointclouds): `addPointCloud` reads a tile by
 range requests, the nodes in view only, its Lambert-93 and NGF-IGN69 altitudes placed on the relief (`terrain: 'ign'`)
-by the RAF20 geoid. The URL of each tile is the `url_npl` of the WFS type `IGNF_LIDAR-HD_METADONNEE:metadata` (its
+by the French geoid. The URL of each tile is the `url_npl` of the WFS type `IGNF_LIDAR-HD_METADONNEE:metadata` (its
 footprint the feature's geometry). The Géoplateforme allows 10 requests a second: the layer asks 8 at most
 (`requestsPerSecond`). Licence Ouverte (Etalab 2.0): credit the IGN.
 

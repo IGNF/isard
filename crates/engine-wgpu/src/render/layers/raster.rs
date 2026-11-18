@@ -130,7 +130,7 @@ pub struct RasterOptions {
     pub elevation: bool,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
     pub body: isard_core::body::geodesy::Body,
-    /// Altitudes raised by the RAF20 geoid height, to heights above the ellipsoid (those of 3D Tiles)
+    /// Altitudes raised by the French geoid height, to heights above the ellipsoid (those of 3D Tiles)
     pub geoid: bool,
     /// Side of the textures of the tiles, pixels (256; more for tiles drawn by the page, sharper)
     pub size: i32,

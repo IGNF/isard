@@ -125,7 +125,7 @@ those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property 
 (`bun run feature-colors` checks it steady, frame by frame).
 
 3D Tiles are specified in heights above the ellipsoid, as the photomeshes are (over France, `terrain: 'ign'` raises
-the IGN relief by the RAF20 geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's
+the IGN relief by the French geoid so that they sit on it). A tileset in altitudes (NGF-IGN69), as the IGN's
 Bâtiments 3D, takes `geoid: true`: each tile raised by the geoid onto the relief (44 m under it in Paris without).
 
 ## Finding a feature in them
@@ -279,7 +279,7 @@ The engine draws 3D Tiles from the start: the first layer starts the decoding wo
 module (`isard_tiles3d_bg.wasm`) with its first tile; the layer shows its tiles as they are decoded. Splats need
 the workers (`workers: false` decodes no SPZ).
 
-Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the RAF20 geoid height so
+Meshes have ellipsoidal heights: over France, the IGN's relief (`terrain: 'ign'`) gets the French geoid height so
 that they sit on the ground (`geoid: true` does it for another model). Without relief, the camera settles on the mesh
 under its center (its lowest surface around it, the street rather than a roof): a mesh can be shown alone (`basemap: 'none'`), with no relief nor imagery to load under it.
 The decoders come from gstatic.com and jsDelivr by default: `decoders` to self-host them.

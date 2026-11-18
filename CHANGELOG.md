@@ -5,6 +5,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- The geoid overseas (#498): the IGN's grids of Guadeloupe (and La Désirade, Les Saintes, Marie-Galante), Saint-Martin,
+  Saint-Barthélemy, Martinique, French Guiana, Réunion, Mayotte and Saint Pierre and Miquelon next to RAF20, each to
+  the datum of the RGE ALTI's altitudes there: the IGN relief, the 3D Tiles and point clouds in altitudes and
+  `map.geoidHeight` lifted onto the ellipsoid there too (-40 m in the Antilles, +3 to +7 m in Réunion), within 0.1 m
+  of the full grids. Their coverage and accuracy in the guide's
+  [French geoid](https://ideal-adventure-zqn6y6p.pages.github.io/guide/basemaps#the-french-geoid); `bun
+  scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as its difference from its neighbours
+  (all the grids in 11 KB gzipped, RAF20's alone took 14 KB: the engine no bigger). A relief tile out of reach of
+  every grid skips the geoid.
+
 ### Changed
 
 - The projections written twice, in Rust for the flat views and in TypeScript for the data (Lambert-93, the CC zones,

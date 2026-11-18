@@ -863,7 +863,7 @@ export class GeoMap {
     else this.easeTo(to, { duration: 600, ...options });
   }
 
-  /** Height of the RAF20 geoid above the ellipsoid at a position (metres; 0 away from mainland France): what turns an
+  /** Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
    * altitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`) */
   geoidHeight([lon, lat]: LonLat): number {
     return this.engines.geoidHeight(lon, lat);

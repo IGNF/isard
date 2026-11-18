@@ -59,7 +59,7 @@ pub fn terrain_levels(body: &Body, max_z: Option<u8>) -> (u8, u8) {
     (min_z, max_z.unwrap_or(TERRAIN_MAX_Z).clamp(min_z, TERRAIN_MAX_Z))
 }
 
-/// Whether the altitudes of a relief are raised by the RAF20 geoid: when asked (not by default: the altitudes as
+/// Whether the altitudes of a relief are raised by the French geoid: when asked (not by default: the altitudes as
 /// served), and only on the Earth, whose geoid it is
 #[must_use]
 pub fn terrain_geoid(geoid: Option<bool>, body: &Body) -> bool {
@@ -213,6 +213,13 @@ pub fn bilinear(coarse: &[f32], tile: TileId, m: DVec2) -> f64 {
 /// Altitudes of a tile to heights above the ellipsoid, those of 3D Tiles: plus the geoid height at each pixel center
 pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
     let (min, max) = tile.bounds();
+    // Mercator's y grows southward: `min` is the north-west corner
+    let (north_west, south_east) = (lon_lat(min), lon_lat(max));
+
+    if !geoid::reaches(north_west.x, south_east.y, south_east.x, north_west.y) {
+        return;
+    }
+
     let size = TILE as usize;
     let at = |k: usize, lo: f64, hi: f64| lo + (hi - lo) * (k as f64 + 0.5) / size as f64;
     let lons: Vec<f64> = (0..size)

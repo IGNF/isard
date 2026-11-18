@@ -454,7 +454,7 @@ impl Engine {
             .to_vec()
     }
 
-    /// Height of the RAF20 geoid above the ellipsoid at a position (metres; 0 away from mainland France): what raises
+    /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what raises
     /// the altitudes (NGF-IGN69) of a source onto the IGN relief
     #[must_use]
     #[wasm_bindgen(js_name = geoidHeight)]

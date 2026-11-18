@@ -190,7 +190,7 @@ pub struct Tiles3dLayer {
     pub feature_colors: Option<js_sys::Function>,
     /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
     pub colors_version: u32,
-    /// Its heights are altitudes (NGF-IGN69): each tile raised by the RAF20 geoid onto the relief
+    /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     pub geoid: bool,
     /// Size of the points (CSS pixels)
     pub point_size: f64,
