@@ -18,11 +18,13 @@ const map = await GeoMap.create(element('map'), {
   preset: 'ign-ortho-3d',
 });
 
+// #region brick: Layers / Photomesh of Strasbourg (3D Tiles)
 map.addTiles3d({
   url: 'https://s3.eu-west-2.wasabisys.com/ems-sgct-photomaillage/ODACIT/EMS_PM2022/tileset.json',
   // Coarser than the Lille example's: a heavy mesh, drawn six times more from each observer
   maxScreenSpaceError: 16,
 });
+// #endregion
 
 // On the cathedral's square, looking along its front
 observers(map, { surfaces: true, defaults: { range: 400, direction: 60, fov: 90 } })([7.7499, 48.5816]);

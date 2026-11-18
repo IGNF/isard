@@ -29,7 +29,9 @@ const map = await GeoMap.create(element('map'), {
 const [list, name, profile] = [element('lines'), element('name'), element('profile')];
 
 map.addRaster(SENTINEL);
+// #region brick: Layers / IGN orthophotos (WMTS)
 map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' }));
+// #endregion
 map.addSymbols(NAMES);
 
 /** The relief under a line, in the panel */

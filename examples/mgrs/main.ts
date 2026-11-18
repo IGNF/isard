@@ -10,9 +10,13 @@ import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), { ...CAMERA, projection: 'mercator', basemap: 'ign-plan' });
 
+// #region brick: Layers / MGRS grid
 map.addMgrsGrid();
+// #endregion
 map.addControl(new SearchControl(), 'top-right');
+// #region brick: Controls / Coordinates in MGRS
 map.addControl(new CoordinatesControl({ crs: 'MGRS' }), 'bottom-left');
+// #endregion
 
 // A position given in MGRS: the middle of the metre it names, written back to 100 m
 const { lonLat } = fromMgrs(POSITION);

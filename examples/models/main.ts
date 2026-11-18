@@ -31,11 +31,13 @@ const vans = map.addModels({
 });
 
 // Khronos' morphing cube (CC0): its morph targets' weights played (its faces swelling and flattening)
+// #region brick: Layers / An animated glTF model
 map.addModels({
   url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedMorphCube/glTF-Binary/AnimatedMorphCube.glb',
   instances: [{ lonLat: [2.8006, 44.1852], heading: 30, scale: 12 }],
   animation: { speed: 1 },
 });
+// #endregion
 
 map.hoverPicking = { layers: [farm, vans], radius: 4 };
 map.on('hoverfeature', ({ hit }) => {

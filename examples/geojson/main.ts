@@ -5,8 +5,6 @@
 import { GeoMap, geoplateformeWfs, IGN_ATTRIBUTION } from 'isard';
 import { element } from '../shared/page.ts';
 
-type Commune = { nom_officiel: string; population: number; code_insee: string };
-
 const map = await GeoMap.create(element('map'), {
   center: [2.39, 48.84],
   zoom: 10.6,
@@ -14,6 +12,9 @@ const map = await GeoMap.create(element('map'), {
   // The communes are the IGN's data
   attributionControl: { customAttribution: IGN_ATTRIBUTION },
 });
+
+// #region brick: Layers / Communes colored by their population (WFS)
+type Commune = { nom_officiel: string; population: number; code_insee: string };
 
 const communes = await geoplateformeWfs<Commune>('ADMINEXPRESS-COG.LATEST:commune', [2.15, 48.72, 2.62, 48.95]);
 const fills = map.addFills({
@@ -29,6 +30,7 @@ const fills = map.addFills({
 });
 // One value per feature, colored by the ramp: one texture upload
 fills.setValues(Float32Array.from(communes.features, (f) => f.properties.population));
+// #endregion
 map.addLines({
   data: communes,
   color: '#fff',

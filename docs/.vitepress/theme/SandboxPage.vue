@@ -3,7 +3,7 @@ import { withBase } from 'vitepress';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { CATEGORIES } from '../../examples/catalog.ts';
 import { data } from '../../examples/gallery.data.ts';
-import { BRICKS, type Brick, GROUPS, withImports, withSpec } from './sandbox/bricks.ts';
+import { type Brick, CURATED, groupsOf, isBrick, withImports, withSpec } from './sandbox/bricks.ts';
 import { type Editor, loadMonaco, type Model, type Monaco } from './sandbox/monaco.ts';
 import { type PythonRun, runPython } from './sandbox/python.ts';
 import {
@@ -48,6 +48,9 @@ const logs = ref<{ level: string; text: string }[]>([]);
 const copied = ref(false);
 /** The palette of bricks shown */
 const palette = ref(false);
+/** The bricks: those read from the examples' code (the site's `bricks.json`), with the page's own */
+const bricks = shallowRef<readonly Brick[]>(CURATED);
+const brickGroups = computed(() => groupsOf(bricks.value));
 const editorElement = ref<HTMLElement>();
 const viewElement = ref<HTMLElement>();
 
@@ -297,14 +300,14 @@ const addBrick = async (brick: Brick, line?: number) => {
 };
 
 const dragBrick = (brick: Brick, event: DragEvent) => {
-  event.dataTransfer?.setData(BRICK_TYPE, String(BRICKS.indexOf(brick)));
+  event.dataTransfer?.setData(BRICK_TYPE, String(bricks.value.indexOf(brick)));
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy';
 };
 
 /** A brick dropped on the editor: added at the line under the pointer, in place of the editor's own drop of text */
 const dropBrick = (event: DragEvent) => {
   const index = event.dataTransfer?.getData(BRICK_TYPE);
-  const brick = index ? BRICKS[Number(index)] : undefined;
+  const brick = index ? bricks.value[Number(index)] : undefined;
 
   if (!brick || !editor) return;
   event.preventDefault();
@@ -405,14 +408,18 @@ onMounted(async () => {
   themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   try {
-    const [loaded, imports, types] = await Promise.all([
+    const [loaded, imports, types, read] = await Promise.all([
       loadMonaco(),
       fetch(withBase('/sandbox/imports.json')).then((r) => r.json()),
       fetch(withBase('/sandbox/types.json')).then((r) => r.json()),
+      fetch(withBase('/sandbox/bricks.json'))
+        .then((r): Promise<unknown> => (r.ok ? r.json() : Promise.resolve([])))
+        .catch(() => []),
     ]);
     const ts = loaded.languages.typescript;
 
     monaco = loaded;
+    bricks.value = [...CURATED, ...(Array.isArray(read) ? read.filter(isBrick) : [])];
     isardImports = Object.fromEntries(
       Object.entries(imports).map(([name, path]) => [name, at(`/sandbox/${String(path)}`)]),
     );
@@ -529,7 +536,7 @@ onBeforeUnmount(() => {
                   : 'Drag into the code, or click: added at the end. The map runs again.'
               }}
             </p>
-            <section v-for="g in GROUPS" :key="g.group">
+            <section v-for="g in brickGroups" :key="g.group">
               <h3>{{ g.group }}</h3>
               <button
                 v-for="brick in g.bricks"
