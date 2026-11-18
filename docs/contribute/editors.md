@@ -52,5 +52,5 @@ folder opens.
 
 ```sh
 bun run format       # Biome and rustfmt, written
-bun run lint         # what the checks run: Biome, rustfmt, clippy (native and wasm), warnings as errors
+bun run lint         # what the checks run: Biome, rustfmt, clippy (native and wasm, every feature), warnings as errors
 ```

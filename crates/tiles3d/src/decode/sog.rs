@@ -234,7 +234,7 @@ pub fn core(centers: &[[f32; 3]]) -> Vec<bool> {
                 .unwrap_or(0.0)
         };
         let (lo, hi) = (at(0.01), at(0.99));
-        let (middle, half) = ((lo + hi) / 2.0, (hi - lo).max(1e-6));
+        let (middle, half) = (f32::midpoint(lo, hi), (hi - lo).max(1e-6));
 
         [middle - half, middle + half]
     });

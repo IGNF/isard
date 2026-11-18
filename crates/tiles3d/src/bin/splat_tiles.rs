@@ -195,19 +195,17 @@ fn eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
         let c = 1.0 / (t * t + 1.0).sqrt();
         let s = t * c;
 
-        for k in 0..3 {
-            let (akp, akq) = (a[k][p], a[k][q]);
+        for row in &mut a {
+            let (akp, akq) = (row[p], row[q]);
 
-            a[k][p] = c * akp - s * akq;
-            a[k][q] = s * akp + c * akq;
+            row[p] = c * akp - s * akq;
+            row[q] = s * akp + c * akq;
         }
 
-        for k in 0..3 {
-            let (apk, aqk) = (a[p][k], a[q][k]);
+        let (ap, aq) = (a[p], a[q]);
 
-            a[p][k] = c * apk - s * aqk;
-            a[q][k] = s * apk + c * aqk;
-        }
+        a[p] = std::array::from_fn(|k| c * ap[k] - s * aq[k]);
+        a[q] = std::array::from_fn(|k| s * ap[k] + c * aq[k]);
 
         for row in &mut v {
             let (vp, vq) = (row[p], row[q]);

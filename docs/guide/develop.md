@@ -78,7 +78,7 @@ bun install
 bun run dev          # builds, then serves the demo on :5180, the benchmark on /bench/, the examples on /examples/
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
-bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm), warnings as errors
+bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors
 bun run typecheck    # strict TypeScript
 bun run docs:dev     # this site, with the examples live and the API reference generated
 bun run docs:check   # the API reference: every type a public signature uses is exported
