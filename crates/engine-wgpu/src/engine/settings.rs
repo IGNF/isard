@@ -1,7 +1,8 @@
 //! How the engine draws and loads: the background, the projection, the body and its sky, the headers of the requests.
 
 use super::Engine;
-use crate::js;
+#[cfg(target_arch = "wasm32")]
+use crate::host::web as js;
 use crate::layer::Loading;
 use crate::render::layers::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use crate::render::passes::backdrop::sky::{self, Atmosphere};
@@ -99,6 +100,68 @@ impl Engine {
         });
     }
 
+    /// Color of the globe under the tiles (polar caps)
+    #[wasm_bindgen(js_name = setGlobeColor)]
+    pub fn set_globe_color(&mut self, r: f32, g: f32, b: f32) {
+        self.globe.color = [r, g, b];
+    }
+
+    /// The largest texture the device takes (pixels a side): the symbol layers' atlases stay within it
+    #[wasm_bindgen(js_name = maxTextureSize)]
+    #[must_use]
+    pub fn max_texture_size(&self) -> u32 {
+        self.gpu.device.limits().max_texture_dimension_2d
+    }
+
+    /// Shows `layers` left of `x` (CSS pixels from the left of the canvas; right of it if `right`), `others` on the
+    /// other side only; `x` not a number, or no layer: no swipe
+    #[wasm_bindgen(js_name = setSwipe)]
+    pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32], others: &[u32]) {
+        self.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| super::Swipe {
+            x,
+            right,
+            layers: layers.to_vec(),
+            others: others.to_vec(),
+        });
+        (self.redraw)();
+    }
+}
+
+/// The web adapter's exports: the rules of the browser's requests
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// The headers added to the engine's requests by URL prefix (`setRequestHeaders`, the same for every map of the
+    /// page): `prefixes[i]` with `counts[i]` name and value pairs, in order, flattened into `pairs`
+    #[wasm_bindgen(js_name = setRequestHeaders)]
+    pub fn set_request_headers(&self, prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
+        let mut pairs = pairs.into_iter();
+        let rules = prefixes
+            .into_iter()
+            .zip(counts)
+            .map(|(prefix, count)| {
+                let headers = (0..count)
+                    .filter_map(|_| Some((pairs.next()?, pairs.next()?)))
+                    .collect();
+
+                (prefix, headers)
+            })
+            .collect();
+
+        js::set_request_headers(rules);
+    }
+
+    /// `check(url)`: false where a request may not go (`setAllowedOrigins`); none for any
+    #[wasm_bindgen(js_name = setUrlCheck)]
+    pub fn set_url_check(&self, check: Option<js_sys::Function>) {
+        js::set_url_check(check);
+    }
+}
+
+/// The exports taking the host's loaders (`host::TileLoader`): the page's functions in a browser, the application's
+/// natively, where the methods are plain Rust
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+impl Engine {
     /// Relief under the raster layers, from raw altitudes (`image/x-bil;bits=32`, 256 × 256, or the same followed by
     /// the validity mask of an `ArcGIS` raw grid): `url` is a template with `{bbox}` (WMS `GetMap` in EPSG:3857, or in
     /// the Mercator metres of another body) or `{z}/{x}/{y}`; `undefined` turns it off. `exaggeration` scales the
@@ -106,17 +169,14 @@ impl Engine {
     /// (heights above the ellipsoid, those of 3D Tiles; over France, on the Earth only), else left as served (the
     /// default); `loader`: gives the altitudes of each tile instead of fetching `url` (an encoding decoded by the
     /// page: Terrarium, Terrain-RGB)
-    #[wasm_bindgen(js_name = setTerrain)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setTerrain))]
     pub fn set_terrain(
         &mut self,
         url: Option<String>,
         exaggeration: f64,
         max_z: Option<u8>,
         geoid: Option<bool>,
-        #[wasm_bindgen(
-            unchecked_param_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<Float32Array | null>) | undefined"
-        )]
-        loader: Option<js_sys::Function>,
+        loader: Option<crate::host::TileLoader>,
     ) {
         let exaggeration = exaggeration.max(0.0) as f32;
         let body = self.camera.body;
@@ -157,57 +217,5 @@ impl Engine {
             (None, _) => self.terrain = None,
         }
         (self.redraw)();
-    }
-
-    /// Color of the globe under the tiles (polar caps)
-    #[wasm_bindgen(js_name = setGlobeColor)]
-    pub fn set_globe_color(&mut self, r: f32, g: f32, b: f32) {
-        self.globe.color = [r, g, b];
-    }
-
-    /// The largest texture the device takes (pixels a side): the symbol layers' atlases stay within it
-    #[wasm_bindgen(js_name = maxTextureSize)]
-    #[must_use]
-    pub fn max_texture_size(&self) -> u32 {
-        self.gpu.device.limits().max_texture_dimension_2d
-    }
-
-    /// Shows `layers` left of `x` (CSS pixels from the left of the canvas; right of it if `right`), `others` on the
-    /// other side only; `x` not a number, or no layer: no swipe
-    #[wasm_bindgen(js_name = setSwipe)]
-    pub fn set_swipe(&mut self, x: f64, right: bool, layers: &[u32], others: &[u32]) {
-        self.swipe = (x.is_finite() && !(layers.is_empty() && others.is_empty())).then(|| super::Swipe {
-            x,
-            right,
-            layers: layers.to_vec(),
-            others: others.to_vec(),
-        });
-        (self.redraw)();
-    }
-
-    /// The headers added to the engine's requests by URL prefix (`setRequestHeaders`, the same for every map of the
-    /// page): `prefixes[i]` with `counts[i]` name and value pairs, in order, flattened into `pairs`
-    #[wasm_bindgen(js_name = setRequestHeaders)]
-    pub fn set_request_headers(&self, prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-        let mut pairs = pairs.into_iter();
-        let rules = prefixes
-            .into_iter()
-            .zip(counts)
-            .map(|(prefix, count)| {
-                let headers = (0..count)
-                    .filter_map(|_| Some((pairs.next()?, pairs.next()?)))
-                    .collect();
-
-                (prefix, headers)
-            })
-            .collect();
-
-        js::set_request_headers(rules);
-    }
-
-    /// `check(url)`: false where a request may not go (`setAllowedOrigins`); none for any
-    #[wasm_bindgen(js_name = setUrlCheck)]
-    pub fn set_url_check(&self, check: Option<js_sys::Function>) {
-        js::set_url_check(check);
     }
 }

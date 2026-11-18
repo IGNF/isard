@@ -1,13 +1,14 @@
-//! isard's engine on `wgpu`: WebGPU, or `wgpu`'s WebGL2 fallback (the `webgl` feature, a module of its own). The CPU
-//! crates shared (`isard-core`: the camera, the tiles, the meshes). Built for `wasm32` only: elsewhere an empty crate, so that the
-//! workspace's native checks do not build `wgpu`.
-
-#![cfg(target_arch = "wasm32")]
+//! isard's engine on `wgpu`: in WebAssembly through WebGPU, or `wgpu`'s WebGL2 fallback (the `webgl` feature, a module
+//! of its own); natively through Vulkan, Metal or DirectX 12. The CPU crates shared (`isard-core`: the camera, the
+//! tiles, the meshes). What it asks of its host (the clock, the requests, the decoded images) goes through `host`: the
+//! browser's in WebAssembly, the native one elsewhere (headless frames read back, `host::native::Headless`).
 
 pub(crate) mod engine;
 mod gpu;
+pub mod host;
+#[cfg(target_arch = "wasm32")]
 mod js;
 mod layer;
 mod render;
 
-pub use engine::Engine;
+pub use engine::{Engine, PickAnswer};

@@ -41,11 +41,15 @@ pub struct Shared {
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     pub network: OnceCell<Rc<layers::network::Pipelines>>,
     pub flow: OnceCell<Rc<layers::flow::Pipelines>>,
+    #[cfg(target_arch = "wasm32")]
     pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
+    #[cfg(target_arch = "wasm32")]
     pub models: OnceCell<Rc<layers::models::Pipelines>>,
+    #[cfg(target_arch = "wasm32")]
     pub points: OnceCell<Rc<layers::points::Pipelines>>,
     /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
     /// reading them (trilinear: a video's single level as well)
+    #[cfg(target_arch = "wasm32")]
     pub mips: OnceCell<shared::mips::Mips>,
     pub images: wgpu::Sampler,
 }
@@ -85,9 +89,13 @@ impl Shared {
             vectors: OnceCell::new(),
             network: OnceCell::new(),
             flow: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             tiles3d: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             models: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             points: OnceCell::new(),
+            #[cfg(target_arch = "wasm32")]
             mips: OnceCell::new(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("images"),
@@ -488,6 +496,7 @@ pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
 };
 
 /// Handles of the picking pass (24 bits)
+#[cfg(target_arch = "wasm32")]
 pub const PICK_ID_MAX: u32 = 1 << 24;
 
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal

@@ -10,7 +10,6 @@
 
 use super::lines::buffer;
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::{self, Features};
 use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
@@ -288,8 +287,13 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `feature_count` features need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addCircles)]
-    pub fn add_circles(&mut self, points: &[f64], feature: &[u32], feature_count: usize) -> Result<u32, JsValue> {
-        let layer = CircleLayer::new(self, points, feature, feature_count).map_err(js)?;
+    pub fn add_circles(
+        &mut self,
+        points: &[f64],
+        feature: &[u32],
+        feature_count: usize,
+    ) -> Result<u32, crate::host::Error> {
+        let layer = CircleLayer::new(self, points, feature, feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

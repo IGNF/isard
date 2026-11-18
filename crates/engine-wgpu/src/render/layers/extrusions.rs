@@ -19,7 +19,6 @@
 //! through its overlay (`Overlay::prepare_draped`).
 
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::lines::buffer;
 use crate::render::layers::features::{self, Features};
@@ -667,7 +666,7 @@ impl Engine {
     ///
     /// Never in practice: the layer starts empty
     #[wasm_bindgen(js_name = addExtrusions)]
-    pub fn add_extrusions(&mut self) -> Result<u32, JsValue> {
+    pub fn add_extrusions(&mut self) -> Result<u32, crate::host::Error> {
         let layer = ExtrusionLayer::new(self);
 
         Ok(self.add_layer(Box::new(layer)))
@@ -696,7 +695,7 @@ impl Engine {
         roofs: &[u8],
         roof_heights: &[f32],
         metres: f64,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let points = anchor::points(points);
         let polygons = Polygons {
             points: &points,
@@ -712,14 +711,12 @@ impl Engine {
         let (device, queue, shared) = (self.gpu.device.clone(), self.gpu.queue.clone(), self.shared.clone());
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer
-                .set_batch(
-                    (&device, &queue, &shared),
-                    key,
-                    (&polygons, feature, feature_count),
-                    roofs,
-                )
-                .map_err(js)?;
+            layer.set_batch(
+                (&device, &queue, &shared),
+                key,
+                (&polygons, feature, feature_count),
+                roofs,
+            )?;
         }
 
         Ok(())
@@ -756,11 +753,11 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when the batch's features need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = setExtrusionAnchors)]
-    pub fn set_extrusion_anchors(&mut self, id: u32, key: u32, anchors: &[f32]) -> Result<(), JsValue> {
+    pub fn set_extrusion_anchors(&mut self, id: u32, key: u32, anchors: &[f32]) -> Result<(), crate::host::Error> {
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_anchors(&device, &queue, key, anchors).map_err(js)?;
+            layer.set_anchors(&device, &queue, key, anchors)?;
         }
 
         Ok(())

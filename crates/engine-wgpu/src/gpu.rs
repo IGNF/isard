@@ -1,61 +1,75 @@
-//! The GPU of a canvas: the device, its queue, the canvas's surface and its configuration, through WebGPU or
-//! `wgpu`'s WebGL2 fallback
+//! The GPU of a map: the device, its queue, the frame's target and its configuration: a canvas (WebGPU or `wgpu`'s
+//! WebGL2 fallback), a window, or a texture of its own (headless)
 
-use wasm_bindgen::JsValue;
+/// What the frame is drawn into
+pub enum Target {
+    /// A canvas or a window, presented after each frame
+    Surface(wgpu::Surface<'static>),
+    /// A texture of the engine's own (headless), its pixels read back (`host::native::Headless`)
+    Texture(wgpu::Texture),
+}
 
-/// A device drawing on a canvas
+/// The frame's color in the target: presented once drawn when it is a surface's
+pub struct FrameTexture {
+    pub view: wgpu::TextureView,
+    surface: Option<wgpu::SurfaceTexture>,
+}
+
+impl FrameTexture {
+    /// Shows the frame drawn, on a surface
+    pub fn present(self, queue: &wgpu::Queue) {
+        if let Some(texture) = self.surface {
+            queue.present(texture);
+        }
+    }
+}
+
+/// A device and what it draws into
 pub struct Gpu {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
-    pub surface: wgpu::Surface<'static>,
+    pub target: Target,
+    /// The target's format and size
     pub config: wgpu::SurfaceConfiguration,
-    /// The frame's size (device pixels): the canvas's, or an immersive session's eye's (`resize_frame`)
+    /// The frame's size (device pixels): the target's, or an immersive session's eye's (`resize_frame`)
     size: (u32, u32),
     /// The frame's depth and stencil, at its size
     pub depth: wgpu::TextureView,
-    /// "browserwebgpu" or "gl"
+    /// The adapter's backend: "browserwebgpu", "gl", "vulkan", "metal", "dx12"
     pub backend: String,
     /// Half floats can be drawn into, blended and filtered (a network's halo summed as a heat map)
     pub float_targets: bool,
-    /// Samples a pixel of the frame (4 multisampled, 1 not), and the multisampled color resolved into the canvas
+    /// Samples a pixel of the frame (4 multisampled, 1 not), and the multisampled color resolved into the target
     pub samples: u32,
     pub msaa: Option<wgpu::TextureView>,
 }
 
-/// A JavaScript error of any error
-pub fn js(error: impl std::fmt::Display) -> JsValue {
-    JsValue::from_str(&error.to_string())
-}
+/// The format of a headless target: its pixels read back as they are
+pub const HEADLESS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl Gpu {
-    /// The device of `canvas`: through WebGPU, or through WebGL2 in a module built with the `webgl` feature
+    /// The device of `instance` drawing into `surface` (a canvas, a window), or headless into a texture of its own,
+    /// `size` device pixels; `limits`: those it asks for (the WebGL2 fallback's are lower)
     ///
     /// # Errors
     ///
-    /// No adapter (the browser has neither), or the device or the surface refused
-    pub async fn new(canvas: web_sys::HtmlCanvasElement, antialias: bool) -> Result<Self, JsValue> {
-        let (width, height) = (canvas.width().max(1), canvas.height().max(1));
-        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-
-        descriptor.backends = if cfg!(feature = "webgl") {
-            wgpu::Backends::GL
-        } else {
-            wgpu::Backends::BROWSER_WEBGPU
-        };
-
-        let instance = wgpu::Instance::new(descriptor);
-        let surface = instance
-            .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
-            .map_err(js)?;
+    /// No adapter, or the device or the surface refused
+    pub async fn new(
+        instance: &wgpu::Instance,
+        surface: Option<wgpu::Surface<'static>>,
+        (width, height): (u32, u32),
+        (antialias, limits): (bool, wgpu::Limits),
+    ) -> Result<Self, String> {
+        let (width, height) = (width.max(1), height.max(1));
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: Some(&surface),
+                compatible_surface: surface.as_ref(),
                 force_fallback_adapter: false,
                 apply_limit_buckets: false,
             })
             .await
-            .map_err(js)?;
+            .map_err(|e| e.to_string())?;
         let backend = format!("{:?}", adapter.get_info().backend).to_lowercase();
         let half_floats = adapter.get_texture_format_features(wgpu::TextureFormat::Rgba16Float);
         let float_targets = half_floats
@@ -73,31 +87,41 @@ impl Gpu {
                         | wgpu::Features::TEXTURE_COMPRESSION_ETC2
                         | wgpu::Features::TEXTURE_COMPRESSION_ASTC
                         | wgpu::Features::TIMESTAMP_QUERY),
-                // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
-                required_limits: if cfg!(feature = "webgl") {
-                    wgpu::Limits::downlevel_webgl2_defaults()
-                } else {
-                    wgpu::Limits::downlevel_defaults()
-                }
-                .using_resolution(adapter.limits()),
+                required_limits: limits.using_resolution(adapter.limits()),
                 ..Default::default()
             })
             .await
-            .map_err(js)?;
+            .map_err(|e| e.to_string())?;
         // An error of the GPU (a page's shader that does not compile, a misuse) reported, never a panic
         device.on_uncaptured_error(std::sync::Arc::new(|error| {
-            web_sys::console::error_1(&format!("isard: {error}").into());
+            crate::host::error(&format!("isard: {error}"));
         }));
 
-        let capabilities = surface.get_capabilities(&adapter);
-        // Colors written as they are (no sRGB view), as the WebGL2 engine's canvas
-        let format = capabilities
-            .formats
-            .iter()
-            .copied()
-            .find(|f| !f.is_srgb())
-            .or_else(|| capabilities.formats.first().copied())
-            .ok_or("the canvas has no format")?;
+        let (target, format, alpha_mode) = match surface {
+            Some(surface) => {
+                let capabilities = surface.get_capabilities(&adapter);
+                // Colors written as they are (no sRGB view), as the WebGL2 engine's canvas
+                let format = capabilities
+                    .formats
+                    .iter()
+                    .copied()
+                    .find(|f| !f.is_srgb())
+                    .or_else(|| capabilities.formats.first().copied())
+                    .ok_or("the canvas has no format")?;
+                let alpha_mode = capabilities
+                    .alpha_modes
+                    .first()
+                    .copied()
+                    .unwrap_or(wgpu::CompositeAlphaMode::Auto);
+
+                (Target::Surface(surface), format, alpha_mode)
+            }
+            None => (
+                Target::Texture(headless_target(&device, (width, height))),
+                HEADLESS_FORMAT,
+                wgpu::CompositeAlphaMode::Auto,
+            ),
+        };
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
@@ -105,18 +129,16 @@ impl Gpu {
             height,
             present_mode: wgpu::PresentMode::Fifo,
             desired_maximum_frame_latency: 2,
-            alpha_mode: capabilities
-                .alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto),
+            alpha_mode,
             view_formats: vec![],
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
 
-        surface.configure(&device, &config);
+        if let Target::Surface(surface) = &target {
+            surface.configure(&device, &config);
+        }
 
-        // Multisampled where the canvas's format and the depth's take 4 samples
+        // Multisampled where the target's format and the depth's take 4 samples
         let four = |format| {
             adapter
                 .get_texture_format_features(format)
@@ -132,29 +154,32 @@ impl Gpu {
             samples,
             device,
             queue,
-            surface,
+            target,
             config,
             backend,
             float_targets,
         })
     }
 
-    /// The canvas's size in device pixels, the surface configured again when it changed
+    /// The target's size in device pixels, configured again when it changed
     pub fn resize(&mut self, width: u32, height: u32) {
         self.resize_surface((width, height));
         self.resize_frame((width, height));
     }
 
-    /// The canvas at `size`, the frame's targets left as they are: an immersive session's layer drawn into it
+    /// The target at `size`, the frame's targets left as they are: an immersive session's layer drawn into it
     pub fn resize_surface(&mut self, (width, height): (u32, u32)) {
         if (width, height) != (self.config.width, self.config.height) && width > 0 && height > 0 {
             self.config.width = width;
             self.config.height = height;
-            self.surface.configure(&self.device, &self.config);
+            match &mut self.target {
+                Target::Surface(surface) => surface.configure(&self.device, &self.config),
+                Target::Texture(texture) => *texture = headless_target(&self.device, (width, height)),
+            }
         }
     }
 
-    /// The frame's targets (its depth, its samples) at `size`, the canvas left as it is: an immersive session's eye
+    /// The frame's targets (its depth, its samples) at `size`, the target left as it is: an immersive session's eye
     /// drawn into a texture of its own
     pub fn resize_frame(&mut self, size: (u32, u32)) {
         if size != self.size && size.0 > 0 && size.1 > 0 {
@@ -168,12 +193,49 @@ impl Gpu {
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
+
+    /// The target's texture to draw a frame into; None when the surface has none to give (lost, hidden)
+    pub fn frame_texture(&self) -> Option<FrameTexture> {
+        match &self.target {
+            Target::Surface(surface) => match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => {
+                    Some(FrameTexture {
+                        view: texture.texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                        surface: Some(texture),
+                    })
+                }
+                _ => None,
+            },
+            Target::Texture(texture) => Some(FrameTexture {
+                view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                surface: None,
+            }),
+        }
+    }
+}
+
+/// A headless target at a size: drawn into, its pixels copied out
+fn headless_target(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("headless"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: HEADLESS_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
 }
 
 /// The format of the frame's depth and stencil
 pub const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
-/// The frame's multisampled color at the canvas's size, None without multisampling
+/// The frame's multisampled color at the target's size, None without multisampling
 fn msaa_target(
     device: &wgpu::Device,
     (format, (width, height)): (wgpu::TextureFormat, (u32, u32)),

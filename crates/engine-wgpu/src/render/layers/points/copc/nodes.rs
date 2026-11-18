@@ -4,7 +4,6 @@
 
 use super::source::{Cloud, Format, fail};
 use super::{Arrival, PointCloudLayer};
-use crate::js;
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::fetch::{abort_in_worker, js_get};
 use crate::render::layers::tiles3d::next_request;
@@ -88,7 +87,7 @@ impl PointCloudLayer {
         let ms = (1000.0 / rate.max(0.1)).ceil() as i32;
 
         wasm_bindgen_futures::spawn_local(async move {
-            js::sleep(ms).await;
+            crate::host::sleep(f64::from(ms)).await;
             waking.set(false);
             redraw();
         });

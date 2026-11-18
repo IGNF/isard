@@ -144,11 +144,13 @@ impl Default for Drape {
 
 impl Drape {
     /// The table, once an `update` built it
+    #[cfg(target_arch = "wasm32")]
     pub fn texture(&self) -> Option<&wgpu::Texture> {
         self.texture.as_ref()
     }
 
     /// The pool's generation the table was built from (0: never)
+    #[cfg(target_arch = "wasm32")]
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -160,6 +162,7 @@ impl Drape {
 
     /// Position in cells of the table from its first cell, of a Mercator point (worked out in f64: a layer adds its
     /// vertices' offsets in f32, small numbers)
+    #[cfg(target_arch = "wasm32")]
     pub fn cells(&self, m: DVec2) -> DVec2 {
         m * f64::from(1u32 << self.level) - DVec2::new(f64::from(self.first.0), f64::from(self.first.1))
     }

@@ -8,9 +8,20 @@ use crate::render::shared::grid::Grid;
 use crate::render::shared::loading::{Memory, Unloadable};
 use isard_core::view::camera::{Camera, View};
 use std::any::Any;
-use wasm_bindgen::JsValue;
+
+/// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
+#[cfg(target_arch = "wasm32")]
+pub type PickDetail = wasm_bindgen::JsValue;
+/// What a layer says of a feature picked (`Layer::describe_pick`): none natively, where the layers describing theirs
+/// (the point clouds) are not built
+#[cfg(not(target_arch = "wasm32"))]
+pub type PickDetail = std::convert::Infallible;
 
 /// How tiles load and show: the engine's two profiles
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "the 3D Tiles' requests, in WebAssembly only")
+)]
 #[derive(Clone, Copy, Debug)]
 pub struct Loading {
     /// New tiles fade in over their stand-in during this time (ms); 0: they show at once
@@ -49,6 +60,13 @@ impl Loading {
 }
 
 /// What a layer gets to prepare a frame
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(
+        dead_code,
+        reason = "read by the layers loaded by the page's workers, in WebAssembly only"
+    )
+)]
 pub struct Frame<'a> {
     pub device: &'a wgpu::Device,
     pub queue: &'a wgpu::Queue,
@@ -259,7 +277,7 @@ pub trait Layer: Any {
     }
 
     /// What those bytes say of its feature `index` (a point cloud's point: `pointCloudPoint`)
-    fn describe_pick(&self, _index: u32, _bytes: &[u8]) -> Option<JsValue> {
+    fn describe_pick(&self, _index: u32, _bytes: &[u8]) -> Option<PickDetail> {
         None
     }
 

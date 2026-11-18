@@ -5,9 +5,6 @@
 //! (`isard_core::mesh::vector_tiles::BUCKETS`), each bucket drawn with the vertices of its parts alone. Through WebGPU only:
 //! the WebGL2 fallback reads back on its main thread (frames of 7 to 17 ms as the tiles come).
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 /// Pieces a row of the parts pass's target holds (`lines.wgsl`'s `PARTS_ROW`)
 const PARTS_ROW: u32 = 1024;
 /// The parts pass's target's format: a piece's parts a texel
@@ -79,16 +76,7 @@ pub struct PartsReading {
     count: u32,
     parts: wgpu::Buffer,
     pieces: wgpu::Buffer,
-    mapped: [Rc<Cell<Option<bool>>>; 2],
-}
-
-/// Maps `buffer` to be read, `mapped` set once done (to whether it could be)
-fn map_to_read(buffer: &wgpu::Buffer, mapped: &Rc<Cell<Option<bool>>>) {
-    let mapped = mapped.clone();
-
-    buffer
-        .slice(..)
-        .map_async(wgpu::MapMode::Read, move |result| mapped.set(Some(result.is_ok())));
+    mapped: [crate::engine::Mapped; 2],
 }
 
 impl PartsReading {
@@ -175,10 +163,10 @@ impl PartsReading {
         encoder.copy_buffer_to_buffer(pieces_buffer, 0, &pieces, 0, pieces_buffer.size());
         queue.submit([encoder.finish()]);
 
-        let mapped = [Rc::default(), Rc::default()];
+        let mapped = [crate::engine::Mapped::default(), crate::engine::Mapped::default()];
 
-        map_to_read(&parts, &mapped[0]);
-        map_to_read(&pieces, &mapped[1]);
+        crate::engine::map_to_read(&parts, &mapped[0]);
+        crate::engine::map_to_read(&pieces, &mapped[1]);
 
         Some(Self {
             serial,

@@ -6,8 +6,10 @@
 
 use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
+#[cfg(target_arch = "wasm32")]
 use crate::render::layers::models::ModelLayer;
 use crate::render::layers::raster::RasterSource;
+#[cfg(target_arch = "wasm32")]
 use crate::render::layers::tiles3d::Tiles3dLayer;
 use crate::render::layers::vectors::VectorLayer;
 use wasm_bindgen::prelude::*;
@@ -57,11 +59,14 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.drape = drape;
-        } else if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
+        if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.drape = drape;
         } else if let Some(layer) = self.layer_mut::<VectorLayer>(id) {
+            layer.drape = drape;
+        }
+        // The layers whose tiles the page's workers load
+        #[cfg(target_arch = "wasm32")]
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.drape = drape;
         } else if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
             layer.drape = drape;

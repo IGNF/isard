@@ -3,7 +3,7 @@
 //! pole, laid on a disc of the globe (`backdrop::globe`, `caps.wgsl`). Asked for once the globe shows, kept in a
 //! texture of two layers (the north, the south).
 
-use super::fetch;
+use crate::host::{Abort, Aborts, CapLoader, DecodedImage, DrawsCaps, Image};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use std::rc::Rc;
 pub const CAP_PX: u32 = 1024;
 
 /// A pole's image arrived, not uploaded yet
-type Inbox = Rc<RefCell<Vec<(u32, web_sys::ImageBitmap)>>>;
+type Inbox = Rc<RefCell<Vec<(u32, Image)>>>;
 
 /// The style of a layer's caps, as `caps.wgsl` reads it: opacity, saturation
 #[repr(C)]
@@ -57,8 +57,8 @@ pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
 /// A raster layer's polar caps: their loader, their images, what arrived
 pub struct Caps {
-    /// `(pole, size, signal) => Promise<ImageBitmap | null>`
-    loader: js_sys::Function,
+    /// The application's (`host::DrawsCaps`): the page's `(pole, size, signal) => Promise<ImageBitmap | null>`
+    loader: CapLoader,
     texture: wgpu::Texture,
     uniforms: wgpu::Buffer,
     /// Its style and images, as `caps.wgsl` binds them (group 1)
@@ -66,15 +66,15 @@ pub struct Caps {
     /// Both asked for (once the globe shows), and which are in the texture
     asked: bool,
     pub ready: [bool; 2],
-    controller: Option<web_sys::AbortController>,
+    abort: Option<Abort>,
     inbox: Inbox,
     /// Copied this frame: closed once it is submitted (`release`)
-    uploaded: Vec<web_sys::ImageBitmap>,
+    uploaded: Vec<Image>,
 }
 
 impl Caps {
     /// The caps drawn by `loader`, none asked for yet
-    pub fn new(device: &wgpu::Device, loader: js_sys::Function) -> Self {
+    pub fn new(device: &wgpu::Device, loader: CapLoader) -> Self {
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("caps"),
             size: wgpu::Extent3d {
@@ -133,18 +133,18 @@ impl Caps {
             group,
             asked: false,
             ready: [false; 2],
-            controller: None,
+            abort: None,
             inbox: Rc::default(),
             uploaded: Vec::new(),
         }
     }
 
     /// Another loader (the layer's source changed): its caps asked for again, the old ones shown until they arrive
-    pub fn set_loader(&mut self, loader: js_sys::Function) {
-        if let Some(controller) = self.controller.take() {
-            controller.abort();
+    pub fn set_loader(&mut self, loader: CapLoader) {
+        if let Some(abort) = self.abort.take() {
+            abort.abort();
         }
-        self.inbox.borrow_mut().drain(..).for_each(|(_, bitmap)| bitmap.close());
+        self.inbox.borrow_mut().drain(..).for_each(|(_, image)| image.close());
         self.loader = loader;
         self.asked = false;
     }
@@ -156,20 +156,14 @@ impl Caps {
             self.request(redraw);
         }
 
-        for (pole, bitmap) in self.inbox.borrow_mut().drain(..) {
-            queue.copy_external_image_to_texture(
-                &wgpu::CopyExternalImageSourceInfo {
-                    source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
-                    origin: wgpu::Origin2d::ZERO,
-                    flip_y: false,
-                },
-                wgpu::CopyExternalImageDestInfo {
+        for (pole, image) in self.inbox.borrow_mut().drain(..) {
+            image.copy_into(
+                queue,
+                wgpu::TexelCopyTextureInfo {
                     texture: &self.texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d { x: 0, y: 0, z: pole },
                     aspect: wgpu::TextureAspect::All,
-                    color_space: wgpu::PredefinedColorSpace::Srgb,
-                    premultiplied_alpha: false,
                 },
                 wgpu::Extent3d {
                     width: CAP_PX,
@@ -178,7 +172,7 @@ impl Caps {
                 },
             );
             self.ready[pole as usize] = true;
-            self.uploaded.push(bitmap);
+            self.uploaded.push(image);
         }
 
         let [opacity, saturation] = style;
@@ -194,45 +188,41 @@ impl Caps {
 
     /// Closes the images copied this frame, once it is submitted
     pub fn release(&mut self) {
-        self.uploaded.drain(..).for_each(|bitmap| bitmap.close());
+        self.uploaded.drain(..).for_each(|image| image.close());
     }
 
     /// Asks the loader for both caps; one it has nothing for, or fails, stays the globe's color
     fn request(&mut self, redraw: &Rc<dyn Fn()>) {
-        let Ok(controller) = web_sys::AbortController::new() else {
+        let Some(abort) = Abort::start() else {
             return;
         };
 
         self.asked = true;
         for pole in 0..2 {
-            let (loader, signal, inbox, redraw) = (
-                self.loader.clone(),
-                controller.signal(),
-                self.inbox.clone(),
-                redraw.clone(),
-            );
+            let (loader, abort, inbox, redraw) =
+                (self.loader.clone(), abort.clone(), self.inbox.clone(), redraw.clone());
 
-            wasm_bindgen_futures::spawn_local(async move {
-                if let Ok(bitmap) = fetch::draw_cap(&loader, pole, CAP_PX as i32, &signal).await {
-                    if signal.aborted() {
-                        bitmap.close();
+            crate::host::spawn(async move {
+                if let Ok(image) = loader.cap(pole, CAP_PX, &abort).await {
+                    if abort.aborted() {
+                        image.close();
                     } else {
-                        inbox.borrow_mut().push((pole, bitmap));
+                        inbox.borrow_mut().push((pole, image));
                         redraw();
                     }
                 }
             });
         }
-        self.controller = Some(controller);
+        self.abort = Some(abort);
     }
 }
 
 impl Drop for Caps {
     fn drop(&mut self) {
-        if let Some(controller) = self.controller.take() {
-            controller.abort();
+        if let Some(abort) = self.abort.take() {
+            abort.abort();
         }
-        self.inbox.borrow_mut().drain(..).for_each(|(_, bitmap)| bitmap.close());
+        self.inbox.borrow_mut().drain(..).for_each(|(_, image)| image.close());
         self.release();
         self.texture.destroy();
     }

@@ -6,6 +6,7 @@ pub mod draped;
 pub mod grid;
 pub mod inputs;
 pub mod loading;
+#[cfg(target_arch = "wasm32")]
 pub mod mips;
 pub mod overlay;
 pub mod table;

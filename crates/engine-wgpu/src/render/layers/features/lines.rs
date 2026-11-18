@@ -8,7 +8,6 @@
 //! overlaps of its joins are not blended twice.
 
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::features::{self, Features};
 use crate::render::shared::overlay::{self, Overlay};
@@ -578,10 +577,10 @@ impl Engine {
         feature_count: usize,
         heights: Option<Vec<f64>>,
         sea: Option<bool>,
-    ) -> Result<u32, JsValue> {
+    ) -> Result<u32, crate::host::Error> {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
-        let layer = LineLayer::new(self, &geometry, (&heights, sea.unwrap_or(false)), feature_count).map_err(js)?;
+        let layer = LineLayer::new(self, &geometry, (&heights, sea.unwrap_or(false)), feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -601,19 +600,17 @@ impl Engine {
         feature: &[u32],
         heights: Option<Vec<f64>>,
         sea: Option<bool>,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<LineLayer>(id) {
             layer.sea = sea.unwrap_or(false);
-            layer
-                .set_geometry(
-                    &device,
-                    &queue,
-                    &Polylines { points, start, feature },
-                    &heights.unwrap_or_default(),
-                )
-                .map_err(js)?;
+            layer.set_geometry(
+                &device,
+                &queue,
+                &Polylines { points, start, feature },
+                &heights.unwrap_or_default(),
+            )?;
         }
 
         Ok(())

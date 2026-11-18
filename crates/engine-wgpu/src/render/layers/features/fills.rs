@@ -22,7 +22,6 @@
 
 use super::lines::buffer;
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::features::{self, Features};
 use crate::render::{Shared, shared::table, shared::view};
@@ -914,14 +913,14 @@ impl Engine {
         polygon_start: &[u32],
         feature: &[u32],
         feature_count: usize,
-    ) -> Result<u32, JsValue> {
+    ) -> Result<u32, crate::host::Error> {
         let points = isard_core::view::anchor::points(points);
         let polygons = Polygons {
             points: &points,
             ring_start,
             polygon_start,
         };
-        let layer = FillLayer::new(self, &polygons, feature, feature_count).map_err(js)?;
+        let layer = FillLayer::new(self, &polygons, feature, feature_count)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

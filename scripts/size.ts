@@ -93,7 +93,8 @@ const BUDGETS = {
   // 778.5 the engine's `webgpu` feature (the fallback built without it): the same code, laid out otherwise          +0.1
   // 778.8 a coarse tile of the globe tested with the sphere's bulge between its samples (`tiles::bulge`)          +0.3
   // 779.8 a server's blank tiles counted as no tile: their length, then the FNV-1a of their bytes (`blankTiles`)   +1.0
-  'isard_webgpu_bg.wasm': 779.8,
+  // 780.6 the host behind ports (`host`: the tiles' requests, the decoded images, the target), built natively (#500) +0.8
+  'isard_webgpu_bg.wasm': 780.6,
   /** The engine through wgpu's WebGL2 fallback, loaded where a browser has no WebGPU only (wgpu's GL backend and naga's
    * GLSL output: much larger) */
   // 1564 set at the switch from the WebGL2 engine (#146): 1489.8 KB measured

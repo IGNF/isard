@@ -3,7 +3,6 @@
 
 use super::NodePoints;
 use super::hierarchy::Crs;
-use crate::js;
 use crate::render::shared::loading::States;
 use glam::DVec3;
 use pointcloud::copc::Hierarchy;
@@ -137,5 +136,5 @@ impl Source {
 
 /// An error of a file, in the console
 pub(super) fn fail(url: &str, error: &str) {
-    js::error(&format!("Point cloud {url}: {error}"));
+    crate::host::error(&format!("Point cloud {url}: {error}"));
 }

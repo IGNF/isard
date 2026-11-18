@@ -8,8 +8,7 @@
 //! more than the frame, to compare from a move to another
 
 use super::{Engine, map_to_read};
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
 
 /// Parts of a frame timed at most
@@ -100,6 +99,7 @@ impl<'p, 'a> PassTimes<'p, 'a> {
     }
 
     /// The timestamps of a compute pass
+    #[cfg(target_arch = "wasm32")]
     pub fn compute(&mut self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
         let layer = self.layer;
         let parts = self.parts.as_mut()?;
@@ -121,7 +121,7 @@ struct Pending {
     frame: u64,
     parts: Vec<Part>,
     buffer: wgpu::Buffer,
-    mapped: Rc<Cell<Option<bool>>>,
+    mapped: crate::engine::Mapped,
 }
 
 /// The query set and the resolve buffer, the frames waiting for their times, the last frame read
@@ -189,7 +189,7 @@ impl Timing {
             frame,
             parts,
             buffer: buffer.clone(),
-            mapped: Rc::default(),
+            mapped: crate::engine::Mapped::default(),
         });
 
         Some(buffer)

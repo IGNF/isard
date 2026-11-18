@@ -9,7 +9,6 @@
 //! through the overlay's page table over the instances' footprint (`Overlay::prepare_draped`).
 
 use crate::engine::Engine;
-use crate::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::tiles3d::draw::{FEATURE, MESH};
 use crate::render::layers::tiles3d::fetch::{
@@ -536,7 +535,7 @@ impl ModelLayer {
                     .ok()
                     .and_then(|bytes| {
                         Rig::from_bytes(&bytes.to_vec())
-                            .inspect_err(|e| js::error(&format!("Model {}: {e}", self.url)))
+                            .inspect_err(|e| crate::host::error(&format!("Model {}: {e}", self.url)))
                             .ok()
                     });
 
@@ -564,7 +563,7 @@ impl ModelLayer {
         self.model = match uploaded {
             Ok(mesh) => Model::Ready(Box::new(mesh)),
             Err(e) => {
-                js::error(&format!("Model {}: {e}", self.url));
+                crate::host::error(&format!("Model {}: {e}", self.url));
 
                 Model::Failed
             }

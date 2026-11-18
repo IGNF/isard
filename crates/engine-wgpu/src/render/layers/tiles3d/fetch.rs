@@ -104,16 +104,16 @@ pub async fn fetch_bytes(
     reload: bool,
     priority: &str,
 ) -> Result<Vec<u8>, JsValue> {
-    if !crate::js::allowed_url(url) {
-        return Err(JsValue::from_str(crate::js::REFUSED));
+    if !crate::host::web::allowed_url(url) {
+        return Err(JsValue::from_str(crate::host::web::REFUSED));
     }
 
     let window = web_sys::window().ok_or("no window")?;
     let init = web_sys::RequestInit::new();
 
     init.set_signal(signal);
-    crate::js::fetch_priority(&init, priority);
-    crate::js::request_headers(&init, url, &[])?;
+    crate::host::web::fetch_priority(&init, priority);
+    crate::host::web::request_headers(&init, url, &[])?;
     if reload {
         init.set_cache(web_sys::RequestCache::Reload);
     }
@@ -136,8 +136,8 @@ pub async fn fetch_bytes(
 pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> Result<Vec<u8>, String> {
     let error = |e: JsValue| format!("{e:?}");
 
-    if !crate::js::allowed_url(url) {
-        return Err(crate::js::REFUSED.to_owned());
+    if !crate::host::web::allowed_url(url) {
+        return Err(crate::host::web::REFUSED.to_owned());
     }
 
     let window = web_sys::window().ok_or("no window")?;
@@ -145,11 +145,11 @@ pub async fn fetch_range(url: &str, start: u64, length: u64, priority: &str) -> 
     let init = web_sys::RequestInit::new();
 
     init.set_signal(Some(&controller.signal()));
-    crate::js::fetch_priority(&init, priority);
+    crate::host::web::fetch_priority(&init, priority);
 
     let end = start.saturating_add(length.max(1) - 1);
 
-    crate::js::request_headers(&init, url, &[("Range", &format!("bytes={start}-{end}"))]).map_err(error)?;
+    crate::host::web::request_headers(&init, url, &[("Range", &format!("bytes={start}-{end}"))]).map_err(error)?;
 
     let response: web_sys::Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await

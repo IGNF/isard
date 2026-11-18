@@ -7,6 +7,7 @@
 
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
+use crate::host::DecodedImage;
 use glam::DVec3;
 use isard_core::media::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
 use isard_core::view::camera::View;
@@ -269,7 +270,7 @@ impl Engine {
         cameras: &[f64],
         radius: f64,
         opacity: f32,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let settings = Settings::new((lon, lat, height), rotation, cameras, radius, opacity)?;
 
         self.panorama = Some(Panorama::new(self, settings));
@@ -278,15 +279,27 @@ impl Engine {
         Ok(())
     }
 
+    /// Removes the panorama
+    #[wasm_bindgen(js_name = clearPanorama)]
+    pub fn clear_panorama(&mut self) {
+        if self.panorama.take().is_some() {
+            (self.redraw)();
+        }
+    }
+}
+
+/// The export taking the host's image (`host::Image`): an `ImageBitmap` in a browser, decoded pixels natively
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+impl Engine {
     /// The image of camera `index` of the panorama (the images sharing the size of the first), which the engine takes
     /// (closes once copied)
-    #[wasm_bindgen(js_name = setPanoramaImage)]
-    pub fn set_panorama_image(&mut self, index: usize, image: web_sys::ImageBitmap) {
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setPanoramaImage))]
+    pub fn set_panorama_image(&mut self, index: usize, image: crate::host::Image) {
         let Some(panorama) = self.panorama.as_mut().filter(|p| index < p.loaded.len()) else {
             image.close();
             return;
         };
-        let (width, height) = (image.width(), image.height());
+        let (width, height) = image.size();
         let (texture, _) = panorama.images.get_or_insert_with(|| {
             let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("panorama"),
@@ -312,13 +325,9 @@ impl Engine {
             (texture, view)
         });
 
-        self.gpu.queue.copy_external_image_to_texture(
-            &wgpu::CopyExternalImageSourceInfo {
-                source: wgpu::ExternalImageSource::ImageBitmap(image.clone()),
-                origin: wgpu::Origin2d::ZERO,
-                flip_y: false,
-            },
-            wgpu::CopyExternalImageDestInfo {
+        image.copy_into(
+            &self.gpu.queue,
+            wgpu::TexelCopyTextureInfo {
                 texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d {
@@ -327,8 +336,6 @@ impl Engine {
                     z: index as u32,
                 },
                 aspect: wgpu::TextureAspect::All,
-                color_space: wgpu::PredefinedColorSpace::Srgb,
-                premultiplied_alpha: false,
             },
             wgpu::Extent3d {
                 width: width.min(texture.width()),
@@ -339,13 +346,5 @@ impl Engine {
         panorama.loaded[index] = true;
         self.copied_images.push(image);
         (self.redraw)();
-    }
-
-    /// Removes the panorama
-    #[wasm_bindgen(js_name = clearPanorama)]
-    pub fn clear_panorama(&mut self) {
-        if self.panorama.take().is_some() {
-            (self.redraw)();
-        }
     }
 }

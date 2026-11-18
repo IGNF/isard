@@ -4,7 +4,6 @@
 
 use super::source::{Cloud, Format, HeadState, Source, fail};
 use super::{Arrival, PointCloudLayer};
-use crate::js;
 use crate::render::layers::tiles3d::fetch::{fetch_bytes, fetch_range, js_get};
 use crate::render::shared::loading::{COOLDOWN_MS, State, root_retry_delay};
 use isard_core::body::geodesy;
@@ -326,7 +325,7 @@ impl PointCloudLayer {
         let read = bytes
             // A refusal (`setAllowedOrigins`) is final, not the network's
             .map_err(|e| {
-                let network = !js::is_refused(&e);
+                let network = !crate::host::web::is_refused(&e);
 
                 (e, network)
             })
@@ -348,7 +347,7 @@ impl PointCloudLayer {
                     let redraw = self.redraw.clone();
 
                     wasm_bindgen_futures::spawn_local(async move {
-                        js::sleep(ms as i32).await;
+                        crate::host::sleep(ms).await;
                         redraw();
                     });
                 } else {

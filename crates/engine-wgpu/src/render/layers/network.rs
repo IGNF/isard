@@ -149,6 +149,10 @@ impl Pipelines {
 
 /// A level of detail uploaded: its pieces, sorted by square, drawn up to `max_zoom`; its squares in view, kept from
 /// frame to frame
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "its count read by `networkStats`, in WebAssembly only")
+)]
 struct Level {
     pieces: wgpu::Buffer,
     count: usize,
@@ -344,6 +348,7 @@ impl NetworkLayer {
     }
 
     /// Pieces in all (of the finest level), and drawn in the last frame
+    #[cfg(target_arch = "wasm32")]
     pub fn counts(&self) -> (usize, u32) {
         (
             self.levels.first().map_or(0, |l| l.count),

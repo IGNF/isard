@@ -209,9 +209,9 @@ impl Effects {
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             if let Some(error) = popped.await {
-                web_sys::console::error_1(&format!("isard: an effect does not compile: {error}").into());
+                crate::host::error(&format!("isard: an effect does not compile: {error}"));
             } else {
                 done.set(true);
                 redraw();

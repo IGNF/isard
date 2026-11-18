@@ -657,19 +657,11 @@ impl Engine {
         // The layer's framebuffer, or the canvas at the layer's size, presented once both eyes are in it
         let canvas = framebuffer.is_none().then(|| {
             self.gpu.resize_surface((width, height));
-            match self.gpu.surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-                    Some(frame)
-                }
-                _ => None,
-            }
+            self.gpu.frame_texture()
         });
         let (layer, format) = match (&framebuffer, &canvas) {
             (Some(framebuffer), _) => (xr.layer(&device, framebuffer, (width, height)), LAYER_FORMAT),
-            (None, Some(Some(frame))) => (
-                frame.texture.create_view(&wgpu::TextureViewDescriptor::default()),
-                self.gpu.config.format,
-            ),
+            (None, Some(Some(frame))) => (frame.view.clone(), self.gpu.config.format),
             _ => {
                 self.xr = Some(xr);
 
@@ -691,7 +683,7 @@ impl Engine {
 
         self.xr = Some(xr);
         if let Some(Some(frame)) = canvas {
-            self.gpu.queue.present(frame);
+            frame.present(&self.gpu.queue);
         }
 
         loading

@@ -6,6 +6,7 @@
 use super::picking::surface;
 use super::timing::{self, Part};
 use super::{Engine, Slot, scene};
+use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::layers::raster::{Clock, DrawContext, RasterSource, STACK, UNCLIPPED};
 use crate::render::passes::backdrop::globe;
@@ -19,6 +20,10 @@ use wasm_bindgen::prelude::*;
 const MIN_TILES_BUDGET: usize = 64 << 20;
 
 /// How a view's labels are placed before it is drawn
+#[cfg_attr(
+    not(target_arch = "wasm32"),
+    expect(dead_code, reason = "an immersive session's eyes: WebXR's, in WebAssembly only")
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::engine) enum Placing {
     /// The camera's view: in full each frame the camera is still, every `FADE_MS` at most while it moves
@@ -201,7 +206,7 @@ impl Engine {
         self.prepare_effects(view);
         self.encode(view, &steps, (now, moving), into);
         for image in self.copied_images.drain(..) {
-            image.close();
+            DecodedImage::close(&image);
         }
         self.run_probe();
         // The images the frame copied into the pools, read now
@@ -374,8 +379,8 @@ impl Engine {
                 }
             }
         };
-        let deadline = crate::js::now() + PLACE_STEP_MS;
-        let mut stop = || crate::js::now() > deadline;
+        let deadline = crate::host::now() + PLACE_STEP_MS;
+        let mut stop = || crate::host::now() > deadline;
         let mut whole = true;
 
         {
@@ -621,20 +626,17 @@ impl Engine {
     /// `motion`: the time (ms) and whether the camera moves, for the copy of the scene's depth (`DepthCopy`)
     #[expect(clippy::too_many_lines, reason = "the frame's passes in their order, timed or not")]
     fn encode(&self, view: &View, steps: &[Step], (now, moving): (f64, bool), into: Option<&wgpu::TextureView>) {
-        // The canvas's texture, unless drawn into another
-        let frame = match into {
-            Some(_) => None,
-            None => match self.gpu.surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
-                    Some(frame)
-                }
-                _ => return,
-            },
+        // The target's texture, unless drawn into another
+        let frame = if into.is_some() {
+            None
+        } else {
+            let Some(frame) = self.gpu.frame_texture() else {
+                return;
+            };
+
+            Some(frame)
         };
-        let own = frame
-            .as_ref()
-            .map(|f| f.texture.create_view(&wgpu::TextureViewDescriptor::default()));
-        let Some(canvas) = into.or(own.as_ref()) else {
+        let Some(canvas) = into.or(frame.as_ref().map(|f| &f.view)) else {
             return;
         };
         // With effects, the frame is drawn into their texture, the last drawing into the canvas
@@ -901,7 +903,7 @@ impl Engine {
             copy.map(slot);
         }
         if let Some(frame) = frame {
-            self.gpu.queue.present(frame);
+            frame.present(&self.gpu.queue);
         }
     }
 }
@@ -1121,6 +1123,7 @@ impl<'a> FramePass<'a> {
 
     /// A clear stencil for a layer leaving its own values in it (the finest level of 3D Tiles drawn at each pixel): the
     /// next layer asking for the stencil gets it cleared
+    #[cfg(target_arch = "wasm32")]
     pub fn own_stencil(&mut self) {
         self.clear_stencil();
         self.dirty = true;

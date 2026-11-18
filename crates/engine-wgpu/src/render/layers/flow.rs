@@ -245,8 +245,8 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addFlow)]
-    pub fn add_flow(&mut self, particles: usize, trail: usize) -> Result<u32, JsValue> {
-        let layer = FlowLayer::new(self, particles, trail).map_err(crate::gpu::js)?;
+    pub fn add_flow(&mut self, particles: usize, trail: usize) -> Result<u32, crate::host::Error> {
+        let layer = FlowLayer::new(self, particles, trail)?;
 
         Ok(self.add_layer(Box::new(layer)))
     }

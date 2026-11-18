@@ -11,7 +11,6 @@
 //! `ISARD_CIRCUMFERENCE` come with them. Only the ground tiles that meet the layer's bounds are drawn.
 
 use crate::engine::Engine;
-use crate::gpu::js;
 use crate::layer::{Encode, Frame, FramePass, Layer};
 use crate::render::layers::raster::VERTEX;
 use crate::render::shared::inputs::{Inputs, Region};
@@ -177,9 +176,9 @@ impl GroundLayer {
         // Popped now, its answer awaited: the scopes are a stack, another pushed before the task ran would be on top
         let popped = errors.pop();
 
-        wasm_bindgen_futures::spawn_local(async move {
+        crate::host::spawn(async move {
             if let Some(error) = popped.await {
-                web_sys::console::error_1(&format!("isard: the ground shader does not compile: {error}").into());
+                crate::host::error(&format!("isard: the ground shader does not compile: {error}"));
             }
         });
 
@@ -328,7 +327,7 @@ impl Engine {
         min_y: f64,
         max_x: f64,
         max_y: f64,
-    ) -> Result<u32, JsValue> {
+    ) -> Result<u32, crate::host::Error> {
         let uniforms: Vec<(String, String)> = names.into_iter().zip(types).collect();
         let layer = GroundLayer::new(
             &self.gpu.device,
@@ -337,8 +336,7 @@ impl Engine {
             self.camera.body.circumference(),
             DVec2::new(anchor_x, anchor_y),
             (DVec2::new(min_x, min_y), DVec2::new(max_x, max_y)),
-        )
-        .map_err(js)?;
+        )?;
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -365,9 +363,9 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when no uniform `name` was declared, or for a count of numbers not its type's
     #[wasm_bindgen(js_name = setGroundUniform)]
-    pub fn set_ground_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), JsValue> {
+    pub fn set_ground_uniform(&mut self, id: u32, name: &str, values: &[f64]) -> Result<(), crate::host::Error> {
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
-            layer.inputs.set_uniform(name, values).map_err(js)?;
+            layer.inputs.set_uniform(name, values)?;
         }
 
         Ok(())
@@ -396,14 +394,13 @@ impl Engine {
         height: u32,
         depth: u32,
         data: Option<Box<[u8]>>,
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let (device, queue) = (self.gpu.device.clone(), self.gpu.queue.clone());
 
         if let Some(layer) = self.layer_mut::<GroundLayer>(id) {
             layer
                 .inputs
-                .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())
-                .map_err(js)?;
+                .set_texture(&device, &queue, name, format, (width, height, depth), data.as_deref())?;
             // The shader declares it: made again with it
             layer.pipeline = None;
         }
@@ -432,7 +429,7 @@ impl Engine {
         width: u32,
         height: u32,
         data: &[u8],
-    ) -> Result<(), JsValue> {
+    ) -> Result<(), crate::host::Error> {
         let queue = self.gpu.queue.clone();
 
         if let Some(ground) = self.layer_mut::<GroundLayer>(id) {
@@ -444,7 +441,7 @@ impl Engine {
                 height,
             };
 
-            ground.inputs.update_texture(&queue, name, region, data).map_err(js)?;
+            ground.inputs.update_texture(&queue, name, region, data)?;
         }
 
         Ok(())

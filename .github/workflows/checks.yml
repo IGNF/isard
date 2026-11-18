@@ -67,6 +67,9 @@ jobs:
       - run: bun run build
       - run: bun run lint
       - run: bun run typecheck
+      # A software Vulkan (lavapipe): the engine's native frame drawn headless without a GPU (tests/native.rs of
+      # crates/engine-wgpu; skipped where no adapter exists)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: bun run test
       # The QGIS plugin's server and conversions (the runner's python3, no QGIS)
       - run: bun run test:qgis

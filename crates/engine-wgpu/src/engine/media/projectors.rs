@@ -10,6 +10,7 @@
 
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{screen_pipeline, texture_entry, uniform_entry};
+#[cfg(target_arch = "wasm32")]
 use crate::engine::media::images::copy_image;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
@@ -361,6 +362,20 @@ impl Engine {
         }
     }
 
+    /// Removes a projector
+    #[wasm_bindgen(js_name = removeProjector)]
+    pub fn remove_projector(&mut self, id: u32) {
+        if let Some(projectors) = &mut self.projectors {
+            projectors.slots.retain(|s| s.id != id);
+            (self.redraw)();
+        }
+    }
+}
+
+/// The web adapter's export: a video's frames, or an image, of the page
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
     /// The image a projector throws, copied now: a video, or a canvas holding its frame (its current frame: called again
     /// at each new one), or an image bitmap
     #[wasm_bindgen(js_name = setProjectorImage)]
@@ -378,15 +393,6 @@ impl Engine {
             if made {
                 slot.group = None;
             }
-            (self.redraw)();
-        }
-    }
-
-    /// Removes a projector
-    #[wasm_bindgen(js_name = removeProjector)]
-    pub fn remove_projector(&mut self, id: u32) {
-        if let Some(projectors) = &mut self.projectors {
-            projectors.slots.retain(|s| s.id != id);
             (self.redraw)();
         }
     }

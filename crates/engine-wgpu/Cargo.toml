@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "isard's engine on wgpu: WebGPU, or wgpu's WebGL2 fallback, compiled to WebAssembly"
+description = "isard's engine on wgpu: WebGPU or wgpu's WebGL2 fallback in WebAssembly, Vulkan, Metal or DirectX 12 natively"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -20,14 +20,20 @@ webgpu = ["wgpu/webgpu"]
 # `--no-default-features --features webgl`)
 webgl = ["wgpu/webgl"]
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
+# On every target. The exports' `#[wasm_bindgen]` annotations are inert off wasm32: the methods are plain Rust there
+[dependencies]
 bytemuck = { version = "1", features = ["derive"] }
 isard-core = { path = "../core" }
 glam = { workspace = true, features = ["bytemuck"] }
+wasm-bindgen.workspace = true
+wgpu = { version = "=30.0.1", default-features = false, features = ["wgsl"] }
+
+# The browser: its host (`host::web`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
+# point clouds)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys.workspace = true
 pointcloud = { package = "isard-pointcloud", path = "../pointcloud" }
 tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false, features = ["js"] }
-wasm-bindgen.workspace = true
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3.106", features = [
   "AbortController",
@@ -50,7 +56,14 @@ web-sys = { version = "0.3.106", features = [
   "Window",
   "console",
 ] }
-wgpu = { version = "=30.0.1", default-features = false, features = ["wgsl"] }
+
+# Natively: Vulkan, Metal or DirectX 12 (`host::native`)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
+
+[dev-dependencies]
+# The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
+png = "0.17"
 
 [lints]
 workspace = true

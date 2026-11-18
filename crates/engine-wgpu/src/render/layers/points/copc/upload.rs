@@ -2,7 +2,6 @@
 //! frame, and the vertices put on the GPU a few at a time, where their request anchored them
 
 use super::{Arrival, NodePoints, PointCloudLayer};
-use crate::js;
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::gpu::GpuPoints;
 use crate::render::shared::loading::{COOLDOWN_MS, State};
@@ -36,7 +35,7 @@ impl PointCloudLayer {
                     match result {
                         Ok(vertices) => self.queue.push_back(((slot, node), vertices)),
                         // Refused (`setAllowedOrigins`): never asked again
-                        Err(e) if js::is_refused(&e) => {
+                        Err(e) if crate::host::web::is_refused(&e) => {
                             source.states.replace(node, State::Empty);
                         }
                         Err(_) => {
@@ -53,10 +52,10 @@ impl PointCloudLayer {
     /// Uploads the queued nodes in arrival order for the frame's budget at most (at least one): those no longer
     /// loading are dropped
     fn upload_queued(&mut self, frame: &Frame, now: f64) {
-        let start = js::now();
+        let start = crate::host::now();
         let mut uploaded = 0;
 
-        while uploaded == 0 || js::now() - start < frame.loading.upload_budget_ms {
+        while uploaded == 0 || crate::host::now() - start < frame.loading.upload_budget_ms {
             let Some(((slot, node), vertices)) = self.queue.pop_front() else {
                 break;
             };
@@ -96,7 +95,7 @@ impl PointCloudLayer {
         let count = (vertices.len() / pointcloud::points::STRIDE) as u32;
 
         if count == 0 {
-            js::warn("Point cloud upload: a node without points");
+            crate::host::warn("Point cloud upload: a node without points");
             source.states.replace(node, State::Failed(now + COOLDOWN_MS));
 
             return;
