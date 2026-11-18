@@ -37,6 +37,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A map's description downloads a GeoJSON file read by several of its layers once (`GeoMap.create`'s `layers`,
+  `setSpec`): the example *A map in JSON* downloaded its 2 MB of communes twice, for the fills and the outlines.
 - `map.setViewshed` given an observer without a `position` as `[longitude, latitude]` (a bare position, `{ lng, lat }`,
   a misnamed option, a click's `lonLat` off the Earth) throws a message saying what it expects, the viewshed left as it
   was, in place of a `TypeError` from inside the map (`observers is not iterable`, `reading '0'`) or an observer put at

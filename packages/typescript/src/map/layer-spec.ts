@@ -144,9 +144,27 @@ export const download = async (url: string): Promise<FeatureData> => {
   return data;
 };
 
-/** Adds the layer a description gives, once what it reads is there: a feature layer's data downloaded from its URL, an
- * archive or a file read (`addPmtiles`…); the other types as `addSpec` adds them */
-export const loadSpec = async (map: GeoMap, spec: LayerDescription): Promise<Loaded> => {
+/** The GeoJSON files a description reads, each downloaded once whatever the layers reading it (a city's communes as
+ * fills and as outlines: one download, the same features) */
+export type Downloads = Map<string, Promise<FeatureData>>;
+
+/** A file's features, downloaded once for all the layers of `downloads` reading it */
+export const downloaded = (url: string, downloads: Downloads): Promise<FeatureData> => {
+  const known = downloads.get(url);
+
+  if (known) return known;
+
+  const data = download(url);
+
+  downloads.set(url, data);
+
+  return data;
+};
+
+/** Adds the layer a description gives, once what it reads is there: a feature layer's data downloaded from its URL
+ * (once for the layers sharing `downloads`), an archive or a file read (`addPmtiles`…); the other types as `addSpec`
+ * adds them */
+export const loadSpec = async (map: GeoMap, spec: LayerDescription, downloads: Downloads = new Map()): Promise<Loaded> => {
   switch (spec.type) {
     case 'pmtiles':
       return map.addPmtiles(spec);
@@ -162,7 +180,7 @@ export const loadSpec = async (map: GeoMap, spec: LayerDescription): Promise<Loa
       if (inPlace(spec)) return addSpec(map, spec);
 
       // Not in place: its data is a URL
-      const data = await download(byUrl(spec) ? spec.data : '');
+      const data = await downloaded(byUrl(spec) ? spec.data : '', downloads);
 
       // The same description, its data downloaded: what `addSpec` takes (the type cannot follow `data` through the
       // conditional type of the URL's case)
@@ -172,10 +190,11 @@ export const loadSpec = async (map: GeoMap, spec: LayerDescription): Promise<Loa
 };
 
 /** Adds the layers a description lists, in its order (the first under the others): their data downloaded all at once
- * first, then each added, an archive's or a file's waited for in turn */
+ * first, a file read by several of them once, then each added, an archive's or a file's waited for in turn */
 export const loadAll = async (map: GeoMap, specs: readonly LayerDescription[]): Promise<Loaded[]> => {
+  const downloads: Downloads = new Map();
   const ready = await Promise.all(
-    specs.map(async (spec) => (byUrl(spec) ? { ...spec, data: await download(spec.data) } : spec)),
+    specs.map(async (spec) => (byUrl(spec) ? { ...spec, data: await downloaded(spec.data, downloads) } : spec)),
   );
   const loaded: Loaded[] = [];
 

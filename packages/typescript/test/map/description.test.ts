@@ -116,6 +116,36 @@ describe('map.load', () => {
 });
 
 describe('GeoMap.create with data by URL', () => {
+  test('a file read by several layers downloaded once, each given its features', async () => {
+    let downloads = 0;
+
+    routes.set('https://data.test/communes.geojson', () => {
+      downloads += 1;
+
+      return Response.json(collection(4));
+    });
+
+    const { map } = await create({
+      layers: [
+        { type: 'fills', data: 'https://data.test/communes.geojson' },
+        { type: 'lines', data: 'https://data.test/communes.geojson' },
+      ],
+    });
+
+    expect(downloads).toBe(1);
+    expect(map.toSpec().layers?.length).toBe(2);
+
+    await map.setSpec({
+      layers: [
+        { type: 'lines', data: 'https://data.test/communes.geojson', color: '#fff' },
+        { type: 'circles', data: 'https://data.test/communes.geojson' },
+        { type: 'symbols', data: 'https://data.test/communes.geojson', text: 'x' },
+      ],
+    });
+
+    expect(downloads).toBe(2);
+  });
+
   test('its layers in their order though their files arrive in another', async () => {
     const spies = {
       addLines: spyOn(GeoMap.prototype, 'addLines'),
