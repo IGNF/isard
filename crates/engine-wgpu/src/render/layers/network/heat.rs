@@ -6,6 +6,7 @@
 
 use crate::layer::PassTimes;
 use crate::render::Shared;
+use crate::render::shaders::{self, Shader};
 
 /// The heat map's format: weights summed over many lines
 pub const HEAT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -80,12 +81,7 @@ impl Pipelines {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("heat"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}", crate::render::shared::view::COMMON, include_str!("heat.wgsl")).into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Heat);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("heat"),
             bind_group_layouts: &[Some(&layout)],

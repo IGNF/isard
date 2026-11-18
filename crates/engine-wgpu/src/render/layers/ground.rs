@@ -12,15 +12,14 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::layers::raster::VERTEX;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::inputs::{Inputs, Region};
-use crate::render::shared::view;
 use glam::DVec2;
 use std::ops::Range;
 use wasm_bindgen::prelude::*;
 
 /// What follows the application's code: the fragment shader, its bounds and fog
-const MAIN: &str = r"
+pub(crate) const MAIN: &str = r"
 // Mercator offset of this pixel from the layer's anchor, on the copy of the world its bounds start on: drawn on the
 // copy nearest the camera's center, a layer across the antimeridian vanished once the center crossed it
 fn isard_offset(plane: vec2<f32>) -> vec2<f32> {
@@ -55,7 +54,7 @@ struct IsardUniforms {
     range: [f32; 4],
 }
 
-const ISARD_STRUCT: &str = "struct Isard {
+pub(crate) const ISARD_STRUCT: &str = "struct Isard {
   anchor_offset: vec2<f32>,
   zoom: f32,
   pixel_ratio: f32,
@@ -127,13 +126,6 @@ impl GroundLayer {
     /// Its pipeline and group for the textures it has; the compilation's errors reported in the console
     fn make_pipeline(&self, frame: &Frame, lifted: bool) -> Pipeline {
         let device = frame.device;
-        let source = format!(
-            "{}\n{VERTEX}\n{ISARD_STRUCT}{}const ISARD_CIRCUMFERENCE: f32 = {:.3};\n\n{}\n{MAIN}",
-            view::WGSL,
-            self.inputs.wgsl(2),
-            self.circumference,
-            self.code,
-        );
         let entries: Vec<wgpu::BindGroupLayoutEntry> = std::iter::once(wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -151,10 +143,14 @@ impl GroundLayer {
             label: Some("ground layer"),
             entries: &entries,
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("ground layer"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
+        let module = shaders::module(
+            device,
+            &Shader::Ground {
+                inputs: &self.inputs.wgsl(2),
+                circumference: self.circumference,
+                code: &self.code,
+            },
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ground layer"),
             bind_group_layouts: &[Some(frame.view_layout), Some(frame.ground.layout()), Some(&layout)],

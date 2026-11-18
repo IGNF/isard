@@ -1,12 +1,12 @@
 //! What the engine asks of its host, its ports: the time and its tasks (`Host::now`, `sleep`, `spawn`), the console,
 //! the requests and their abort (`Abort`), the raster tiles a request brings decoded (`fetch_image`, `fetch_heights`:
-//! the tile source and the image decoder), the tiles an application draws itself (`TileLoader`, `CapLoader`), the images
-//! copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a canvas, a window or a texture).
+//! the tile source and the image decoder), the tiles an application draws itself (`TileLoader`, `CapLoader`), the
+//! images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a canvas, a window or a texture).
 //!
 //! Each port is a trait implemented by each host, the host chosen when the crate is built: the browser in WebAssembly
-//! (`web`), the native one elsewhere (`native`). Calls go straight to it (`Platform`), nothing dynamic on a frame's paths
-//! nor in the module. The 3D Tiles loader (`setTileLoader`) is the page's port of the same kind, its decoding done in
-//! the page's workers.
+//! (`web`), the native one elsewhere (`native`). Calls go straight to it (`Platform`), nothing dynamic on a frame's
+//! paths nor in the module. The 3D Tiles loader (`setTileLoader`) is the page's port of the same kind, its decoding
+//! done in the page's workers.
 
 use isard_core::view::tiles::TileId;
 use std::cell::Cell;

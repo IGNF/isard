@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "isard's engine on wgpu: WebGPU or wgpu's WebGL2 fallback in WebAssembly, Vulkan, Metal or DirectX 12 natively"
+description = "isard's engine on wgpu: WebGPU or its WebGL2 fallback in WebAssembly; Vulkan, Metal, DirectX 12 natively"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -62,6 +62,11 @@ web-sys = { version = "0.3.106", features = [
 wgpu = { version = "=30.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 
 [dev-dependencies]
+# Every WGSL module validated, and translated to GLSL ES as the WebGL2 fallback takes it (`render/shaders/tests.rs`):
+# the version wgpu uses
+naga = { version = "=30.0.1", features = ["glsl-out", "wgsl-in"] }
+# wgpu's capabilities of a device, as naga validates its modules
+wgpu-naga-bridge = "=30.0.1"
 # The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
 png = "0.17"
 

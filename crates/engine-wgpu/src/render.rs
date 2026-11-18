@@ -2,6 +2,7 @@
 
 pub mod layers;
 pub mod passes;
+pub mod shaders;
 pub mod shared;
 
 use std::cell::OnceCell;
@@ -278,16 +279,7 @@ pub fn pipeline_with(
 /// The pipeline clearing the frame's stencil (0 over the screen, nothing else written): the frame's pass is not begun
 /// again for it (`FramePass`)
 pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("stencil clear"),
-        source: wgpu::ShaderSource::Wgsl(
-            "@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
-}
-@fragment fn fragment() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }"
-                .into(),
-        ),
-    });
+    let module = shaders::module(device, &shaders::Shader::StencilClear);
     let zero = wgpu::StencilFaceState {
         compare: wgpu::CompareFunction::Always,
         fail_op: wgpu::StencilOperation::Zero,

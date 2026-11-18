@@ -2,9 +2,9 @@
 //! `RasterPass` draws a stack of up to four layers in a single pass, as in the WebGL2 engine.
 //!
 //! All the tiles of a source live in one texture array (a fixed pool of slots, recycled least recently used first).
-//! Images are decoded by the host (the browser's `createImageBitmap`, off the main thread) and copied straight into their slot,
-//! a few per frame so a burst of arrivals never stalls a frame. While a tile loads, its nearest loaded ancestor (or
-//! its loaded descendants, when zooming out) stands in. Requests for tiles that left the view are aborted.
+//! Images are decoded by the host (the browser's `createImageBitmap`, off the main thread) and copied straight into
+//! their slot, a few per frame so a burst of arrivals never stalls a frame. While a tile loads, its nearest loaded
+//! ancestor (or its loaded descendants, when zooming out) stands in. Requests for tiles that left the view are aborted.
 //!
 //! An elevation source (raw altitudes, in an `R32Float` pool) gives the relief: the vertex shader lifts the grid of every
 //! tile by the heights read in it, three levels coarser than the imagery, and a skirt under the tile edges hides the

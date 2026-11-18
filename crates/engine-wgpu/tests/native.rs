@@ -35,7 +35,11 @@ impl Network for Server {
         let tile = url
             .strip_prefix("https://tiles.test/")
             .and_then(|path| path.strip_suffix(".png"))
-            .map(|path| path.split('/').filter_map(|n| n.parse::<u32>().ok()).collect::<Vec<_>>());
+            .map(|path| {
+                path.split('/')
+                    .filter_map(|n| n.parse::<u32>().ok())
+                    .collect::<Vec<_>>()
+            });
         let answer = match tile.as_deref() {
             Some(&[z, x, y]) => (200, encode_png(&tile_pixels(z, x, y), (256, 256))),
             _ => (404, Vec::new()),
@@ -105,7 +109,6 @@ fn tile_pixels(z: u32, x: u32, y: u32) -> Vec<u8> {
         .collect()
 }
 
-
 /// RGBA8 pixels as a PNG
 fn encode_png(pixels: &[u8], (width, height): (u32, u32)) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -135,8 +138,8 @@ fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 /// pixelmatch's color distance between two pixels (YIQ, squared, weighted), opaque pixels
-fn color_delta(a: &[u8], b: &[u8]) -> f64 {
-    let yiq = |p: &[u8]| {
+fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
+    let yiq = |p: [u8; 4]| {
         let [r, g, b] = [p[0], p[1], p[2]].map(f64::from);
 
         [
@@ -154,9 +157,11 @@ fn color_delta(a: &[u8], b: &[u8]) -> f64 {
 fn differing(drawn: &[u8], baseline: &[u8]) -> f64 {
     let max = 35_215.0 * THRESHOLD * THRESHOLD;
     let count = drawn
-        .chunks_exact(4)
-        .zip(baseline.chunks_exact(4))
-        .filter(|(a, b)| color_delta(a, b) > max)
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(baseline.as_chunks::<4>().0)
+        .filter(|(a, b)| color_delta(**a, **b) > max)
         .count();
 
     count as f64 / f64::from(WIDTH * HEIGHT)
@@ -201,7 +206,11 @@ fn compare(name: &str, frame: &Image) {
         let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("native-{name}.png"));
 
         std::fs::write(&out, drawn).expect("the frame written");
-        panic!("{name}: {:.3} % of the pixels differ, drawn: {}", ratio * 100.0, out.display());
+        panic!(
+            "{name}: {:.3} % of the pixels differ, drawn: {}",
+            ratio * 100.0,
+            out.display()
+        );
     }
 }
 
@@ -218,7 +227,13 @@ fn raster_over_relief() {
 
     set_network(Some(Rc::new(Server)));
     set_decoder(Some(Rc::new(Png)));
-    engine.set_terrain(Some("hill".to_owned()), 1.0, None, Some(false), Some(TileLoader(Rc::new(Hill))));
+    engine.set_terrain(
+        Some("hill".to_owned()),
+        1.0,
+        None,
+        Some(false),
+        Some(TileLoader(Rc::new(Hill))),
+    );
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
     engine.set_camera(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);

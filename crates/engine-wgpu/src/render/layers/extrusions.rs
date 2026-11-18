@@ -20,12 +20,13 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::layers::features::Features;
 use crate::render::layers::features::lines::buffer;
-use crate::render::layers::features::{self, Features};
 use crate::render::layers::network::NetworkLayer;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
-use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::{Clippable, Shared, shared::table, shared::view};
+use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
+use crate::render::{Clippable, Shared, shared::table};
 use glam::DVec2;
 use isard_core::mesh::pieces::{Grid, Look, Visible};
 use isard_core::mesh::shapes::{self, Block, Polygons};
@@ -52,7 +53,7 @@ const BUFFERS: [Option<wgpu::VertexBufferLayout<'static>>; 1] = [Some(wgpu::Vert
 /// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the
 /// quickest way from its two nodes (their values, plus the costs from them: the batch's anchors), none past the highest
 /// value shown; else its own
-const LINKED: &str = "
+pub(crate) const LINKED: &str = "
 @group(3) @binding(1) var network_values: texture_2d<f32>;
 @group(3) @binding(2) var block_anchors: texture_2d<f32>;
 
@@ -131,20 +132,7 @@ impl Pipelines {
                 table::layout_entry(2),
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("extrusions"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\n{}\n{LINKED}{}",
-                    view::COMMON,
-                    view::WGSL,
-                    overlay::wgsl(),
-                    features::wgsl(Layout::EXTRUSION),
-                    include_str!("extrusions.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Extrusions);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "extrusions",

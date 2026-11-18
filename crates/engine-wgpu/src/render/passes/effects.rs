@@ -10,12 +10,13 @@
 //! drawn over the whole canvas each frame (`engine::pick`), each pixel's layer and feature read from it. One is drawn once its WGSL compiled; one that does not is reported in the console and
 //! left out.
 
+use crate::render::shaders::{self, Shader};
 use std::cell::Cell;
 use std::rc::Rc;
 
 /// The helpers of an effect's WGSL, after `view.wgsl` (group 0): its uniforms and inputs (group 1), the fullscreen
 /// triangle, the fragment entry calling the page's `effect`
-const EFFECT_PRELUDE: &str = include_str!("effects.wgsl");
+pub(crate) const EFFECT_PRELUDE: &str = include_str!("effects.wgsl");
 
 /// Numbers an effect gives its WGSL (`fx.values`), four a vec4
 pub const VALUES: usize = 4 * 12;
@@ -168,12 +169,7 @@ impl Effects {
         redraw: &Rc<dyn Fn()>,
     ) -> u32 {
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("effect"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}{EFFECT_PRELUDE}{source}", crate::render::shared::view::WGSL).into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Effect(source));
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("effect"),
             bind_group_layouts: &[Some(view_layout), Some(&self.layout)],

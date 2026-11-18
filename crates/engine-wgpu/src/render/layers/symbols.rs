@@ -11,9 +11,10 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::shared::table::{self, Table};
-use crate::render::{Shared, shared::view};
+use crate::render::Shared;
+use crate::render::shaders::{self, Shader};
+use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
+use crate::render::shared::table::Table;
 use glam::DVec2;
 use isard_core::style::{stops, stops_of};
 use isard_core::symbols::collision;
@@ -139,19 +140,7 @@ impl Pipelines {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("symbols"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}{}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    table::WGSL,
-                    include_str!("symbols.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Symbols);
         let scene_layout = scene_depth_layout(device);
         let pipeline_layout =
             shared.pipeline_layout(device, "symbols", &[&shared.overlay_layout, &layout, &scene_layout]);

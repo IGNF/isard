@@ -9,7 +9,6 @@ mod frame;
 mod media;
 mod picking;
 mod scene;
-#[cfg(target_arch = "wasm32")]
 pub(crate) use scene::MAP as SHADOW_MAP;
 mod settings;
 mod timing;
@@ -350,7 +349,7 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The backend drawing: "browserwebgpu" or "gl"; natively "vulkan", "metal" or "dx12"
+    /// The backend drawing: "browserwebgpu" or "gl"
     #[must_use]
     pub fn backend(&self) -> String {
         self.gpu.backend.clone()

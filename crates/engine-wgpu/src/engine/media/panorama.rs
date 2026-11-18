@@ -8,6 +8,7 @@
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::host::DecodedImage;
+use crate::render::shaders::{self, Shader};
 use glam::DVec3;
 use isard_core::media::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
 use isard_core::view::camera::View;
@@ -69,17 +70,7 @@ impl Panorama {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("panorama"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "const CAMERAS: i32 = {CAMERAS};\n{}\n{}",
-                    crate::render::shared::view::COMMON,
-                    include_str!("panorama.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Panorama);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("panorama"),
             bind_group_layouts: &[Some(&layout)],

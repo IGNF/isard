@@ -23,9 +23,10 @@ use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
 use crate::render::layers::extrusions::BlockUniforms;
 use crate::render::layers::features::lines::{self, RELIEF_SEGMENTS};
 use crate::render::layers::features::{self, FeatureUniforms, fills};
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
 use crate::render::shared::loading::Unloadable;
-use crate::render::{Clippable, PipelineParts, Shared, shared::overlay, shared::view};
+use crate::render::{Clippable, PipelineParts, Shared, shared::overlay};
 use glam::DVec2;
 use isard_core::mesh::pieces::{self, Grid};
 use isard_core::mesh::points::Point;
@@ -49,12 +50,12 @@ const EMPTY_SIZE: f64 = 1e-9;
 
 /// The features' styles of every tile: a color, a line's width and offset or a block's height and base height, the
 /// zoom range it shows over, then the color at the last zoom of the tile's range
-const LAYOUT: Layout = Layout::VECTOR;
+pub(crate) const LAYOUT: Layout = Layout::VECTOR;
 
 /// The declarations of the vector tiles' lines (`lines::WGSL` after them): a sublayer's uniforms (as a line layer's,
 /// then the joins, the miter limit and the translation along the ground, the icon atlas's size), the line table of a tile, the icon
 /// atlas
-const LINE_DECLARATIONS: &str = "
+pub(crate) const LINE_DECLARATIONS: &str = "
 struct Line {
   dash: vec4<f32>,
   params: vec4<f32>,
@@ -532,42 +533,10 @@ impl Pipelines {
             "vector tiles",
             &[&shared.overlay_layout, &shared.tile_features_layout, &layout],
         );
-        let module = |label: &str, own: &str| {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(
-                    format!(
-                        "{}\n{}\n{}\n{}\n{own}",
-                        view::COMMON,
-                        view::WGSL,
-                        overlay::wgsl(),
-                        features::wgsl(LAYOUT)
-                    )
-                    .into(),
-                ),
-            })
-        };
-        let fill_module = module("vector fills", include_str!("vectors/fills.wgsl"));
-        let line_module = module(
-            "vector lines",
-            &format!(
-                "{LINE_DECLARATIONS}{}{}",
-                lines::WGSL,
-                include_str!("vectors/lines.wgsl")
-            ),
-        );
-        let circle_module = module("vector circles", include_str!("features/circles.wgsl"));
-        // The blocks colored by their own values
-        let block_module = module(
-            "vector blocks",
-            &format!(
-                "@group(3) @binding(1) var icon_atlas: texture_2d<f32>;\n\
-                 fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n\
-                 fn block_landmark(f: u32) -> f32 {{ return style_texel(f, 5u).z; }}\n\
-                 fn block_pattern_texel(t: vec2<i32>) -> vec4<f32> {{ return textureLoad(icon_atlas, t, 0); }}\n{}",
-                include_str!("extrusions.wgsl")
-            ),
-        );
+        let fill_module = shaders::module(device, &Shader::VectorFills);
+        let line_module = shaders::module(device, &Shader::VectorLines);
+        let circle_module = shaders::module(device, &Shader::VectorCircles);
+        let block_module = shaders::module(device, &Shader::VectorBlocks);
         let instances = |stride: usize, attributes| {
             [Some(wgpu::VertexBufferLayout {
                 array_stride: stride as u64,
@@ -668,7 +637,7 @@ impl Pipelines {
 
         let pixels_layout = pixels_layout(device);
         let [ground_state, front_state, back_state, inside_state] = pixel_states();
-        let pixels_module = module("vector fill pixels", include_str!("vectors/pixels.wgsl"));
+        let pixels_module = shaders::module(device, &Shader::VectorPixels);
         let pixels_pipeline_layout = shared.pipeline_layout(
             device,
             "vector fill pixels",
@@ -700,15 +669,7 @@ impl Pipelines {
         let points_layout = points_layout(device);
         let points = screen_pipeline(
             device,
-            (
-                &device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("vector ground points"),
-                    source: wgpu::ShaderSource::Wgsl(
-                        format!("{}\n{}", view::WGSL, include_str!("vectors/ground.wgsl")).into(),
-                    ),
-                }),
-                "fragment",
-            ),
+            (&shaders::module(device, &Shader::VectorGround), "fragment"),
             &shared.pipeline_layout(device, "vector ground points", &[&points_layout]),
             (GROUND_POINTS, true),
             (ground_state, None),

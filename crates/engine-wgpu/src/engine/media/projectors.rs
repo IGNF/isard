@@ -14,6 +14,7 @@ use crate::engine::analysis::viewshed::{screen_pipeline, texture_entry, uniform_
 use crate::engine::media::images::copy_image;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
+use crate::render::shaders::{self, Shader};
 use isard_core::analysis::viewshed::Observer;
 use isard_core::media::projector::Projector;
 use isard_core::view::camera::View;
@@ -95,18 +96,7 @@ impl Projectors {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("projector"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}",
-                    crate::render::shared::view::COMMON,
-                    include_str!("../analysis/viewshed/screen.wgsl"),
-                    include_str!("projectors.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Projectors);
         let project = screen_pipeline(
             device,
             (&module, "fragment_project"),

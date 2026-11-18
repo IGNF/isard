@@ -23,8 +23,9 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer, PassTimes};
-use crate::render::layers::features::{self, Features};
-use crate::render::{Shared, shared::table, shared::view};
+use crate::render::layers::features::Features;
+use crate::render::shaders::{self, Shader};
+use crate::render::{Shared, shared::table};
 use glam::DVec2;
 use isard_core::mesh::pieces::{self, Grid, Visible};
 use isard_core::mesh::shapes::{self, Mesh, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
@@ -206,18 +207,7 @@ enum Target {
 impl Pipelines {
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
         let layout = group_layout(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("fills"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}",
-                    view::WGSL,
-                    features::wgsl(Layout::FILL),
-                    include_str!("fills.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Fills);
         let pipeline_layout = shared.pipeline_layout(device, "fills", &[&layout, &shared.features_layout]);
         let pipeline = |depth_stencil: wgpu::DepthStencilState, write_mask, (fragment, target): (&str, Target)| {
             let (format, blend, samples) = match target {

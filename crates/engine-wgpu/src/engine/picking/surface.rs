@@ -14,6 +14,7 @@
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::engine::{Engine, Slot, map_to_read, scene};
 use crate::layer::Encode;
+use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3, DVec4};
 use isard_core::view::camera::{self, Camera, View};
 use isard_core::view::cube::{DOWN, face_view};
@@ -49,25 +50,6 @@ const KEPT: usize = 256;
 const UNDER_RELIEF: f64 = 50.0;
 /// The camera's arm, and the top round its eye, measured again after this long at most (ms, `arm_hit`, `top_round_eye`)
 const ARM_MS: f64 = 100.0;
-
-/// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
-const WGSL: &str = r"
-@group(0) @binding(0) var depth: texture_2d<f32>;
-@group(0) @binding(1) var<uniform> step: vec4<u32>;
-
-@vertex
-fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
-  return vec4<f32>(p * 2.0 - 1.0, 0.0, 1.0);
-}
-
-@fragment
-fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-  let size = vec2<i32>(textureDimensions(depth)) - 1;
-  let at = vec2<i32>(position.xy) * i32(step.x) + i32(step.x / 2u);
-  return textureLoad(depth, min(at, size), 0);
-}
-";
 
 /// A copy read back: the view it was drawn with, its size, `step` device pixels a pixel, its pixels (the depth's 24
 /// bits, alpha 0 where nothing was drawn)
@@ -114,10 +96,7 @@ impl DepthCopy {
                 uniform_entry(1, wgpu::ShaderStages::FRAGMENT, false),
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("depth copy"),
-            source: wgpu::ShaderSource::Wgsl(WGSL.into()),
-        });
+        let module = shaders::module(device, &Shader::DepthCopy);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("depth copy"),
             bind_group_layouts: &[Some(&layout)],

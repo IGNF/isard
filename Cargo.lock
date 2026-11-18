@@ -583,11 +583,13 @@ dependencies = [
  "isard-pointcloud",
  "isard-tiles3d",
  "js-sys",
+ "naga",
  "png",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
+ "wgpu-naga-bridge",
 ]
 
 [[package]]

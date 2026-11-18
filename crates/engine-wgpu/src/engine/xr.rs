@@ -12,6 +12,7 @@
 
 use crate::engine::Engine;
 use crate::engine::frame::Placing;
+use crate::render::shaders::{self, Shader};
 use glam::{DMat4, DVec3, DVec4};
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
@@ -51,43 +52,6 @@ pub struct Xr {
 #[cfg(feature = "webgl")]
 const LAYER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-const LAY: &str = r"
-@group(0) @binding(0) var eye: texture_2d<f32>;
-@group(0) @binding(1) var eye_sampler: sampler;
-
-struct Out {
-  @builtin(position) position: vec4<f32>,
-  @location(0) uv: vec2<f32>,
-}
-
-@vertex
-fn vertex(@builtin(vertex_index) i: u32) -> Out {
-  let p = fullscreen(i);
-
-  return Out(vec4<f32>(p, 0.0, 1.0), vec2<f32>(0.5 + 0.5 * p.x, 0.5 - 0.5 * p.y));
-}
-
-@fragment
-fn fragment(in: Out) -> @location(0) vec4<f32> {
-  return textureSampleLevel(eye, eye_sampler, in.uv, 0.0);
-}
-
-struct Ray {
-  @builtin(position) position: vec4<f32>,
-  @location(0) color: vec4<f32>,
-}
-
-@vertex
-fn ray_vertex(@location(0) position: vec4<f32>, @location(1) color: vec4<f32>) -> Ray {
-  return Ray(position, color);
-}
-
-@fragment
-fn ray_fragment(in: Ray) -> @location(0) vec4<f32> {
-  return in.color;
-}
-";
-
 impl Xr {
     fn new(device: &wgpu::Device) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -111,10 +75,7 @@ impl Xr {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("xr eye"),
-            source: wgpu::ShaderSource::Wgsl(format!("{}\n{LAY}", crate::render::shared::view::COMMON).into()),
-        });
+        let module = shaders::module(device, &Shader::XrEye);
         Self {
             layout,
             module,

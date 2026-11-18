@@ -10,7 +10,8 @@
 pub mod copc;
 
 use crate::render::layers::tiles3d::gpu::GpuPoints;
-use crate::render::{Shared, layers::features, shared::view};
+use crate::render::shaders::{self, Shader};
+use crate::render::{Shared, layers::features};
 use glam::{DMat4, DVec3};
 use isard_core::style::RAMP_TEXELS;
 use pointcloud::points::{COLOR, INTENSITY, STRIDE};
@@ -109,10 +110,7 @@ pub struct Pipelines {
 impl Pipelines {
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
         let (layout, edl_layout) = group_layouts(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("points"),
-            source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", view::WGSL, include_str!("points/points.wgsl")).into()),
-        });
+        let module = shaders::module(device, &Shader::Points);
         let points_layout = shared.pipeline_layout(device, "points", &[&layout]);
         let depth = |format| wgpu::DepthStencilState {
             format,
@@ -155,10 +153,7 @@ impl Pipelines {
                 cache: None,
             })
         };
-        let edl_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("edl"),
-            source: wgpu::ShaderSource::Wgsl(format!("{}\n{}", view::COMMON, include_str!("points/edl.wgsl")).into()),
-        });
+        let edl_module = shaders::module(device, &Shader::Edl);
         let edl_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("edl"),
             bind_group_layouts: &[Some(&edl_layout)],

@@ -16,9 +16,10 @@ use crate::render::layers::tiles3d::fetch::{
 };
 use crate::render::layers::tiles3d::gpu::{GpuMesh, GpuPrimitive, Upload, upload, upload_decoded};
 use crate::render::layers::tiles3d::next_request;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::draped::DrapeStyle;
-use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::{Clippable, Shared, shared::view};
+use crate::render::shared::overlay::{DRAPE_MARGIN, Overlay};
+use crate::render::{Clippable, Shared};
 use glam::{DMat4, DVec2, DVec3};
 use isard_core::models::paths::Path;
 use isard_core::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
@@ -123,12 +124,7 @@ impl Pipelines {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("models"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}\n{}", view::WGSL, overlay::wgsl(), include_str!("models.wgsl")).into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Models);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "models",

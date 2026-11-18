@@ -9,9 +9,10 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::layers::features::{self, Features};
+use crate::render::layers::features::Features;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, Overlay};
-use crate::render::{Shared, shared::table, shared::view};
+use crate::render::{Shared, shared::table};
 use glam::DVec2;
 use isard_core::mesh::pieces::{Grid, Piece, Visible, ranges_into};
 use isard_core::mesh::vector_tiles::{BUCKETS, line_layer};
@@ -47,7 +48,7 @@ const PIECES_USAGE: wgpu::BufferUsages = wgpu::BufferUsages::VERTEX
 pub const WGSL: &str = include_str!("lines.wgsl");
 /// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
 /// the heights are above the sea) and the table of its lines (feature and length of each)
-const DECLARATIONS: &str = "
+pub(crate) const DECLARATIONS: &str = "
 struct Line {
   dash: vec4<f32>,
   params: vec4<f32>,
@@ -118,18 +119,7 @@ impl Pipelines {
                 table::layout_entry(1),
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("lines"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\n{DECLARATIONS}{WGSL}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    features::wgsl(Layout::LINE),
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Lines);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "lines",

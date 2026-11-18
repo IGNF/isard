@@ -7,6 +7,7 @@ use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 #[cfg(target_arch = "wasm32")]
 use crate::engine::media::images::copy_image;
+use crate::render::shaders::{self, Shader};
 use glam::{DVec2, DVec3};
 use isard_core::view::camera::View;
 use wasm_bindgen::prelude::*;
@@ -82,12 +83,7 @@ impl Quads {
                 },
             ],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("quad"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{}", crate::render::shared::view::WGSL, include_str!("quads.wgsl")).into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Quads);
         let pipeline = crate::render::pipeline(
             device,
             &shared.pipeline_layout(device, "quad", &[&layout]),

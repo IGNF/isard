@@ -11,9 +11,10 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::layers::features::{self, Features};
+use crate::render::Shared;
+use crate::render::layers::features::Features;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::overlay::{self, DRAPE_MARGIN, Overlay};
-use crate::render::{Shared, shared::view};
 use glam::DVec2;
 use isard_core::mesh::pieces::{Grid, Visible};
 use isard_core::mesh::points::{Point, sort};
@@ -48,19 +49,7 @@ pub struct Pipelines {
 impl Pipelines {
     fn new(device: &wgpu::Device, shared: &Shared) -> Self {
         let layout = crate::render::uniform_layout(device, "circles");
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("circles"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\n{}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    features::wgsl(Layout::CIRCLE),
-                    include_str!("circles.wgsl")
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Circles);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "circles",

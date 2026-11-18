@@ -2,10 +2,10 @@
 //! first (`draw`), their instances and uniforms uploaded together (`upload`), then encoded in the frame's order
 //! (`encode`): a buffer written during a frame holds its last content for every draw of it
 
-use super::{INSTANCE, RasterSource, STACK, TILE_PX, VERTEX};
+use super::{INSTANCE, RasterSource, STACK, TILE_PX};
 use crate::gpu::DEPTH;
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::grid::Grid;
-use crate::render::shared::view;
 use glam::DVec2;
 use isard_core::raster::cache::Sample;
 use isard_core::view::camera::View;
@@ -140,12 +140,7 @@ impl RasterPass {
     /// Both pipelines, drawing into the frame (its format and samples a pixel), the view read from `view_layout`
     pub fn new(device: &wgpu::Device, target: (wgpu::TextureFormat, u32), view_layout: &wgpu::BindGroupLayout) -> Self {
         let layout = bind_group_layout(device);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("ground"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!("{}\n{VERTEX}\n{}", view::WGSL, include_str!("compose.wgsl")).into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::RasterCompose);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("raster"),
             bind_group_layouts: &[Some(view_layout), Some(&layout)],

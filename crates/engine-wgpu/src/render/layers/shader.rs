@@ -14,8 +14,8 @@
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
+use crate::render::shaders::{self, Shader};
 use crate::render::shared::inputs::{Inputs, Region};
-use crate::render::shared::view;
 use glam::DVec3;
 use std::fmt::Write as _;
 use wasm_bindgen::prelude::*;
@@ -37,7 +37,7 @@ struct IsardUniforms {
 }
 
 /// What comes before the page's code, after the view's WGSL and `Vertex`
-const ISARD: &str = "struct Isard {
+pub(crate) const ISARD: &str = "struct Isard {
   local: mat4x4<f32>,
   size: vec2<f32>,
   time: f32,
@@ -325,13 +325,6 @@ impl ShaderLayer {
     /// console
     fn make_pipelines(&self, frame: &Frame) -> Pipelines {
         let device = frame.device;
-        let source = format!(
-            "{}\n{}{ISARD}{}\n{}\n",
-            view::WGSL,
-            self.vertex_struct(),
-            self.inputs.wgsl(1),
-            self.code,
-        );
         let entries: Vec<wgpu::BindGroupLayoutEntry> = std::iter::once(wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -349,10 +342,14 @@ impl ShaderLayer {
             label: Some("shader layer"),
             entries: &entries,
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("shader layer"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
+        let module = shaders::module(
+            device,
+            &Shader::PageGeometry {
+                vertex: &self.vertex_struct(),
+                inputs: &self.inputs.wgsl(1),
+                code: &self.code,
+            },
+        );
         let pipeline_layout = frame.shared.pipeline_layout(device, "shader layer", &[&layout]);
         let attributes: Vec<[wgpu::VertexAttribute; 1]> = (0..)
             .zip(&self.attributes)

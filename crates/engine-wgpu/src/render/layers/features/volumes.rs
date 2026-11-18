@@ -10,9 +10,10 @@
 use super::lines::buffer;
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, FramePass, Layer};
-use crate::render::layers::features::{self, Features};
-use crate::render::shared::overlay::{self, Overlay};
-use crate::render::{Shared, shared::table, shared::view};
+use crate::render::layers::features::Features;
+use crate::render::shaders::{self, Shader};
+use crate::render::shared::overlay::Overlay;
+use crate::render::{Shared, shared::table};
 use glam::DVec2;
 use isard_core::mesh::shapes::Polygons;
 use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
@@ -27,8 +28,8 @@ const _: () = assert!(size_of::<VolumeVertex>() == 24);
 /// The heights' table: per feature its floor and ceiling (metres), 1 where each is above the sea
 const HEIGHTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 /// The volume shaders, after the declaration of their heights' table
-const WGSL: &str = include_str!("volumes.wgsl");
-const DECLARATIONS: &str = "@group(3) @binding(0) var volume_heights: texture_2d<f32>;\n";
+pub(crate) const WGSL: &str = include_str!("volumes.wgsl");
+pub(crate) const DECLARATIONS: &str = "@group(3) @binding(0) var volume_heights: texture_2d<f32>;\n";
 
 /// The pipelines of the volume layers, made with the first
 pub struct Pipelines {
@@ -44,18 +45,7 @@ impl Pipelines {
             label: Some("volumes"),
             entries: &[table::layout_entry(0)],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("volumes"),
-            source: wgpu::ShaderSource::Wgsl(
-                format!(
-                    "{}\n{}\n{}\n{DECLARATIONS}{WGSL}",
-                    view::WGSL,
-                    overlay::wgsl(),
-                    features::wgsl(Layout::CIRCLE),
-                )
-                .into(),
-            ),
-        });
+        let module = shaders::module(device, &Shader::Volumes);
         let pipeline_layout = shared.pipeline_layout(
             device,
             "volumes",
