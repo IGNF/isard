@@ -376,33 +376,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn utm_forward_and_back_as_the_page_projects() {
-        // As `data/crs.ts` places them (millimetres against PROJ): Pointe-à-Pitre and the zone's meridian in UTM 20 N,
-        // Saint-Denis of Réunion and its meridian in UTM 40 S
-        let cases = [
-            (
-                Transverse::from_epsg(32620),
-                (-61.5333, 16.2411),
-                (656_749.519_0, 1_796_166.022_8),
-            ),
-            (Transverse::from_epsg(5490), (-63.0, 18.0), (500_000.0, 1_990_185.542_1)),
-            (
-                Transverse::from_epsg(32740),
-                (55.4504, -20.8789),
-                (338_807.609_4, 7_690_477.745_3),
-            ),
-            (Transverse::from_epsg(2975), (57.0, -21.0), (500_000.0, 7_677_852.361_6)),
-        ];
+    fn utm_forward_and_back() {
+        // Against PROJ, as `data/crs.ts`: `reference.rs`. Here Pointe-à-Pitre (UTM 20 N), Saint-Denis of Réunion (40 S),
+        // a zone's edges, back to themselves
+        for (code, lon, lat) in [
+            (32620, -61.5333, 16.2411),
+            (5490, -60.0, 18.0),
+            (32740, 55.4504, -20.8789),
+            (2975, 54.0, -21.0),
+        ] {
+            let tm = Transverse::from_epsg(code).unwrap();
+            let back = tm.inverse(tm.forward(lon, lat));
 
-        for (tm, (lon, lat), (x, y)) in cases {
-            let tm = tm.unwrap();
-            let p = tm.forward(lon, lat);
-
-            assert!((p - DVec2::new(x, y)).length() < 2e-3, "{p}");
-
-            let back = tm.inverse(p);
-
-            assert!((back - DVec2::new(lon, lat)).length() < 1e-9, "{back}");
+            assert!((back - DVec2::new(lon, lat)).length() < 1e-9, "{code} {back}");
         }
         assert!(Transverse::from_epsg(2154).is_none());
     }
